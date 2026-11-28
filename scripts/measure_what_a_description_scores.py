@@ -30,6 +30,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from core import get_settings  # noqa: E402
 from embedding_fastembed import an_embedder  # noqa: E402
+from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD  # noqa: E402
 from qdrant_client import QdrantClient  # noqa: E402
 from read_mcp_server.meaning import (  # noqa: E402
     MOST_PASSAGES_WORTH_ANSWERING,
@@ -85,9 +86,9 @@ def the_descriptions_code_fix_searched_with() -> tuple[tuple[str, str], ...]:
         # which incident, and the incident is what a reader of a score wants.
         scenario = re.sub(r"^(grep|meaning|both)-|-\d+$", "", recording.stem)
 
-        for block in json.loads(held).get("content", []):
-            if block.get("type") == "tool_use" and block.get("name") == THE_MEANING_TOOL:
-                asked.append((scenario, block["input"]["description"]))
+        for block in json.loads(held).get(CONTENT_KEY, []):
+            if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_MEANING_TOOL:
+                asked.append((scenario, block[INPUT_KEY]["description"]))
 
     return tuple(asked)
 

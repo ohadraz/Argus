@@ -18,19 +18,18 @@ from unittest.mock import Mock
 
 import anthropic
 import pytest
-from anthropic.types import Message, StopReason, TextBlock, Usage
+from anthropic.types import StopReason, TextBlock
 from argus_testkit import Assertion, Scenario, all_of
 from core.llm import AnswerTruncated, ModelDidNotAnswer, ModelRefused
 from core.models import Ask, ToolDefinition
 from llm_anthropic import (
-    ASSISTANT_ROLE,
-    MESSAGE_TYPE,
     REFUSAL_STOP_REASON,
     TEXT_TYPE,
     TRUNCATED_STOP_REASON,
     AnthropicLLMClient,
 )
 
+from llm_anthropic_test.framework.anthropic_world import a_message_as_anthropic_writes
 from llm_anthropic_test.framework.llm import (
     a_policy_naming_the_adapters_model,
     settings_that_reach_no_api,
@@ -200,20 +199,13 @@ def _an_api_that_stops_at(stop_reason: StopReason,
     it a failure is the stop reason, not an absence.
     """
     api = Mock(spec=anthropic.Anthropic)
-    api.messages.create.return_value = Message(
-        id="dont_care_id",
-        model="dont_care_model",
-        role=ASSISTANT_ROLE,
-        type=MESSAGE_TYPE,
+    api.messages.create.return_value = a_message_as_anthropic_writes(
+        [TextBlock(type=TEXT_TYPE, text="as far as it got before")],
         stop_reason=stop_reason,
-        stop_sequence=None,
-        content=[TextBlock(type=TEXT_TYPE, text="as far as it got before")],
-        usage=Usage(
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            cache_read_input_tokens=cache_read_tokens,
-            cache_creation_input_tokens=cache_write_tokens
-        )
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cache_read_tokens=cache_read_tokens,
+        cache_write_tokens=cache_write_tokens
     )
 
     return api

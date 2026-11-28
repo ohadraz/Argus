@@ -19,16 +19,16 @@ from __future__ import annotations
 from unittest.mock import MagicMock, Mock
 
 import anthropic
-from anthropic.types import Message, TextBlock, Usage
+from anthropic.types import TextBlock
 from core.models import ModelPolicy
 from llm_anthropic import (
-    ASSISTANT_ROLE,
     END_TURN_STOP_REASON,
-    MESSAGE_TYPE,
     MODEL,
     TEXT_TYPE,
     AnthropicSettings,
 )
+
+from llm_anthropic_test.framework.anthropic_world import a_message_as_anthropic_writes
 
 
 def settings_that_reach_no_api() -> AnthropicSettings:
@@ -63,17 +63,11 @@ def an_api_that_answers(said: str = "dont care what it said") -> Mock:
     dont_care_input_tokens = 1
     dont_care_output_tokens = 1
 
-    answered = Message(
-        id="dont_care_id",
-        model="dont_care_model",
-        role=ASSISTANT_ROLE,
-        type=MESSAGE_TYPE,
+    answered = a_message_as_anthropic_writes(
+        [TextBlock(type=TEXT_TYPE, text=said)],
         stop_reason=END_TURN_STOP_REASON,
-        stop_sequence=None,
-        content=[TextBlock(type=TEXT_TYPE, text=said)],
-        usage=Usage(
-            input_tokens=dont_care_input_tokens, output_tokens=dont_care_output_tokens
-        )
+        input_tokens=dont_care_input_tokens,
+        output_tokens=dont_care_output_tokens
     )
 
     api = Mock(spec=anthropic.Anthropic)

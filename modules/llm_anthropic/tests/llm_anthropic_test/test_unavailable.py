@@ -34,21 +34,38 @@ import pytest
 from argus_testkit import Assertion, Scenario
 from core.llm import ModelUnavailable, RequestRejected
 from core.models import Ask, ToolDefinition
-from llm_anthropic import LARGEST_UNSTREAMED_ANSWER, AnthropicLLMClient
+from llm_anthropic import (
+    API_ERROR_TYPE,
+    DETAILS_KEY,
+    ERROR_CODE_KEY,
+    ERROR_KEY,
+    LARGEST_UNSTREAMED_ANSWER,
+    MESSAGES_PATH,
+    OVERLOADED_ERROR_TYPE,
+    RATE_LIMIT_ERROR_TYPE,
+    SPEND_CAP_ERROR_CODE,
+    TIMEOUT_ERROR_TYPE,
+    AnthropicLLMClient,
+)
 
+from llm_anthropic_test.framework.anthropic_world import (
+    INVALID_REQUEST_ERROR_TYPE,
+    an_error_as_anthropic_writes,
+)
 from llm_anthropic_test.framework.llm import (
     a_policy_naming_the_adapters_model,
     settings_that_reach_no_api,
 )
 
-SOME_REQUEST = httpx2.Request("POST", "https://api.invalid/v1/messages")
+SOME_REQUEST = httpx2.Request("POST", f"https://api.invalid{MESSAGES_PATH}")
 
 # What the API's body says a spending cap with, as its rate-limits page gives
 # it: a rate limit's type, and a code in the details that tells the two apart.
 SOME_WORDS_THE_CAP_IS_SAID_IN = "This request would exceed your organization's spend limit."
-A_SPEND_CAP = {"type": "error",
-               "error": {"type": "rate_limit_error", "message": SOME_WORDS_THE_CAP_IS_SAID_IN,
-                         "details": {"error_code": "enforced_spend_limit_reached"}}}
+_A_RATE_LIMIT = an_error_as_anthropic_writes(RATE_LIMIT_ERROR_TYPE, SOME_WORDS_THE_CAP_IS_SAID_IN)
+A_SPEND_CAP = {**_A_RATE_LIMIT,
+               ERROR_KEY: {**_A_RATE_LIMIT[ERROR_KEY],
+                           DETAILS_KEY: {ERROR_CODE_KEY: SPEND_CAP_ERROR_CODE}}}
 SOME_WORDS_A_REJECTION_IS_SAID_IN = "messages: at least one message is required"
 
 
@@ -84,7 +101,8 @@ def test_a_model_that_could_not_be_reached_for_now_is_said_as_unavailable(
 def test_a_request_the_api_rejected_as_asked_is_not_said_as_unavailable() -> None:
     a_bad_request = anthropic.BadRequestError(
         "dont care", response=httpx2.Response(400, request=SOME_REQUEST),
-        body=_a_body_saying("invalid_request_error", SOME_WORDS_A_REJECTION_IS_SAID_IN))
+        body=an_error_as_anthropic_writes(INVALID_REQUEST_ERROR_TYPE,
+                                          SOME_WORDS_A_REJECTION_IS_SAID_IN))
 
     Scenario() \
         .given(
@@ -127,7 +145,7 @@ def test_a_model_unavailable_for_now_is_said_in_the_apis_words() -> None:
     some_words = "Overloaded"
     overloaded = anthropic.OverloadedError(
         "dont care", response=httpx2.Response(529, request=SOME_REQUEST),
-        body=_a_body_saying("overloaded_error", some_words))
+        body=an_error_as_anthropic_writes(OVERLOADED_ERROR_TYPE, some_words))
 
     Scenario() \
         .given(
@@ -182,8 +200,8 @@ def test_a_stream_stopped_by_a_spending_cap_after_it_answered_is_not_said_as_una
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("error_type", ["overloaded_error", "api_error", "rate_limit_error",
-                                        "timeout_error"])
+@pytest.mark.parametrize("error_type", [OVERLOADED_ERROR_TYPE, API_ERROR_TYPE,
+                                        RATE_LIMIT_ERROR_TYPE, TIMEOUT_ERROR_TYPE])
 def test_a_stream_that_failed_for_now_after_it_answered_is_said_as_unavailable(
         error_type: str) -> None:
     failure = _an_error_event_in_a_stream(error_type)
@@ -204,7 +222,7 @@ def test_a_stream_that_failed_for_now_after_it_answered_is_said_as_unavailable(
 
 @pytest.mark.unit
 def test_a_stream_rejected_as_asked_after_it_answered_is_not_said_as_unavailable() -> None:
-    failure = _an_error_event_in_a_stream("invalid_request_error",
+    failure = _an_error_event_in_a_stream(INVALID_REQUEST_ERROR_TYPE,
                                           SOME_WORDS_A_REJECTION_IS_SAID_IN)
 
     Scenario() \
@@ -221,11 +239,6 @@ def test_a_stream_rejected_as_asked_after_it_answered_is_not_said_as_unavailable
         )
 
 
-def _a_body_saying(error_type: str, message: str) -> dict[str, object]:
-    """An error's body as the API sends it: its type, and what it says."""
-    return {"type": "error", "error": {"type": error_type, "message": message}}
-
-
 def _an_error_event_in_a_stream(error_type: str,
                                 message: str = "dont care") -> anthropic.APIStatusError:
     """What the SDK raises for an error event in a stream that answered 200: a
@@ -233,7 +246,7 @@ def _an_error_event_in_a_stream(error_type: str,
     return anthropic.APIStatusError(
         "dont care",
         response=httpx2.Response(200, request=SOME_REQUEST),
-        body=_a_body_saying(error_type, message))
+        body=an_error_as_anthropic_writes(error_type, message))
 
 
 def _what_was_raised_by(client: AnthropicLLMClient,

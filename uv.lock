@@ -46,6 +46,7 @@ members = [
     "argus-metrics-source",
     "argus-metrics-source-double",
     "argus-mitigation",
+    "argus-model-provider-double",
     "argus-narration",
     "argus-oncall-source",
     "argus-oncall-source-double",
@@ -969,8 +970,11 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "argus-anthropic-double" },
     { name = "argus-argus-testkit" },
+    { name = "argus-model-provider-double" },
     { name = "httpx2" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
@@ -981,8 +985,11 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "argus-anthropic-double", editable = "test_support/anthropic_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-model-provider-double", editable = "test_support/model_provider_double" },
     { name = "httpx2" },
+    { name = "uvicorn" },
 ]
 
 [[package]]
@@ -1151,6 +1158,17 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+
+[[package]]
+name = "argus-model-provider-double"
+version = "0.1.0"
+source = { editable = "test_support/model_provider_double" }
+dependencies = [
+    { name = "argus-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "argus-core", editable = "modules/core" }]
 
 [[package]]
 name = "argus-narration"
@@ -1851,6 +1869,7 @@ dev = [
     { name = "argus-flag-provider-double" },
     { name = "argus-log-source-double" },
     { name = "argus-metrics-source-double" },
+    { name = "argus-model-provider-double" },
     { name = "argus-oncall-source-double" },
     { name = "argus-pay-band-source-double" },
     { name = "argus-push-source-double" },
@@ -1889,6 +1908,7 @@ dev = [
     { name = "argus-flag-provider-double", editable = "test_support/flag_provider_double" },
     { name = "argus-log-source-double", editable = "test_support/log_source_double" },
     { name = "argus-metrics-source-double", editable = "test_support/metrics_source_double" },
+    { name = "argus-model-provider-double", editable = "test_support/model_provider_double" },
     { name = "argus-oncall-source-double", editable = "test_support/oncall_source_double" },
     { name = "argus-pay-band-source-double", editable = "test_support/pay_band_source_double" },
     { name = "argus-push-source-double", editable = "test_support/push_source_double" },

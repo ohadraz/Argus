@@ -26,11 +26,31 @@ from anthropic_double.streaming import SSE_MEDIA_TYPE, from_stream
 from argus_testkit import Assertion, Scenario, all_of, calling
 from investigation_agent.tools import investigator_tools
 from llm_anthropic import (
+    ADDITIONAL_PROPERTIES_KEY,
+    CONTENT_KEY,
+    DESCRIPTION_KEY,
     EPHEMERAL_CACHE,
+    INPUT_SCHEMA_KEY,
     MAX_TOKENS,
+    MAX_TOKENS_KEY,
+    MESSAGES_KEY,
+    MESSAGES_PATH,
     MODEL,
+    MODEL_KEY,
+    NAME_KEY,
+    OBJECT_TYPE,
+    PROPERTIES_KEY,
+    REQUIRED_KEY,
+    ROLE_KEY,
+    STOP_REASON_KEY,
+    STREAM_KEY,
+    STRICT_KEY,
+    STRING_TYPE,
     TOOL_USE_STOP_REASON,
     TOOL_USE_TYPE,
+    TOOLS_KEY,
+    TYPE_KEY,
+    USER_ROLE,
     AnthropicSettings,
     to_tool,
 )
@@ -54,6 +74,15 @@ SOME_MODEL_THAT_DOES_NOT_EXIST = "claude-not-a-real-model"
 # through the SDK is the one whose bytes the SDK must not have touched.
 ANTHROPIC_VERSION: Final = "2023-06-01"
 
+# The rest of what that one request carries by hand, for the same reason: where
+# Anthropic answers, the headers it reads the key, the version and the body's
+# type from, and the type itself.
+ANTHROPIC_BASE_URL: Final = "https://api.anthropic.com"
+API_KEY_HEADER: Final = "x-api-key"
+VERSION_HEADER: Final = "anthropic-version"
+CONTENT_TYPE_HEADER: Final = "content-type"
+JSON_MEDIA_TYPE: Final = "application/json"
+
 # Enough room for the model to say anything at all. The request is rejected on
 # its schema before a token is generated, so what is being paid for here is the
 # validation, not the answer.
@@ -73,17 +102,17 @@ SOME_QUESTION_ONLY_THE_TOOL_ANSWERS = (
 # shape of a tool-use turn, not the model's judgement about when to take one,
 # so the question above leaves it no other way to answer.
 TOOL_THE_MODEL_MUST_USE_TO_ANSWER: ToolParam = {
-    "name": "get_log_lines",
-    "description": "Return the service's log lines for a time window.",
-    "strict": True,
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "window_start": {"type": "string"},
-            "window_end": {"type": "string"}
+    NAME_KEY: "get_log_lines",
+    DESCRIPTION_KEY: "Return the service's log lines for a time window.",
+    STRICT_KEY: True,
+    INPUT_SCHEMA_KEY: {
+        TYPE_KEY: OBJECT_TYPE,
+        PROPERTIES_KEY: {
+            "window_start": {TYPE_KEY: STRING_TYPE},
+            "window_end": {TYPE_KEY: STRING_TYPE}
         },
-        "required": ["window_start", "window_end"],
-        "additionalProperties": False
+        REQUIRED_KEY: ["window_start", "window_end"],
+        ADDITIONAL_PROPERTIES_KEY: False
     }
 }
 
@@ -112,7 +141,7 @@ def _recordings_that_stopped_for(reason: str) -> list[str]:
     return [
         name
         for name in recordings.available()
-        if recordings.load(name).get("stop_reason") == reason
+        if recordings.load(name).get(STOP_REASON_KEY) == reason
     ]
 
 
@@ -144,7 +173,7 @@ def test_the_real_api_still_answers_a_tool_call_with_a_tool_use_turn() -> None:
                 model=MODEL,
                 max_tokens=MAX_TOKENS,
                 tools=[TOOL_THE_MODEL_MUST_USE_TO_ANSWER],
-                messages=[{"role": "user", "content": SOME_QUESTION_ONLY_THE_TOOL_ANSWERS}]
+                messages=[{ROLE_KEY: USER_ROLE, CONTENT_KEY: SOME_QUESTION_ONLY_THE_TOOL_ANSWERS}]
             )
         ) \
         .then(all_of(
@@ -179,7 +208,7 @@ def test_the_real_api_accepts_every_tool_the_investigator_offers() -> None:
                 model=MODEL,
                 max_tokens=ENOUGH_TO_SAY_ANYTHING,
                 tools=_what_the_investigator_offers(),
-                messages=[{"role": "user", "content": "hi"}]
+                messages=[{ROLE_KEY: USER_ROLE, CONTENT_KEY: "hi"}]
             )
         ) \
         .then(
@@ -215,7 +244,7 @@ def test_the_real_api_still_serves_a_repeated_prefix_from_cache() -> None:
             max_tokens=ENOUGH_TO_SAY_ANYTHING,
             cache_control=EPHEMERAL_CACHE,
             tools=offered,
-            messages=[{"role": "user", "content": asked_only_this_run}]
+            messages=[{ROLE_KEY: USER_ROLE, CONTENT_KEY: asked_only_this_run}]
         )
 
     Scenario() \
@@ -251,7 +280,7 @@ def test_a_stored_tool_use_recording_still_parses_as_a_tool_use_turn(
                 model=MODEL,
                 max_tokens=MAX_TOKENS,
                 tools=[TOOL_THE_MODEL_MUST_USE_TO_ANSWER],
-                messages=[{"role": "user", "content": SOME_QUESTION_ONLY_THE_TOOL_ANSWERS}]
+                messages=[{ROLE_KEY: USER_ROLE, CONTENT_KEY: SOME_QUESTION_ONLY_THE_TOOL_ANSWERS}]
             )
         ) \
         .then(all_of(
@@ -436,7 +465,7 @@ def _both_refusals_were_the_same_class() -> Assertion[list[Exception]]:
 def _the_error_from(client: anthropic.Anthropic, model: str) -> Exception:
     try:
         client.messages.create(
-            model=model, max_tokens=8, messages=[{"role": "user", "content": "hi"}]
+            model=model, max_tokens=8, messages=[{ROLE_KEY: USER_ROLE, CONTENT_KEY: "hi"}]
         )
     except Exception as error:
         return error
@@ -466,21 +495,21 @@ def _a_real_streamed_answer() -> str:
     and it carries the block type whose arguments arrive split across deltas,
     which is the part of the assembly with something to get wrong.
     """
-    with httpx2.Client(base_url="https://api.anthropic.com", timeout=120.0) as client:
+    with httpx2.Client(base_url=ANTHROPIC_BASE_URL, timeout=120.0) as client:
         answer = client.post(
-            "/v1/messages",
+            MESSAGES_PATH,
             headers={
-                "x-api-key": AnthropicSettings().anthropic_api_key,
-                "anthropic-version": ANTHROPIC_VERSION,
-                "content-type": "application/json"
+                API_KEY_HEADER: AnthropicSettings().anthropic_api_key,
+                VERSION_HEADER: ANTHROPIC_VERSION,
+                CONTENT_TYPE_HEADER: JSON_MEDIA_TYPE
             },
             json={
-                "model": MODEL,
-                "max_tokens": MAX_TOKENS,
-                "stream": True,
-                "tools": [TOOL_THE_MODEL_MUST_USE_TO_ANSWER],
-                "messages": [
-                    {"role": "user", "content": SOME_QUESTION_ONLY_THE_TOOL_ANSWERS}
+                MODEL_KEY: MODEL,
+                MAX_TOKENS_KEY: MAX_TOKENS,
+                STREAM_KEY: True,
+                TOOLS_KEY: [TOOL_THE_MODEL_MUST_USE_TO_ANSWER],
+                MESSAGES_KEY: [
+                    {ROLE_KEY: USER_ROLE, CONTENT_KEY: SOME_QUESTION_ONLY_THE_TOOL_ANSWERS}
                 ]
             }
         )
@@ -498,7 +527,7 @@ def _as_the_sdk_reads(events: str) -> anthropic.types.Message:
     """
     def serve(dont_care_request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(
-            200, content=events.encode(), headers={"content-type": SSE_MEDIA_TYPE}
+            200, content=events.encode(), headers={CONTENT_TYPE_HEADER: SSE_MEDIA_TYPE}
         )
 
     replayed = anthropic.Anthropic(
@@ -510,7 +539,7 @@ def _as_the_sdk_reads(events: str) -> anthropic.types.Message:
         model=MODEL,
         max_tokens=MAX_TOKENS,
         tools=[TOOL_THE_MODEL_MUST_USE_TO_ANSWER],
-        messages=[{"role": "user", "content": SOME_QUESTION_ONLY_THE_TOOL_ANSWERS}]
+        messages=[{ROLE_KEY: USER_ROLE, CONTENT_KEY: SOME_QUESTION_ONLY_THE_TOOL_ANSWERS}]
     ) as streamed:
         return streamed.get_final_message()
 

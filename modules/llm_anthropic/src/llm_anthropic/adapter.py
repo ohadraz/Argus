@@ -169,18 +169,52 @@ EFFORT_ON_THE_WIRE: Final[Mapping[Reasoning, AnthropicEffort]] = {
 # never assembles a schema by hand - which is the point: the strictness rules
 # below are easy to half-apply, and a schema that half-applies them is quietly
 # permissive rather than broken.
-_NAME_KEY: Final = "name"
-_DESCRIPTION_KEY: Final = "description"
-_INPUT_SCHEMA_KEY: Final = "input_schema"
-_STRICT_KEY: Final = "strict"
+# `NAME_KEY` is a tool's name wherever Anthropic writes one: in the offer, and
+# in a `tool_use` block that calls it.
+NAME_KEY: Final = "name"
+DESCRIPTION_KEY: Final = "description"
+INPUT_SCHEMA_KEY: Final = "input_schema"
+STRICT_KEY: Final = "strict"
 
 # And JSON Schema's, for the part of the offer that stamps it strict.
-_TYPE_KEY: Final = "type"
-_PROPERTIES_KEY: Final = "properties"
-_REQUIRED_KEY: Final = "required"
-_ADDITIONAL_PROPERTIES_KEY: Final = "additionalProperties"
-_OBJECT_TYPE: Final = "object"
-_ARRAY_TYPE: Final = "array"
+TYPE_KEY: Final = "type"
+PROPERTIES_KEY: Final = "properties"
+REQUIRED_KEY: Final = "required"
+ADDITIONAL_PROPERTIES_KEY: Final = "additionalProperties"
+OBJECT_TYPE: Final = "object"
+ARRAY_TYPE: Final = "array"
+STRING_TYPE: Final = "string"
+
+# The route a turn is asked on, as Anthropic spells it. The SDK asks it unaided;
+# named for the suites that ask it or answer it by hand.
+MESSAGES_PATH: Final = "/v1/messages"
+
+# Anthropic's words for a message, the blocks in it and the request's fields
+# this module writes by key rather than by keyword. `TYPE_FIELD` is the `type`
+# every block, message and error names itself by - not JSON Schema's, which is
+# `TYPE_KEY`.
+ROLE_KEY: Final = "role"
+CONTENT_KEY: Final = "content"
+TYPE_FIELD: Final = "type"
+ID_KEY: Final = "id"
+INPUT_KEY: Final = "input"
+TOOL_USE_ID_KEY: Final = "tool_use_id"
+IS_ERROR_KEY: Final = "is_error"
+SYSTEM_KEY: Final = "system"
+TOOL_CHOICE_KEY: Final = "tool_choice"
+
+# And the rest of a request's and an answer's words that a file reading or
+# writing Anthropic's bodies outside this module spells - the e2e framework, the
+# scripts over the recordings, the contract suite's raw request. This module
+# sets them by keyword or reads them by attribute, so they are declared here for
+# those files alone: one declaration of each word, where the rest live.
+TEXT_KEY: Final = "text"
+MODEL_KEY: Final = "model"
+MAX_TOKENS_KEY: Final = "max_tokens"
+STREAM_KEY: Final = "stream"
+TOOLS_KEY: Final = "tools"
+MESSAGES_KEY: Final = "messages"
+STOP_REASON_KEY: Final = "stop_reason"
 
 # How a model writes a tool argument when it slips out of JSON into its own
 # call syntax, inside another argument's string: the prose ends with the
@@ -199,7 +233,7 @@ _A_CLOSING_TAG_ENDS_IT: Final = re.compile(r"</[A-Za-z_][\w-]*>\s*$")
 # The two JSON Schema types a model writes as JSON inside a tag, and what each
 # decodes to. A string argument written in a tag is not JSON at all, so there is
 # nothing to tell where it ends.
-_DECODED_AS: Final[Mapping[str, type]] = {_ARRAY_TYPE: list, _OBJECT_TYPE: dict}
+_DECODED_AS: Final[Mapping[str, type]] = {ARRAY_TYPE: list, OBJECT_TYPE: dict}
 
 _logger = logging.getLogger(__name__)
 
@@ -298,14 +332,22 @@ _UNAVAILABLE_ERROR_TYPES: Final = frozenset({RATE_LIMIT_ERROR_TYPE, API_ERROR_TY
 # somebody raises it, so it is never the model being unavailable for now.
 SPEND_CAP_ERROR_CODE: Final = "enforced_spend_limit_reached"
 
+# Where an error's body says what went wrong (Anthropic's errors page): the
+# error under `error`, its words under `message`, and - for a rate limit - a
+# code under `details` that says whether it is the spending cap.
+ERROR_KEY: Final = "error"
+MESSAGE_KEY: Final = "message"
+DETAILS_KEY: Final = "details"
+ERROR_CODE_KEY: Final = "error_code"
+
 
 def _is_the_spend_cap(failed: anthropic.APIStatusError) -> bool:
     """Whether the error's details carry the spending cap's code."""
     body = failed.body
-    error = body.get("error") if isinstance(body, dict) else None
-    details = error.get("details") if isinstance(error, dict) else None
+    error = body.get(ERROR_KEY) if isinstance(body, dict) else None
+    details = error.get(DETAILS_KEY) if isinstance(error, dict) else None
 
-    return isinstance(details, dict) and details.get("error_code") == SPEND_CAP_ERROR_CODE
+    return isinstance(details, dict) and details.get(ERROR_CODE_KEY) == SPEND_CAP_ERROR_CODE
 
 
 def _in_the_apis_words(failed: anthropic.APIError) -> str:
@@ -318,8 +360,8 @@ def _in_the_apis_words(failed: anthropic.APIError) -> str:
     them.
     """
     body = failed.body
-    error = body.get("error") if isinstance(body, dict) else None
-    message = error.get("message") if isinstance(error, dict) else None
+    error = body.get(ERROR_KEY) if isinstance(body, dict) else None
+    message = error.get(MESSAGE_KEY) if isinstance(error, dict) else None
 
     return message if isinstance(message, str) and message else failed.message
 
@@ -371,14 +413,14 @@ def to_tool(tool: ToolDefinition) -> ToolParam:
     rendering that carries every field the model reads.
     """
     return cast(ToolParam, {
-        _NAME_KEY: tool.name,
-        _DESCRIPTION_KEY: tool.description,
-        _STRICT_KEY: True,
-        _INPUT_SCHEMA_KEY: _strictly(
+        NAME_KEY: tool.name,
+        DESCRIPTION_KEY: tool.description,
+        STRICT_KEY: True,
+        INPUT_SCHEMA_KEY: _strictly(
             {
-                _TYPE_KEY: _OBJECT_TYPE,
-                _PROPERTIES_KEY: tool.properties,
-                _REQUIRED_KEY: tool.required
+                TYPE_KEY: OBJECT_TYPE,
+                PROPERTIES_KEY: tool.properties,
+                REQUIRED_KEY: tool.required
             }
         )
     })
@@ -399,8 +441,8 @@ def _strictly(schema: Any) -> Any:
     if isinstance(schema, dict):
         stamped = {key: _strictly(value) for key, value in schema.items()}
 
-        if stamped.get(_TYPE_KEY) == _OBJECT_TYPE:
-            stamped[_ADDITIONAL_PROPERTIES_KEY] = False
+        if stamped.get(TYPE_KEY) == OBJECT_TYPE:
+            stamped[ADDITIONAL_PROPERTIES_KEY] = False
 
         return stamped
 
@@ -657,7 +699,7 @@ def _a_value_of_its_declared_type(offer: ToolDefinition, argument: str, written:
     model that closed the tag, or wrote another paragraph after it, still
     wrote the value.
     """
-    declared = offer.properties.get(argument, {}).get(_TYPE_KEY)
+    declared = offer.properties.get(argument, {}).get(TYPE_KEY)
     decoded_as = _DECODED_AS.get(declared) if isinstance(declared, str) else None
 
     if decoded_as is None:
@@ -679,12 +721,12 @@ def _a_message_for(exchange: Exchange) -> MessageParam:
     rather than reconstructed here.
     """
     if isinstance(exchange, Ask):
-        return {"role": USER_ROLE, "content": exchange.text}
+        return {ROLE_KEY: USER_ROLE, CONTENT_KEY: exchange.text}
 
     if isinstance(exchange, ToolResults):
         return {
-            "role": USER_ROLE,
-            "content": [_a_result_block_for(result) for result in exchange.results],
+            ROLE_KEY: USER_ROLE,
+            CONTENT_KEY: [_a_result_block_for(result) for result in exchange.results],
         }
 
     if not exchange.tool_calls:
@@ -692,15 +734,15 @@ def _a_message_for(exchange: Exchange) -> MessageParam:
         # none - it would be a message with nothing in it, which the API
         # refuses; and one with no words either still has to carry something.
         return {
-            "role": ASSISTANT_ROLE,
-            "content": [
+            ROLE_KEY: ASSISTANT_ROLE,
+            CONTENT_KEY: [
                 TextBlockParam(type=TEXT_TYPE, text=exchange.text or _A_TURN_THAT_SAID_NOTHING)
             ],
         }
 
     return {
-        "role": ASSISTANT_ROLE,
-        "content": [_a_tool_use_block_for(call) for call in exchange.tool_calls],
+        ROLE_KEY: ASSISTANT_ROLE,
+        CONTENT_KEY: [_a_tool_use_block_for(call) for call in exchange.tool_calls],
     }
 
 
@@ -712,12 +754,12 @@ def _a_result_block_for(result: ToolResult) -> ToolResultBlockParam:
     recover from.
     """
     block: ToolResultBlockParam = {
-        "type": TOOL_RESULT_TYPE,
-        "tool_use_id": result.call_id,
-        "content": result.content,
+        TYPE_FIELD: TOOL_RESULT_TYPE,
+        TOOL_USE_ID_KEY: result.call_id,
+        CONTENT_KEY: result.content,
     }
     if result.failed:
-        block["is_error"] = True
+        block[IS_ERROR_KEY] = True
 
     return block
 
@@ -730,16 +772,20 @@ def _a_tool_use_block_for(call: ToolCall) -> ToolUseBlockParam:
     answers nothing.
     """
     return {
-        "type": TOOL_USE_TYPE,
-        "id": call.id,
-        "name": call.name,
-        "input": call.arguments,
+        TYPE_FIELD: TOOL_USE_TYPE,
+        ID_KEY: call.id,
+        NAME_KEY: call.name,
+        INPUT_KEY: call.arguments,
     }
 
 
 # What the SDK is handed when a `base_url` override means nothing is going to
 # authenticate against Anthropic. It is a placeholder, and it says so.
-_UNUSED_API_KEY = "not-a-real-key-the-base-url-is-overridden"
+#
+# Public and shared with the test that asserts on it, like the cache breakpoint
+# above: a second spelling of it there would be a second opinion rather than a
+# check.
+UNUSED_API_KEY: Final = "not-a-real-key-the-base-url-is-overridden"
 
 
 def _api_key_for(configured_key: str, base_url: str | None) -> str:
@@ -755,8 +801,32 @@ def _api_key_for(configured_key: str, base_url: str | None) -> str:
     right one to see. This never invents credentials for the real API.
     """
     if base_url is not None and not configured_key:
-        return _UNUSED_API_KEY
+        return UNUSED_API_KEY
     return configured_key
+
+
+def an_sdk_for(settings: AnthropicSettings) -> anthropic.Anthropic:
+    """The SDK client a provider talks through when nobody hands it one: at
+    the address `settings` name, with the key it should be given, retrying as
+    many times as `TRANSPORT_RETRIES` says.
+
+    Public so a suite can read what a real one is built with - its key, its
+    address and its retries - without a request to see them by.
+
+    An empty address means the real API, which is what the SDK does with
+    `base_url=None` - passing "" would point it at nothing. Handed `None`, the
+    SDK reads `ANTHROPIC_BASE_URL` from the process's environment itself: the
+    variable these settings are read from, so a process configured by its
+    environment is sent to the same address either way, and only settings built
+    otherwise - a suite's - can be overruled by what the shell exports.
+    """
+    base_url = settings.anthropic_base_url or None
+
+    return anthropic.Anthropic(
+        api_key=_api_key_for(settings.anthropic_api_key, base_url),
+        base_url=base_url,
+        max_retries=TRANSPORT_RETRIES,
+    )
 
 
 def _the_standing_brief(brief: str) -> list[TextBlockParam]:
@@ -860,6 +930,9 @@ class AnthropicProvider:
     `sdk` is the seam a test reaches for when what it is checking is the
     request rather than the answer: every client built is handed it instead of
     one of its own. Configuration still decides everything about a real one.
+    It is also how the port's suite builds a provider nothing reaches: an SDK
+    that does not retry, over an HTTP client whose transport refuses every
+    connection, so the case does not wait on a refused connect or a backoff.
 
     A frozen value, so that two providers built from the same settings are the
     same provider - which is how a test reads off a binding which one an agent
@@ -905,14 +978,7 @@ class AnthropicLLMClient:
         about a real one; passing a client only says that this one is not.
         """
         self._policy = policy
-        base_url = settings.anthropic_base_url or None
-        self._client = client if client is not None else anthropic.Anthropic(
-            api_key=_api_key_for(settings.anthropic_api_key, base_url),
-            # An empty setting means the real API, which is what the SDK does
-            # with `base_url=None`. Passing "" would point it at nothing.
-            base_url=base_url,
-            max_retries=TRANSPORT_RETRIES,
-        )
+        self._client = client if client is not None else an_sdk_for(settings)
 
     def converse(self,
                  transcript: Transcript,
@@ -1042,12 +1108,12 @@ class AnthropicLLMClient:
         )
 
         if self._policy.brief:
-            asked["system"] = _the_standing_brief(self._policy.brief)
+            asked[SYSTEM_KEY] = _the_standing_brief(self._policy.brief)
 
         # Absent rather than set to the API's default for every other agent:
         # the same meaning, but a different request, and every cached prefix
         # and recording was made of the request as it was.
         if self._policy.one_tool_call_per_turn:
-            asked["tool_choice"] = AT_MOST_ONE_TOOL_CALL
+            asked[TOOL_CHOICE_KEY] = AT_MOST_ONE_TOOL_CALL
 
         return asked

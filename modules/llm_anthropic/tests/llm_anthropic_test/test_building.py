@@ -21,20 +21,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import Mock
 
 import pytest
-from anthropic.types import Message, TextBlock, Usage
+from anthropic.types import TextBlock
 from argus_testkit import Assertion, Kept, Scenario
 from core.llm import build_llm_client
 from core.models import Ask, ModelPolicy, ToolDefinition, Turn
 from core.replay import Replay, ReplayEntry
 from llm_anthropic import (
-    ASSISTANT_ROLE,
     END_TURN_STOP_REASON,
-    MESSAGE_TYPE,
+    MAX_TOKENS_KEY,
     TEXT_TYPE,
     AnthropicProvider,
     AnthropicSettings,
 )
 
+from llm_anthropic_test.framework.anthropic_world import a_message_as_anthropic_writes
 from llm_anthropic_test.framework.llm import an_api_that_answers, settings_that_reach_no_api
 
 SOME_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
@@ -128,10 +128,13 @@ class _AnApiListening:
 def _an_api_listening() -> Generator[_AnApiListening]:
     """The stand-in, listening on a port of its own on this machine for as
     long as the block runs."""
-    answered = Message(id="dont_care_id", model="dont_care_model", role=ASSISTANT_ROLE,
-                       type=MESSAGE_TYPE, stop_reason=END_TURN_STOP_REASON, stop_sequence=None,
-                       content=[TextBlock(type=TEXT_TYPE, text="dont care what it said")],
-                       usage=Usage(input_tokens=1, output_tokens=1)).model_dump_json().encode()
+    dont_care_tokens = 1
+    answered = a_message_as_anthropic_writes(
+        [TextBlock(type=TEXT_TYPE, text="dont care what it said")],
+        stop_reason=END_TURN_STOP_REASON,
+        input_tokens=dont_care_tokens,
+        output_tokens=dont_care_tokens
+    ).model_dump_json().encode()
     asked: list[str] = []
 
     class Answering(BaseHTTPRequestHandler):
@@ -189,7 +192,7 @@ def _the_vendor_was_asked_for(api: Mock, room: int) -> Assertion[Turn]:
                 f"streaming, and the request was made in one piece asking {asked}."
             )
 
-        given = api.messages.stream.call_args.kwargs.get("max_tokens")
+        given = api.messages.stream.call_args.kwargs.get(MAX_TOKENS_KEY)
         if given != room:
             raise AssertionError(
                 f"Expected the agent's own room of [{room}] tokens to reach the API, "

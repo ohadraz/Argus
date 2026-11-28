@@ -20,18 +20,20 @@ from unittest.mock import Mock
 
 import anthropic
 import pytest
-from anthropic.types import Message, TextBlock, Usage
+from anthropic.types import TextBlock
 from argus_testkit import Assertion, Scenario
 from core.models import Ask, ToolDefinition, Turn
 from llm_anthropic import (
-    ASSISTANT_ROLE,
     END_TURN_STOP_REASON,
     EPHEMERAL_CACHE,
-    MESSAGE_TYPE,
     TEXT_TYPE,
     AnthropicLLMClient,
 )
 
+from llm_anthropic_test.framework.anthropic_world import (
+    CACHE_CONTROL_KEY,
+    a_message_as_anthropic_writes,
+)
 from llm_anthropic_test.framework.llm import (
     a_policy_naming_the_adapters_model,
     settings_that_reach_no_api,
@@ -71,7 +73,7 @@ def _the_request_asked_to_cache(api: Mock) -> Assertion[Turn]:
     the answer's side.
     """
     def assertion(_: Turn) -> bool:
-        asked_for = api.messages.create.call_args.kwargs.get("cache_control")
+        asked_for = api.messages.create.call_args.kwargs.get(CACHE_CONTROL_KEY)
 
         if asked_for != EPHEMERAL_CACHE:
             raise AssertionError(
@@ -103,17 +105,11 @@ def _an_api_that_answers(said: str = "dont care what it said") -> Mock:
     dont_care_output_tokens = 1
 
     api = Mock(spec=anthropic.Anthropic)
-    api.messages.create.return_value = Message(
-        id="dont_care_id",
-        model="dont_care_model",
-        role=ASSISTANT_ROLE,
-        type=MESSAGE_TYPE,
+    api.messages.create.return_value = a_message_as_anthropic_writes(
+        [TextBlock(type=TEXT_TYPE, text=said)],
         stop_reason=END_TURN_STOP_REASON,
-        stop_sequence=None,
-        content=[TextBlock(type=TEXT_TYPE, text=said)],
-        usage=Usage(
-            input_tokens=dont_care_input_tokens, output_tokens=dont_care_output_tokens
-        )
+        input_tokens=dont_care_input_tokens,
+        output_tokens=dont_care_output_tokens
     )
 
     return api

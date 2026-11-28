@@ -13,28 +13,24 @@ handles.
 
 from __future__ import annotations
 
-from typing import Any, Final
+from typing import Any
 
 import pytest
 from anthropic.types import ToolParam
 from argus_testkit import Assertion, Scenario, all_of
 from core.models import ToolDefinition
-from llm_anthropic import to_tool
-
-# Anthropic's own vocabulary for a tool offer. Stated here rather than imported
-# from the code under test: a test that borrowed the adapter's spelling would
-# agree with it even when both are wrong.
-NAME_KEY: Final = "name"
-DESCRIPTION_KEY: Final = "description"
-INPUT_SCHEMA_KEY: Final = "input_schema"
-STRICT_KEY: Final = "strict"
-
-TYPE_KEY: Final = "type"
-PROPERTIES_KEY: Final = "properties"
-REQUIRED_KEY: Final = "required"
-ADDITIONAL_PROPERTIES_KEY: Final = "additionalProperties"
-
-OBJECT_TYPE: Final = "object"
+from llm_anthropic import (
+    ADDITIONAL_PROPERTIES_KEY,
+    DESCRIPTION_KEY,
+    INPUT_SCHEMA_KEY,
+    NAME_KEY,
+    OBJECT_TYPE,
+    PROPERTIES_KEY,
+    REQUIRED_KEY,
+    STRICT_KEY,
+    TYPE_KEY,
+    to_tool,
+)
 
 
 @pytest.mark.unit

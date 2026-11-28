@@ -25,6 +25,7 @@ from llm_anthropic import (
     AT_MOST_ONE_TOOL_CALL,
     LARGEST_UNSTREAMED_ANSWER,
     MODEL,
+    TOOL_CHOICE_KEY,
     AnthropicLLMClient,
 )
 
@@ -105,7 +106,7 @@ def test_an_agent_whose_answers_must_stream_is_held_to_one_tool_call_too() -> No
 def _asked_for_at_most_one_tool_call(api: Mock, streamed: bool = False) -> Assertion[Turn]:
     def assertion(_: Turn) -> bool:
         asking = api.messages.stream if streamed else api.messages.create
-        asked = asking.call_args.kwargs.get("tool_choice")
+        asked = asking.call_args.kwargs.get(TOOL_CHOICE_KEY)
 
         if asked != AT_MOST_ONE_TOOL_CALL:
             raise AssertionError(
@@ -121,10 +122,10 @@ def _asked_nothing_of_how_many_tool_calls(api: Mock) -> Assertion[Turn]:
     def assertion(_: Turn) -> bool:
         asked = api.messages.create.call_args.kwargs
 
-        if "tool_choice" in asked:
+        if TOOL_CHOICE_KEY in asked:
             raise AssertionError(
-                f"Expected no tool_choice from an agent not held to one tool call, "
-                f"and it asked for {asked['tool_choice']}.")
+                f"Expected no {TOOL_CHOICE_KEY} from an agent not held to one tool call, "
+                f"and it asked for {asked[TOOL_CHOICE_KEY]}.")
 
         return True
 

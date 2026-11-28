@@ -18,12 +18,20 @@ dev = [
     "argus-argus_testkit",
     # What the suite builds the SDK's transport errors from.
     "httpx2",
+    # The stand-in the port's suite runs the adapter against, served in-process
+    # with the server it already installs.
+    "argus-anthropic_double",
+    "uvicorn",
+    # The port's double, which that suite runs beside the adapter.
+    "argus-model_provider_double",
 ]
 
 
 [tool.uv.sources]
 argus-core = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-anthropic_double = { workspace = true }
+argus-model_provider_double = { workspace = true }
 
 
 [build-system]

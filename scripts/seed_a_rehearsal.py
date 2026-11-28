@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from anthropic_double.recordings import RECORDINGS_DIR
+from llm_anthropic import CONTENT_KEY, ID_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
 
 # Code-Fix's submission, which is the answer that has to differ when the
 # borrowed walk reached the right conclusion and fixed a different file.
@@ -45,7 +46,6 @@ THE_TOOL_THAT_SUBMITS_A_FIX: Final = "submit_fix"
 # borrowed walk reached a different conclusion rather than merely fixed a
 # different file.
 THE_TOOL_THAT_ANSWERS: Final = "final_answer"
-TOOL_USE_TYPE: Final = "tool_use"
 
 # The extension a set's capture instant is stored beside its answers under, spelled
 # here for the reason the two names above it are: this is not a package the e2e
@@ -127,11 +127,11 @@ def _a_failing_internal_dependency(was: dict[str, Any]) -> dict[str, Any]:
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_ANSWERS:
+    for block in was[CONTENT_KEY]:
+        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
             block = {
                 **block,
-                "input": {
+                INPUT_KEY: {
                     "hypotheses": [
                         {
                             "confidence": 0.74,
@@ -192,7 +192,7 @@ def _a_failing_internal_dependency(was: dict[str, Any]) -> dict[str, Any]:
             f"rewrite, so it records an investigation that never concluded"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 def _a_cache_serving_figures_the_ledger_moved_past(
@@ -232,11 +232,11 @@ def _a_cache_serving_figures_the_ledger_moved_past(
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_ANSWERS:
+    for block in was[CONTENT_KEY]:
+        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
             block = {
                 **block,
-                "input": {
+                INPUT_KEY: {
                     "hypotheses": [
                         {
                             "confidence": 0.81,
@@ -300,7 +300,7 @@ def _a_cache_serving_figures_the_ledger_moved_past(
             f"rewrite, so it records an investigation that never concluded"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 def _a_deployment_that_is_too_small(was: dict[str, Any]) -> dict[str, Any]:
@@ -325,11 +325,11 @@ def _a_deployment_that_is_too_small(was: dict[str, Any]) -> dict[str, Any]:
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_ANSWERS:
+    for block in was[CONTENT_KEY]:
+        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
             block = {
                 **block,
-                "input": {
+                INPUT_KEY: {
                     "hypotheses": [
                         {
                             "confidence": 0.78,
@@ -395,7 +395,7 @@ def _a_deployment_that_is_too_small(was: dict[str, Any]) -> dict[str, Any]:
             f"rewrite, so it records an investigation that never concluded"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 def _a_controller_that_will_not_settle(was: dict[str, Any]) -> dict[str, Any]:
@@ -422,11 +422,11 @@ def _a_controller_that_will_not_settle(was: dict[str, Any]) -> dict[str, Any]:
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_ANSWERS:
+    for block in was[CONTENT_KEY]:
+        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
             block = {
                 **block,
-                "input": {
+                INPUT_KEY: {
                     "hypotheses": [
                         {
                             "confidence": 0.76,
@@ -504,7 +504,7 @@ def _a_controller_that_will_not_settle(was: dict[str, Any]) -> dict[str, Any]:
             f"rewrite, so it records an investigation that never concluded"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 # The two revisions serving at once, as the platform's deploy history names them.
@@ -539,11 +539,11 @@ def _a_rollout_that_stopped_half_way(was: dict[str, Any]) -> dict[str, Any]:
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_ANSWERS:
+    for block in was[CONTENT_KEY]:
+        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
             block = {
                 **block,
-                "input": {
+                INPUT_KEY: {
                     "hypotheses": [
                         {
                             "confidence": 0.81,
@@ -631,7 +631,7 @@ def _a_rollout_that_stopped_half_way(was: dict[str, Any]) -> dict[str, Any]:
             f"rewrite, so it records an investigation that never concluded"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 # The two changes that moved in the control-plane scenario's window, as the
@@ -680,11 +680,11 @@ def _a_deployment_ranked_above_a_flag(was: dict[str, Any]) -> dict[str, Any]:
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_ANSWERS:
+    for block in was[CONTENT_KEY]:
+        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
             block = {
                 **block,
-                "input": {
+                INPUT_KEY: {
                     "hypotheses": [
                         {
                             "confidence": 0.71,
@@ -787,7 +787,7 @@ def _a_deployment_ranked_above_a_flag(was: dict[str, Any]) -> dict[str, Any]:
             f"rewrite, so it records an investigation that never concluded"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 # The tool Code-Fix ends with when it finds nothing to change - what the borrowed
@@ -837,11 +837,11 @@ def _a_rename_the_monitoring_did_not_follow(was: dict[str, Any]) -> dict[str, An
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_ANSWERS:
+    for block in was[CONTENT_KEY]:
+        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
             block = {
                 **block,
-                "input": {
+                INPUT_KEY: {
                     "hypotheses": [
                         {
                             "confidence": 0.8,
@@ -891,7 +891,7 @@ def _a_rename_the_monitoring_did_not_follow(was: dict[str, Any]) -> dict[str, An
             f"rewrite, so it records an investigation that never concluded"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 def _the_scrape_rolled_forward() -> str:
@@ -917,12 +917,13 @@ def _a_fix_of_the_scrape_configuration(was: dict[str, Any]) -> dict[str, Any]:
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_FINDS_NOTHING:
+    for block in was[CONTENT_KEY]:
+        if (block.get(TYPE_FIELD) == TOOL_USE_TYPE
+                and block.get(NAME_KEY) == THE_TOOL_THAT_FINDS_NOTHING):
             block = {
                 **block,
-                "name": THE_TOOL_THAT_SUBMITS_A_FIX,
-                "input": {
+                NAME_KEY: THE_TOOL_THAT_SUBMITS_A_FIX,
+                INPUT_KEY: {
                     "summary": "Select the metrics port by the name the convention gave it",
                     "explanation": (
                         "The revision named every port for its protocol, and the "
@@ -952,7 +953,7 @@ def _a_fix_of_the_scrape_configuration(was: dict[str, Any]) -> dict[str, Any]:
             f"rewrite, so its Code-Fix did not end by finding nothing"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 # The categoriser upgrade and the commit before it, as the demo app's `scenarios.py`
@@ -998,11 +999,11 @@ def _a_model_upgrade_that_files_worse(was: dict[str, Any]) -> dict[str, Any]:
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_ANSWERS:
+    for block in was[CONTENT_KEY]:
+        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
             block = {
                 **block,
-                "input": {
+                INPUT_KEY: {
                     "hypotheses": [
                         {
                             "confidence": 0.84,
@@ -1063,7 +1064,7 @@ def _a_model_upgrade_that_files_worse(was: dict[str, Any]) -> dict[str, Any]:
             f"rewrite, so it records an investigation that never concluded"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 def _the_shops_own(path: str, must_hold: str) -> str:
@@ -1090,11 +1091,12 @@ def _a_fix_of_the_categoriser(was: dict[str, Any]) -> dict[str, Any]:
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_SUBMITS_A_FIX:
+    for block in was[CONTENT_KEY]:
+        if (block.get(TYPE_FIELD) == TOOL_USE_TYPE
+                and block.get(NAME_KEY) == THE_TOOL_THAT_SUBMITS_A_FIX):
             block = {
                 **block,
-                "input": {
+                INPUT_KEY: {
                     "summary": "Fold a title's case before the categoriser looks it up",
                     "explanation": (
                         "v2's tokeniser moved into its training pipeline, which "
@@ -1133,7 +1135,7 @@ def _a_fix_of_the_categoriser(was: dict[str, Any]) -> dict[str, Any]:
             f"rewrite, so its Code-Fix proposed nothing"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 # The two cards, as the shop's `accelerators.py` names them and a node advertises
@@ -1178,11 +1180,11 @@ def _a_replica_on_a_card_that_rounds(was: dict[str, Any]) -> dict[str, Any]:
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_ANSWERS:
+    for block in was[CONTENT_KEY]:
+        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
             block = {
                 **block,
-                "input": {
+                INPUT_KEY: {
                     "hypotheses": [
                         {
                             "confidence": 0.82,
@@ -1234,7 +1236,7 @@ def _a_replica_on_a_card_that_rounds(was: dict[str, Any]) -> dict[str, Any]:
             f"rewrite, so it records an investigation that never concluded"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 def _a_fix_of_the_scorer(was: dict[str, Any]) -> dict[str, Any]:
@@ -1246,11 +1248,12 @@ def _a_fix_of_the_scorer(was: dict[str, Any]) -> dict[str, Any]:
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_SUBMITS_A_FIX:
+    for block in was[CONTENT_KEY]:
+        if (block.get(TYPE_FIELD) == TOOL_USE_TYPE
+                and block.get(NAME_KEY) == THE_TOOL_THAT_SUBMITS_A_FIX):
             block = {
                 **block,
-                "input": {
+                INPUT_KEY: {
                     "summary": "Refuse TF32 in the fraud scorer",
                     "explanation": (
                         "The scorer's two largest weights are of opposite sign and "
@@ -1287,7 +1290,7 @@ def _a_fix_of_the_scorer(was: dict[str, Any]) -> dict[str, Any]:
             f"rewrite, so its Code-Fix proposed nothing"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 # The lead's label as the incident gives it, the tool the Investigator weighs it
@@ -1315,13 +1318,13 @@ def _the_lead_weighed_beside_the_answer(was: dict[str, Any]) -> dict[str, Any]:
     answered = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_ANSWERS:
+    for block in was[CONTENT_KEY]:
+        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
             content.append({
-                "type": TOOL_USE_TYPE,
-                "id": f"{block['id']}_weighed",
-                "name": THE_TOOL_THAT_WEIGHS,
-                "input": {
+                TYPE_FIELD: TOOL_USE_TYPE,
+                ID_KEY: f"{block[ID_KEY]}_weighed",
+                NAME_KEY: THE_TOOL_THAT_WEIGHS,
+                INPUT_KEY: {
                     "lead": THE_ONE_LEAD,
                     "standing": SUPPORTED,
                     "reason": (
@@ -1340,7 +1343,7 @@ def _the_lead_weighed_beside_the_answer(was: dict[str, Any]) -> dict[str, Any]:
             f"lead beside"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 def _a_postmortem_that_answers_the_lead(was: dict[str, Any]) -> dict[str, Any]:
@@ -1353,12 +1356,13 @@ def _a_postmortem_that_answers_the_lead(was: dict[str, Any]) -> dict[str, Any]:
     submitted = False
     content = []
 
-    for block in was["content"]:
-        if block.get("type") == TOOL_USE_TYPE and block.get("name") == THE_TOOL_THAT_WRITES_UP:
+    for block in was[CONTENT_KEY]:
+        if (block.get(TYPE_FIELD) == TOOL_USE_TYPE
+                and block.get(NAME_KEY) == THE_TOOL_THAT_WRITES_UP):
             block = {
                 **block,
-                "input": {
-                    **block["input"],
+                INPUT_KEY: {
+                    **block[INPUT_KEY],
                     "lead_effects": [{
                         "lead": THE_ONE_LEAD,
                         "effect": "It named the flag that was put back first."
@@ -1375,7 +1379,7 @@ def _a_postmortem_that_answers_the_lead(was: dict[str, Any]) -> dict[str, Any]:
             f"so it was never written up"
         )
 
-    return {**was, "content": content}
+    return {**was, CONTENT_KEY: content}
 
 
 # Which answers have to be rewritten, by the set being fabricated, and which tool
@@ -1512,7 +1516,7 @@ def _write(borrowed: list[Path], stored_as: str) -> list[Path]:
         now = json.loads(path.read_text(encoding="utf-8"))
 
         for tool, rewrite in differs:
-            if any(block.get("name") == tool for block in now["content"]):
+            if any(block.get(NAME_KEY) == tool for block in now[CONTENT_KEY]):
                 now = rewrite(now)
         destination = RECORDINGS_DIR / (
             f"{stored_as}.json" if index == 1 else f"{stored_as}-{index}.json"

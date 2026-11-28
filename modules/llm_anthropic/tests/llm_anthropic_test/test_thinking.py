@@ -28,12 +28,19 @@ from core.models import DEFAULT_MAX_OUTPUT_TOKENS, Ask, ModelPolicy, Reasoning, 
 from llm_anthropic import (
     EFFORT_ON_THE_WIRE,
     LARGEST_UNSTREAMED_ANSWER,
+    MAX_TOKENS_KEY,
     MODEL,
+    MODEL_KEY,
     SUMMARISED_THINKING,
     AnthropicEffort,
     AnthropicLLMClient,
 )
 
+from llm_anthropic_test.framework.anthropic_world import (
+    EFFORT_KEY,
+    OUTPUT_CONFIG_KEY,
+    THINKING_KEY,
+)
 from llm_anthropic_test.framework.llm import (
     a_policy_naming_the_adapters_model,
     an_api_that_answers,
@@ -221,7 +228,7 @@ def _room_enough_to_stay_under(ceiling: int) -> Assertion[int]:
 
 def _the_request_named_the_model(api: Mock, model: str) -> Assertion[Turn]:
     def assertion(_: Turn) -> bool:
-        asked = api.messages.create.call_args.kwargs.get("model")
+        asked = api.messages.create.call_args.kwargs.get(MODEL_KEY)
 
         if asked != model:
             raise AssertionError(f"Expected the turn to ask [{model}], got [{asked}].")
@@ -240,7 +247,7 @@ def _the_request_asked_for_effort(api: Mock, effort: AnthropicEffort) -> Asserti
     but the call itself records that the wrong one was asked for.
     """
     def assertion(_: Turn) -> bool:
-        asked = (api.messages.create.call_args.kwargs.get("output_config") or {}).get("effort")
+        asked = (api.messages.create.call_args.kwargs.get(OUTPUT_CONFIG_KEY) or {}).get(EFFORT_KEY)
 
         if asked != effort:
             raise AssertionError(f"Expected the turn to ask for [{effort}] effort, got [{asked}].")
@@ -252,7 +259,7 @@ def _the_request_asked_for_effort(api: Mock, effort: AnthropicEffort) -> Asserti
 
 def _the_request_asked_for_the_reasoning(api: Mock) -> Assertion[Turn]:
     def assertion(_: Turn) -> bool:
-        asked_for = api.messages.create.call_args.kwargs.get("thinking")
+        asked_for = api.messages.create.call_args.kwargs.get(THINKING_KEY)
 
         if asked_for != SUMMARISED_THINKING:
             raise AssertionError(
@@ -288,7 +295,7 @@ def _the_answer_was_streamed(api: Mock, max_output_tokens: int) -> Assertion[Tur
                 "in one piece."
             )
 
-        asked = api.messages.stream.call_args.kwargs.get("max_tokens")
+        asked = api.messages.stream.call_args.kwargs.get(MAX_TOKENS_KEY)
         if asked != max_output_tokens:
             raise AssertionError(
                 f"Expected room for [{max_output_tokens}] tokens, got [{asked}]."
@@ -314,7 +321,7 @@ def _the_answer_arrived_whole(api: Mock, max_output_tokens: int) -> Assertion[Tu
                 "was streamed."
             )
 
-        asked = api.messages.create.call_args.kwargs.get("max_tokens")
+        asked = api.messages.create.call_args.kwargs.get(MAX_TOKENS_KEY)
         if asked != max_output_tokens:
             raise AssertionError(
                 f"Expected room for [{max_output_tokens}] tokens, got [{asked}]."

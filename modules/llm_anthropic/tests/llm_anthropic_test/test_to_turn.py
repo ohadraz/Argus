@@ -25,20 +25,19 @@ from anthropic.types import (
     TextBlock,
     ThinkingBlock,
     ToolUseBlock,
-    Usage,
 )
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core.models import ToolDefinition, Turn
 from llm_anthropic import (
-    ASSISTANT_ROLE,
     END_TURN_STOP_REASON,
-    MESSAGE_TYPE,
     TEXT_TYPE,
     THINKING_TYPE,
     TOOL_USE_STOP_REASON,
     TOOL_USE_TYPE,
     to_turn,
 )
+
+from llm_anthropic_test.framework.anthropic_world import a_message_as_anthropic_writes
 
 # The logger the adapter writes under: its module's name.
 THE_ADAPTER: Final = "llm_anthropic.adapter"
@@ -946,16 +945,8 @@ def _a_message(content: list[ContentBlock],
     the SDK's own types, and a hand-rolled shape would let it pass against
     something the API never sends.
     """
-    return Message(
-        id="dont_care_id",
-        model="dont_care_model",
-        role=ASSISTANT_ROLE,
-        type=MESSAGE_TYPE,
-        stop_reason=stop_reason,
-        stop_sequence=None,
-        content=content,
-        usage=Usage(input_tokens=input_tokens, output_tokens=output_tokens)
-    )
+    return a_message_as_anthropic_writes(content, stop_reason=stop_reason,
+                                         input_tokens=input_tokens, output_tokens=output_tokens)
 
 
 def _the_turn_read_from_cache(cache_read_tokens: int) -> Assertion[Turn]:
@@ -997,18 +988,9 @@ def _a_message_that_read_from_cache(input_tokens: int,
     two arguments to all of them would make the ordinary shape read like the
     exceptional one.
     """
-    return Message(
-        id="dont_care_id",
-        model="dont_care_model",
-        role=ASSISTANT_ROLE,
-        type=MESSAGE_TYPE,
-        stop_reason=TOOL_USE_STOP_REASON,
-        stop_sequence=None,
-        content=[_a_tool_call()],
-        usage=Usage(
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            cache_read_input_tokens=cache_read_tokens,
-            cache_creation_input_tokens=cache_write_tokens
-        )
-    )
+    return a_message_as_anthropic_writes([_a_tool_call()],
+                                         stop_reason=TOOL_USE_STOP_REASON,
+                                         input_tokens=input_tokens,
+                                         output_tokens=output_tokens,
+                                         cache_read_tokens=cache_read_tokens,
+                                         cache_write_tokens=cache_write_tokens)

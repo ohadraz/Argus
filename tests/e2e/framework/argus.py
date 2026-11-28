@@ -57,6 +57,16 @@ from investigation_agent.tools.answer import ANSWER_TOOL
 from investigation_agent.tools.changes import CHANGES_TOOL
 from investigation_agent.tools.logs import LOGS_TOOL
 from investigation_agent.tools.metrics import METRICS_TOOL
+from llm_anthropic import (
+    CONTENT_KEY,
+    INPUT_KEY,
+    NAME_KEY,
+    TEXT_KEY,
+    TEXT_TYPE,
+    TOOL_USE_TYPE,
+    TOOLS_KEY,
+    TYPE_FIELD,
+)
 from postmortem_writing.answer import SUBMIT_TOOL_NAME
 from postmortem_writing.grounding import JUDGE_TOOL_NAME
 
@@ -207,14 +217,6 @@ THE_RECORDINGS_THAT_MUST_CARRY_A_FIX = frozenset({
 
 # Not arbitrary! the Target Service names itself in its own log
 THE_SERVICE_NAME = "io-shop"
-
-# Anthropic's own word for a block that calls a tool, declared here rather than
-# imported: it is not on any of the kernel's front doors, and
-# `scripts/seed_a_rehearsal.py` spells it locally for the same reason.
-TOOL_USE_TYPE: Final = "tool_use"
-
-# And its word for a block of plain prose, for the same reason.
-TEXT_TYPE: Final = "text"
 
 # The reads that take a window, whose bounds a replay can move by how late
 # their question arrived. Named rather than every tool but the answers, so an
@@ -1078,10 +1080,10 @@ def _the_times_that_move_on_arrival(body: dict[str, Any], walk_began: datetime) 
     stage one, so look before recording one with arrivals kept.
     """
     return sorted({written
-                   for block in body.get("content", [])
-                   if block.get("type") == TOOL_USE_TYPE
-                   and block.get("name") in _THE_READS_THAT_TAKE_A_WINDOW
-                   for written, instant in instants_in(block.get("input") or {})
+                   for block in body.get(CONTENT_KEY, [])
+                   if block.get(TYPE_FIELD) == TOOL_USE_TYPE
+                   and block.get(NAME_KEY) in _THE_READS_THAT_TAKE_A_WINDOW
+                   for written, instant in instants_in(block.get(INPUT_KEY) or {})
                    if instant >= walk_began})
 
 
@@ -1222,22 +1224,22 @@ def _rebased(answer: dict[str, Any], shift: timedelta) -> dict[str, Any]:
     """
     content = []
 
-    for block in answer.get("content", []):
-        if block.get("type") == TOOL_USE_TYPE:
-            content.append({**block, "input": _the_arguments_moved(block, shift)})
-        elif block.get("type") == TEXT_TYPE:
-            content.append({**block, "text": moved_in(block.get("text", ""), shift)})
+    for block in answer.get(CONTENT_KEY, []):
+        if block.get(TYPE_FIELD) == TOOL_USE_TYPE:
+            content.append({**block, INPUT_KEY: _the_arguments_moved(block, shift)})
+        elif block.get(TYPE_FIELD) == TEXT_TYPE:
+            content.append({**block, TEXT_KEY: moved_in(block.get(TEXT_KEY, ""), shift)})
         else:
             content.append(block)
 
-    return {**answer, "content": content}
+    return {**answer, CONTENT_KEY: content}
 
 
 def _the_arguments_moved(block: dict[str, Any], shift: timedelta) -> dict[str, Any]:
     return {
-        name: value if block.get("name") == SUBMIT_FIX.name and name == FILES_FIELD
+        name: value if block.get(NAME_KEY) == SUBMIT_FIX.name and name == FILES_FIELD
         else moved_in(value, shift)
-        for name, value in (block.get("input") or {}).items()
+        for name, value in (block.get(INPUT_KEY) or {}).items()
     }
 
 
@@ -1326,8 +1328,8 @@ def _less_postmortem(answers: list[str]) -> list[str]:
 
 
 def _the_tools_called_in(answer: dict[str, Any]) -> list[str]:
-    return [block["name"] for block in answer.get("content", [])
-            if block.get("type") == TOOL_USE_TYPE]
+    return [block[NAME_KEY] for block in answer.get(CONTENT_KEY, [])
+            if block.get(TYPE_FIELD) == TOOL_USE_TYPE]
 
 
 def _tokens_spent_to_the_write_up(incident_id: str) -> int:
@@ -1364,10 +1366,10 @@ def _tokens_spent_to_the_write_up(incident_id: str) -> int:
 
 
 def _asked_for_a_postmortem(request: dict[str, Any]) -> bool:
-    return any(tool.get("name") == SUBMIT_TOOL_NAME
-               for tool in request.get("tools", []))
+    return any(tool.get(NAME_KEY) == SUBMIT_TOOL_NAME
+               for tool in request.get(TOOLS_KEY, []))
 
 
 def _asked_to_judge(request: dict[str, Any]) -> bool:
-    return any(tool.get("name") == JUDGE_TOOL_NAME
-               for tool in request.get("tools", []))
+    return any(tool.get(NAME_KEY) == JUDGE_TOOL_NAME
+               for tool in request.get(TOOLS_KEY, []))

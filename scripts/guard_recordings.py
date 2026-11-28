@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Final
 
 from anthropic_double.recordings import is_a_question
+from llm_anthropic import CONTENT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
 
 # The tools that say which stage a walk got to. Spelled here rather than
 # imported: neither `postmortem_writing` nor `codefix_agent` exports its submit
@@ -72,8 +73,6 @@ RECORDINGS_DIR: Final = (
     Path(__file__).resolve().parent.parent
     / "test_support" / "anthropic_double" / "recordings"
 )
-
-TOOL_USE_TYPE: Final = "tool_use"
 
 # What a walk is stored under: the mode it was captured in, in front of its name
 # (`tests.e2e.framework.argus.stored_as`). A reading of one person's message is
@@ -135,8 +134,8 @@ def what_it_asked_for(answer: Path) -> list[str]:
     said = json.loads(answer.read_text(encoding="utf-8"))
 
     return [
-        str(block.get("name")) for block in said.get("content", [])
-        if isinstance(block, dict) and block.get("type") == TOOL_USE_TYPE
+        str(block.get(NAME_KEY)) for block in said.get(CONTENT_KEY, [])
+        if isinstance(block, dict) and block.get(TYPE_FIELD) == TOOL_USE_TYPE
     ]
 
 

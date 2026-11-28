@@ -15,28 +15,24 @@ than of the adapter.
 
 from __future__ import annotations
 
-from typing import Any, Final
+from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core.models import Ask, ToolCall, ToolResult, ToolResults, Transcript, Turn
-from llm_anthropic import to_messages
-
-# Anthropic's own vocabulary for a request's messages. Stated here rather than
-# imported from the code under test: a test that borrowed Argus's spelling
-# would agree with it even when both are wrong.
-ROLE_KEY: Final = "role"
-CONTENT_KEY: Final = "content"
-
-USER_ROLE: Final = "user"
-ASSISTANT_ROLE: Final = "assistant"
-
-TYPE_KEY: Final = "type"
-TOOL_RESULT_TYPE: Final = "tool_result"
-TOOL_USE_ID_KEY: Final = "tool_use_id"
-IS_ERROR_KEY: Final = "is_error"
-TEXT_TYPE: Final = "text"
-TEXT_KEY: Final = "text"
+from llm_anthropic import (
+    ASSISTANT_ROLE,
+    CONTENT_KEY,
+    IS_ERROR_KEY,
+    ROLE_KEY,
+    TEXT_KEY,
+    TEXT_TYPE,
+    TOOL_RESULT_TYPE,
+    TOOL_USE_ID_KEY,
+    TYPE_FIELD,
+    USER_ROLE,
+    to_messages,
+)
 
 
 @pytest.mark.unit
@@ -277,7 +273,7 @@ def _the_result_blocks_of(message: dict[str, Any]) -> list[dict[str, Any]]:
     if not isinstance(content, list):
         return []
 
-    return [block for block in content if block.get(TYPE_KEY) == TOOL_RESULT_TYPE]
+    return [block for block in content if block.get(TYPE_FIELD) == TOOL_RESULT_TYPE]
 
 
 def _the_turn_at(position: int, says: list[str]) -> Assertion[list[dict[str, Any]]]:
@@ -316,7 +312,7 @@ def _the_text_blocks_of(message: dict[str, Any]) -> list[dict[str, Any]]:
     if not isinstance(content, list):
         return []
 
-    return [block for block in content if block.get(TYPE_KEY) == TEXT_TYPE]
+    return [block for block in content if block.get(TYPE_FIELD) == TEXT_TYPE]
 
 
 def _a_turn_that_said(words: str) -> Turn:

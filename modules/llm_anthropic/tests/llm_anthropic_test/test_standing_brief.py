@@ -33,10 +33,14 @@ from core.models import Ask, ModelPolicy, ToolDefinition, Turn
 from llm_anthropic import (
     EPHEMERAL_CACHE,
     LARGEST_UNSTREAMED_ANSWER,
+    MESSAGES_KEY,
     MODEL,
+    SYSTEM_KEY,
+    TEXT_KEY,
     AnthropicLLMClient,
 )
 
+from llm_anthropic_test.framework.anthropic_world import CACHE_CONTROL_KEY
 from llm_anthropic_test.framework.llm import an_api_that_answers, settings_that_reach_no_api
 
 SOME_BRIEF = (
@@ -159,7 +163,7 @@ def _the_system_prompt_said(api: Mock, brief: str) -> Assertion[Turn]:
     def assertion(_: Turn) -> bool:
         said = _what_was_sent_as_the_system_prompt(api)
 
-        if not any(block.get("text") == brief for block in said):
+        if not any(block.get(TEXT_KEY) == brief for block in said):
             raise AssertionError(
                 f"Expected the brief to be sent as the system prompt, and "
                 f"[{said}] was sent instead."
@@ -178,7 +182,7 @@ def _the_first_message_did_not(api: Mock, brief: str) -> Assertion[Turn]:
     still decides where the cacheable prefix ends.
     """
     def assertion(_: Turn) -> bool:
-        first = api.messages.create.call_args.kwargs["messages"][0]
+        first = api.messages.create.call_args.kwargs[MESSAGES_KEY][0]
 
         if brief in str(first):
             raise AssertionError(
@@ -195,7 +199,7 @@ def _the_system_prompt_asked_to_be_cached(api: Mock) -> Assertion[Turn]:
     """That the standing block named a breakpoint, and the right one."""
     def assertion(_: Turn) -> bool:
         said = _what_was_sent_as_the_system_prompt(api)
-        marked = [block.get("cache_control") for block in said]
+        marked = [block.get(CACHE_CONTROL_KEY) for block in said]
 
         if EPHEMERAL_CACHE not in marked:
             raise AssertionError(
@@ -217,7 +221,7 @@ def _every_turn_was_told_the_same(api: Mock) -> Assertion[list[Turn]]:
     text.
     """
     def assertion(_: list[Turn]) -> bool:
-        each = [call.kwargs.get("system") for call in api.messages.create.call_args_list]
+        each = [call.kwargs.get(SYSTEM_KEY) for call in api.messages.create.call_args_list]
 
         if len(each) < 2:
             raise AssertionError(
@@ -247,7 +251,7 @@ def _every_turn_was_told_the_same(api: Mock) -> Assertion[list[Turn]]:
 def _nothing_was_sent_as_a_system_prompt(api: Mock) -> Assertion[Turn]:
     """That an agent with no standing text sends no `system` at all."""
     def assertion(_: Turn) -> bool:
-        said = api.messages.create.call_args.kwargs.get("system")
+        said = api.messages.create.call_args.kwargs.get(SYSTEM_KEY)
 
         if said:
             raise AssertionError(
@@ -274,7 +278,7 @@ def _what_was_sent_as_the_system_prompt(api: Mock,
     agent.
     """
     asking = api.messages.stream if streamed else api.messages.create
-    said = asking.call_args.kwargs.get("system")
+    said = asking.call_args.kwargs.get(SYSTEM_KEY)
 
     if not isinstance(said, list):
         raise AssertionError(
@@ -337,7 +341,7 @@ def _the_streamed_request_said(api: Mock, brief: str) -> Assertion[Turn]:
     def assertion(_: Turn) -> bool:
         said = _what_was_sent_as_the_system_prompt(api, streamed=True)
 
-        if not any(block.get("text") == brief for block in said):
+        if not any(block.get(TEXT_KEY) == brief for block in said):
             raise AssertionError(
                 f"Expected the streamed request to carry the brief, and "
                 f"[{said}] was sent instead."
@@ -357,7 +361,7 @@ def _the_streamed_request_asked_to_be_cached(api: Mock) -> Assertion[Turn]:
     """
     def assertion(_: Turn) -> bool:
         said = _what_was_sent_as_the_system_prompt(api, streamed=True)
-        marked = [block.get("cache_control") for block in said]
+        marked = [block.get(CACHE_CONTROL_KEY) for block in said]
 
         if EPHEMERAL_CACHE not in marked:
             raise AssertionError(

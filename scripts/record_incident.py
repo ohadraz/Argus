@@ -85,6 +85,7 @@ from incident_memory.filing import UnreadableRecord, get_undelivered
 from incident_record.repository import runs, synopses
 from incident_record.repository.runs import RunState
 from investigation_agent.tools.answer import ANSWER_TOOL
+from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
 from postmortem_writing import WRITE_UP_TOOLS
 from postmortem_writing.answer import LESSONS_FIELD, SUBMIT_TOOL_NAME, WENT_WELL_FIELD
 from postmortem_writing.grounding import (
@@ -139,7 +140,6 @@ from tests.e2e.framework.argus import (
     RECORDED_UPSTREAM_DEPENDENCY_FAILURE,
     THE_RECORDINGS_THAT_MUST_CARRY_A_FIX,
     THE_SERVICE_NAME,
-    TOOL_USE_TYPE,
     judged_as,
     stored_as,
     the_anchor_file_for,
@@ -1742,8 +1742,8 @@ def _calls_the_write_up(answer: Path) -> bool:
     """Whether an answer is one of the write-up's - the answer itself, or the
     order of its chain asked after it - by the tools the agent says its
     write-up calls."""
-    return any(block.get("type") == TOOL_USE_TYPE and block.get("name") in WRITE_UP_TOOLS
-               for block in load(answer.stem).get("content", []))
+    return any(block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) in WRITE_UP_TOOLS
+               for block in load(answer.stem).get(CONTENT_KEY, []))
 
 
 def _where_the_write_up_begins(stored: str) -> int:
@@ -1766,8 +1766,8 @@ def _where_the_write_up_begins(stored: str) -> int:
     # so it comes after the write-up and is recorded afresh with it.
     after = [answer.stem for answer in answers[begins:]
              if not _calls_the_write_up(answer) and not _calls_the_synopsis(answer)
-             and any(block.get("type") == TOOL_USE_TYPE
-                     for block in load(answer.stem).get("content", []))]
+             and any(block.get(TYPE_FIELD) == TOOL_USE_TYPE
+                     for block in load(answer.stem).get(CONTENT_KEY, []))]
     if after:
         raise RuntimeError(f"[{stored}] answers the walk again after its write-up: {after}")
 
@@ -1784,8 +1784,8 @@ _THE_OLD_SYNOPSIS: Final = "-synopsis-set-aside"
 def _calls_the_synopsis(answer: Path) -> bool:
     """Whether an answer is one of the executive synopsis's, by the tool its
     overview is submitted through."""
-    return any(block.get("type") == TOOL_USE_TYPE and block.get("name") == OVERVIEW_TOOL_NAME
-               for block in load(answer.stem).get("content", []))
+    return any(block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == OVERVIEW_TOOL_NAME
+               for block in load(answer.stem).get(CONTENT_KEY, []))
 
 
 def _the_old_synopsis_is_set_aside(stored: str) -> int:
@@ -1932,8 +1932,8 @@ def _the_walk_is_taken_from(source: str, stored: str, whole: bool = False) -> No
 
 
 def _the_tools_called_in(answer: Path) -> list[str]:
-    return [block["name"] for block in load(answer.stem).get("content", [])
-            if block.get("type") == TOOL_USE_TYPE]
+    return [block[NAME_KEY] for block in load(answer.stem).get(CONTENT_KEY, [])
+            if block.get(TYPE_FIELD) == TOOL_USE_TYPE]
 
 
 def _put_the_write_up_in_place(stored: str, begins: int) -> list[str]:
@@ -2308,9 +2308,9 @@ def _the_replay_held_under_the_judge(stored: str, incident_id: str) -> None:
 
 def _the_flags_in(answer: Path) -> list[dict[str, Any]]:
     """Each flag one of the judge's recorded answers raised, as it came."""
-    return [flag for block in load(answer.stem).get("content", [])
-            if block.get("type") == TOOL_USE_TYPE and block.get("name") == JUDGE_TOOL_NAME
-            and isinstance(flags := block.get("input", {}).get(FLAGS_FIELD), list)
+    return [flag for block in load(answer.stem).get(CONTENT_KEY, [])
+            if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == JUDGE_TOOL_NAME
+            and isinstance(flags := block.get(INPUT_KEY, {}).get(FLAGS_FIELD), list)
             for flag in flags if isinstance(flag, dict)]
 
 
@@ -2353,9 +2353,9 @@ def _what_went_well_came_as_items(stored: str, started_at: float) -> None:
 
 def _what_went_well_in(answer: Path) -> list[Any]:
     """Each item of what went well a write-up's answer submitted, as it came."""
-    return [item for block in load(answer.stem).get("content", [])
-            if block.get("type") == TOOL_USE_TYPE and block.get("name") == SUBMIT_TOOL_NAME
-            and isinstance(lessons := block.get("input", {}).get(LESSONS_FIELD), dict)
+    return [item for block in load(answer.stem).get(CONTENT_KEY, [])
+            if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == SUBMIT_TOOL_NAME
+            and isinstance(lessons := block.get(INPUT_KEY, {}).get(LESSONS_FIELD), dict)
             and isinstance(went_well := lessons.get(WENT_WELL_FIELD), list)
             for item in went_well]
 
