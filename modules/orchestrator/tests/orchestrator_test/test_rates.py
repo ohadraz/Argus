@@ -25,8 +25,9 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from argus_testkit.collecting import Kept
 from core.models import PublishedRates, RatesUnavailable
+from exchange_rate_source import PublishedRatesRead
 from incident_cost import RateTable
-from orchestrator.rates import HeldRates, Published, todays_rates
+from orchestrator.rates import HeldRates, todays_rates
 
 SOME_BASE_CURRENCY = "usd"
 SOME_OTHER_CURRENCY = "eur"
@@ -219,7 +220,7 @@ def _nothing_is_held() -> HeldRates:
     return held_rates
 
 
-def _a_provider_publishing(rates: PublishedRates, asked: Kept[str]) -> Published:
+def _a_provider_publishing(rates: PublishedRates, asked: Kept[str]) -> PublishedRatesRead:
     def published(base: str) -> PublishedRates:
         asked.take(base)
 
@@ -228,7 +229,7 @@ def _a_provider_publishing(rates: PublishedRates, asked: Kept[str]) -> Published
     return published
 
 
-def _a_provider_that_cannot_be_read() -> Published:
+def _a_provider_that_cannot_be_read() -> PublishedRatesRead:
     def published(dont_care_base: str) -> PublishedRates:
         raise RatesUnavailable("dont care")
 

@@ -48,7 +48,7 @@ type AskHrSource = Callable[..., httpx2.Response]
 # The resource this reads. A path rather than a URL: the client joins it to
 # whichever base address it was built with, which is the whole point of aiming
 # that address at the demo.
-_THE_PAY_BANDS: Final = "/api/v1/pay-grades-and-bands/job-titles"
+THE_PAY_BANDS: Final = "/api/v1/pay-grades-and-bands/job-titles"
 
 # BambooHR authenticates an API key as the username of a basic-auth pair, with
 # any password at all. The password is not a secret and is not read - it is
@@ -58,14 +58,22 @@ _ANY_PASSWORD: Final = "x"
 # The provider's own wire vocabulary. A typo in one of these is a title that
 # silently has no band rather than an error, which is why they are named once
 # and read nowhere else.
-_GROUPS: Final = "groups"
-_LEVELS: Final = "levels"
-_JOB_TITLES: Final = "jobTitles"
-_JOB_TITLE: Final = "jobTitle"
-_MINIMUM: Final = "min"
-_MIDPOINT: Final = "mid"
-_MAXIMUM: Final = "max"
-_CURRENCY_CODE: Final = "currencyCode"
+GROUPS: Final = "groups"
+LEVELS: Final = "levels"
+JOB_TITLES: Final = "jobTitles"
+JOB_TITLE: Final = "jobTitle"
+MINIMUM: Final = "min"
+MIDPOINT: Final = "mid"
+MAXIMUM: Final = "max"
+CURRENCY_CODE: Final = "currencyCode"
+
+# What reading an answer in a shape other than the one above raises: a field
+# missing, a value of another kind than the field holds, a figure that is no
+# number. Each is the source answering something this cannot read, which is
+# `PayBandsUnavailable` - never a raw error out of the middle of the reading,
+# which every caller lets through to fail the whole write-up.
+_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
+                                    ArithmeticError)
 
 
 def pay_bands(settings: BambooHrSettings,
@@ -89,37 +97,53 @@ def pay_bands(settings: BambooHrSettings,
             "be read"
         )
 
-    return _as_bands_by_title(_read(settings, asking))
+    answered = _read(settings, asking)
 
-
-def _read(settings: BambooHrSettings, asking: AskHrSource) -> dict[str, Any]:
     try:
-        answer = asking(f"{settings.hr_base_url}{_THE_PAY_BANDS}",
+        return _as_bands_by_title(answered)
+    except _A_SHAPE_THIS_CANNOT_READ as error:
+        raise PayBandsUnavailable(
+            f"the HR source answered in a shape this cannot read: {error!r}"
+        ) from error
+
+
+def _read(settings: BambooHrSettings, asking: AskHrSource) -> Any:
+    """The source's answer, parsed but not yet read: whatever JSON it sent."""
+    try:
+        answer = asking(f"{settings.hr_base_url}{THE_PAY_BANDS}",
                         auth=(settings.hr_api_key, _ANY_PASSWORD),
                         timeout=settings.hr_timeout_seconds)
         answer.raise_for_status()
 
-        return dict(answer.json())
+        return answer.json()
     except (httpx2.HTTPError, ValueError) as error:
         raise PayBandsUnavailable(
             f"the HR source could not be read: {error}"
         ) from error
 
 
-def _as_bands_by_title(document: dict[str, Any]) -> PayBandsByTitle:
-    return {
-        title: _a_band(level)
-        for group in document.get(_GROUPS, [])
-        for level in group.get(_LEVELS, [])
-        for title in _titles_on(level)
-    }
+def _as_bands_by_title(document: Any) -> PayBandsByTitle:
+    """Each title against the band of the first level the source lists it on.
+
+    Kept rather than overwritten: a title met again on a later level is the
+    misconfiguration `pay_bands` names, and the first listing stands.
+    """
+    bands: dict[str, PayBand] = {}
+
+    for group in document.get(GROUPS, []):
+        for level in group.get(LEVELS, []):
+            for title in _titles_on(level):
+                if title not in bands:
+                    bands[title] = _a_band(level)
+
+    return bands
 
 
 def _titles_on(level: dict[str, Any]) -> list[str]:
     return [
-        title[_JOB_TITLE]
-        for title in level.get(_JOB_TITLES, [])
-        if title.get(_JOB_TITLE)
+        title[JOB_TITLE]
+        for title in level.get(JOB_TITLES, [])
+        if title.get(JOB_TITLE)
     ]
 
 
@@ -129,8 +153,8 @@ def _a_band(level: dict[str, Any]) -> PayBand:
     "USD", and compared as written, a band in the reporting currency would read
     as a foreign one with no rate to convert it at."""
     return PayBand(
-        minimum=Decimal(str(level[_MINIMUM])),
-        midpoint=Decimal(str(level[_MIDPOINT])),
-        maximum=Decimal(str(level[_MAXIMUM])),
-        currency=level[_CURRENCY_CODE].lower()
+        minimum=Decimal(str(level[MINIMUM])),
+        midpoint=Decimal(str(level[MIDPOINT])),
+        maximum=Decimal(str(level[MAXIMUM])),
+        currency=level[CURRENCY_CODE].lower()
     )

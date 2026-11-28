@@ -11,29 +11,39 @@ and only the answer is written.
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Any, NamedTuple
 
 import httpx2
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, attempting
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    a_factory_that_must_not_be_called,
+    all_of,
+    attempting,
+    nothing_was_collected,
+)
 from argus_testkit.collecting import Kept
 from pay_band_source import PayBand
-from pay_band_source.bamboohr_adapter import AskHrSource, pay_bands
+from pay_band_source.bamboohr_adapter import (
+    CURRENCY_CODE,
+    GROUPS,
+    MIDPOINT,
+    MINIMUM,
+    THE_PAY_BANDS,
+    AskHrSource,
+    pay_bands,
+)
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source.bands import PayBandsByTitle, PayBandsUnavailable
 
-# The provider's own field names, spelled out here rather than shared with the
-# module under test: the assertion is that Argus reads *these*, and a constant
-# imported from the reader would agree with itself whatever it was renamed to.
-GROUPS = "groups"
-LEVELS = "levels"
-JOB_TITLES = "jobTitles"
-JOB_TITLE = "jobTitle"
-MIN = "min"
-MID = "mid"
-MAX = "max"
-CURRENCY_CODE = "currencyCode"
+from pay_band_source_test.framework.bamboohr_world import (
+    a_document_as_bamboohr_writes,
+    a_level_as_bamboohr_writes,
+)
 
 SOME_TITLE = "Junior Kuki"
 SOME_OTHER_TITLE_ON_THE_SAME_LEVEL = "Senior Kuki"
@@ -59,14 +69,19 @@ def test_a_title_carries_the_band_of_the_level_it_is_assigned_to() -> None:
     some_other_minimum_pay_band = Decimal(190_000)
     some_other_midpoint_pay_band = Decimal(220_000)
     some_other_maximum_pay_band = Decimal(250_000)
-    some_band = _a_pay_band(some_minimum_pay_band, some_midpoint_pay_band, some_maximum_pay_band)
-    some_other_band = _a_pay_band(
-        some_other_minimum_pay_band, some_other_midpoint_pay_band, some_other_maximum_pay_band)
-    some_level = _a_level(some_band, SOME_TITLE, SOME_OTHER_TITLE_ON_THE_SAME_LEVEL)
-    some_other_level = _a_level(some_other_band, SOME_OTHER_TITLE)
-    a_source_answering = _a_source_answering(_a_group(some_level, some_other_level))
 
     Scenario() \
+        .given(
+            some_band := _a_pay_band(some_minimum_pay_band, some_midpoint_pay_band,
+                                     some_maximum_pay_band),
+            some_other_band := _a_pay_band(some_other_minimum_pay_band,
+                                           some_other_midpoint_pay_band,
+                                           some_other_maximum_pay_band),
+            a_source_answering := _a_source_answering(_a_group(
+                _a_level(some_band, SOME_TITLE, SOME_OTHER_TITLE_ON_THE_SAME_LEVEL),
+                _a_level(some_other_band, SOME_OTHER_TITLE)
+            ))
+        ) \
         .when(
             lambda: pay_bands(settings=_settings_with(SOME_KEY),
                               asking=a_source_answering)
@@ -85,13 +100,15 @@ def test_every_title_on_a_level_carries_that_level_s_band() -> None:
     some_minimum_pay_band = Decimal(150_000)
     some_midpoint_pay_band = Decimal(175_000)
     some_maximum_pay_band = Decimal(200_000)
-    some_band = _a_pay_band(
-        some_minimum_pay_band, some_midpoint_pay_band, some_maximum_pay_band)
-    some_level = _a_level(
-        some_band, SOME_TITLE, SOME_OTHER_TITLE_ON_THE_SAME_LEVEL)
-    a_source_answering = _a_source_answering(_a_group(some_level))
 
     Scenario() \
+        .given(
+            some_band := _a_pay_band(some_minimum_pay_band, some_midpoint_pay_band,
+                                     some_maximum_pay_band),
+            a_source_answering := _a_source_answering(_a_group(
+                _a_level(some_band, SOME_TITLE, SOME_OTHER_TITLE_ON_THE_SAME_LEVEL)
+            ))
+        ) \
         .when(
             lambda: pay_bands(settings=_settings_with(SOME_KEY),
                               asking=a_source_answering)
@@ -103,14 +120,53 @@ def test_every_title_on_a_level_carries_that_level_s_band() -> None:
 
 
 @pytest.mark.unit
+def test_a_title_on_two_levels_carries_the_band_of_the_first_the_source_lists() -> None:
+    # A misconfiguration at the source, and one an incident's cost should not
+    # fail on: the level listed first is taken, every time, rather than
+    # whichever the inversion happened to meet last.
+    some_minimum_pay_band = Decimal(150_000)
+    some_midpoint_pay_band = Decimal(175_000)
+    some_maximum_pay_band = Decimal(200_000)
+    some_other_minimum_pay_band = Decimal(190_000)
+    some_other_midpoint_pay_band = Decimal(220_000)
+    some_other_maximum_pay_band = Decimal(250_000)
+
+    Scenario() \
+        .given(
+            the_first_band := _a_pay_band(some_minimum_pay_band, some_midpoint_pay_band,
+                                          some_maximum_pay_band),
+            the_second_band := _a_pay_band(some_other_minimum_pay_band,
+                                           some_other_midpoint_pay_band,
+                                           some_other_maximum_pay_band),
+            a_source_answering := _a_source_answering(_a_group(
+                _a_level(the_first_band, SOME_TITLE),
+                _a_level(the_second_band, SOME_TITLE)
+            ))
+        ) \
+        .when(
+            lambda: pay_bands(settings=_settings_with(SOME_KEY),
+                              asking=a_source_answering)
+        ) \
+        .then(
+            _the_band_for(SOME_TITLE, is_=the_first_band)
+        )
+
+
+@pytest.mark.unit
 def test_a_band_s_currency_is_spelled_as_argus_spells_one() -> None:
     # The provider writes "USD"; the reporting currency and every rate table
     # Argus holds write "usd". Compared as written, a band in the reporting
     # currency would read as a foreign one, with no rate to convert it at.
-    some_band = _a_pay_band(Decimal(150_000), Decimal(175_000), Decimal(200_000))
-    a_source_answering = _a_source_answering(_a_group(_a_level(some_band, SOME_TITLE)))
+    dont_care_minimum_pay_band = Decimal(150_000)
+    dont_care_midpoint_pay_band = Decimal(175_000)
+    dont_care_maximum_pay_band = Decimal(200_000)
 
     Scenario() \
+        .given(
+            some_band := _a_pay_band(dont_care_minimum_pay_band, dont_care_midpoint_pay_band,
+                                     dont_care_maximum_pay_band),
+            a_source_answering := _a_source_answering(_a_group(_a_level(some_band, SOME_TITLE)))
+        ) \
         .when(
             lambda: pay_bands(settings=_settings_with(SOME_KEY),
                               asking=a_source_answering)
@@ -128,12 +184,15 @@ def test_a_title_no_level_lists_has_no_band() -> None:
     dont_care_minimum_pay_band = Decimal(150_000)
     dont_care_midpoint_pay_band = Decimal(175_000)
     dont_care_maximum_pay_band = Decimal(200_000)
-    some_band = _a_pay_band(
-        dont_care_minimum_pay_band, dont_care_midpoint_pay_band, dont_care_maximum_pay_band)
-    some_level = _a_level(some_band, SOME_TITLE)
-    a_source_answering = _a_source_answering(_a_group(some_level))
 
     Scenario() \
+        .given(
+            a_source_answering := _a_source_answering(_a_group(_a_level(
+                _a_pay_band(dont_care_minimum_pay_band, dont_care_midpoint_pay_band,
+                            dont_care_maximum_pay_band),
+                SOME_TITLE
+            )))
+        ) \
         .when(
             lambda: pay_bands(settings=_settings_with(SOME_KEY),
                               asking=a_source_answering)
@@ -144,15 +203,36 @@ def test_a_title_no_level_lists_has_no_band() -> None:
 
 
 @pytest.mark.unit
+def test_without_a_credential_the_source_is_never_asked() -> None:
+    # Two things, and the second is the one that matters. Reporting "could not
+    # be read" keeps the minutes unpriced rather than free; not asking at all
+    # is what stops an unconfigured deployment authenticating as nobody against
+    # whatever address it happens to hold.
+    Scenario() \
+        .given(
+            settings_without_a_key := _settings_with(""),
+            the_source_was_asked := Kept[bool]()
+        ) \
+        .when(
+            attempting(lambda: pay_bands(
+                settings=settings_without_a_key,
+                asking=a_factory_that_must_not_be_called(the_source_was_asked)))
+        ) \
+        .then(all_of(
+            _the_source_said_it_could_not_be_read(),
+            nothing_was_collected(the_source_was_asked)
+        ))
+
+
+@pytest.mark.unit
 def test_a_source_that_prices_nothing_is_not_a_source_that_could_not_be_read() -> None:
     # The distinction the whole port exists for. An organisation that has
     # configured no bands prices nothing, and that is a fact about it; a source
     # that refused to answer is not a fact about anything, and reporting the
     # two the same way would publish "this response cost nothing" out of an
     # outage in Argus's own dependencies.
-    a_source_answering_nothing = _a_source_answering(_a_group())
-
     Scenario() \
+        .given(a_source_answering_nothing := _a_source_answering(_a_group())) \
         .when(
             lambda: pay_bands(settings=_settings_with(SOME_KEY),
                               asking=a_source_answering_nothing)
@@ -172,28 +252,56 @@ def test_a_source_that_prices_nothing_is_not_a_source_that_could_not_be_read() -
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("answer", [
+    # Each a callable, since the builders it is written with are defined below.
+    pytest.param(lambda: b"not json", id="not-json"),
+    pytest.param(lambda: _as_json(["some", "list"]), id="a-list"),
+    pytest.param(lambda: _as_json({GROUPS: "some text"}), id="groups-not-a-list-of-objects"),
+    pytest.param(lambda: _as_json(_a_group(_a_level_with(MINIMUM, removed=True))),
+                 id="a-level-missing-a-figure"),
+    pytest.param(lambda: _as_json(_a_group(_a_level_with(MIDPOINT, "some text"))),
+                 id="a-figure-that-is-no-number"),
+    pytest.param(lambda: _as_json(_a_group(_a_level_with(CURRENCY_CODE, None))),
+                 id="a-currency-that-is-not-text")
+])
+def test_an_answer_in_a_shape_this_cannot_read_is_a_source_that_could_not_be_read(
+    answer: Callable[[], bytes]
+) -> None:
+    # Not a raw error out of the middle of the reading: everything above
+    # catches `PayBandsUnavailable` and writes the document without the figure,
+    # and anything else fails the whole write-up over one source's answer.
+    Scenario() \
+        .given(a_source := _a_source_answering_bytes(answer())) \
+        .when(
+            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY), asking=a_source))
+        ) \
+        .then(
+            _the_source_said_it_could_not_be_read()
+        )
+
+
+@pytest.mark.unit
 def test_the_bands_are_asked_for_at_the_providers_own_path_with_the_key() -> None:
     # What the seam swallows everywhere else in this file. A wrong path or a
     # key sent as something other than the basic-auth username fails only
     # against a real account - every test here would pass, because the fake
     # answers whatever it is asked.
-    a_request: Kept[_AskedFor] = Kept()
-    a_source = _a_source_recording_the_request_into(a_request)
-
     Scenario() \
+        .given(
+            a_request := Kept[_AskedFor](),
+            a_source := _a_source_recording_the_request_into(a_request)
+        ) \
         .when(
             lambda: pay_bands(settings=_settings_with(SOME_KEY), asking=a_source)
         ) \
         .then(all_of(
-            _the_url_asked_for_was(
-                f"{DONT_CARE_URL}/api/v1/pay-grades-and-bands/job-titles",
-                a_request),
+            _the_url_asked_for_was(f"{DONT_CARE_URL}{THE_PAY_BANDS}", a_request),
             _the_key_was_sent_as_the_username(SOME_KEY, a_request)
         ))
 
 
-def _a_pay_band(minimum: Decimal, 
-                midpoint: Decimal, 
+def _a_pay_band(minimum: Decimal,
+                midpoint: Decimal,
                 maximum: Decimal,
                 currency: str = SOME_CURRENCY) -> PayBand:
     """A band as Argus holds it - three figures and what they are in."""
@@ -206,23 +314,35 @@ def _a_pay_band(minimum: Decimal,
 
 
 def _a_level(band: PayBand, *titles: str) -> dict[str, Any]:
-    """One level in the provider's own shape: a band, its currency code upper
-    case as the provider writes it, and the titles on it."""
-    return {
-        MIN: int(band.minimum),
-        MID: int(band.midpoint),
-        MAX: int(band.maximum),
-        CURRENCY_CODE: band.currency.upper(),
-        JOB_TITLES: [{JOB_TITLE: title} for title in titles]
-    }
+    """One level in the provider's own shape, written by the stand-in's own
+    writer, so the two cannot spell one apart."""
+    return a_level_as_bamboohr_writes(band, *titles)
 
 
 def _a_group(*levels: dict[str, Any]) -> dict[str, Any]:
-    return {
-        GROUPS: [
-            {LEVELS: list(levels)}
-        ]
-    }
+    """The provider's document holding one group of these levels, written by the
+    stand-in's own writer."""
+    return a_document_as_bamboohr_writes(levels)
+
+
+def _a_level_with(field: str, value: Any = None, removed: bool = False) -> dict[str, Any]:
+    """A level otherwise well formed, with one field set to `value` - or,
+    `removed`, left off."""
+    dont_care_minimum_pay_band = Decimal(150_000)
+    dont_care_midpoint_pay_band = Decimal(175_000)
+    dont_care_maximum_pay_band = Decimal(200_000)
+    dont_care_band = _a_pay_band(
+        dont_care_minimum_pay_band, dont_care_midpoint_pay_band, dont_care_maximum_pay_band)
+    level = _a_level(dont_care_band, SOME_TITLE)
+
+    if removed:
+        return {name: held for name, held in level.items() if name != field}
+
+    return {**level, field: value}
+
+
+def _as_json(document: object) -> bytes:
+    return json.dumps(document).encode()
 
 
 def _a_source_answering(document: dict[str, Any]) -> AskHrSource:
@@ -230,6 +350,16 @@ def _a_source_answering(document: dict[str, Any]) -> AskHrSource:
         return httpx2.Response(200,
                               request=httpx2.Request("GET", DONT_CARE_URL),
                               json=document)
+
+    return answering
+
+
+def _a_source_answering_bytes(content: bytes) -> AskHrSource:
+    """A source answering 200 with these bytes, whatever they are."""
+    def answering(dont_care_url: str, **dont_care_kwargs: Any) -> httpx2.Response:
+        return httpx2.Response(200,
+                              request=httpx2.Request("GET", DONT_CARE_URL),
+                              content=content)
 
     return answering
 
@@ -333,7 +463,7 @@ def _the_url_asked_for_was(expected: str,
     return assertion
 
 
-def _the_key_was_sent_as_the_username(expected: str, 
+def _the_key_was_sent_as_the_username(expected: str,
                                       request: Kept[_AskedFor]) -> Assertion[PayBandsByTitle]:
     def assertion(dont_care_bands: PayBandsByTitle) -> bool:
         sent = request.only().auth

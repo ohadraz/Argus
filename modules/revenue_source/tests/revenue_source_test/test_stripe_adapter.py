@@ -5,21 +5,24 @@ credential, which must report that it could not answer rather than sending a
 request under a credential nobody chose. The other a stack should not be the
 only witness to: the provider's own vocabulary - its status words, its minor
 units - read into Argus's object, which is the whole reason anything above
-this module never sees either.
+this module never sees either. With them, what the port's suite cannot ask of
+a listing it serves whole: a failure part way through it, a charge in a shape
+this cannot read, and the HTTP client closed however the listing ends.
 
 What is injected is the client factory, so the SDK's request path stays real
 and only its answer is written. Whether that path reaches Stripe correctly -
-pagination, the base address, the credential - is proven in the e2e stack.
+pagination, the base address, the credential - is the port's suite's, over a
+Stripe served on loopback.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import Mock
+from unittest.mock import Mock, create_autospec
 
 import pytest
 from argus_testkit import (
@@ -32,22 +35,37 @@ from argus_testkit import (
     nothing_was_collected,
 )
 from revenue_source import Charge, RevenueUnavailable
-from revenue_source.stripe_adapter import charges_between
+from revenue_source.stripe_adapter import (
+    A_FULL_PAGE,
+    AMOUNT,
+    AMOUNT_REFUNDED,
+    AT_OR_AFTER,
+    AT_OR_BEFORE,
+    CREATED,
+    CURRENCY,
+    LIMIT,
+    MINOR_UNITS_IN_A_MAJOR_ONE,
+    STATUS,
+    SUCCEEDED,
+    charges_between,
+)
 from revenue_source.stripe_settings import StripeSettings
+from stripe import APIConnectionError, RequestsClient, StripeError
 
-# The provider's own words for what happened to a charge, spelled out here
-# rather than shared with the module under test: the assertion is that Argus
-# reads *these* strings, and a constant imported from the reader would agree
-# with itself whatever it was renamed to.
-SUCCEEDED = "succeeded"
-FAILED = "failed"
-PENDING = "pending"
+from revenue_source_test.framework.stripe_world import (
+    FAILED,
+    PENDING,
+    a_charge_as_stripe_writes,
+)
 
 SOME_CURRENCY = "usd"
-
-# What the provider counts in. Two decimal places for every currency this shop
-# can be paid in.
-MINOR_UNITS_IN_A_MAJOR_ONE = 100
+DONT_CARE_AMOUNT = 4_000
+DONT_CARE_KEY = "dont care"
+NOTHING_REFUNDED = 0
+SOME_WINDOW_END = datetime(2026, 9, 3, 12, 0, tzinfo=UTC)
+SOME_WINDOW_START = SOME_WINDOW_END - timedelta(hours=1)
+# Less than the second Stripe dates a charge to.
+HALF_A_SECOND = timedelta(milliseconds=500)
 
 
 @pytest.mark.unit
@@ -55,25 +73,29 @@ def test_without_a_credential_the_provider_is_never_asked() -> None:
     # Two things, and the second is the one that matters. Reporting "could not
     # be read" keeps the estimate absent rather than zero; not building a
     # client at all is what stops an unconfigured deployment authenticating as
-    # nobody against whatever address it happens to hold.
-    some_window_end = datetime(2026, 9, 3, 12, 0, tzinfo=UTC)
-    some_window_start = some_window_end - timedelta(hours=1)
-    settings_without_a_key = _settings_with(api_key="")
-    a_client_was_asked_for: Kept[bool] = Kept()
-
+    # nobody against whatever address it happens to hold - nor an HTTP client
+    # it would then have to close.
     Scenario() \
+        .given(
+            settings_without_a_key := _settings_with(api_key=""),
+            a_client_was_asked_for := Kept[bool](),
+            an_http_client_was_asked_for := Kept[bool]()
+        ) \
         .when(
             attempting(
                 lambda: charges_between(
-                    some_window_start, some_window_end,
+                    SOME_WINDOW_START, SOME_WINDOW_END,
                     settings=settings_without_a_key,
-                    client_of=a_factory_that_must_not_be_called(a_client_was_asked_for))
+                    client_of=a_factory_that_must_not_be_called(a_client_was_asked_for),
+                    http_client_of=a_factory_that_must_not_be_called(
+                        an_http_client_was_asked_for))
             )
         ) \
         .then(
             all_of(
                 _the_source_said_it_could_not_be_read(),
-                nothing_was_collected(a_client_was_asked_for)
+                nothing_was_collected(a_client_was_asked_for),
+                nothing_was_collected(an_http_client_was_asked_for)
             )
         )
 
@@ -85,23 +107,20 @@ def test_only_money_that_arrived_is_reported_as_having_arrived() -> None:
     # read as "anything but failed" - a window full of pending charges becomes
     # revenue the shop was never paid, and the incident it is compared against
     # looks cheap in exactly the same proportion.
-    some_window_end = datetime(2026, 9, 3, 12, 0, tzinfo=UTC)
-    some_window_start = some_window_end - timedelta(hours=1)
-    dont_care_amount = 4_000
-
     Scenario() \
         .given(
             reported := [
-                _a_reported_charge(of=dont_care_amount, status=SUCCEEDED),
-                _a_reported_charge(of=dont_care_amount, status=FAILED),
-                _a_reported_charge(of=dont_care_amount, status=PENDING)
+                _a_reported_charge(of=DONT_CARE_AMOUNT, status=SUCCEEDED),
+                _a_reported_charge(of=DONT_CARE_AMOUNT, status=FAILED),
+                _a_reported_charge(of=DONT_CARE_AMOUNT, status=PENDING)
             ]
         ) \
         .when(
             lambda: list(charges_between(
-                some_window_start, some_window_end,
-                settings=_settings_with(api_key="dont care"),
-                client_of=_a_provider_reporting(*reported)))
+                SOME_WINDOW_START, SOME_WINDOW_END,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=_a_provider_reporting(*reported),
+                http_client_of=_an_http_client))
         ) \
         .then(
             all_of(
@@ -117,13 +136,10 @@ def test_what_the_provider_counts_in_minor_units_leaves_here_as_money() -> None:
     # Cents in, money out. A hundredfold is not the kind of error a reader
     # notices in a published figure, and everything downstream - the baseline,
     # the loss, the summary - is stated in whatever this returns.
-    some_window_end = datetime(2026, 9, 3, 12, 0, tzinfo=UTC)
-    some_window_start = some_window_end - timedelta(hours=1)
-    some_amount_in_minor_units = 4_000
-    some_refund_in_minor_units = 250
-
     Scenario() \
         .given(
+            some_amount_in_minor_units := 4_000,
+            some_refund_in_minor_units := 250,
             reported := [
                 _a_reported_charge(of=some_amount_in_minor_units,
                                    refunded=some_refund_in_minor_units)
@@ -131,9 +147,10 @@ def test_what_the_provider_counts_in_minor_units_leaves_here_as_money() -> None:
         ) \
         .when(
             lambda: list(charges_between(
-                some_window_start, some_window_end,
-                settings=_settings_with(api_key="dont care"),
-                client_of=_a_provider_reporting(*reported)))
+                SOME_WINDOW_START, SOME_WINDOW_END,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=_a_provider_reporting(*reported),
+                http_client_of=_an_http_client))
         ) \
         .then(
             all_of(
@@ -144,25 +161,30 @@ def test_what_the_provider_counts_in_minor_units_leaves_here_as_money() -> None:
 
 
 @pytest.mark.unit
-def test_a_charge_nobody_refunded_is_reported_as_refunding_nothing() -> None:
-    # The provider omits the field rather than sending a zero, and a charge
-    # read as having no refundable total at all would be one this cannot sum.
-    some_window_end = datetime(2026, 9, 3, 12, 0, tzinfo=UTC)
-    some_window_start = some_window_end - timedelta(hours=1)
-    dont_care_amount = 4_000
-
+def test_a_window_is_asked_for_in_whole_seconds_both_ends_included_a_full_page_at_a_time() -> None:
+    # Stripe dates a charge to the second and takes `gte`/`lte` as inclusive,
+    # which is what a window between two instants means everywhere in Argus;
+    # and a page as full as Stripe allows is the fewest round trips a week of
+    # takings can be read in.
     Scenario() \
         .given(
-            reported := [_a_reported_charge(of=dont_care_amount, refunded=None)]
+            some_start_inside_a_second := SOME_WINDOW_START + HALF_A_SECOND,
+            some_end_inside_a_second := SOME_WINDOW_END + HALF_A_SECOND,
+            asked := Kept[Mapping[str, Any]]()
         ) \
         .when(
             lambda: list(charges_between(
-                some_window_start, some_window_end,
-                settings=_settings_with(api_key="dont care"),
-                client_of=_a_provider_reporting(*reported)))
+                some_start_inside_a_second, some_end_inside_a_second,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=_a_provider_recording_what_it_is_asked_into(asked),
+                http_client_of=_an_http_client))
         ) \
         .then(
-            _the_charge_at(0, had_refunded=Decimal(0))
+            _it_was_asked({
+                CREATED: {AT_OR_AFTER: int(SOME_WINDOW_START.timestamp()),
+                          AT_OR_BEFORE: int(SOME_WINDOW_END.timestamp())},
+                LIMIT: A_FULL_PAGE
+            }, asked)
         )
 
 
@@ -175,28 +197,148 @@ def test_a_listing_is_read_only_as_far_as_it_is_drawn() -> None:
     # the size of the reader. Three charges say that as well as a million do:
     # what is asserted is that drawing one reads one, which is a property of
     # the reader rather than a figure the fixture happens to produce.
-    some_window_end = datetime(2026, 9, 3, 12, 0, tzinfo=UTC)
-    some_window_start = some_window_end - timedelta(days=7)
-    dont_care_amount = 4_000
-    drawn: Kept[Mapping[str, Any]] = Kept()
-
     Scenario() \
         .given(
+            some_week_ago := SOME_WINDOW_END - timedelta(days=7),
+            drawn := Kept[Mapping[str, Any]](),
             reported := [
-                _a_reported_charge(of=dont_care_amount),
-                _a_reported_charge(of=dont_care_amount),
-                _a_reported_charge(of=dont_care_amount)
+                _a_reported_charge(of=DONT_CARE_AMOUNT),
+                _a_reported_charge(of=DONT_CARE_AMOUNT),
+                _a_reported_charge(of=DONT_CARE_AMOUNT)
             ]
         ) \
         .when(
             lambda: charges_between(
-                some_window_start, some_window_end,
-                settings=_settings_with(api_key="dont care"),
-                client_of=_a_provider_reporting_as_it_is_drawn(*reported, drawn=drawn))
+                some_week_ago, SOME_WINDOW_END,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=_a_provider_reporting_as_it_is_drawn(*reported, drawn=drawn),
+                http_client_of=_an_http_client)
         ) \
         .then(
             _drawing_one_charge_read(1, of=len(reported), from_the_provider=drawn)
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reads_before_failing", [
+    pytest.param(0, id="on-the-first-page"),
+    pytest.param(1, id="part-way-through")
+])
+def test_a_listing_the_provider_stops_answering_is_a_source_that_could_not_be_read(
+    reads_before_failing: int
+) -> None:
+    # The provider fetches each page as it is drawn, so it can go unreadable
+    # after answering some of a window. A part-read window is still no answer,
+    # and the caller folding it hears that in Argus's words rather than the
+    # SDK's.
+    Scenario() \
+        .given(
+            failing := _a_provider_failing_after(
+                *[_a_reported_charge(of=DONT_CARE_AMOUNT)] * reads_before_failing)
+        ) \
+        .when(
+            attempting(lambda: list(charges_between(
+                SOME_WINDOW_START, SOME_WINDOW_END,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=failing,
+                http_client_of=_an_http_client)))
+        ) \
+        .then(
+            _the_source_said_it_could_not_be_read()
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reported", [
+    # Each a callable, since the builder it is written with is defined below.
+    pytest.param(lambda: _without(AMOUNT), id="a-charge-missing-its-amount"),
+    pytest.param(lambda: _without(CURRENCY), id="a-charge-missing-its-currency"),
+    pytest.param(lambda: _without(STATUS), id="a-charge-missing-its-status"),
+    pytest.param(lambda: _without(AMOUNT_REFUNDED), id="a-charge-missing-its-refund-total"),
+    pytest.param(lambda: {**_a_reported_charge(of=DONT_CARE_AMOUNT), AMOUNT: "lots"},
+                 id="an-amount-that-is-no-number"),
+    pytest.param(lambda: {**_a_reported_charge(of=DONT_CARE_AMOUNT), AMOUNT_REFUNDED: None},
+                 id="a-refund-that-is-not-an-amount")
+])
+def test_a_charge_in_a_shape_this_cannot_read_is_a_source_that_could_not_be_read(
+    reported: Callable[[], Mapping[str, Any]]
+) -> None:
+    # Not a raw error out of the middle of the listing: the caller folds on
+    # `RevenueUnavailable` alone, and anything else fails the whole write-up
+    # over one charge.
+    Scenario() \
+        .given(provider := _a_provider_reporting(reported())) \
+        .when(
+            attempting(lambda: list(charges_between(
+                SOME_WINDOW_START, SOME_WINDOW_END,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=provider,
+                http_client_of=_an_http_client)))
+        ) \
+        .then(
+            _the_source_said_it_could_not_be_read()
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("ending", [
+    pytest.param(lambda listing: list(listing), id="drawn-to-its-end"),
+    pytest.param(lambda listing: _drop_after_one(listing), id="dropped-after-one")
+])
+def test_the_http_client_is_closed_however_a_drawn_listing_ends(
+    ending: Callable[[Iterator[Charge]], object]
+) -> None:
+    # The SDK's own HTTP client holds its session open for a next request, and
+    # the SDK's client has no close; built per listing and never closed, each
+    # listing would leave its connection open until the collector came by.
+    # Drawn at least once, since a listing never drawn opens nothing to close.
+    Scenario() \
+        .given(
+            http_client := create_autospec(RequestsClient, instance=True),
+            listing := iter(charges_between(
+                SOME_WINDOW_START, SOME_WINDOW_END,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=_a_provider_reporting(_a_reported_charge(of=DONT_CARE_AMOUNT),
+                                                 _a_reported_charge(of=DONT_CARE_AMOUNT)),
+                http_client_of=lambda: http_client))
+        ) \
+        .when(lambda: ending(listing)) \
+        .then(_it_was_closed(http_client))
+
+
+@pytest.mark.unit
+def test_the_http_client_is_closed_when_the_listing_fails() -> None:
+    Scenario() \
+        .given(
+            http_client := create_autospec(RequestsClient, instance=True),
+            failing := _a_provider_failing_after(_a_reported_charge(of=DONT_CARE_AMOUNT))
+        ) \
+        .when(
+            attempting(lambda: list(charges_between(
+                SOME_WINDOW_START, SOME_WINDOW_END,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=failing,
+                http_client_of=lambda: http_client)))
+        ) \
+        .then(_it_was_closed(http_client))
+
+
+@pytest.mark.unit
+def test_the_sdk_is_handed_the_http_client_this_closes() -> None:
+    # Closing a client the SDK never sent through would close nothing.
+    Scenario() \
+        .given(
+            http_client := create_autospec(RequestsClient, instance=True),
+            handed := Kept[object]()
+        ) \
+        .when(
+            lambda: list(charges_between(
+                SOME_WINDOW_START, SOME_WINDOW_END,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=_a_provider_recording_its_http_client_into(handed),
+                http_client_of=lambda: http_client))
+        ) \
+        .then(_the_sdk_was_handed(http_client, handed))
 
 
 def _settings_with(api_key: str) -> StripeSettings:
@@ -214,6 +356,24 @@ def _settings_with(api_key: str) -> StripeSettings:
                           stripe_base_url=dont_care_base_url)
 
 
+def _an_http_client() -> Any:
+    """An HTTP client nothing sends through: the provider is injected whole."""
+    return create_autospec(RequestsClient, instance=True)
+
+
+def _drop_after_one(listing: Iterator[Charge]) -> None:
+    """One charge drawn, and the rest of the listing let go - as a caller that
+    stopped early closes a generator."""
+    if not isinstance(listing, Generator):
+        raise AssertionError(
+            f"Expected the listing to be drawn as it is read, and it came back as "
+            f"[{listing!r}]."
+        )
+
+    next(listing)
+    listing.close()
+
+
 def _the_source_said_it_could_not_be_read() -> Assertion[Any]:
     def assertion(error: Any) -> bool:
         if not isinstance(error, RevenueUnavailable):
@@ -227,27 +387,78 @@ def _the_source_said_it_could_not_be_read() -> Assertion[Any]:
     return assertion
 
 
+def _it_was_closed(http_client: Any) -> Assertion[Any]:
+    def assertion(dont_care: Any) -> bool:
+        if http_client.close.call_count != 1:
+            raise AssertionError(
+                f"Expected the HTTP client to be closed once, and it was closed "
+                f"[{http_client.close.call_count}] times."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_sdk_was_handed(expected: object, handed: Kept[object]) -> Assertion[Any]:
+    def assertion(dont_care: Any) -> bool:
+        if handed.only() is not expected:
+            raise AssertionError(
+                f"Expected the SDK's client to be built on the HTTP client this "
+                f"closes, and it was built on [{handed.only()!r}]."
+            )
+
+        return True
+
+    return assertion
+
+
 def _as_money(minor_units: int) -> Decimal:
     return Decimal(minor_units) / MINOR_UNITS_IN_A_MAJOR_ONE
 
 
 def _a_reported_charge(of: int,
                        status: str = SUCCEEDED,
-                       refunded: int | None = 0,
+                       refunded: int = NOTHING_REFUNDED,
                        currency: str = SOME_CURRENCY) -> Mapping[str, Any]:
-    """One charge in the provider's own shape - minor units, a status word, and
-    a refunded total the provider leaves out entirely when there is none, which
-    `refunded=None` writes."""
-    reported: dict[str, Any] = {
-        "status": status,
-        "currency": currency,
-        "amount": of
-    }
+    """One charge in the provider's own shape - minor units and a status word -
+    written by the stand-in's own writer, so the two cannot spell one apart."""
+    return a_charge_as_stripe_writes(status=status, currency=currency, amount=of,
+                                     refunded=refunded)
 
-    if refunded is not None:
-        reported["amount_refunded"] = refunded
 
-    return reported
+def _a_provider_recording_what_it_is_asked_into(asked: Kept[Mapping[str, Any]]) -> Any:
+    """A client factory answering an empty listing, keeping the parameters its
+    listing was asked with."""
+    def listing(*, params: Mapping[str, Any]) -> Any:
+        asked.take(params)
+
+        return Mock(auto_paging_iter=Mock(return_value=iter([])))
+
+    return lambda *dont_care_args, **dont_care_kwargs: SimpleNamespace(
+        v1=SimpleNamespace(charges=SimpleNamespace(list=listing))
+    )
+
+
+def _it_was_asked(expected: Mapping[str, Any],
+                  asked: Kept[Mapping[str, Any]]) -> Assertion[Any]:
+    def assertion(dont_care: Any) -> bool:
+        if asked.only() != expected:
+            raise AssertionError(
+                f"Expected the listing to be asked {expected}, and it was asked "
+                f"{asked.only()}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _without(field: str) -> Mapping[str, Any]:
+    """A charge otherwise well formed, with `field` left off."""
+    return {name: value
+            for name, value in _a_reported_charge(of=DONT_CARE_AMOUNT).items()
+            if name != field}
 
 
 def _a_provider_reporting(*reported: Mapping[str, Any]) -> Any:
@@ -259,12 +470,59 @@ def _a_provider_reporting(*reported: Mapping[str, Any]) -> Any:
     be a second implementation of the SDK's object model. `to_dict` is what
     the SDK's own objects answer, which is why the charges here answer it too.
     """
-    charges = [Mock(to_dict=Mock(return_value=dict(charge))) for charge in reported]
-    listing = Mock(auto_paging_iter=Mock(return_value=charges))
+    def pages() -> Iterator[Any]:
+        for charge in reported:
+            yield Mock(to_dict=Mock(return_value=dict(charge)))
+
+    listing = Mock(auto_paging_iter=Mock(side_effect=pages))
 
     return lambda *dont_care_args, **dont_care_kwargs: SimpleNamespace(
         v1=SimpleNamespace(charges=Mock(list=Mock(return_value=listing)))
     )
+
+
+def _a_provider_failing_after(*reported: Mapping[str, Any]) -> Any:
+    """A client factory whose listing answers these charges and then fails, as
+    the SDK fails fetching a page it could not reach."""
+    def pages() -> Iterator[Any]:
+        for charge in reported:
+            yield Mock(to_dict=Mock(return_value=dict(charge)))
+
+        raise _NextPageUnreachable("the next page could not be fetched")
+
+    listing = Mock(auto_paging_iter=Mock(side_effect=pages))
+
+    return lambda *dont_care_args, **dont_care_kwargs: SimpleNamespace(
+        v1=SimpleNamespace(charges=Mock(list=Mock(return_value=listing)))
+    )
+
+
+class _NextPageUnreachable(APIConnectionError):
+    """The vendor's own error for a page it could not reach, raised without its
+    untyped constructor.
+
+    `APIConnectionError.__init__` carries no annotations, so calling it from
+    typed code is a mypy error rather than a style question. Calling the base's
+    typed constructor and setting what this class adds keeps it a real Stripe
+    error - which is what the adapter catches - without the untyped call.
+    """
+
+    def __init__(self, message: str) -> None:
+        StripeError.__init__(self, message)
+        self.should_retry = False
+
+
+def _a_provider_recording_its_http_client_into(handed: Kept[object]) -> Any:
+    """A client factory answering an empty listing, keeping the HTTP client it
+    was built on."""
+    listing = Mock(auto_paging_iter=Mock(return_value=iter([])))
+
+    def client_of(*dont_care_args: Any, http_client: object, **dont_care_kwargs: Any) -> Any:
+        handed.take(http_client)
+
+        return SimpleNamespace(v1=SimpleNamespace(charges=Mock(list=Mock(return_value=listing))))
+
+    return client_of
 
 
 def _the_charge_at(position: int,

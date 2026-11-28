@@ -14,6 +14,8 @@ both spellings.
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -24,14 +26,21 @@ from argus_testkit import Assertion, Scenario, all_of, attempting
 from argus_testkit.collecting import Kept
 from core.models import PublishedRates, RatesUnavailable
 from exchange_rate_source.frankfurter import (
+    BASE,
+    PUBLISHED_ON,
+    RATES,
+    THE_LATEST_RATES,
     FrankfurterSettings,
     rates_published_for,
 )
+
+from exchange_rate_source_test.framework.frankfurter_world import a_published_table
 
 SOME_BASE_CURRENCY = "usd"
 SOME_OTHER_CURRENCY = "eur"
 
 DONT_CARE_BASE_URL = "http://rates.invalid"
+DONT_CARE_RATE = Decimal("0.85")
 
 
 @pytest.mark.unit
@@ -49,8 +58,8 @@ def test_one_call_answers_the_whole_table_for_a_base_currency() -> None:
         .given(
             answered := _the_provider_publishing(
                 on=some_published_day,
-                rates={SOME_OTHER_CURRENCY.upper(): float(some_rate),
-                       some_third_currency.upper(): float(some_other_rate)}
+                rates={SOME_OTHER_CURRENCY: some_rate,
+                       some_third_currency: some_other_rate}
             )
         ) \
         .when(
@@ -115,23 +124,105 @@ def test_a_provider_that_cannot_be_reached_says_no_rates_could_be_had() -> None:
 
 
 @pytest.mark.unit
-def test_a_body_in_a_shape_argus_cannot_read_is_no_rates_either() -> None:
-    # A provider answering 200 with something else - a proxy's error page, an
-    # API that changed - is exactly as useless as one that did not answer, and
-    # the caller has the same fallback either way. What it must never be is a
-    # table missing the currencies whose absence would silently drop money.
+def test_the_latest_table_is_asked_for_at_the_providers_own_path() -> None:
+    # What the seam swallows everywhere else in this file: a wrong path fails
+    # only against the real provider, since every answer here is written
+    # whatever was asked.
+    dont_care_published_day = date(2026, 9, 3)
+
     Scenario() \
-        .given(
-            answering_nonsense := _a_provider_answering_nonsense
+        .given(asked_at := Kept[str]()) \
+        .when(
+            lambda: rates_published_for(
+                SOME_BASE_CURRENCY,
+                settings=_pointed_at(DONT_CARE_BASE_URL),
+                asking=_the_provider_recording_where_it_was_asked_into(
+                    asked_at, on=dont_care_published_day))
         ) \
+        .then(
+            _it_was_asked_at(f"{DONT_CARE_BASE_URL}{THE_LATEST_RATES}", asked_at)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("body", [
+    # Each a callable, since the builders it is written with are defined below.
+    # A provider answering 200 with something else - a proxy's error page, an
+    # API that changed - is as useless as one that did not answer, and the
+    # caller has the same fallback either way.
+    pytest.param(lambda: _as_json({"detail": "not what you asked for"}),
+                 id="a-body-missing-its-fields"),
+    pytest.param(lambda: b"not json", id="not-json"),
+    pytest.param(lambda: _as_json(["some", "list"]), id="a-list"),
+    pytest.param(lambda: _as_json({**_a_table(), RATES: ["some", "list"]}),
+                 id="rates-not-an-object"),
+    pytest.param(lambda: _as_json({**_a_table(), RATES: {SOME_OTHER_CURRENCY.upper(): "lots"}}),
+                 id="a-rate-that-is-no-number"),
+    pytest.param(lambda: _as_json({**_a_table(), PUBLISHED_ON: "some day"}),
+                 id="a-day-that-is-no-date")
+])
+def test_every_body_in_a_shape_argus_cannot_read_is_no_rates(body: Callable[[], bytes]) -> None:
+    # Not a raw error out of the middle of the reading: the caller falls back
+    # to an earlier day's table on `RatesUnavailable` alone, and anything else
+    # fails the write-up the table was wanted for.
+    Scenario() \
+        .given(answering := _a_provider_answering_bytes(body())) \
         .when(
             attempting(lambda: rates_published_for(SOME_BASE_CURRENCY,
                                                    settings=_pointed_at(DONT_CARE_BASE_URL),
-                                                   asking=answering_nonsense()))
+                                                   asking=answering))
         ) \
         .then(
             _it_was_reported_as_no_rates_at_all()
         )
+
+
+def _a_table() -> dict[str, Any]:
+    """A table well formed in every field, for a case to spoil one of."""
+    dont_care_day = date(2026, 9, 3)
+
+    return a_published_table(SOME_BASE_CURRENCY, dont_care_day,
+                             {SOME_OTHER_CURRENCY: DONT_CARE_RATE})
+
+
+def _the_provider_recording_where_it_was_asked_into(asked_at: Kept[str], on: date) -> Any:
+    def answering(url: str, **dont_care_kwargs: Any) -> httpx2.Response:
+        asked_at.take(url)
+
+        return httpx2.Response(
+            200,
+            request=httpx2.Request("GET", DONT_CARE_BASE_URL),
+            json=a_published_table(SOME_BASE_CURRENCY, on, {SOME_OTHER_CURRENCY: DONT_CARE_RATE})
+        )
+
+    return answering
+
+
+def _it_was_asked_at(expected: str, asked_at: Kept[str]) -> Assertion[Any]:
+    def assertion(dont_care_result: Any) -> bool:
+        if asked_at.only() != expected:
+            raise AssertionError(
+                f"Expected the table to be asked for at [{expected}], and it was "
+                f"asked for at [{asked_at.only()}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _as_json(document: object) -> bytes:
+    return json.dumps(document).encode()
+
+
+def _a_provider_answering_bytes(content: bytes) -> Any:
+    """The provider answering 200 with these bytes, whatever they are."""
+    def answering(*dont_care_args: Any, **dont_care_kwargs: Any) -> httpx2.Response:
+        return httpx2.Response(200,
+                              request=httpx2.Request("GET", DONT_CARE_BASE_URL),
+                              content=content)
+
+    return answering
 
 
 def _pointed_at(base_url: str) -> FrankfurterSettings:
@@ -139,17 +230,14 @@ def _pointed_at(base_url: str) -> FrankfurterSettings:
 
 
 def _the_provider_publishing(on: date,
-                             rates: dict[str, float]) -> Any:
+                             rates: dict[str, Decimal]) -> Any:
     """The provider answering as it really does - upper-cased currency codes,
     an ISO day, and the base echoed back."""
     def answering(*dont_care_args: Any, **dont_care_kwargs: Any) -> httpx2.Response:
         return httpx2.Response(
             200,
             request=httpx2.Request("GET", DONT_CARE_BASE_URL),
-            json={"amount": 1.0,
-                  "base": SOME_BASE_CURRENCY.upper(),
-                  "date": on.isoformat(),
-                  "rates": rates}
+            json=a_published_table(SOME_BASE_CURRENCY, on, rates)
         )
 
     return answering
@@ -162,15 +250,6 @@ def _a_provider_that_refuses() -> Any:
     return answering
 
 
-def _a_provider_answering_nonsense() -> Any:
-    def answering(*dont_care_args: Any, **dont_care_kwargs: Any) -> httpx2.Response:
-        return httpx2.Response(200,
-                              request=httpx2.Request("GET", DONT_CARE_BASE_URL),
-                              json={"detail": "not what you asked for"})
-
-    return answering
-
-
 def _the_provider_recording_the_request_into(asked_for: Kept[dict[str, Any]],
                                              on: date) -> Any:
     def answering(*dont_care_args: Any, **kwargs: Any) -> httpx2.Response:
@@ -179,10 +258,7 @@ def _the_provider_recording_the_request_into(asked_for: Kept[dict[str, Any]],
         return httpx2.Response(
             200,
             request=httpx2.Request("GET", DONT_CARE_BASE_URL),
-            json={"amount": 1.0,
-                  "base": SOME_BASE_CURRENCY.upper(),
-                  "date": on.isoformat(),
-                  "rates": {SOME_OTHER_CURRENCY.upper(): 0.85}}
+            json=a_published_table(SOME_BASE_CURRENCY, on, {SOME_OTHER_CURRENCY: DONT_CARE_RATE})
         )
 
     return answering
@@ -227,7 +303,7 @@ def _the_rate_for(currency: str, was: Decimal) -> Assertion[PublishedRates]:
 def _the_base_asked_for_was(expected: str,
                             asked_for: Kept[dict[str, Any]]) -> Assertion[Any]:
     def assertion(dont_care_result: Any) -> bool:
-        if asked_for.only().get("base") != expected:
+        if asked_for.only().get(BASE) != expected:
             raise AssertionError(
                 f"Expected the provider to be asked for base [{expected}], but "
                 f"it was asked {asked_for.taken}.")

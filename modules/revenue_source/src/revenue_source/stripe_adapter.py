@@ -15,11 +15,12 @@ Nothing above this module imports `stripe`, and nothing above it sees a
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import closing
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final
 
-from stripe import StripeClient, StripeError
+from stripe import HTTPClient, RequestsClient, StripeClient, StripeError
 
 from revenue_source.stripe_settings import StripeSettings
 from revenue_source.takings import Charge, RevenueUnavailable
@@ -30,32 +31,46 @@ from revenue_source.takings import Charge, RevenueUnavailable
 # monkeypatching a name this module imported.
 type ClientOf = Callable[..., StripeClient]
 
+# How the HTTP client the SDK sends through is built: the one the SDK would
+# build for itself, built here instead so that this module holds it and can
+# close it. The SDK's client has no close of its own, and the HTTP client it
+# builds keeps its connections open for a next request nothing here will make.
+type HttpClientOf = Callable[[], HTTPClient]
+
 # Stripe's own query vocabulary. `created` bounds the window, and `gte`/`lte`
 # make it inclusive at both ends - what a window between two instants means
 # everywhere else in Argus.
-_CREATED: Final = "created"
-_AT_OR_AFTER: Final = "gte"
-_AT_OR_BEFORE: Final = "lte"
-_LIMIT: Final = "limit"
+CREATED: Final = "created"
+AT_OR_AFTER: Final = "gte"
+AT_OR_BEFORE: Final = "lte"
+LIMIT: Final = "limit"
 
 # How a charge is reported. `status` is the provider's word for whether the
 # money arrived, and `succeeded` is the only one of its values that means it
 # did - the rest (`failed`, `pending`) are money the shop does not have.
-_STATUS: Final = "status"
-_SUCCEEDED: Final = "succeeded"
-_CURRENCY: Final = "currency"
-_AMOUNT: Final = "amount"
-_AMOUNT_REFUNDED: Final = "amount_refunded"
+STATUS: Final = "status"
+SUCCEEDED: Final = "succeeded"
+CURRENCY: Final = "currency"
+AMOUNT: Final = "amount"
+AMOUNT_REFUNDED: Final = "amount_refunded"
 
 # Money is reported in the currency's minor unit - cents, agorot, pence. Every
 # currency this shop can be paid in has two decimal places; the ones that do
 # not (JPY has none, KWD three) would need the provider's own table rather
 # than a second guess here.
-_MINOR_UNITS_IN_A_MAJOR_ONE: Final = Decimal(100)
+MINOR_UNITS_IN_A_MAJOR_ONE: Final = Decimal(100)
+
+# What reading a charge in a shape other than the one above raises: a field
+# missing, a value of another kind than the field holds, an amount that is no
+# number. Each is `RevenueUnavailable` - never a raw error out of the middle of
+# the listing, which every caller lets through to fail the whole write-up.
+# Pydantic's refusal of a `Charge` is a `ValueError`, and so among them.
+_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
+                                    ArithmeticError)
 
 # The most charges to ask for at once. Stripe's own maximum; fewer would mean
 # more round trips for the same window and no other difference.
-_A_FULL_PAGE: Final = 100
+A_FULL_PAGE: Final = 100
 
 # The address the SDK sends API requests to. One of four the client accepts -
 # the others are for Connect, file uploads and meter events, none of which this
@@ -66,7 +81,8 @@ _THE_API_ADDRESS: Final = "api"
 def charges_between(started_at: datetime,
                     ended_at: datetime,
                     settings: StripeSettings,
-                    client_of: ClientOf = StripeClient) -> Iterable[Charge]:
+                    client_of: ClientOf = StripeClient,
+                    http_client_of: HttpClientOf = RequestsClient) -> Iterable[Charge]:
     """Every charge the provider recorded in the window, newest first.
 
     The provider's own order, not a choice made here: Stripe lists charges with
@@ -91,10 +107,11 @@ def charges_between(started_at: datetime,
     units all stop here, and what travels on is money with a currency and a
     fact about whether it arrived.
 
-    Raises `RevenueUnavailable` for anything the provider fails to answer, and
-    for a deployment holding no credential at all. The distinction the caller
-    needs is between "there were no charges" and "nobody could say", and an
-    exception is the only way a listing can say the second.
+    Raises `RevenueUnavailable` for anything the provider fails to answer, for
+    a charge in a shape this cannot read, and for a deployment holding no
+    credential at all. The distinction the caller needs is between "there were
+    no charges" and "nobody could say", and an exception is the only way a
+    listing can say the second.
     """
     # Eager, both of them, and that is why the paging sits in a function of its
     # own: a generator defers its whole body to the first draw, and a caller
@@ -106,62 +123,93 @@ def charges_between(started_at: datetime,
             "be read"
         )
 
+    http_client = http_client_of()
     client = client_of(
         settings.stripe_api_key,
         base_addresses=(
             {_THE_API_ADDRESS: settings.stripe_base_url}
             if settings.stripe_base_url
             else None
-        )
+        ),
+        http_client=http_client
     )
 
-    return _drawn_from(client, started_at, ended_at)
+    return _drawn_from(client, http_client, started_at, ended_at)
 
 
 def _drawn_from(client: StripeClient,
+                http_client: HTTPClient,
                 started_at: datetime,
                 ended_at: datetime) -> Iterator[Charge]:
-    """The listing itself, one charge at a time.
+    """The listing itself, one charge at a time, and the HTTP client closed
+    once it is drawn to its end, fails, or is dropped.
 
     A failure mid-listing leaves here in the same vocabulary as one on the
     first page: the provider fetches the next page as it is asked for, so a
     window can be half-read and then unreadable, and the caller that is folding
     it has to hear about that as `RevenueUnavailable` rather than as a vendor's
-    error escaping from under a `for`.
+    error escaping from under a `for`. A charge this cannot read is the same
+    predicament, and leaves the same way.
+
+    Closed through `closing` rather than a call of its own: the SDK declares
+    the HTTP client's `close` with no annotations. A listing never drawn never
+    runs this body, the close included; the HTTP client opens nothing before
+    its first request, so there is nothing then to close.
+    """
+    with closing(http_client):
+        try:
+            for charge in client.v1.charges.list(
+                params={
+                    CREATED: {
+                        AT_OR_AFTER: int(started_at.timestamp()),
+                        AT_OR_BEFORE: int(ended_at.timestamp())
+                    },
+                    LIMIT: A_FULL_PAGE
+                }
+            ).auto_paging_iter():
+                yield _a_charge_read_from(charge.to_dict())
+        except StripeError as error:
+            raise RevenueUnavailable(
+                f"the payment provider could not be read: {error}"
+            ) from error
+
+
+def _a_charge_read_from(reported: Mapping[str, Any]) -> Charge:
+    """One charge, or `RevenueUnavailable` where it is in a shape this cannot
+    read.
+
+    Its own function rather than a clause of the listing's `try`, so that only
+    the reading of a charge is caught as a shape - never an error the caller
+    throws into the listing while it is suspended at the `yield`.
     """
     try:
-        for charge in client.v1.charges.list(
-            params={
-                _CREATED: {
-                    _AT_OR_AFTER: int(started_at.timestamp()),
-                    _AT_OR_BEFORE: int(ended_at.timestamp())
-                },
-                _LIMIT: _A_FULL_PAGE
-            }
-        ).auto_paging_iter():
-            yield _as_a_charge(charge.to_dict())
-    except StripeError as error:
+        return _as_a_charge(reported)
+    except _A_SHAPE_THIS_CANNOT_READ as error:
         raise RevenueUnavailable(
-            f"the payment provider could not be read: {error}"
+            f"the payment provider reported a charge in a shape this cannot "
+            f"read: {error!r}"
         ) from error
 
 
 def _as_a_charge(reported: Mapping[str, Any]) -> Charge:
     """One charge as Stripe reported it, read into Argus's own object.
 
-    A refund total is absent from a charge nobody refunded, so that one field
-    has a default. The rest are required: a listing that failed to say what a
-    charge was for, or in which currency, is not a charge with a gap in it -
-    it is a listing nothing should be summed from, and refusing it here is
-    what stops a silent zero reaching the estimate.
+    Every field required, none defaulted. Stripe reports each on every
+    charge - a refund total of zero on a charge nobody refunded - so a listing
+    that failed to say what a charge was for, in which currency, whether it
+    arrived or what went back off it is not a charge with a gap in it: it is a
+    listing nothing should be summed from. Read with a default, a missing
+    status would be money that never arrived and a missing refund total
+    nothing refunded - the silent zero refusing it here stops reaching the
+    estimate.
     """
     return Charge(
-        succeeded=reported.get(_STATUS) == _SUCCEEDED,
-        currency=str(reported[_CURRENCY]),
-        amount=_in_major_units(reported[_AMOUNT]),
-        refunded=_in_major_units(reported.get(_AMOUNT_REFUNDED, 0))
+        succeeded=reported[STATUS] == SUCCEEDED,
+        currency=str(reported[CURRENCY]),
+        amount=_in_major_units(reported[AMOUNT]),
+        refunded=_in_major_units(reported[AMOUNT_REFUNDED])
     )
 
 
 def _in_major_units(minor_units: Any) -> Decimal:
-    return Decimal(int(minor_units)) / _MINOR_UNITS_IN_A_MAJOR_ONE
+    return Decimal(int(minor_units)) / MINOR_UNITS_IN_A_MAJOR_ONE

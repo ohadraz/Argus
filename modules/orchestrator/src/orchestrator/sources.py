@@ -37,6 +37,7 @@ from core.models import (
     MetricBucket,
     Reference,
 )
+from exchange_rate_source import PublishedRatesRead
 from incident_cost import MoneySources, PayBand, RateTable
 from incident_record import incident_names_on, incident_reads_on, rates_cache_on
 from oncall_source import OnCallUnavailable, engagement_with
@@ -47,7 +48,7 @@ from postmortem_writing import EngagedResponder, EngagementAnswer, NotPaged, Sou
 from read_mcp_client import ReadTier
 from revenue_source import Charges, taken_between
 
-from orchestrator.rates import Published, todays_rates
+from orchestrator.rates import todays_rates
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ def the_real_sources(settings: Settings,
                      *,
                      oncall: OnCallPlatform | None,
                      charges: Charges,
-                     published: Published,
+                     published: PublishedRatesRead,
                      bands: PayBandsRead) -> Sources:
     """Every port answered by the provider this deployment is configured for.
 
@@ -129,7 +130,7 @@ def _the_services_takings(started_at: datetime,
 def _todays_rates(connections: Connections,
                   *,
                   base: str,
-                  published: Published) -> RateTable | None:
+                  published: PublishedRatesRead) -> RateTable | None:
     """The day's rates, fetched once and held against the day nobody answers.
 
     Takes its own connection rather than borrowing the one the gathering holds.

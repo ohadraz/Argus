@@ -26,14 +26,10 @@ from collections.abc import Callable
 from datetime import date
 
 from core.models import PublishedRates, RatesUnavailable
+from exchange_rate_source import PublishedRatesRead
 from incident_cost import RateTable
 
 logger = logging.getLogger(__name__)
-
-# Where a table comes from when one has to be fetched. Injected, and without a
-# default: reaching the provider takes the address it is read from, and this
-# module has no configuration to build one out of. The caller holds both.
-type Published = Callable[[str], PublishedRates]
 
 # The rates kept from an earlier reading, and how a fresh reading is kept. Two
 # callables rather than a repository and a connection: the caller already holds
@@ -48,7 +44,7 @@ def todays_rates(base: str,
                  *,
                  held_rates: HeldRates,
                  hold_rates: HoldRates,
-                 published: Published,
+                 published: PublishedRatesRead,
                  today: Callable[[], date] = date.today) -> RateTable | None:
     """The rates to convert with, or `None` if there are none to be had.
 
@@ -60,6 +56,11 @@ def todays_rates(base: str,
     `None` only where nothing was fetched and nothing was ever held. The
     document treats that as an unanswered question and publishes no estimate,
     which is the honest end of this channel.
+
+    `published` is where a table comes from when one has to be fetched: the
+    rate source's port, with no default, since reaching the provider takes the
+    address it is read from and this module has no configuration to build one
+    out of. The caller holds both.
     """
     held = held_rates(base)
 

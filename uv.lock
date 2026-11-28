@@ -27,6 +27,7 @@ members = [
     "argus-deployment-platform-double",
     "argus-embedding-fastembed",
     "argus-exchange-rate-source",
+    "argus-exchange-rate-source-double",
     "argus-executive-synopsis",
     "argus-flag-provider",
     "argus-flag-provider-double",
@@ -49,6 +50,7 @@ members = [
     "argus-orchestrator",
     "argus-pagerduty-double",
     "argus-pay-band-source",
+    "argus-pay-band-source-double",
     "argus-postgres",
     "argus-postmortem-rendering",
     "argus-postmortem-writing",
@@ -58,6 +60,7 @@ members = [
     "argus-read-mcp-server",
     "argus-repository-index",
     "argus-revenue-source",
+    "argus-revenue-source-double",
     "argus-service-register",
     "argus-slack-double",
     "argus-target-service-double",
@@ -699,6 +702,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-exchange-rate-source-double" },
 ]
 
 [package.metadata]
@@ -708,7 +712,25 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-exchange-rate-source-double", editable = "test_support/exchange_rate_source_double" },
+]
+
+[[package]]
+name = "argus-exchange-rate-source-double"
+version = "0.1.0"
+source = { editable = "test_support/exchange_rate_source_double" }
+dependencies = [
+    { name = "argus-core" },
+    { name = "argus-exchange-rate-source" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-core", editable = "modules/core" },
+    { name = "argus-exchange-rate-source", editable = "modules/exchange_rate_source" },
+]
 
 [[package]]
 name = "argus-executive-synopsis"
@@ -1180,6 +1202,7 @@ source = { editable = "modules/orchestrator" }
 dependencies = [
     { name = "argus-codefix-agent" },
     { name = "argus-core" },
+    { name = "argus-exchange-rate-source" },
     { name = "argus-executive-synopsis" },
     { name = "argus-incident-cost" },
     { name = "argus-incident-memory" },
@@ -1214,6 +1237,7 @@ dev = [
 requires-dist = [
     { name = "argus-codefix-agent", editable = "modules/codefix_agent" },
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-exchange-rate-source", editable = "modules/exchange_rate_source" },
     { name = "argus-executive-synopsis", editable = "modules/executive_synopsis" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "argus-incident-memory", editable = "modules/incident_memory" },
@@ -1273,6 +1297,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-pay-band-source-double" },
 ]
 
 [package.metadata]
@@ -1282,7 +1307,21 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-pay-band-source-double", editable = "test_support/pay_band_source_double" },
+]
+
+[[package]]
+name = "argus-pay-band-source-double"
+version = "0.1.0"
+source = { editable = "test_support/pay_band_source_double" }
+dependencies = [
+    { name = "argus-pay-band-source" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "argus-pay-band-source", editable = "modules/pay_band_source" }]
 
 [[package]]
 name = "argus-postgres"
@@ -1531,6 +1570,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-revenue-source-double" },
 ]
 
 [package.metadata]
@@ -1540,7 +1580,21 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-revenue-source-double", editable = "test_support/revenue_source_double" },
+]
+
+[[package]]
+name = "argus-revenue-source-double"
+version = "0.1.0"
+source = { editable = "test_support/revenue_source_double" }
+dependencies = [
+    { name = "argus-revenue-source" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "argus-revenue-source", editable = "modules/revenue_source" }]
 
 [[package]]
 name = "argus-service-register"
@@ -1730,10 +1784,13 @@ dev = [
     { name = "argus-chat-platform-double" },
     { name = "argus-code-host-double" },
     { name = "argus-deployment-platform-double" },
+    { name = "argus-exchange-rate-source-double" },
     { name = "argus-flag-provider-double" },
     { name = "argus-metrics-source-double" },
     { name = "argus-oncall-source-double" },
+    { name = "argus-pay-band-source-double" },
     { name = "argus-push-source-double" },
+    { name = "argus-revenue-source-double" },
     { name = "grimp" },
     { name = "httpx2" },
     { name = "import-linter" },
@@ -1761,10 +1818,13 @@ dev = [
     { name = "argus-chat-platform-double", editable = "test_support/chat_platform_double" },
     { name = "argus-code-host-double", editable = "test_support/code_host_double" },
     { name = "argus-deployment-platform-double", editable = "test_support/deployment_platform_double" },
+    { name = "argus-exchange-rate-source-double", editable = "test_support/exchange_rate_source_double" },
     { name = "argus-flag-provider-double", editable = "test_support/flag_provider_double" },
     { name = "argus-metrics-source-double", editable = "test_support/metrics_source_double" },
     { name = "argus-oncall-source-double", editable = "test_support/oncall_source_double" },
+    { name = "argus-pay-band-source-double", editable = "test_support/pay_band_source_double" },
     { name = "argus-push-source-double", editable = "test_support/push_source_double" },
+    { name = "argus-revenue-source-double", editable = "test_support/revenue_source_double" },
     { name = "grimp" },
     { name = "httpx2" },
     { name = "import-linter", specifier = ">=2.15" },

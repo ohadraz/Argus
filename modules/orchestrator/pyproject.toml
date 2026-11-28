@@ -26,6 +26,7 @@ dependencies = [
     # postmortem's page words them.
     "argus-postmortem_rendering",
     "argus-oncall_source",
+    "argus-exchange_rate_source",
     "argus-pay_band_source",
     "argus-revenue_source",
     # The walk's sources read the alert rule and the metrics over the read
@@ -64,6 +65,7 @@ argus-incident_record = { workspace = true }
 argus-incident_cost = { workspace = true }
 argus-narration = { workspace = true }
 argus-oncall_source = { workspace = true }
+argus-exchange_rate_source = { workspace = true }
 argus-pay_band_source = { workspace = true }
 argus-revenue_source = { workspace = true }
 argus-read_mcp_client = { workspace = true }

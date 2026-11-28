@@ -45,14 +45,21 @@ class FrankfurterSettings(AdapterSettings):
 type Asking = Callable[..., httpx2.Response]
 
 # The provider's own query and response vocabulary.
-_BASE: Final = "base"
-_RATES: Final = "rates"
-_PUBLISHED_ON: Final = "date"
+BASE: Final = "base"
+RATES: Final = "rates"
+PUBLISHED_ON: Final = "date"
 
 # The path that answers with the most recent working day's rates. Not a date of
 # our own: asking for "today" on a Sunday answers nothing, where asking for the
 # latest answers Friday's - which is what the ECB means by the current rate.
-_THE_LATEST_RATES: Final = "/v1/latest"
+THE_LATEST_RATES: Final = "/v1/latest"
+
+# What reading a body in a shape other than the one above raises: not JSON, a
+# field missing, a value of another kind than the field holds, a rate that is no
+# number. Each is `RatesUnavailable` - never a raw error out of the middle of
+# the reading, which every caller lets through to fail the whole write-up.
+_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
+                                    ArithmeticError)
 
 # Long enough for a provider having a slow morning, short enough that a
 # postmortem is not held open by one. A table that does not arrive is not a
@@ -76,20 +83,26 @@ def rates_published_for(base: str,
 
     try:
         answered = asking(
-            f"{settings.exchange_rate_base_url}{_THE_LATEST_RATES}",
-            params={_BASE: base.upper()},
+            f"{settings.exchange_rate_base_url}{THE_LATEST_RATES}",
+            params={BASE: base.upper()},
             timeout=_A_PATIENT_WAIT
         )
         answered.raise_for_status()
-
-        return _the_table_in(answered.json(), asked_for=base)
     except httpx2.HTTPError as error:
         raise RatesUnavailable(
             f"the exchange rate provider could not be read: {error}"
         ) from error
 
+    try:
+        return _the_table_in(answered.json(), asked_for=base)
+    except _A_SHAPE_THIS_CANNOT_READ as error:
+        raise RatesUnavailable(
+            f"the exchange rate provider answered in a shape this cannot "
+            f"read: {error!r}"
+        ) from error
 
-def _the_table_in(answered: dict[str, Any], asked_for: str) -> PublishedRates:
+
+def _the_table_in(answered: Any, asked_for: str) -> PublishedRates:
     """The provider's body, read as a table.
 
     The base comes back as it was asked for rather than as the provider spells
@@ -97,20 +110,16 @@ def _the_table_in(answered: dict[str, Any], asked_for: str) -> PublishedRates:
     lower case, and a table keyed one way holding a base named the other is a
     conversion that silently finds no rate.
 
-    A body missing either field is a provider answering in a shape this does
-    not know, which is the same predicament as one that did not answer.
+    Whatever a body in another shape raises here - a field missing, a value of
+    another kind, a rate that is no number - is the caller's to say as a
+    provider answering what this does not know, which is the same predicament
+    as one that did not answer.
     """
-    try:
-        return PublishedRates(
-            base=asked_for.lower(),
-            on=date.fromisoformat(answered[_PUBLISHED_ON]),
-            per_unit={
-                currency.lower(): Decimal(str(rate))
-                for currency, rate in answered[_RATES].items()
-            }
-        )
-    except (KeyError, TypeError, ValueError) as error:
-        raise RatesUnavailable(
-            f"the exchange rate provider answered in a shape this cannot "
-            f"read: {error}"
-        ) from error
+    return PublishedRates(
+        base=asked_for.lower(),
+        on=date.fromisoformat(answered[PUBLISHED_ON]),
+        per_unit={
+            currency.lower(): Decimal(str(rate))
+            for currency, rate in answered[RATES].items()
+        }
+    )
