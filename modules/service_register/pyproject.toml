@@ -15,12 +15,14 @@ dependencies = [
 [dependency-groups]
 dev = [
     "argus-argus_testkit",
+    "argus-service_register_double",
 ]
 
 
 [tool.uv.sources]
 argus-core = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-service_register_double = { workspace = true }
 
 
 [build-system]

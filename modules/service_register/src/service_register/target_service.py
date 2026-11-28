@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any, Final, Protocol
+from urllib.parse import quote
 
 import httpx2
 from core import AdapterSettings
@@ -21,7 +22,14 @@ from core.models import ServiceDependency
 from service_register.port import RegistryUnavailable
 
 __all__ = [
+    "DEPENDENCIES_FIELD",
+    "HOST_FIELD",
+    "NAME_FIELD",
+    "OWNERSHIP_FIELD",
+    "OWNER_FIELD",
+    "PURPOSE_FIELD",
     "FetchRegisteredService",
+    "HttpGet",
     "TargetServiceRegister",
     "TargetServiceRegisterSettings",
     "fetch_registered_service",
@@ -33,9 +41,9 @@ __all__ = [
 # somebody else's document, and a literal buried in a comprehension is a literal
 # nobody finds when that document changes.
 #
-# Internal to this module, not exported. This is the one place that knows the
-# register's wire shape, and a caller holding one of these names would be a
-# second place to change when the register changes its own.
+# Public for the suites that write the register's answer, so a second spelling
+# of one there is never a second opinion about the register's document. Nothing
+# that ships names them: this is the one place that knows the register's wire.
 DEPENDENCIES_FIELD: Final = "dependencies"
 NAME_FIELD: Final = "name"
 PURPOSE_FIELD: Final = "purpose"
@@ -44,6 +52,10 @@ OWNER_FIELD: Final = "owner"
 OWNERSHIP_FIELD: Final = "ownership"
 
 REQUEST_TIMEOUT_SECONDS = 10.0
+
+# What reading a body that is not a listing raises, whichever way it is not one:
+# a field missing, a value of another type or shape, a model refusing a value.
+_NOT_A_LISTING: Final = (AttributeError, LookupError, TypeError, ValueError, ArithmeticError)
 
 
 class TargetServiceRegisterSettings(AdapterSettings):
@@ -115,20 +127,25 @@ def fetch_registered_service(
 ) -> dict[str, Any]:
     """Asks the register what it holds about one service.
 
-    Any failure to get an answer - unreachable host, error status, unreadable
-    body - becomes `RegistryUnavailable`. None of them may become "it calls
-    nothing".
+    Any failure to get an answer - unreachable host, error status, a body that
+    is not JSON or not an object - becomes `RegistryUnavailable`. None of them
+    may become "it calls nothing".
     """
     url = f"{settings.service_registry_base_url}{_service_path(settings, service)}"
 
     try:
         response = get(url, timeout=REQUEST_TIMEOUT_SECONDS)
         response.raise_for_status()
-        body: dict[str, Any] = response.json()
-    except Exception as error:
+        body = response.json()
+    except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
         raise RegistryUnavailable(
             f"could not read the service register at [{url}]: {error}"
         ) from error
+
+    if not isinstance(body, dict):
+        raise RegistryUnavailable(
+            f"the service register at [{url}] answered no listing: {body!r:.200}"
+        )
 
     return body
 
@@ -152,39 +169,47 @@ def what_a_service_depends_on(service: str,
     the word that means ours, so anything unfamiliar withholds authority rather
     than granting it.
 
-    An entry missing a field it should have is the one thing that does fail. A
-    dependency with no name is not a dependency - nothing can be addressed to it
-    and nothing can be looked up by it - and reading it as an entry with an empty
-    name would put a nameless row in front of the model as though the register
-    had described something.
+    Anything else that is not a register's listing fails, as the register not
+    read rather than as one odd row, because that is what is true from a
+    caller's point of view: what it asked for was the estate, and an estate it
+    has been given part of is not one it can decide reachability from. The
+    register always writes its dependencies, so a body without them - a
+    gateway's error document answered 200 - is no listing rather than an empty
+    estate. And a dependency with no name, or a name of spaces alone, is not a
+    dependency: nothing can be addressed to it and nothing can be looked up by
+    it, and reading it as one would put a nameless row in front of the model as
+    though the register had described something.
     """
-    listed = fetch(service).get(DEPENDENCIES_FIELD, [])
+    listing = fetch(service)
 
-    return [_a_dependency_from(entry, service) for entry in listed]
-
-
-def _a_dependency_from(entry: dict[str, Any], service: str) -> ServiceDependency:
-    """One register entry as the type Mitigation weighs.
-
-    Raises `RegistryUnavailable` for an entry that is missing what an entry has
-    to have. The exception says the register could not be read rather than that
-    one row was odd, because that is what is true from a caller's point of view:
-    what it asked for was the estate, and an estate it has been given part of is
-    not one it can decide reachability from.
-    """
     try:
-        return ServiceDependency(
-            name=entry[NAME_FIELD],
-            purpose=entry[PURPOSE_FIELD],
-            host=entry[HOST_FIELD],
-            owner=entry[OWNER_FIELD],
-            ownership=entry[OWNERSHIP_FIELD]
-        )
-    except (KeyError, TypeError) as error:
+        listed = listing[DEPENDENCIES_FIELD]
+
+        if not isinstance(listed, list):
+            raise TypeError(f"the dependencies are not a list: {listed!r:.200}")
+
+        return [_a_dependency_from(entry) for entry in listed]
+    except _NOT_A_LISTING as error:
         raise RegistryUnavailable(
-            f"the service register's entry for [{service}] is missing "
-            f"{error}: {entry!r}"
+            f"the service register's answer for [{service}] is not a listing: {error}"
         ) from error
+
+
+def _a_dependency_from(entry: dict[str, Any]) -> ServiceDependency:
+    """One register entry as the type Mitigation weighs, or the reason it is
+    not one."""
+    dependency = ServiceDependency(
+        name=entry[NAME_FIELD],
+        purpose=entry[PURPOSE_FIELD],
+        host=entry[HOST_FIELD],
+        owner=entry[OWNER_FIELD],
+        ownership=entry[OWNERSHIP_FIELD]
+    )
+
+    if not dependency.name.strip():
+        raise ValueError(f"an entry names nothing: {entry!r:.200}")
+
+    return dependency
 
 
 def _service_path(settings: TargetServiceRegisterSettings, service: str) -> str:
@@ -193,5 +218,9 @@ def _service_path(settings: TargetServiceRegisterSettings, service: str) -> str:
     A path naming no service formats to itself, exactly as the deploy reader's
     does, so a register with one route and no parameter is configurable without a
     second setting saying which kind it is.
+
+    The name is quoted whole, since it is the model's to choose: a `?`, `#` or
+    `/` left in it would ask another service's path, with a query, a fragment or
+    another route, and answer that service's entry as this one's.
     """
-    return settings.service_registry_service_path.format(service=service)
+    return settings.service_registry_service_path.format(service=quote(service, safe=""))
