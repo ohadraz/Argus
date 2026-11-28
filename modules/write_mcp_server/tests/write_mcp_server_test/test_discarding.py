@@ -17,11 +17,8 @@ there after it has said they are gone is the same store answering the same
 question, and the restart's own follow-up exists only because a platform performs
 one asynchronously.
 
-The store itself is the cache store's port, held in memory by its double
-(`cache_store_double`), which the port's own suite holds to the Redis adapter.
-A store lost once the discard was on its way is the one thing the double cannot
-be, by design - nothing in memory fails part way - so that case alone stands the
-port in with `create_autospec`.
+The store itself is the cache store's port, stood in for here; how its adapter
+reaches a real one is `cache_store`'s own suite.
 """
 
 from __future__ import annotations
@@ -41,8 +38,7 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
-from cache_store import CacheStore, DiscardUnaccounted
-from cache_store_double import CacheState, InMemoryCache
+from cache_store import CacheStore, DiscardUnaccounted, StoreNotReached
 from core.models import CACHE, CacheEntriesDiscarded
 from mcp_transport import ToolRefusalKind, ToolRefused
 from write_mcp_server.discarding import (
@@ -74,7 +70,7 @@ def test_every_key_goes_in_one_call_and_in_the_order_it_was_given() -> None:
     # plausible as the ones the check actually found.
     Scenario() \
         .given(
-            store := _a_store_holding(SOME_KEYS)
+            store := _a_store_reporting(len(SOME_KEYS))
         ) \
         .when(
             lambda: discard_cache_entries(SOME_KEYS, store)
@@ -92,7 +88,7 @@ def test_the_count_the_store_reported_is_what_comes_back() -> None:
     # be confirmed on the strength of a number this tier made up.
     Scenario() \
         .given(
-            store := _a_store_holding(SOME_KEYS)
+            store := _a_store_reporting(len(SOME_KEYS))
         ) \
         .when(
             lambda: discard_cache_entries(SOME_KEYS, store)
@@ -111,13 +107,13 @@ def test_keys_that_were_already_gone_are_reported_as_not_removed() -> None:
     # the incident.
     Scenario() \
         .given(
-            store := _a_store_holding(SOME_KEYS[1:])
+            store := _a_store_reporting(len(SOME_KEYS) - 1)
         ) \
         .when(
             lambda: discard_cache_entries(SOME_KEYS, store)
         ) \
         .then(
-            _it_reported(len(SOME_KEYS[1:]))
+            _it_reported(len(SOME_KEYS) - 1)
         )
 
 
@@ -143,7 +139,7 @@ def test_a_store_that_held_none_of_them_refuses_rather_than_reporting_nothing() 
     # mean opposite things.
     Scenario() \
         .given(
-            store := _a_store_holding(())
+            store := _a_store_reporting(0)
         ) \
         .when(
             attempting(
@@ -211,16 +207,17 @@ def test_a_cache_lost_once_the_discard_was_asked_for_is_not_said_to_have_changed
 def test_a_discard_naming_no_keys_never_reaches_the_store() -> None:
     # The tool takes a bare list, so a model can call it with an empty one - and
     # a schema is a request rather than a guarantee, which makes this the
-    # handler's job. Asked, the store answers that none went, and that 0 would
-    # be refused as an action exhausted on a store that answered, when no entry
-    # was ever named for it to hold.
+    # handler's job. The store itself refuses a removal that names nothing, so
+    # the call would come back as a store that errored, which is this tier's
+    # word for a cache that could not be reached. A caller would then narrow
+    # itself away from every action on a store that is perfectly well.
     #
     # Refused before the connection rather than after, because there is nothing
     # to ask: no keys named is no work to do, and it is a caller that has not
     # said what to act on rather than an estate that failed.
     Scenario() \
         .given(
-            store := _a_store_holding(DONT_CARE_KEYS)
+            store := _a_store_reporting(0)
         ) \
         .when(
             attempting(
@@ -243,7 +240,7 @@ def test_a_discard_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     Scenario() \
         .given(
             calling(lambda: caplog.set_level(logging.INFO)),
-            store := _a_store_holding(SOME_KEYS[1:])
+            store := _a_store_reporting(len(SOME_KEYS) - 1)
         ) \
         .when(
             lambda: discard_cache_entries(SOME_KEYS, store)
@@ -252,7 +249,7 @@ def test_a_discard_is_logged(caplog: pytest.LogCaptureFixture) -> None:
             one_record_was_logged(caplog, "write_mcp_server.discarding", logging.INFO,
                                   "cache entries discarded",
                                   values={"named": len(SOME_KEYS),
-                                          "discarded": len(SOME_KEYS[1:])})
+                                          "discarded": len(SOME_KEYS) - 1})
         )
 
 
@@ -265,7 +262,7 @@ def test_a_discard_naming_no_keys_is_logged_as_a_warning(
     # looking at.
     Scenario() \
         .given(
-            store := _a_store_holding(DONT_CARE_KEYS)
+            store := _a_store_reporting(0)
         ) \
         .when(
             attempting(
@@ -278,33 +275,48 @@ def test_a_discard_naming_no_keys_is_logged_as_a_warning(
         )
 
 
-def _a_store_holding(keys: tuple[str, ...]) -> InMemoryCache:
-    """A store dialled at `SOME_ENDPOINT` that answers, holding `keys`."""
-    return InMemoryCache(CacheState(endpoint=SOME_ENDPOINT, keys=keys))
+def _a_store(endpoint: str = SOME_ENDPOINT) -> Any:
+    """The cache store's port, dialled at `endpoint`.
+
+    `create_autospec` rather than a hand-written stub, so a port whose signature
+    changes takes this with it instead of silently accepting the old call. Typed
+    `Any` for the reason the restart's own double is: what the test needs back is
+    both the port and the record of how it was called, and the protocol describes
+    only the first.
+    """
+    store = create_autospec(CacheStore, instance=True)
+    store.endpoint = endpoint
+
+    return store
 
 
-def _a_store_that_cannot_be_reached() -> InMemoryCache:
+def _a_store_reporting(discarded: int) -> Any:
+    """A store that answers, having removed `discarded` of what it was asked."""
+    store = _a_store()
+    store.discard.return_value = discarded
+
+    return store
+
+
+def _a_store_that_cannot_be_reached() -> Any:
     """A store that did not answer before anything was asked of it - the port's
     own word for a connection that was never had."""
-    return InMemoryCache(CacheState(endpoint=SOME_ENDPOINT), unreachable=True)
+    store = _a_store()
+    store.discard.side_effect = StoreNotReached("connection refused")
+
+    return store
 
 
 def _a_store_lost_after_it_was_asked() -> Any:
     """A store that went once the discard was on its way - the port's own word
-    for it, whatever the client raised beneath.
-
-    `create_autospec` rather than the double, which never fails part way by
-    design. Typed `Any` because what it is configured with is the mock's, which
-    the port does not describe.
-    """
-    store = create_autospec(CacheStore, instance=True)
-    store.endpoint = SOME_ENDPOINT
+    for it, whatever the client raised beneath."""
+    store = _a_store()
     store.discard.side_effect = DiscardUnaccounted("connection reset by peer")
 
     return store
 
 
-def _it_asked_once_for(keys: Sequence[str], store: InMemoryCache) -> Assertion[object]:
+def _it_asked_once_for(keys: Sequence[str], store: Any) -> Assertion[object]:
     """One call, naming those keys in that order.
 
     The store is passed in because what is being asserted is how it was called
@@ -312,18 +324,20 @@ def _it_asked_once_for(keys: Sequence[str], store: InMemoryCache) -> Assertion[o
     the action asked for have.
     """
     def assertion(dont_care_result: object) -> bool:
-        if len(store.asked) != 1:
+        if store.discard.call_count != 1:
             raise AssertionError(
                 f"Expected the store to be asked once, and it was asked "
-                f"{len(store.asked)} times - a discard split across calls is a "
-                f"partial one whenever any of them fails."
+                f"{store.discard.call_count} times - a discard split across calls "
+                f"is a partial one whenever any of them fails."
             )
 
-        if store.asked[0] != tuple(keys):
+        asked_for = store.discard.call_args.args
+
+        if asked_for != (tuple(keys),):
             raise AssertionError(
                 f"Expected the store to be asked for {tuple(keys)}, and it was "
-                f"asked {store.asked[0]} - these are addresses, so a set that "
-                f"arrived reordered or short is a different set of entries."
+                f"asked {asked_for} - these are addresses, so a set that arrived "
+                f"reordered or short is a different set of entries."
             )
 
         return True
@@ -359,18 +373,18 @@ def _it_named(endpoint: str) -> Assertion[Exception | None]:
     return assertion
 
 
-def _it_never_asked(store: InMemoryCache) -> Assertion[Exception | None]:
-    """That the store was not asked at all.
+def _it_never_asked(store: Any) -> Assertion[Exception | None]:
+    """That the store was not dialled at all.
 
-    The point of the refusal rather than a detail of it: asked, the store would
-    answer that none went, and that 0 is an action exhausted on a store that
-    answered, when no entry was ever named for it to hold.
+    The point of the refusal rather than a detail of it: a call that reached the
+    store and was rejected there is reported as a store that failed, and a
+    caller reads that as a platform it should stop offering actions for.
     """
     def assertion(dont_care_error: Exception | None) -> bool:
-        if store.asked != ():
+        if store.discard.call_count:
             raise AssertionError(
                 f"Expected the store never to be asked, and it was asked "
-                f"{store.asked} with no keys named."
+                f"{store.discard.call_count} times with no keys named."
             )
 
         return True

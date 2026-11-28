@@ -39,7 +39,7 @@ from unittest.mock import Mock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from cache_store_double import CacheState, InMemoryCache
+from cache_store import CacheStore
 from code_host import CodeHostWrites
 from core import Fence, WriteMcpEndpoint, to_iso
 from core.models import (
@@ -182,8 +182,6 @@ SOME_CHANGE = FlagChange(
 # What the provider says when it cannot give its history: whatever it says, the
 # read answers an error.
 DONT_CARE_PROVIDER_WORDS = "the provider did not answer"
-# Where the server's cache store is dialled, which no case here discards from.
-DONT_CARE_CACHE_ENDPOINT: Final = "redis://cache.invalid:6379"
 # When the provider dated its answer to Argus's flip of `SOME_FLAG`, by its own
 # clock - after `SOME_MOMENT`, the plan's read, which the flip's history is read
 # from.
@@ -770,7 +768,7 @@ def _a_server(flags: Mock | None = None,
         code if code is not None else create_autospec(CodeHostWrites, instance=True),
         platform if platform is not None else create_autospec(DeploymentPlatformWrites,
                                                               instance=True),
-        InMemoryCache(CacheState(endpoint=DONT_CARE_CACHE_ENDPOINT)),
+        create_autospec(CacheStore, instance=True),
         hold if hold is not None else _a_hold_never_asked,
         argus_account=argus_account
     )

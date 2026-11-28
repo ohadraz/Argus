@@ -23,10 +23,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "argus-argus_testkit",
-    # The model provider held in memory, which the factory's suite builds a
-    # client over. A dev dependency alone: the double depends on the kernel,
-    # and the kernel's own dependencies name nothing in this workspace.
-    "argus-model_provider_double",
     # What an instrumented call is asserted through: an SDK's in-memory
     # exporter and reader, handed to the code under test as its tracer and
     # meter. Never a runtime dependency - the kernel carries the API alone.
@@ -36,7 +32,6 @@ dev = [
 
 [tool.uv.sources]
 argus-argus_testkit = { workspace = true }
-argus-model_provider_double = { workspace = true }
 
 
 [build-system]

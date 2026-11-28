@@ -30,12 +30,13 @@ import re
 from typing import Final, Protocol
 
 from core import SettingsSlice
-from core.embedding import Embedder, collection_for
+from core.embedding import collection_for
 from core.models import CodeSearch
 from core.vector_store import VectorSearch
 from postgres import Connections
 from repository_index import records
 from repository_index.freshness import Freshness
+from repository_index.indexing import Embedder
 from repository_index.recipe import built_with
 from repository_index.store import Found, nearest
 

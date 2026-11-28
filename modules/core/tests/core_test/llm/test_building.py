@@ -15,22 +15,19 @@ that raised.
 
 The whole path - factory, recorder, a vendor's provider and its SDK - is driven
 in `llm_anthropic`'s suite, where a provider that reaches a vendor can be built.
-The provider here is the port's double (`model_provider_double`), which that
-suite holds to the Anthropic adapter.
 """
 
 from __future__ import annotations
 
-from typing import Final
-
 import pytest
 from argus_testkit import Assertion, Scenario
-from core.llm import build_llm_client
+from core.llm import LLMClient, build_llm_client
 from core.llm.recorded_client import RecordedLLMClient
 from core.models import ModelPolicy, Reasoning
+from core.models.tool_definition import ToolDefinition
 from core.models.transcript import Transcript
+from core.models.turn import Turn
 from core.replay import Replay
-from model_provider_double import InMemoryModel, ModelState
 
 from core_test.framework.llm import a_turn_that_said
 from core_test.framework.replay import a_recorder_that_keeps_what_it_is_given
@@ -40,11 +37,6 @@ SOME_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
 # something else.
 DONT_CARE_MODEL = "dont-care-model"
 DONT_CARE_POLICY = ModelPolicy(model=DONT_CARE_MODEL)
-# The provider's name, what the model answers and what it is asked, where the
-# case is about which policy the question went under.
-DONT_CARE_PROVIDER: Final = "dont-care-provider"
-DONT_CARE_SAID: Final = "dont care what it said"
-DONT_CARE_TRANSCRIPT: Final[Transcript] = []
 
 # Room of its own, stated rather than defaulted: the policy has to reach the
 # provider whole, so every field of it is set to something a default is not.
@@ -94,8 +86,7 @@ def test_the_provider_is_asked_for_a_client_under_the_callers_policy() -> None:
     # The provider is the one who knows how its vendor spells a model and an
     # effort, so the policy has to reach it whole. A factory that built the
     # client under a policy of its own would answer every agent as the same
-    # one - in the same shape, and billed differently. Read off the question the
-    # client put, which is what the vendor is eventually sent.
+    # one - in the same shape, and billed differently.
     some_policy = ModelPolicy(model="claude-haiku-4-5", effort=Reasoning.LOW,
                               max_output_tokens=SOME_ROOM, brief=SOME_BRIEF,
                               one_tool_call_per_turn=True)
@@ -103,29 +94,58 @@ def test_the_provider_is_asked_for_a_client_under_the_callers_policy() -> None:
 
     Scenario() \
         .when(
-            lambda: build_llm_client(a_provider, None, some_policy).converse(
-                DONT_CARE_TRANSCRIPT, [])
+            lambda: build_llm_client(a_provider, None, some_policy)
         ) \
         .then(
             _the_provider_was_asked_under(a_provider, some_policy)
         )
 
 
-def _a_provider() -> InMemoryModel:
-    """A provider answering one question, with words and nothing else."""
-    return InMemoryModel(ModelState(name=DONT_CARE_PROVIDER,
-                                    answers=(a_turn_that_said(DONT_CARE_SAID),)))
+class _AProvider:
+    """A `ModelProvider` handing out one prepared client, remembering the
+    policy it was asked under.
+
+    Hand-written rather than autospecced: `ModelProvider` is a Protocol, and
+    `create_autospec` does not strip `self` from a Protocol's signature.
+    """
+
+    def __init__(self) -> None:
+        self.asked_under: list[ModelPolicy] = []
+
+    @property
+    def name(self) -> str:
+        return "some-provider"
+
+    def client(self, policy: ModelPolicy, /) -> LLMClient:
+        self.asked_under.append(policy)
+
+        return _AClientThatSaid(a_turn_that_said("dont care what it said"))
 
 
-def _the_provider_was_asked_under(provider: InMemoryModel,
+class _AClientThatSaid:
+    """An `LLMClient` answering every turn with one prepared turn."""
+
+    def __init__(self, turn: Turn) -> None:
+        self._turn = turn
+
+    def converse(self,
+                 transcript: Transcript,
+                 tools: list[ToolDefinition],
+                 max_tokens: int | None = None) -> Turn:
+        return self._turn
+
+
+def _a_provider() -> _AProvider:
+    return _AProvider()
+
+
+def _the_provider_was_asked_under(provider: _AProvider,
                                   policy: ModelPolicy) -> Assertion[object]:
     def assertion(_: object) -> bool:
-        asked_under = [asked.policy for asked in provider.asked]
-
-        if asked_under != [policy]:
+        if provider.asked_under != [policy]:
             raise AssertionError(
-                f"Expected the provider asked one question under [{policy}], got "
-                f"{asked_under}."
+                f"Expected the provider asked for one client under [{policy}], got "
+                f"{provider.asked_under}."
             )
 
         return True

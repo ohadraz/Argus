@@ -12,8 +12,7 @@ what a push gives you; without it every file in the repository is.
 Against both real things. The store holds the passages and the database holds
 the mark, and a test that faked either would be asserting that two things it
 wrote agree with each other. The embedder is the one collaborator that stays a
-double (`embedder_double`, held to the fastembed adapter by the port's own
-suite): it is the only one that would otherwise load a model.
+double: it is the only one that would otherwise load a model.
 
 The commit is recorded last and only on success. A pass that failed must leave
 the difference between the two commits exactly where it was, because that
@@ -29,8 +28,8 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting, calling
 from code_host import CodeHostReads, RepositoryUnreadable
-from embedder_double import EmbedderState, InMemoryEmbedder
 from repository_index.building import IndexSettings, index_repository
+from repository_index.indexing import Embedder
 from repository_index.records import get
 from repository_index.store import chunks_held_for, ids_held_for
 from vector_store_qdrant.indexing import QdrantIndex
@@ -47,9 +46,6 @@ DONT_CARE_COLLECTION = "repository_index_building_test"
 # - but it is part of the recipe the mark is filed under.
 SOME_EMBEDDING_MODEL = "some-embedding-model"
 ANOTHER_EMBEDDING_MODEL = "another-embedding-model"
-# How the double embeds: every text a vector of its own, derived from the text,
-# this wide - the store's collection takes the width off the vectors.
-DONT_CARE_STATE = EmbedderState(width=4)
 SOME_REPOSITORY = "owner/some-service"
 SOME_DIRECTORY = "src/shop"
 SOME_PATH = f"{SOME_DIRECTORY}/summary.py"
@@ -225,7 +221,7 @@ def _indexed(store: QdrantIndex,
              files: dict[str, str],
              sha: str = SOME_SHA,
              paths: list[str] | None = None,
-             embed: InMemoryEmbedder | None = None,
+             embed: Any = None,
              unreadable: bool = False) -> None:
     """One pass, with the source handed over rather than fetched.
 
@@ -279,9 +275,12 @@ def _a_code_host_whose_source_is(files: dict[str, str], unreadable: bool) -> Any
     return code
 
 
-def _an_embedder() -> InMemoryEmbedder:
+def _an_embedder() -> Any:
     """A model answering one vector per text, derived from the text itself."""
-    return InMemoryEmbedder(DONT_CARE_STATE)
+    embed = create_autospec(Embedder, instance=True)
+    embed.side_effect = lambda texts: [[float(len(text))] for text in texts]
+
+    return embed
 
 
 def _the_store_holds_something_for(store: QdrantIndex,
@@ -343,12 +342,13 @@ def _not(other: str) -> Assertion[str]:
     return assertion
 
 
-def _the_embedder_was_never_called(embed: InMemoryEmbedder) -> Assertion[object]:
+def _the_embedder_was_never_called(embed: Any) -> Assertion[object]:
     def the_embedder_was_never_called(_: object) -> bool:
-        if embed.asked != ():
+        if embed.call_count:
             raise AssertionError(
                 f"Expected nothing to be embedded for source that had not "
-                f"changed, and the embedder was asked {embed.asked}."
+                f"changed, and the embedder was called "
+                f"[{embed.call_count}] times."
             )
 
         return True

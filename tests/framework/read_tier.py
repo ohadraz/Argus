@@ -9,8 +9,7 @@ calls no tool, and nothing it is configured to reach is reached.
 
 Built for one way of finding source, since that decides which repository tools
 it serves. The search by meaning is served only where an index is kept; a tier
-built to serve it is handed its embedder, here the port's double, which loads no
-model.
+built to serve it is handed its embedder, here a stand-in that loads no model.
 """
 
 from __future__ import annotations
@@ -22,12 +21,12 @@ from unittest.mock import create_autospec
 from alerting_platform import AlertingPlatform
 from code_host import CodeHostReads
 from core import ReadMcpEndpoint
+from core.embedding import Embedder
 from core.models import CodeSearch, ToolDefinition
 from core.vector_store import VectorSearch
 from deployment_platform import DeploymentPlatformReads
-from embedder_double import EmbedderState, InMemoryEmbedder
 from flag_provider import FlagProviderReads
-from log_source_double import InMemoryLogs, LogsState
+from log_source import LogSource
 from mcp.server.mcpserver import MCPServer
 from metrics_source import MetricsSource, SeriesClassifier
 from postgres import Connections
@@ -36,7 +35,7 @@ from read_mcp_server.meaning import IndexReadSettings
 from read_mcp_server.repository import RepositoryReadSettings
 from read_mcp_server.server import build_server
 from read_mcp_server.window import RetrievalSettings
-from service_register_double import InMemoryRegister, RegisterState
+from service_register import ServiceRegister
 
 SEARCHING_BY_GREP_ALONE = CodeSearch.GREP
 
@@ -47,9 +46,6 @@ DONT_CARE_EMBEDDING_MODEL = "dont-care-model"
 DONT_CARE_MAX_LINES = 60
 DONT_CARE_OVERLAP = 10
 DONT_CARE_SCOPE = "src"
-# How wide the embedder's vectors are, read by nothing here, since listing
-# embeds nothing.
-DONT_CARE_WIDTH = 3
 
 
 def what_the_read_tier_offers(held: Mapping[str, Collection[str]],
@@ -80,12 +76,12 @@ def _a_read_tier(mode: CodeSearch) -> MCPServer:
                           log_initial_lookahead_minutes=5,
                           log_max_window_minutes=60,
                           metrics_window_minutes=60),
-        InMemoryLogs(LogsState()),
+        create_autospec(LogSource, instance=True),
         create_autospec(MetricsSource, instance=True),
         create_autospec(FlagProviderReads, instance=True),
         create_autospec(DeploymentPlatformReads, instance=True),
         create_autospec(CodeHostReads, instance=True),
-        InMemoryRegister(RegisterState()),
+        create_autospec(ServiceRegister, instance=True),
         RepositoryReadSettings(service_source_paths="src"),
         IndexReadSettings(repository_index_collection=DONT_CARE_COLLECTION,
                           repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
@@ -94,7 +90,7 @@ def _a_read_tier(mode: CodeSearch) -> MCPServer:
                           service_source_paths=DONT_CARE_SCOPE,
                           code_search=mode),
         create_autospec(VectorSearch, instance=True),
-        InMemoryEmbedder(EmbedderState(width=DONT_CARE_WIDTH)),
+        create_autospec(Embedder, instance=True),
         create_autospec(AlertingPlatform, instance=True),
         create_autospec(SeriesClassifier, instance=True),
         create_autospec(Connections, instance=True)

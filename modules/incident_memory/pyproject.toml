@@ -25,7 +25,6 @@ dev = [
     # container came up with.
     "argus-postgres[migrations]",
     "argus-argus_testkit",
-    "argus-embedder_double",
     # The store's adapter the integration tests write through, which no module
     # here imports: the deliverer's root builds it and hands `keeping` the port.
     "argus-vector_store_qdrant",
@@ -40,7 +39,6 @@ argus-core = { workspace = true }
 argus-postgres = { workspace = true }
 argus-vector_store_qdrant = { workspace = true }
 argus-argus_testkit = { workspace = true }
-argus-embedder_double = { workspace = true }
 
 
 [build-system]

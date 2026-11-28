@@ -26,9 +26,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "argus-argus_testkit",
-    "argus-embedder_double",
-    "argus-log_source_double",
-    "argus-service_register_double",
     # The HTTP client's own responses, which the suite builds for the alerting
     # platform's adapter to read. Nothing the package ships imports it.
     "httpx2",
@@ -47,9 +44,6 @@ argus-code_host = { workspace = true }
 argus-log_source = { workspace = true }
 argus-service_register = { workspace = true }
 argus-argus_testkit = { workspace = true }
-argus-embedder_double = { workspace = true }
-argus-log_source_double = { workspace = true }
-argus-service_register_double = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

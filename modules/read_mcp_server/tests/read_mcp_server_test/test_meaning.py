@@ -25,7 +25,6 @@ from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
 from core import get_settings
-from embedder_double import EmbedderState, HeldVector, InMemoryEmbedder
 from read_mcp_server.meaning import (
     NEAR_ENOUGH_TO_ANSWER,
     HeadOf,
@@ -39,6 +38,7 @@ from read_mcp_server.meaning import (
 from read_mcp_server.repository import RepositoryReadSettings
 from repository_index.building import IndexSettings
 from repository_index.chunking import Chunk
+from repository_index.indexing import Embedder
 from repository_index.store import Found
 
 THE_COMMIT_DEPLOYED = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"
@@ -48,11 +48,7 @@ AN_EARLIER_COMMIT = "3f1b9d2c8a7e6f5d4c3b2a1908f7e6d5c4b3a291"
 THE_BRANCH_DEPLOYED = "main"
 
 DONT_CARE_DESCRIPTION = "something the service does"
-SOME_DESCRIPTION = "divides by a count that can be zero"
-SOME_VECTOR = (0.1, 0.2, 0.3)
-# How wide the embedder's vectors are, where the store they are searched in is
-# stood in for and reads no width.
-DONT_CARE_WIDTH = 3
+SOME_VECTOR = [0.1, 0.2, 0.3]
 
 _THE_DIVISION = "def average_spend(purchases):\n    return total(purchases) / len(purchases)"
 
@@ -98,10 +94,10 @@ def test_a_description_comes_back_as_the_passages_nearest_it() -> None:
     Scenario() \
         .when(
             lambda: search_repository_by_meaning(
-                SOME_DESCRIPTION,
+                "divides by a count that can be zero",
                 ref=THE_COMMIT_DEPLOYED,
                 settings=some_settings(),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
@@ -136,7 +132,7 @@ def test_the_nearest_passage_is_answered_first() -> None:
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
                 settings=some_settings(),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
@@ -151,13 +147,13 @@ def test_what_is_searched_for_is_the_description_that_was_asked_about() -> None:
     # embedding the description here rather than matching its words means. The
     # seam is the only place this can go wrong: an embedder handed the wrong
     # text answers a perfectly well-formed vector for a question nobody asked.
-    embed = an_embedder(holding=HeldVector(text=SOME_DESCRIPTION, vector=SOME_VECTOR))
+    embed = an_embedder_answering(SOME_VECTOR)
     index = an_index_holding()
 
     Scenario() \
         .when(
             lambda: search_repository_by_meaning(
-                SOME_DESCRIPTION,
+                "divides by a count that can be zero",
                 ref=THE_COMMIT_DEPLOYED,
                 settings=some_settings(),
                 embed=embed,
@@ -168,8 +164,8 @@ def test_what_is_searched_for_is_the_description_that_was_asked_about() -> None:
         ) \
         .then(
             all_of(
-                _what_was_embedded_was(embed, SOME_DESCRIPTION),
-                _what_was_searched_for_was(index, list(SOME_VECTOR))
+                _what_was_embedded_was(embed, "divides by a count that can be zero"),
+                _what_was_searched_for_was(index, SOME_VECTOR)
             )
         )
 
@@ -190,7 +186,7 @@ def test_nothing_further_off_than_near_enough_is_asked_for() -> None:
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
                 settings=some_settings(),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
@@ -211,7 +207,7 @@ def test_nothing_near_enough_is_an_answer_rather_than_a_failure() -> None:
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
                 settings=some_settings(),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=an_index_holding(),
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
@@ -236,7 +232,7 @@ def test_a_store_that_could_not_be_reached_is_not_answered_as_nothing_found() ->
                     DONT_CARE_DESCRIPTION,
                     ref=THE_COMMIT_DEPLOYED,
                     settings=some_settings(),
-                    embed=an_embedder(),
+                    embed=an_embedder_answering(SOME_VECTOR),
                     find=index,
                     head_of=a_head_nobody_asks_for(),
                     indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
@@ -266,7 +262,7 @@ def test_only_the_service_s_own_source_is_asked_for() -> None:
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
                 settings=some_settings(source_paths=the_service_lives_in),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
@@ -292,7 +288,7 @@ def test_an_index_behind_the_commit_asked_about_says_so_before_it_answers() -> N
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
                 settings=some_settings(),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(AN_EARLIER_COMMIT)
@@ -324,7 +320,7 @@ def test_an_index_describing_the_commit_asked_about_adds_nothing_to_its_answer()
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
                 settings=some_settings(),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
@@ -351,7 +347,7 @@ def test_a_branch_at_the_commit_indexed_adds_nothing_to_its_answer() -> None:
                 DONT_CARE_DESCRIPTION,
                 ref=THE_BRANCH_DEPLOYED,
                 settings=some_settings(),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_branch_at(THE_COMMIT_DEPLOYED),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
@@ -375,7 +371,7 @@ def test_a_branch_ahead_of_the_index_names_the_commit_it_is_at() -> None:
                 DONT_CARE_DESCRIPTION,
                 ref=THE_BRANCH_DEPLOYED,
                 settings=some_settings(),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_branch_at(THE_COMMIT_DEPLOYED),
                 indexed_sha=an_index_describing(AN_EARLIER_COMMIT)
@@ -397,7 +393,7 @@ def test_a_commit_asked_about_is_not_looked_up_as_a_branch() -> None:
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
                 settings=some_settings(),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=an_index_holding(),
                 head_of=head_of,
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
@@ -423,7 +419,7 @@ def test_a_branch_that_could_not_be_looked_up_still_answers_and_says_so() -> Non
                 DONT_CARE_DESCRIPTION,
                 ref=THE_BRANCH_DEPLOYED,
                 settings=some_settings(),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_branch_nobody_can_look_up(),
                 indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
@@ -449,7 +445,7 @@ def test_an_index_that_was_never_built_says_so_rather_than_finding_nothing() -> 
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
                 settings=some_settings(),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=an_index_holding(),
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(None)
@@ -586,7 +582,7 @@ def test_an_index_behind_the_commit_asked_about_is_logged_as_a_warning(
                 DONT_CARE_DESCRIPTION,
                 ref=THE_COMMIT_DEPLOYED,
                 settings=some_settings(),
-                embed=an_embedder(),
+                embed=an_embedder_answering(SOME_VECTOR),
                 find=index,
                 head_of=a_head_nobody_asks_for(),
                 indexed_sha=an_index_describing(AN_EARLIER_COMMIT)
@@ -755,13 +751,12 @@ def _nothing_was_answered() -> Assertion[list[str]]:
     return assertion
 
 
-def _what_was_embedded_was(embed: InMemoryEmbedder, description: str) -> Assertion[Any]:
-    """One batch, of the description alone."""
+def _what_was_embedded_was(embed: Any, description: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        if embed.asked != ((description,),):
-            raise AssertionError(
-                f"Expected [{description}] embedded alone, in one batch, got {embed.asked}."
-            )
+        embedded = embed.call_args.args[0]
+
+        if embedded != [description]:
+            raise AssertionError(f"Expected [{description}] embedded, got {embedded}.")
 
         return True
 
@@ -856,13 +851,9 @@ def a_branch_nobody_can_look_up() -> Any:
     return head_of
 
 
-def an_embedder(holding: HeldVector | None = None) -> InMemoryEmbedder:
-    """The model held in memory - the real one loads 130MB to answer a
-    sentence - holding the one vector a case reads, if it reads one."""
-    if holding is None:
-        return InMemoryEmbedder(EmbedderState(width=DONT_CARE_WIDTH))
-
-    return InMemoryEmbedder(EmbedderState(width=len(holding.vector), held=(holding,)))
+def an_embedder_answering(vector: list[float]) -> Any:
+    """A stand-in for the model. The real one loads 130MB to answer a sentence."""
+    return create_autospec(Embedder, instance=True, return_value=[vector])
 
 
 def some_settings(source_paths: str = "") -> RepositoryReadSettings:
