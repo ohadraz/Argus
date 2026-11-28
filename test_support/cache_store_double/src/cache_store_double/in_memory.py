@@ -8,6 +8,9 @@ none gone; and a store nothing reaches `StoreNotReached`, with nothing gone.
 
 A discard failing once it was on its way is the Redis adapter's wire suite's:
 nothing in memory fails part way.
+
+What it was asked is kept, one discard per call in the order they came, because
+the suites of the port's callers assert on what was discarded and how often.
 """
 
 from __future__ import annotations
@@ -25,7 +28,8 @@ class InMemoryCache:
     `unreachable` builds a store nothing reaches: every discard naming anything
     is `StoreNotReached`, and nothing goes.
 
-    `held` is the keys still there, for a suite to read back.
+    `held` is the keys still there, and `asked` every discard it was asked,
+    for a suite to read back.
 
     Refuses, as it is built, a key held twice - a store holds one entry under a
     key.
@@ -38,6 +42,7 @@ class InMemoryCache:
         self._endpoint = state.endpoint
         self._held = list(state.keys)
         self._unreachable = unreachable
+        self._asked: list[tuple[str, ...]] = []
 
     @property
     def endpoint(self) -> str:
@@ -48,8 +53,16 @@ class InMemoryCache:
         """The keys still there, in the order they were held."""
         return tuple(self._held)
 
+    @property
+    def asked(self) -> tuple[tuple[str, ...], ...]:
+        """Every discard it was asked, the keys as named, in the order it was
+        asked - one naming nothing among them."""
+        return tuple(self._asked)
+
     def discard(self, keys: Sequence[str], /) -> int:
         """Removes `keys`, answering how many of them it held."""
+        self._asked.append(tuple(keys))
+
         if not keys:
             return 0
 

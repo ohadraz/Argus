@@ -22,10 +22,10 @@ from collections.abc import Mapping
 import psycopg
 from code_host import CodeHostReads
 from core import SettingsSlice
-from core.embedding import collection_for
+from core.embedding import Embedder, collection_for
 from core.vector_store import VectorIndex
 
-from repository_index.indexing import Candidate, Embedder, candidates_for, points_of
+from repository_index.indexing import Candidate, candidates_for, points_of
 from repository_index.recipe import built_with
 from repository_index.records import record_indexed
 from repository_index.store import forget, ids_held_for, store_points

@@ -7,21 +7,21 @@ through the same model the records went through. And about what keeping does to
 the store itself: one record per incident however often it is kept, in a
 collection that can narrow by service without a scan.
 
-The embedder is a stand-in with an arrangement of its own, so "the same model
-both times" is something a test can actually observe. Two vectors from two
-models are two coordinate systems, and the distance between them is a number
-that means nothing - which is exactly the failure that looks like an empty
-corpus rather than like a bug.
+The embedder is the port's double (`embedder_double`) seeded with an arrangement
+of its own, so "the same model both times" is something a test can actually
+observe. Two vectors from two models are two coordinate systems, and the
+distance between them is a number that means nothing - which is exactly the
+failure that looks like an empty corpus rather than like a bug.
 """
 
 from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
-from core.embedding import Embedder
 from core.models import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
 from core.stored import REMEMBERED_INCIDENT, SHIPPED
 from core.vector_store import Equals, Held, VectorIndex, VectorSearch
+from embedder_double import EmbedderState, HeldVector, InMemoryEmbedder
 from incident_memory.keeping import kept_in
 from incident_memory.recalling import SERVICE_FIELD, SHAPE_FIELD, Recaller, recalling_from
 from incident_memory.records import RememberedIncident
@@ -39,16 +39,16 @@ DONT_CARE_INCIDENT = "the-flag-one"
 DONT_CARE_ALERT = "HighErrorRate"
 ENOUGH_ROOM_FOR_THEM_ALL = 10
 NO_FLOOR_WORTH_MENTIONING = 0.0
-# What each text embeds to, under the stand-in below. Two descriptions that
+# What each text embeds to, under the arrangement below. Two descriptions that
 # should match sit near each other; the third sits well away from both.
 WHAT_HAPPENED_HERE = "checkout began failing after a flag was switched on"
 WHAT_HAPPENED_BEFORE = "checkout failures followed a feature flag change"
 SOMETHING_ELSE_ENTIRELY = "the warehouse label printer ran out of paper"
-_VECTORS = {
-    WHAT_HAPPENED_HERE: [1.0, 0.0, 0.0, 0.0],
-    WHAT_HAPPENED_BEFORE: [0.9, 0.1, 0.0, 0.0],
-    SOMETHING_ELSE_ENTIRELY: [0.0, 0.0, 0.0, 1.0]
-}
+_ARRANGEMENT = EmbedderState(width=4, held=(
+    HeldVector(text=WHAT_HAPPENED_HERE, vector=(1.0, 0.0, 0.0, 0.0)),
+    HeldVector(text=WHAT_HAPPENED_BEFORE, vector=(0.9, 0.1, 0.0, 0.0)),
+    HeldVector(text=SOMETHING_ELSE_ENTIRELY, vector=(0.0, 0.0, 0.0, 1.0))
+))
 
 
 @pytest.mark.integration
@@ -57,15 +57,21 @@ def test_a_record_is_found_by_a_description_that_means_the_same_thing(
 ) -> None:
     # The whole arrangement in one case: a record kept under one description is
     # reached by a different description that embeds near it. Neither end names
-    # a vector, which is what the binding is for.
+    # a vector, which is what the binding is for. What the keeper embedded is
+    # asserted too: with no floor worth mentioning, a keeper that embedded some
+    # other text would still be answered a vector, and might still be found.
     the_incident_that_happened_before = "the-flag-one"
 
     Scenario() \
-        .given(calling(lambda: kept_in(store, _an_embedder())(
+        .given(keepers_model := _an_embedder()) \
+        .given(calling(lambda: kept_in(store, keepers_model)(
             _an_incident(the_incident_that_happened_before, WHAT_HAPPENED_BEFORE)
         ))) \
         .when(lambda: _recalling(store)(WHAT_HAPPENED_HERE, SOME_SERVICE)) \
-        .then(these_incidents_come_back([the_incident_that_happened_before]))
+        .then(all_of(
+            these_incidents_come_back([the_incident_that_happened_before]),
+            _it_embedded_only(keepers_model, WHAT_HAPPENED_BEFORE)
+        ))
 
 
 @pytest.mark.integration
@@ -180,17 +186,30 @@ def _each_was_kept_in_shape(expected: int) -> Assertion[list[Held]]:
     return assertion
 
 
-def _an_embedder() -> Embedder:
+def _an_embedder() -> InMemoryEmbedder:
     """A model with an arrangement instead of weights.
 
     Every text it is given is one of the three above, so what a description
     embeds to is decided by this test rather than by how a sentence happens to
     land - which is what makes "near" and "far" facts here rather than hopes.
+    Each end builds its own from the one arrangement, as two processes load
+    one model.
     """
-    def embed(texts: list[str], /) -> list[list[float]]:
-        return [_VECTORS[text] for text in texts]
+    return InMemoryEmbedder(_ARRANGEMENT)
 
-    return embed
+
+def _it_embedded_only(embed: InMemoryEmbedder, text: str) -> Assertion[object]:
+    """One batch, of `text` alone."""
+    def assertion(_: object) -> bool:
+        if embed.asked != ((text,),):
+            raise AssertionError(
+                f"Expected [{text}] embedded alone, in one batch, and the "
+                f"embedder was asked {embed.asked}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _recalling(store: VectorSearch,

@@ -147,6 +147,33 @@ def test_the_double_holds_what_is_left_for_a_suite_to_read() -> None:
 
 
 @pytest.mark.component
+def test_the_double_keeps_every_discard_it_was_asked_in_order() -> None:
+    # The callers' suites assert on what was discarded and how often - one
+    # naming nothing, or reaching nothing, is a call like any other.
+    Scenario() \
+        .given(store := InMemoryCache(CacheState(endpoint=DONT_CARE_ENDPOINT,
+                                                 keys=(SOME_KEY, SOME_OTHER_KEY)))) \
+        .given(calling(lambda: store.discard((SOME_OTHER_KEY, SOME_KEY)))) \
+        .given(calling(lambda: store.discard(()))) \
+        .given(calling(lambda: store.discard((A_KEY_NOBODY_HOLDS,)))) \
+        .when(lambda: store.asked) \
+        .then(the_answer_was((
+            (SOME_OTHER_KEY, SOME_KEY),
+            (),
+            (A_KEY_NOBODY_HOLDS,)
+        )))
+
+
+@pytest.mark.component
+def test_the_double_keeps_a_discard_that_reached_nothing() -> None:
+    Scenario() \
+        .given(store := InMemoryCache(CacheState(endpoint=DONT_CARE_ENDPOINT), unreachable=True)) \
+        .given(calling(attempting(lambda: store.discard((SOME_KEY,))))) \
+        .when(lambda: store.asked) \
+        .then(the_answer_was(((SOME_KEY,),)))
+
+
+@pytest.mark.component
 def test_the_double_refuses_a_key_held_twice() -> None:
     # A store holds one entry under a key.
     Scenario() \

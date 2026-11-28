@@ -24,6 +24,7 @@ dev = [
     # empty one rather than adopting whatever the container came up with.
     "argus-postgres[migrations]",
     "argus-argus_testkit",
+    "argus-embedder_double",
     # The store's adapter the integration tests write through, which no module
     # here imports: the catch-up loop's root (`apps.indexer`) builds it and
     # hands each pass the port.
@@ -37,6 +38,7 @@ argus-postgres = { workspace = true }
 argus-code_host = { workspace = true }
 argus-vector_store_qdrant = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-embedder_double = { workspace = true }
 
 
 [build-system]

@@ -6,8 +6,8 @@ the walk's write one the fence can refuse. The integration cases are about the
 pass in between: that what was filed reaches the store - a real Qdrant, through
 the store's adapter - and stops waiting, that a record refiled while its old
 version was on the way is delivered again, and that one deliverer at a time does
-the delivering. The embedder is a stand-in with one arrangement, because what is
-under test is which records arrive, never how a sentence lands.
+the delivering. The embedder is the port's double (`embedder_double`), because
+what is under test is which records arrive, never how a sentence lands.
 
 The loop never returns, and so is driven through its sleep. Its one decision is
 a unit case: a pass that failed is said and slept off, because the records it
@@ -24,10 +24,10 @@ from unittest.mock import create_autospec
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, calling, one_record_was_logged
-from core.embedding import Embedder
 from core.models import Verdict
 from core.telemetry import ARGUS_INCIDENT_ID
 from core.vector_store import VectorIndex, VectorSearch
+from embedder_double import EmbedderState, InMemoryEmbedder
 from incident_memory.delivering import Pass, deliver_forever, deliver_on, holding_the_delivery
 from incident_memory.filing import Filed, UnreadableRecord, file, get_undelivered
 from incident_memory.keeping import Keeper, kept_in
@@ -53,6 +53,8 @@ DONT_CARE_INTERVAL_SECONDS = 2.0
 
 ENOUGH_ROOM_FOR_THEM_ALL = 10
 NO_FLOOR_WORTH_MENTIONING = 0.0
+# How wide the embedder's vectors are, which no case here is about.
+DONT_CARE_WIDTH = 4
 
 # Another incident filed beside `SOME_INCIDENT`.
 ANOTHER_INCIDENT = "0f5c4d6e-3a1b-4c2d-8e9f-1a2b3c4d5e70"
@@ -260,16 +262,15 @@ def test_a_pass_that_failed_is_logged_as_a_warning_and_slept_off(
         )
 
 
-def _an_embedder() -> Embedder:
-    """A model with one arrangement instead of weights.
+def _an_embedder() -> InMemoryEmbedder:
+    """A model of no particular arrangement.
 
-    Every record here is described the same way, so the one text it is given
-    is the one the search asks with.
+    Every record here is described the same way, and the search asks with that
+    same description, so the vectors at both ends are one vector - the same
+    text the same vector, from any embedder built alike - and every record kept
+    is as near as a record can be.
     """
-    def embed(texts: list[str], /) -> list[list[float]]:
-        return [[1.0, 0.0, 0.0, 0.0] for _ in texts]
-
-    return embed
+    return InMemoryEmbedder(EmbedderState(width=DONT_CARE_WIDTH))
 
 
 def _keeping_in(store: VectorIndex,

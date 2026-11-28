@@ -23,6 +23,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "argus-argus_testkit",
+    "argus-cache_store_double",
 ]
 
 [tool.uv.sources]
@@ -35,6 +36,7 @@ argus-flag_provider = { workspace = true }
 argus-code_host = { workspace = true }
 argus-cache_store = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-cache_store_double = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

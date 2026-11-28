@@ -36,6 +36,7 @@ from argus_testkit import (
 )
 from core import parse_iso, to_iso
 from core.models import ChangeEvent, ChangeKind, MetricBucket, RuleSeries, SeriesQuery
+from log_source_double import InMemoryLogs, LogsState
 from metrics_source import MetricsSource, MetricsUnavailable
 from read_mcp_server.change_source import ChangeSource, ChangeSourceUnavailable
 from read_mcp_server.retrieval import (
@@ -73,14 +74,14 @@ CONFIGURED_WINDOWS = RetrievalSettings(
 
 
 @pytest.mark.unit
-def test_get_log_lines_returns_whatever_fetch_returns() -> None:
+def test_get_log_lines_returns_every_line_the_source_holds() -> None:
     Scenario() \
         .given(
             some_logs := ["INFO line one", "ERROR line two"]
         ) \
         .when(
             lambda: get_log_lines(
-                fetch=lambda: some_logs, settings=CONFIGURED_WINDOWS
+                fetch=_a_log_of(some_logs), settings=CONFIGURED_WINDOWS
             )
         ) \
         .then(
@@ -101,7 +102,7 @@ def test_get_log_lines_windows_around_the_alert_time() -> None:
         .when(
             lambda: get_log_lines(
                 alert_time=an_iso_minute(some_alert_time),
-                fetch=lambda: some_lines,
+                fetch=_a_log_of(some_lines),
                 settings=CONFIGURED_WINDOWS
             )
         ) \
@@ -132,7 +133,7 @@ def test_get_log_lines_explicit_window_overrides_the_alert_time() -> None:
                 alert_time=an_iso_minute(some_alert_time),
                 window_start=an_iso_minute(a_window_start_around_the_too_late_minute),
                 window_end=an_iso_minute(a_window_end_around_the_too_late_minute),
-                fetch=lambda: some_lines,
+                fetch=_a_log_of(some_lines),
                 settings=CONFIGURED_WINDOWS
             )
         ) \
@@ -158,7 +159,7 @@ def test_get_log_lines_clamps_an_over_span_window_and_reports_it() -> None:
             lambda: get_log_lines(
                 window_start=an_iso_minute(some_timeline.too_early),
                 window_end=an_iso_minute(an_over_span_window_end),
-                fetch=lambda: some_lines,
+                fetch=_a_log_of(some_lines),
                 settings=CONFIGURED_WINDOWS
             )
         ) \
@@ -185,7 +186,7 @@ def test_get_log_lines_drops_lines_with_no_timestamp_when_windowed() -> None:
         .when(
             lambda: get_log_lines(
                 alert_time=an_iso_minute(some_alert_time),
-                fetch=lambda: some_lines,
+                fetch=_a_log_of(some_lines),
                 settings=CONFIGURED_WINDOWS
             )
         ) \
@@ -653,6 +654,11 @@ def _a_log_line_at(minute: datetime) -> str:
 
 def _some_log_lines_at(timeline: _Timeline) -> list[str]:
     return [_a_log_line_at(minute) for minute in timeline]
+
+
+def _a_log_of(lines: list[str]) -> InMemoryLogs:
+    """The service's log held in memory, holding `lines` in order."""
+    return InMemoryLogs(LogsState(lines=tuple(lines)))
 
 
 def _a_bucket(minute: datetime, error_rate: float = 0.01) -> MetricBucket:

@@ -12,9 +12,13 @@ the tool is not offered at all. Everything above that line is offered by every
 deployment, and the register is one of those: whose a dependency is has nothing
 to do with how anybody finds source.
 
-And one tool's answer, because no module beside this one holds it: which flags
-are on is the flag provider's port's to say, and the tool that says it is
-registration and nothing else.
+And the answers of the tools that are registration and nothing else, because no
+module beside this one holds them: which flags are on is the flag provider's
+port's to say, what a service depends on the register's, and whether the log
+could be read the log source's. What each port answers is its own suite's; what
+is pinned here is the wiring - that the tool hands on what its port answers,
+and that a port that could not answer reaches the caller as an error rather
+than as nothing.
 """
 
 from __future__ import annotations
@@ -36,12 +40,13 @@ from argus_testkit import (
 )
 from code_host import CodeHostReads
 from core import ReadMcpEndpoint
-from core.embedding import Embedder
-from core.models import CodeSearch
+from core.models import CodeSearch, Ownership, ServiceDependency
 from core.vector_store import VectorSearch
 from deployment_platform import DeploymentPlatformReads
+from embedder_double import EmbedderState, InMemoryEmbedder
 from flag_provider import FlagProviderReads, FlagProviderUnavailable
 from log_source import LogSource
+from log_source_double import InMemoryLogs, LogsState
 from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, Tool
@@ -52,6 +57,7 @@ from read_mcp_server.repository import RepositoryReadSettings
 from read_mcp_server.server import build_server
 from read_mcp_server.window import RetrievalSettings
 from service_register import ServiceRegister
+from service_register_double import HeldService, InMemoryRegister, RegisterState
 
 SEARCHING_BY_GREP_ALONE = CodeSearch.GREP
 
@@ -62,6 +68,9 @@ DONT_CARE_EMBEDDING_MODEL = "dont-care-model"
 DONT_CARE_MAX_LINES = 60
 DONT_CARE_OVERLAP = 10
 DONT_CARE_SCOPE = "src"
+# How wide the embedder's vectors are, read by nothing here, since no case
+# searches by meaning.
+DONT_CARE_WIDTH = 3
 
 # How the SDK's client is told to open a session by the `initialize` handshake,
 # as the tier's own client opens one - its default speaks to a server in the
@@ -69,6 +78,16 @@ DONT_CARE_SCOPE = "src"
 LEGACY_HANDSHAKE: Final = "legacy"
 
 THE_REGISTER = "get_service_dependencies"
+SOME_SERVICE = "io-shop"
+SOME_DEPENDENCIES = (
+    ServiceDependency(name="payments", purpose="takes the shop's payments",
+                      host="payments.internal", owner="payments-team",
+                      ownership=Ownership.INTERNAL),
+    ServiceDependency(name="exchange-rates", purpose="converts a total into a currency",
+                      host="rates.invalid", owner="a vendor", ownership=Ownership.THIRD_PARTY)
+)
+# The service's log, read whole when no window is named.
+THE_LOG = "get_log_lines"
 # The rollout channel's two answers, named because the test below is about both
 # being offered. One is read by a model and one by a caller, so a deployment that
 # dropped either would still look complete from the other's side.
@@ -375,6 +394,34 @@ def test_where_a_branch_points_is_asked_of_the_code_host_for_the_branch_named() 
         ))
 
 
+@pytest.mark.unit
+def test_what_a_service_depends_on_is_the_registers_entry_for_the_service_named() -> None:
+    # Registration and nothing else: the entry, in the register's order and
+    # every field as written, is the register's to say, for the service the
+    # caller named.
+    Scenario() \
+        .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE, register=InMemoryRegister(
+            RegisterState(services=(HeldService(name=SOME_SERVICE,
+                                                dependencies=SOME_DEPENDENCIES),))
+        ))) \
+        .when(lambda: _asked(read_tier, THE_REGISTER, service=SOME_SERVICE).structured_content) \
+        .then(the_answer_was({"result": [dependency.model_dump()
+                                         for dependency in SOME_DEPENDENCIES]}))
+
+
+@pytest.mark.unit
+def test_a_log_that_could_not_be_read_is_an_error_rather_than_an_empty_log() -> None:
+    # "Could not read" and "wrote nothing" are opposite facts, and an outage
+    # answered as no lines would look like a service that was quiet through the
+    # incident.
+    Scenario() \
+        .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE, logs=InMemoryLogs(
+            LogsState(), unreachable=True
+        ))) \
+        .when(lambda: _asked(read_tier, THE_LOG).is_error) \
+        .then(the_answer_was(True))
+
+
 def _a_flag_provider() -> Mock:
     flags: Mock = create_autospec(FlagProviderReads, instance=True)
 
@@ -510,9 +557,13 @@ def _the_tools_offered_by(mode: CodeSearch) -> list[str]:
 
 def _a_read_tier(mode: CodeSearch,
                  flags: Mock | None = None,
-                 code: Mock | None = None) -> MCPServer:
+                 code: Mock | None = None,
+                 logs: LogSource | None = None,
+                 register: ServiceRegister | None = None) -> MCPServer:
     """One deployment's read tier, reaching nothing - its flags answered by
-    `flags` and its repository by `code` where a case gives them."""
+    `flags`, its repository by `code`, its log by `logs` and its register by
+    `register` where a case gives them, and an empty log and register where
+    none does."""
     return build_server(
         ReadMcpEndpoint(read_mcp_host="127.0.0.1",
                         read_mcp_port=8090,
@@ -521,12 +572,12 @@ def _a_read_tier(mode: CodeSearch,
                           log_initial_lookahead_minutes=5,
                           log_max_window_minutes=60,
                           metrics_window_minutes=60),
-        create_autospec(LogSource, instance=True),
+        logs if logs is not None else InMemoryLogs(LogsState()),
         create_autospec(MetricsSource, instance=True),
         flags if flags is not None else _a_flag_provider(),
         create_autospec(DeploymentPlatformReads, instance=True),
         code if code is not None else _a_code_host(),
-        create_autospec(ServiceRegister, instance=True),
+        register if register is not None else InMemoryRegister(RegisterState()),
         RepositoryReadSettings(service_source_paths="src"),
         IndexReadSettings(repository_index_collection=DONT_CARE_COLLECTION,
                           repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
@@ -535,7 +586,7 @@ def _a_read_tier(mode: CodeSearch,
                           service_source_paths=DONT_CARE_SCOPE,
                           code_search=mode),
         create_autospec(VectorSearch, instance=True),
-        create_autospec(Embedder, instance=True),
+        InMemoryEmbedder(EmbedderState(width=DONT_CARE_WIDTH)),
         create_autospec(AlertingPlatform, instance=True),
         create_autospec(SeriesClassifier, instance=True),
         create_autospec(Connections, instance=True)

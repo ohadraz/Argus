@@ -18,21 +18,21 @@ moved because something above it grew is not a function that needs embedding
 again. An id keyed on position could not tell the two apart, and a random id
 could not tell anything apart at all.
 
-The embedder is injected. It is the one collaborator here that would otherwise
-load a model, and a unit test that loads a model is a unit test nobody runs.
+The embedder is injected, as the port's double (`embedder_double`), which the
+port's own suite holds to the fastembed adapter. It is the one collaborator here
+that would otherwise load a model, and a unit test that loads a model is a unit
+test nobody runs.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
-from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
+from embedder_double import EmbedderState, InMemoryEmbedder
 from repository_index.indexing import (
     Candidate,
-    Embedder,
     Point,
     candidates_for,
     points_of,
@@ -43,7 +43,7 @@ SOME_TEXT_PATH = f"{SOME_DIRECTORY}/notes.txt"
 SOME_PYTHON_PATH = f"{SOME_DIRECTORY}/summary.py"
 SOME_PATH_OUT_OF_SCOPE = "elsewhere/scenarios.py"
 
-# Two top-level functions, so the file is two chunks - and of different lengths,
+# Two top-level functions, so the file is two chunks - and of different texts,
 # so a vector derived from the text tells them apart. A pair that embedded
 # identically would let a misordered batch pass unnoticed.
 SOME_SOURCE_OF_TWO_CHUNKS = "\n".join([
@@ -80,6 +80,10 @@ SOME_PROSE_OF_TWELVE_LINES = "\n".join(f"line {number}" for number in range(1, 1
 # two cases that do assert on them name their own numbers, on the spot.
 DONT_CARE_MAX_LINES = 60
 DONT_CARE_OVERLAP = 10
+
+# How the double embeds: every text a vector of its own, derived from the text,
+# this wide.
+DONT_CARE_STATE = EmbedderState(width=4)
 
 
 @pytest.mark.unit
@@ -443,7 +447,7 @@ def _no_point_carries_an_id_in(held: frozenset[str]) -> Assertion[list[Point]]:
     return no_point_carries_an_id_in
 
 
-def _an_embedder() -> Any:
+def _an_embedder() -> InMemoryEmbedder:
     """A model that answers one vector per text, derived from the text itself.
 
     Derived rather than fixed, so a point wearing another chunk's vector is
@@ -451,14 +455,13 @@ def _an_embedder() -> Any:
     deliberately not part of it - a vector that encoded its position would agree
     with any pairing at all, including a wrong one.
     """
-    embed = create_autospec(Embedder, instance=True)
-    embed.side_effect = lambda texts: [_the_vector_for(text) for text in texts]
-
-    return embed
+    return InMemoryEmbedder(DONT_CARE_STATE)
 
 
 def _the_vector_for(text: str) -> list[float]:
-    return [float(len(text))]
+    """What `text` embeds to alone, asked of another embedder built alike - the
+    same text the same vector is the port's own promise."""
+    return InMemoryEmbedder(DONT_CARE_STATE)([text])[0]
 
 
 def _the_candidates_of(files: Mapping[str, str]) -> list[Candidate]:
@@ -577,12 +580,12 @@ def _every_id_is_distinct() -> Assertion[list[Candidate]]:
     return every_id_is_distinct
 
 
-def _the_embedder_was_called(embed: Any, times: int) -> Assertion[list[Point]]:
+def _the_embedder_was_called(embed: InMemoryEmbedder, times: int) -> Assertion[list[Point]]:
     def the_embedder_was_called(_: list[Point]) -> bool:
-        if embed.call_count != times:
+        if len(embed.asked) != times:
             raise AssertionError(
                 f"Expected the embedder to be called [{times}] times, "
-                f"and it was called [{embed.call_count}]."
+                f"and it was asked {embed.asked}."
             )
 
         return True
