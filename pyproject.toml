@@ -32,6 +32,7 @@ dev = [
     "argus-deployment_platform_double",
     "argus-exchange_rate_source_double",
     "argus-flag_provider_double",
+    "argus-log_source_double",
     "argus-metrics_source_double",
     "argus-oncall_source_double",
     "argus-pay_band_source_double",
@@ -57,6 +58,7 @@ argus-code_host_double = { workspace = true }
 argus-deployment_platform_double = { workspace = true }
 argus-exchange_rate_source_double = { workspace = true }
 argus-flag_provider_double = { workspace = true }
+argus-log_source_double = { workspace = true }
 argus-metrics_source_double = { workspace = true }
 argus-oncall_source_double = { workspace = true }
 argus-pay_band_source_double = { workspace = true }

@@ -39,6 +39,7 @@ members = [
     "argus-investigation-agent",
     "argus-llm-anthropic",
     "argus-log-source",
+    "argus-log-source-double",
     "argus-mcp-transport",
     "argus-message-intent",
     "argus-metrics-source",
@@ -986,6 +987,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-log-source-double" },
 ]
 
 [package.metadata]
@@ -995,7 +997,21 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-log-source-double", editable = "test_support/log_source_double" },
+]
+
+[[package]]
+name = "argus-log-source-double"
+version = "0.1.0"
+source = { editable = "test_support/log_source_double" }
+dependencies = [
+    { name = "argus-log-source" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "argus-log-source", editable = "modules/log_source" }]
 
 [[package]]
 name = "argus-mcp-transport"
@@ -1822,6 +1838,7 @@ dev = [
     { name = "argus-deployment-platform-double" },
     { name = "argus-exchange-rate-source-double" },
     { name = "argus-flag-provider-double" },
+    { name = "argus-log-source-double" },
     { name = "argus-metrics-source-double" },
     { name = "argus-oncall-source-double" },
     { name = "argus-pay-band-source-double" },
@@ -1858,6 +1875,7 @@ dev = [
     { name = "argus-deployment-platform-double", editable = "test_support/deployment_platform_double" },
     { name = "argus-exchange-rate-source-double", editable = "test_support/exchange_rate_source_double" },
     { name = "argus-flag-provider-double", editable = "test_support/flag_provider_double" },
+    { name = "argus-log-source-double", editable = "test_support/log_source_double" },
     { name = "argus-metrics-source-double", editable = "test_support/metrics_source_double" },
     { name = "argus-oncall-source-double", editable = "test_support/oncall_source_double" },
     { name = "argus-pay-band-source-double", editable = "test_support/pay_band_source_double" },

@@ -8,10 +8,10 @@ wrote nothing, which a window over it would read as a quiet incident.
 
 from __future__ import annotations
 
+from http import HTTPStatus
 from typing import Any
-from unittest.mock import create_autospec
+from unittest.mock import Mock
 
-import httpx2
 import pytest
 from argus_testkit import (
     Assertion,
@@ -21,58 +21,73 @@ from argus_testkit import (
     calling,
     the_answer_was,
 )
+from log_source import LogsUnavailable
 from log_source.target_service import LOGS_PATH, TargetServiceLogSettings, target_service_logs
 
+from log_source_test.framework.target_service_world import (
+    a_service_answering,
+    a_service_holding,
+)
+
 SOME_ADDRESS = "http://target.invalid"
-SOME_LINES = ["2026-11-25T09:00:00Z INFO GET /account 200",
-              "2026-11-25T09:00:01Z ERROR GET /account 500"]
+# An IPv6 host left unclosed: what the client refuses as no URL at all.
+AN_ADDRESS_THAT_IS_NO_URL = "http://[::1"
+SOME_LINES = ("2026-11-25T09:00:00Z INFO GET /account 200",
+              "2026-11-25T09:00:01Z ERROR GET /account 500")
 
 
 @pytest.mark.unit
 def test_the_logs_are_asked_for_at_the_address_the_deployment_configured() -> None:
-    get = _a_service_answering(SOME_LINES)
-
     Scenario() \
+        .given(get := Mock(wraps=a_service_holding(SOME_LINES))) \
         .given(fetch := target_service_logs(_some_settings(SOME_ADDRESS), get=get)) \
         .when(lambda: fetch()) \
         .then(_the_url_asked_for(get, f"{SOME_ADDRESS}{LOGS_PATH}"))
 
 
 @pytest.mark.unit
-def test_the_lines_the_service_answered_are_what_comes_back() -> None:
+@pytest.mark.parametrize("an_error_status", [
+    pytest.param(HTTPStatus.NOT_FOUND, id="404"),
+    pytest.param(HTTPStatus.INTERNAL_SERVER_ERROR, id="500"),
+    pytest.param(HTTPStatus.SERVICE_UNAVAILABLE, id="503")
+])
+def test_a_service_answering_an_error_status_is_unavailable_not_an_empty_log(
+    an_error_status: HTTPStatus
+) -> None:
+    # "Could not ask" must never arrive as "it wrote nothing": a window cut out
+    # of an empty log is a quiet minute, and a quiet minute is evidence. The
+    # body is the lines, so only the status can be what refuses them.
     Scenario() \
-        .given(fetch := target_service_logs(_some_settings(),
-                                            get=_a_service_answering(SOME_LINES))) \
-        .when(lambda: fetch()) \
-        .then(the_answer_was(SOME_LINES))
+        .given(fetch := target_service_logs(
+            _some_settings(), get=a_service_answering(list(SOME_LINES), an_error_status)
+        )) \
+        .when(attempting(lambda: fetch())) \
+        .then(an_error_was_raised(LogsUnavailable))
 
 
 @pytest.mark.unit
-def test_a_service_answering_an_error_status_is_a_failure_not_an_empty_log() -> None:
-    # "Could not ask" must never arrive as "it wrote nothing": a window cut out
-    # of an empty log is a quiet minute, and a quiet minute is evidence.
-    get = _a_service_answering(SOME_LINES)
-    get.return_value.raise_for_status.side_effect = httpx2.HTTPError("500 Server Error")
-
+def test_an_address_that_is_no_url_is_unavailable() -> None:
+    # A deployment's typo, refused by the client before anything is asked - and
+    # still a failure to get the lines, so still the port's.
     Scenario() \
-        .given(fetch := target_service_logs(_some_settings(), get=get)) \
+        .given(fetch := target_service_logs(_some_settings(AN_ADDRESS_THAT_IS_NO_URL))) \
         .when(attempting(lambda: fetch())) \
-        .then(an_error_was_raised(httpx2.HTTPError))
+        .then(an_error_was_raised(LogsUnavailable))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("some_body", [
-    pytest.param({"lines": SOME_LINES}, id="an-object"),
+    pytest.param({"lines": list(SOME_LINES)}, id="an-object"),
     pytest.param([len(SOME_LINES), len(SOME_LINES[0])], id="a-list-of-numbers")
 ])
-def test_a_body_that_is_not_a_list_of_lines_is_a_failure_not_lines(some_body: object) -> None:
-    # The port promises lines or a raise. A body of any other shape, handed on,
-    # would be taken for the lines the service wrote.
+def test_a_body_that_is_not_a_list_of_lines_is_unavailable_not_lines(some_body: object) -> None:
+    # The port promises lines or a failure. A body of any other shape, handed
+    # on, would be taken for the lines the service wrote.
     Scenario() \
         .given(fetch := target_service_logs(_some_settings(),
-                                            get=_a_service_answering(some_body))) \
+                                            get=a_service_answering(some_body))) \
         .when(attempting(lambda: fetch())) \
-        .then(an_error_was_raised(ValueError))
+        .then(an_error_was_raised(LogsUnavailable))
 
 
 @pytest.mark.unit
@@ -109,20 +124,7 @@ def _some_settings(address: str = SOME_ADDRESS) -> TargetServiceLogSettings:
     return TargetServiceLogSettings(target_service_url=address)
 
 
-def _a_service_answering(body: object) -> Any:
-    """The HTTP client's `get`, answering every request with `body`. `Any`
-    because what a test needs back is both the call and the record of how it
-    was made."""
-    response = create_autospec(httpx2.Response, instance=True)
-    response.json.return_value = body
-
-    get = create_autospec(httpx2.get)
-    get.return_value = response
-
-    return get
-
-
-def _the_url_asked_for(get: Any, expected: str) -> Assertion[Any]:
+def _the_url_asked_for(get: Mock, expected: str) -> Assertion[Any]:
     def assertion(dont_care: Any) -> bool:
         asked = get.call_args.args[0] if get.call_args.args else None
 
