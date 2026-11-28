@@ -20,7 +20,8 @@ is checked is a setting, true everywhere but against the double.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, Final
 
@@ -55,28 +56,31 @@ type ClientOf = Callable[..., RestApiV2Client]
 # whichever base address it was built with, which is the whole point of aiming
 # that address at the double. Two of them, because a title is held on the person
 # and not on the acknowledgement they made.
-_AN_INCIDENT: Final = "/incidents/{incident_id}"
-_A_USER: Final = "/users/{responder_id}"
+AN_INCIDENT: Final = "/incidents/{incident_id}"
+A_USER: Final = "/users/{responder_id}"
 
 # How an incident is reported. `acknowledgements` carries one entry per
 # acknowledgement - not per person - each naming when it happened and who made
 # it, and PagerDuty publishes no matching moment for letting an incident go.
-_ACKNOWLEDGEMENTS: Final = "acknowledgements"
-_ACKNOWLEDGED_AT: Final = "at"
-_ACKNOWLEDGER: Final = "acknowledger"
-_ID: Final = "id"
+ACKNOWLEDGEMENTS: Final = "acknowledgements"
+ACKNOWLEDGED_AT: Final = "at"
+ACKNOWLEDGER: Final = "acknowledger"
+ID: Final = "id"
 
 # What a person is called, on the person. Free text an administrator typed:
 # nothing here parses it, and whatever comes to price these minutes will have
 # to match it rather than assume a taxonomy.
-_JOB_TITLE: Final = "job_title"
+JOB_TITLE: Final = "job_title"
 
 # When the incident began and ended. `resolved_at` is absent from an incident
 # that has not resolved, and `last_status_change_at` is the moment it last
-# moved - which for an incident Argus is writing up is that same resolution.
-_CREATED_AT: Final = "created_at"
-_RESOLVED_AT: Final = "resolved_at"
-_LAST_STATUS_CHANGE_AT: Final = "last_status_change_at"
+# moved - which for a resolved incident is that same resolution, and for an open
+# one is not an end at all. `status` says which it is.
+STATUS: Final = "status"
+RESOLVED: Final = "resolved"
+CREATED_AT: Final = "created_at"
+RESOLVED_AT: Final = "resolved_at"
+LAST_STATUS_CHANGE_AT: Final = "last_status_change_at"
 
 # What a person's resolution needs. The keys an incident carries are its alerts'
 # - one per alert, several once incidents were merged into it, since their
@@ -87,8 +91,8 @@ ALERT_KEY: Final = "alert_key"
 INCIDENT_LIST: Final = "/incidents"
 INCIDENT_KEY: Final = "incident_key"
 # How the list is told to reach past `since`'s default of a month back.
-_DATE_RANGE: Final = "date_range"
-_EVERY_DATE: Final = "all"
+DATE_RANGE: Final = "date_range"
+EVERY_DATE: Final = "all"
 
 # Where what a person wrote when they resolved the incident is kept: among the
 # incident's notes, as one more note, marked only by the prefix PagerDuty writes
@@ -158,11 +162,20 @@ def keys_of(incident_id: str,
             client_of: ClientOf = RestApiV2Client) -> list[str]:
     """The keys the incident's senders stamped on it: each alert's key.
 
+    Across every page. PagerDuty answers an incident's alerts 25 at a time,
+    and an incident others were merged into carries every alert they did - so
+    a first page alone would leave off keys, and with them the Argus incidents
+    a person's resolution should reach. `list_all` is the SDK's own read of
+    every page.
+
     Raises `OnCallUnavailable` when the alerts cannot be read, which is a
     different answer from an incident carrying none.
     """
-    alerts = _read(_the_client(settings, client_of),
-                   ALERTS_OF_AN_INCIDENT.format(incident_id=incident_id))
+    try:
+        with _a_client(settings, client_of) as client:
+            alerts = client.list_all(ALERTS_OF_AN_INCIDENT.format(incident_id=incident_id))
+    except PagerDutyError as error:
+        raise OnCallUnavailable(f"the on-call provider could not be read: {error}") from error
 
     return [str(alert[ALERT_KEY]) for alert in alerts if alert.get(ALERT_KEY)]
 
@@ -184,28 +197,28 @@ def incidents_for(keys: Iterable[str],
     incidents least likely to be the one asked about. `list_all` is the SDK's
     own read of every page.
     """
-    client = _the_client(settings, client_of)
     found: dict[str, PagedIncident] = {}
 
-    for key in keys:
-        try:
-            listed = client.list_all(
-                INCIDENT_LIST, params={INCIDENT_KEY: key, _DATE_RANGE: _EVERY_DATE}
-            )
-        except PagerDutyError as error:
-            raise OnCallUnavailable(
-                f"the on-call provider could not be read: {error}"
-            ) from error
-
-        for incident in listed:
-            found.setdefault(str(incident[_ID]), PagedIncident(
-                id=str(incident[_ID]),
-                lifespan=Lifespan(
-                    began_at=_began_at(incident),
-                    ended_at=(parse_iso(str(incident[_RESOLVED_AT]))
-                              if incident.get(_RESOLVED_AT) else None)
+    with _a_client(settings, client_of) as client:
+        for key in keys:
+            try:
+                listed = client.list_all(
+                    INCIDENT_LIST, params={INCIDENT_KEY: key, DATE_RANGE: EVERY_DATE}
                 )
-            ))
+            except PagerDutyError as error:
+                raise OnCallUnavailable(
+                    f"the on-call provider could not be read: {error}"
+                ) from error
+
+            for incident in listed:
+                found.setdefault(str(incident[ID]), PagedIncident(
+                    id=str(incident[ID]),
+                    lifespan=Lifespan(
+                        began_at=_began_at(incident),
+                        ended_at=(parse_iso(str(incident[RESOLVED_AT]))
+                                  if incident.get(RESOLVED_AT) else None)
+                    )
+                ))
 
     return list(found.values())
 
@@ -232,8 +245,8 @@ def resolution_note(incident_id: str,
     The prefix is PagerDuty's, not the person's, so it is not part of what they
     said.
     """
-    notes = _read(_the_client(settings, client_of),
-                  NOTES_ON_AN_INCIDENT.format(incident_id=incident_id))
+    with _a_client(settings, client_of) as client:
+        notes = _read(client, NOTES_ON_AN_INCIDENT.format(incident_id=incident_id))
 
     for note in notes:
         content = str(note.get(CONTENT) or "")
@@ -242,6 +255,22 @@ def resolution_note(incident_id: str,
             return content.removeprefix(RESOLUTION_NOTE_PREFIX).strip() or None
 
     return None
+
+
+@contextmanager
+def _a_client(settings: PagerDutySettings, client_of: ClientOf) -> Iterator[RestApiV2Client]:
+    """A client for one question, closed once it is answered.
+
+    Closed rather than dropped: the SDK's client holds its connections open
+    for the next request, and one built per question and never closed leaves
+    each question's connection open until the collector happens on it.
+    """
+    client = _the_client(settings, client_of)
+
+    try:
+        yield client
+    finally:
+        client.close()
 
 
 def _the_client(settings: PagerDutySettings, client_of: ClientOf) -> RestApiV2Client:
@@ -280,10 +309,10 @@ def reported_incident(incident_id: str,
             "read"
         )
 
-    client = _the_client(settings, client_of)
-    reported = _read(client, _AN_INCIDENT.format(incident_id=incident_id))
+    with _a_client(settings, client_of) as client:
+        reported = _read(client, AN_INCIDENT.format(incident_id=incident_id))
 
-    return _as_an_incident(reported, client)
+        return _as_an_incident(reported, client)
 
 
 def _as_an_incident(reported: Mapping[str, Any],
@@ -304,13 +333,13 @@ def _as_an_incident(reported: Mapping[str, Any],
         ended_at=_ended_at(reported),
         acknowledgements=[
             Acknowledgement(
-                at=parse_iso(str(acknowledgement[_ACKNOWLEDGED_AT])),
-                responder_id=str(acknowledgement[_ACKNOWLEDGER][_ID]),
+                at=parse_iso(str(acknowledgement[ACKNOWLEDGED_AT])),
+                responder_id=str(acknowledgement[ACKNOWLEDGER][ID]),
                 job_title=_title_held_by(
-                    str(acknowledgement[_ACKNOWLEDGER][_ID]), client)
+                    str(acknowledgement[ACKNOWLEDGER][ID]), client)
             )
-            for acknowledgement in reported.get(_ACKNOWLEDGEMENTS, [])
-            if acknowledgement.get(_ACKNOWLEDGER, {}).get(_ID)
+            for acknowledgement in reported.get(ACKNOWLEDGEMENTS, [])
+            if acknowledgement.get(ACKNOWLEDGER, {}).get(ID)
         ]
     )
 
@@ -325,13 +354,13 @@ def _title_held_by(responder_id: str, client: RestApiV2Client) -> str | None:
     exchange for a description.
     """
     try:
-        user = client.rget(_A_USER.format(responder_id=responder_id))
+        user = client.rget(A_USER.format(responder_id=responder_id))
     except PagerDutyError:
         logger.warning("job title unreadable", exc_info=True,
                        extra={"responder_id": responder_id})
         return None
 
-    title = user.get(_JOB_TITLE)
+    title = user.get(JOB_TITLE)
 
     return str(title) if title else None
 
@@ -342,7 +371,7 @@ def _began_at(reported: Mapping[str, Any]) -> datetime:
     Carried rather than computed from: it is what makes the wait before anyone
     acknowledged legible to whoever reads a reported incident.
     """
-    began_at = reported.get(_CREATED_AT)
+    began_at = reported.get(CREATED_AT)
 
     if not began_at:
         raise OnCallUnavailable(
@@ -354,13 +383,27 @@ def _began_at(reported: Mapping[str, Any]) -> datetime:
 
 
 def _ended_at(reported: Mapping[str, Any]) -> datetime:
-    """When the provider says the incident ended.
+    """When the provider says the incident ended, which only a resolved one
+    has.
 
-    An incident being written up has ended, so one of these two is there. If
-    neither is, the provider answered something this cannot measure a span
-    against, and saying so is better than dating the incident from now.
+    An incident still open has a last move - its last acknowledgement, or its
+    creation - and PagerDuty dates it as `last_status_change_at`; taken as an
+    end, it would price the last person to acknowledge at no minutes at all.
+    An incident Argus resolved can still be open there, so that is a real
+    answer, and "nobody could say" is the true one.
+
+    A resolved incident's last move is its resolution, so either field dates
+    it. If neither is there, the provider answered something this cannot
+    measure a span against, and saying so is better than dating the incident
+    from now.
     """
-    ended_at = reported.get(_RESOLVED_AT) or reported.get(_LAST_STATUS_CHANGE_AT)
+    if reported.get(STATUS) != RESOLVED:
+        raise OnCallUnavailable(
+            "the on-call provider holds the incident as not yet resolved, so there "
+            "is no end to measure a response against"
+        )
+
+    ended_at = reported.get(RESOLVED_AT) or reported.get(LAST_STATUS_CHANGE_AT)
 
     if not ended_at:
         raise OnCallUnavailable(

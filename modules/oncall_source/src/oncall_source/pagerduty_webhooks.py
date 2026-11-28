@@ -23,6 +23,7 @@ from oncall_source.platform import (
     Delivery,
     Irrelevant,
     Merged,
+    OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
     Reopened,
     ResolvedByAPerson,
@@ -66,20 +67,40 @@ def parse_delivery(body: bytes, headers: Mapping[str, str], secret: str) -> Deli
     """What one webhook delivery says, in Argus's words.
 
     Raises `OnCallDeliveryUnverified` unless the body is signed with `secret`,
-    before any of it is parsed.
+    before any of it is parsed. A verified delivery in none of PagerDuty's
+    shapes - no text, no JSON, no object, an event or its data missing a field
+    it is read by, a merge naming no target - is `OnCallDeliveryUnreadable`,
+    saying what was wrong as the error that found it.
     """
     _verify(body, headers, secret)
 
+    # `AttributeError` too: an event or a reason that is no object meets `.get`
+    # on something that has none.
+    try:
+        return _what_it_says(body)
+    except (AttributeError, LookupError, TypeError, ValueError) as unreadable:
+        raise OnCallDeliveryUnreadable(repr(unreadable)) from unreadable
+
+
+def _what_it_says(body: bytes) -> Delivery:
+    """A verified delivery, read as whichever event it is.
+
+    Its type first, and nothing more of an event not read: what the rest of an
+    event holds is its type's own - the subscription's test ping names no
+    incident, and several incident events nest theirs - so an event Argus does
+    not act on is irrelevant whatever else it carries.
+    """
     event = json.loads(body)[EVENT]
     event_type = str(event[EVENT_TYPE])
+
+    if event_type not in (REOPENED_EVENT, RESOLVED_EVENT):
+        return Irrelevant(event=event_type)
+
     data = event[DATA]
     incident = str(data[ID])
 
     if event_type == REOPENED_EVENT:
         return Reopened(platform_incident=incident)
-
-    if event_type != RESOLVED_EVENT:
-        return Irrelevant(event=event_type)
 
     return _a_resolution(incident, event.get(AGENT), data.get(RESOLVE_REASON))
 

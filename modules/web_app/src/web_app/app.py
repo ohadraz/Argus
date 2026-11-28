@@ -36,7 +36,11 @@ from incident_record import (
 )
 from narration import said_as_a_confidence, said_as_a_share, said_as_a_time
 from oncall_source import OnCallUnavailable
-from oncall_source.platform import OnCallDeliveryUnverified, OnCallPlatform
+from oncall_source.platform import (
+    OnCallDeliveryUnreadable,
+    OnCallDeliveryUnverified,
+    OnCallPlatform,
+)
 from opentelemetry import propagate, trace
 from opentelemetry.trace import SpanKind, Tracer
 from postgres import Connections, at_one_moment, open_pool
@@ -445,10 +449,11 @@ def receive_oncall_delivery(request: Request,
     writes run in the threadpool.
 
     `404` where the deployment has no on-call platform, which is optional.
-    `401` for a delivery it did not sign, which the platform drops. `503` when
-    its API cannot be read mid-match, which the platform sends again, so a
-    blip never loses a person's word. `202` for everything else it sends,
-    acted on or not: received intact is received.
+    `401` for a delivery it did not sign, which the platform drops, and `422`
+    for one it signed in none of its shapes, as an alert or a push is refused.
+    `503` when its API cannot be read mid-match, which the platform sends
+    again, so a blip never loses a person's word. `202` for everything else it
+    sends, acted on or not: received intact is received.
 
     Needs a public URL to be reached at all - an ingress, or a tunnel for a
     demo - which is the deployment's to give it.
@@ -469,6 +474,14 @@ def receive_oncall_delivery(request: Request,
         # so this line is the only trace that a person's word was turned away.
         logger.warning("on-call delivery refused", extra={"reason": str(refused)})
         raise HTTPException(status_code=401, detail=str(refused)) from refused
+    except OnCallDeliveryUnreadable as unreadable:
+        # The platform's input rather than a fault here, as an alert's is: and
+        # whoever configured the subscription finds it in the platform's log of
+        # failed deliveries.
+        logger.warning("on-call delivery rejected", exc_info=True)
+        raise HTTPException(
+            status_code=422, detail=f"the delivery could not be read: {unreadable}"
+        ) from unreadable
     except OnCallUnavailable as unavailable:
         logger.warning("on-call platform unreadable", exc_info=True)
         raise HTTPException(status_code=503, detail=str(unavailable)) from unavailable

@@ -9,15 +9,23 @@ dependencies = [
 ]
 
 
+# The component suite reads through the real adapter from `pagerduty_double`,
+# served in-process over TLS for the length of the suite.
 [dependency-groups]
 dev = [
     "argus-argus_testkit",
+    "argus-oncall_source_double",
+    "argus-pagerduty_double",
+    "httpx2",
+    "uvicorn[standard]>=0.30",
 ]
 
 
 [tool.uv.sources]
 argus-core = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-oncall_source_double = { workspace = true }
+argus-pagerduty_double = { workspace = true }
 
 
 [build-system]

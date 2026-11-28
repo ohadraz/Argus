@@ -15,6 +15,7 @@ war room would hold a thread reference naming a message that does not exist.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import httpx2
@@ -38,7 +39,7 @@ A_PORT_NOTHING_LISTENS_ON = "http://127.0.0.1:9"
 # How long a client aimed at nothing waits before giving up. Shorter than the
 # adapter's own, because nothing is ever going to answer and a refused connect
 # on some platforms is retried for seconds before the transport says so.
-NOT_LONG = 1
+NOT_LONG = 0.1
 
 DONT_CARE_LINE = Line(who="dont care", text="dont care")
 
@@ -93,7 +94,7 @@ def test_a_workspace_that_cannot_be_reached_is_survived(slack: str) -> None:
     # reach, so the platform here is aimed at nothing on purpose.
     Scenario() \
         .given(
-            a_platform_aimed_at_nothing := _slack_at(A_PORT_NOTHING_LISTENS_ON)
+            a_platform_aimed_at_nothing := _slack_nothing_reaches()
         ) \
         .when(
             attempting(
@@ -150,7 +151,7 @@ def test_a_workspace_that_cannot_be_reached_is_worth_another_go() -> None:
     # message - only that the network was in the way this second.
     Scenario() \
         .given(
-            a_platform_aimed_at_nothing := _slack_at(A_PORT_NOTHING_LISTENS_ON)
+            a_platform_aimed_at_nothing := _slack_nothing_reaches()
         ) \
         .when(
             lambda: a_platform_aimed_at_nothing.post("C-war-room", DONT_CARE_LINE)
@@ -193,7 +194,7 @@ def test_a_workspace_that_cannot_be_reached_is_logged_as_a_warning(
 
     Scenario() \
         .given(
-            a_platform_aimed_at_nothing := _slack_at(A_PORT_NOTHING_LISTENS_ON)
+            a_platform_aimed_at_nothing := _slack_nothing_reaches()
         ) \
         .when(
             lambda: a_platform_aimed_at_nothing.post(some_channel, DONT_CARE_LINE)
@@ -206,19 +207,31 @@ def test_a_workspace_that_cannot_be_reached_is_logged_as_a_warning(
 
 
 def _slack_at(base_url: str) -> Slack:
-    """The adapter, aimed at `base_url`, giving up after `NOT_LONG`.
+    """The adapter, aimed at `base_url`, with the SDK's own client."""
+    return _slack_with(base_url, WebClient)
 
-    The client factory is the adapter's own seam, and the timeout is the one
-    thing overridden through it: the request path stays the SDK's.
+
+def _slack_nothing_reaches() -> Slack:
+    """The adapter, aimed at nothing, giving up after `NOT_LONG` and trying no
+    connection twice.
+
+    The client factory is the adapter's own seam, and the patience is the one
+    thing overridden through it: the request path stays the SDK's. Only here:
+    a client that reaches the stand-in keeps the SDK's own patience, so a
+    loaded machine is not an unreachable workspace.
     """
-    def a_client_that_gives_up_soon(**given: Any) -> WebClient:
-        return WebClient(**{**given, "timeout": NOT_LONG})
+    def a_client_that_gives_up_at_once(**given: Any) -> WebClient:
+        return WebClient(**{**given, "timeout": NOT_LONG, "retry_handlers": []})
 
+    return _slack_with(A_PORT_NOTHING_LISTENS_ON, a_client_that_gives_up_at_once)
+
+
+def _slack_with(base_url: str, client_of: Callable[..., WebClient]) -> Slack:
     return Slack(
         SlackSettings(slack_bot_token="xoxb-dont-care",
                       slack_base_url=base_url,
                       slack_signing_secret=""),
-        client_of=a_client_that_gives_up_soon,
+        client_of=client_of,
         clock=utc_now
     )
 

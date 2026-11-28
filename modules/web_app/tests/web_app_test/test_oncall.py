@@ -40,6 +40,7 @@ from oncall_source.platform import (
     Delivery,
     Irrelevant,
     Merged,
+    OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
     OnCallPlatform,
     Reopened,
@@ -205,18 +206,24 @@ def test_any_other_event_resolves_nothing() -> None:
 
 
 @pytest.mark.unit
-def test_an_unverified_delivery_is_refused_and_resolves_nothing() -> None:
+@pytest.mark.parametrize("refusal", [
+    pytest.param(OnCallDeliveryUnverified("forged"), id="unverified"),
+    pytest.param(OnCallDeliveryUnreadable("unreadable"), id="unreadable")
+])
+def test_a_delivery_the_platform_refuses_is_refused_and_resolves_nothing(
+    refusal: Exception
+) -> None:
     platform = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
                                                     by=DONT_CARE_PERSON),
                            keys=[SOME_KEY])
-    platform.parse_delivery.side_effect = OnCallDeliveryUnverified("forged")
+    platform.parse_delivery.side_effect = refusal
     record = _a_record(about=[SOME_ARGUS_INCIDENT])
 
     Scenario() \
         .when(attempting(lambda: receive_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
                                                   platform=platform, record=record))) \
         .then(all_of(
-            an_error_was_raised(OnCallDeliveryUnverified),
+            an_error_was_raised(type(refusal)),
             _nothing_was_resolved(record)
         ))
 

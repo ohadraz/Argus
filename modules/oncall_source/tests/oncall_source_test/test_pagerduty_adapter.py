@@ -16,9 +16,6 @@ is proven in the e2e stack.
 
 from __future__ import annotations
 
-import hashlib
-import hmac
-import json
 import logging
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -39,13 +36,26 @@ from argus_testkit import (
 from core.models import Lifespan
 from oncall_source import OnCallUnavailable
 from oncall_source.pagerduty_adapter import (
+    A_USER,
+    ACKNOWLEDGED_AT,
+    ACKNOWLEDGEMENTS,
+    ACKNOWLEDGER,
     ALERT_KEY,
     ALERTS_OF_AN_INCIDENT,
     CONTENT,
+    CREATED_AT,
+    DATE_RANGE,
+    EVERY_DATE,
+    ID,
     INCIDENT_KEY,
     INCIDENT_LIST,
+    JOB_TITLE,
+    LAST_STATUS_CHANGE_AT,
     NOTES_ON_AN_INCIDENT,
     RESOLUTION_NOTE_PREFIX,
+    RESOLVED,
+    RESOLVED_AT,
+    STATUS,
     PagerDuty,
     incidents_for,
     keys_of,
@@ -54,38 +64,18 @@ from oncall_source.pagerduty_adapter import (
     resolution_note,
 )
 from oncall_source.pagerduty_settings import PagerDutySettings
-from oncall_source.pagerduty_webhooks import (
-    AGENT,
-    DATA,
-    EVENT,
-    EVENT_TYPE,
-    RESOLVED_EVENT,
-    SIGNATURE_HEADER,
-    SIGNATURE_VERSION,
-)
 from oncall_source.platform import PagedIncident, ResolvedWithoutAPerson
 from pagerduty import Error as PagerDutyError
+
+from oncall_source_test.framework.pagerduty_deliveries import as_pagerduty_sends
 
 SOME_INCIDENT = "incident-1"
 SOME_RESPONDER = "responder-1"
 
-# The provider's own paths and field names, spelled out here rather than shared
-# with the module under test: the assertion is that Argus reads *these*, and a
-# constant imported from the reader would agree with itself whatever it was
-# renamed to.
-INCIDENTS = "/incidents/"
-USERS = "/users/"
-
-CREATED_AT = "created_at"
-RESOLVED_AT = "resolved_at"
-ACKNOWLEDGEMENTS = "acknowledgements"
-AT = "at"
-ACKNOWLEDGER = "acknowledger"
-ID = "id"
-JOB_TITLE = "job_title"
-# How the incident list is told to reach past its default of a month back.
-DATE_RANGE = "date_range"
-DATE_RANGE_ALL = "all"
+# Where every user's path begins, so a request can be told apart by it.
+USERS = A_USER.format(responder_id="")
+# A status the adapter never reads: an incident acknowledged and still open.
+ACKNOWLEDGED = "acknowledged"
 
 
 @pytest.mark.unit
@@ -148,6 +138,62 @@ def test_an_acknowledgement_is_composed_with_the_title_the_user_resource_holds()
                 _the_responder_acknowledged_at(SOME_RESPONDER, some_acknowledged_at),
                 _the_responder_held(SOME_RESPONDER, some_title)
             )
+        )
+
+
+@pytest.mark.unit
+def test_an_incident_not_yet_resolved_is_reported_unreadable() -> None:
+    # PagerDuty dates an open incident's last move, not its end - its last
+    # acknowledgement, say - and the minutes a responder spent are counted to
+    # the end. Taken as one, the last to acknowledge would have spent none.
+    some_began_at = datetime(2026, 9, 4, 2, 0, tzinfo=UTC)
+    some_acknowledged_at = some_began_at + timedelta(minutes=12)
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_holding(
+                incident={STATUS: ACKNOWLEDGED,
+                          CREATED_AT: some_began_at.isoformat(),
+                          RESOLVED_AT: None,
+                          LAST_STATUS_CHANGE_AT: some_acknowledged_at.isoformat(),
+                          ACKNOWLEDGEMENTS: [{ACKNOWLEDGED_AT: some_acknowledged_at.isoformat(),
+                                              ACKNOWLEDGER: {ID: SOME_RESPONDER}}]},
+                users={})
+        ) \
+        .when(
+            attempting(lambda: reported_incident(SOME_INCIDENT,
+                                                 settings=_settings_with(api_key="dont care"),
+                                                 client_of=a_provider))
+        ) \
+        .then(
+            _the_source_said_it_could_not_be_read()
+        )
+
+
+@pytest.mark.unit
+def test_a_resolved_incident_with_no_resolution_time_ends_at_its_last_move() -> None:
+    # Resolving is its last move, so the moment PagerDuty dates that is when
+    # it ended.
+    some_began_at = datetime(2026, 9, 4, 2, 0, tzinfo=UTC)
+    some_last_move = some_began_at + timedelta(hours=1)
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_holding(
+                incident={STATUS: RESOLVED,
+                          CREATED_AT: some_began_at.isoformat(),
+                          RESOLVED_AT: None,
+                          LAST_STATUS_CHANGE_AT: some_last_move.isoformat(),
+                          ACKNOWLEDGEMENTS: []},
+                users={})
+        ) \
+        .when(
+            lambda: reported_incident(SOME_INCIDENT,
+                                      settings=_settings_with(api_key="dont care"),
+                                      client_of=a_provider)
+        ) \
+        .then(
+            _the_incident_ended_at(some_last_move)
         )
 
 
@@ -349,7 +395,7 @@ def test_incidents_under_a_key_are_looked_for_across_every_date() -> None:
                                   client_of=a_provider)
         ) \
         .then(
-            _every_list_asked_across(a_provider, DATE_RANGE_ALL)
+            _every_list_asked_across(a_provider, EVERY_DATE)
         )
 
 
@@ -462,23 +508,18 @@ def test_a_report_through_pagerduty_is_said_to_come_from_pagerduty() -> None:
 @pytest.mark.unit
 def test_the_platform_reads_a_delivery_under_the_secret_it_was_given() -> None:
     some_secret = "some-signing-secret"
-    some_delivery = json.dumps({EVENT: {
-        EVENT_TYPE: RESOLVED_EVENT,
-        AGENT: None,
-        DATA: {ID: SOME_INCIDENT}
-    }}).encode()
+    some_resolution = ResolvedWithoutAPerson(platform_incident=SOME_INCIDENT, resolved_by=None)
 
     Scenario() \
         .given(
-            platform := _a_platform(webhook_secret=some_secret)
+            platform := _a_platform(webhook_secret=some_secret),
+            delivery := as_pagerduty_sends(some_resolution, signed_with=some_secret)
         ) \
         .when(
-            lambda: platform.parse_delivery(some_delivery,
-                                           _signed_by(some_secret, some_delivery))
+            lambda: platform.parse_delivery(*delivery)
         ) \
         .then(
-            _it_answers(ResolvedWithoutAPerson(platform_incident=SOME_INCIDENT,
-                                               resolved_by=None))
+            _it_answers(some_resolution)
         )
 
 
@@ -489,13 +530,6 @@ def _a_platform(webhook_secret: str) -> PagerDuty:
         raise AssertionError("Expected a platform to be built for a deployment holding a key.")
 
     return platform
-
-
-def _signed_by(secret: str, body: bytes) -> dict[str, str]:
-    """PagerDuty's signature: an HMAC-SHA256 of the raw body, in hex, versioned."""
-    digest = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-
-    return {SIGNATURE_HEADER: f"{SIGNATURE_VERSION}{digest}"}
 
 
 def _the_alerts_of(incident_id: str) -> str:
@@ -524,11 +558,15 @@ def _a_provider_answering(by_path: Mapping[str, Any],
 
     def list_all(path: str, *dont_care_args: Any,
                  params: Mapping[str, Any] | None = None, **dont_care_kwargs: Any) -> Any:
-        """The SDK's own read of an index, every page of it."""
-        if path != INCIDENT_LIST or params is None:
+        """The SDK's own read of an index, every page of it: the incident list
+        by key, or any other index this holds."""
+        if path == INCIDENT_LIST and params is not None:
+            return incidents_by_key.get(params[INCIDENT_KEY], [])
+
+        if path not in by_path:
             raise _NotFound(f"no index at {path}")
 
-        return incidents_by_key.get(params[INCIDENT_KEY], [])
+        return by_path[path]
 
     client = Mock(rget=Mock(side_effect=rget), list_all=Mock(side_effect=list_all))
 
@@ -604,13 +642,14 @@ def _settings_with(api_key: str) -> PagerDutySettings:
 def _a_reported_incident(began_at: datetime,
                          ended_at: datetime,
                          acknowledged_at: Mapping[str, datetime]) -> dict[str, Any]:
-    """One incident in the provider's own shape - instants as text, and an
-    acknowledgement naming its acknowledger rather than carrying them."""
+    """One resolved incident in the provider's own shape - instants as text,
+    and an acknowledgement naming its acknowledger rather than carrying them."""
     return {
+        STATUS: RESOLVED,
         CREATED_AT: began_at.isoformat(),
         RESOLVED_AT: ended_at.isoformat(),
         ACKNOWLEDGEMENTS: [
-            {AT: at.isoformat(), ACKNOWLEDGER: {ID: responder}}
+            {ACKNOWLEDGED_AT: at.isoformat(), ACKNOWLEDGER: {ID: responder}}
             for responder, at in acknowledged_at.items()
         ]
     }

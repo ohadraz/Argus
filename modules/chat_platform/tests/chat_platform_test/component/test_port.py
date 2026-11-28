@@ -70,7 +70,7 @@ SOME_OTHER_LINE = Line(who="some-agent", text="some other line")
 # Where nothing listens, by address rather than by name, for the platform
 # nothing reaches; and how long a client aimed there waits before it gives up.
 A_PORT_NOTHING_LISTENS_ON = "http://127.0.0.1:9"
-NOT_LONG = 1
+NOT_LONG = 0.1
 
 
 class _BothPorts(ChatPlatformReads, ChatPlatformWrites, Protocol):
@@ -126,14 +126,19 @@ def _slack(state: ChatState,
                     json={"error": "rate_limited" if refusal.worth_another_go
                           else refusal.why}).raise_for_status()
 
-    def a_client_that_gives_up_soon(**given: Any) -> WebClient:
-        return WebClient(**{**given, "timeout": NOT_LONG})
+    def a_client_that_gives_up_at_once(**given: Any) -> WebClient:
+        # A refused connect is retried for seconds on some platforms, and the
+        # SDK tries a failed connection again; a platform nothing reaches is
+        # said at once, so no case waits on it. Only that platform's: a client
+        # that reaches the stand-in keeps the SDK's own patience, so a loaded
+        # machine is not an unreachable platform.
+        return WebClient(**{**given, "timeout": NOT_LONG, "retry_handlers": []})
 
     return _Platform(
         Slack(SlackSettings(slack_bot_token="xoxb-dont-care",
                             slack_base_url=A_PORT_NOTHING_LISTENS_ON if unreachable else slack,
                             slack_signing_secret=secret),
-              client_of=a_client_that_gives_up_soon,
+              client_of=a_client_that_gives_up_at_once if unreachable else WebClient,
               clock=lambda: NOW),
         as_slack_sends,
         lambda body, signed_with, at: slack_signed(body, secret=signed_with, at=at)

@@ -45,6 +45,7 @@ members = [
     "argus-mitigation",
     "argus-narration",
     "argus-oncall-source",
+    "argus-oncall-source-double",
     "argus-orchestrator",
     "argus-pagerduty-double",
     "argus-pay-band-source",
@@ -1136,6 +1137,10 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-oncall-source-double" },
+    { name = "argus-pagerduty-double" },
+    { name = "httpx2" },
+    { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
@@ -1145,7 +1150,28 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-oncall-source-double", editable = "test_support/oncall_source_double" },
+    { name = "argus-pagerduty-double", editable = "test_support/pagerduty_double" },
+    { name = "httpx2" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
+]
+
+[[package]]
+name = "argus-oncall-source-double"
+version = "0.1.0"
+source = { editable = "test_support/oncall_source_double" }
+dependencies = [
+    { name = "argus-core" },
+    { name = "argus-oncall-source" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-core", editable = "modules/core" },
+    { name = "argus-oncall-source", editable = "modules/oncall_source" },
+]
 
 [[package]]
 name = "argus-orchestrator"
@@ -1706,6 +1732,7 @@ dev = [
     { name = "argus-deployment-platform-double" },
     { name = "argus-flag-provider-double" },
     { name = "argus-metrics-source-double" },
+    { name = "argus-oncall-source-double" },
     { name = "argus-push-source-double" },
     { name = "grimp" },
     { name = "httpx2" },
@@ -1736,6 +1763,7 @@ dev = [
     { name = "argus-deployment-platform-double", editable = "test_support/deployment_platform_double" },
     { name = "argus-flag-provider-double", editable = "test_support/flag_provider_double" },
     { name = "argus-metrics-source-double", editable = "test_support/metrics_source_double" },
+    { name = "argus-oncall-source-double", editable = "test_support/oncall_source_double" },
     { name = "argus-push-source-double", editable = "test_support/push_source_double" },
     { name = "grimp" },
     { name = "httpx2" },

@@ -4,7 +4,8 @@ What a person's resolution in the platform does to the incident record, and what
 each other outcome is answered with. The answers are for the platform, which
 acts on them: a success is never sent again, a failure is sent again for two
 days, and a refusal is dropped - so an outage of the platform's own API is a
-failure here, and a forgery is a refusal.
+failure here, and a forgery, or a delivery the platform signed in none of its
+shapes, is a refusal.
 
 The platform is stood in through the app's own dependency seam: it is somebody
 else's API, and what it says is decided in the adapter's suite. The incident
@@ -43,6 +44,7 @@ from oncall_source import OnCallUnavailable, ReportedIncident
 from oncall_source.platform import (
     Delivery,
     Irrelevant,
+    OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
     OnCallPlatform,
     ResolvedByAPerson,
@@ -165,6 +167,25 @@ def test_a_forged_delivery_is_logged(caplog: pytest.LogCaptureFixture) -> None:
             .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(one_record_was_logged(caplog, "web_app.app", logging.WARNING,
                                         "on-call delivery refused"))
+
+
+@pytest.mark.component
+def test_an_unreadable_delivery_is_refused_as_unprocessable_and_logged(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Signed by the platform, so its input rather than a fault here: refused
+    # as the alert, push and chat doors refuse theirs, not failed - and logged,
+    # since whoever configured the subscription learns of it nowhere else.
+    with _the_platform_refusing(OnCallDeliveryUnreadable("unreadable")), \
+            TestClient(app) as client:
+        Scenario() \
+            .given(calling(lambda: caplog.set_level(logging.WARNING))) \
+            .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
+            .then(all_of(
+                the_response_was(HttpStatus.UNPROCESSABLE_ENTITY),
+                one_record_was_logged(caplog, "web_app.app", logging.WARNING,
+                                      "on-call delivery rejected")
+            ))
 
 
 @pytest.mark.component

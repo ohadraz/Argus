@@ -32,6 +32,17 @@ class OnCallDeliveryUnverified(Exception):
     """
 
 
+class OnCallDeliveryUnreadable(Exception):
+    """A delivery the platform signed, in none of its shapes.
+
+    Apart from `OnCallDeliveryUnverified`, because the two say different things
+    to whoever looks: that is the sender's identity, this is its input. Raised
+    rather than read as nothing to act on, because a delivery nobody can read
+    may be a person's resolution lost - and refused, the platform's own log of
+    failed deliveries is where whoever configured the subscription finds out.
+    """
+
+
 class ResolvedByAPerson(BaseModel):
     """A person resolved the platform's incident: the one delivery Argus acts on.
 
@@ -111,7 +122,11 @@ class OnCallPlatform(Protocol):
         ...
 
     def parse_delivery(self, body: bytes, headers: Mapping[str, str]) -> Delivery:
-        """What one delivery says, once its signature proves who sent it."""
+        """What one delivery says, once its signature proves who sent it.
+
+        Raises `OnCallDeliveryUnverified` for a delivery the platform did not
+        sign as it arrived - before any of it is read - and
+        `OnCallDeliveryUnreadable` for one it did, in none of its shapes."""
         ...
 
     def keys_of(self, platform_incident: str) -> list[str]:

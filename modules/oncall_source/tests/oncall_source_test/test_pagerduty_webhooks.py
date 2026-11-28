@@ -6,6 +6,8 @@ read only once its signature says PagerDuty sent it, because what it can say -
 "a person resolved this" - ends an incident. The second is translation into
 Argus's words, and the rule this suite exists for: only a person's resolution
 counts, and a merge is not one, though PagerDuty credits it to whoever merged.
+And what PagerDuty signed in none of its shapes is unreadable: the sender's
+input, said as such, rather than a fault in whoever read it.
 
 The payloads are PagerDuty's V3 shape as a real account sent them (the spike of
 2026-10-09), trimmed to the fields read.
@@ -13,8 +15,6 @@ The payloads are PagerDuty's V3 shape as a real account sent them (the spike of
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 from typing import Any
 
@@ -32,33 +32,39 @@ from oncall_source.pagerduty_webhooks import (
     RESOLVE_REASON,
     RESOLVED_EVENT,
     SIGNATURE_HEADER,
-    SIGNATURE_VERSION,
     SUMMARY,
     TYPE,
-    USER_AGENT,
     parse_delivery,
 )
 from oncall_source.platform import (
     Delivery,
     Irrelevant,
     Merged,
+    OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
     Reopened,
     ResolvedByAPerson,
     ResolvedWithoutAPerson,
 )
 
+from oncall_source_test.framework.pagerduty_deliveries import (
+    AN_INTEGRATION_AGENT,
+    ANNOTATED_EVENT,
+    PING,
+    PING_EVENT,
+    a_delivery,
+    a_person,
+    a_signature,
+    pagerduty_signed,
+)
+
 SOME_SECRET = "some-signing-secret"
 SOME_INCIDENT = "Q2FJZEW25HFSAW"
-
-# What PagerDuty names the integration a monitor resolves through. A value from
-# the vendor rather than of Argus's, and read back only as a description.
-AN_INTEGRATION_AGENT = "inbound_integration_reference"
 
 
 @pytest.mark.unit
 def test_a_delivery_signed_with_the_secret_is_read() -> None:
-    some_delivery = _a_resolution(agent=_a_person("some person"))
+    some_delivery = _a_resolution(agent=a_person("some person"))
 
     Scenario() \
         .given(some_delivery) \
@@ -71,7 +77,7 @@ def test_a_delivery_signed_with_the_secret_is_read() -> None:
 def test_a_delivery_signed_with_another_secret_is_refused() -> None:
     # What a forged "a person resolved this" looks like. Read, it would end an
     # incident nobody ended.
-    some_delivery = _a_resolution(agent=_a_person("some person"))
+    some_delivery = _a_resolution(agent=a_person("some person"))
 
     Scenario() \
         .given(some_delivery) \
@@ -83,7 +89,7 @@ def test_a_delivery_signed_with_another_secret_is_refused() -> None:
 
 @pytest.mark.unit
 def test_a_delivery_with_no_signature_is_refused() -> None:
-    some_delivery = _a_resolution(agent=_a_person("some person"))
+    some_delivery = _a_resolution(agent=a_person("some person"))
 
     Scenario() \
         .given(some_delivery) \
@@ -96,7 +102,7 @@ def test_with_no_secret_configured_every_delivery_is_refused() -> None:
     # An empty secret is a deployment that never set one, not a key anybody
     # holds - and anybody can compute a signature under it.
     no_secret = ""
-    some_delivery = _a_resolution(agent=_a_person("some person"))
+    some_delivery = _a_resolution(agent=a_person("some person"))
 
     Scenario() \
         .given(some_delivery) \
@@ -110,10 +116,10 @@ def test_with_no_secret_configured_every_delivery_is_refused() -> None:
 def test_a_delivery_signed_during_a_secret_rotation_is_read() -> None:
     # While a secret is being rotated PagerDuty signs with both, comma-separated,
     # and either one being Argus's is enough.
-    some_delivery = _a_resolution(agent=_a_person("some person"))
+    some_delivery = _a_resolution(agent=a_person("some person"))
     signed_with_both = {SIGNATURE_HEADER: ",".join([
-        _signature(some_delivery, "the-retiring-secret"),
-        _signature(some_delivery, SOME_SECRET)
+        a_signature(some_delivery, "the-retiring-secret"),
+        a_signature(some_delivery, SOME_SECRET)
     ])}
 
     Scenario() \
@@ -158,7 +164,7 @@ def test_a_merge_is_not_a_resolution_though_a_person_made_it() -> None:
     # end an incident that only moved. Its alerts went with it to the target.
     some_target = "Q0N5RRK7RT1Q46"
     some_delivery = _a_resolution(
-        agent=_a_person("some person"),
+        agent=a_person("some person"),
         resolve_reason={TYPE: MERGE_RESOLVE_REASON, INCIDENT: {ID: some_target}}
     )
 
@@ -170,7 +176,8 @@ def test_a_merge_is_not_a_resolution_though_a_person_made_it() -> None:
 
 @pytest.mark.unit
 def test_a_reopened_incident_is_read_as_reopened() -> None:
-    some_delivery = _a_delivery(REOPENED_EVENT, agent=_a_person("some person"))
+    some_delivery = a_delivery(REOPENED_EVENT, incident=SOME_INCIDENT,
+                               agent=a_person("some person"))
 
     Scenario() \
         .given(some_delivery) \
@@ -182,46 +189,88 @@ def test_a_reopened_incident_is_read_as_reopened() -> None:
 def test_any_other_event_is_irrelevant() -> None:
     # A note added mid-incident among them: answering those would be the
     # two-way conversation Argus does not hold.
-    some_other_event = "incident.annotated"
-    some_delivery = _a_delivery(some_other_event, agent=_a_person("some person"))
+    some_delivery = a_delivery(ANNOTATED_EVENT, incident=SOME_INCIDENT,
+                               agent=a_person("some person"))
 
     Scenario() \
         .given(some_delivery) \
         .when(lambda: parse_delivery(some_delivery, _signed(some_delivery), SOME_SECRET)) \
-        .then(_it_reads_as(Irrelevant(event=some_other_event)))
+        .then(_it_reads_as(Irrelevant(event=ANNOTATED_EVENT)))
 
 
-def _a_person(name: str) -> dict[str, Any]:
-    return {TYPE: USER_AGENT, SUMMARY: name}
+@pytest.mark.unit
+def test_the_subscriptions_test_ping_is_irrelevant() -> None:
+    # About no incident, so its data names none - and still sent intact, so
+    # answered as received rather than refused. Every event not read is read
+    # no further than its type.
+    some_delivery = json.dumps(PING).encode()
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(lambda: parse_delivery(some_delivery, _signed(some_delivery), SOME_SECRET)) \
+        .then(_it_reads_as(Irrelevant(event=PING_EVENT)))
+
+
+@pytest.mark.unit
+def test_a_signature_under_a_header_cased_otherwise_is_read() -> None:
+    # Header names are case-insensitive, and a web framework may hand them
+    # over lower-cased.
+    some_delivery = _a_resolution(agent=a_person("some person"))
+    lower_cased = {SIGNATURE_HEADER.lower(): signature
+                   for signature in _signed(some_delivery).values()}
+
+    Scenario() \
+        .given(some_delivery) \
+        .when(lambda: parse_delivery(some_delivery, lower_cased, SOME_SECRET)) \
+        .then(_it_reads_as(ResolvedByAPerson(platform_incident=SOME_INCIDENT,
+                                             by="some person")))
+
+
+def _an_envelope_of(event: Any) -> bytes:
+    """An envelope holding `event` as it is, whatever it is. Above the case it
+    builds rows for, because that case's rows are written as the module loads."""
+    return json.dumps({EVENT: event}).encode()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_delivery", [
+    pytest.param(b"\xc3\x28", id="not-text"),
+    pytest.param(b"not json", id="not-json"),
+    pytest.param(b'["some", "list"]', id="a-list"),
+    pytest.param(json.dumps({"some-field": "some value"}).encode(), id="an-envelope-with-no-event"),
+    pytest.param(_an_envelope_of("some event"), id="an-event-that-is-no-object"),
+    pytest.param(_an_envelope_of({DATA: {ID: SOME_INCIDENT}}), id="an-event-of-no-type"),
+    # The rest are events the adapter reads, so their data is read too.
+    pytest.param(_an_envelope_of({EVENT_TYPE: RESOLVED_EVENT}), id="an-event-with-no-data"),
+    pytest.param(_an_envelope_of({EVENT_TYPE: RESOLVED_EVENT, DATA: "some data"}),
+                 id="data-that-is-no-object"),
+    pytest.param(_an_envelope_of({EVENT_TYPE: RESOLVED_EVENT, DATA: {}}),
+                 id="data-naming-no-incident"),
+    pytest.param(_an_envelope_of({EVENT_TYPE: RESOLVED_EVENT, AGENT: a_person("some person"),
+                                  DATA: {ID: SOME_INCIDENT,
+                                         RESOLVE_REASON: {TYPE: MERGE_RESOLVE_REASON,
+                                                          INCIDENT: {}}}}),
+                 id="a-merge-naming-no-target")
+])
+def test_a_delivery_pagerduty_signed_in_none_of_its_shapes_is_unreadable(
+    some_delivery: bytes
+) -> None:
+    # Signed, so PagerDuty's own input and not a forgery; answered as
+    # unreadable rather than failing whoever read it.
+    Scenario() \
+        .when(attempting(lambda: parse_delivery(some_delivery, _signed(some_delivery),
+                                                SOME_SECRET))) \
+        .then(an_error_was_raised(OnCallDeliveryUnreadable))
 
 
 def _a_resolution(agent: dict[str, Any] | None,
                   resolve_reason: dict[str, Any] | None = None) -> bytes:
-    return _a_delivery(RESOLVED_EVENT, agent, resolve_reason)
-
-
-def _a_delivery(event_type: str,
-                agent: dict[str, Any] | None,
-                resolve_reason: dict[str, Any] | None = None) -> bytes:
-    """One webhook body, as the bytes PagerDuty signs."""
-    return json.dumps({
-        EVENT: {
-            EVENT_TYPE: event_type,
-            AGENT: agent,
-            DATA: {ID: SOME_INCIDENT, RESOLVE_REASON: resolve_reason}
-        }
-    }).encode()
-
-
-def _signature(body: bytes, secret: str) -> str:
-    """PagerDuty's signature: an HMAC-SHA256 of the raw body, in hex, versioned."""
-    digest = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-
-    return f"{SIGNATURE_VERSION}{digest}"
+    return a_delivery(RESOLVED_EVENT, incident=SOME_INCIDENT, agent=agent,
+                      resolve_reason=resolve_reason)
 
 
 def _signed(body: bytes, secret: str = SOME_SECRET) -> dict[str, str]:
-    return {SIGNATURE_HEADER: _signature(body, secret)}
+    return pagerduty_signed(body, secret=secret)
 
 
 def _it_reads_as(expected: Delivery) -> Assertion[Delivery]:
