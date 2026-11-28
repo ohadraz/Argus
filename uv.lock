@@ -16,6 +16,7 @@ members = [
     "argus-apps",
     "argus-argus-testkit",
     "argus-cache-store",
+    "argus-cache-store-double",
     "argus-chat-platform",
     "argus-chat-platform-double",
     "argus-code-host",
@@ -426,6 +427,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-cache-store-double" },
 ]
 
 [package.metadata]
@@ -435,7 +437,21 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-cache-store-double", editable = "test_support/cache_store_double" },
+]
+
+[[package]]
+name = "argus-cache-store-double"
+version = "0.1.0"
+source = { editable = "test_support/cache_store_double" }
+dependencies = [
+    { name = "argus-cache-store" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "argus-cache-store", editable = "modules/cache_store" }]
 
 [[package]]
 name = "argus-chat-platform"
@@ -1861,6 +1877,7 @@ dev = [
     { name = "argus-alerting-platform-double" },
     { name = "argus-anthropic-double" },
     { name = "argus-argus-testkit" },
+    { name = "argus-cache-store-double" },
     { name = "argus-chat-platform-double" },
     { name = "argus-code-host-double" },
     { name = "argus-deployment-platform-double" },
@@ -1900,6 +1917,7 @@ dev = [
     { name = "argus-alerting-platform-double", editable = "test_support/alerting_platform_double" },
     { name = "argus-anthropic-double", editable = "test_support/anthropic_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-cache-store-double", editable = "test_support/cache_store_double" },
     { name = "argus-chat-platform-double", editable = "test_support/chat_platform_double" },
     { name = "argus-code-host-double", editable = "test_support/code_host_double" },
     { name = "argus-deployment-platform-double", editable = "test_support/deployment_platform_double" },

@@ -178,12 +178,12 @@ def test_module(session: nox.Session, module: str) -> None:
     filter rather than left to `test_all`: a marker a session does not select is a
     marker whose tests quietly never run.
 
-    Runs against a database and a vector store of this module's own - in this
-    checkout, at ports drawn for this run (`_the_places_for`)
+    Runs against a database, a vector store and a cache store of this module's
+    own - in this checkout, at ports drawn for this run (`_the_places_for`)
     - so it can run beside `e2e_replay`, beside another module's suite, or
     beside this same suite in another checkout, rather than stop the database
-    any of them is using or lose the bind to the store any of them is talking
-    to. The conftests that bring postgres and the store up inherit this
+    any of them is using or lose the bind to a store any of them is talking
+    to. The conftests that bring postgres and the stores up inherit this
     environment; none of them is handed one. A server a suite runs itself - a
     double, a fake, an MCP tier - takes a port the operating system hands it,
     and is given none here.
@@ -224,7 +224,7 @@ def test_all(session: nox.Session) -> None:
 
     Concurrent because no two suites share anything: each runs under the
     compose project `test_module` gives that module, with its database and
-    store on ports no suite still running was handed, and every server it runs
+    stores on ports no suite still running was handed, and every server it runs
     itself on a port the operating system hands it, so none binds another's
     port or stops another's containers. `test_all` and `test_module` for the
     same module cannot run at once: they are the same suite under one project,
@@ -274,7 +274,7 @@ class _TestAllOptions:
 @dataclass(frozen=True)
 class _RunningSuite:
     """One module's suite in flight: its process, where its output is going,
-    when it started, and the ports its database and store were handed."""
+    when it started, and the ports its database and stores were handed."""
 
     module: str
     process: subprocess.Popen[bytes]
@@ -333,7 +333,8 @@ def _start_suite(module: str, output: IO[bytes], besides: Collection[str]) -> _R
 
     return _RunningSuite(
         module, process, output, time.monotonic(),
-        frozenset({places["ARGUS_POSTGRES_PORT"], places["ARGUS_QDRANT_PORT"]})
+        frozenset({places["ARGUS_POSTGRES_PORT"], places["ARGUS_QDRANT_PORT"],
+                   places["ARGUS_REDIS_PORT"]})
     )
 
 
@@ -1910,8 +1911,8 @@ def _the_project_of(module: str) -> str:
 
 
 def _the_places_for(module: str, besides: Collection[str] = frozenset()) -> dict[str, str]:
-    """One module's own database and vector store, for one run of its suite:
-    its project, and ports drawn for this run (`_free_ports`),
+    """One module's own database, vector store and cache store, for one run of
+    its suite: its project, and ports drawn for this run (`_free_ports`),
     none of them in `besides` - the ports `test_all` has handed the suites it
     is running.
 
@@ -1923,17 +1924,19 @@ def _the_places_for(module: str, besides: Collection[str] = frozenset()) -> dict
     whole `test_all`, so the moments between finding a port free and docker
     binding it are a suite's start rather than a queue's wait.
 
-    The store's port set for every module rather than for the three that open
+    The stores' ports set for every module rather than for the few that open
     one, because which modules those are is a fact about their conftests rather
     than about this file, and a port nobody binds costs nothing. The port
     alone: every conftest that wants a store derives its URL from it and falls
-    back to 6333, so a port published here and not read there would move the
-    container and leave the client talking to whatever else holds the default.
+    back to the compose file's default, so a port published here and not read
+    there would move the container and leave the client talking to whatever
+    else holds the default.
     """
-    database_port, store_port = _free_ports(2, besides)
+    database_port, store_port, cache_port = _free_ports(3, besides)
 
     return _a_suites_database(_the_project_of(module), database_port) | {
-        "ARGUS_QDRANT_PORT": store_port
+        "ARGUS_QDRANT_PORT": store_port,
+        "ARGUS_REDIS_PORT": cache_port
     }
 
 

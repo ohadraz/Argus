@@ -7,7 +7,9 @@ and the second may not have - and the client is let go whichever happened, since
 nothing here holds a connection between actions.
 
 The client itself is stood in for: that a real Redis answers to it is only true
-or false against a real one, and the end-to-end stack is where one exists.
+or false against a real one, and the port's suite (`component/test_port.py`) asks
+one. The one case here that dials the real client does so at a host no name can
+be spelled as, which fails before anything is asked of any network.
 """
 
 from __future__ import annotations
@@ -25,13 +27,22 @@ from argus_testkit import (
     calling,
     the_answer_was,
 )
-from cache_store import StoreNotReached
+from cache_store import DiscardUnaccounted, StoreNotReached
 from cache_store.redis import RedisSettings, RedisStore, StoreClient, a_redis_at
+from redis.exceptions import RedisError
 
 SOME_CACHE_URL = "redis://cache.invalid:6379"
 # Spelled as the store spells them. A placeholder would hide the one mistake
 # these tests exist to catch - a seam that reordered or dropped an address.
 SOME_KEYS = ("io-shop:summary:shopper-7", "io-shop:summary:shopper-2")
+# What a store answering in a shape the client never sees would hand back.
+A_REPLY_THAT_IS_NO_COUNT = b"OK"
+# The longest label a host name may carry (RFC 1035, 2.3.4).
+THE_LONGEST_LABEL = 63
+# Hosts no name can be spelled as: an empty label, and one a character too long.
+# The client builds from either and fails only as it first dials.
+AN_ADDRESS_WITH_AN_EMPTY_LABEL = "redis://cache..invalid:6379"
+AN_ADDRESS_WITH_A_LABEL_TOO_LONG = f"redis://{'a' * (THE_LONGEST_LABEL + 1)}.invalid:6379"
 
 
 @pytest.mark.unit
@@ -63,19 +74,92 @@ def test_a_store_whose_client_cannot_be_built_is_not_reached() -> None:
 
 
 @pytest.mark.unit
-def test_a_store_lost_once_the_discard_was_asked_for_is_raised_as_it_came() -> None:
+@pytest.mark.parametrize("an_address", [
+    pytest.param(AN_ADDRESS_WITH_AN_EMPTY_LABEL, id="an-empty-label"),
+    pytest.param(AN_ADDRESS_WITH_A_LABEL_TOO_LONG, id="a-label-too-long")
+])
+def test_a_store_at_a_host_no_name_can_spell_is_not_reached(an_address: str) -> None:
+    # The real client, which raises the host's encoding error as it first
+    # dials: nothing was asked of the store, and nothing of any network.
+    Scenario() \
+        .given(store := RedisStore(_some_settings(an_address))) \
+        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .then(an_error_was_raised(StoreNotReached))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_failure", [
+    pytest.param(ConnectionError("connection reset by peer"), id="the-connection-lost"),
+    pytest.param(RedisError("the store refused it"), id="the-store-refusing")
+])
+def test_a_store_lost_once_the_discard_was_asked_for_is_unaccounted(
+    a_failure: Exception
+) -> None:
     # Not "not reached": the entries may have gone, and the caller must not
     # be told nothing changed.
     client = _a_store_client()
-    client.unlink.side_effect = ConnectionError("connection reset by peer")
+    client.unlink.side_effect = a_failure
 
     Scenario() \
         .given(store := _a_redis_reached_through(client)) \
         .when(attempting(lambda: store.discard(SOME_KEYS))) \
         .then(all_of(
-            an_error_was_raised(ConnectionError),
-            _it_was_not_said_to_be_unreached(),
+            an_error_was_raised(DiscardUnaccounted),
             _it_was_closed(client)
+        ))
+
+
+@pytest.mark.unit
+def test_a_reply_to_the_discard_that_is_no_count_is_unaccounted() -> None:
+    # The discard was answered, so the entries may well have gone; what went is
+    # what cannot be said.
+    client = _a_store_client()
+    client.unlink.return_value = A_REPLY_THAT_IS_NO_COUNT
+
+    Scenario() \
+        .given(store := _a_redis_reached_through(client)) \
+        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .then(an_error_was_raised(DiscardUnaccounted))
+
+
+@pytest.mark.unit
+def test_a_client_that_cannot_be_let_go_after_a_count_keeps_the_count() -> None:
+    # The store answered how many went, which is known whatever the client does
+    # after it.
+    client = _a_store_client()
+    client.unlink.return_value = len(SOME_KEYS)
+    client.close.side_effect = ConnectionError("connection reset by peer")
+
+    Scenario() \
+        .given(store := _a_redis_reached_through(client)) \
+        .when(lambda: store.discard(SOME_KEYS)) \
+        .then(the_answer_was(len(SOME_KEYS)))
+
+
+@pytest.mark.unit
+def test_a_client_that_cannot_be_let_go_before_the_discard_leaves_it_not_reached() -> None:
+    client = _a_store_client()
+    client.ping.side_effect = ConnectionError("connection refused")
+    client.close.side_effect = ConnectionError("connection reset by peer")
+
+    Scenario() \
+        .given(store := _a_redis_reached_through(client)) \
+        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .then(an_error_was_raised(StoreNotReached))
+
+
+@pytest.mark.unit
+def test_naming_nothing_never_dials_the_store() -> None:
+    # Redis refuses an `UNLINK` of nothing, after which a failure would be one
+    # once the discard was on its way; asked nothing, it is never dialled.
+    connect = create_autospec(a_redis_at)
+
+    Scenario() \
+        .given(store := RedisStore(_some_settings(), connect=connect)) \
+        .when(lambda: store.discard(())) \
+        .then(all_of(
+            the_answer_was(0),
+            _it_was_never_dialled(connect)
         ))
 
 
@@ -215,12 +299,12 @@ def _it_was_closed(client: Any) -> Assertion[object]:
     return assertion
 
 
-def _it_was_not_said_to_be_unreached() -> Assertion[Exception | None]:
-    def assertion(raised: Exception | None) -> bool:
-        if isinstance(raised, StoreNotReached):
+def _it_was_never_dialled(connect: Any) -> Assertion[object]:
+    def assertion(dont_care: object) -> bool:
+        if connect.called:
             raise AssertionError(
-                f"Expected the failure raised as it came, and it was called a store "
-                f"not reached: [{raised}]."
+                f"Expected a discard of nothing never to dial the store, and it was "
+                f"dialled {connect.call_args_list}."
             )
 
         return True

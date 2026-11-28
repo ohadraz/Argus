@@ -9,12 +9,16 @@ That is also what a responder doing it by hand would do.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
 from typing import Any, Final, Protocol
 
 from core import AdapterSettings
+from redis.exceptions import RedisError
 
-from cache_store.port import StoreNotReached
+from cache_store.port import DiscardUnaccounted, StoreNotReached
+
+_logger = logging.getLogger(__name__)
 
 # How long to wait for a store that may not be there. Short on purpose: losing a
 # cache is a slowdown by design, and a connect attempt that hangs for seconds
@@ -69,7 +73,7 @@ def a_redis_at(cache_url: str) -> StoreClient:
     Not unit-tested, and deliberately: what there would be to assert is that the
     client was built with these arguments, which is this function's body written
     twice. That a real store answers to it is only true or false against a real
-    store, and the end-to-end stack is where one exists.
+    store, and the port's suite (`test_port.py`) asks one.
     """
     from redis import Redis
 
@@ -97,33 +101,68 @@ class RedisStore:
         return self._cache_url
 
     def discard(self, keys: Sequence[str], /) -> int:
-        """Removes `keys` from the Redis at `endpoint`, answering how many went."""
+        """Removes `keys` from the Redis at `endpoint`, answering how many went.
+
+        Naming nothing dials nothing: Redis refuses an `UNLINK` of no keys, and
+        that refusal, arriving after the store was asked, would read as a store
+        lost with the discard on its way.
+        """
+        if not keys:
+            return 0
+
         # An address the client cannot be built from was never dialled, so nothing
         # was asked of the store.
         try:
             client = self._connect(self._cache_url)
-        except Exception as error:
+        except (RedisError, ValueError) as error:
             raise StoreNotReached(f"{error}") from error
 
+        # Asked before the discard, so a store that is not there is told apart
+        # from one that went once the discard was on its way - after which the
+        # entries may well be gone.
         try:
-            # Asked before the discard, so a store that is not there is told apart
-            # from one that went once the discard was on its way - after which the
-            # entries may well be gone.
-            try:
-                client.ping()
-            except Exception as error:
-                raise StoreNotReached(f"{error}") from error
+            client.ping()
+        except (RedisError, OSError, ValueError) as error:
+            # `ValueError` too: a host no name can be spelled as - an empty
+            # label, or one over 63 characters - fails to encode only as the
+            # client first dials it, which is here.
+            _let_go(client)
+            raise StoreNotReached(f"{error}") from error
 
-            # Redis's own way of removing keys without blocking on the memory,
-            # and the one place in Argus that asks for it; everything above
-            # this module says "discard".
-            #
-            # `UNLINK` rather than `DEL` because the two differ in who waits.
-            # `DEL` frees each key's memory on the connection's own thread, so
-            # one call naming many keys blocks the store - and the shop reading
-            # that store is the service this is trying to put right. `UNLINK`
-            # detaches the keys and reclaims the memory elsewhere, so the call
-            # costs the shop nothing it would notice.
-            return int(client.unlink(*keys))
-        finally:
-            client.close()
+        # Redis's own way of removing keys without blocking on the memory,
+        # and the one place in Argus that asks for it; everything above
+        # this module says "discard".
+        #
+        # `UNLINK` rather than `DEL` because the two differ in who waits.
+        # `DEL` frees each key's memory on the connection's own thread, so
+        # one call naming many keys blocks the store - and the shop reading
+        # that store is the service this is trying to put right. `UNLINK`
+        # detaches the keys and reclaims the memory elsewhere, so the call
+        # costs the shop nothing it would notice.
+        #
+        # Everything raised once it is sent is `DiscardUnaccounted`, whatever it
+        # is: the entries may have gone, and "may have gone" said of a discard
+        # that did nothing over-reports harmlessly, where an error crossing the
+        # port raw would say nothing of them at all.
+        try:
+            discarded = int(client.unlink(*keys))
+        except Exception as error:
+            _let_go(client)
+            raise DiscardUnaccounted(f"{error}") from error
+
+        _let_go(client)
+
+        return discarded
+
+
+def _let_go(client: StoreClient) -> None:
+    """Closes `client`, saying so rather than raising where it will not close.
+
+    Never raised: before the discard, the failure being reported is the store's,
+    and after it, a count the store answered is known whatever the client does
+    next - a close failing then is no reason to report an error instead.
+    """
+    try:
+        client.close()
+    except Exception:
+        _logger.warning("the cache store's client could not be closed", exc_info=True)

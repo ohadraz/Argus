@@ -33,7 +33,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
-from cache_store import CacheStore, StoreNotReached
+from cache_store import CacheStore, DiscardUnaccounted, StoreNotReached
 from core.models import CACHE, CacheEntriesDiscarded
 from mcp_transport import (
     ToolRefused,
@@ -99,15 +99,15 @@ def discard_cache_entries(keys: Sequence[str], store: CacheStore) -> CacheEntrie
     of this particular failure - a reader setting it against the address the
     deployment configured is doing the one comparison that explains it.
 
-    Raises the same thing, and never dials, where no keys were named. The tool
-    above takes a bare list, and a schema is a request rather than a guarantee -
-    so a caller that named nothing arrives here, and the store would refuse a
-    removal of nothing. That refusal would be reported as a store that errored,
-    which is this module's word for a cache that could not be reached, and a walk
-    would narrow itself away from every action on a store that is perfectly well.
-    Not refused as unreachable, because nothing about the estate is unavailable:
-    it is a caller that has not said what to act on. And said to have left
-    nothing, because nothing was asked of the store.
+    Raises the same thing, and never asks the store, where no keys were named.
+    The tool above takes a bare list, and a schema is a request rather than a
+    guarantee - so a caller that named nothing arrives here. Asked, the store
+    would answer that none went, and that 0 would be refused as
+    `NothingLeftToDiscard`: an action exhausted on a store that answered, when
+    no entry was ever named for it to hold. Not refused as unreachable either,
+    because nothing about the estate is unavailable: it is a caller that has not
+    said what to act on. And said to have left nothing, because nothing was
+    asked of the store.
     """
     if not keys:
         logger.warning("no cache entries named")
@@ -126,7 +126,7 @@ def discard_cache_entries(keys: Sequence[str], store: CacheStore) -> CacheEntrie
                 f"[{store.endpoint}]: {error}"
             )
         ) from error
-    except Exception as error:
+    except DiscardUnaccounted as error:
         # The discard was on its way, and the entries may have gone with it.
         # Unaccounted rather than unreachable, because a store said to be
         # unreachable says nothing was changed - and the walk would narrow away

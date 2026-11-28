@@ -109,6 +109,33 @@ services:
     # which is a little before it is ready - so readiness is polled from
     # outside, by whoever brought it up, against `/readyz`.
 
+  redis:
+    # A real one, for one job: the cache store's port suite, which asks how a
+    # store counts and what it leaves. The shop's own image, so what is pinned is
+    # true of the cache the shop keeps.
+    image: redis:7-alpine
+    # Behind a profile, as Prometheus is, because the e2e stack's bare `up` must
+    # not start it: the shop brings the cache it reads, and a second one here
+    # would be a store nothing uses. Naming it starts it regardless of the
+    # profile, which is how the suite's conftest asks for it.
+    profiles: ["suites"]
+    ports:
+      # A variable host port for the reason qdrant has one, and never 6379 by
+      # default: the shop's stack publishes its cache there, and the suite
+      # empties the store it reaches after every case.
+      - "${ARGUS_REDIS_PORT:-6380}:6379"
+    # In memory, because nothing the suite writes outlives its run - and the
+    # image declares an anonymous volume for this path, which would be orphaned
+    # each time the container is replaced, as `postgres-data` explains.
+    tmpfs: [/data]
+    healthcheck:
+      # The image carries its own client, so `up --wait` returns once the store
+      # answers rather than once the container runs.
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
   prometheus:
     # A real one, for one job: `nox -s contract`, which checks that
     # the Target Service's stand-in at `/prometheus` answers the adapter's
@@ -117,8 +144,8 @@ services:
     #
     # Pinned, as Qdrant is: what the contract proves is true of this version.
     image: prom/prometheus:v3.15.0
-    # Behind a profile, which the rest of this file avoids, because it is the
-    # one service the e2e stack's bare `up` must not start. Naming it starts it
+    # Behind a profile, which the rest of this file avoids but for `redis`,
+    # because the e2e stack's bare `up` must not start it. Naming it starts it
     # regardless of the profile, which is how the session asks for it.
     profiles: ["contract"]
     configs:

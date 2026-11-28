@@ -22,6 +22,15 @@ class StoreNotReached(Exception):
     """
 
 
+class DiscardUnaccounted(Exception):
+    """The store failed once the discard was on its way.
+
+    Not `StoreNotReached`: the entries may have gone, and a caller told nothing
+    changed would narrow itself away from a store that may well have answered.
+    The port's own word for it, so no client's error crosses the port.
+    """
+
+
 class CacheStore(Protocol):
     """A service's cache, for the one thing the write tier asks of it.
 
@@ -39,8 +48,12 @@ class CacheStore(Protocol):
     def discard(self, keys: Sequence[str], /) -> int:
         """Removes `keys`, answering how many of them existed and are gone.
 
+        A key named twice is one key, and counted once; a key the store does
+        not hold is not counted; a key not named is left where it is. Naming
+        nothing asks the store nothing, and none went.
+
         Raises `StoreNotReached` where the store was not there before the
-        discard was asked of it, and whatever the client raises once it had
-        been.
+        discard was asked of it, and `DiscardUnaccounted` where it failed once
+        it had been.
         """
         ...

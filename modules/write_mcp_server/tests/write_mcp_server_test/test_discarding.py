@@ -38,7 +38,7 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
-from cache_store import CacheStore, StoreNotReached
+from cache_store import CacheStore, DiscardUnaccounted, StoreNotReached
 from core.models import CACHE, CacheEntriesDiscarded
 from mcp_transport import ToolRefusalKind, ToolRefused
 from write_mcp_server.discarding import (
@@ -308,14 +308,10 @@ def _a_store_that_cannot_be_reached() -> Any:
 
 
 def _a_store_lost_after_it_was_asked() -> Any:
-    """A store that went once the discard was on its way.
-
-    An arbitrary exception rather than a Redis one: what reaches this port is
-    whatever the client raised, and a module catching one specific class would
-    let every other way a connection fails escape as an unhandled error.
-    """
+    """A store that went once the discard was on its way - the port's own word
+    for it, whatever the client raised beneath."""
     store = _a_store()
-    store.discard.side_effect = OSError("connection reset by peer")
+    store.discard.side_effect = DiscardUnaccounted("connection reset by peer")
 
     return store
 

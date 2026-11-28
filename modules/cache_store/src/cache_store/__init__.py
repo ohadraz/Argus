@@ -13,9 +13,10 @@ to name it are the ones that have to.
 
 from __future__ import annotations
 
-from cache_store.port import CacheStore, StoreNotReached
+from cache_store.port import CacheStore, DiscardUnaccounted, StoreNotReached
 
 __all__ = [
     "CacheStore",
+    "DiscardUnaccounted",
     "StoreNotReached"
 ]
