@@ -65,6 +65,7 @@ members = [
     "argus-slack-double",
     "argus-target-service-double",
     "argus-telemetry",
+    "argus-vector-store-double",
     "argus-vector-store-qdrant",
     "argus-web-app",
     "argus-workspace",
@@ -1689,6 +1690,17 @@ requires-dist = [
 dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
 
 [[package]]
+name = "argus-vector-store-double"
+version = "0.1.0"
+source = { editable = "test_support/vector_store_double" }
+dependencies = [
+    { name = "argus-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "argus-core", editable = "modules/core" }]
+
+[[package]]
 name = "argus-vector-store-qdrant"
 version = "0.1.0"
 source = { editable = "modules/vector_store_qdrant" }
@@ -1700,6 +1712,8 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-vector-store-double" },
+    { name = "httpx" },
     { name = "httpx2" },
 ]
 
@@ -1712,6 +1726,8 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-vector-store-double", editable = "test_support/vector_store_double" },
+    { name = "httpx" },
     { name = "httpx2" },
 ]
 
@@ -1791,6 +1807,7 @@ dev = [
     { name = "argus-pay-band-source-double" },
     { name = "argus-push-source-double" },
     { name = "argus-revenue-source-double" },
+    { name = "argus-vector-store-double" },
     { name = "grimp" },
     { name = "httpx2" },
     { name = "import-linter" },
@@ -1825,6 +1842,7 @@ dev = [
     { name = "argus-pay-band-source-double", editable = "test_support/pay_band_source_double" },
     { name = "argus-push-source-double", editable = "test_support/push_source_double" },
     { name = "argus-revenue-source-double", editable = "test_support/revenue_source_double" },
+    { name = "argus-vector-store-double", editable = "test_support/vector_store_double" },
     { name = "grimp" },
     { name = "httpx2" },
     { name = "import-linter", specifier = ">=2.15" },

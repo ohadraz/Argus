@@ -1,5 +1,5 @@
-"""The store this module's integration tests run against, and its state between
-them.
+"""The store this module's suites run against - the wire suites and the port's
+suite alike - and its state between them.
 
 A real Qdrant rather than a double, because what these tests are about is the
 half that cannot be faked: whether a condition is applied while the store ranks,
@@ -31,6 +31,8 @@ from argus_testkit import refuse_the_e2e_stacks_project
 from qdrant_client import QdrantClient
 from vector_store_qdrant.indexing import QdrantIndex
 
+from vector_store_qdrant_test.framework.collection import THE_COLLECTION
+
 # How long a cold container may take to answer. Generous, because the first
 # start on a machine that has never pulled the image is the slow one.
 LONGEST_WAIT_SECONDS = 60.0
@@ -41,9 +43,6 @@ _QDRANT: Final = "qdrant"
 
 # The session that gives this suite a compose project of its own.
 _THIS_SUITES_SESSION: Final = "test_module(module='vector_store_qdrant')"
-
-# The one collection these cases fill and search.
-THE_COLLECTION: Final = "vector_store_qdrant_test"
 
 
 def _the_stores_url() -> str:

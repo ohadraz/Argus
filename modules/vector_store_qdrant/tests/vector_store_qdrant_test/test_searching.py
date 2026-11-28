@@ -1,17 +1,16 @@
 """The reading side, against a real Qdrant and against clients that fail on cue.
 
-The search itself - the conditions, the floor, the ranking - is asked of a real
-store, because those are what a stand-in answers the way whoever wrote it
-expected. The vectors are made up rather than embedded, and that is the point: a
-real embedder would make each case depend on how a sentence happens to land.
-Four dimensions, so "near" and "far" are arranged rather than hoped for. The
-cases that matter most are the ones a filter applied afterwards would fail: room
-for one, and the nearest point outside the condition.
+What the port promises of a search - the conditions, the floor, the ranking - is
+the port's suite's (`component/test_port.py`), asked of this adapter and the
+double alike. What is left here is Qdrant's own: a prefix asked of a field whose
+index cannot serve one, and the reading side finding what the writing side kept,
+since the walk searches through the one and a corpus is built through the other.
+The vectors are made up rather than embedded, and that is the point: a real
+embedder would make each case depend on how a sentence happens to land.
 
 What no real store can be made to do on demand - fail for itself, refuse the
 question, give no answer at all, or be reached the moment a client is built - is
-asked of a client
-that does it on cue.
+asked of a client that does it on cue.
 """
 
 from __future__ import annotations
@@ -24,7 +23,6 @@ from uuid import NAMESPACE_URL, uuid5
 import pytest
 from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
 from core.vector_store import (
-    Equals,
     Hit,
     StartsWithAnyOf,
     StoredVector,
@@ -38,9 +36,7 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 from vector_store_qdrant.indexing import QdrantIndex
 from vector_store_qdrant.searching import QdrantSearch, SearchOpenedOnFirstUse
 
-# The collection conftest's `store` fills, mirrored for the one case that
-# searches it through the reading side alone.
-THE_STORES_COLLECTION = "vector_store_qdrant_test"
+from vector_store_qdrant_test.framework.collection import THE_COLLECTION
 
 DONT_CARE_URL = "http://qdrant.invalid"
 DONT_CARE_COLLECTION = "dont-care-collection"
@@ -62,94 +58,17 @@ SOME_WIDTH = 4
 WHAT_IS_SEARCHED_FOR = [1.0, 0.0, 0.0, 0.0]
 ALMOST_WHAT_IS_SEARCHED_FOR = [0.9, 0.1, 0.0, 0.0]
 SOMEWHAT_LIKE_IT = [0.6, 0.8, 0.0, 0.0]
-NOTHING_LIKE_IT = [0.0, 0.0, 0.0, 1.0]
 
-SOME_FIELD = "service"
-SOME_VALUE = "io-shop"
-ANOTHER_VALUE = "io-warehouse"
-
+SOME_FIELD = "path"
 SOME_PREFIX = "src/io_shop"
-ANOTHER_PREFIX = "tests/io_shop"
 SOMEWHERE_ELSE = "src/elsewhere/scenarios.py"
 SOME_FILE = f"{SOME_PREFIX}/spend_summary.py"
-ANOTHER_FILE = f"{ANOTHER_PREFIX}/test_spend_summary.py"
 
-# Points this suite stages and never asserts on by name.
-A_POINT_OF_ANOTHER_SERVICE = "theirs"
+# A point this suite stages and never asserts on by name.
 A_POINT_OUTSIDE_THE_SCOPE = "outside"
-A_FAR_POINT = "far"
-A_POINT_CARRYING_A_PAYLOAD = "carrying"
-LINES_FIELD = "lines"
-SOME_LINES = [12, 19]
 
 ENOUGH_ROOM_FOR_THEM_ALL = 10
 ROOM_FOR_ONE = 1
-
-
-@pytest.mark.integration
-def test_a_point_meeting_the_condition_is_not_crowded_out_by_a_nearer_one_that_does_not(
-    store: QdrantIndex
-) -> None:
-    # The defect a port exists to close. Asked for one, a store that narrowed
-    # afterwards would rank the nearer point of another service first, drop it,
-    # and answer nothing - while this service's point sat second.
-    the_one_here = "ours"
-
-    Scenario() \
-        .given(_kept(
-            store,
-            _a_point(A_POINT_OF_ANOTHER_SERVICE, ALMOST_WHAT_IS_SEARCHED_FOR,
-                     {SOME_FIELD: ANOTHER_VALUE}),
-            _a_point(the_one_here, SOMEWHAT_LIKE_IT, {SOME_FIELD: SOME_VALUE})
-        )) \
-        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ROOM_FOR_ONE,
-                                    where=[Equals(field=SOME_FIELD, value=SOME_VALUE)])) \
-        .then(_these_came_back([the_one_here]))
-
-
-@pytest.mark.integration
-def test_a_point_under_one_of_the_prefixes_is_not_crowded_out_by_a_nearer_one_outside_them(
-    store: QdrantIndex
-) -> None:
-    # The same defect, as a repository index meets it: a collection searched
-    # under a scope other than the one that built it holds passages outside
-    # that scope, and they may be the nearest.
-    the_services_own = "ours"
-
-    Scenario() \
-        .given(_kept(
-            store,
-            _a_point(A_POINT_OUTSIDE_THE_SCOPE, ALMOST_WHAT_IS_SEARCHED_FOR,
-                     {SOME_FIELD: SOMEWHERE_ELSE}),
-            _a_point(the_services_own, SOMEWHAT_LIKE_IT, {SOME_FIELD: SOME_FILE})
-        )) \
-        .when(lambda: store.nearest(
-            WHAT_IS_SEARCHED_FOR, limit=ROOM_FOR_ONE,
-            where=[StartsWithAnyOf(field=SOME_FIELD, prefixes=(SOME_PREFIX,))]
-        )) \
-        .then(_these_came_back([the_services_own]))
-
-
-@pytest.mark.integration
-def test_a_point_under_any_one_of_several_prefixes_meets_them(store: QdrantIndex) -> None:
-    # A service and the tests that cover it are both the service, and they do
-    # not live in one directory.
-    the_source = "the-source"
-    the_test = "the-test"
-
-    Scenario() \
-        .given(_kept(
-            store,
-            _a_point(the_source, ALMOST_WHAT_IS_SEARCHED_FOR, {SOME_FIELD: SOME_FILE}),
-            _a_point(the_test, SOMEWHAT_LIKE_IT, {SOME_FIELD: ANOTHER_FILE}),
-            _a_point(A_POINT_OUTSIDE_THE_SCOPE, WHAT_IS_SEARCHED_FOR,
-                     {SOME_FIELD: SOMEWHERE_ELSE})
-        )) \
-        .when(lambda: store.nearest(
-            WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM_FOR_THEM_ALL,
-            where=[StartsWithAnyOf(field=SOME_FIELD, prefixes=(SOME_PREFIX, ANOTHER_PREFIX))]
-        )) \
-        .then(_these_came_back([the_source, the_test]))
 
 
 @pytest.mark.integration
@@ -175,60 +94,6 @@ def test_a_prefix_asked_of_a_field_not_indexed_for_one_is_still_answered(
 
 
 @pytest.mark.integration
-def test_a_point_further_off_than_the_floor_is_not_offered(store: QdrantIndex) -> None:
-    # A nearest-neighbour search always answers, however far away its nearest
-    # is. What is not near enough must not reach a caller at all.
-    the_near_one = "near"
-    a_floor_only_the_near_one_clears = 0.5
-
-    Scenario() \
-        .given(_kept(
-            store,
-            _a_point(the_near_one, ALMOST_WHAT_IS_SEARCHED_FOR),
-            _a_point(A_FAR_POINT, NOTHING_LIKE_IT)
-        )) \
-        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM_FOR_THEM_ALL,
-                                    floor=a_floor_only_the_near_one_clears)) \
-        .then(_these_came_back([the_near_one]))
-
-
-@pytest.mark.integration
-def test_the_nearest_comes_back_first(store: QdrantIndex) -> None:
-    the_nearest = "nearest"
-    the_next = "next"
-
-    Scenario() \
-        .given(_kept(
-            store,
-            _a_point(the_next, SOMEWHAT_LIKE_IT),
-            _a_point(the_nearest, ALMOST_WHAT_IS_SEARCHED_FOR)
-        )) \
-        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM_FOR_THEM_ALL)) \
-        .then(_these_came_back([the_nearest, the_next]))
-
-
-@pytest.mark.integration
-def test_what_a_point_carried_comes_back_with_it(store: QdrantIndex) -> None:
-    some_payload: dict[str, object] = {SOME_FIELD: SOME_VALUE, LINES_FIELD: SOME_LINES}
-
-    Scenario() \
-        .given(_kept(
-            store,
-            _a_point(A_POINT_CARRYING_A_PAYLOAD, ALMOST_WHAT_IS_SEARCHED_FOR, some_payload)
-        )) \
-        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ROOM_FOR_ONE)) \
-        .then(_the_payload_came_back(some_payload))
-
-
-@pytest.mark.integration
-def test_a_store_nobody_has_written_to_finds_nothing(store: QdrantIndex) -> None:
-    # The ordinary state of a first deployment, and answered rather than raised.
-    Scenario() \
-        .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM_FOR_THEM_ALL)) \
-        .then(_these_came_back([]))
-
-
-@pytest.mark.integration
 def test_the_reading_side_finds_what_the_writing_side_kept(store: QdrantIndex,
                                                            client: QdrantClient) -> None:
     # The walk searches through the reading side alone. A reading side that
@@ -238,7 +103,7 @@ def test_the_reading_side_finds_what_the_writing_side_kept(store: QdrantIndex,
 
     Scenario() \
         .given(_kept(store, _a_point(the_one_kept, ALMOST_WHAT_IS_SEARCHED_FOR))) \
-        .when(lambda: QdrantSearch(client, THE_STORES_COLLECTION).nearest(
+        .when(lambda: QdrantSearch(client, THE_COLLECTION).nearest(
             WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM_FOR_THEM_ALL
         )) \
         .then(_these_came_back([the_one_kept]))
@@ -380,20 +245,6 @@ def _these_came_back(expected: list[str]) -> Assertion[list[Hit]]:
 
         if names != expected:
             raise AssertionError(f"Expected {expected} back, nearest first, and {names} came back.")
-
-        return True
-
-    return assertion
-
-
-def _the_payload_came_back(expected: dict[str, object]) -> Assertion[list[Hit]]:
-    def assertion(hits: list[Hit]) -> bool:
-        carried = {field: value for field, value in hits[0].payload.items() if field != NAME_FIELD}
-
-        if carried != expected:
-            raise AssertionError(
-                f"Expected the point to carry {expected}, and it carried {carried}."
-            )
 
         return True
 

@@ -137,11 +137,17 @@ class QdrantIndex:
             )
 
     def delete(self, ids: Sequence[str], /) -> None:
-        """See `VectorIndex.delete`. Nothing to forget asks nothing of the store."""
+        """See `VectorIndex.delete`. Nothing to forget asks nothing of the store,
+        and a collection never made ready is asked nothing more than
+        whether it is there: Qdrant refuses a delete from a collection it does
+        not hold, where the port's answer is that nothing there was kept."""
         if not ids:
             return
 
         with failures_translated():
+            if not self._writing_to.collection_exists(self._collection):
+                return
+
             self._writing_to.delete(
                 collection_name=self._collection,
                 points_selector=PointIdsList(points=list(ids))
@@ -149,7 +155,7 @@ class QdrantIndex:
 
     def held(self, where: Sequence[Condition], /, *, with_payload: bool) -> list[Held]:
         """See `VectorIndex.held`. Read a page at a time, and nothing from a
-        collection nobody has written to yet."""
+        collection never made ready."""
         with failures_translated():
             if not self._writing_to.collection_exists(self._collection):
                 return []

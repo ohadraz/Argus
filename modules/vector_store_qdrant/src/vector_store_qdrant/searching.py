@@ -63,8 +63,8 @@ class QdrantSearch:
                 limit: int,
                 where: Sequence[Condition] = (),
                 floor: float | None = None) -> list[Hit]:
-        """See `VectorSearch.nearest`. A collection nobody has written to yet is
-        a store holding nothing, and finds nothing."""
+        """See `VectorSearch.nearest`. A collection never made ready is a store
+        holding nothing, and finds nothing."""
         with failures_translated():
             if not self._client.collection_exists(self._collection):
                 return []

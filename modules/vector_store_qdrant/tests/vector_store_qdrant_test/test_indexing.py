@@ -1,10 +1,10 @@
 """The writing side, against a real Qdrant and against a client that only records.
 
-The questions a corpus builder asks - make it ready, put these, forget those,
-what do you hold under this field - against the store that answers them. A
-stand-in answers each the way whoever wrote it expected, and the one that most
-needs a real store is the index on a field: a local client accepts the call,
-warns that it does nothing, and reports no schema.
+What the port promises of a write - one id kept twice is one point, a point
+forgotten is gone, what is held under one value leaves out another - is the
+port's suite's (`component/test_port.py`), asked of this adapter and the double
+alike. What is left here is Qdrant's own: the index on a field, which a local
+client accepts, warns that it does nothing, and reports no schema for.
 
 What a real store cannot show is an index rebuilt to the same shape: it reads
 the same before and after. `ensure` runs on every write, so a field indexed
@@ -30,9 +30,8 @@ from qdrant_client.models import (
 )
 from vector_store_qdrant.indexing import QdrantIndex
 
-# The collection conftest's `store` fills, mirrored for the cases that ask the
-# vendor what it made of it.
-THE_STORES_COLLECTION = "vector_store_qdrant_test"
+from vector_store_qdrant_test.framework.collection import THE_COLLECTION
+
 DONT_CARE_COLLECTION = "dont-care-collection"
 
 SOME_WIDTH = 4
@@ -40,14 +39,10 @@ SOME_VECTOR = [0.1, 0.2, 0.3, 0.4]
 
 SOME_FIELD = "path"
 SOME_PATH = "src/shop/summary.py"
-ANOTHER_PATH = "src/shop/accounts.py"
 
 # What each point says, under the field a reader would read it from.
 TEXT_FIELD = "text"
 SOME_TEXT = "def summary() -> None: ..."
-ANOTHER_TEXT = "def accounts() -> None: ..."
-A_THIRD_TEXT = "def total() -> None: ..."
-SOME_TEXT_REWORDED = "def summary() -> str: ..."
 
 # How the store describes a field indexed for exact matches, and one indexed to
 # serve a prefix too.
@@ -68,7 +63,7 @@ def test_the_field_every_search_narrows_by_is_indexed_as_a_keyword(
     # slower with every point, which surfaces as a search that used to be quick.
     Scenario() \
         .given(calling(lambda: store.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD))) \
-        .when(lambda: client.get_collection(THE_STORES_COLLECTION)) \
+        .when(lambda: client.get_collection(THE_COLLECTION)) \
         .then(_the_payload_field_indexed_is(SOME_FIELD))
 
 
@@ -81,7 +76,7 @@ def test_a_field_matched_by_prefix_is_indexed_as_a_keyword_too(
     Scenario() \
         .given(calling(lambda: store.ensure(width=SOME_WIDTH, indexed_field=SOME_FIELD,
                                             matched_by_prefix=True))) \
-        .when(lambda: client.get_collection(THE_STORES_COLLECTION)) \
+        .when(lambda: client.get_collection(THE_COLLECTION)) \
         .then(all_of(
             _the_payload_field_indexed_is(SOME_FIELD),
             _the_payload_field_serves_a_prefix(SOME_FIELD)
@@ -105,53 +100,6 @@ def test_a_field_indexed_before_it_was_matched_by_prefix_is_indexed_again_keepin
             _exactly_these_ids({some_point.id}),
             _as_the_store_now_describes_it(client, _the_payload_field_serves_a_prefix(SOME_FIELD))
         ))
-
-
-@pytest.mark.integration
-def test_one_id_kept_twice_is_one_point(store: QdrantIndex) -> None:
-    # What makes a re-index and a redelivery safe to repeat: the second write
-    # replaces the first rather than standing beside it.
-    some_point = _a_point(SOME_PATH, SOME_TEXT)
-    the_same_point_again = _a_point(SOME_PATH, SOME_TEXT, said=SOME_TEXT_REWORDED)
-
-    Scenario() \
-        .given(_kept(store, some_point), _kept(store, the_same_point_again)) \
-        .when(lambda: store.held([Equals(field=SOME_FIELD, value=SOME_PATH)], with_payload=True)) \
-        .then(all_of(
-            _exactly_these_ids({some_point.id}),
-            _the_point_says(SOME_TEXT_REWORDED)
-        ))
-
-
-@pytest.mark.integration
-def test_what_is_held_under_one_value_leaves_out_another(store: QdrantIndex) -> None:
-    # A re-index asks what it holds for the file it is re-indexing, and an
-    # answer that swept in the neighbours would have it forget their points.
-    some_point = _a_point(SOME_PATH, SOME_TEXT)
-
-    Scenario() \
-        .given(_kept(store, some_point, _a_point(ANOTHER_PATH, ANOTHER_TEXT))) \
-        .when(lambda: store.held([Equals(field=SOME_FIELD, value=SOME_PATH)], with_payload=False)) \
-        .then(_exactly_these_ids({some_point.id}))
-
-
-@pytest.mark.integration
-def test_a_point_forgotten_is_no_longer_held(store: QdrantIndex) -> None:
-    forgotten = _a_point(SOME_PATH, SOME_TEXT)
-    still_there = _a_point(SOME_PATH, A_THIRD_TEXT)
-
-    Scenario() \
-        .given(_kept(store, forgotten, still_there)) \
-        .when(lambda: _forgotten_then_held(store, forgotten)) \
-        .then(_exactly_these_ids({still_there.id}))
-
-
-@pytest.mark.integration
-def test_a_store_nobody_has_written_to_holds_nothing(store: QdrantIndex) -> None:
-    # The first deployment, and answered rather than raised: everything is new.
-    Scenario() \
-        .when(lambda: store.held([Equals(field=SOME_FIELD, value=SOME_PATH)], with_payload=False)) \
-        .then(_exactly_these_ids(set()))
 
 
 @pytest.mark.unit
@@ -178,11 +126,11 @@ def test_a_field_matched_exactly_keeps_the_index_it_has() -> None:
         .then(_the_index_was_left_alone(a_client))
 
 
-def _a_point(path: str, text: str, said: str | None = None) -> StoredVector:
+def _a_point(path: str, text: str) -> StoredVector:
     """A point whose id is derived from what it is, as both corpora derive theirs."""
     return StoredVector(id=str(uuid5(NAMESPACE_URL, f"{path}:{text}")),
                         vector=SOME_VECTOR,
-                        payload={SOME_FIELD: path, TEXT_FIELD: said or text})
+                        payload={SOME_FIELD: path, TEXT_FIELD: text})
 
 
 def _kept(store: QdrantIndex, *points: StoredVector) -> list[StoredVector]:
@@ -207,12 +155,6 @@ def _ensured_for_prefixes_then_held(store: QdrantIndex) -> list[Held]:
     return store.held([Equals(field=SOME_FIELD, value=SOME_PATH)], with_payload=False)
 
 
-def _forgotten_then_held(store: QdrantIndex, point: StoredVector) -> list[Held]:
-    store.delete([point.id])
-
-    return store.held([Equals(field=SOME_FIELD, value=SOME_PATH)], with_payload=False)
-
-
 def _exactly_these_ids(expected: set[str]) -> Assertion[list[Held]]:
     def assertion(held: list[Held]) -> bool:
         ids = {one.id for one in held}
@@ -220,20 +162,6 @@ def _exactly_these_ids(expected: set[str]) -> Assertion[list[Held]]:
         if ids != expected:
             raise AssertionError(
                 f"Expected exactly {sorted(expected)} held, and {sorted(ids)} were."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_point_says(text: str) -> Assertion[list[Held]]:
-    def assertion(held: list[Held]) -> bool:
-        said = [one.payload.get(TEXT_FIELD) for one in held]
-
-        if said != [text]:
-            raise AssertionError(
-                f"Expected the one point held to say [{text}], and they said {said}."
             )
 
         return True
@@ -262,7 +190,7 @@ def _as_the_store_now_describes_it(client: QdrantClient,
     """`described`, asked of the collection as the store describes it after the
     case ran rather than of what the case returned."""
     def assertion(dont_care_result: object) -> bool:
-        return described(client.get_collection(THE_STORES_COLLECTION))
+        return described(client.get_collection(THE_COLLECTION))
 
     return assertion
 

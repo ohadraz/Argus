@@ -32,7 +32,9 @@ from dataclasses import dataclass
 from typing import Protocol
 
 # What a point carries beside its vector. A mapping of the corpus's own fields,
-# read back exactly as it was written.
+# each holding a JSON value - text, a number, a boolean, nothing, or a list or
+# mapping of them - and read back exactly as it was written. A tuple is not one,
+# and comes back a list.
 type Payload = Mapping[str, object]
 
 
@@ -42,6 +44,8 @@ class Equals:
 
     Long-term memory narrows every recall by it: whether two incidents happened
     to the same service is an exact question, and nearness is no answer to it.
+
+    A field holding a list meets it where any one of its items does.
     """
 
     field: str
@@ -55,6 +59,8 @@ class StartsWithAnyOf:
     What the repository index's scope is: a deployment says which directories
     of a repository are the service, by prefix, and a passage outside them is
     not answered from (`core.source_scope`).
+
+    A field holding a list meets it where any one of its items does.
 
     An empty list of prefixes is refused rather than read either way. "Starts
     with any of none" matches nothing, and an unscoped search means everything -
@@ -98,8 +104,11 @@ class Held:
 class StoredVector:
     """A point to be kept: its id, its vector and its payload.
 
-    The id is the corpus's to derive. Both corpora derive it from what the point
-    describes, so the same thing written twice is one point rather than two.
+    The id is a UUID, and the corpus's to derive. Both corpora derive it from
+    what the point describes, so the same thing written twice is one point
+    rather than two. Any form of a UUID names the same point, and the store
+    answers it written canonically - lower case and hyphenated - whatever form it
+    was kept under; anything else as an id is refused.
     """
 
     id: str
@@ -145,7 +154,8 @@ class VectorSearch(Protocol):
         A store that holds nothing yet finds nothing, which is an answer rather
         than a failure. `floor` of `None` admits everything the ranking reaches -
         which is what a measurement of where scores land needs, and what no
-        search answering a model should ask for.
+        search answering a model should ask for. A vector of no length, asked
+        or kept, is near nothing: it scores nothing against anything.
 
         Raises `VectorStoreUnavailable` when the store failed for itself,
         `VectorQueryRefused` when it refused the question, and
@@ -168,11 +178,17 @@ class VectorIndex(VectorSearch, Protocol):
         ...
 
     def upsert(self, vectors: Sequence[StoredVector], /) -> None:
-        """Keeps these, replacing whatever was kept under the same ids."""
+        """Keeps these, replacing whatever was kept under the same ids.
+
+        Nothing to keep asks nothing of the store. Refused where the store was
+        never made ready, or a vector is not as wide as it was made ready for.
+        """
         ...
 
     def delete(self, ids: Sequence[str], /) -> None:
-        """Forgets these ids. An id never kept is forgotten already."""
+        """Forgets these ids. An id never kept is forgotten already, and so is
+        every id of a store never made ready. Nothing to forget asks nothing of
+        the store."""
         ...
 
     def held(self, where: Sequence[Condition], /, *, with_payload: bool) -> list[Held]:
