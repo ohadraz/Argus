@@ -2,7 +2,10 @@
 
 The one collaborator every other suite replaces with a double, which is exactly
 why it needs a suite of its own: a seam nothing ever exercises is a seam
-that works until the day it is used.
+that works until the day it is used. What the port promises - one vector per
+text, in order, at one width, the same text always the same vector - is asked
+of it beside the double by the port's suite (`test_port.py`). What is here is
+what only a model can answer.
 
 It runs in this process. No key, no network, no bill - which is why it was
 chosen, and the reasons are worth stating plainly because retrieval quality is
@@ -14,7 +17,7 @@ to be faked for a suite to run.
 Marked `component` because it loads a model. Nothing here is fast, and nothing
 here should be asked of a unit test.
 
-The last test is the only one that asks whether the model is any good, and it
+The first test is the only one that asks whether the model is any good, and it
 asks the smallest useful version of the question: does code that does what a
 description describes come out nearer than code that does something else. That
 is the whole claim retrieval by meaning rests on, and if it fails here the
@@ -32,7 +35,6 @@ from embedding_fastembed import an_embedder
 THE_CONFIGURED_MODEL = get_settings().repository_index_embedding_model
 
 SOME_TEXT = "def summary() -> None:\n    return None\n"
-ANOTHER_TEXT = "class Accounts:\n    pass\n"
 
 # What the description is about, and the two passages it must choose between.
 A_DESCRIPTION_OF_DIVIDING_BY_ZERO = "divides by a count that can be zero"
@@ -45,39 +47,6 @@ SOME_CODE_ABOUT_SOMETHING_ELSE = (
     "def render_footer(request):\n"
     "    return template('footer.html')\n"
 )
-
-
-@pytest.mark.component
-def test_one_vector_comes_back_for_each_text() -> None:
-    # The contract the whole pairing rests on. A model that answered a short
-    # batch would have `points_of` drop the last chunks, and `strict` on that
-    # zip is what turns it into a failure rather than a silence.
-    Scenario() \
-        .given(some_texts := [SOME_TEXT, ANOTHER_TEXT]) \
-        .when(lambda: an_embedder(THE_CONFIGURED_MODEL)(some_texts)) \
-        .then(_exactly_this_many_vectors(2))
-
-
-@pytest.mark.component
-def test_every_vector_is_the_same_width() -> None:
-    # A collection is created with one width and refuses anything else, so a
-    # batch of uneven vectors is a store that rejects half a file.
-    Scenario() \
-        .given(some_texts := [SOME_TEXT, ANOTHER_TEXT, SOME_CODE_THAT_DIVIDES]) \
-        .when(lambda: an_embedder(THE_CONFIGURED_MODEL)(some_texts)) \
-        .then(_every_vector_is_the_same_width())
-
-
-@pytest.mark.component
-def test_the_same_text_always_embeds_to_the_same_vector() -> None:
-    # What makes an index reproducible. A model that answered differently twice
-    # would have every re-index rewrite every point, and a benchmark comparing
-    # two runs would be measuring the model's mood.
-    first = an_embedder(THE_CONFIGURED_MODEL)([SOME_TEXT])
-
-    Scenario() \
-        .when(lambda: an_embedder(THE_CONFIGURED_MODEL)([SOME_TEXT])) \
-        .then(_the_vectors_are_those_of(first))
 
 
 @pytest.mark.component
@@ -110,49 +79,6 @@ def test_a_model_nobody_has_is_refused_rather_than_quietly_replaced() -> None:
             attempting(lambda: an_embedder(a_model_nobody_has)([SOME_TEXT]))
         ) \
         .then(an_error_was_raised(ValueError))
-
-
-def _exactly_this_many_vectors(expected: int) -> Assertion[list[list[float]]]:
-    def exactly_this_many_vectors(vectors: list[list[float]]) -> bool:
-        if len(vectors) != expected:
-            raise AssertionError(
-                f"Expected [{expected}] vectors, and [{len(vectors)}] "
-                f"came back."
-            )
-
-        return True
-
-    return exactly_this_many_vectors
-
-
-def _every_vector_is_the_same_width() -> Assertion[list[list[float]]]:
-    def every_vector_is_the_same_width(vectors: list[list[float]]) -> bool:
-        widths = {len(vector) for vector in vectors}
-
-        if len(widths) != 1:
-            raise AssertionError(
-                f"Expected every vector to be the same width, "
-                f"and they ran {sorted(widths)}."
-            )
-
-        return True
-
-    return every_vector_is_the_same_width
-
-
-def _the_vectors_are_those_of(
-    earlier: list[list[float]]
-) -> Assertion[list[list[float]]]:
-    def the_vectors_are_those_of(vectors: list[list[float]]) -> bool:
-        if vectors != earlier:
-            raise AssertionError(
-                "Expected the same text to embed to the same vector twice, "
-                "and the two runs disagreed."
-            )
-
-        return True
-
-    return the_vectors_are_those_of
 
 
 def _the_second_is_nearer_the_first_than_the_third_is(

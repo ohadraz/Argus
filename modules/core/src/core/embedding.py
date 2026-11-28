@@ -45,6 +45,18 @@ class Embedder(Protocol):
     Takes the whole batch. A single-text signature would make batching the
     caller's problem and, being the easier thing to write, would quietly become
     one call per text.
+
+    What it promises, and the port's suite pins over every adapter:
+    - one vector per text, in the order given, each the vector that text has
+      alone - what comes back is paired with what went in by position;
+    - every vector one width, whatever the batch, and of some length - a text
+      of no characters, or of blanks alone, included: a vector of no length is
+      near nothing, so a blank passage would never be found and a blank
+      question would find nothing, with no error either way;
+    - the same text the same vector, from any embedder built alike - the read
+      server embeds a question with its own embedder, against passages the
+      index's embedded;
+    - an empty batch, no vectors.
     """
 
     def __call__(self, texts: list[str], /) -> list[list[float]]: ...

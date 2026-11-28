@@ -25,6 +25,7 @@ members = [
     "argus-core",
     "argus-deployment-platform",
     "argus-deployment-platform-double",
+    "argus-embedder-double",
     "argus-embedding-fastembed",
     "argus-exchange-rate-source",
     "argus-exchange-rate-source-double",
@@ -671,6 +672,11 @@ requires-dist = [
 ]
 
 [[package]]
+name = "argus-embedder-double"
+version = "0.1.0"
+source = { editable = "test_support/embedder_double" }
+
+[[package]]
 name = "argus-embedding-fastembed"
 version = "0.1.0"
 source = { editable = "modules/embedding_fastembed" }
@@ -682,6 +688,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-embedder-double" },
 ]
 
 [package.metadata]
@@ -691,7 +698,10 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-embedder-double", editable = "test_support/embedder_double" },
+]
 
 [[package]]
 name = "argus-exchange-rate-source"
@@ -1836,6 +1846,7 @@ dev = [
     { name = "argus-chat-platform-double" },
     { name = "argus-code-host-double" },
     { name = "argus-deployment-platform-double" },
+    { name = "argus-embedder-double" },
     { name = "argus-exchange-rate-source-double" },
     { name = "argus-flag-provider-double" },
     { name = "argus-log-source-double" },
@@ -1873,6 +1884,7 @@ dev = [
     { name = "argus-chat-platform-double", editable = "test_support/chat_platform_double" },
     { name = "argus-code-host-double", editable = "test_support/code_host_double" },
     { name = "argus-deployment-platform-double", editable = "test_support/deployment_platform_double" },
+    { name = "argus-embedder-double", editable = "test_support/embedder_double" },
     { name = "argus-exchange-rate-source-double", editable = "test_support/exchange_rate_source_double" },
     { name = "argus-flag-provider-double", editable = "test_support/flag_provider_double" },
     { name = "argus-log-source-double", editable = "test_support/log_source_double" },
