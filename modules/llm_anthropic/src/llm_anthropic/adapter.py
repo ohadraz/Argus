@@ -40,6 +40,7 @@ from anthropic.types import (
     ToolParam,
     ToolResultBlockParam,
     ToolUseBlockParam,
+    Usage,
 )
 from anthropic.types.message_create_params import MessageCreateParamsBase
 from core import AdapterSettings
@@ -532,24 +533,36 @@ def to_turn(message: Message, offered: Sequence[ToolDefinition] = ()) -> Turn:
             for block in message.content
             if block.type == TOOL_USE_TYPE
         ],
-        input_tokens=message.usage.input_tokens,
+        input_tokens=_every_input_token(message.usage),
         output_tokens=message.usage.output_tokens,
         # Both nullable on the SDK's `Usage` and read as zero here: the API
         # omits them where nothing was cached, and "no cache was used" is a
         # measured zero rather than an absence a caller should have to decide
-        # about. `input_tokens` is only the uncached remainder once either is
-        # non-zero, which is why all three travel together or not at all.
+        # about.
         cache_read_tokens=message.usage.cache_read_input_tokens or 0,
         cache_write_tokens=message.usage.cache_creation_input_tokens or 0
     )
+
+
+def _every_input_token(usage: Usage) -> int:
+    """Every token the model read, cached or not - a turn's input, as OTel counts it.
+
+    Anthropic's `input_tokens` is only the uncached remainder once either cache
+    count is non-zero, and the whole prompt is the three of them summed. A turn
+    carries the sum, with the cache counts as parts of it, so no reader of a
+    turn adds them on top of a remainder or charges the cached part twice.
+    """
+    return (usage.input_tokens
+            + (usage.cache_read_input_tokens or 0)
+            + (usage.cache_creation_input_tokens or 0))
 
 
 def _what_it_cost(message: Message) -> Turn:
     """What an attempt was billed, with nothing to show for it.
 
     A `Turn` rather than a second shape for spend, so that whoever keeps a
-    budget charges this the way it charges an answer - one arithmetic over the
-    four counts instead of two to keep in agreement. Empty of content on
+    budget charges this the way it charges an answer - one arithmetic over a
+    turn's counts instead of two to keep in agreement. Empty of content on
     purpose: the part the model managed to write is not an answer and nothing
     should be able to mistake it for one, while what it cost is a fact the
     caller has to have. No tool calls for the same reason - an attempt that
@@ -563,7 +576,7 @@ def _what_it_cost(message: Message) -> Turn:
     return Turn(
         text="",
         tool_calls=[],
-        input_tokens=message.usage.input_tokens,
+        input_tokens=_every_input_token(message.usage),
         output_tokens=message.usage.output_tokens,
         cache_read_tokens=message.usage.cache_read_input_tokens or 0,
         cache_write_tokens=message.usage.cache_creation_input_tokens or 0

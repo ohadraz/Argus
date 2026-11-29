@@ -91,10 +91,15 @@ SOME_WORDS: Final = "some answer"
 SOME_REASONING: Final = "some reasoning"
 SOME_REASON_FOR_REJECTING: Final = "some reason the request was rejected"
 
-SOME_INPUT_TOKENS: Final = 120
 SOME_OUTPUT_TOKENS: Final = 30
 SOME_CACHE_READ_TOKENS: Final = 800
 SOME_CACHE_WRITE_TOKENS: Final = 60
+SOME_UNCACHED_INPUT_TOKENS: Final = 120
+# The whole prompt, its cached parts included, so that a turn holding both cache
+# counts is one a provider could report.
+SOME_INPUT_TOKENS: Final = (
+    SOME_UNCACHED_INPUT_TOKENS + SOME_CACHE_READ_TOKENS + SOME_CACHE_WRITE_TOKENS
+)
 NO_TOKENS: Final = 0
 A_COUNT_BELOW_ZERO: Final = -1
 

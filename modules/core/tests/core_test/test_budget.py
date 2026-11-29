@@ -113,15 +113,18 @@ def test_tokens_are_counted_across_turns() -> None:
 
 
 @pytest.mark.unit
-def test_a_prompt_that_arrived_from_cache_is_still_charged() -> None:
-    # Caching changes where a prompt arrives from, not whether it arrived.
-    # `input_tokens` is only the uncached remainder once caching is on, so a
-    # budget summing that and the output counts a fraction of the transcript -
-    # and understates it most where the caching worked best. Measured against
-    # the recordings, that fraction is between a sixth and an eighteenth.
-    some_token_bound = 500
+def test_a_prompt_that_arrived_from_cache_is_charged_once() -> None:
+    # Caching changes where a prompt arrives from, not how much of it there
+    # was. `input_tokens` is the whole prompt and the cache read is part of it,
+    # so a budget adding the read on top charges the cached part twice - and
+    # overstates a turn most where the caching worked best.
+    some_token_bound = 1_000
+    # Charged once, a turn costs twice this, inside the bound; charged twice
+    # over its cached part, it would pass the bound.
+    some_tokens_each_way = 400
+    most_of_its_prompt = some_tokens_each_way - 10
     a_turn_whose_prompt_came_back_warm = _a_turn_asking_for(
-        1, costing_each_way=1, read_from_cache=some_token_bound
+        1, costing_each_way=some_tokens_each_way, read_from_cache=most_of_its_prompt
     )
 
     Scenario() \
@@ -133,18 +136,19 @@ def test_a_prompt_that_arrived_from_cache_is_still_charged() -> None:
             lambda: some_budget
         ) \
         .then(
-            _the_bounds_reached_were(Bound.TOKENS)
+            _no_bound_was_reached()
         )
 
 
 @pytest.mark.unit
-def test_a_prompt_written_to_cache_is_charged_for_writing_it() -> None:
-    # The other half, and the one a fix counting only reads would miss. A
-    # cache write is the first turn paying a premium so the turns after it pay
-    # a tenth - it is the most expensive prompt of the run, not a free one.
-    some_token_bound = 500
+def test_a_prompt_written_to_cache_is_charged_once() -> None:
+    # The other part, and the one a fix dropping only the read would miss. A
+    # cache write is part of what the model read too, not a second prompt.
+    some_token_bound = 1_000
+    some_tokens_each_way = 400
+    most_of_its_prompt = some_tokens_each_way - 10
     a_turn_that_laid_the_transcript_down = _a_turn_asking_for(
-        1, costing_each_way=1, written_to_cache=some_token_bound
+        1, costing_each_way=some_tokens_each_way, written_to_cache=most_of_its_prompt
     )
 
     Scenario() \
@@ -156,23 +160,22 @@ def test_a_prompt_written_to_cache_is_charged_for_writing_it() -> None:
             lambda: some_budget
         ) \
         .then(
-            _the_bounds_reached_were(Bound.TOKENS)
+            _no_bound_was_reached()
         )
 
 
 @pytest.mark.unit
 def test_what_a_budget_has_charged_can_be_read_without_binding_it() -> None:
-    # All four counts, as one figure, from a budget nowhere near its bounds.
-    # This is the number `get_tokens_spent` reports afterwards, and the two
-    # are the same arithmetic on purpose - a bound that stopped an
-    # investigation at one figure while a human was shown another would be two
-    # answers to what the incident cost.
-    some_tokens_each_way = 300
+    # What the model read and what it wrote, as one figure, from a budget
+    # nowhere near its bounds. This is the number `get_tokens_spent` reports
+    # afterwards, and the two are the same arithmetic on purpose - a bound
+    # that stopped an investigation at one figure while a human was shown
+    # another would be two answers to what the incident cost.
     some_cache_read_tokens = 4_100
     some_cache_write_tokens = 850
-    everything_the_turn_cost = (
-        some_tokens_each_way * 2 + some_cache_read_tokens + some_cache_write_tokens
-    )
+    some_uncached_tokens = 300
+    some_tokens_each_way = some_uncached_tokens + some_cache_read_tokens + some_cache_write_tokens
+    everything_the_turn_cost = some_tokens_each_way * 2
 
     Scenario() \
         .given(
@@ -451,10 +454,10 @@ def _a_turn_asking_for(calls: int,
     costs half what it does.
 
     The cache counts default to nothing, which is the turn a run against a
-    model that does not cache reports. Where they are named, they are the rest
-    of the prompt: `costing_each_way` covers only the uncached remainder once
-    either is non-zero, so a turn with a cache count is not a turn with extra
-    tokens bolted on - it is one whose prompt arrived somewhere else.
+    model that does not cache reports. Where they are named, they are parts of
+    what was sent: `costing_each_way` is the whole prompt, cached or not, so a
+    turn with a cache count is not a turn with extra tokens bolted on - it is
+    one whose prompt arrived partly from somewhere else.
     """
     dont_care_what_it_said = "dont care what it said"
 

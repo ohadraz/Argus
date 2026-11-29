@@ -1357,10 +1357,7 @@ def _tokens_spent_to_the_write_up(incident_id: str) -> int:
     counted = calls[:end]
 
     return sum(
-        entry.response.get("input_tokens", 0)
-        + entry.response.get("output_tokens", 0)
-        + entry.response.get("cache_read_tokens", 0)
-        + entry.response.get("cache_write_tokens", 0)
+        entry.response.get("input_tokens", 0) + entry.response.get("output_tokens", 0)
         for entry in counted
     )
 

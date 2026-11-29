@@ -33,8 +33,8 @@ from core.replay import CallType, Replay
 # the content: a turn that did not answer carries an empty text and no tool
 # calls, and writing those down would make an entry that reads like an answer
 # nobody can tell apart from one that arrived empty. Named here rather than
-# spelled at the call site because `get_tokens_spent` sums exactly these, and
-# the two lists have to be the same list.
+# spelled at the call site because `get_tokens_spent` reads its total from
+# these, and the two have to agree on which keys a receipt carries.
 _WHAT_IT_COST = {
     "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"
 }

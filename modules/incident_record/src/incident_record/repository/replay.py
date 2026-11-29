@@ -45,12 +45,14 @@ def record(conn: psycopg.Connection, entry: ReplayEntry) -> None:
 
 
 def get_tokens_spent(conn: psycopg.Connection, incident_id: str) -> int:
-    """Every token one incident's model calls reported, summed.
+    """Every token one incident's model calls read and wrote, summed.
 
-    All four counts, not two. With caching on, most of a prompt arrives as a
-    cache read, so a total built from `input_tokens` and `output_tokens` alone
-    reports a fraction of what an investigation cost - and understates it most
-    where the caching worked best.
+    `input_tokens` and `output_tokens`, and the cache counts not again. A
+    turn's input is the whole prompt, of which the cache read and the cache
+    write are parts, so adding them on top would report a cached investigation
+    at up to twice what it read - and overstate it most where the caching
+    worked best. The same arithmetic `Budget` charges, so the figure a human
+    is shown is the one the run was stopped by.
 
     Read out of the stored response rather than from a column, because there is
     no column: what a call cost is the model's own report, kept whole
@@ -65,9 +67,7 @@ def get_tokens_spent(conn: psycopg.Connection, incident_id: str) -> int:
         cursor.execute(
             "SELECT COALESCE(SUM("
             "         COALESCE((response ->> 'input_tokens')::int, 0) + "
-            "         COALESCE((response ->> 'output_tokens')::int, 0) + "
-            "         COALESCE((response ->> 'cache_read_tokens')::int, 0) + "
-            "         COALESCE((response ->> 'cache_write_tokens')::int, 0)"
+            "         COALESCE((response ->> 'output_tokens')::int, 0)"
             "       ), 0) "
             "  FROM replay_log "
             " WHERE incident_id = %s "

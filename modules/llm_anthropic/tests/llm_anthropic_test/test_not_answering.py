@@ -39,17 +39,21 @@ from llm_anthropic_test.framework.llm import (
 @pytest.mark.unit
 def test_a_turn_stopped_at_its_cap_carries_what_it_was_billed() -> None:
     # Every count, because the prompt is not billed at one rate: the cached
-    # halves are most of what a turn of an investigation sends, and a failure
-    # reporting only the uncached remainder understates itself exactly where
-    # the caching worked. The output count is the cap itself - that is what
-    # running out of room means.
-    some_input_tokens = 3_104
+    # parts are most of what a turn of an investigation sends, and a failure
+    # carrying only Anthropic's uncached remainder as its input understates
+    # itself exactly where the caching worked. Its input is the whole prompt,
+    # as a turn's is, with the cache counts parts of it. The output count is
+    # the cap itself - that is what running out of room means.
+    some_uncached_input_tokens = 3_104
     some_output_tokens = 16_000
     some_cache_read_tokens = 78_211
     some_cache_write_tokens = 4_096
+    every_token_it_read = (
+        some_uncached_input_tokens + some_cache_read_tokens + some_cache_write_tokens
+    )
     an_api = _an_api_that_stops_at(
         TRUNCATED_STOP_REASON,
-        input_tokens=some_input_tokens,
+        input_tokens=some_uncached_input_tokens,
         output_tokens=some_output_tokens,
         cache_read_tokens=some_cache_read_tokens,
         cache_write_tokens=some_cache_write_tokens
@@ -68,7 +72,7 @@ def test_a_turn_stopped_at_its_cap_carries_what_it_was_billed() -> None:
             all_of(
                 _the_failure_was(AnswerTruncated),
                 _the_failure_was_billed(
-                    input_tokens=some_input_tokens,
+                    input_tokens=every_token_it_read,
                     output_tokens=some_output_tokens,
                     cache_read_tokens=some_cache_read_tokens,
                     cache_write_tokens=some_cache_write_tokens
@@ -82,7 +86,8 @@ def test_a_refusal_carries_what_it_was_billed_too() -> None:
     # A refusal is a finished response that says no, and it is charged like
     # any other. Asserted separately from the turn above because the two are
     # raised as different types and a fix attaching the counts to one of them
-    # would leave the other free.
+    # would leave the other free. Nothing here was cached, and the API leaves
+    # both cache counts out, so the input it reports is the whole prompt.
     some_input_tokens = 2_890
     some_output_tokens = 141
     an_api = _an_api_that_stops_at(
@@ -188,9 +193,11 @@ def _a_tool() -> ToolDefinition:
 def _an_api_that_stops_at(stop_reason: StopReason,
                           input_tokens: int,
                           output_tokens: int,
-                          cache_read_tokens: int = 0,
-                          cache_write_tokens: int = 0) -> Mock:
-    """An SDK client whose turn ends for a reason that is not an answer.
+                          cache_read_tokens: int | None = None,
+                          cache_write_tokens: int | None = None) -> Mock:
+    """An SDK client whose turn ends for a reason that is not an answer, its
+    counts as Anthropic writes them: `input_tokens` the uncached remainder, and
+    the cache counts absent unless given.
 
     Specced against `anthropic.Anthropic` so a rename of the client's own
     surface fails here rather than passing against a mock that would answer to

@@ -166,21 +166,24 @@ def test_a_call_that_produced_no_turn_still_records_what_it_cost() -> None:
     # its cap generated every token of that cap before it was stopped, and
     # the budget charges for it - so an entry recording the failure without
     # its counts leaves the incident's reported total lower than the one the
-    # loop enforced, which is the disagreement the four-count sum exists to
-    # remove.
+    # loop enforced, which is the disagreement one arithmetic on both sides
+    # exists to remove.
     #
     # These are also the least replaceable counts in the log. A completed
     # turn's cost can be inferred from the turn; a failure's exists nowhere
     # else once the adapter has raised.
+    some_uncached_input = 3_104
+    some_cache_read = 78_211
+    some_cache_write = 4_096
     some_truncation = AnswerTruncated(
         "the model ran out of room before finishing its turn",
         billed=Turn(
             text="",
             tool_calls=[],
-            input_tokens=3_104,
+            input_tokens=some_uncached_input + some_cache_read + some_cache_write,
             output_tokens=16_000,
-            cache_read_tokens=78_211,
-            cache_write_tokens=4_096
+            cache_read_tokens=some_cache_read,
+            cache_write_tokens=some_cache_write
         )
     )
 
@@ -381,8 +384,8 @@ def _the_failure_recorded_was(recorded: KeptEntries, failure: Exception) -> Asse
 def _the_failure_recorded_cost(recorded: KeptEntries, billed: Turn) -> Assertion[Any]:
     """What a call that produced no turn was charged for producing nothing.
 
-    Under the same four keys a completed turn uses, because the same SQL adds
-    them up: `get_tokens_spent` reads the counts out of the stored response,
+    Under the same four keys a completed turn uses, because the same SQL reads
+    them: `get_tokens_spent` reads the counts out of the stored response,
     and a failure filing them anywhere else would be a spend the incident's
     own total cannot see. That total already has to agree with what the
     budget charged, and since a truncated turn is now charged, a receipt

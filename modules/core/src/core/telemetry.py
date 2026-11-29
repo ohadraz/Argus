@@ -34,8 +34,9 @@ GEN_AI_REQUEST_MAX_TOKENS: Final = "gen_ai.request.max_tokens"
 
 # What the call cost, as the provider reported it. `input_tokens` is every
 # input token, cached ones included, and the two cache counts are parts of it -
-# the convention's definition, which is not Anthropic's: there, input is only
-# the uncached remainder.
+# the convention's definition, and a `Turn`'s, so a turn's input goes on as it
+# is. It is not Anthropic's: there, input is only the uncached remainder, which
+# the adapter sums with the cache counts before a turn carries it.
 GEN_AI_USAGE_INPUT_TOKENS: Final = "gen_ai.usage.input_tokens"
 GEN_AI_USAGE_OUTPUT_TOKENS: Final = "gen_ai.usage.output_tokens"
 GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS: Final = "gen_ai.usage.cache_read.input_tokens"

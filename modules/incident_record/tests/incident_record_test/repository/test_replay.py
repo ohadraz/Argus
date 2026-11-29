@@ -48,7 +48,7 @@ def test_a_recorded_call_comes_back_with_both_payloads_whole() -> None:
     some_response = {
         "text": "checking what changed before it",
         "tool_calls": [{"id": "toolu_01ABC", "name": "get_logs", "arguments": {}}],
-        "input_tokens": 22,
+        "input_tokens": 9501,
         "output_tokens": 308,
         "cache_read_tokens": 9479,
         "cache_write_tokens": 0
@@ -140,15 +140,17 @@ def test_an_incident_that_made_no_calls_reads_as_empty_rather_than_missing() -> 
 
 
 @pytest.mark.integration
-def test_what_an_incident_spent_is_every_count_its_model_calls_reported() -> None:
-    # All four counts, not `input_tokens` and `output_tokens`. With caching on,
-    # most of a prompt arrives as a cache read, and a total that ignored those
-    # would report an investigation as a fraction of what it cost - and the
-    # cheaper it was cached, the more wrong the figure.
-    some_input_tokens = 22
-    some_output_tokens = 308
+def test_what_an_incident_spent_is_what_its_model_calls_read_and_wrote() -> None:
+    # `input_tokens` and `output_tokens`, and the cache counts not again.
+    # `input_tokens` is the whole prompt, of which the cache read and the
+    # cache write are parts, so a total adding them on top would report a
+    # cached investigation at up to twice what it read - and the more of it
+    # was cached, the more wrong the figure.
+    some_uncached_tokens = 22
     some_cache_read_tokens = 9_479
     some_cache_write_tokens = 1_204
+    some_input_tokens = some_uncached_tokens + some_cache_read_tokens + some_cache_write_tokens
+    some_output_tokens = 308
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, Alert(service="io-shop", alert_name="HighErrorRate"),
@@ -168,10 +170,7 @@ def test_what_an_incident_spent_is_every_count_its_model_calls_reported() -> Non
                 lambda: replay.get_tokens_spent(conn, incident_id)
             ) \
             .then(
-                _what_was_spent_was(
-                    some_input_tokens + some_output_tokens
-                    + some_cache_read_tokens + some_cache_write_tokens
-                )
+                _what_was_spent_was(some_input_tokens + some_output_tokens)
             )
 
 

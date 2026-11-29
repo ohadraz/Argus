@@ -6,9 +6,10 @@ instead of it: the replay log stands in for a call, and this tells whoever is
 reading a trace what the call was, what it cost and how long it took.
 
 Spelled in OTel's GenAI semantic conventions throughout, because a backend that
-knows them draws a model call as one without being told. Two places where the
-convention and Anthropic disagree are pinned here rather than left to whoever
-reads a dashboard: what counts as an input token, and what a stop is called.
+knows them draws a model call as one without being told. Two things are pinned
+here rather than left to whoever reads a dashboard: that a turn's input is the
+convention's, every token that went in, reported once; and what a stop is
+called, where the convention and Anthropic disagree.
 
 The tracer and meter are an SDK's in-memory pair, handed in where the process's
 own would otherwise be taken, so nothing here touches global state.
@@ -91,20 +92,22 @@ def test_a_call_is_a_client_span_named_for_the_operation_and_the_model() -> None
 
 
 @pytest.mark.unit
-def test_every_input_token_is_counted_as_input_cached_ones_included() -> None:
-    # Where the convention and Anthropic disagree. Anthropic's input count is
-    # the uncached remainder; the convention's is every token that went in,
-    # with the cache counts as parts of it. A backend summing a figure that
-    # left the cache out would show a cached investigation at a fraction of
-    # its size - and the better the caching worked, the smaller it would look.
+def test_every_input_token_is_counted_as_input_once() -> None:
+    # A turn's input count and the convention's are the same figure: every
+    # token that went in, with the cache counts as parts of it. So the input
+    # is reported as the turn gives it, on the span and on what is measured,
+    # and a client adding the cache counts on top would show a cached
+    # investigation at up to twice its size - the more so the better the
+    # caching worked.
     some_uncached_input = 22
     some_output = 308
     some_cache_read = 9_479
     some_cache_write = 1_204
+    some_input = some_uncached_input + some_cache_read + some_cache_write
     a_turn = Turn(
         text="dont care",
         tool_calls=[],
-        input_tokens=some_uncached_input,
+        input_tokens=some_input,
         output_tokens=some_output,
         cache_read_tokens=some_cache_read,
         cache_write_tokens=some_cache_write
@@ -119,12 +122,16 @@ def test_every_input_token_is_counted_as_input_cached_ones_included() -> None:
                 .converse(DONT_CARE_TRANSCRIPT, [])
         ) \
         .then(
-            _the_span_carries(observed, {
-                GEN_AI_USAGE_INPUT_TOKENS: some_uncached_input + some_cache_read + some_cache_write,
-                GEN_AI_USAGE_OUTPUT_TOKENS: some_output,
-                GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS: some_cache_read,
-                GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS: some_cache_write
-            })
+            all_of(
+                _the_span_carries(observed, {
+                    GEN_AI_USAGE_INPUT_TOKENS: some_input,
+                    GEN_AI_USAGE_OUTPUT_TOKENS: some_output,
+                    GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS: some_cache_read,
+                    GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS: some_cache_write
+                }),
+                _one_point_of(observed, GEN_AI_CLIENT_TOKEN_USAGE,
+                              summing=some_input, labelled={GEN_AI_TOKEN_TYPE: "input"})
+            )
         )
 
 

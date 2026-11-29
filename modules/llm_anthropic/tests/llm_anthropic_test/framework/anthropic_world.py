@@ -20,6 +20,10 @@ How an answer is said to the stand-in:
 - A refusal, a truncation and a pause are messages stopping for `refusal`,
   `max_tokens` and `pause_turn`, each with no content and the usage billed.
 - A rejection is a 400 carrying Anthropic's error envelope and its words.
+
+A turn's input is the whole prompt, its cache counts parts of it, while
+Anthropic's `input_tokens` is only the uncached remainder - so a turn's counts
+are said on the wire with the cached parts taken out of its input.
 """
 
 from __future__ import annotations
@@ -86,9 +90,9 @@ def a_message_as_anthropic_writes(content: Sequence[ContentBlock],
                                   output_tokens: int,
                                   cache_read_tokens: int | None = None,
                                   cache_write_tokens: int | None = None) -> Message:
-    """One response as the API writes it, on the SDK's own models. The cache
-    counts are absent unless given, as the API leaves them where nothing was
-    cached."""
+    """One response as the API writes it, on the SDK's own models:
+    `input_tokens` the uncached remainder, and the cache counts absent unless
+    given, as the API leaves them where nothing was cached."""
     return Message(
         id=A_MESSAGE_ID,
         model=A_MODEL_THAT_ANSWERED,
@@ -146,7 +150,7 @@ def _a_message_saying(turn: Turn) -> Message:
     return a_message_as_anthropic_writes(
         content,
         stop_reason=TOOL_USE_STOP_REASON if turn.tool_calls else END_TURN_STOP_REASON,
-        input_tokens=turn.input_tokens,
+        input_tokens=_the_uncached_remainder_of(turn),
         output_tokens=turn.output_tokens,
         cache_read_tokens=turn.cache_read_tokens,
         cache_write_tokens=turn.cache_write_tokens
@@ -157,11 +161,17 @@ def _a_message_billed(billed: Turn, stop_reason: StopReason) -> Message:
     return a_message_as_anthropic_writes(
         [],
         stop_reason=stop_reason,
-        input_tokens=billed.input_tokens,
+        input_tokens=_the_uncached_remainder_of(billed),
         output_tokens=billed.output_tokens,
         cache_read_tokens=billed.cache_read_tokens,
         cache_write_tokens=billed.cache_write_tokens
     )
+
+
+def _the_uncached_remainder_of(turn: Turn) -> int:
+    """What Anthropic calls a turn's input: what it read that the cache neither
+    served nor was written with."""
+    return turn.input_tokens - turn.cache_read_tokens - turn.cache_write_tokens
 
 
 def _as_json(message: Message) -> dict[str, Any]:

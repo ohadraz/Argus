@@ -210,27 +210,20 @@ class TracedLLMClient:
         return attributes
 
     def _count(self, turn: Turn, attributes: dict[str, AttributeValue]) -> None:
-        """One token-usage point per kind of token, as the convention defines input."""
-        self._tokens.record(_every_input_token(turn),
+        """One token-usage point per kind of token.
+
+        A turn's input is already the convention's - every token that went in,
+        the cache counts parts of it - so it is recorded as the turn gives it.
+        """
+        self._tokens.record(turn.input_tokens,
                             {**attributes, GEN_AI_TOKEN_TYPE: TOKEN_TYPE_INPUT})
         self._tokens.record(turn.output_tokens,
                             {**attributes, GEN_AI_TOKEN_TYPE: TOKEN_TYPE_OUTPUT})
 
 
-def _every_input_token(turn: Turn) -> int:
-    """Input as OTel counts it - cached tokens included - rather than as Anthropic does.
-
-    The provider's `input_tokens` is only the uncached remainder. The
-    convention's is every token that went in, with the two cache counts as
-    parts of it, and a backend summing the convention's figure would otherwise
-    report a cached investigation at a fraction of its size.
-    """
-    return turn.input_tokens + turn.cache_read_tokens + turn.cache_write_tokens
-
-
 def _what_it_cost(turn: Turn) -> dict[str, AttributeValue]:
     return {
-        GEN_AI_USAGE_INPUT_TOKENS: _every_input_token(turn),
+        GEN_AI_USAGE_INPUT_TOKENS: turn.input_tokens,
         GEN_AI_USAGE_OUTPUT_TOKENS: turn.output_tokens,
         GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS: turn.cache_read_tokens,
         GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS: turn.cache_write_tokens

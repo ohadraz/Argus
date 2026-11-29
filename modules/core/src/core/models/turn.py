@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 
 class ToolCall(BaseModel):
@@ -43,12 +43,13 @@ class Turn(BaseModel):
     `Turn` depend on whoever answered.
 
     Four token counts rather than two, because a prompt is not billed at one
-    rate once caching is on: `input_tokens` is only the uncached remainder,
-    and the rest of what the model read arrives as a cache read or a cache
-    write. The whole prompt is the three of them summed - so a reader adding
-    the cached counts to `input_tokens` expecting a total is already holding
-    one, and a reader taking `input_tokens` alone as the prompt size is looking
-    at a fraction of it.
+    rate once caching is on. `input_tokens` is the whole prompt - every token
+    the model read, cached or not, as OTel's convention counts input - and the
+    two cache counts are parts of it: what was served from the cache, and what
+    was written to it. So a total is `input_tokens` and `output_tokens`, and a
+    reader adding the cache counts on top charges the cached part twice. The
+    provider's own split, where it reports the uncached remainder instead, is
+    its adapter's to sum.
 
     Recorded rather than priced. What the counts cost is a rate applied to
     them, and rates are the vendor's to change; the counts are what the model
@@ -72,9 +73,32 @@ class Turn(BaseModel):
     tool_calls: list[ToolCall]
     input_tokens: int
     output_tokens: int
-    # Zero rather than optional: a turn that used no cache used none of it,
-    # which is a measured quantity, and a column of counts should not make a
-    # reader decide what a missing one meant. It is also what every turn of a
-    # run against a model or a double that does not cache reports.
+    # Parts of `input_tokens`, never additions to it. Zero rather than
+    # optional: a turn that used no cache used none of it, which is a measured
+    # quantity, and a column of counts should not make a reader decide what a
+    # missing one meant. It is also what every turn of a run against a model or
+    # a double that does not cache reports.
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+
+    @model_validator(mode="after")
+    def _the_cache_counts_are_parts_of_the_input(self) -> Turn:
+        """Rejects a turn whose cached parts add up to more than its prompt.
+
+        No provider can report one, and it is exactly the turn a producer
+        still writing the uncached remainder as `input_tokens` builds - a
+        handful of tokens against thousands cached - which every sum over it
+        would then charge at a fraction of what was read. Refused where it is
+        built, rather than counted quietly wrong wherever it is summed.
+        """
+        cached = self.cache_read_tokens + self.cache_write_tokens
+
+        if cached > self.input_tokens:
+            raise ValueError(
+                "a turn's cache counts are parts of its input, so they cannot add up "
+                f"to more than it - got input_tokens={self.input_tokens}, "
+                f"cache_read_tokens={self.cache_read_tokens}, "
+                f"cache_write_tokens={self.cache_write_tokens}"
+            )
+
+        return self

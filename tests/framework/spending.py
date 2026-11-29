@@ -4,9 +4,9 @@ An eval's sample answers two questions, whether the model was right and what
 the answer cost, and they are asked of the same run because a rate and its
 price are read side by side. Counted here rather than asked of a budget: a
 budget keeps one total to stop a run by, and a comparison needs the four counts
-apart - with caching on, `input_tokens` is only the uncached remainder, and a
-figure that read it alone would credit a configuration for tokens that merely
-moved into the cache.
+apart - with caching on, `input_tokens` is the whole prompt, the cached parts
+included, and a figure that read it alone could not tell a configuration whose
+prompt was served from the cache from one that paid for all of it.
 """
 
 from __future__ import annotations

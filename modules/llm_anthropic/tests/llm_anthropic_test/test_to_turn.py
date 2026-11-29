@@ -663,7 +663,9 @@ def test_a_turn_that_only_asked_carries_no_words() -> None:
 def test_a_turn_carries_what_it_cost() -> None:
     # The budget is enforced between turns, so it can only be enforced from
     # what a turn reports. Tokens are the bound that a wide window blows
-    # through while the tool-call count still looks healthy.
+    # through while the tool-call count still looks healthy. Nothing here was
+    # cached, and the API leaves both cache counts out, so the input it reports
+    # is the whole prompt.
     some_input_tokens = 1200
     some_output_tokens = 340
 
@@ -687,22 +689,26 @@ def test_a_turn_carries_what_it_cost() -> None:
 def test_a_turn_carries_what_was_served_from_cache() -> None:
     # Four numbers, not two, because they are billed at three different rates:
     # a cache read is a tenth of an input token and a cache write is a quarter
-    # more. A turn reporting only `input_tokens` says a cached turn was nearly
-    # free when it was not, and says nothing at all about the turn that paid to
-    # fill the cache.
+    # more. A turn without the cache counts could not say a cached turn was
+    # cheap, nor which turn paid to fill the cache.
     #
-    # The uncached remainder is what `input_tokens` means once caching is on -
-    # the total prompt is the three of them summed - so a reader adding the
-    # cached counts to a total that already included them would double-count.
-    some_input_tokens = 22
+    # Anthropic's `input_tokens` is only the uncached remainder once caching is
+    # on, and the whole prompt is the three of them summed. A turn's input is
+    # the whole prompt - every token the model read, as OTel counts it - with
+    # the cache counts parts of it, so a turn carrying the remainder as its
+    # input would have every sum over it charge a fraction of what was read.
+    some_uncached_input_tokens = 22
     some_output_tokens = 5551
     some_cache_read_tokens = 90514
     some_cache_write_tokens = 45214
+    every_token_it_read = (
+        some_uncached_input_tokens + some_cache_read_tokens + some_cache_write_tokens
+    )
 
     Scenario() \
         .given(
             some_message := _a_message_that_read_from_cache(
-                input_tokens=some_input_tokens,
+                input_tokens=some_uncached_input_tokens,
                 output_tokens=some_output_tokens,
                 cache_read_tokens=some_cache_read_tokens,
                 cache_write_tokens=some_cache_write_tokens
@@ -713,7 +719,7 @@ def test_a_turn_carries_what_was_served_from_cache() -> None:
         ) \
         .then(
             all_of(
-                _the_turn_cost(some_input_tokens, some_output_tokens),
+                _the_turn_cost(every_token_it_read, some_output_tokens),
                 _the_turn_read_from_cache(some_cache_read_tokens),
                 _the_turn_wrote_to_cache(some_cache_write_tokens)
             )
@@ -981,7 +987,8 @@ def _a_message_that_read_from_cache(input_tokens: int,
                                     output_tokens: int,
                                     cache_read_tokens: int,
                                     cache_write_tokens: int) -> Message:
-    """A response from a conversation already under way.
+    """A response from a conversation already under way, its `input_tokens` the
+    uncached remainder as Anthropic writes it.
 
     Its own builder rather than more parameters on `_a_message`: every other
     case in this file predates caching and reports neither count, and adding

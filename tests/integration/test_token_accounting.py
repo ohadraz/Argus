@@ -1,9 +1,10 @@
 """That what the budget charged and what the incident is shown to have spent
 are the same number.
 
-Two paths compute it and no compiler connects them: `Budget.record` sums four
-counts in Python between turns, and `get_tokens_spent` sums the same four in
-SQL over the replay log afterwards. Each says in its docstring that it agrees
+Two paths compute it and no compiler connects them: `Budget.record` sums a
+turn's input and output in Python between turns, and `get_tokens_spent` sums
+the same two in SQL over the replay log afterwards - the cache counts in
+neither, being parts of the input. Each says in its docstring that it agrees
 with the other, which is exactly the kind of agreement that holds until one
 side is edited by somebody who never read the other - and the disagreement it
 would leave is the defect this arithmetic was changed to remove, returned by a
