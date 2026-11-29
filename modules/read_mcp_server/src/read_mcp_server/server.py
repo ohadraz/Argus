@@ -469,27 +469,31 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         return placements.where_the_service_runs(service, platform=platform)
 
     @mcp.tool()
-    def branch_contains_revision(branch: str, revision: str) -> bool:
-        """Returns whether `revision` is in `branch`'s history.
+    def branch_contains_revision(ref: str, revision: str) -> bool:
+        """Returns whether `revision` is in the history of `ref` - a branch,
+        or a commit.
 
-        What Code-Fix is told before it reads anything: it reads one branch,
-        and the revision running when the alert fired may have been deployed
-        from another that was never merged - so the files it opens are not the
-        files that ran. Asked by code, never offered to a model.
+        What Code-Fix is told before it reads anything: it reads one branch at
+        one commit, and the revision running when the alert fired may have been
+        deployed from another that was never merged - so the files it opens are
+        not the files that ran. Asked at that commit rather than by the branch's
+        name, so the answer is about the files read. Asked by code, never
+        offered to a model.
 
         A repository that could not be reached raises rather than answering
-        that the branch does not contain it. The behavior lives behind the
-        code host's reads port; this is registration only."""
-        return code.contains(branch, revision)
+        that the ref does not contain it. The behavior lives behind the code
+        host's reads port; this is registration only."""
+        return code.contains(ref, revision)
 
     @mcp.tool()
     def get_branch_head(branch: str) -> str:
         """Returns the commit `branch` points at.
 
-        What Code-Fix keeps with a patch before it writes anything: the fix is
-        written on this commit rather than on wherever the branch has moved by
-        then, so the same fix asked again writes the same tree. Asked by code,
-        never offered to a model.
+        What Code-Fix reads once, before anything else, and reads every file at
+        and writes its fix on: the fix is written on this commit rather than on
+        wherever the branch has moved by then, so the patch is written against
+        the files it replaces and the same fix asked again writes the same tree.
+        Asked by code, never offered to a model.
 
         A repository that could not be reached raises. The behavior lives
         behind the code host's reads port; this is registration only."""

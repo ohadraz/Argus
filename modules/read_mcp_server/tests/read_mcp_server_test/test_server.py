@@ -86,7 +86,7 @@ THE_PLACEMENT = "get_placements"
 THE_ENABLED_FLAGS = "get_enabled_flags"
 SOME_FLAG = "monthly-spend-feature"
 SOME_OTHER_FLAG = "recommendations-v2"
-# Whether the branch Code-Fix reads contains the revision that ran, which Code-Fix
+# Whether the commit Code-Fix reads contains the revision that ran, which Code-Fix
 # is told before it reads anything.
 THE_BRANCH_CONTAINING = "branch_contains_revision"
 # Where a branch points, which Code-Fix keeps with a patch before it writes it.
@@ -344,19 +344,20 @@ def test_a_file_is_read_by_the_code_host_at_the_path_and_ref_asked_for() -> None
 
 
 @pytest.mark.unit
-def test_whether_a_branch_holds_a_revision_is_asked_of_the_code_host_as_named() -> None:
-    # Swapped, the host is asked whether the revision holds the branch, and
-    # Code-Fix is told what ran is not on the branch it reads - or that it is.
+def test_whether_a_commit_holds_a_revision_is_asked_of_the_code_host_as_named() -> None:
+    # Asked at the commit Code-Fix reads every file at, which is a ref like
+    # any other. Swapped, the host is asked whether the revision holds that
+    # commit, and Code-Fix is told what ran is not in what it reads - or that it is.
     code = _a_code_host()
     code.contains.return_value = True
 
     Scenario() \
         .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE, code=code)) \
         .when(lambda: _asked(read_tier, THE_BRANCH_CONTAINING,
-                             branch=SOME_BRANCH, revision=SOME_REVISION).structured_content) \
+                             ref=SOME_HEAD, revision=SOME_REVISION).structured_content) \
         .then(all_of(
             the_answer_was({"result": True}),
-            lambda _: _the_code_host_was_asked(code.contains, (SOME_BRANCH, SOME_REVISION))
+            lambda _: _the_code_host_was_asked(code.contains, (SOME_HEAD, SOME_REVISION))
         ))
 
 

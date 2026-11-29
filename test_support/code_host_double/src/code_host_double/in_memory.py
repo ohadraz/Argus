@@ -149,10 +149,8 @@ class InMemoryCodeHost:
 
         return self._branches[branch]
 
-    def contains(self, branch: str, revision: str, /) -> bool:
-        head = self.head_of(branch)
-
-        return self._commit_of(revision) in self._history_of(head)
+    def contains(self, ref: str, revision: str, /) -> bool:
+        return self._commit_of(revision) in self._history_of(self._commit_of(ref))
 
     def where_to_read(self,
                       repo_url: str,

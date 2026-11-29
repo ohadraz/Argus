@@ -3,10 +3,11 @@
 Every call out of the process is written to the replay log, with what was asked
 and what came back, so a run can be examined later without reaching the
 repository again. Code-Fix reads the repository in two ways - when the model
-asks, and on its own: the listing and the branch's history for the opening, the
-index's freshness, the code outside a patch, and the files as they ran - and
-each is a call to the read tier all the same. And it writes twice, to the write
-tier: the branch the fix is committed to, and the draft pull request.
+asks, and on its own: the branch's head, which every other read is made at, the
+listing and the commit read's history for the opening, the index's freshness,
+the code outside a patch, and the files as they ran - and each is a call to the
+read tier all the same. And it writes twice, to the write tier: the branch the
+fix is committed to, and the draft pull request.
 
 The receipt itself is kept around each call by `core.replay.receipted`, one
 place every call passes through, as the Investigator's dispatcher is for its
@@ -25,7 +26,9 @@ INDEX_FRESHNESS_TOOL: Final = "get_repository_index_freshness"
 CODE_OUTSIDE_TOOL: Final = "get_code_outside_the_patch"
 BRANCH_HEAD_TOOL: Final = "get_branch_head"
 
-# And the arguments those four are asked by that the four offered are not.
+# And the arguments those four are asked by that the four offered are not. The
+# membership read is asked by `tools.REF_ARGUMENT`, the commit read, as the
+# offered four are; only the head is asked of a branch by name.
 BRANCH_ARGUMENT: Final = "branch"
 REVISION_ARGUMENT: Final = "revision"
 FILES_ARGUMENT: Final = "files"

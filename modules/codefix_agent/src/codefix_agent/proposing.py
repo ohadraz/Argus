@@ -405,8 +405,16 @@ def propose_fix(hypothesis: Hypothesis | None,
     and whether its change still stands. Said beside the leads in the opening,
     as the later word on what they were weighed as, and nowhere without one.
 
+    `branch_head` is asked once, before anything else is read, where the
+    deployed branch is, and everything after is read at that commit: the
+    opening, every tool the model calls and the reads after its answer. Read by
+    the branch's name, each read would see the branch as it stood at that
+    moment, and a commit landing mid-conversation would be undone by a patch
+    whose every file was read before it. A head that cannot be read is raised as
+    the repository raised it, before the model is asked anything.
+
     `deployed` is the revision running when the alert fired, where one is
-    known. `contains` is asked once whether the branch read has it: the
+    known. `contains` is asked once whether the commit read has it: the
     opening says so only where it does not, and the answer comes back on
     whatever is proposed, for the write-up.
 
@@ -418,9 +426,9 @@ def propose_fix(hypothesis: Hypothesis | None,
     it (`receipts`): a run is examined later from what it read and wrote.
 
     A fix is claimed before any of it is written (`claim`): its files, the
-    commit `branch_head` says the branch read is at, the pull request's words
-    and the reading. What the claim answers - this one, or one an earlier
-    attempt claimed first - is what is written, on its commit. `claimed` is
+    commit every file was read at, the pull request's words and the reading.
+    What the claim answers - this one, or one an earlier attempt claimed
+    first - is what is written, on its commit. `claimed` is
     asked before anything else: a fix an earlier attempt at this step claimed
     is written again as it was claimed, and nothing is read or asked of the
     model. Asked again, the model may write another patch, which the branch
@@ -451,13 +459,15 @@ def propose_fix(hypothesis: Hypothesis | None,
                                   DESCRIPTION_ARGUMENT, REF_ARGUMENT)
     index_notice = receipted(replay, INDEX_FRESHNESS_TOOL, index_notice, REF_ARGUMENT)
     list_files = receipted(replay, LIST_FILES_TOOL, list_files, REF_ARGUMENT)
-    contains = receipted(replay, CONTAINS_TOOL, contains, BRANCH_ARGUMENT, REVISION_ARGUMENT)
+    contains = receipted(replay, CONTAINS_TOOL, contains, REF_ARGUMENT, REVISION_ARGUMENT)
     read_file = receipted(replay, READ_FILE_TOOL, read_file, PATH_ARGUMENT, REF_ARGUMENT)
     code_outside = receipted(replay, CODE_OUTSIDE_TOOL, code_outside, FILES_ARGUMENT,
                              REF_ARGUMENT)
     branch_head = receipted(replay, BRANCH_HEAD_TOOL, branch_head, BRANCH_ARGUMENT)
 
-    holds_what_ran = whether_it_holds_what_ran(settings, deployed, contains)
+    # The one commit every read is made at, and the fix is cut from.
+    read_at = branch_head(settings.deployed_branch)
+    holds_what_ran = whether_it_holds_what_ran(read_at, deployed, contains)
     submitted, uses_outside = _what_the_model_submitted(
         hypothesis,
         settings=settings,
@@ -466,6 +476,7 @@ def propose_fix(hypothesis: Hypothesis | None,
         search_by_meaning=search_by_meaning,
         index_notice=index_notice,
         list_files=list_files,
+        read_at=read_at,
         holds_what_ran=holds_what_ran,
         deployed=deployed,
         read_file=read_file,
@@ -488,12 +499,12 @@ def propose_fix(hypothesis: Hypothesis | None,
     # Read once the model has answered, and only read: no request it is sent
     # changes, and the write-up can show what ran.
     as_it_ran = the_files_as_they_ran(submitted.explanation,
-                                      branch=settings.deployed_branch,
+                                      read_at=read_at,
                                       deployed=deployed,
                                       list_files=list_files,
                                       read_file=read_file)
     uses_outside = the_uses_as_they_ran(uses_outside,
-                                        branch=settings.deployed_branch,
+                                        read_at=read_at,
                                         deployed=deployed,
                                         read_file=read_file)
 
@@ -535,7 +546,7 @@ def propose_fix(hypothesis: Hypothesis | None,
         standing = claim(ClaimedFix(
             files=patch,
             base_branch=settings.deployed_branch,
-            base_commit=branch_head(settings.deployed_branch),
+            base_commit=read_at,
             title=submitted.summary or f"fix for incident {incident_id}",
             body=_the_case_for(submitted, hypothesis, incident_id, uses_outside),
             brings_a_test=brings_a_test(submitted.files),
@@ -609,6 +620,7 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               search_by_meaning: MeaningSearcher,
                               index_notice: IndexNotice,
                               list_files: FileLister,
+                              read_at: str,
                               holds_what_ran: bool | None,
                               deployed: str | None,
                               read_file: FileReader,
@@ -654,13 +666,13 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     transcript: list[Exchange] = [
         Ask(text=the_opening_message(
             hypothesis, settings, index_notice, list_files, shown, done,
-            deployed=deployed, holds_what_ran=holds_what_ran
+            read_at=read_at, deployed=deployed, holds_what_ran=holds_what_ran
         ))
     ]
     spend = a_budget_for(settings)
 
     return converse_until(
-        _Writing(tools, shown, spend, settings=settings, search=search,
+        _Writing(tools, shown, spend, read_at=read_at, search=search,
                  search_by_meaning=search_by_meaning, list_files=list_files,
                  read_file=read_file, code_outside=code_outside, leads=leads),
         converse=converse,
@@ -709,7 +721,7 @@ class _Writing:
                  shown: list[ThreadMessage],
                  spend: Budget,
                  *,
-                 settings: FixSettings,
+                 read_at: str,
                  search: SourceSearcher,
                  search_by_meaning: MeaningSearcher,
                  list_files: FileLister,
@@ -719,7 +731,8 @@ class _Writing:
         self._tools = tools
         self._shown = shown
         self._spend = spend
-        self._settings = settings
+        # The commit every read the model asks for is answered at.
+        self._read_at = read_at
         self._search = search
         self._search_by_meaning = search_by_meaning
         self._list_files = list_files
@@ -795,7 +808,7 @@ class _Writing:
         ) and (brings_a_test(submitted.files) or changes_only_configuration(
             proposed.path for proposed in submitted.files
         )):
-            outside = _the_code_outside(submitted, self._settings, self._code_outside,
+            outside = _the_code_outside(submitted, self._read_at, self._code_outside,
                                         self._list_files)
             group = (the_group_outside(submitted.explanation or "", submitted.patch(),
                                        outside.listing, outside.read.defined)
@@ -869,7 +882,7 @@ class _Writing:
                 )
                 if call.name == ANSWER_TOOL_NAME
                 else the_answer_to(
-                    call, self._settings, self._search, self._search_by_meaning,
+                    call, self._read_at, self._search, self._search_by_meaning,
                     self._list_files, self._read_file
                 )
                 for call in turn.tool_calls
@@ -1059,19 +1072,20 @@ class _OutsideRead(NamedTuple):
 
 
 def _the_code_outside(submitted: SubmittedFix,
-                      settings: FixSettings,
+                      read_at: str,
                       code_outside: CodeOutsideReader,
                       list_files: FileLister) -> _OutsideRead | None:
-    """How the code outside a submission's patch uses what it changes - `None`
-    where the read tier could not say.
+    """How the code outside a submission's patch uses what it changes, at the
+    commit the patch was written against - `None` where the read tier could
+    not say.
 
     Checked rather than blocked on: a source that could not be fetched is no
     reason to hold back a fix, and the warning is the one place a skipped check
     is said to have been skipped."""
     try:
         return _OutsideRead(
-            read=code_outside(submitted.patch(), settings.deployed_branch),
-            listing=list_files(settings.deployed_branch)
+            read=code_outside(submitted.patch(), read_at),
+            listing=list_files(read_at)
         )
     except Exception:
         logger.warning("code outside the patch could not be read", exc_info=True)

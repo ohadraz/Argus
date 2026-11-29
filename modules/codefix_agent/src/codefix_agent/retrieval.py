@@ -57,22 +57,25 @@ class FileReader(Protocol):
 
 
 class BranchMembership(Protocol):
-    """Whether the branch read contains the revision that ran.
+    """Whether the commit read contains the revision that ran.
 
     Asked once, before the conversation starts, like the index notice: a model
     that learns the files it read are not the files that ran has learned it
-    after it described them.
+    after it described them. Asked at that commit rather than by the branch's
+    name, so the answer is about the files the model reads, whatever the branch
+    has done since.
     """
 
-    def __call__(self, branch: str, revision: str, /) -> bool: ...
+    def __call__(self, ref: str, revision: str, /) -> bool: ...
 
 
 class BranchHead(Protocol):
     """The commit a branch points at now.
 
-    Asked once, just before a fix is claimed: the commit is what the claim
-    writes the fix on, so a push of the same claim writes the same tree
-    however far the branch moves after it.
+    Asked once, before anything else is read: every file is read at that
+    commit and the claim writes the fix on it, so the patch is written against
+    the files it replaces however far the branch moves while the model reads,
+    and a push of the same claim writes the same tree.
     """
 
     def __call__(self, branch: str, /) -> str: ...

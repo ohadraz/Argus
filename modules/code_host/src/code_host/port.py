@@ -146,8 +146,9 @@ class CodeHostReads(Protocol):
         """The commit `branch` points at."""
         ...
 
-    def contains(self, branch: str, revision: str, /) -> bool:
-        """Whether `revision` is in `branch`'s history."""
+    def contains(self, ref: str, revision: str, /) -> bool:
+        """Whether `revision` is in the history of `ref` - a branch's, or a
+        commit's."""
         ...
 
     def where_to_read(self,

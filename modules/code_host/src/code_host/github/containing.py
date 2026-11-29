@@ -1,11 +1,12 @@
-"""Whether a branch contains a commit - whether the commit is in its history,
-in git's own word for it (`git branch --contains`).
+"""Whether a branch or a commit contains a commit - whether the commit is in
+its history, in git's own word for it (`git branch --contains`).
 
-What Code-Fix is told before it reads anything. It reads one branch, and the
-revision running when the alert fired may never have been merged into it -
-deployed from a branch of its own, so the files read are not the files that
-ran. Asked rather than assumed either way: a caveat said on every incident is
-one said on the ordinary case, where the branch contains what ran.
+What Code-Fix is told before it reads anything, asked at the commit of the
+branch it reads every file at. The revision running when the alert fired may
+never have been merged into that branch - deployed from a branch of its own, so
+the files read are not the files that ran. Asked rather than assumed either
+way: a caveat said on every incident is one said on the ordinary case, where
+the branch contains what ran.
 
 GitHub answers it as part of a comparison, from where the second commit stands
 to the first. Beside `comparing.py` rather than inside it, because that one
@@ -28,14 +29,14 @@ from code_host.github.settings import GitHubReadSettings
 CONTAINING_TIMEOUT_SECONDS: Final = 10.0
 
 
-def the_branch_contains(branch: str,
+def the_branch_contains(ref: str,
                         revision: str,
                         settings: GitHubReadSettings,
                         get: HttpGet = httpx2.get) -> bool:
-    """Whether `revision` is in `branch`'s history.
+    """Whether `revision` is in `ref`'s history, a branch or a commit.
 
-    Compared from the revision to the branch, and the order is the answer:
-    reversed, `ahead` would say the revision had moved past the branch.
+    Compared from the revision to the ref, and the order is the answer:
+    reversed, `ahead` would say the revision had moved past the ref.
 
     Raises `RepositoryUnreadable` rather than answering `False`. Told that what
     ran is not on the branch, Code-Fix hedges every claim it makes about the
@@ -43,7 +44,7 @@ def the_branch_contains(branch: str,
     """
     url = (
         f"{settings.github_api_url}/repos/{settings.github_repository}"
-        f"/compare/{revision}{BETWEEN}{branch}"
+        f"/compare/{revision}{BETWEEN}{ref}"
     )
 
     try:
@@ -52,10 +53,10 @@ def the_branch_contains(branch: str,
         compared: dict[str, Any] = response.json()
     except Exception as error:
         raise RepositoryUnreadable(
-            f"could not tell whether [{branch}] contains [{revision}] in "
+            f"could not tell whether [{ref}] contains [{revision}] in "
             f"[{settings.github_repository}]: {error}"
         ) from error
 
-    # The two of the four words that put the revision in the branch's history:
-    # the branch has moved past it, or is it.
+    # The two of the four words that put the revision in the ref's history: the
+    # ref has moved past it, or is it.
     return compared.get(RELATION_FIELD) in (AHEAD, IDENTICAL)

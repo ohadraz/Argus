@@ -56,7 +56,7 @@ def test_code_fix_holds_the_reads_its_deployment_finds_source_by_and_fills_in_th
     # A deployment with no index holds no search by meaning: a tool that is
     # offered will be called, and one backed by an index nobody built answers
     # nothing, which a model reads as a fact about the code. The ref is the
-    # branch a fix is cut from, never the model's to name.
+    # commit a fix is cut from, never the model's to name.
     Scenario() \
         .when(lambda: READ_TIER_HELD[mode]) \
         .then(_the_holding_is([(name, {"ref"}) for name in held]))

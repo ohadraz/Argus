@@ -22,7 +22,6 @@ from typing import Final
 from core.llm import served_by_name
 from core.models import CodeSearch, ToolCall, ToolDefinition, ToolResult
 
-from codefix_agent.budget import FixSettings
 from codefix_agent.prompting import ANSWER_QUESTION, REPORT_NOTHING_TO_CHANGE, SUBMIT_FIX
 from codefix_agent.retrieval import (
     FileLister,
@@ -40,7 +39,8 @@ PATH_ARGUMENT: Final = "path"
 QUERY_ARGUMENT: Final = "query"
 DESCRIPTION_ARGUMENT: Final = "description"
 # The argument every read-tier tool held here is asked at. The ref is the
-# branch a fix is cut from, so it is filled in here and never offered.
+# commit a fix is cut from - the deployed branch's, read once before anything
+# else - so it is filled in here and never offered.
 REF_ARGUMENT: Final = "ref"
 
 logger = logging.getLogger(__name__)
@@ -81,12 +81,16 @@ def tools_for(read_tier: Sequence[ToolDefinition]) -> list[ToolDefinition]:
 
 
 def the_answer_to(call: ToolCall,
-                  settings: FixSettings,
+                  read_at: str,
                   search: SourceSearcher,
                   search_by_meaning: MeaningSearcher,
                   list_files: FileLister,
                   read_file: FileReader) -> ToolResult:
-    """One tool call, answered - including when answering it failed.
+    """One tool call, answered at `read_at` - including when answering it
+    failed.
+
+    `read_at` is the commit every read of the fix is made at, so a call
+    answered late in the conversation reads what one answered early did.
 
     A failure comes back as a result the model reads rather than as an
     exception the loop dies on. What it did wrong is usually recoverable in one
@@ -97,7 +101,7 @@ def the_answer_to(call: ToolCall,
         return ToolResult(
             call_id=call.id,
             content=_ran(
-                call, settings, search, search_by_meaning, list_files, read_file
+                call, read_at, search, search_by_meaning, list_files, read_file
             )
         )
     except Exception as error:
@@ -111,29 +115,29 @@ def the_answer_to(call: ToolCall,
 
 
 def _ran(call: ToolCall,
-         settings: FixSettings,
+         read_at: str,
          search: SourceSearcher,
          search_by_meaning: MeaningSearcher,
          list_files: FileLister,
          read_file: FileReader) -> str:
     return served_by_name(call, {
         SEARCH_BY_MEANING_TOOL: lambda call: _searched_by_meaning(
-            call, settings, search_by_meaning
+            call, read_at, search_by_meaning
         ),
-        SEARCH_TOOL: lambda call: _searched(call, settings, search),
-        LIST_FILES_TOOL: lambda call: "\n".join(list_files(settings.deployed_branch)),
+        SEARCH_TOOL: lambda call: _searched(call, read_at, search),
+        LIST_FILES_TOOL: lambda call: "\n".join(list_files(read_at)),
         READ_FILE_TOOL: lambda call: read_file(
-            str(call.arguments.get(PATH_ARGUMENT, "")), settings.deployed_branch
+            str(call.arguments.get(PATH_ARGUMENT, "")), read_at
         )
     }, unknown=lambda call: f"there is no tool called {call.name}")
 
 
 def _searched_by_meaning(call: ToolCall,
-                         settings: FixSettings,
+                         read_at: str,
                          search_by_meaning: MeaningSearcher) -> str:
     near = search_by_meaning(
         str(call.arguments.get(DESCRIPTION_ARGUMENT, "")),
-        settings.deployed_branch
+        read_at
     )
 
     # Answered in words for the reason the substring channel is, and with
@@ -146,9 +150,9 @@ def _searched_by_meaning(call: ToolCall,
     )
 
 
-def _searched(call: ToolCall, settings: FixSettings, search: SourceSearcher) -> str:
+def _searched(call: ToolCall, read_at: str, search: SourceSearcher) -> str:
     found = search(
-        str(call.arguments.get(QUERY_ARGUMENT, "")), settings.deployed_branch
+        str(call.arguments.get(QUERY_ARGUMENT, "")), read_at
     )
 
     # Said rather than left as an empty answer. A model handed nothing

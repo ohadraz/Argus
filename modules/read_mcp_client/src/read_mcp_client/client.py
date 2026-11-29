@@ -310,28 +310,31 @@ class ReadTier:
             service=service
         )
 
-    def branch_contains_revision(self, branch: str, revision: str) -> bool:
-        """Reads whether `revision` is in `branch`'s history.
+    def branch_contains_revision(self, ref: str, revision: str) -> bool:
+        """Reads whether `revision` is in the history of `ref` - a branch, or a
+        commit.
 
         What Code-Fix is told before it reads anything: the revision running when the
         alert fired may have been deployed from a branch never merged into the
-        one it reads, and then the files it opens are not the files that ran.
+        one it reads, and then the files it opens are not the files that ran. Asked
+        at the commit those files are read at.
 
-        Raises rather than answering that the branch does not contain it when the
+        Raises rather than answering that the ref does not contain it when the
         repository could not be reached: told so, Code-Fix hedges every claim it
         makes about the code, on a fact nobody established.
         """
         return self._session.call(
             "branch_contains_revision", _CONTAINED.validate_python, asking=Asking.READ,
-            branch=branch, revision=revision
+            ref=ref, revision=revision
         )
 
     def get_branch_head(self, branch: str) -> str:
         """Reads the commit `branch` points at.
 
-        What Code-Fix reads once, just before it claims a patch, and keeps with
-        it, so the fix is written on that commit: asked again after the branch
-        moved on, the same fix writes the same tree and finds its own branch.
+        What Code-Fix reads once, before anything else, reads every file at, and
+        keeps with its patch, so the fix is written on that commit: written
+        against the files it replaces, and asked again after the branch moved on,
+        the same fix writes the same tree and finds its own branch.
 
         Raises when the repository could not be reached: there is no commit to
         stand in for one nobody read.

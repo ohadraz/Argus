@@ -81,6 +81,7 @@ def the_opening_message(hypothesis: Hypothesis | None,
                         leads: Sequence[ThreadMessage] = (),
                         done: Sequence[WhatArgusDid] = (),
                         *,
+                        read_at: str,
                         deployed: str | None,
                         holds_what_ran: bool | None) -> str:
     """The first thing the model is sent, built for this incident alone.
@@ -88,14 +89,16 @@ def the_opening_message(hypothesis: Hypothesis | None,
     Assembled rather than templated, because five of its paragraphs are
     conditional on what this deployment can do, what the investigation
     actually found, whether anybody wrote in the incident's thread and whether
-    the branch read contains what ran - and an empty heading tells a model there
+    the commit read contains what ran - and an empty heading tells a model there
     is something it has failed to see.
 
-    The repository is listed once, for the two paragraphs that read it: the
-    files the evidence names are checked against the same listing the model
-    is handed.
+    The repository is listed once, at `read_at` - the commit every read of the
+    fix is made at - for the two paragraphs that read it: the files the
+    evidence names are checked against the same listing the model is handed.
+    The branch is named by `settings`, and the commit is never said: what the
+    model is told reads the same whichever commit of the branch it reads.
     """
-    listing = _the_listing(settings, list_files)
+    listing = _the_listing(read_at, list_files)
 
     return "\n".join([
         "An incident has been investigated. Your job is to find what in this "
@@ -109,7 +112,7 @@ def the_opening_message(hypothesis: Hypothesis | None,
         *_and_what_people_wrote(leads, done),
         *_what_the_repository_holds(listing),
         *_whether_it_contains_what_ran(settings, deployed, holds_what_ran),
-        *_what_is_known_about_the_index(settings, index_notice),
+        *_what_is_known_about_the_index(settings, read_at, index_notice),
         "",
         f"{_how_to_start_looking(settings)} Then call {SUBMIT_TOOL_NAME} with "
         f"every file you are changing, in full."
@@ -325,8 +328,9 @@ def _missing(name: str, names: str) -> str:
     return f"The evidence {names} {name}, which the repository does not hold at this commit."
 
 
-def _the_listing(settings: FixSettings, list_files: FileLister) -> list[str]:
-    """Every path in the repository - or none, where it could not be listed.
+def _the_listing(read_at: str, list_files: FileLister) -> list[str]:
+    """Every path in the repository at `read_at` - or none, where it could not
+    be listed.
 
     None for a listing that could not be fetched at all, which is the same
     sentence to the model as an empty one and a very different one to the walk.
@@ -337,7 +341,7 @@ def _the_listing(settings: FixSettings, list_files: FileLister) -> list[str]:
     model that reads it.
     """
     try:
-        return list_files(settings.deployed_branch)
+        return list_files(read_at)
     except Exception:
         logger.warning("repository could not be listed", exc_info=True)
 
@@ -367,25 +371,29 @@ def _what_the_repository_holds(listing: Sequence[str]) -> list[str]:
     return ["", "The repository holds:", *(f"  {path}" for path in listing)]
 
 
-def whether_it_holds_what_ran(settings: FixSettings,
+def whether_it_holds_what_ran(read_at: str,
                               deployed: str | None,
                               contains: BranchMembership) -> bool | None:
-    """Whether the branch read contains the revision that ran, or `None` where
+    """Whether the commit read contains the revision that ran, or `None` where
     that cannot be established.
 
     Asked once, before the conversation, for the opening and for the answer
-    alike. `None` where no revision is known to have run, since there is
-    nothing to ask about; and `None` where the branch could not be asked, for
-    the listing's reason - a raise here spends the whole attempt on one call -
-    and because either answer would then be a claim nobody established.
+    alike - and at `read_at`, the commit every file is read at, rather than by
+    the branch's name: what ran merged into the branch after that commit was
+    read is not in the files the model reads, and a branch that had moved would
+    say it was. `None` where no revision is known to have run, since there is
+    nothing to ask about; and `None` where it could not be asked, for the
+    listing's reason - a raise here spends the whole attempt on one call - and
+    because either answer would then be a claim nobody established.
     """
     if deployed is None:
         return None
 
     try:
-        return contains(settings.deployed_branch, deployed)
+        return contains(read_at, deployed)
     except Exception:
-        logger.warning("could not tell whether the branch contains what ran", exc_info=True)
+        logger.warning("could not tell whether the commit read contains what ran",
+                       exc_info=True)
 
         return None
 
@@ -393,12 +401,13 @@ def whether_it_holds_what_ran(settings: FixSettings,
 def _whether_it_contains_what_ran(settings: FixSettings,
                                   deployed: str | None,
                                   holds_what_ran: bool | None) -> list[str]:
-    """That the branch read does not contain the revision that ran, or nothing.
+    """That the commit read does not contain the revision that ran, or nothing.
 
     The revision may have been deployed from a branch never merged into the one
     read, and then the files the model opens are not the files that ran - a
     layout it describes from them is one that was never running. Told, it can
-    say which of the two a claim is about.
+    say which of the two a claim is about. Said of the branch by name, as the
+    model knows it, though asked of the commit read.
 
     Nothing where the branch contains it, which is the ordinary case: a caveat on
     every incident is one nobody reads on the incident it is true of. And
@@ -420,6 +429,7 @@ def _whether_it_contains_what_ran(settings: FixSettings,
 
 
 def _what_is_known_about_the_index(settings: FixSettings,
+                                   read_at: str,
                                    index_notice: IndexNotice) -> list[str]:
     """What the model has to know about searching by meaning before it does.
 
@@ -434,6 +444,6 @@ def _what_is_known_about_the_index(settings: FixSettings,
     if settings.code_search is CodeSearch.GREP:
         return []
 
-    notice = index_notice(settings.deployed_branch)
+    notice = index_notice(read_at)
 
     return ["", notice] if notice else []

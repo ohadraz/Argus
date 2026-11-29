@@ -782,10 +782,12 @@ def test_a_search_is_answered_with_where_the_cause_appears() -> None:
 
 
 @pytest.mark.unit
-def test_a_search_is_made_at_the_branch_the_fix_is_cut_from() -> None:
-    # The deployed branch, as every other read here is. A search against
-    # anything else finds the cause in code nobody is running, and the fix is
-    # written against a file that has since moved.
+def test_a_search_is_made_at_the_commit_the_fix_is_cut_from() -> None:
+    # The deployed branch, at the commit it was at when the fix began, as every
+    # other read here is. A search against anything else finds the cause in
+    # code nobody is running; one against the branch's name sees whatever the
+    # branch holds by then, and the fix is written over a file that has since
+    # moved.
     the_deployed_branch = "release"
     repository = a_repository()
     model = a_model_that(
@@ -804,7 +806,12 @@ def test_a_search_is_made_at_the_branch_the_fix_is_cut_from() -> None:
                 **repository.ports()
             )
         ) \
-        .then(_the_search_was_made_at(repository, the_deployed_branch))
+        .then(
+            all_of(
+                _the_head_was_read_of(repository, the_deployed_branch),
+                _the_search_was_made_at(repository, SOME_HEAD_OF_THE_BRANCH)
+            )
+        )
 
 
 @pytest.mark.unit
@@ -1076,7 +1083,7 @@ def _the_standing_brief_said(factory: Mock,
 
 def _the_search_was_made_at(repository: _Repository,
                             ref: str) -> Assertion[ProposedFix]:
-    """The search ran against the branch a fix is cut from."""
+    """The search ran against the commit a fix is cut from."""
     def assertion(dont_care_result: ProposedFix) -> bool:
         asked = repository.search.call_args
 
@@ -1143,10 +1150,11 @@ def test_a_search_by_meaning_that_matched_nothing_says_so() -> None:
 
 
 @pytest.mark.unit
-def test_a_search_by_meaning_is_made_at_the_branch_the_fix_is_cut_from() -> None:
-    # The deployed branch, as every other read here is. The index may describe
-    # an older commit and says so itself; what must not happen is this channel
-    # quietly asking about a different branch than the one being patched.
+def test_a_search_by_meaning_is_made_at_the_commit_the_fix_is_cut_from() -> None:
+    # The deployed branch at the commit it was at when the fix began, as every
+    # other read here is. The index may describe an older commit and says so
+    # itself; what must not happen is this channel quietly asking about other
+    # code than the code being patched.
     the_deployed_branch = "release"
     repository = a_repository()
     model = a_model_that(
@@ -1164,7 +1172,12 @@ def test_a_search_by_meaning_is_made_at_the_branch_the_fix_is_cut_from() -> None
                 **repository.ports()
             )
         ) \
-        .then(_the_meaning_search_was_made_at(repository, the_deployed_branch))
+        .then(
+            all_of(
+                _the_head_was_read_of(repository, the_deployed_branch),
+                _the_meaning_search_was_made_at(repository, SOME_HEAD_OF_THE_BRANCH)
+            )
+        )
 
 
 @pytest.mark.unit
@@ -1281,7 +1294,9 @@ def test_a_revision_the_branch_read_does_not_contain_is_said_before_the_model_re
     # Deployed from a branch that was never merged, so the files the model opens
     # are not the files that ran. Told first, it can say which of the two a
     # claim is about; left to read the branch as what ran, it states a layout
-    # that was never running as the one that was.
+    # that was never running as the one that was. Asked at the commit every
+    # file is read at, never at the branch's name: a branch that had what ran
+    # merged into it between the two reads would answer for files nobody read.
     repository = a_repository(containing_what_ran=False)
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
@@ -1298,7 +1313,8 @@ def test_a_revision_the_branch_read_does_not_contain_is_said_before_the_model_re
         ) \
         .then(
             all_of(
-                _the_branch_was_asked(repository, SOME_DEPLOYED_BRANCH, SOME_REVISION_THAT_RAN),
+                _what_ran_was_looked_for_at(repository, SOME_HEAD_OF_THE_BRANCH,
+                                            SOME_REVISION_THAT_RAN),
                 _the_model_was_told(model, SOME_REVISION_THAT_RAN)
             )
         )
@@ -1471,16 +1487,16 @@ def test_a_proposal_comes_back_with_the_files_its_reading_names_as_they_ran() ->
                                                  as_read=True, content=None)]))
 
 
-def _the_branch_was_asked(repository: _Repository,
-                          branch: str,
-                          revision: str) -> Assertion[Any]:
-    """Whether the branch the fix is read from contains the revision that ran."""
+def _what_ran_was_looked_for_at(repository: _Repository,
+                                ref: str,
+                                revision: str) -> Assertion[Any]:
+    """Whether the commit the fix is read at contains the revision that ran."""
     def assertion(dont_care_result: Any) -> bool:
         asked = repository.contains.call_args
 
-        if asked is None or asked.args != (branch, revision):
+        if asked is None or asked.args != (ref, revision):
             raise AssertionError(
-                f"Expected [{branch}] to be asked whether it contains [{revision}], "
+                f"Expected [{ref}] to be asked whether it contains [{revision}], "
                 f"got [{asked}]."
             )
 
@@ -1504,7 +1520,7 @@ def _the_branch_was_not_asked(repository: _Repository) -> Assertion[Any]:
 
 def _the_meaning_search_was_made_at(repository: _Repository,
                                     ref: str) -> Assertion[ProposedFix]:
-    """The search by meaning ran against the branch a fix is cut from."""
+    """The search by meaning ran against the commit a fix is cut from."""
     def assertion(dont_care_result: ProposedFix) -> bool:
         asked = repository.search_by_meaning.call_args
 
@@ -2954,7 +2970,7 @@ def test_a_submission_speaking_of_code_outside_its_patch_as_a_group_is_sent_back
                 _the_conversation_said(model, THE_QUESTION_A_SUBMISSION_IS_ASKED, times=1),
                 _the_code_outside_was_read_for(repository, {SOME_PATH: SOME_FIXED_SOURCE,
                                                             SOME_TEST_PATH: SOME_TEST_SOURCE},
-                                               SOME_DEPLOYED_BRANCH),
+                                               SOME_HEAD_OF_THE_BRANCH),
                 _the_patch_written_was(repository, {SOME_PATH: SOME_FIXED_SOURCE,
                                                     SOME_TEST_PATH: SOME_TEST_SOURCE})
             )
@@ -3654,16 +3670,16 @@ def test_an_answer_that_writes_nothing_claims_nothing(answering: Callable[[], _M
 
 
 @pytest.mark.unit
-def test_a_head_that_could_not_be_read_claims_and_writes_nothing() -> None:
-    # The commit is what the claim writes on, so a claim without it is no
-    # claim. Raised as any refusal of the repository is, with the reading
-    # kept and no branch.
-    some_reading = "spend_summary divides by the month's purchase count, 0 for a new shopper"
+def test_a_head_that_could_not_be_read_asks_nothing_and_raises_as_itself() -> None:
+    # The commit is what every file is read at and what the claim writes on,
+    # so it is read before anything else, and without it nothing is. Raised as
+    # the repository raised it, never as a fix not proposed: that says the
+    # model wrote one, and the write-up would send a reader to write again a
+    # fix nobody wrote.
     repository = a_repository()
     repository.branch_head.side_effect = RuntimeError("the head could not be read")
+    conversations = create_autospec(Conversations, instance=True)
     claim = Mock(side_effect=lambda claimed: claimed)
-    model = a_model_that(submits_a_fix_touching(SOME_PATH, explanation=some_reading),
-                         answers_it_works_on_its_own())
 
     Scenario() \
         .when(
@@ -3672,7 +3688,7 @@ def test_a_head_that_could_not_be_read_claims_and_writes_nothing() -> None:
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
                     settings=some_settings(),
-                    conversations=model.conversations,
+                    conversations=conversations,
                     claim=claim,
                     **repository.ports()
                 )
@@ -3680,9 +3696,9 @@ def test_a_head_that_could_not_be_read_claims_and_writes_nothing() -> None:
         ) \
         .then(
             all_of(
-                an_error_was_raised(FixNotProposed),
+                an_error_was_raised(RuntimeError),
                 the_error_mentioned("the head could not be read"),
-                _the_reading_carried_was(some_reading),
+                _no_conversation_was_held(conversations),
                 _nothing_was_claimed(claim),
                 _no_branch_was_written(repository)
             )
@@ -3834,15 +3850,15 @@ def test_the_conversation_a_real_fix_has_is_recorded_against_its_incident() -> N
 
 @pytest.mark.unit
 def test_every_read_the_fix_makes_leaves_a_receipt_whoever_asked_for_it() -> None:
-    # The model's reads and the loop's own alike - the listing and the
-    # branch's history for the opening, the index's freshness, the code
-    # outside a submission and the listing beside it, the listing at the
-    # revision that ran, the head the fix is written on - each is a call to the
-    # read tier, filed with what it was asked, and a run is examined later from
-    # what it read.
+    # The model's reads and the loop's own alike - the head every read is made
+    # at, the listing and the history for the opening, the index's freshness,
+    # the code outside a submission and the listing beside it, the listing at
+    # the revision that ran - each is a call to the read tier, filed with what
+    # it was asked, and a run is examined later from what it read.
     some_query = "monthly_spend"
     some_description = "divides by the purchases this month"
     branch = some_settings().deployed_branch
+    read_at = SOME_HEAD_OF_THE_BRANCH
     receipts: Kept[ReplayEntry] = Kept()
 
     Scenario() \
@@ -3864,20 +3880,20 @@ def test_every_read_the_fix_makes_leaves_a_receipt_whoever_asked_for_it() -> Non
         ) \
         .then(
             _receipts_were_kept_for(receipts, [
-                (LIST_FILES_TOOL, {REF_ARGUMENT: branch}),
-                (CONTAINS_TOOL, {BRANCH_ARGUMENT: branch,
+                (BRANCH_HEAD_TOOL, {BRANCH_ARGUMENT: branch}),
+                (LIST_FILES_TOOL, {REF_ARGUMENT: read_at}),
+                (CONTAINS_TOOL, {REF_ARGUMENT: read_at,
                                  REVISION_ARGUMENT: SOME_REVISION_THAT_RAN}),
-                (INDEX_FRESHNESS_TOOL, {REF_ARGUMENT: branch}),
-                (SEARCH_TOOL, {QUERY_ARGUMENT: some_query, REF_ARGUMENT: branch}),
+                (INDEX_FRESHNESS_TOOL, {REF_ARGUMENT: read_at}),
+                (SEARCH_TOOL, {QUERY_ARGUMENT: some_query, REF_ARGUMENT: read_at}),
                 (SEARCH_BY_MEANING_TOOL, {DESCRIPTION_ARGUMENT: some_description,
-                                          REF_ARGUMENT: branch}),
-                (READ_FILE_TOOL, {PATH_ARGUMENT: SOME_PATH, REF_ARGUMENT: branch}),
+                                          REF_ARGUMENT: read_at}),
+                (READ_FILE_TOOL, {PATH_ARGUMENT: SOME_PATH, REF_ARGUMENT: read_at}),
                 (CODE_OUTSIDE_TOOL, {FILES_ARGUMENT: {SOME_PATH: SOME_FIXED_SOURCE,
                                                       SOME_TEST_PATH: SOME_TEST_SOURCE},
-                                     REF_ARGUMENT: branch}),
-                (LIST_FILES_TOOL, {REF_ARGUMENT: branch}),
-                (LIST_FILES_TOOL, {REF_ARGUMENT: SOME_REVISION_THAT_RAN}),
-                (BRANCH_HEAD_TOOL, {BRANCH_ARGUMENT: branch})
+                                     REF_ARGUMENT: read_at}),
+                (LIST_FILES_TOOL, {REF_ARGUMENT: read_at}),
+                (LIST_FILES_TOOL, {REF_ARGUMENT: SOME_REVISION_THAT_RAN})
             ])
         )
 

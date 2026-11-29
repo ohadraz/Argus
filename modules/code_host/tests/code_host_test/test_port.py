@@ -242,6 +242,27 @@ def test_a_branch_contains_its_head_and_every_commit_in_its_history(
 
 @pytest.mark.unit
 @EVERY_ADAPTER
+@pytest.mark.parametrize(("ref", "revision", "contained"), [
+    pytest.param(A_COMMIT_ON_IT, A_COMMIT_ON_IT, True, id="the commit itself"),
+    pytest.param(A_COMMIT_ON_IT, THE_FIRST_COMMIT, True, id="a commit in its history"),
+    pytest.param(A_COMMIT_ON_IT, A_COMMIT_BESIDE_IT, False, id="a commit on another line"),
+    pytest.param(THE_FIRST_COMMIT, A_COMMIT_ON_IT, False, id="a commit made on it since")
+])
+def test_a_commit_contains_itself_and_every_commit_in_its_history(
+    stand_up: _StandsUp, ref: str, revision: str, contained: bool
+) -> None:
+    # Code-Fix asks at the commit it reads every file at, not at the branch's
+    # name: a branch that moved between the two reads would answer for files
+    # nobody read. That is the last row: asked at an earlier commit of the
+    # branch, a commit made on the branch since is not in what was read.
+    Scenario() \
+        .given(host := stand_up(THE_SEED)) \
+        .when(lambda: host.reads.contains(ref, revision)) \
+        .then(the_answer_was(contained))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
 @pytest.mark.parametrize("ask", [
     pytest.param(lambda reads: reads.head_of(NO_SUCH_BRANCH), id="the head of no branch"),
     pytest.param(lambda reads: reads.contains(NO_SUCH_BRANCH, THE_FIRST_COMMIT),

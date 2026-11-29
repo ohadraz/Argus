@@ -77,10 +77,10 @@ class GitHubReads:
         """Where `branch` points (`heads.the_head_of`)."""
         return heads.the_head_of(branch, self._settings, self._get)
 
-    def contains(self, branch: str, revision: str, /) -> bool:
-        """Whether `revision` is in `branch`'s history
+    def contains(self, ref: str, revision: str, /) -> bool:
+        """Whether `revision` is in `ref`'s history, a branch or a commit
         (`containing.the_branch_contains`)."""
-        return containing.the_branch_contains(branch, revision, self._settings, self._get)
+        return containing.the_branch_contains(ref, revision, self._settings, self._get)
 
     def where_to_read(self,
                       repo_url: str,
