@@ -42,7 +42,7 @@ from core.models import (
 # `records_nothing` is aliased because `events` and `replay` each call their
 # no-op sink `nobody`, correctly and for the same reason - and this module
 # holds both.
-from core.replay import Recorder
+from core.replay import Recorder, Replay, receipted
 from core.replay import nobody as records_nothing
 from incident_memory.describing import what_it_looked_like
 from incident_memory.ordering import demoting_what_was_refuted
@@ -76,6 +76,11 @@ _logger = logging.getLogger(__name__)
 # whoever reads the account tells a history asked for and never answered from
 # one nobody asked for.
 ASKING_THE_FLAG_PROVIDER: Final = "what the flag provider recorded changing"
+
+# The read tier's name for the register, and the name it asks the service by -
+# what the round's own read of it is filed under (spec §4 principle 6).
+GET_SERVICE_DEPENDENCIES_TOOL: Final = "get_service_dependencies"
+SERVICE_ARGUMENT: Final = "service"
 
 
 def _nobody_stops_it(incident_id: str, /) -> bool:
@@ -138,7 +143,12 @@ def investigator_node(
     is understood. What the agent made of each lead it was shown comes back
     with its findings and is kept before anything else is done with them: the
     record is where the next round, Code-Fix, the postmortem and the person
-    who wrote it read the standing from."""
+    who wrote it read the standing from.
+
+    `recorder` is where the receipts go: the Investigator's own, handed down,
+    and the round's three reads of its own - the two change histories, which
+    each file theirs where their tier is called, and the register, which is the
+    read tier's call itself and so is receipted here (spec §4 principle 6)."""
     publish(AgentInvoked(incident_id=state.incident_id, agent=Actor.INVESTIGATOR), publisher)
 
     findings = investigate(
@@ -186,21 +196,28 @@ def investigator_node(
     # but the action that answers it, and that question cannot be asked before
     # the history is in hand - so it is read at the top of the round, once, and
     # carried to everything in the round that needs it.
+    #
+    # Each of the three reads below is a call out of the process, and files a
+    # receipt under this incident.
+    replay = Replay(state.incident_id, recorder)
     flag_changes = _what_the_provider_recorded(
-        state, findings.readings_cover_the_incident, fetch_flag_changes, publisher
+        state, findings.readings_cover_the_incident, fetch_flag_changes, publisher, replay
     )
     # And the platform's account of what was deployed, over the same window: a
     # mode that names the damage rather than the change is answered by undoing
     # whichever of the two sits at the onset, so the two are read as one.
     deployments = _what_the_platform_recorded(
-        state, findings.readings_cover_the_incident, fetch_deployments, publisher
+        state, findings.readings_cover_the_incident, fetch_deployments, publisher, replay
     )
     # The estate this incident is allowed to reach into, read in the same
     # breath. Nothing in this round uses it: it is read here because it is
     # read *once*, and the node that needs it is a gate two steps away that
     # must not have its answer depend on a document store being up at the
     # instant it asks.
-    dependencies = _what_the_register_lists(state, fetch_dependencies)
+    dependencies = _what_the_register_lists(
+        state,
+        receipted(replay, GET_SERVICE_DEPENDENCIES_TOOL, fetch_dependencies, SERVICE_ARGUMENT)
+    )
     # What each deployment looked into changed, this round's beside every earlier
     # round's - the first answer about a revision standing, since one deploy
     # changed one thing.
@@ -356,7 +373,8 @@ def investigator_node(
 def _what_the_provider_recorded(state: IncidentState,
                                 readings_cover_the_incident: bool,
                                 fetch_flag_changes: FetchFlagChanges,
-                                publisher: Publisher) -> list[FlagChange] | None:
+                                publisher: Publisher,
+                                replay: Replay) -> list[FlagChange] | None:
     """What the flag provider says changed, or `None` where it would not say.
 
     A provider that cannot be read answers nothing rather than raising. "I
@@ -380,7 +398,8 @@ def _what_the_provider_recorded(state: IncidentState,
     """
     try:
         history = fetch_flag_changes(
-            onset=_where_the_change_window_ends(state, readings_cover_the_incident)
+            onset=_where_the_change_window_ends(state, readings_cover_the_incident),
+            replay=replay
         )
     except Exception as unanswered:
         _logger.warning("flag history could not be read", exc_info=True)
@@ -412,7 +431,8 @@ def _what_the_provider_recorded(state: IncidentState,
 def _what_the_platform_recorded(state: IncidentState,
                                 readings_cover_the_incident: bool,
                                 fetch_deployments: FetchDeployments | None,
-                                publisher: Publisher) -> list[ChangeEvent] | None:
+                                publisher: Publisher,
+                                replay: Replay) -> list[ChangeEvent] | None:
     """What the platform says was deployed to the alerting service, or `None`
     where it would not say or nobody wired it.
 
@@ -431,7 +451,8 @@ def _what_the_platform_recorded(state: IncidentState,
     try:
         return fetch_deployments(
             service=state.alert.service,
-            onset=_where_the_change_window_ends(state, readings_cover_the_incident)
+            onset=_where_the_change_window_ends(state, readings_cover_the_incident),
+            replay=replay
         )
     except Exception as unanswered:
         _logger.warning("deployment history could not be read", exc_info=True,

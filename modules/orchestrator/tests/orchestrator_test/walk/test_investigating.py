@@ -28,7 +28,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 from typing import cast
-from unittest.mock import MagicMock, create_autospec
+from unittest.mock import ANY, MagicMock, create_autospec
 
 import investigation_agent
 import pytest
@@ -38,6 +38,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     calling,
+    nothing_was_collected,
     one_record_was_logged,
 )
 from core import to_iso
@@ -77,6 +78,7 @@ from core.models import (
     Weighing,
     WhatWasTried,
 )
+from core.replay import CallType, ReplayEntry
 from incident_memory.records import RememberedIncident
 from incident_record import IsStillWanted
 from orchestrator.walk import ports
@@ -94,6 +96,7 @@ from orchestrator.walk.state import (
 
 from orchestrator_test.framework.assertions import (
     assert_that,
+    it_was_handed_the_receipts_of,
     the_result_at,
     the_result_is,
     the_route_is,
@@ -338,7 +341,7 @@ def test_the_flag_history_is_asked_at_an_onset_the_alert_stated(
                                       fetch_dependencies=fetch_dependencies)
         ) \
         .then(
-            assert_that(fetch_flag_changes).was_called_with(onset=a_stated_onset)
+            assert_that(fetch_flag_changes).was_called_with(onset=a_stated_onset, replay=ANY)
         )
 
 
@@ -367,7 +370,7 @@ def test_an_alert_that_states_no_onset_asks_the_flag_history_for_the_present(
                                       fetch_dependencies=fetch_dependencies)
         ) \
         .then(
-            assert_that(fetch_flag_changes).was_called_with(onset=None)
+            assert_that(fetch_flag_changes).was_called_with(onset=None, replay=ANY)
         )
 
 
@@ -410,7 +413,7 @@ def test_an_incident_whose_minutes_nothing_read_asks_the_flag_history_for_the_pr
                                       fetch_dependencies=fetch_dependencies)
         ) \
         .then(
-            assert_that(fetch_flag_changes).was_called_with(onset=None)
+            assert_that(fetch_flag_changes).was_called_with(onset=None, replay=ANY)
         )
 
 
@@ -1464,7 +1467,7 @@ def test_the_deploy_history_is_asked_at_an_onset_the_alert_stated(
         ) \
         .then(
             assert_that(fetch_deployments).was_called_with(
-                service=SOME_SERVICE, onset=a_stated_onset
+                service=SOME_SERVICE, onset=a_stated_onset, replay=ANY
             )
         )
 
@@ -1926,6 +1929,133 @@ def test_the_investigation_publishes_to_the_same_place_the_graph_does(
                                       publisher=published.append)
         ) \
         .then(_the_investigation_was_told("publisher", published.append, investigate))
+
+
+# ---- receipts (spec §4 principle 6) ----
+
+# The read tier's name for the register, which the round reads for itself
+# beside the Investigator's own read of it.
+REGISTER_TOOL = "get_service_dependencies"
+
+
+@pytest.mark.unit
+def test_the_change_histories_are_read_under_the_incident_s_receipts(
+    investigate: MagicMock, record_hypothesis: MagicMock,
+    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock,
+    fetch_deployments: MagicMock
+) -> None:
+    # The round's own reads of what changed are calls out of the process, and
+    # each history files its receipt where its tier is called - so the node
+    # hands them the incident's receipts, bound to the walk's recorder, as the
+    # mitigation node hands the Mitigator its.
+    receipts: Kept[ReplayEntry] = Kept()
+    an_investigating_incident = _an_investigating_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate,
+                a_determined_hypothesis(an_investigating_incident.incident_id)))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident,
+                                      investigate=investigate,
+                                      recall_similar=_nothing_like_it_has_happened(),
+                                      record_hypothesis=record_hypothesis,
+                                      fetch_flag_changes=fetch_flag_changes,
+                                      fetch_dependencies=fetch_dependencies,
+                                      fetch_deployments=fetch_deployments,
+                                      recorder=receipts.take)
+        ) \
+        .then(all_of(
+            it_was_handed_the_receipts_of(an_investigating_incident, fetch_flag_changes,
+                                          receipts),
+            it_was_handed_the_receipts_of(an_investigating_incident, fetch_deployments,
+                                          receipts)
+        ))
+
+
+@pytest.mark.unit
+def test_the_register_read_leaves_a_receipt_under_the_read_tier_s_name(
+    investigate: MagicMock, record_hypothesis: MagicMock,
+    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+) -> None:
+    # The register is the read tier's call itself, handed to the round as it is
+    # handed to the Investigator - so the round keeps the receipt around it, for
+    # the service it asked about and what the register listed.
+    receipts: Kept[ReplayEntry] = Kept()
+    an_investigating_incident = _an_investigating_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate,
+                a_determined_hypothesis(an_investigating_incident.incident_id)))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident,
+                                      investigate=investigate,
+                                      recall_similar=_nothing_like_it_has_happened(),
+                                      record_hypothesis=record_hypothesis,
+                                      fetch_flag_changes=fetch_flag_changes,
+                                      fetch_dependencies=fetch_dependencies,
+                                      recorder=receipts.take)
+        ) \
+        .then(
+            _the_register_read_was_receipted(an_investigating_incident, receipts)
+        )
+
+
+@pytest.mark.unit
+def test_a_register_that_could_not_be_read_leaves_no_receipt(
+    investigate: MagicMock, record_hypothesis: MagicMock,
+    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+) -> None:
+    # Nothing came back, so there is nothing to keep: a receipt of an answer
+    # nobody gave would read as one in the log.
+    receipts: Kept[ReplayEntry] = Kept()
+    an_investigating_incident = _an_investigating_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_register_cannot_be_reached(fetch_dependencies)),
+            calling(lambda: _the_investigation_returned(
+                investigate,
+                a_determined_hypothesis(an_investigating_incident.incident_id)))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident,
+                                      investigate=investigate,
+                                      recall_similar=_nothing_like_it_has_happened(),
+                                      record_hypothesis=record_hypothesis,
+                                      fetch_flag_changes=fetch_flag_changes,
+                                      fetch_dependencies=fetch_dependencies,
+                                      recorder=receipts.take)
+        ) \
+        .then(
+            nothing_was_collected(receipts)
+        )
+
+
+def _the_register_read_was_receipted(state: IncidentState,
+                                     receipts: Kept[ReplayEntry]) -> Assertion[StateDelta]:
+    """That exactly one receipt was kept: a tool call against this incident,
+    filed under the register's name for the alerting service, carrying what the
+    register listed."""
+    def assertion(dont_care_result: StateDelta) -> bool:
+        kept = receipts.only()
+        wanted = (state.incident_id, CallType.MCP, REGISTER_TOOL,
+                  {"arguments": {"service": state.alert.service}},
+                  {"answer": [listed.model_dump(mode="json")
+                              for listed in WHAT_THE_REGISTER_LISTS]})
+        got = (kept.incident_id, kept.call_type, kept.target, kept.request, kept.response)
+
+        if got != wanted:
+            raise AssertionError(f"Expected the receipt {wanted}, got {got}.")
+
+        return True
+
+    return assertion
 
 
 def _the_provider_cannot_be_reached(fetch_flag_changes: MagicMock) -> None:

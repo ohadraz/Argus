@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Protocol
+from typing import Final, Protocol
 
 from core import SettingsSlice, parse_iso, to_iso, utc_now
 from core.anomaly import the_end_of_the_onset
@@ -33,8 +33,16 @@ from core.models import (
     RolloutProgress,
     UndoDescriptor,
 )
-from core.replay import Replay
+from core.replay import Replay, receipted
 from write_mcp_client import WriteTier
+
+# The tiers' names for the two histories a round reads its window from: the
+# write tier's flag history and the read tier's deploy history. Here beside the
+# two functions that call them rather than in `receipting`, which imports this
+# module - and what each receipt is filed under is the tier's call, not this
+# side's window over its answer.
+GET_RECENT_FLAG_CHANGES_TOOL: Final = "get_recent_flag_changes"
+GET_CHANGE_EVENTS_TOOL: Final = "get_change_events"
 
 
 class Arrival(StrEnum):
@@ -686,6 +694,8 @@ def fetch_recent_flag_changes(
     fetch: FlagChangesSince,
     now: Clock = utc_now,
     onset: datetime | None = None,
+    *,
+    replay: Replay | None = None
 ) -> FlagHistory:
     """The flag toggles recorded over the configured lookback, oldest first -
     excluding the ones Argus itself made - and the window they were read over.
@@ -730,7 +740,15 @@ def fetch_recent_flag_changes(
     and that is the rule the Investigator's own default window already applies:
     it ends with the onset (`the_end_of_the_onset`), so a flag switched on a
     few seconds into the minute it broke is read by both.
+
+    `replay` is the incident's receipts, where there is an incident: the tier's
+    call files one under its own name for each answer it returns (spec §4
+    principle 6). The receipt is of the tier's answer, before this side's window
+    is cut from it, and a read that raised files nothing.
     """
+    if replay is not None:
+        fetch = receipted(replay, GET_RECENT_FLAG_CHANGES_TOOL, fetch)
+
     lookback = timedelta(minutes=settings.mitigation_change_lookback_minutes)
     anchored_at = onset if onset is not None else now()
     window_starts_at = anchored_at - lookback
@@ -752,7 +770,9 @@ def fetch_recent_deployments(
     fetch: DeploymentsBetween,
     service: str,
     now: Clock = utc_now,
-    onset: datetime | None = None
+    onset: datetime | None = None,
+    *,
+    replay: Replay | None = None
 ) -> list[ChangeEvent]:
     """The deployments of `service` recorded over the configured lookback,
     oldest first.
@@ -771,7 +791,13 @@ def fetch_recent_deployments(
     propose rolling that back. Which deployments are Argus's is the platform's
     adapter's to say - it knows the account Argus signs in as - so the read tier
     is asked to leave them out rather than told what Argus is called.
+
+    `replay` keeps the incident's receipt of the tier's call, as the flag
+    history's does.
     """
+    if replay is not None:
+        fetch = receipted(replay, GET_CHANGE_EVENTS_TOOL, fetch)
+
     lookback = timedelta(minutes=settings.mitigation_change_lookback_minutes)
     anchored_at = onset if onset is not None else now()
     window_ends_at = the_end_of_the_onset(onset) if onset is not None else anchored_at

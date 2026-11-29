@@ -94,7 +94,7 @@ from core.models import (
     the_actions_through,
     why_it_was_refused,
 )
-from core.replay import CallType, Replay, ReplayEntry
+from core.replay import ReplayEntry
 from incident_record import IsStillWanted
 from mcp_transport import LostAfterSending
 from mitigation import ChangeMade, NobodyCanSay, Performed, PutBackOwed
@@ -112,7 +112,7 @@ from orchestrator.walk.state import (
     RoundEvidence,
 )
 
-from orchestrator_test.framework.assertions import the_route_is
+from orchestrator_test.framework.assertions import it_was_handed_the_receipts_of, the_route_is
 from orchestrator_test.framework.builders import (
     a_determined_hypothesis,
     a_random_id,
@@ -8008,8 +8008,8 @@ def test_the_action_is_planned_and_taken_under_the_incident_s_receipts(
                                       still_wanted=still_wanted,
                                       recorder=receipts.take)) \
         .then(all_of(
-            _it_was_handed_the_receipts_of(an_action_taking_incident, plan_action, receipts),
-            _it_was_handed_the_receipts_of(an_action_taking_incident, take, receipts)
+            it_was_handed_the_receipts_of(an_action_taking_incident, plan_action, receipts),
+            it_was_handed_the_receipts_of(an_action_taking_incident, take, receipts)
         ))
 
 
@@ -8055,10 +8055,10 @@ def test_a_resumed_walk_reads_and_watches_under_the_incident_s_receipts(
                                       now=_the_clock_at(SOME_NOW),
                                       recorder=receipts.take)) \
         .then(all_of(
-            _it_was_handed_the_receipts_of(a_resumed_incident,
-                                           _mocked(resuming.whether_it_was_made), receipts),
-            _it_was_handed_the_receipts_of(a_resumed_incident, _mocked(resuming.watch),
-                                           receipts)
+            it_was_handed_the_receipts_of(a_resumed_incident,
+                                          _mocked(resuming.whether_it_was_made), receipts),
+            it_was_handed_the_receipts_of(a_resumed_incident, _mocked(resuming.watch),
+                                          receipts)
         ))
 
 
@@ -8101,8 +8101,8 @@ def test_a_resumed_walk_asks_whether_its_change_still_stands_under_the_incident_
                                       now=_the_clock_at(SOME_NOW),
                                       recorder=receipts.take)) \
         .then(
-            _it_was_handed_the_receipts_of(a_resumed_incident,
-                                           _mocked(resuming.still_argus_s), receipts)
+            it_was_handed_the_receipts_of(a_resumed_incident,
+                                          _mocked(resuming.still_argus_s), receipts)
         )
 
 
@@ -8143,40 +8143,6 @@ def test_a_change_owed_back_is_put_back_under_the_incident_s_receipts(
                                       now=_the_clock_at(SOME_NOW),
                                       recorder=receipts.take)) \
         .then(
-            _it_was_handed_the_receipts_of(a_resumed_incident, _mocked(resuming.settle),
-                                           receipts)
+            it_was_handed_the_receipts_of(a_resumed_incident, _mocked(resuming.settle),
+                                          receipts)
         )
-
-
-# What a case files through the receipts a collaborator was handed, to see
-# where they lead: a tool, and nothing it asked or was told.
-A_PROBE = "a-probe"
-
-
-def _it_was_handed_the_receipts_of(state: IncidentState,
-                                   collaborator: MagicMock,
-                                   receipts: Kept[ReplayEntry]) -> Assertion[StateDelta]:
-    """That `collaborator` was asked, and every time handed receipts filing
-    into the walk's recorder under this incident - seen by filing one through
-    each and reading where it went."""
-    def assertion(dont_care_result: StateDelta) -> bool:
-        handed = [asked.kwargs.get("replay") for asked in collaborator.call_args_list]
-
-        if not handed or not all(isinstance(one, Replay) for one in handed):
-            raise AssertionError(f"Expected every call handed receipts, got {handed}.")
-
-        already = len(receipts.taken)
-        for one in handed:
-            cast(Replay, one).record(call_type=CallType.MCP, target=A_PROBE,
-                                     request={}, response={})
-        filed = [entry.incident_id for entry in receipts.taken[already:]]
-
-        if filed != [state.incident_id] * len(handed):
-            raise AssertionError(
-                f"Expected the receipts handed to file under [{state.incident_id}] into "
-                f"the walk's recorder, they filed {filed}."
-            )
-
-        return True
-
-    return assertion

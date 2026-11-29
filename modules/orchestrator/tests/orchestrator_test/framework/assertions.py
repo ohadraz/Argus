@@ -3,9 +3,15 @@ from __future__ import annotations
 from typing import cast
 from unittest.mock import MagicMock, call
 
-from argus_testkit import Assertion
+from argus_testkit import Assertion, Kept
+from core.replay import CallType, Replay, ReplayEntry
 from orchestrator.walk.deltas import StateDelta
+from orchestrator.walk.state import IncidentState
 from pydantic import BaseModel
+
+# What a case files through the receipts a collaborator was handed, to see
+# where they lead: a tool, and nothing it asked or was told.
+A_PROBE = "a-probe"
 
 
 def assert_that[A](actual: A) -> _AssertThat[A]:
@@ -94,6 +100,35 @@ def the_updates_carry(field: str, expected: object) -> Assertion[StateDelta]:
             raise AssertionError(
                 f"Expected [{field}] to be [{expected}], it was "
                 f"[{getattr(updates, field)}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def it_was_handed_the_receipts_of(state: IncidentState,
+                                  collaborator: MagicMock,
+                                  receipts: Kept[ReplayEntry]) -> Assertion[StateDelta]:
+    """That `collaborator` was asked, and every time handed receipts filing
+    into the walk's recorder under this incident - seen by filing one through
+    each and reading where it went."""
+    def assertion(dont_care_result: StateDelta) -> bool:
+        handed = [asked.kwargs.get("replay") for asked in collaborator.call_args_list]
+
+        if not handed or not all(isinstance(one, Replay) for one in handed):
+            raise AssertionError(f"Expected every call handed receipts, got {handed}.")
+
+        already = len(receipts.taken)
+        for one in handed:
+            cast(Replay, one).record(call_type=CallType.MCP, target=A_PROBE,
+                                     request={}, response={})
+        filed = [entry.incident_id for entry in receipts.taken[already:]]
+
+        if filed != [state.incident_id] * len(handed):
+            raise AssertionError(
+                f"Expected the receipts handed to file under [{state.incident_id}] into "
+                f"the walk's recorder, they filed {filed}."
             )
 
         return True

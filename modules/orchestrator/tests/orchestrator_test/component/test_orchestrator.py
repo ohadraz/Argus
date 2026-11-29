@@ -1312,11 +1312,13 @@ def _a_provider_reporting(*changes: FlagChange) -> ports.FetchFlagChanges:
 
     The onset is taken and ignored: which window these changes would fall in is
     settled where the window is built, and a double that filtered on it would be
-    a second implementation of that rule agreeing with itself. Named rather than
-    starred, so that a caller passing it positionally stops here instead of
-    landing on a parameter this does not have.
+    a second implementation of that rule agreeing with itself. So are the
+    receipts, which the history files where its tier is called - and this calls
+    none. Named rather than starred, so that a caller passing either
+    positionally stops here instead of landing on a parameter this does not
+    have.
     """
-    def fetch_flag_changes(*, onset: datetime | None) -> FlagHistory:
+    def fetch_flag_changes(*, onset: datetime | None, replay: Replay) -> FlagHistory:
         return FlagHistory(changes=list(changes), since=DONT_CARE_HISTORY_START,
                            until=DONT_CARE_HISTORY_END)
 
@@ -1675,12 +1677,19 @@ A_TOOL_THE_ACTION_CALLED = "a-tool-the-action-called"
 
 def _a_receipt_was_filed_under(receipts: Kept[ReplayEntry],
                                incident_id: str) -> Assertion[Walked]:
+    """That the action's receipt reached the walk's recorder once, and that
+    everything there was filed under this incident. The walk's own reads file
+    theirs into the same recorder, which is their suite's to say."""
     def assertion(_walked: Walked) -> bool:
         filed = [(entry.incident_id, entry.target) for entry in receipts.taken]
-        wanted = [(incident_id, A_TOOL_THE_ACTION_CALLED)]
+        the_action_s = [one for one in filed if one[1] == A_TOOL_THE_ACTION_CALLED]
+        elsewhere = [one for one in filed if one[0] != incident_id]
 
-        if filed != wanted:
-            raise AssertionError(f"Expected the receipts {wanted}, got {filed}.")
+        if the_action_s != [(incident_id, A_TOOL_THE_ACTION_CALLED)] or elsewhere:
+            raise AssertionError(
+                f"Expected the action's receipt once, and every receipt under "
+                f"[{incident_id}], got {filed}."
+            )
 
         return True
 

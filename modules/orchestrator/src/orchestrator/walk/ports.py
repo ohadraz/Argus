@@ -139,9 +139,13 @@ class FetchFlagChanges(Protocol):
     Keyword-only, because the binding that supplies it is a `partial` over the
     deployment's settings and the write tier's flag history: a positional
     argument would land on the parameter after those two, which is the clock.
+
+    `replay` is the incident's receipts, which the tier's call files under
+    (spec §4 principle 6). Required, so a walk that forgets to hand them is a
+    type error rather than a read the log never hears of.
     """
 
-    def __call__(self, *, onset: datetime | None) -> FlagHistory: ...
+    def __call__(self, *, onset: datetime | None, replay: Replay) -> FlagHistory: ...
 
 
 class FetchDeployments(Protocol):
@@ -153,13 +157,15 @@ class FetchDeployments(Protocol):
     platform is asked about one.
 
     Keyword-only for the flag history's reason: the binding is a `partial` over
-    Mitigation's settings and the read tier's deploy history.
+    Mitigation's settings and the read tier's deploy history. `replay` is
+    required for the flag history's reason too.
     """
 
     def __call__(self,
                  *,
                  service: str,
-                 onset: datetime | None) -> list[ChangeEvent]: ...
+                 onset: datetime | None,
+                 replay: Replay) -> list[ChangeEvent]: ...
 
 
 class FetchDependencies(Protocol):
@@ -173,6 +179,10 @@ class FetchDependencies(Protocol):
     holds the connection. One register read two ways would be two registers as
     far as an incident is concerned: the model would defend touching a service
     the gate had never heard of.
+
+    The read tier's call itself, which is why it takes no receipts: whoever
+    asks keeps the receipt around it, as the Investigator's dispatcher and the
+    investigating node each do.
     """
 
     # Positional-only: the service is the whole question.

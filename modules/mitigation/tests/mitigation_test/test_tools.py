@@ -16,7 +16,18 @@ from typing import Any
 from unittest.mock import MagicMock, Mock, create_autospec
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Kept,
+    Scenario,
+    all_of,
+    attempting,
+    calling,
+    nothing_was_collected,
+    raising,
+    the_answer_was,
+    the_same_error_reached_the_caller,
+)
 from core import to_iso
 from core.models import (
     AcceleratorPinUndo,
@@ -29,6 +40,7 @@ from core.models import (
     Planned,
     ReplicaUndo,
 )
+from core.replay import CallType, Replay, ReplayEntry
 from mcp_transport import McpClient
 from mitigation.tools import (
     DeploymentsBetween,
@@ -74,6 +86,12 @@ WHETHER_ROLLBACK_WAS_MADE_TOOL = "whether_rollback_was_made"
 WHETHER_SCALE_OUT_WAS_MADE_TOOL = "whether_scale_out_was_made"
 WHETHER_AUTOSCALER_PIN_WAS_MADE_TOOL = "whether_autoscaler_pin_was_made"
 WHETHER_ACCELERATOR_PIN_WAS_MADE_TOOL = "whether_accelerator_pin_was_made"
+# The tiers' names for the two histories a round reads its window from - the
+# write tier's flag history and the read tier's deploy history.
+FLAG_HISTORY_TOOL = "get_recent_flag_changes"
+DEPLOY_HISTORY_TOOL = "get_change_events"
+
+SOME_INCIDENT_ID = "3f9b2c71-8e4d-4a06-b5c2-d17e9a0f6b38"
 
 
 SOME_APPLICATION = "io-shop"
@@ -423,6 +441,140 @@ def test_the_deploy_history_is_asked_to_leave_out_argus_s_own_deployments() -> N
         .then(
             _it_asked_for_others_deployments_alone(fetch)
         )
+
+
+# ---- receipts (spec §4 principle 6) ----
+
+
+@pytest.mark.unit
+def test_the_flag_history_read_leaves_a_receipt_under_the_write_tier_s_name() -> None:
+    # What the round read its window from is a call out of the process, and a
+    # later reader of the incident has to find what the provider answered
+    # without asking it again. Filed for the tier's call, not for this function:
+    # the window and the filter are this side's arithmetic over that answer.
+    some_lookback = timedelta(minutes=30)
+    somebody_elses = _a_change(made_by_argus=False)
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .given(
+            fetch := _a_provider_reporting(somebody_elses)
+        ) \
+        .when(
+            lambda: fetch_recent_flag_changes(
+                _some_mitigation_settings(lookback=some_lookback),
+                fetch=fetch,
+                now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                replay=Replay(SOME_INCIDENT_ID, receipts.take)
+            )
+        ) \
+        .then(
+            _one_receipt(receipts,
+                         tool=FLAG_HISTORY_TOOL,
+                         arguments={"since": to_iso(THE_MOMENT_IT_WAS_CLAIMED - some_lookback)},
+                         answer=[somebody_elses.model_dump(mode="json")])
+        )
+
+
+@pytest.mark.unit
+def test_the_deploy_history_read_leaves_a_receipt_under_the_read_tier_s_name() -> None:
+    some_lookback = timedelta(minutes=30)
+    the_deployment = a_deployment()
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .given(
+            fetch := _a_deploy_history_reporting(the_deployment)
+        ) \
+        .when(
+            lambda: fetch_recent_deployments(
+                _some_mitigation_settings(lookback=some_lookback),
+                fetch=fetch,
+                service=SOME_APPLICATION,
+                now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                replay=Replay(SOME_INCIDENT_ID, receipts.take)
+            )
+        ) \
+        .then(
+            _one_receipt(receipts,
+                         tool=DEPLOY_HISTORY_TOOL,
+                         arguments={
+                             "service": SOME_APPLICATION,
+                             "window_start": to_iso(THE_MOMENT_IT_WAS_CLAIMED - some_lookback),
+                             "window_end": to_iso(THE_MOMENT_IT_WAS_CLAIMED),
+                             "excluding_argus_s_own": True
+                         },
+                         answer=[the_deployment.model_dump(mode="json")])
+        )
+
+
+@pytest.mark.unit
+def test_a_flag_history_that_could_not_be_read_leaves_no_receipt() -> None:
+    # Nothing came back, so there is nothing to keep: a receipt of an answer
+    # nobody gave would read as one in the log.
+    the_provider_s_refusal = RuntimeError("the flag provider could not be reached")
+    receipts: Kept[ReplayEntry] = Kept()
+    fetch = _a_provider_reporting()
+
+    Scenario() \
+        .given(
+            calling(raising(fetch, the_provider_s_refusal))
+        ) \
+        .when(
+            attempting(lambda: fetch_recent_flag_changes(
+                _some_mitigation_settings(),
+                fetch=fetch,
+                now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                replay=Replay(SOME_INCIDENT_ID, receipts.take)
+            ))
+        ) \
+        .then(all_of(
+            the_same_error_reached_the_caller(the_provider_s_refusal),
+            nothing_was_collected(receipts)
+        ))
+
+
+@pytest.mark.unit
+def test_a_deploy_history_that_could_not_be_read_leaves_no_receipt() -> None:
+    the_platform_s_refusal = RuntimeError("the deployment platform could not be reached")
+    receipts: Kept[ReplayEntry] = Kept()
+    fetch = _a_deploy_history_reporting()
+
+    Scenario() \
+        .given(
+            calling(raising(fetch, the_platform_s_refusal))
+        ) \
+        .when(
+            attempting(lambda: fetch_recent_deployments(
+                _some_mitigation_settings(),
+                fetch=fetch,
+                service=SOME_APPLICATION,
+                now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                replay=Replay(SOME_INCIDENT_ID, receipts.take)
+            ))
+        ) \
+        .then(all_of(
+            the_same_error_reached_the_caller(the_platform_s_refusal),
+            nothing_was_collected(receipts)
+        ))
+
+
+def _one_receipt(receipts: Kept[ReplayEntry], *, tool: str,
+                 arguments: dict[str, object], answer: object) -> Assertion[object]:
+    """That exactly one receipt was kept: a tool call against this incident,
+    filed under `tool` with `arguments`, carrying `answer` as JSON."""
+    def assertion(dont_care_result: object) -> bool:
+        kept = receipts.only()
+        wanted = (SOME_INCIDENT_ID, CallType.MCP, tool, {"arguments": arguments},
+                  {"answer": answer})
+        got = (kept.incident_id, kept.call_type, kept.target, kept.request, kept.response)
+
+        if got != wanted:
+            raise AssertionError(f"Expected the receipt {wanted}, got {got}.")
+
+        return True
+
+    return assertion
 
 
 @pytest.mark.integration
