@@ -172,9 +172,10 @@ class RecordRequest(BaseModel):
     """Turns record mode on: the next calls go upstream and are saved.
 
     `keeps_arrivals` stores beside each answer the instant its question
-    arrived. Only for a session that records a set from its first answer: an
-    arrival is in the frame of the run that recorded it, and only a whole
-    capture's run is the one the set's anchor was taken in.
+    arrived. Only for a session that records a set from its first answer, or
+    one that moves what it records into the frame the set's anchor was taken
+    in: an arrival is in the frame of the run that recorded it, and only a
+    whole capture's run is the one the anchor was taken in.
     """
 
     name: str

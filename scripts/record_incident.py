@@ -65,7 +65,16 @@ from alert_source.grafana import (
     STATUS,
     SUMMARY_ANNOTATION,
 )
-from anthropic_double.recordings import RECORDINGS_DIR, load, question_beside
+from anthropic_double.recordings import (
+    RECORDINGS_DIR,
+    arrival_beside,
+    load,
+    load_arrival,
+    load_question,
+    question_beside,
+    save,
+    save_arrival,
+)
 from core import get_settings, to_iso, utc_now
 from core.embedding import collection_for
 from core.events import (
@@ -140,7 +149,9 @@ from tests.e2e.framework.argus import (
     RECORDED_UPSTREAM_DEPENDENCY_FAILURE,
     THE_RECORDINGS_THAT_MUST_CARRY_A_FIX,
     THE_SERVICE_NAME,
+    how_far_the_world_has_moved_since,
     judged_as,
+    rebased,
     stored_as,
     the_anchor_file_for,
     the_held_call_arrived,
@@ -1727,10 +1738,44 @@ def _discard_what_was_not_answered_again(name: str, started_at: float) -> list[P
         if path.stat().st_mtime < started_at
     ]
     for path in stale:
-        path.unlink()
-        question_beside(path).unlink(missing_ok=True)
+        _deleted(path)
 
     return stale
+
+
+def _beside(answer: Path) -> list[Path]:
+    """Every file stored beside one answer: the question it was given to, and
+    the instant that question arrived.
+
+    One list for every move a set makes, because an answer moved without one of
+    them leaves it behind under the old name - where the answer that takes that
+    name next is served with an arrival, or compared with a question, that was
+    never its own.
+    """
+    return [question_beside(answer), arrival_beside(answer)]
+
+
+def _deleted(answer: Path) -> None:
+    """Deletes one answer and whatever is stored beside it."""
+    answer.unlink()
+    for beside in _beside(answer):
+        beside.unlink(missing_ok=True)
+
+
+def _renamed(answer: Path, to: Path) -> None:
+    """Moves one answer to `to`, and whatever is stored beside it with it."""
+    for beside, there in zip(_beside(answer), _beside(to), strict=True):
+        if beside.exists():
+            beside.rename(there)
+    answer.rename(to)
+
+
+def _copied(answer: Path, to: Path) -> None:
+    """Copies one answer to `to`, and whatever is stored beside it with it."""
+    for beside, there in zip(_beside(answer), _beside(to), strict=True):
+        if beside.exists():
+            shutil.copyfile(beside, there)
+    shutil.copyfile(answer, to)
 
 
 # Where a postmortem-only run records the write-up before it is put in place.
@@ -1831,8 +1876,7 @@ def _put_the_synopsis_in_place(stored: str, begins: int) -> list[str]:
         raise RuntimeError(f"[{stored}] recorded no synopsis - the old one is put back")
 
     for old in _the_set_named(f"{stored}{_THE_OLD_SYNOPSIS}"):
-        old.unlink()
-        question_beside(old).unlink(missing_ok=True)
+        _deleted(old)
 
     _moved(afresh, stored, begins)
 
@@ -1845,10 +1889,210 @@ def _moved(answers: list[Path], into: str, begins: int) -> None:
     for offset, answer in enumerate(answers):
         position = begins + offset
         named = into if position == 0 else f"{into}-{position + 1}"
-        asked = question_beside(answer)
-        answer.rename(RECORDINGS_DIR / f"{named}.json")
-        if asked.exists():
-            asked.rename(question_beside(RECORDINGS_DIR / f"{named}.json"))
+        _renamed(answer, RECORDINGS_DIR / f"{named}.json")
+
+
+# Where a run recording a walk from one of its answers on keeps the set's old
+# answers from there while it runs, and where it records the new ones before
+# they are put in place. Not digits after the name, for the write-up's reason.
+_THE_OLD_WALK: Final = "-walk-set-aside"
+_THE_WALK_AFRESH: Final = "-walk-afresh"
+
+
+def _the_walk_is_set_aside_from(stored: str, answer: int) -> int:
+    """Moves the set's answers from its `answer`th on out of it, and says where
+    the ones recorded afresh go - the position that answer held.
+
+    Out of the set, as the synopsis's is, rather than left out of the seeding
+    as the write-up's is: what stays is seeded exactly as the suite seeds a
+    set, and the call none of it answers is the one recorded.
+
+    Refused, before anything is spent, where the set holds no answer at that
+    position; where an answer before it is the write-up's, since from the
+    write-up on is `--postmortem-only`'s and `--synopsis-only`'s to record; and
+    where an answer before it kept no question, since nothing could then tell
+    whether it was asked what it was recorded to.
+    """
+    answers = _the_set_named(stored)
+
+    if len(answers) < answer:
+        raise RuntimeError(f"[{stored}] holds [{len(answers)}] answers, so none at answer "
+                           f"[{answer}] to record from")
+
+    begins = answer - 1
+
+    written_up = [before.stem for before in answers[:begins] if _calls_the_write_up(before)]
+    if written_up:
+        raise RuntimeError(f"[{stored}] is written up before answer [{answer}], in "
+                           f"{written_up} - record the write-up with --postmortem-only")
+
+    unasked = [before.stem for before in answers[:begins]
+               if not question_beside(before).exists()]
+    if unasked:
+        raise RuntimeError(f"[{stored}] kept no question beside {unasked}, so nothing can "
+                           f"tell whether they are still asked what they answered")
+
+    _moved(answers[begins:], f"{stored}{_THE_OLD_WALK}", 0)
+
+    return begins
+
+
+def _the_old_walk_is_put_back(stored: str) -> None:
+    """Returns the set-aside answers to the end of their set - nothing, where
+    none were set aside."""
+    _moved(_the_set_named(f"{stored}{_THE_OLD_WALK}"), stored, len(_the_set_named(stored)))
+
+
+def _the_held_call_is_the_answer(stored: str,
+                                 answer: int,
+                                 shift: timedelta | None,
+                                 dry: bool) -> None:
+    """Refuses the held call, at no cost, unless every answer before it was
+    asked what it was recorded to, as the double compares a question, and it
+    is the call the set's `answer`th answer was given to - offered the tools
+    that one was.
+
+    The first, because a suffix recorded behind an answer given to a question
+    this code no longer asks continues a walk this code would not walk: the
+    record has to begin at the first answer that diverged. The second, because
+    the walk branches on the live world as well as on its answers: a revert
+    that confirms where it once refuted ends the walk, and the call held is
+    then the write-up's, paid for as the investigation's. Both are what the
+    double reports of the call it holds.
+
+    `dry` says what was found and refuses the call whatever it was - with the
+    shift the answers recorded afresh would be moved back by, and which of the
+    set-aside answers do not come back to themselves moved there and back.
+    """
+    expected = load_question(f"{stored}{_THE_OLD_WALK}")
+    expected_tools = (None if expected is None
+                      else [tool[NAME_KEY] for tool in expected.get(_THE_TOOLS_OFFERED, [])])
+
+    with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
+        state = control.get("/double-control/state")
+        state.raise_for_status()
+        diverged = state.json()["diverged"]
+        offered = state.json()["held_tools"]
+
+    refused: list[str] = []
+
+    if diverged:
+        refused.append(f"answers before it were asked something their recordings were "
+                       f"not, in {diverged} - record from the first of them")
+
+    if expected_tools is None:
+        refused.append(f"answer [{answer}] kept no question to tell its call by")
+    elif offered != expected_tools:
+        refused.append(f"the held call was offered {offered}, where answer [{answer}] was "
+                       f"given to a call offered {expected_tools}")
+
+    if dry:
+        print(f"shift: {shift}")
+        print(f"diverged: {diverged or 'nothing'}")
+        print(f"held call offered: {offered}")
+        print(f"answer [{answer}] was given to a call offered: {expected_tools}")
+        unround = _what_does_not_come_back(stored, shift)
+        print(f"moved there and back, not itself: {', '.join(unround) or 'none'}")
+
+    if refused or dry:
+        for double in (ANTHROPIC_DOUBLE_BASE_URL, JUDGE_ANTHROPIC_DOUBLE_BASE_URL):
+            with httpx2.Client(base_url=double, timeout=10.0) as control:
+                control.post("/double-control/reset").raise_for_status()
+
+    if refused:
+        raise RuntimeError(f"[{stored}]'s held call refused before it reached the real "
+                           f"model: {'; '.join(refused)}")
+
+
+# The field of a Messages API request listing the tools a call was offered.
+_THE_TOOLS_OFFERED: Final = "tools"
+
+
+def _what_does_not_come_back(stored: str, shift: timedelta | None) -> list[str]:
+    """The set-aside answers that are not themselves once moved by `shift` and
+    back - which an answer recorded afresh and moved back would not be either.
+
+    A date alone moves as its midnight would, so a shift of part of a day can
+    bring one back a day off: the imprecision every replay already has.
+    """
+    if shift is None:
+        return []
+
+    return [answer.stem for answer in _the_set_named(f"{stored}{_THE_OLD_WALK}")
+            if rebased(rebased(load(answer.stem), shift), -shift) != load(answer.stem)]
+
+
+def _the_walk_is_recorded_afresh(stored: str) -> None:
+    """Names where the held call and every one after it are recorded, then lets
+    it go to the real model.
+
+    Keeping arrivals where the set kept them: a replay moves a read's window by
+    how late its question came, and an answer stored with no arrival beside it
+    in a set that has them is served with none - or, put where an older answer
+    was, with that one's.
+    """
+    with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
+        control.post(
+            "/double-control/record",
+            json={"name": f"{stored}{_THE_WALK_AFRESH}",
+                  "keeps_arrivals": load_arrival(stored) is not None}
+        ).raise_for_status()
+        control.post("/double-control/release").raise_for_status()
+
+
+def _put_the_walk_in_place(stored: str, begins: int, shift: timedelta | None) -> list[str]:
+    """Puts the answers just recorded where the set-aside ones were, each moved
+    into the world the set's anchor names, drops the set-aside ones, and says
+    what the set now holds - or, where nothing was recorded, puts the old ones
+    back.
+
+    Moved back by the shift this run was seeded with. The answers before them
+    are in the anchor's world, and a replay moves the whole set by one shift
+    on the way in; an answer left in this run's world would land in every
+    replay as many days late as this run came after the anchor - reading
+    windows the incident is not in.
+    """
+    afresh = _the_set_named(f"{stored}{_THE_WALK_AFRESH}")
+
+    if not afresh:
+        _the_old_walk_is_put_back(stored)
+        raise RuntimeError(f"[{stored}] recorded nothing from answer [{begins + 1}] - the old "
+                           f"answers are put back")
+
+    if shift is not None:
+        for answer in afresh:
+            _moved_back(answer.stem, shift)
+
+    for old in _the_set_named(f"{stored}{_THE_OLD_WALK}"):
+        _deleted(old)
+
+    _moved(afresh, stored, begins)
+
+    return [answer.stem for answer in _the_set_named(stored)]
+
+
+def _the_double_stops_recording() -> None:
+    """Takes the walk's double out of record mode before what it recorded is
+    moved.
+
+    A walk still recording - the wait for it timed out, or the run was
+    interrupted - would otherwise go on forwarding paid calls and saving them
+    under the afresh name after its answers had been put in place - where the
+    next run's put-in-place finds them, and takes any beyond its own answers
+    for its own, into the set after them.
+    """
+    with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
+        control.post("/double-control/reset").raise_for_status()
+
+
+def _moved_back(name: str, shift: timedelta) -> None:
+    """One answer recorded in this run's world, and the instant its question
+    arrived, moved back into the anchor's by `shift`."""
+    save(name, rebased(load(name), -shift))
+
+    arrived = load_arrival(name)
+    if arrived is not None:
+        save_arrival(name, arrived - shift)
 
 
 def _the_write_up_was_asked_nothing_new(stored: str, refusing: bool = True) -> None:
@@ -1912,15 +2156,11 @@ def _the_walk_is_taken_from(source: str, stored: str, whole: bool = False) -> No
     taken = answers if whole else answers[:the_investigations_end + 1] + answers[the_write_up:]
 
     for old in _the_set_named(stored):
-        old.unlink()
-        question_beside(old).unlink(missing_ok=True)
+        _deleted(old)
 
     for position, answer in enumerate(taken):
         named = stored if position == 0 else f"{stored}-{position + 1}"
-        shutil.copyfile(answer, RECORDINGS_DIR / f"{named}.json")
-        if question_beside(answer).exists():
-            shutil.copyfile(question_beside(answer),
-                            question_beside(RECORDINGS_DIR / f"{named}.json"))
+        _copied(answer, RECORDINGS_DIR / f"{named}.json")
 
     anchor = the_anchor_file_for(source)
     if anchor.exists():
@@ -1950,16 +2190,9 @@ def _put_the_write_up_in_place(stored: str, begins: int) -> list[str]:
         raise RuntimeError(f"[{stored}] recorded no write-up - the old one is left in place")
 
     for old in _the_set_named(stored)[begins:]:
-        old.unlink()
-        question_beside(old).unlink(missing_ok=True)
+        _deleted(old)
 
-    for offset, answer in enumerate(afresh):
-        position = begins + offset
-        named = stored if position == 0 else f"{stored}-{position + 1}"
-        asked = question_beside(answer)
-        answer.rename(RECORDINGS_DIR / f"{named}.json")
-        if asked.exists():
-            asked.rename(question_beside(RECORDINGS_DIR / f"{named}.json"))
+    _moved(afresh, stored, begins)
 
     return [answer.stem for answer in _the_set_named(stored)]
 
@@ -2063,7 +2296,9 @@ def _capture(recording: _Recording,
              postmortem_only: bool = False,
              synopsis_only: bool = False,
              over_a_moved_write_up: bool = False,
-             judge_only: bool = False) -> None:
+             judge_only: bool = False,
+             from_answer: int | None = None,
+             dry: bool = False) -> None:
     """Drives the one incident this recording is of, and says what came of it.
 
     The name asked for on the command line is the *case*; the name on disk is
@@ -2086,6 +2321,15 @@ def _capture(recording: _Recording,
     write-up and synopsis included, and only the judge's reading of them goes
     to the real model. Every capture but a plain replay records the judge too,
     since whatever is written afresh is judged afresh.
+
+    `from_answer` records the walk from that answer of its set on, and
+    everything after it: the answers before it replay, and the call none of
+    them answers is held and refused, at no cost, unless each of them was asked
+    what it was recorded to, as the double compares a question, and the call
+    is the one that answer was given to. What is recorded is moved back into
+    the world the set's anchor names, so the set replays as one walk. `dry`
+    stops at the held call - says what was found, refuses it, and puts the
+    set back as it was.
     """
     stored = stored_as(recording.name)
     # Whether the walk's own answers come from its stored set.
@@ -2103,10 +2347,13 @@ def _capture(recording: _Recording,
 
     begins = (_where_the_write_up_begins(stored) if postmortem_only
               else _the_old_synopsis_is_set_aside(stored) if synopsis_only
+              else _the_walk_is_set_aside_from(stored, from_answer) if from_answer is not None
               else 0)
     afresh_only = postmortem_only or synopsis_only
+    # Whether part of the set replays and what follows it is recorded over it.
+    spliced = afresh_only or from_answer is not None
 
-    if not walk_replays and not afresh_only:
+    if not walk_replays and not spliced:
         _arm_the_double(stored)
 
     # Read before anything is written, and from the clock the files are stamped
@@ -2114,51 +2361,75 @@ def _capture(recording: _Recording,
     # every comparison after this point is against this moment.
     started_at = time.time()
 
-    _a_world_this_recording_can_be_captured_in()
+    # The set-aside answers go back wherever this stops before the walk is
+    # under way, so a run that never got as far as the held call changes
+    # nothing on disk.
+    try:
+        _a_world_this_recording_can_be_captured_in()
 
-    # A walk that replays is answered about the world it was recorded in, so
-    # the shop is told that world's anchor before it seeds. Not on a fresh
-    # capture: its world is the one this run writes the anchor of.
-    if walk_replays or afresh_only:
-        the_recorded_anchor_was_staged(recording.name)
+        # A walk that replays is answered about the world it was recorded in,
+        # so the shop is told that world's anchor before it seeds. Not on a
+        # fresh capture: its world is the one this run writes the anchor of.
+        if walk_replays or spliced:
+            the_recorded_anchor_was_staged(recording.name)
 
-    staged = (
-        _stage(recording.scenario) if recording.scenario
-        else _Staged(seeded_at=None, rule_uid=None)
-    )
+        staged = (
+            _stage(recording.scenario) if recording.scenario
+            else _Staged(seeded_at=None, rule_uid=None)
+        )
 
-    if not walk_replays and not afresh_only:
-        _write_the_anchor(stored, staged.seeded_at)
+        if not walk_replays and not spliced:
+            _write_the_anchor(stored, staged.seeded_at)
 
-    # After staging, because the rebasing reads when this world was seeded;
-    # and record mode after the seeds, because a seed is served ahead of it.
-    # A replay is seeded here too, and by the suite's own seeder: answers served
-    # as they were stored name instants from the day they were recorded, and
-    # the walk replaying them is in a world staged today.
-    # The synopsis-only seeding is the whole set, its synopsis already set aside.
-    if walk_replays or synopsis_only:
-        the_model_answers_from(recording.name)()
-    elif postmortem_only:
-        the_model_answers_from(recording.name, less_postmortem=True)()
+        # After staging, because the rebasing reads when this world was seeded;
+        # and record mode after the seeds, because a seed is served ahead of
+        # it. A replay is seeded here too, and by the suite's own seeder:
+        # answers served as they were stored name instants from the day they
+        # were recorded, and the walk replaying them is in a world staged today.
+        # The synopsis-only seeding is the whole set, its synopsis already set
+        # aside, and so is a walk's recorded from an answer on.
+        if walk_replays or synopsis_only or from_answer is not None:
+            the_model_answers_from(recording.name)()
+        elif postmortem_only:
+            the_model_answers_from(recording.name, less_postmortem=True)()
 
-    if not replaying:
-        _arm_the_judge(stored)
+        # The shift the seeding just moved the set by, taken once and from the
+        # suite's own reading, so the answers recorded afresh go back into the
+        # anchor's world by exactly what brought the others out of it.
+        shift = how_far_the_world_has_moved_since(stored) if from_answer is not None else None
 
-    # After the seeding, never before it: seeding resets the double first, and a
-    # reset ends whatever hold a case had already armed - which left a walk
-    # answered straight through while its case waited for a held first turn.
-    if recording.and_then:
-        recording.and_then()
+        if not replaying and not dry:
+            _arm_the_judge(stored)
 
-    incident_id = _an_incident_was_opened_by(
-        service, recording.alert_name, staged.rule_uid, recording.scenario,
-        recording.a_false_alarm
-    )
+        # After the seeding, never before it: seeding resets the double first,
+        # and a reset ends whatever hold a case had already armed - which left a
+        # walk answered straight through while its case waited for a held first
+        # turn.
+        if recording.and_then:
+            recording.and_then()
+
+        if from_answer is not None:
+            # Before the alert, not once the case is done with the walk as the
+            # write-up's is: the call recorded from can come seconds in. A call
+            # finding the queue dry before the hold would be refused by the
+            # double, not forwarded - a free rerun, never a paid one.
+            with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
+                control.post("/double-control/hold-when-dry").raise_for_status()
+
+        incident_id = _an_incident_was_opened_by(
+            service, recording.alert_name, staged.rule_uid, recording.scenario,
+            recording.a_false_alarm
+        )
+    except BaseException:
+        if from_answer is not None:
+            _the_old_walk_is_put_back(stored)
+        raise
 
     print(f"incident [{incident_id}] drove scenario [{recording.scenario or 'none'}]")
 
     asked_for_the_write_up = False
     asked_for_the_synopsis = False
+    asked_for_the_walk = False
 
     # The account is printed whatever happened to the walk. A walk that never
     # finished is the one whose timeline is worth reading - it is the only
@@ -2188,6 +2459,17 @@ def _capture(recording: _Recording,
         if recording.resolved_by:
             recording.resolved_by(incident_id)
 
+        if from_answer is not None:
+            _the_write_up_was_asked_for(incident_id, recording.may_take_seconds,
+                                        what=f"answer [{from_answer}]")
+            _the_held_call_is_the_answer(stored, from_answer, shift, dry)
+
+            if dry:
+                return
+
+            _the_walk_is_recorded_afresh(stored)
+            asked_for_the_walk = True
+
         if postmortem_only:
             _the_write_up_was_asked_for(incident_id, recording.may_take_seconds)
             _the_held_call_is_the_write_up(incident_id, recording.ends_as)
@@ -2214,12 +2496,24 @@ def _capture(recording: _Recording,
         if judge_only:
             _the_replay_held_under_the_judge(stored, incident_id)
     finally:
-        if postmortem_only and asked_for_the_write_up:
+        # Put in place before the walk is judged, whatever the judgement: a
+        # capture refused is still kept on disk, as every one is, and git gives
+        # the old answers back for nothing where the paid ones are gone.
+        if from_answer is not None and asked_for_the_walk:
+            _the_double_stops_recording()
+            print(f"recorded: {', '.join(_put_the_walk_in_place(stored, begins, shift))}")
+        elif from_answer is not None:
+            _the_old_walk_is_put_back(stored)
+            print(f"recorded: nothing - the walk was not recorded from answer "
+                  f"[{from_answer}], and the old answers are put back")
+        elif postmortem_only and asked_for_the_write_up:
+            _the_double_stops_recording()
             print(f"recorded: {', '.join(_put_the_write_up_in_place(stored, begins))}")
         elif postmortem_only:
             print("recorded: nothing - the write-up was never asked for, and the old "
                   "one is left in place")
         elif synopsis_only and asked_for_the_synopsis:
+            _the_double_stops_recording()
             print(f"recorded: {', '.join(_put_the_synopsis_in_place(stored, begins))}")
         elif synopsis_only:
             _the_old_synopsis_is_put_back(stored)
@@ -2522,6 +2816,21 @@ def main() -> int:
              "grounding judge answers of them",
     )
     parser.add_argument(
+        "--from-answer",
+        type=int,
+        metavar="N",
+        help="replay each walk's stored answers before its Nth, and record the walk "
+             "afresh from there - refusing, before anything is spent, a walk whose "
+             "earlier answers were asked anything their recordings were not, or whose "
+             "held call is not the one its Nth answer was given to",
+    )
+    parser.add_argument(
+        "--dry",
+        action="store_true",
+        help="with --from-answer, stop at the call that would be recorded: say whether "
+             "it would be, refuse it, and leave every recording as it was",
+    )
+    parser.add_argument(
         "--hold",
         action="store_true",
         help="keep the stack up once every capture is done, until Enter - so what "
@@ -2530,9 +2839,17 @@ def main() -> int:
     arguments = parser.parse_args()
 
     if sum((arguments.replay, arguments.postmortem_only, arguments.synopsis_only,
-            arguments.judge_only)) > 1:
-        parser.error("--replay, --postmortem-only, --synopsis-only and --judge-only are one "
-                     "each")
+            arguments.judge_only, arguments.from_answer is not None)) > 1:
+        parser.error("--replay, --postmortem-only, --synopsis-only, --judge-only and "
+                     "--from-answer are one each")
+
+    # The first answer is the whole walk, which a plain capture records.
+    if arguments.from_answer is not None and arguments.from_answer < 2:
+        parser.error("--from-answer starts at the second answer; the first is a whole "
+                     "capture, with no option")
+
+    if arguments.dry and arguments.from_answer is None:
+        parser.error("--dry is --from-answer's")
 
     _the_two_declarations_of_a_fix_agree()
 
@@ -2551,7 +2868,9 @@ def main() -> int:
                      postmortem_only=arguments.postmortem_only,
                      synopsis_only=arguments.synopsis_only,
                      over_a_moved_write_up=arguments.over_a_moved_write_up,
-                     judge_only=arguments.judge_only)
+                     judge_only=arguments.judge_only,
+                     from_answer=arguments.from_answer,
+                     dry=arguments.dry)
         except _AWalkIsStillLive as error:
             print(f"STOPPED at {recording.name}: {error}")
             failed.extend(left.name for left in asked_for[position:])

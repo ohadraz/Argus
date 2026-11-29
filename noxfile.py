@@ -3017,7 +3017,13 @@ def record(session: nox.Session, mode: str) -> None:
         # the walk they follow was recorded against the world a replay draws,
         # and the paid calls take their seconds whatever the clock says. A
         # fresh capture stays on the real clock, where a real model's answer
-        # takes the time it takes.
+        # takes the time it takes - and so does a walk recorded from one of its
+        # answers on (`--from-answer`), though the answers before it replay. Its
+        # paid calls are inside the walk, where the replay's faster clock would
+        # age a staged change out of the window the walk looks back over while
+        # the model thinks; and the arrivals it keeps are at a whole capture's
+        # pace, which is what a replay's moves for a late question are built
+        # against.
         on_a_simulated_clock=any(flag in session.posargs
                                  for flag in (_RE_RECORDING_THE_WRITE_UP_ALONE,
                                               _RE_RECORDING_THE_SYNOPSIS_ALONE,

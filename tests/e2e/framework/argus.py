@@ -984,7 +984,7 @@ def _seed_the_answers(control: httpx2.Client,
     """Queues every answer recorded for this case, in order, each once."""
     stored = stored_as(recording)
     _unless_the_shop_drew_another_world(stored)
-    shift =_how_far_the_world_has_moved_since(stored)
+    shift = how_far_the_world_has_moved_since(stored)
     answers = the_answers_recorded_for(stored, control)
 
     if less_code_fix:
@@ -1007,7 +1007,7 @@ def _seed_the_judge(recording: str) -> None:
     did not.
     """
     stored = stored_as(recording)
-    shift = _how_far_the_world_has_moved_since(stored)
+    shift = how_far_the_world_has_moved_since(stored)
 
     with httpx2.Client(base_url=JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
                        timeout=REQUEST_TIMEOUT_SECONDS) as control:
@@ -1048,7 +1048,7 @@ def _a_rebased_seed(answered_once: str,
                     walk_began: datetime | None) -> dict[str, Any]:
     """One recorded answer as a seed in this run's world - and, where its
     arrival was kept, with what moves when it is served."""
-    body = _rebased(load(answered_once), shift)
+    body = rebased(load(answered_once), shift)
     seed: dict[str, Any] = {"body": body, "recorded_as": answered_once,
                             "repeat": _SERVED_ONCE}
     arrived = load_arrival(answered_once)
@@ -1152,7 +1152,7 @@ def _unless_the_shop_drew_another_world(recording: str) -> None:
         )
 
 
-def _how_far_the_world_has_moved_since(recording: str) -> timedelta | None:
+def how_far_the_world_has_moved_since(recording: str) -> timedelta | None:
     """The gap between the world a set was captured in and the world it is
     about to answer about - or `None` where there is no telling.
 
@@ -1211,7 +1211,7 @@ def _the_instant_this_run_was_seeded() -> datetime | None:
     return parse_iso(seeded_at) if seeded_at else None
 
 
-def _rebased(answer: dict[str, Any], shift: timedelta) -> dict[str, Any]:
+def rebased(answer: dict[str, Any], shift: timedelta) -> dict[str, Any]:
     """One recorded answer with every clock time in it moved into this run's world.
 
     Not the retrieval windows alone. A walk replayed in front of a live model -
