@@ -37,6 +37,7 @@ from deployment_platform import (
     Autoscaler,
     AutoscalerBounds,
     DeploymentPlatformError,
+    DeploymentPlatformReads,
     DeploymentRecord,
     Mark,
     MarkedObject,
@@ -48,10 +49,19 @@ from deployment_platform import (
     SyncPhase,
     SyncRun,
 )
-from deployment_platform.argocd import ANOTHER_OPERATION_IN_PROGRESS, ArgoCd, ArgoCdSettings
+from deployment_platform.argocd import (
+    ANOTHER_OPERATION_IN_PROGRESS,
+    ArgoCd,
+    ArgoCdReads,
+    ArgoCdReadSettings,
+    ArgoCdSettings,
+)
 
 SOME_APPLICATION = "io-shop"
 SOME_TOKEN = "some-argocd-token"
+# The read tier's own credential: an account that can read the platform and
+# change nothing on it.
+SOME_READ_TOKEN = "some-argocd-read-token"
 # The account Argus signs in as, which is how a deployment it started is told
 # from anybody else's - and somebody else's.
 THE_ACCOUNT_ARGUS_SIGNS_IN_AS = "Argus"
@@ -259,6 +269,53 @@ def _argo_cd_over(platform: Any,
     )
 
 
+def _argo_cd_reads_over(platform: Any,
+                        read_token: str = SOME_READ_TOKEN,
+                        argus: str = THE_ACCOUNT_ARGUS_SIGNS_IN_AS) -> ArgoCdReads:
+    """The read tier's adapter, configured as `_argo_cd_over`'s is for the routes
+    a read asks, and reaching only `platform`."""
+    return ArgoCdReads(
+        ArgoCdReadSettings(
+            argocd_base_url=DONT_CARE_BASE_URL,
+            argocd_read_token=read_token,
+            argocd_actor=argus,
+            argocd_application_path="/api/v1/applications/{application}",
+            argocd_resource_path="/api/v1/applications/{application}/resource",
+            argocd_resource_tree_path=(
+                "/api/v1/applications/{application}/resource-tree"
+            ),
+            scale_namespace=SOME_SCALE_NAMESPACE
+        ),
+        transport=httpx2.MockTransport(platform)
+    )
+
+
+# Every read the read tier asks the platform.
+EVERY_READ = [
+    pytest.param(lambda argo_cd: argo_cd.deployments_of(SOME_APPLICATION), id="deployments"),
+    pytest.param(lambda argo_cd: argo_cd.rollout_of(SOME_APPLICATION), id="rollout"),
+    pytest.param(lambda argo_cd: argo_cd.placements_of(SOME_APPLICATION), id="placements")
+]
+
+
+def _a_platform_answering_every_read() -> _Platform:
+    """The platform answering each of `EVERY_READ` with something to read."""
+    return _Platform() \
+        .answering(GET, THE_APPLICATION, _ok(_an_application(history=[{
+            "id": 7,
+            "revision": "26f1d7e",
+            "deployedAt": "2026-10-07T09:14:00Z",
+            "initiatedBy": {"username": SOMEBODY_ELSE}
+        }]))) \
+        .answering(GET, THE_RESOURCE, _ok(_a_managed_resource(
+            _a_deployment_running(SOME_APPLICATION, THE_IMAGES)
+        ))) \
+        .answering(GET, THE_RESOURCE_TREE, _ok(_a_placed_tree(
+            [_a_pod_on("io-shop-1", "gpu-node-1", "2026-10-07T09:14:00Z")],
+            [_a_host("gpu-node-1", SOME_CARD)]
+        )))
+
+
 def _an_application(syncing: dict[str, Any] | None = None,
                     history: list[dict[str, Any]] | None = None,
                     metadata: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -418,6 +475,54 @@ def test_an_empty_credential_sends_no_authorization_header() -> None:
         .given(argo_cd := _argo_cd_over(platform, auth_token="")) \
         .when(lambda: argo_cd.is_syncing_itself(SOME_APPLICATION)) \
         .then(lambda _: _the_last_request_carried_no(platform, "Authorization"))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("read", EVERY_READ)
+def test_the_read_tier_s_requests_carry_its_own_credential(
+    read: Callable[[DeploymentPlatformReads], object]
+) -> None:
+    # Never the write tier's: an account that can roll back is one the read
+    # tier could roll back with.
+    platform = _a_platform_answering_every_read()
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_reads_over(platform, read_token=SOME_READ_TOKEN)) \
+        .when(lambda: read(argo_cd)) \
+        .then(lambda _: _the_last_request_carried(
+            platform, "Authorization", f"Bearer {SOME_READ_TOKEN}"
+        ))
+
+
+@pytest.mark.unit
+def test_an_empty_read_credential_sends_no_authorization_header() -> None:
+    # As the write tier's: the demo's stand-in answers a read that carries none.
+    platform = _a_platform_answering_every_read()
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_reads_over(platform, read_token="")) \
+        .when(lambda: argo_cd.deployments_of(SOME_APPLICATION)) \
+        .then(lambda _: _the_last_request_carried_no(platform, "Authorization"))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("read", EVERY_READ)
+def test_the_read_tier_asks_what_the_write_tier_asks_and_reads_it_alike(
+    read: Callable[[DeploymentPlatformReads], object]
+) -> None:
+    # One read, two credentials: what each tier sends and makes of the answer
+    # is the same request and the same value, so every read pinned below
+    # through the write tier's adapter is pinned for the read tier's too.
+    write_tier_s_platform = _a_platform_answering_every_read()
+    read_tier_s_platform = _a_platform_answering_every_read()
+
+    Scenario() \
+        .given(write_tier_read := read(_argo_cd_over(write_tier_s_platform))) \
+        .when(lambda: read(_argo_cd_reads_over(read_tier_s_platform))) \
+        .then(all_of(
+            the_answer_was(write_tier_read),
+            lambda _: _asked_alike(read_tier_s_platform, write_tier_s_platform)
+        ))
 
 
 # ---------------------------------------------------------------------------
@@ -1906,6 +2011,22 @@ def _the_last_request_carried(platform: _Platform, header: str, value: str) -> b
         raise AssertionError(
             f"Expected the request to carry [{header}: {value}], and it carried "
             f"[{carried}]."
+        )
+
+    return True
+
+
+def _asked_alike(platform: _Platform, other: _Platform) -> bool:
+    """Whether both platforms were asked the same requests - method, path and
+    query, in order - whatever credential each carried."""
+    def asked(of: _Platform) -> list[tuple[str, str, str]]:
+        return [(request.method, request.url.path, str(request.url.query))
+                for request in of.asked]
+
+    if asked(platform) != asked(other):
+        raise AssertionError(
+            f"Expected the same requests, and one was asked {asked(platform)} where "
+            f"the other was asked {asked(other)}."
         )
 
     return True

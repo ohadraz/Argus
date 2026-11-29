@@ -48,6 +48,14 @@ anywhere; so outside the walk, the worker's root that binds the walk, and the
 kernel, nothing names `admit`, imports everything from the policy, or reaches a
 private name of it.
 
+And it holds the read tier to its reads, for the same reason. Each adapter with
+two tiers writes its read side and its write side - the class that writes, and
+the settings holding the credential that does - in one module, so import-linter
+can only allow both or forbid both. Outside each adapter and the write tier's
+root, nothing names a write side, imports everything from its module, or reaches
+it as an attribute: a read tier built with one would hold a rollback, whatever
+its port is typed as.
+
 And it holds each process's root to what its process installs. The roots are
 one package, `apps`, with one extra per process (`argus-apps[web]`, ...), so
 that installing the web process installs no agent - and import-linter cannot
@@ -198,6 +206,22 @@ ADMIT = "admit"
 # caller: a Mitigator that called it with the address its own action names
 # would admit that action wherever it was aimed.
 WHO_MAY_ADMIT = frozenset({"orchestrator", "apps.worker", KERNEL})
+
+# Each adapter's write side - the class that writes, and the settings holding the
+# credential that does - by the module it is spelled from. Written beside the
+# read side in the same module, which is why import-linter, seeing modules, cannot
+# hold the line, and why a name is what is refused. The read tier is held to its
+# reads by its root building the read side alone: a root that built a write side
+# would hand the read server a rollback, whatever its port is typed as.
+THE_WRITE_SIDES = {
+    "deployment_platform.argocd": frozenset({"ArgoCd", "ArgoCdSettings"}),
+    "flag_provider.unleash": frozenset({"Unleash", "UnleashSettings"}),
+    "code_host.github": frozenset({"GitHub", "GitHubSettings"})
+}
+# Who may name one besides its own adapter: the write tier's root, which builds
+# every one. An allow-list rather than the read tier's modules forbidden, so a
+# root added later, or a library, is held with no list to keep.
+WHO_MAY_WRITE = frozenset({"apps.write_mcp"})
 
 # The package every process's root lives in, its configuration, and how a
 # workspace package is named as a distribution.
@@ -998,6 +1022,82 @@ def _the_admissions_in(source: str) -> list[int]:
     return sorted(lines)
 
 
+def the_write_sides_named_outside_the_write_tier(
+    sources: Mapping[str, str]
+) -> list[tuple[str, int]]:
+    """Every place a module other than an adapter and the write tier's root
+    reaches that adapter's write side, as the module and the line.
+
+    `sources` is each module's source, keyed by its dotted name. Reaching is any
+    spelling that gets the name used: importing it from the adapter or a module
+    of it, under any name; importing everything from one; or naming it as an
+    attribute of the adapter's module however that was bound. Every import is
+    walked, deferred ones included, as `admit`'s rule walks them.
+
+    Empty where only the write tier names a write side.
+    """
+    return sorted(
+        (module, lineno)
+        for module, source in sources.items()
+        for home, write_side in THE_WRITE_SIDES.items()
+        if not _is_within(module, WHO_MAY_WRITE | {home})
+        for lineno in _the_names_reached_in(source, home, write_side)
+    )
+
+
+def _the_names_reached_in(source: str, home: str, names: frozenset[str]) -> list[int]:
+    """The line of every place this source reaches one of `names` of `home`,
+    or of a module beneath it."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []  # not this guard's complaint; ruff and mypy both say so first
+
+    # The names `home`, or a module beneath it, is bound to here - and its
+    # package, which an `import` of any of the package's modules binds by name.
+    bound: set[str] = set()
+    package = home.split(".")[0]
+    lines: list[int] = []
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and not node.level and node.module is not None:
+            if _is_within(node.module, [home]):
+                for alias in node.names:
+                    if alias.name in names or alias.name == "*":
+                        lines.append(node.lineno)
+                    else:
+                        # `from code_host.github import hosting`: a module of
+                        # the adapter, or a name no write side is reached through.
+                        bound.add(alias.asname or alias.name)
+            else:
+                bound.update(alias.asname or alias.name for alias in node.names
+                             if _is_within(f"{node.module}.{alias.name}", [home]))
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname is not None:
+                    if _is_within(alias.name, [home]):
+                        bound.add(alias.asname)
+                    elif _is_within(home, [alias.name]):
+                        # `import deployment_platform as x` binds the package:
+                        # the adapter is `x.argocd`.
+                        bound.add(alias.asname + home[len(alias.name):])
+                elif alias.name.split(".")[0] == package:
+                    # Any `import deployment_platform...` without `as` binds the
+                    # package itself, and the adapter is reachable through it.
+                    bound.add(home)
+
+    lines.extend(
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and node.attr in names
+        and (within := _the_dotted_name_of(node.value)) is not None
+        and _is_within(within, bound)
+    )
+
+    return sorted(lines)
+
+
 def _the_shipped_modules() -> dict[str, Path]:
     """Every module that ships, by its dotted name: the source trees under
     `modules/`, and not their suites - a suite builds admissions to hand the
@@ -1026,6 +1126,29 @@ def _only_the_walk_admits() -> None:
             )
             + f"\nOnly {', '.join(sorted(WHO_MAY_ADMIT))} name `{AUTONOMY}.{ADMIT}`; "
               f"everybody else may name `Admitted` and nothing more of it.",
+            file=sys.stderr
+        )
+        sys.exit(1)
+
+
+def _only_the_write_tier_writes() -> None:
+    """Refuses a module other than an adapter and the write tier's root that
+    names the adapter's write side."""
+    modules = _the_shipped_modules()
+    reached = the_write_sides_named_outside_the_write_tier(
+        {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
+    )
+
+    if reached:
+        print(
+            "these name a write side outside the write tier:\n"
+            + "\n".join(
+                f"  {modules[module].relative_to(REPOSITORY).as_posix()}:{lineno}"
+                for module, lineno in reached
+            )
+            + f"\nOnly each adapter and {', '.join(sorted(WHO_MAY_WRITE))} name "
+              f"{', '.join(sorted(name for names in THE_WRITE_SIDES.values() for name in names))}; "
+              f"the read tier builds each adapter's read side.",
             file=sys.stderr
         )
         sys.exit(1)
@@ -1453,8 +1576,10 @@ def _the_names_imported_as(tree: ast.AST) -> dict[str, str]:
 
 
 def _the_type_positions_in(tree: ast.AST) -> set[int]:
-    """Every node standing where a type is named - an annotation's types and a
-    class's bases - which says what something is and reads nothing. A call is
+    """Every node standing where a type is named - an annotation's types, a
+    class's bases, a type parameter's bound, constraints or default, and what a
+    type alias stands for - which says what something is and reads nothing. A
+    call is
     never a type position, wherever it sits: `Field(default_factory=...)` or
     `Depends(...)` inside an `Annotated` builds, and the metadata `Annotated`
     carries after its type is not a type either."""
@@ -1471,6 +1596,19 @@ def _the_type_positions_in(tree: ast.AST) -> set[int]:
                 saying.append(annotation)
             case ast.ClassDef(bases=bases):
                 saying.extend(bases)
+            case ast.TypeVar(bound=ast.expr() as bound):
+                # `[S: A]` bounds `S` by `A`, and `[S: (A, B)]` constrains it to
+                # either: the tuple is the constraints' spelling, not a value.
+                saying.extend(bound.elts if isinstance(bound, ast.Tuple) else [bound])
+            case ast.TypeAlias(value=value):
+                saying.append(value)
+
+        # `[S = A]` defaults `S` to `A`, as `[*Ts = ...]` and `[**P = ...]` do theirs.
+        match node:
+            case ast.TypeVar(default_value=ast.expr() as default) | ast.ParamSpec(
+                    default_value=ast.expr() as default) | ast.TypeVarTuple(
+                    default_value=ast.expr() as default):
+                saying.append(default)
 
     return {id(inner) for outer in saying for inner in _the_types_in(outer)}
 
@@ -1627,6 +1765,7 @@ def main() -> None:
     _the_kernel_installs_its_own_three_alone(whole)
     _the_walk_reaches_no_store_the_fence_cannot_reach(whole, _the_walk())
     _only_the_walk_admits()
+    _only_the_write_tier_writes()
     _every_root_imports_what_its_process_installs(whole)
     _only_a_root_reads_the_environment()
     _every_root_reads_the_clock_first()

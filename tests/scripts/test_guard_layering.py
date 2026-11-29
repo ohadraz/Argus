@@ -10,7 +10,11 @@ vendor's adapter, a process's root and the debts listed may name that vendor
 in code, which is no import at all. No module outside the walk, the worker's
 root and the kernel may make an admission: the Mitigator imports the autonomy
 policy for the type its write accepts, and import-linter cannot allow the type
-and forbid `admit` beside it. No module outside a process's root may read the
+and forbid `admit` beside it. No module but a vendor's adapter and the write
+tier's root may name that adapter's write side - the class that writes and the
+settings holding the credential that does - since the read side is written in
+the same module and import-linter sees modules, not names. No module outside a
+process's root may read the
 environment - the kernel's settings, a connection from them, `os.environ`, or
 any settings class built on `BaseSettings`, whatever it is handed - which is a
 name, not an import. And no process's root may import a workspace
@@ -47,6 +51,7 @@ from scripts.guard_layering import (
     the_vendors_named_outside_their_adapter,
     the_vendors_spoken_past_their_adapter,
     the_workspace_packages_named_by,
+    the_write_sides_named_outside_the_write_tier,
     what_each_process_installs,
 )
 
@@ -304,6 +309,140 @@ def test_another_root_may_not_make_an_admission(module: str) -> None:
         .then(_these_admissions_are_refused([(module, 1)]))
 
 
+# The read tier's root, which builds every adapter's read side, and a shipped
+# library standing where one that built a write side for itself would be.
+THE_READ_TIER_S_ROOT = "apps.read_mcp"
+A_LIBRARY_OF_THE_READ_TIER = "read_mcp_server.deployments"
+# Each adapter's write side as its own module spells it, and the read side
+# written beside it.
+EVERY_WRITE_SIDE = [
+    pytest.param("deployment_platform.argocd", "ArgoCd", id="argo-cd"),
+    pytest.param("deployment_platform.argocd", "ArgoCdSettings", id="argo-cd-settings"),
+    pytest.param("flag_provider.unleash", "Unleash", id="unleash"),
+    pytest.param("flag_provider.unleash", "UnleashSettings", id="unleash-settings"),
+    pytest.param("code_host.github", "GitHub", id="github"),
+    pytest.param("code_host.github", "GitHubSettings", id="github-settings"),
+    pytest.param("code_host.github.settings", "GitHubSettings", id="github-settings-at-home")
+]
+EVERY_READ_SIDE = [
+    pytest.param("deployment_platform.argocd", "ArgoCdReads", id="argo-cd"),
+    pytest.param("deployment_platform.argocd", "ArgoCdReadSettings", id="argo-cd-settings"),
+    pytest.param("flag_provider.unleash", "UnleashFrontend", id="unleash"),
+    pytest.param("flag_provider.unleash", "UnleashFrontendSettings", id="unleash-settings"),
+    pytest.param("code_host.github", "GitHubReads", id="github"),
+    pytest.param("code_host.github", "GitHubReadSettings", id="github-settings")
+]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("home", "write_side"), EVERY_WRITE_SIDE)
+@pytest.mark.parametrize("module", [THE_READ_TIER_S_ROOT, A_LIBRARY_OF_THE_READ_TIER])
+def test_a_write_side_named_outside_the_write_tier_is_refused(
+    module: str, home: str, write_side: str
+) -> None:
+    # The read tier holding a class that writes, or the credential that does,
+    # is the one line between it and a rollback - whatever its port is typed as.
+    Scenario() \
+        .given(sources := {module: _a_module_reading(f"from {home} import {write_side}")}) \
+        .when(lambda: the_write_sides_named_outside_the_write_tier(sources)) \
+        .then(_these_write_sides_are_refused([(module, 1)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reaching", [
+    pytest.param(["from deployment_platform.argocd import ArgoCdReads, ArgoCd as Platform"],
+                 id="renamed"),
+    pytest.param(["from deployment_platform.argocd import *"], id="everything"),
+    pytest.param(["def building() -> None:", "    from deployment_platform.argocd import ArgoCd"],
+                 id="deferred")
+])
+def test_a_write_side_imported_under_any_spelling_is_refused(reaching: list[str]) -> None:
+    # Refused however it is spelled, and at the line that spells it.
+    Scenario() \
+        .given(sources := {THE_READ_TIER_S_ROOT: _a_module_reading(*reaching)}) \
+        .when(lambda: the_write_sides_named_outside_the_write_tier(sources)) \
+        .then(_these_write_sides_are_refused([(THE_READ_TIER_S_ROOT, len(reaching))]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("imported", "referred_to"), [
+    pytest.param("import deployment_platform.argocd", "deployment_platform.argocd.ArgoCd",
+                 id="by-path"),
+    pytest.param("import deployment_platform.argocd as argo", "argo.ArgoCd", id="aliased"),
+    pytest.param("from deployment_platform import argocd", "argocd.ArgoCd",
+                 id="from-the-package"),
+    pytest.param("import deployment_platform", "deployment_platform.argocd.ArgoCd",
+                 id="through-the-package"),
+    pytest.param("import code_host.github.hosting", "code_host.github.hosting.GitHub",
+                 id="through-a-module-of-the-adapter"),
+    pytest.param("from code_host.github import hosting", "hosting.GitHub",
+                 id="from-the-adapter")
+])
+def test_a_write_side_referred_to_on_its_module_is_refused(imported: str,
+                                                           referred_to: str) -> None:
+    # The import alone names no write side; a reference to it does, on the
+    # line after it.
+    lines = [imported, referred_to]
+
+    Scenario() \
+        .given(sources := {THE_READ_TIER_S_ROOT: _a_module_reading(*lines)}) \
+        .when(lambda: the_write_sides_named_outside_the_write_tier(sources)) \
+        .then(_these_write_sides_are_refused([(THE_READ_TIER_S_ROOT, len(lines))]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("home", "read_side"), EVERY_READ_SIDE)
+def test_the_read_tier_naming_a_read_side_passes(home: str, read_side: str) -> None:
+    # The read side is what the read tier's root is there to build.
+    Scenario() \
+        .given(sources := {THE_READ_TIER_S_ROOT: _a_module_reading(
+            f"from {home} import {read_side}")}) \
+        .when(lambda: the_write_sides_named_outside_the_write_tier(sources)) \
+        .then(_these_write_sides_are_refused([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("home", "write_side"), EVERY_WRITE_SIDE)
+def test_the_write_tier_s_root_may_name_every_write_side(home: str, write_side: str) -> None:
+    # The write tier's root builds every adapter's write side.
+    Scenario() \
+        .given(sources := {"apps.write_mcp": _a_module_reading(
+            f"from {home} import {write_side}")}) \
+        .when(lambda: the_write_sides_named_outside_the_write_tier(sources)) \
+        .then(_these_write_sides_are_refused([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("module", "home", "write_side"), [
+    pytest.param("deployment_platform.argocd", "deployment_platform.argocd", "ArgoCd",
+                 id="argo-cd"),
+    pytest.param("flag_provider.unleash", "flag_provider.unleash", "UnleashSettings",
+                 id="unleash"),
+    # A module of the adapter's package that is not where the write side is
+    # written: the branch a fix is committed to is made under the token that
+    # pushes.
+    pytest.param("code_host.github.branching", "code_host.github.settings", "GitHubSettings",
+                 id="github")
+])
+def test_an_adapter_may_name_its_own_write_side(module: str, home: str, write_side: str) -> None:
+    Scenario() \
+        .given(sources := {module: _a_module_reading(f"from {home} import {write_side}")}) \
+        .when(lambda: the_write_sides_named_outside_the_write_tier(sources)) \
+        .then(_these_write_sides_are_refused([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("module", ["apps.write_mcp_tools", "deployment_platform.argocd_tools"])
+def test_a_module_named_like_an_allowed_one_is_not_it(module: str) -> None:
+    # The allowance is the module and what is beneath it, never one whose name
+    # merely begins the same way.
+    Scenario() \
+        .given(sources := {module: _a_module_reading(
+            "from deployment_platform.argocd import ArgoCd")}) \
+        .when(lambda: the_write_sides_named_outside_the_write_tier(sources)) \
+        .then(_these_write_sides_are_refused([(module, 1)]))
+
+
 # A library the walk runs, standing where a module reading the environment for
 # itself would be one.
 A_LIBRARY = "orchestrator.worker"
@@ -423,7 +562,9 @@ def test_a_settings_class_is_found_however_its_base_is_named(declaring: tuple[st
 @pytest.mark.unit
 def test_a_settings_class_named_to_say_what_something_is_passes() -> None:
     # An adapter is handed its settings and names their type; a class declared
-    # on another names it as its base. Neither reads anything.
+    # on another names it as its base, a generic one as the bound or the
+    # default of what it is handed, and an alias as what it stands for. None of
+    # them reads anything.
     Scenario() \
         .given(sources := {
             SLACK_S_ADAPTER: _a_module_reading(
@@ -431,7 +572,13 @@ def test_a_settings_class_named_to_say_what_something_is_passes() -> None:
                 "class SlackDeliverySettings(SlackSettings): ...",
                 "def slack_from(settings: SlackSettings) -> SlackSettings | None: ...",
                 "held: SlackSettings | None = None",
-                "def route(slack: Annotated[SlackSettings, 'some metadata']) -> None: ..."),
+                "def route(slack: Annotated[SlackSettings, 'some metadata']) -> None: ...",
+                "class SlackClient[S: SlackSettings]: ...",
+                "def posting[S: (SlackSettings, SlackDeliverySettings)](settings: S) -> S: ...",
+                "class SlackPoster[S: SlackSettings = SlackDeliverySettings]: ...",
+                "def calling[**P = [SlackSettings]]() -> None: ...",
+                "class SlackBatch[*Ts = *tuple[SlackSettings, ...]]: ...",
+                "type EitherSlack = SlackSettings | SlackDeliverySettings"),
             "core.config": _a_module_reading(*THE_KERNEL_S_BASE)
         }) \
         .when(lambda: the_environment_read_outside_a_root(sources)) \
@@ -965,6 +1112,19 @@ def _the_reads_refused_are_on_lines(expected: list[int]
 
 def _a_module_reading(*lines: str) -> str:
     return "\n".join(lines) + "\n"
+
+
+def _these_write_sides_are_refused(expected: list[tuple[str, int]]
+                                   ) -> Assertion[list[tuple[str, int]]]:
+    def assertion(refused: list[tuple[str, int]]) -> bool:
+        if refused != expected:
+            raise AssertionError(
+                f"Expected the write sides named at {expected} refused, got {refused}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _these_admissions_are_refused(expected: list[tuple[str, int]]

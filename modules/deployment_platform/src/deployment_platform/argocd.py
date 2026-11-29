@@ -9,6 +9,10 @@ One client, built once, carries what every request shares - where the server is,
 the credential, and how long to wait - so none of the three can be forgotten on a
 request or spelled differently on two. The routes are templates, because the
 demo's stand-in and a real server are one set of settings with two sets of values.
+
+Two adapters over the one wire: `ArgoCdReads`, the read tier's, under a credential
+that can change nothing, and `ArgoCd`, the write tier's, under the one that rolls
+back. The read tier's settings have no field for the write tier's credential.
 """
 
 from __future__ import annotations
@@ -230,32 +234,23 @@ ANOTHER_OPERATION_IN_PROGRESS: Final = "another operation is already in progress
 _THE_SERVERS_OWN_FAULT: Final = 500
 
 
-class ArgoCdSettings(AdapterSettings):
-    """Where the Argo CD server is, under what credential, and its routes.
+class ArgoCdServerSettings(AdapterSettings):
+    """Where the Argo CD server is, and the routes a read goes to - what both
+    tiers share, and no credential.
 
-    One set for every request, where there used to be one per action each
-    redeclaring the server and the credential. Read by each tier's root. The
-    routes are templates over the application, so the demo's stand-in and a
+    The routes are templates over the application, so the demo's stand-in and a
     real server's `/api/v1/applications/{application}` are one setting with two
     values; a path carrying no placeholder is formatted to itself.
 
     The defaults are the demo Target Service, which stands in for a real Argo CD
     server - but the adapter makes the request a real Argo CD answers, and
     pointing these at one is the only change needed.
-
-    The two namespaces are the restart's and the scale-out's, each addressing the
-    Deployment its action is run against. The autoscaler has none, because its
-    address is read from the tree rather than configured.
     """
 
     argocd_base_url: str = "http://localhost:8080"
-    # Empty means no credential is sent at all, rather than an invented one a
-    # real server would reject as meaningless. The demo's stand-in answers
-    # reads without one and refuses a rollback that carries no token it issued.
-    argocd_auth_token: str = ""
     # The name the platform records Argus's own actions under - the account the
-    # credential above belongs to, which Argo CD writes on each history entry as
-    # `initiatedBy.username`. The counterpart of the flag provider's
+    # write tier's credential belongs to, which Argo CD writes on each history
+    # entry as `initiatedBy.username`. The counterpart of the flag provider's
     # `UNLEASH_ACTOR`, for the same reason: a rollback Argus made lands in the
     # deploy history a later round reads, and kept there it is offered as the
     # change to undo. Empty switches the filtering off, the honest setting where
@@ -268,6 +263,51 @@ class ArgoCdSettings(AdapterSettings):
     # values file says what git asks for and the two differ the moment anybody
     # scales.
     argocd_resource_path: str = "/argocd/{application}/resource"
+    # What an application is made of: its pods, and its autoscaler's own name. A
+    # pod's creation time is what confirms a restart landed, and it is per
+    # application - restarting a dependency is confirmed by looking at the
+    # dependency.
+    argocd_resource_tree_path: str = "/argocd/{application}/resource-tree"
+    # Which namespace the application's own Deployment lives in: the one its
+    # rollout is read from, and the one a scale-out is run against. Its own
+    # setting rather than the restart's reused: a restart may be addressed at a
+    # dependency in somebody else's namespace, where a scale-out only ever
+    # reaches the deployment Argus was paged about.
+    scale_namespace: str = "production"
+
+
+class ArgoCdReadSettings(ArgoCdServerSettings):
+    """The server, and the credential the read tier asks it under.
+
+    Read by the read tier's root. These settings hold no field for the write
+    tier's credential: a read tier handed one could roll back under it, whatever
+    its port is typed as.
+    """
+
+    # An account that can read the platform and change nothing on it. Empty
+    # means no credential is sent at all, rather than an invented one a real
+    # server would reject as meaningless; the demo's stand-in answers reads
+    # without one.
+    argocd_read_token: str = ""
+
+
+class ArgoCdSettings(ArgoCdServerSettings):
+    """The server, the write tier's credential, and the routes a change goes to.
+
+    One set for every request the write tier makes, its reads among them, where
+    there used to be one per action each redeclaring the server and the
+    credential. Read by the write tier's root alone. No read token: the write
+    tier's reads go under the credential that makes its writes.
+
+    The two namespaces are the restart's and the scale-out's, each addressing the
+    Deployment its action is run against. The autoscaler has none, because its
+    address is read from the tree rather than configured.
+    """
+
+    # Empty means no credential is sent at all, rather than an invented one a
+    # real server would reject as meaningless. The demo's stand-in answers
+    # reads without one and refuses a rollback that carries no token it issued.
+    argocd_auth_token: str = ""
     # Where a resource action is run. A real Argo CD's is
     # `/api/v1/applications/{application}/resource/actions/v2` - v2 rather than
     # the original, which takes the same fields as query parameters and is
@@ -288,11 +328,6 @@ class ArgoCdSettings(AdapterSettings):
     # never a write to its spec route, which replaces the whole spec with
     # whatever it is sent.
     argocd_rollback_path: str = "/argocd/{application}/rollback"
-    # What an application is made of: its pods, and its autoscaler's own name. A
-    # pod's creation time is what confirms a restart landed, and it is per
-    # application - restarting a dependency is confirmed by looking at the
-    # dependency.
-    argocd_resource_tree_path: str = "/argocd/{application}/resource-tree"
     # What the platform renders an application as at a revision - what git ships,
     # where the resource route says what is running. A put-back of a rollback
     # compares the two's images, because a `kubectl set image` leaves no history
@@ -304,15 +339,11 @@ class ArgoCdSettings(AdapterSettings):
     # fixed name would carry the alerting service's deployment into a request
     # addressed at one of its dependencies.
     restart_namespace: str = "production"
-    # And which namespace the one being scaled lives in. Its own setting rather
-    # than the restart's reused: a restart may be addressed at a dependency in
-    # somebody else's namespace, where a scale-out only ever reaches the
-    # deployment Argus was paged about.
-    scale_namespace: str = "production"
 
 
-class ArgoCd:
-    """Both deployment-platform ports, answered by one Argo CD server.
+class _OneServer[S: ArgoCdServerSettings]:
+    """What both tiers' adapters share: one client configured for the server,
+    under the credential the tier holds, and every read the read tier asks.
 
     A class because everything here shares one configured client, and every
     request is a method on it. `transport` is where a test puts the platform; left
@@ -320,12 +351,13 @@ class ArgoCd:
     """
 
     def __init__(self,
-                 settings: ArgoCdSettings,
-                 transport: httpx2.BaseTransport | None = None) -> None:
+                 settings: S,
+                 credential: str,
+                 transport: httpx2.BaseTransport | None) -> None:
         self._settings = settings
         self._client = httpx2.Client(
             base_url=settings.argocd_base_url,
-            headers=_headers_for(settings.argocd_auth_token),
+            headers=_headers_for(credential),
             timeout=REQUEST_TIMEOUT_SECONDS,
             transport=transport
         )
@@ -423,6 +455,113 @@ class ArgoCd:
             return placed
 
         return _parsed(placements, f"[{application}]'s resource tree")
+
+    def _the_deployment_of(self, application: str) -> dict[str, str]:
+        """The application's own Deployment, as the resource route selects it.
+
+        The scale-out's namespace, because it is the same Deployment a resize is
+        run against.
+        """
+        return {
+            "resourceName": application,
+            _NAMESPACE: self._settings.scale_namespace,
+            "group": DEPLOYMENT_GROUP,
+            "version": DEPLOYMENT_VERSION,
+            _KIND: DEPLOYMENT_KIND
+        }
+
+    def _manifest(self,
+                  application: str,
+                  params: dict[str, str]) -> dict[str, Any]:
+        """A managed resource's live manifest, parsed out of its text wrapper."""
+        resource = self._get(self._settings.argocd_resource_path, application, params)
+
+        def manifest() -> dict[str, Any]:
+            parsed: dict[str, Any] = json.loads(resource[_MANIFEST])
+            return parsed
+
+        return _parsed(manifest, f"[{application}]'s live manifest")
+
+    def _get(self,
+             route: str,
+             application: str,
+             params: dict[str, str] | None = None) -> dict[str, Any]:
+        response = self._send("GET", route, application, params=params)
+
+        def body() -> dict[str, Any]:
+            parsed: dict[str, Any] = response.json()
+            return parsed
+
+        return _parsed(body, f"the answer from [{response.request.url}]")
+
+    def _send(self,
+              method: str,
+              route: str,
+              application: str,
+              params: dict[str, str] | None = None,
+              body: Any = None) -> httpx2.Response:
+        """One request, its failure said as one of the two kinds a caller tells apart.
+
+        A status of the platform's own rather than a list of them: `502` and `503`
+        are the same outage seen at different hops, `504` is it seen through a
+        proxy that waited, and which arrives is a fact about how the platform is
+        fronted.
+        """
+        path = route.format(application=application)
+
+        try:
+            response = self._client.request(method, path, params=params, json=body)
+            response.raise_for_status()
+        except httpx2.TransportError as error:
+            raise PlatformUnreachable(
+                f"{method} [{path}] got no answer: {error}",
+                known_not_applied=known_not_applied(method, error)
+            ) from error
+        except httpx2.HTTPStatusError as error:
+            failure = (
+                PlatformUnreachable
+                if error.response.status_code >= _THE_SERVERS_OWN_FAULT
+                else PlatformRefused
+            )
+            # Refused, and not for want of anything: a change asked again while
+            # the first asking is still being run says nothing of whether that
+            # first one will land.
+            already_running = ANOTHER_OPERATION_IN_PROGRESS in error.response.text
+            raise failure(
+                f"{method} [{path}] was answered "
+                f"[{error.response.status_code}]: {error.response.text}",
+                known_not_applied=known_not_applied(method, error) and not already_running
+            ) from error
+
+        return response
+
+
+class ArgoCdReads(_OneServer[ArgoCdReadSettings]):
+    """The read tier's deployment-platform port, answered by an Argo CD server
+    under the read tier's own credential.
+
+    Holds no write and no credential that could make one: the read server is
+    built with this, and a rollback made under the token it holds would be one
+    the read tier made.
+    """
+
+    def __init__(self,
+                 settings: ArgoCdReadSettings,
+                 transport: httpx2.BaseTransport | None = None) -> None:
+        super().__init__(settings, settings.argocd_read_token, transport)
+
+
+class ArgoCd(_OneServer[ArgoCdSettings]):
+    """Both deployment-platform ports, answered by one Argo CD server under the
+    write tier's credential - its reads included, made while it writes.
+
+    Built by the write tier's root alone; the read tier's is `ArgoCdReads`.
+    """
+
+    def __init__(self,
+                 settings: ArgoCdSettings,
+                 transport: httpx2.BaseTransport | None = None) -> None:
+        super().__init__(settings, settings.argocd_auth_token, transport)
 
     def now(self, application: str, /) -> datetime:
         """The `Date` the application's own route is answered with.
@@ -760,20 +899,6 @@ class ArgoCd:
             })
         )
 
-    def _the_deployment_of(self, application: str) -> dict[str, str]:
-        """The application's own Deployment, as the resource route selects it.
-
-        The scale-out's namespace, because it is the same Deployment a resize is
-        run against.
-        """
-        return {
-            "resourceName": application,
-            _NAMESPACE: self._settings.scale_namespace,
-            "group": DEPLOYMENT_GROUP,
-            "version": DEPLOYMENT_VERSION,
-            _KIND: DEPLOYMENT_KIND
-        }
-
     def _set_sync(self, application: str, reconciling: bool, mark: Mark) -> None:
         """A merge patch of the switch alone, beside the mark, on the application
         route.
@@ -817,18 +942,6 @@ class ArgoCd:
 
         return nodes
 
-    def _manifest(self,
-                  application: str,
-                  params: dict[str, str]) -> dict[str, Any]:
-        """A managed resource's live manifest, parsed out of its text wrapper."""
-        resource = self._get(self._settings.argocd_resource_path, application, params)
-
-        def manifest() -> dict[str, Any]:
-            parsed: dict[str, Any] = json.loads(resource[_MANIFEST])
-            return parsed
-
-        return _parsed(manifest, f"[{application}]'s live manifest")
-
     def _a_write_dated(self,
                        method: str,
                        route: str,
@@ -845,59 +958,6 @@ class ArgoCd:
             logger.info("write answered undated", extra={"application": application})
 
             return None
-
-    def _get(self,
-             route: str,
-             application: str,
-             params: dict[str, str] | None = None) -> dict[str, Any]:
-        response = self._send("GET", route, application, params=params)
-
-        def body() -> dict[str, Any]:
-            parsed: dict[str, Any] = response.json()
-            return parsed
-
-        return _parsed(body, f"the answer from [{response.request.url}]")
-
-    def _send(self,
-              method: str,
-              route: str,
-              application: str,
-              params: dict[str, str] | None = None,
-              body: Any = None) -> httpx2.Response:
-        """One request, its failure said as one of the two kinds a caller tells apart.
-
-        A status of the platform's own rather than a list of them: `502` and `503`
-        are the same outage seen at different hops, `504` is it seen through a
-        proxy that waited, and which arrives is a fact about how the platform is
-        fronted.
-        """
-        path = route.format(application=application)
-
-        try:
-            response = self._client.request(method, path, params=params, json=body)
-            response.raise_for_status()
-        except httpx2.TransportError as error:
-            raise PlatformUnreachable(
-                f"{method} [{path}] got no answer: {error}",
-                known_not_applied=known_not_applied(method, error)
-            ) from error
-        except httpx2.HTTPStatusError as error:
-            failure = (
-                PlatformUnreachable
-                if error.response.status_code >= _THE_SERVERS_OWN_FAULT
-                else PlatformRefused
-            )
-            # Refused, and not for want of anything: a change asked again while
-            # the first asking is still being run says nothing of whether that
-            # first one will land.
-            already_running = ANOTHER_OPERATION_IN_PROGRESS in error.response.text
-            raise failure(
-                f"{method} [{path}] was answered "
-                f"[{error.response.status_code}]: {error.response.text}",
-                known_not_applied=known_not_applied(method, error) and not already_running
-            ) from error
-
-        return response
 
 
 def _marked(mark: Mark) -> dict[str, Any]:

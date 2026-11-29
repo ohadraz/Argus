@@ -64,6 +64,7 @@ from deployment_platform.argocd import (
     SPEC,
     SYNC_POLICY,
     TEMPLATE,
+    ArgoCdReadSettings,
     ArgoCdSettings,
 )
 from deployment_platform_double import (
@@ -117,6 +118,19 @@ def argo_cd_settings(argus_account: str | None) -> ArgoCdSettings:
         argocd_rollback_path=_APPLICATION + _ROLLBACK,
         argocd_resource_tree_path=_APPLICATION + _RESOURCE_TREE,
         argocd_manifests_path=_APPLICATION + _MANIFESTS,
+        scale_namespace=_NAMESPACE
+    )
+
+
+def argo_cd_read_settings(argus_account: str | None) -> ArgoCdReadSettings:
+    """The read tier's settings for the same stand-in: `argo_cd_settings`'
+    routes the reads ask, and none of the writes'."""
+    return ArgoCdReadSettings(
+        argocd_base_url=_BASE_URL,
+        argocd_actor=argus_account or "",
+        argocd_application_path=_APPLICATION,
+        argocd_resource_path=_APPLICATION + _RESOURCE,
+        argocd_resource_tree_path=_APPLICATION + _RESOURCE_TREE,
         scale_namespace=_NAMESPACE
     )
 

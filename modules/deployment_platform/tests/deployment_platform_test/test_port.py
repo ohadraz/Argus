@@ -2,7 +2,8 @@
 
 What the port promises, asked of each adapter over one seed: the Argo CD adapter
 against an in-process Argo CD (`framework.argo_world`), and the in-memory double
-(`deployment_platform_double`). A promise one of them keeps and the other does
+(`deployment_platform_double`) - and what the read tier asks, of the read tier's
+Argo CD adapter too. A promise one of them keeps and the other does
 not fails here, so the double cannot drift from the port, and the port names
 nothing only Argo CD's wire could answer.
 
@@ -35,6 +36,7 @@ from deployment_platform import (
     Autoscaler,
     AutoscalerBounds,
     DeploymentPlatformError,
+    DeploymentPlatformReads,
     DeploymentPlatformWrites,
     DeploymentRecord,
     Mark,
@@ -44,7 +46,7 @@ from deployment_platform import (
     PlatformUnreachable,
     SyncOperations,
 )
-from deployment_platform.argocd import ArgoCd
+from deployment_platform.argocd import ArgoCd, ArgoCdReads
 from deployment_platform_double import (
     ApplicationState,
     AutoscalerState,
@@ -57,7 +59,11 @@ from deployment_platform_double import (
     Rendering,
 )
 
-from deployment_platform_test.framework import ArgoWorld, argo_cd_settings
+from deployment_platform_test.framework import (
+    ArgoWorld,
+    argo_cd_read_settings,
+    argo_cd_settings,
+)
 
 SOME_APPLICATION = "io-shop"
 NO_SUCH_APPLICATION = "kuki-shop"
@@ -142,12 +148,29 @@ SOME_OTHER_MARK = Mark(action_id="6f1c1d2e-0000-4000-8000-0000000000a2",
 
 
 @dataclass(frozen=True)
-class _Standing:
-    """A platform an adapter answers for, and how to tell it to finish what it
-    was asked - a step that does nothing where everything landed at once."""
+class _Reading:
+    """A platform an adapter answers the read tier's questions for."""
+
+    platform: DeploymentPlatformReads
+
+
+@dataclass(frozen=True)
+class _Standing(_Reading):
+    """A platform an adapter answers every question for, and how to tell it to
+    finish what it was asked - a step that does nothing where everything landed
+    at once."""
 
     platform: DeploymentPlatformWrites
     finished: Callable[[], None]
+
+
+class _StandsUpToRead(Protocol):
+    def __call__(self,
+                 state: PlatformState,
+                 *,
+                 argus_account: str | None = ...,
+                 unreachable: bool = ...) -> _Reading:
+        ...
 
 
 class _StandsUp(Protocol):
@@ -182,9 +205,26 @@ def _argo_cd(state: PlatformState,
     return _Standing(platform=platform, finished=world.finished)
 
 
+def _argo_cd_reads(state: PlatformState,
+                   *,
+                   argus_account: str | None = THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
+                   unreachable: bool = False) -> _Reading:
+    world = ArgoWorld(state, clock=lambda: SOME_MOMENT, unreachable=unreachable)
+    platform = ArgoCdReads(argo_cd_read_settings(argus_account),
+                           transport=httpx2.MockTransport(world))
+
+    return _Reading(platform=platform)
+
+
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
     pytest.param(_in_memory, id="in-memory"),
     pytest.param(_argo_cd, id="argo-cd")
+])
+# And the read tier's, for what the read tier asks.
+EVERY_READER = pytest.mark.parametrize("stand_up", [
+    pytest.param(_in_memory, id="in-memory"),
+    pytest.param(_argo_cd, id="argo-cd"),
+    pytest.param(_argo_cd_reads, id="argo-cd-reads")
 ])
 
 # Every way whose a deployment is gets told: the account configured as Argus's,
@@ -217,20 +257,11 @@ EVERY_DATED_WRITE = [
     pytest.param(lambda platform: platform.now(SOME_APPLICATION), id="now")
 ]
 
-# A read and a write, for the failures that are the same whatever was asked.
-A_READ_AND_A_WRITE = [
-    pytest.param(lambda platform, application: platform.deployments_of(application),
-                 id="a read"),
-    pytest.param(lambda platform, application: platform.scale(application, SOME_COUNT,
-                                                              SOME_MARK),
-                 id="a write")
-]
-
 
 @pytest.mark.unit
-@EVERY_ADAPTER
+@EVERY_READER
 def test_the_history_is_every_deployment_in_the_order_the_platform_serves_it(
-    stand_up: _StandsUp
+    stand_up: _StandsUpToRead
 ) -> None:
     # Ids out of order: the order is the platform's, never the ids'. The last
     # entry names no source and nobody who started it.
@@ -252,11 +283,11 @@ def test_the_history_is_every_deployment_in_the_order_the_platform_serves_it(
 
 
 @pytest.mark.unit
-@EVERY_ADAPTER
+@EVERY_READER
 @pytest.mark.parametrize(("configured", "recorded", "made_by_argus"),
                          EVERY_WAY_WHOSE_A_CHANGE_IS_TOLD)
 def test_whose_a_deployment_is_is_told_by_the_account_that_started_it(
-    stand_up: _StandsUp, configured: str | None, recorded: str | None,
+    stand_up: _StandsUpToRead, configured: str | None, recorded: str | None,
     made_by_argus: bool | None
 ) -> None:
     started = HistoryEntry(history_id=THE_ENTRY_RUNNING.history_id, revision=SOME_REVISION,
@@ -270,9 +301,9 @@ def test_whose_a_deployment_is_is_told_by_the_account_that_started_it(
 
 
 @pytest.mark.unit
-@EVERY_ADAPTER
+@EVERY_READER
 def test_a_rollout_is_read_as_far_as_the_platform_says_it_has_got(
-    stand_up: _StandsUp
+    stand_up: _StandsUpToRead
 ) -> None:
     # Three counts apart, so no one is read as another.
     some_updated_count = SOME_COUNT - 2
@@ -291,8 +322,10 @@ def test_a_rollout_is_read_as_far_as_the_platform_says_it_has_got(
 
 
 @pytest.mark.unit
-@EVERY_ADAPTER
-def test_each_placed_pod_runs_on_its_node_with_its_node_s_card(stand_up: _StandsUp) -> None:
+@EVERY_READER
+def test_each_placed_pod_runs_on_its_node_with_its_node_s_card(
+    stand_up: _StandsUpToRead
+) -> None:
     # A pod waiting for a node is placed nowhere, and left out rather than
     # guessed at; a node carrying no card says none; a start between two
     # seconds is said as the second it began in.
@@ -597,14 +630,13 @@ def test_a_finished_restart_leaves_no_process_from_before_it(stand_up: _StandsUp
 
 
 @pytest.mark.unit
-@EVERY_ADAPTER
-@pytest.mark.parametrize("asked", A_READ_AND_A_WRITE)
+@EVERY_READER
 def test_an_application_the_platform_does_not_hold_is_refused_as_never_applied(
-    stand_up: _StandsUp, asked: Callable[[DeploymentPlatformWrites, str], Any]
+    stand_up: _StandsUpToRead
 ) -> None:
     Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application()))) \
-        .when(attempting(lambda: asked(standing.platform, NO_SUCH_APPLICATION))) \
+        .given(reading := stand_up(_a_platform_holding(_an_application()))) \
+        .when(attempting(lambda: reading.platform.deployments_of(NO_SUCH_APPLICATION))) \
         .then(all_of(
             an_error_was_raised(PlatformRefused),
             _known_not_applied()
@@ -613,13 +645,42 @@ def test_an_application_the_platform_does_not_hold_is_refused_as_never_applied(
 
 @pytest.mark.unit
 @EVERY_ADAPTER
-@pytest.mark.parametrize("asked", A_READ_AND_A_WRITE)
+def test_a_change_to_an_application_the_platform_does_not_hold_is_refused_as_never_applied(
+    stand_up: _StandsUp
+) -> None:
+    Scenario() \
+        .given(standing := stand_up(_a_platform_holding(_an_application()))) \
+        .when(attempting(lambda: standing.platform.scale(NO_SUCH_APPLICATION, SOME_COUNT,
+                                                         SOME_MARK))) \
+        .then(all_of(
+            an_error_was_raised(PlatformRefused),
+            _known_not_applied()
+        ))
+
+
+@pytest.mark.unit
+@EVERY_READER
 def test_a_platform_nothing_reaches_is_unreachable_and_applied_nothing(
-    stand_up: _StandsUp, asked: Callable[[DeploymentPlatformWrites, str], Any]
+    stand_up: _StandsUpToRead
+) -> None:
+    Scenario() \
+        .given(reading := stand_up(_a_platform_holding(_an_application()), unreachable=True)) \
+        .when(attempting(lambda: reading.platform.deployments_of(SOME_APPLICATION))) \
+        .then(all_of(
+            an_error_was_raised(PlatformUnreachable),
+            _known_not_applied()
+        ))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
+def test_a_change_to_a_platform_nothing_reaches_is_unreachable_and_applied_nothing(
+    stand_up: _StandsUp
 ) -> None:
     Scenario() \
         .given(standing := stand_up(_a_platform_holding(_an_application()), unreachable=True)) \
-        .when(attempting(lambda: asked(standing.platform, SOME_APPLICATION))) \
+        .when(attempting(lambda: standing.platform.scale(SOME_APPLICATION, SOME_COUNT,
+                                                         SOME_MARK))) \
         .then(all_of(
             an_error_was_raised(PlatformUnreachable),
             _known_not_applied()

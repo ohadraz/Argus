@@ -16,7 +16,7 @@ from alerting_platform.grafana import Grafana, GrafanaSettings
 from code_host.github import GitHubReads, GitHubReadSettings
 from core import DatabaseSettings, ReadMcpEndpoint, TelemetrySettings, get_settings, the_clock
 from core.models import MetricBucket, RuleSeries
-from deployment_platform.argocd import ArgoCd, ArgoCdSettings
+from deployment_platform.argocd import ArgoCdReads, ArgoCdReadSettings
 from embedding_fastembed import an_embedder
 from flag_provider.unleash import UnleashFrontend, UnleashFrontendSettings
 from log_source.target_service import TargetServiceLogSettings, target_service_logs
@@ -90,11 +90,11 @@ def main() -> None:
             # handed on as its reads port - holding the evaluation credential
             # alone, since its settings have nowhere to put another.
             UnleashFrontend(UnleashFrontendSettings()),
-            # The adapter is built here and nowhere else in this tier, and handed
-            # on typed as the reads port: a write typed anywhere below does not
-            # type-check, which is the tier split held in the code this process
-            # runs as well as in the process boundary.
-            ArgoCd(ArgoCdSettings()),
+            # The deployment platform's adapter, built here for the same reason
+            # and handed on as its reads port - the read tier's own, holding the
+            # read credential alone, since its settings have nowhere to put the
+            # one that rolls back.
+            ArgoCdReads(ArgoCdReadSettings()),
             # The code host's adapter, built here for the same reason and handed
             # on as its reads port - holding the read credential alone, since
             # its settings have nowhere to put the one that pushes.
