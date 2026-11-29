@@ -1883,7 +1883,11 @@ def test_a_later_round_is_shown_what_was_tried_and_what_was_read() -> None:
         .then(
             _what_was_asked_first_mentions(
                 investigation.model,
-                some_flag_that_did_not_help,
+                # The whole line, as the model reads it: the phrasebook's words
+                # for the attempt, then when, then why it did not help - and
+                # "refuted" where nothing recorded why.
+                f"- tried reverting {some_flag_that_did_not_help}, leaving it off "
+                f"at {some_time_the_flag_was_changed}: refuted",
                 some_window_start_already_read,
                 some_window_end_already_read
             )
@@ -1922,7 +1926,7 @@ def test_a_restart_already_tried_is_described_as_a_restart() -> None:
         .then(all_of(
             _what_was_asked_first_mentions(
                 investigation.model,
-                some_restarted_service,
+                f"tried restarting {some_restarted_service}",
                 some_time_it_was_restarted
             ),
             _what_was_asked_first_avoids(
@@ -2001,7 +2005,7 @@ def test_a_rollback_already_tried_is_described_as_a_rollback() -> None:
         .then(all_of(
             _what_was_asked_first_mentions(
                 investigation.model,
-                some_rolled_back_application,
+                f"tried rolling {some_rolled_back_application} back",
                 some_time_it_was_rolled_back
             ),
             _what_was_asked_first_avoids(
@@ -2041,7 +2045,7 @@ def test_a_scale_out_already_tried_is_described_as_a_scale_out() -> None:
         .then(all_of(
             _what_was_asked_first_mentions(
                 investigation.model,
-                f"scaled {some_application_scaled_out} out",
+                f"tried scaling {some_application_scaled_out} out",
                 some_time_it_was_scaled_out
             ),
             _what_was_asked_first_avoids(
@@ -2053,7 +2057,7 @@ def test_a_scale_out_already_tried_is_described_as_a_scale_out() -> None:
 @pytest.mark.unit
 def test_a_pin_already_tried_is_described_as_a_pin() -> None:
     # The fifth kind, and the one whose absence does not degrade gracefully: the
-    # wording is chosen by a chain of comparisons ending in `assert_never`, so a
+    # wording is chosen by a match on the kind ending in `assert_never`, so a
     # kind nobody added a branch for does not render badly - it raises, and the
     # investigation that would have raised is the second round of a walk whose pin
     # was refuted. That walk is exactly the one this evidence matters to, because
@@ -2084,11 +2088,15 @@ def test_a_pin_already_tried_is_described_as_a_pin() -> None:
         .then(all_of(
             _what_was_asked_first_mentions(
                 investigation.model,
-                f"stopped {some_pinned_application}'s autoscaler scaling it down",
+                f"tried holding {some_pinned_application}'s autoscaler still",
                 some_time_it_was_pinned
             ),
             _what_was_asked_first_avoids(
-                investigation.model, f"set {some_pinned_application}"
+                investigation.model,
+                f"set {some_pinned_application}",
+                # The mechanism, which reads as capacity being added again -
+                # the other action, and a different claim about the service.
+                "raised the autoscaler floor"
             )
         ))
 
@@ -2130,7 +2138,7 @@ def test_a_discard_already_tried_is_described_as_copies_thrown_away() -> None:
         .then(all_of(
             _what_was_asked_first_mentions(
                 investigation.model,
-                f"discarded {some_service_whose_copies_went}'s stale cached figures",
+                f"tried discarding {some_service_whose_copies_went}'s stale cached figures",
                 some_time_they_were_discarded
             ),
             _what_was_asked_first_avoids(
@@ -2173,13 +2181,13 @@ def test_a_pin_to_a_card_already_tried_is_described_as_a_pin_to_a_card() -> None
         .then(all_of(
             _what_was_asked_first_mentions(
                 investigation.model,
-                f"held {some_pinned_application}'s pods to one accelerator card",
+                f"tried holding {some_pinned_application}'s pods to one accelerator card",
                 some_time_it_was_pinned
             ),
             _what_was_asked_first_avoids(
                 investigation.model,
                 f"set {some_pinned_application}",
-                f"stopped {some_pinned_application}'s autoscaler"
+                f"holding {some_pinned_application}'s autoscaler"
             )
         ))
 

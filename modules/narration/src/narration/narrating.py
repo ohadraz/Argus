@@ -1950,9 +1950,11 @@ def what_the_action_does(action_type: ActionType, subject: str) -> str:
     the gerund leaves each free to say when in its own words.
 
     It also keeps them saying an action the same way. The line that files what
-    was tried, the line that recalls it on a later incident and the line that
-    demotes a candidate on the strength of it are the same fact a record apart,
-    and a reader matching them up should not have to read two spellings.
+    was tried, the line that recalls it on a later incident, the line that
+    demotes a candidate on the strength of it and the line that tells a later
+    round of the investigation it was already tried (`what_was_tried`) are the
+    same fact a record apart, and a reader matching them up - the model among
+    them - should not have to read two spellings.
 
     Exhaustive on the tag, and with no fallback, for the reason that one is:
     a kind nobody has written words for rendering as its own identifier reads
@@ -1980,7 +1982,12 @@ def what_the_action_does(action_type: ActionType, subject: str) -> str:
             # Named for what is thrown away rather than for the store it is
             # thrown out of. In a line about a candidate being demoted, "clearing
             # the cache" would read as the whole store going - which is the one
-            # thing this action deliberately does not do.
+            # thing this action deliberately does not do. And copies, never data:
+            # told data was cleared, a model reasons about what is missing from
+            # the shop, where the records behind those figures never moved. It has
+            # to be able to read what a refuted discard argues - stale copies
+            # already thrown away and the figures still disagreeing is evidence
+            # against a divergence being the cause.
             return f"discarding {subject}'s stale cached figures"
         case "pin-to-accelerator":
             # Without the card. Both lines that say an action this way are about
@@ -1989,6 +1996,32 @@ def what_the_action_does(action_type: ActionType, subject: str) -> str:
             return f"holding {subject}'s pods to one accelerator card"
 
     assert_never(action_type)
+
+
+def what_was_tried(action_type: ActionType, subject: str, enabled: bool | None) -> str:
+    """An action already taken on this incident and refuted, said for a later
+    round of the investigation.
+
+    In the words of the kind of thing it was, through `what_the_action_does`.
+    Every attempt was once said as "set <subject> on/off", which is true of a
+    flag and false of everything else: told that a heap had been set off, a
+    real investigation reasoned about the switch - it proposed that a toggle
+    had been flipped, found no record of one, and spent a round of its budget
+    on a cause that had never existed. A model reasons about the action it is
+    told about, so the line has to describe the action that was taken.
+
+    With the state it was left in, where the attempt had one to leave. A flag
+    is reverted by switching it off and a withdrawn fallback by switching it
+    on, and a model told only that it was reverted cannot say which state is
+    now in effect. `enabled` is the state the attempt set, and is absent for
+    every kind with no direction to go in - which is every kind but the flag.
+    """
+    tried = f"tried {what_the_action_does(action_type, subject)}"
+
+    if enabled is None:
+        return tried
+
+    return f"{tried}, leaving it {'on' if enabled else 'off'}"
 
 
 def _what_was_reached_for_and_not_done(event: VerdictReached) -> str:

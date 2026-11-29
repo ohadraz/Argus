@@ -7,6 +7,9 @@ dependencies = [
     # Not `llm_anthropic`: the agent talks through the port and is handed the
     # provider, so the model vendor's SDK is the worker's to install.
     "argus-core",
+    # How an action already tried is said, in the words every other line that
+    # names a tried action uses.
+    "argus-narration",
     # The read tier, and only it: the agent offers what that tier declares. The
     # flag history it also reads is the write tier's, and is bound to its seam
     # by whoever holds that tier - never by this package.
@@ -22,6 +25,7 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-narration = { workspace = true }
 argus-read_mcp_client = { workspace = true }
 argus-argus_testkit = { workspace = true }
 

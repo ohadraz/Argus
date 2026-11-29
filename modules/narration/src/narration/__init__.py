@@ -54,6 +54,7 @@ from narration.narrating import (
     what_to_do,
     what_was_done,
     what_was_not_done,
+    what_was_tried,
     where_a_report_came_from,
 )
 from narration.prose import InstantInProse, said_plainly, the_instants_in
@@ -139,6 +140,7 @@ __all__ = [
     "what_to_do",
     "what_was_done",
     "what_was_not_done",
+    "what_was_tried",
     "where_a_report_came_from",
     "whether_it_can_be_put_back"
 ]

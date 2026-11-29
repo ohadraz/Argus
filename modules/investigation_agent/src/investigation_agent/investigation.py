@@ -19,7 +19,7 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from typing import Any, Final, NamedTuple, NoReturn, assert_never
+from typing import Any, Final, NamedTuple, NoReturn
 
 from core import parse_iso, to_iso, to_iso_minute
 from core.anomaly import (
@@ -55,14 +55,7 @@ from core.llm import (
     told_next,
 )
 from core.models import (
-    DISCARD_CACHE_ENTRIES,
-    PIN_AUTOSCALER,
-    PIN_TO_ACCELERATOR,
-    RESTART_SERVICE,
-    REVERT_FEATURE_FLAG,
-    ROLL_BACK_DEPLOYMENT,
     RULE_READING_FIELD,
-    SCALE_OUT,
     AlarmClaim,
     Alert,
     Ask,
@@ -101,6 +94,7 @@ from core.models import (
 # holds both, where one of the two names has to say which it is.
 from core.replay import CallType, Recorder, Replay
 from core.replay import nobody as records_nothing
+from narration import what_was_tried
 from pydantic import ValidationError
 
 from investigation_agent.budget import (
@@ -1605,14 +1599,7 @@ def _the_opening_message(alert: Alert,
             "",
             "## Already tried",
             "Argus took these actions on this incident, and none of them helped:",
-            # Each said as the verification wait judged it: the rule kept
-            # firing, the level never came down, or the window never showed the
-            # incident at all - different evidence about the cause.
-            *(
-                f"- {_what_was_done_in(attempt)} at {attempt.occurred_at}: "
-                f"{attempt.refuted_because or 'refuted'}"
-                for attempt in already_refuted
-            )
+            *(_an_attempt_as_a_line(attempt) for attempt in already_refuted)
         ])
 
     if already_read:
@@ -1637,6 +1624,18 @@ def _the_opening_message(alert: Alert,
         ])
 
     return "\n".join(said)
+
+
+def _an_attempt_as_a_line(attempt: Attempt) -> str:
+    """One earlier attempt, in the words every line naming a tried action uses
+    (`what_was_tried`), and why it did not help as the verification wait judged
+    it: the rule kept firing, the level never came down, or the window never
+    showed the incident at all - different evidence about the cause."""
+    tried = what_was_tried(attempt.identity.action_type,
+                           attempt.identity.subject,
+                           attempt.enabled)
+
+    return f"- {tried} at {attempt.occurred_at}: {attempt.refuted_because or 'refuted'}"
 
 
 def _a_lead_as_a_line(label: str, lead: ThreadMessage) -> str:
@@ -2006,49 +2005,6 @@ def _the_cell(reading: object) -> str:
         return str(reading.value)
 
     return str(reading)
-
-
-def _what_was_done_in(attempt: Attempt) -> str:
-    """One earlier attempt, in the vocabulary of the kind of thing it was.
-
-    Every attempt used to be rendered as "set <subject> on/off", which is true
-    of a flag and false of everything else. Told that a heap had been set off, a
-    real investigation reasoned about the switch: it proposed that a toggle had
-    been flipped, found no record of one, and spent a round of its budget on a
-    cause that had never existed. A model reasons about the action it is told
-    about, so the line has to describe the action that was taken.
-    """
-    kind = attempt.identity.action_type
-    subject = attempt.identity.subject
-
-    if kind == REVERT_FEATURE_FLAG:
-        return f"set {subject} {'on' if attempt.enabled else 'off'}"
-
-    if kind == RESTART_SERVICE:
-        return f"restarted {subject}"
-
-    if kind == ROLL_BACK_DEPLOYMENT:
-        return f"rolled {subject} back to the revision it ran before"
-
-    if kind == SCALE_OUT:
-        return f"scaled {subject} out"
-
-    if kind == PIN_AUTOSCALER:
-        return f"stopped {subject}'s autoscaler scaling it down"
-
-    if kind == DISCARD_CACHE_ENTRIES:
-        # Copies thrown away, never data cleared or deleted. Told the latter, a
-        # model reasons about what is missing from the shop - where the records
-        # behind those figures never moved and the next read of each one works it
-        # out again. It also has to be able to reason about what the attempt
-        # argues: stale copies already discarded, and the figures still
-        # disagreeing, is evidence against a divergence being the cause.
-        return f"discarded {subject}'s stale cached figures"
-
-    if kind == PIN_TO_ACCELERATOR:
-        return f"held {subject}'s pods to one accelerator card"
-
-    assert_never(kind)
 
 
 def _the_metrics_read(alert: Alert,

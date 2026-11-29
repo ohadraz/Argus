@@ -127,6 +127,7 @@ from narration.narrating import (
     what_to_do,
     what_was_done,
     what_was_not_done,
+    what_was_tried,
 )
 
 # The chat platform's name, as its adapter gives it - what a reader is
@@ -1354,6 +1355,45 @@ def test_an_action_never_performed_is_said_as_not_done(action_type: ActionType,
     Scenario() \
         .given(SOME_SUBJECT) \
         .when(lambda: what_was_not_done(action_type, SOME_SUBJECT)) \
+        .then(the_answer_was(said))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("action_type", "said"), [
+    (REVERT_FEATURE_FLAG, f"tried reverting {SOME_SUBJECT}"),
+    (RESTART_SERVICE, f"tried restarting {SOME_SUBJECT}"),
+    (ROLL_BACK_DEPLOYMENT, f"tried rolling {SOME_SUBJECT} back"),
+    (SCALE_OUT, f"tried scaling {SOME_SUBJECT} out"),
+    (PIN_AUTOSCALER, f"tried holding {SOME_SUBJECT}'s autoscaler still"),
+    (DISCARD_CACHE_ENTRIES, f"tried discarding {SOME_SUBJECT}'s stale cached figures"),
+    (PIN_TO_ACCELERATOR, f"tried holding {SOME_SUBJECT}'s pods to one accelerator card")
+])
+def test_an_action_already_tried_is_said_as_the_action_it_was(action_type: ActionType,
+                                                               said: str) -> None:
+    # For a later round of the investigation, which reasons about the action it
+    # is told about. Every attempt was once said as "set <subject> off", and a
+    # model told a heap had been set off went looking for a toggle nobody ever
+    # flipped. The words the lines filing and recalling an attempt use, so the
+    # model and the record read one action.
+    Scenario() \
+        .given(SOME_SUBJECT) \
+        .when(lambda: what_was_tried(action_type, SOME_SUBJECT, None)) \
+        .then(the_answer_was(said))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("enabled", "said"), [
+    (False, f"tried reverting {SOME_FLAG}, leaving it off"),
+    (True, f"tried reverting {SOME_FLAG}, leaving it on")
+])
+def test_a_flag_already_tried_is_said_with_the_state_it_was_left_in(enabled: bool,
+                                                                     said: str) -> None:
+    # A flag is reverted by switching it off and a withdrawn fallback by
+    # switching it on, and a model told only that one was reverted cannot say
+    # which state is now in effect.
+    Scenario() \
+        .given(SOME_FLAG) \
+        .when(lambda: what_was_tried(REVERT_FEATURE_FLAG, SOME_FLAG, enabled)) \
         .then(the_answer_was(said))
 
 
