@@ -7,7 +7,8 @@ no longer has, and record which commit the passages now describe.
 Backfill and incremental are the same call. Nothing branches on "is this the
 first time" - an empty store simply holds nothing, so everything is missing and
 everything is embedded. `paths` narrows which files are considered, which is
-what a push gives you; without it every file in the repository is.
+what a push gives you; without it every file in the repository is, and every
+file the store still holds that the repository no longer has.
 
 Against both real things. The store holds the passages and the database holds
 the mark, and a test that faked either would be asserting that two things it
@@ -179,7 +180,7 @@ def test_a_file_a_push_removed_is_forgotten(
     store: QdrantIndex, records: psycopg.Connection
 ) -> None:
     # A path named by the push and absent from the source is a deletion. Nothing
-    # else would ever forget it: the file is gone, so no later pass considers it.
+    # else would ever forget it: the file is gone, so no later source names it.
     _indexed(store, records, {SOME_PATH: SOME_SOURCE, ANOTHER_PATH: ANOTHER_SOURCE})
 
     Scenario() \
@@ -189,6 +190,27 @@ def test_a_file_a_push_removed_is_forgotten(
             )
         ) \
         .then(_the_store_holds_nothing_for(store, SOME_PATH))
+
+
+@pytest.mark.integration
+def test_a_whole_pass_forgets_a_file_the_source_no_longer_has(
+    store: QdrantIndex, records: psycopg.Connection
+) -> None:
+    # A whole pass is told about no path, and a file gone from the source is
+    # one it would otherwise never look at again. It is what a pass makes over
+    # a comparison the code host could not finish, and over a mark that was
+    # lost - after either, a file deleted in between went on being answered
+    # from as though it were still there.
+    _indexed(store, records, {SOME_PATH: SOME_SOURCE, ANOTHER_PATH: ANOTHER_SOURCE})
+
+    Scenario() \
+        .when(lambda: _indexed(store, records, {ANOTHER_PATH: ANOTHER_SOURCE})) \
+        .then(
+            all_of(
+                _the_store_holds_nothing_for(store, SOME_PATH),
+                _the_store_holds_something_for(store, ANOTHER_PATH)
+            )
+        )
 
 
 @pytest.mark.integration

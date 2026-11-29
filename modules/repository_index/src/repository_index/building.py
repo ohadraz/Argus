@@ -7,7 +7,8 @@ no longer has, and record which commit the passages now describe.
 Backfill and incremental are the same call, which is the point. Nothing branches
 on "is this the first time": an empty store holds nothing, so everything is
 missing and everything is embedded. `paths` narrows which files are considered -
-what a push hands you - and without it every file in the repository is.
+what a push hands you - and without it every file in the repository is, and
+every file the store still holds that the repository no longer has.
 
 The commit is recorded last and only on success. A pass that failed must leave
 the difference between the two commits exactly where it was, because that
@@ -28,7 +29,7 @@ from core.vector_store import VectorIndex
 from repository_index.indexing import Candidate, Embedder, candidates_for, points_of
 from repository_index.recipe import built_with
 from repository_index.records import record_indexed
-from repository_index.store import forget, ids_held_for, store_points
+from repository_index.store import forget, ids_held_for, paths_held, store_points
 
 
 class IndexSettings(SettingsSlice):
@@ -93,10 +94,24 @@ def index_repository(sha: str,
     """
     source = code.source_at(sha)
 
-    for path in paths if paths is not None else list(source):
+    for path in paths if paths is not None else _every_path_in(source, store):
         _bring_one_file_up_to_date(path, source, settings, store, embed)
 
     record_indexed(conn, code.repository, sha, settings.recipe)
+
+
+def _every_path_in(source: Mapping[str, str], store: VectorIndex) -> list[str]:
+    """What a whole pass considers: every file the source has, and every file
+    the store holds passages for that it no longer has.
+
+    The second half is the deletions a whole pass was never told about. It is
+    told about no path at all - which is what it makes over a comparison the
+    code host could not finish, and over a mark that was lost - so a file
+    deleted in between is in no source, and nothing else would ever look at it
+    again. Considered, it yields no passages, and what the store held for it
+    is forgotten.
+    """
+    return [*source, *sorted(paths_held(store) - set(source))]
 
 
 def _bring_one_file_up_to_date(path: str,
@@ -106,9 +121,10 @@ def _bring_one_file_up_to_date(path: str,
                                embed: Embedder) -> None:
     """One file, brought to what it now says - including saying nothing.
 
-    A path the pass was told about and the source does not have is a deletion,
-    and it reaches here as a file that yields no passages. Nothing else would
-    ever forget it: the file is gone, so no later pass considers it.
+    A path the source does not have is a deletion - one the pass was told
+    about, or one the store still held (`_every_path_in`) - and it reaches here
+    as a file that yields no passages. Nothing else would ever forget it: the
+    file is gone, so no later source names it.
     """
     held = ids_held_for(store, path)
     wanted = _the_passages_of(path, source, settings)

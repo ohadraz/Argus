@@ -37,6 +37,7 @@ from repository_index.store import (
     ids_held_for,
     in_scope,
     nearest,
+    paths_held,
     store_points,
 )
 from vector_store_qdrant.indexing import QdrantIndex
@@ -97,6 +98,34 @@ def test_a_path_the_store_has_never_seen_holds_nothing(
         .given(_stored(store, [_a_point(SOME_PATH, SOME_TEXT)])) \
         .when(lambda: ids_held_for(store, ANOTHER_PATH)) \
         .then(_exactly_these_ids(set()))
+
+
+@pytest.mark.integration
+def test_every_path_the_store_holds_is_named_once(
+    store: QdrantIndex
+) -> None:
+    # What a whole pass reconsiders beside the source: a file the store holds
+    # and the repository no longer has is otherwise never looked at again. Once
+    # each, however many passages the file was cut into.
+    Scenario() \
+        .given(_stored(store, [
+            _a_point(SOME_PATH, SOME_TEXT),
+            _a_point(SOME_PATH, ANOTHER_TEXT),
+            _a_point(ANOTHER_PATH, ANOTHER_TEXT)
+        ])) \
+        .when(lambda: paths_held(store)) \
+        .then(the_answer_was({SOME_PATH, ANOTHER_PATH}))
+
+
+@pytest.mark.integration
+def test_a_store_that_has_never_been_written_to_holds_no_paths(
+    store: QdrantIndex
+) -> None:
+    # Answered rather than raised, as every question of a store before the first
+    # index is: there is nothing in it to forget.
+    Scenario() \
+        .when(lambda: paths_held(store)) \
+        .then(the_answer_was(set()))
 
 
 @pytest.mark.integration

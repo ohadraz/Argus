@@ -12,8 +12,10 @@ from typing import Final
 import httpx2
 import pytest
 from anthropic_double.server import DEFAULT_BASE_URL as ANTHROPIC_DOUBLE_BASE_URL
+from code_host.github import GitHubReads, GitHubReadSettings
 from core import get_settings
 from core.embedding import collection_for
+from core.models import CodeSearch
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_memory.filing import UnreadableRecord, get_undelivered
 from incident_record.repository import incidents
@@ -21,6 +23,8 @@ from incident_record.repository.runs import RunState
 from postgres import connect_from_env
 from psycopg import sql
 from qdrant_client import QdrantClient
+from repository_index.building import IndexSettings
+from repository_index.records import get as the_index_recorded_for
 from slack_double.server import DEFAULT_BASE_URL as SLACK_DOUBLE_BASE_URL
 from vector_store_qdrant.settings import QdrantSettings
 
@@ -29,6 +33,7 @@ from tests.e2e.framework.argus import (
     INVESTIGATION_TIMEOUT_SECONDS,
     JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
     REQUEST_TIMEOUT_SECONDS,
+    THE_INDEX_CATCHES_UP_SECONDS,
 )
 from tests.e2e.framework.chat import INTENT_ANTHROPIC_DOUBLE_BASE_URL
 from tests.e2e.framework.worker import the_worker_resumes
@@ -150,6 +155,13 @@ def a_world_each_case_leaves_as_it_found_it() -> Iterator[None]:
       wrote and the pull requests it opened. A case reading "was a fix
       proposed" or "what did Slack hear" would otherwise be answered by every
       earlier case as well as its own.
+    - and last, the index is waited for until it describes the deployed commit
+      again. Emptying the tables took its row, and the catch-up loop rebuilds
+      it in its own time - so the next case's Code-Fix would otherwise be told
+      the index was never built, if it asked before the loop woke, and be
+      answered differently from its recording. Waited for here rather than
+      left, so every case starts as the first one does: after a pass that
+      finished.
 
     Before any of it, the worker is resumed: a case may have paused it
     (`framework.worker`), and a suspended worker claims nothing - so a run it
@@ -189,6 +201,9 @@ def a_world_each_case_leaves_as_it_found_it() -> Iterator[None]:
     _long_term_memory_was_forgotten()
     the_target_environment_was_put_back()
     _every_double_was_emptied()
+    # Before either raise, so a case whose walk failed still hands the next one
+    # an index that is current.
+    _the_index_describes_what_is_deployed()
 
     if failed:
         raise AssertionError(
@@ -441,6 +456,51 @@ def _long_term_memory_was_forgotten() -> None:
                                                settings.incident_memory_embedding_model))
     finally:
         store.close()
+
+
+def _the_index_describes_what_is_deployed() -> None:
+    """Waits until the index's row says its passages describe the commit the
+    deployed branch points at, and says so loudly if it never does.
+
+    The row is written only once a pass has finished (`index_repository`), so a
+    row at that commit is an index that is whole. The commit is asked of the
+    repository through the adapter the index reads it with, so a stack pointed
+    at the real repository is waited for as one pointed at the double is.
+
+    Not where the deployment keeps no index: under `CODE_SEARCH=grep` the loop
+    records no row, and waiting for one would fail every case on a mechanism
+    that stack does not have - as Code-Fix asks nothing of it there either.
+    """
+    settings = get_settings()
+
+    if settings.code_search is CodeSearch.GREP:
+        return
+
+    repository = GitHubReads(GitHubReadSettings())
+    deployed = repository.head_of(settings.deployed_branch)
+    recipe = IndexSettings.of(settings).recipe
+    deadline = time.monotonic() + THE_INDEX_CATCHES_UP_SECONDS
+
+    while True:
+        with connect_from_env() as conn:
+            recorded = the_index_recorded_for(conn, repository.repository, recipe)
+
+        indexed = recorded.indexed_sha if recorded is not None else None
+
+        if indexed == deployed:
+            return
+
+        if time.monotonic() >= deadline:
+            raise AssertionError(
+                f"Expected the index to describe [{deployed}], where "
+                f"[{settings.deployed_branch}] points, within "
+                f"[{THE_INDEX_CATCHES_UP_SECONDS}s] of its row being emptied, and "
+                f"it describes [{indexed!r}]. The next case's Code-Fix would be "
+                f"told the index is not current, and answered differently from "
+                f"its recording."
+            )
+
+        time.sleep(_SETTLING_POLL_SECONDS)
 
 
 def _every_double_was_emptied() -> None:

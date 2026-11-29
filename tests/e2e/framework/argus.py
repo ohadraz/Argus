@@ -143,6 +143,14 @@ WALK_TIMEOUT_SECONDS = int(
     * get_settings().mitigation_verification_timeout_seconds
 )
 
+# How long the catch-up loop is given to notice a gap in the index and close it.
+# Several of its own intervals plus room for the pass itself: the loop can go to
+# sleep the moment the gap opens - a push arriving, or the row emptied between
+# cases - so one interval is the wait before it even looks.
+THE_INDEX_CATCHES_UP_SECONDS: Final = int(
+    get_settings().repository_index_interval_seconds * 3 + 60
+)
+
 # The recordings that answer for the model, by the case each one is of. What is
 # on disk is this name under the prefix `stored_as` below applies - a recording
 # belongs to a mode as much as to a case.

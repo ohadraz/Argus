@@ -58,6 +58,7 @@ from tests.e2e.framework.argus import (
     ARGUS_WEB_BASE_URL,
     DATABASE_URL,
     REQUEST_TIMEOUT_SECONDS,
+    THE_INDEX_CATCHES_UP_SECONDS,
     argus_returns_status,
 )
 
@@ -70,13 +71,6 @@ A_FILE_THE_REPOSITORY_DID_NOT_HAVE: Final = "src/io_shop/refunds.py"
 SOME_SOURCE: Final = (
     "def refund_in_cents(order):\n"
     "    return sum(line.price_cents for line in order.lines)\n"
-)
-
-# How long the catch-up loop is given to notice and close the gap. Several of its
-# own intervals plus room for the pass itself: a push can arrive the moment a
-# pass went to sleep, so one interval is the wait before it even looks.
-THE_INDEX_CATCHES_UP_SECONDS: Final = int(
-    get_settings().repository_index_interval_seconds * 3 + 60
 )
 
 

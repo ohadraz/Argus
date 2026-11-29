@@ -6,8 +6,9 @@ stored and what is retrieved stay this module's vocabulary to translate, and no
 vendor's shape leaks up into the indexing or down out of it.
 
 Four questions, and they are the four a re-index asks: what does this file
-already have here, what does it say, put these, and forget those. And one a
-reader asks: what is near this, inside the service's own source.
+already have here, what does it say, put these, and forget those - and a fifth
+a whole pass asks first, which files are here at all. And one a reader asks:
+what is near this, inside the service's own source.
 
 The collection is made on the first write rather than declared somewhere. A
 store that has never been written to is the ordinary state of a first
@@ -102,6 +103,21 @@ def ids_held_for(index: VectorIndex, path: str) -> set[str]:
     "all of it is new".
     """
     return {held.id for held in index.held([_the_file(path)], with_payload=False)}
+
+
+def paths_held(index: VectorIndex) -> set[str]:
+    """Every file the store holds passages for, once each.
+
+    What a whole pass considers beside the source it was handed. A file the
+    repository no longer has is in no source, and a pass that looked only at the
+    source would never look at it again: its passages would go on being
+    answered from for as long as the collection lives.
+
+    Reads every passage the store holds to find their paths, since the port
+    answers points rather than fields - which only a whole pass asks, and only
+    once.
+    """
+    return {str(held.payload[PATH_FIELD]) for held in index.held([], with_payload=True)}
 
 
 def chunks_held_for(index: VectorIndex, path: str) -> list[Chunk]:
