@@ -190,13 +190,18 @@ def _windows_over(path: str,
     Overlapping so that a passage straddling a boundary survives whole in one
     of the two windows covering it - the cut is arbitrary, so something has to
     make it survivable.
+
+    A window that is nothing but blank lines is dropped, as a blank run between
+    two Python definitions is: it embeds to nothing and would be retrieved for
+    nothing.
     """
     stride = max(max_lines - overlap, 1)
-
-    return [
+    windows = [
         _a_chunk_of(path, first_line, min(first_line + max_lines - 1, len(lines)), lines)
         for first_line in range(1, len(lines) + 1, stride)
     ]
+
+    return [window for window in windows if window.text.strip()]
 
 
 def _a_chunk_of(path: str, first_line: int, last_line: int, lines: list[str]) -> Chunk:

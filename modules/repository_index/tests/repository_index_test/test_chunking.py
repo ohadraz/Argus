@@ -187,7 +187,7 @@ def test_a_file_that_is_not_python_is_cut_into_overlapping_windows() -> None:
     the_second_windows_first_line = the_first_line + stride
     the_second_windows_last_line = the_second_windows_first_line + some_window_size - 1
     the_third_windows_first_line = the_second_windows_first_line + stride
-    the_expected_num_of_chunks = ceil((the_last_line - some_overlap) / stride) 
+    the_expected_num_of_chunks = ceil(the_last_line / stride)
 
     Scenario() \
         .given(some_source := "\n".join(some_lines)) \
@@ -201,6 +201,94 @@ def test_a_file_that_is_not_python_is_cut_into_overlapping_windows() -> None:
                 _a_chunk_spanning(the_first_line, the_first_windows_last_line),
                 _a_chunk_spanning(the_second_windows_first_line, the_second_windows_last_line),
                 _a_chunk_spanning(the_third_windows_first_line, the_last_line),
+                _exactly_this_many_chunks(the_expected_num_of_chunks)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_window_of_nothing_but_blank_lines_is_dropped() -> None:
+    # It embeds to nothing and would be retrieved for nothing - the reason a
+    # blank run between two Python definitions is dropped, and the same here.
+    some_lines = [
+        "one",      # 1 (`the_first_line`)
+        "two",      # 2
+        "three",    # 3 (`the_first_windows_last_line`, `the_second_windows_first_line`)
+        "",         # 4
+        "",         # 5 (`the_second_windows_last_line`, `the_blank_windows_first_line`)
+        "",         # 6
+        "",         # 7 (`the_blank_windows_last_line`, `the_last_windows_first_line`)
+        "eight"     # 8 (`the_last_line`)
+    ]
+    the_first_line = 1
+    the_last_line = 8
+    some_window_size = 3
+    some_overlap = 1
+    stride = some_window_size - some_overlap
+    the_first_windows_last_line = the_first_line + some_window_size - 1
+    the_second_windows_first_line = the_first_line + stride
+    the_second_windows_last_line = the_second_windows_first_line + some_window_size - 1
+    the_blank_windows_first_line = the_second_windows_first_line + stride
+    the_blank_windows_last_line = the_blank_windows_first_line + some_window_size - 1
+    the_last_windows_first_line = the_blank_windows_first_line + stride
+    # One window per stride, less the blank one.
+    the_expected_num_of_chunks = ceil(the_last_line / stride) - 1
+
+    Scenario() \
+        .given(some_source := "\n".join(some_lines)) \
+        .when(
+            lambda: chunks_of(
+                SOME_TEXT_PATH, some_source, max_lines=some_window_size, overlap=some_overlap
+            )
+        ) \
+        .then(
+            all_of(
+                _a_chunk_spanning(the_first_line, the_first_windows_last_line),
+                _a_chunk_spanning(the_second_windows_first_line, the_second_windows_last_line),
+                _no_chunk_spanning(the_blank_windows_first_line, the_blank_windows_last_line),
+                _a_chunk_spanning(the_last_windows_first_line, the_last_line),
+                _exactly_this_many_chunks(the_expected_num_of_chunks)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_last_window_of_nothing_but_blank_lines_is_dropped() -> None:
+    # The window a file's trailing blank lines are left in after the last stride
+    # - the one place a short file can hold a blank window at all. Blank by
+    # holding only spaces, because a file's last empty line is no line at all
+    # once it is split.
+    some_lines = [
+        "one",      # 1 (`the_first_line`)
+        "two",      # 2
+        "three",    # 3 (`the_first_windows_last_line`, `the_second_windows_first_line`)
+        "  ",       # 4
+        "  "        # 5 (`the_second_windows_last_line`, `the_last_line`)
+    ]
+    the_first_line = 1
+    the_last_line = 5
+    some_window_size = 3
+    some_overlap = 1
+    stride = some_window_size - some_overlap
+    the_first_windows_last_line = the_first_line + some_window_size - 1
+    the_second_windows_first_line = the_first_line + stride
+    the_second_windows_last_line = the_second_windows_first_line + some_window_size - 1
+    the_tail_windows_first_line = the_second_windows_first_line + stride
+    # One window per stride, less the blank one.
+    the_expected_num_of_chunks = ceil(the_last_line / stride) - 1
+
+    Scenario() \
+        .given(some_source := "\n".join(some_lines)) \
+        .when(
+            lambda: chunks_of(
+                SOME_TEXT_PATH, some_source, max_lines=some_window_size, overlap=some_overlap
+            )
+        ) \
+        .then(
+            all_of(
+                _a_chunk_spanning(the_first_line, the_first_windows_last_line),
+                _a_chunk_spanning(the_second_windows_first_line, the_second_windows_last_line),
+                _no_chunk_spanning(the_tail_windows_first_line, the_last_line),
                 _exactly_this_many_chunks(the_expected_num_of_chunks)
             )
         )
@@ -221,7 +309,7 @@ def test_python_that_will_not_parse_falls_back_to_windows() -> None:
     stride = some_window_size - some_overlap
     the_first_line = 1
     the_last_line = min(len(some_lines), some_window_size)
-    the_expected_num_of_chunks = ceil((the_last_line - some_overlap) / stride)
+    the_expected_num_of_chunks = ceil(the_last_line / stride)
 
     Scenario() \
         .given(some_source := "\n".join(some_lines)) \
@@ -282,6 +370,21 @@ def _a_chunk_spanning(first_line: int, last_line: int) -> Assertion[list[Chunk]]
         return True
 
     return a_chunk_spanning
+
+
+def _no_chunk_spanning(first_line: int, last_line: int) -> Assertion[list[Chunk]]:
+    def no_chunk_spanning(chunks: list[Chunk]) -> bool:
+        spans = [(chunk.first_line, chunk.last_line) for chunk in chunks]
+
+        if (first_line, last_line) in spans:
+            raise AssertionError(
+                f"Expected no chunk spanning lines [{first_line}-{last_line}], "
+                f"and one came back among {spans}."
+            )
+
+        return True
+
+    return no_chunk_spanning
 
 
 def _a_chunk_containing(snippet: str) -> Assertion[list[Chunk]]:
