@@ -23,7 +23,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
+from argus_testkit import Assertion, Kept, Scenario, all_of, an_error_was_raised, attempting
 from core import RunLost, get_settings
 from core.autonomy import Admitted, admit
 from core.budget import StillWanted, wanted_throughout
@@ -63,7 +63,7 @@ from core.models import (
     no_leads,
     nothing_claimed,
 )
-from core.replay import Recorder
+from core.replay import CallType, Recorder, Replay, ReplayEntry
 from core.replay import nobody as records_nothing
 from incident_record import EndedByAPerson, WaitForPeople, the_current_step
 from investigation_agent import Findings
@@ -139,7 +139,7 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
         admit=admit,
         attempts_per_subject=EVERY_ATTEMPT_A_WALK_MAKES,
         take=_an_action_that(Verdict.CONFIRMED),
-        plan_action=lambda dont_care_action, /: None,
+        plan_action=lambda dont_care_action, /, **dont_care_keywords: None,
         record_action=lambda *dont_care_args, **dont_care_keywords: Claimed(
             action_id=DONT_CARE_ACTION_ID
         ),
@@ -250,6 +250,28 @@ def test_the_action_is_taken_acting_for_the_row_its_claim_wrote(
         .when(lambda: _the_walk_of(_an_incident_just_alerted(), a_walk_acting_for_its_claims)) \
         .then(
             _it_acted_for(acted_for, [some_action_id])
+        )
+
+
+@pytest.mark.component
+def test_what_the_action_files_reaches_the_walk_s_recorder_under_the_incident(
+    collaborators: Collaborators
+) -> None:
+    # The wiring, whole: the graph hands its mitigation node the deployment's
+    # recorder, so what the agent files through the receipts it is handed is a
+    # row of the incident rather than one kept nowhere.
+    receipts: Kept[ReplayEntry] = Kept()
+    the_incident = _an_incident_just_alerted()
+
+    Scenario() \
+        .given(
+            a_walk_keeping_receipts := replace(collaborators,
+                                               take=_an_action_filing_a_receipt(),
+                                               recorder=receipts.take)
+        ) \
+        .when(lambda: _the_walk_of(the_incident, a_walk_keeping_receipts)) \
+        .then(
+            _a_receipt_was_filed_under(receipts, the_incident.incident_id)
         )
 
 
@@ -1324,7 +1346,8 @@ def _actions_that(*verdicts: Verdict) -> ports.TakeAction:
              incident_began: str | None = None,
              rule: str | None = None,
              change_made: ChangeMade = lambda dont_care_undo_descriptor: None,
-             put_back_owed: PutBackOwed = lambda dont_care_because: None) -> Outcome:
+             put_back_owed: PutBackOwed = lambda dont_care_because: None,
+             replay: Replay | None = None) -> Outcome:
         # Only one kind of action leaves anything behind, and the stand-in
         # hands back exactly what the real one would - and tells of it as the
         # change is made, as the real one does.
@@ -1378,7 +1401,7 @@ def _a_resumption_nothing_reaches() -> ports.Resuming:
     return ports.Resuming(
         whether_it_was_made=lambda dont_care_action, dont_care_plan, /, **dont_care: NotMade(
             left_behind=None),
-        still_argus_s=lambda dont_care_plan, dont_care_descriptor, /: ChangeFound(
+        still_argus_s=lambda dont_care_plan, dont_care_descriptor, /, **dont_care: ChangeFound(
             still_argus_s=True),
         watch=_a_watch_that(Verdict.CONFIRMED),
         settle=_a_watch_that(Verdict.REFUTED),
@@ -1626,6 +1649,42 @@ def _a_postmortem_noting(happened: list[str]) -> ports.WritePostmortem:
         return _a_document()
 
     return write
+
+
+def _an_action_filing_a_receipt() -> ports.TakeAction:
+    """A confirmed action that files one receipt through the receipts it is
+    handed, as the real one files one for each call it makes."""
+    take = _an_action_that(Verdict.CONFIRMED)
+
+    def taken(admitted: Admitted[Action], /, **keywords: Any) -> Outcome:
+        handed = keywords.get("replay")
+
+        if isinstance(handed, Replay):
+            handed.record(call_type=CallType.MCP, target=A_TOOL_THE_ACTION_CALLED,
+                          request={}, response={})
+
+        return take(admitted, **keywords)
+
+    return taken
+
+
+# What the stand-in above files its receipt under: a tool, and nothing it asked
+# or was told.
+A_TOOL_THE_ACTION_CALLED = "a-tool-the-action-called"
+
+
+def _a_receipt_was_filed_under(receipts: Kept[ReplayEntry],
+                               incident_id: str) -> Assertion[Walked]:
+    def assertion(_walked: Walked) -> bool:
+        filed = [(entry.incident_id, entry.target) for entry in receipts.taken]
+        wanted = [(incident_id, A_TOOL_THE_ACTION_CALLED)]
+
+        if filed != wanted:
+            raise AssertionError(f"Expected the receipts {wanted}, got {filed}.")
+
+        return True
+
+    return assertion
 
 
 def _an_action_noting_it_landed(acted: list[bool], verdict: Verdict) -> ports.TakeAction:

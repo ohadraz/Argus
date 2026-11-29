@@ -19,7 +19,7 @@ from core import (
     get_settings,
     the_clock,
 )
-from incident_record import ended_by_a_person_via
+from incident_record import calls_into, ended_by_a_person_via
 from mitigation import an_undo_over
 from orchestrator.entrypoint import CHECKPOINTER_CONNECTIONS, graph_for, run_incident
 from orchestrator.unwinding import (
@@ -117,7 +117,11 @@ def main() -> None:
                            record_undone=undone_recorded_through(connections),
                            # The holding the write client reads, so each
                            # put-back is marked with the action it puts back.
-                           acting_for=holding.acting_for),
+                           acting_for=holding.acting_for,
+                           # Where each put-back's receipts go, through the
+                           # fenced pool as the walk's own do (spec §4
+                           # principle 6).
+                           recorder=calls_into(connections)),
             ended_by_a_person=ended_by_a_person_via(connections),
             holding=holding,
             settings=RunSettings.of(settings)

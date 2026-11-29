@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
-from functools import partial
 from typing import Protocol
 
 from core import SettingsSlice, parse_iso, to_iso, utc_now
@@ -35,10 +33,8 @@ from core.models import (
     RolloutProgress,
     UndoDescriptor,
 )
-from mcp_transport import ActionExhausted
+from core.replay import Replay
 from write_mcp_client import WriteTier
-
-logger = logging.getLogger(__name__)
 
 
 class Arrival(StrEnum):
@@ -165,15 +161,6 @@ class RuleReader(Protocol):
     """
 
     def __call__(self, rule: str, /) -> AlertRuleStanding: ...
-
-
-class FlagSetter(Protocol):
-    """Setting a flag to a state with nothing planned for it - what puts a
-    flag back, which plans and writes in one breath because the check that
-    guards it was asked a moment before. A flag already in the state asked for
-    is answered as put there, with nothing written (`set_flag`)."""
-
-    def __call__(self, flag: str, enabled: bool, /) -> UndoDescriptor: ...
 
 
 class FlagPlanner(Protocol):
@@ -556,12 +543,16 @@ class PuttingBack:
     wait, and a withdrawal puts back every change an incident made, long after
     the writes that made them.
 
-    Each member is bound over the tier that serves it. All of them are the write
-    tier, because the restorers are writes and the provider serves its audit
-    log - which `changed_from_outside` reads - to write credentials alone.
+    Each member is bound over the tier that serves it, and is one of its calls:
+    a flag is put back by planning it and writing the plan, as an action sets
+    one, and the flag's kind composes the two - so each is one call out of the
+    process, with a receipt of its own. All of them are the write tier, because
+    the restorers are writes and the provider serves its audit log - which
+    `changed_from_outside` reads - to write credentials alone.
     """
 
-    set_state: FlagSetter
+    plan_flag: FlagPlanner
+    set_state: PlannedFlagSetter
     restore_deployment: DeploymentRestorer
     restore_capacity: CapacityRestorer
     restore_autoscaling: AutoscalingRestorer
@@ -572,9 +563,10 @@ class PuttingBack:
 Clock = Callable[[], datetime]
 Sleeper = Callable[[float], None]
 # Whether somebody other than Argus changed a flag since a given moment, or
-# `None` where nobody can say. What an undo consults before it writes: a change
-# made after Argus's own is somebody's deliberate decision, and putting the flag
-# back would replace it with a state nobody chose.
+# `None` where the tier says nobody can say. What an undo consults before it
+# writes: a change made after Argus's own is somebody's deliberate decision, and
+# putting the flag back would replace it with a state nobody chose. A read that
+# failed raises; the flag's kind decides what that comes to.
 ChangedFromOutside = Callable[[str, datetime], bool | None]
 
 
@@ -598,13 +590,20 @@ class MitigationSettings(SettingsSlice):
     metrics_reporting_lag_minutes: int
 
 
-# Which arrival a given action has to wait for. A seam of its own because the
-# choice depends on the action and the binding does not: a walk binds this once
-# over its read tier, and the kind is only known when an action is taken.
-ArrivalFor = Callable[[Action], HasArrived]
+class ArrivalFor(Protocol):
+    """Which arrival a given action has to wait for.
+
+    A seam of its own because the choice depends on the action and the binding
+    does not: a walk binds this once over its read tier, and the kind is only
+    known when an action is taken. Handed the incident's receipts where there
+    are any, because the arrival it chooses may read the platform - a rollout's
+    progress - and only the choosing knows it is a read.
+    """
+
+    def __call__(self, action: Action, /, *, replay: Replay | None = None) -> HasArrived: ...
 
 
-def nothing_to_wait_for(action: Action) -> HasArrived:
+def nothing_to_wait_for(action: Action, /, *, replay: Replay | None = None) -> HasArrived:
     """Every kind of action in force as soon as it is acknowledged.
 
     The default, and what every caller that holds no read tier gets. Named
@@ -668,16 +667,17 @@ def putting_back_over(write: WriteTier) -> PuttingBack:
     twice. A rollback's, a scale-out's and both pins' undo is a tool of its own
     rather than the same call reversed - two pieces of prior state and a
     platform that refuses one order of them, so the tier performs it as its own
-    operation and answers with which halves it managed. A flag's is `set_flag`,
-    which plans and writes in one breath.
+    operation and answers with which halves it managed. A flag's is a plan and
+    the write of it, as an action's is, which the flag's kind composes.
     """
     return PuttingBack(
-        set_state=partial(set_flag, write=write),
+        plan_flag=write.plan_flag,
+        set_state=write.set_feature_flag,
         restore_deployment=write.restore_deployment,
         restore_capacity=write.restore_replica_count,
         restore_autoscaling=write.restore_autoscaler_floor,
         restore_accelerator_pin=write.restore_accelerator_pin,
-        changed_from_outside=partial(somebody_else_changed_flag_since, write=write)
+        changed_from_outside=write.was_flag_changed_by_others_since
     )
 
 
@@ -782,55 +782,3 @@ def fetch_recent_deployments(
         window_end=to_iso(window_ends_at),
         excluding_argus_s_own=True
     )
-
-
-def somebody_else_changed_flag_since(flag: str,
-                                     since: datetime,
-                                     *,
-                                     write: WriteTier) -> bool | None:
-    """Whether anybody but Argus changed `flag` after `since`.
-
-    What an undo consults before it writes, and the mirror of the question
-    above: not "did my change land" but "has anybody been in here since it
-    did". The provider's event log answers it, and nothing else can - current
-    state cannot, because a flag somebody switched and switched back reads
-    exactly like one nobody touched, and the provider serves current state from
-    a cache that lags the change that matters most.
-
-    `None` means nobody can say, for the reasons the question above gives. A
-    caller must not read it as "nobody has been in here" - the two are the
-    difference between putting a change back and overwriting a person.
-    """
-    try:
-        return write.was_flag_changed_by_others_since(flag, since)
-    except Exception:
-        logger.warning("flag history could not be read", exc_info=True, extra={"flag": flag})
-
-        return None
-
-
-def set_flag(flag: str, enabled: bool, *, write: WriteTier) -> UndoDescriptor:
-    """Sets a flag to a state, planned and written in one breath, returning the
-    undo descriptor for the change.
-
-    What puts a flag back. The tier writes a flag only from a plan, and a
-    put-back has no claim to have carried one: the check that guards it - has
-    anybody but Argus changed the flag since Argus set it - was asked a moment
-    before, so the plan is read here, immediately before the write it is for,
-    and the write compares the provider's history since that read as it does an
-    action's.
-
-    A flag the plan finds already in the state asked for is answered as put
-    there, and nothing is written. That check has just established nobody but
-    Argus has changed the flag since Argus set it, so a flag already back can
-    only be Argus's own put-back having landed - a put-back whose answer was
-    lost, asked again. Refusing it as spent would report a change that is back
-    where Argus found it as one nobody can account for. The answer is what the
-    flag was found in, which is the state asked for.
-    """
-    try:
-        planned = write.plan_flag(flag, enabled)
-    except ActionExhausted:
-        return FlagUndo(flag=flag, was_enabled=enabled)
-
-    return write.set_feature_flag(planned, enabled)

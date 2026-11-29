@@ -40,7 +40,6 @@ from mitigation.tools import (
     DeploymentRoller,
     DeploymentScaler,
     FlagPlanner,
-    FlagSetter,
     FlagStillArgusS,
     MetricsFetcher,
     PerformingWrites,
@@ -661,12 +660,13 @@ def the_writes(set_state: PlannedFlagSetter | None = None,
     )
 
 
-def the_way_back(set_state: FlagSetter | None = None,
+def the_way_back(set_state: PlannedFlagSetter | None = None,
                  restore_deployment: DeploymentRestorer | None = None,
                  restore_capacity: CapacityRestorer | None = None,
                  restore_autoscaling: AutoscalingRestorer | None = None,
                  restore_accelerator_pin: AcceleratorPinRestorer | None = None,
-                 changed_from_outside: ChangedFromOutside | None = None) -> PuttingBack:
+                 changed_from_outside: ChangedFromOutside | None = None,
+                 plan_flag: FlagPlanner | None = None) -> PuttingBack:
     """What puts a change back, with stand-ins for the unnamed parts.
 
     `the_writes`, for the other moment: every member is required of the real
@@ -674,15 +674,19 @@ def the_way_back(set_state: FlagSetter | None = None,
     so what is not named here is a spy nobody calls, and a case that quietly put
     back the wrong kind of change fails on a call to a mock it never wired.
 
-    The one exception is `changed_from_outside`, which is a question rather than
-    a write and has to answer something: a spy's answer is a truthy mock, which
+    Two exceptions, each a question rather than a write that has to answer
+    something. `changed_from_outside`: a spy's answer is a truthy mock, which
     reads as somebody having changed the flag. Unnamed, it answers that nobody
     did - the one answer under which a flag's undo goes on to write, so a case
-    about that write need not name the question it is not about.
+    about that write need not name the question it is not about. And
+    `plan_flag`, whose plan the write is handed: unnamed, it plans the flag it
+    is asked about (`a_flag_planner`), so a case about the write reads the flag
+    it wrote off the plan it was handed.
     """
     return PuttingBack(
+        plan_flag=plan_flag if plan_flag is not None else a_flag_planner(),
         set_state=set_state if set_state is not None else create_autospec(
-            FlagSetter, instance=True
+            PlannedFlagSetter, instance=True
         ),
         restore_deployment=restore_deployment if restore_deployment is not None
         else a_restorer_nobody_calls(),
@@ -696,6 +700,18 @@ def the_way_back(set_state: FlagSetter | None = None,
         changed_from_outside=changed_from_outside if changed_from_outside is not None
         else nobody_changed_it()
     )
+
+
+def a_flag_planner() -> MagicMock:
+    """The write tier planning whichever flag it is asked to put in a state: the
+    flag held in the other state, read at `PLANNED_AT`."""
+    def planning(flag: str, enabled: bool, /) -> Planned[FlagUndo]:
+        return a_plan_of(FlagUndo(flag=flag, was_enabled=not enabled))
+
+    planner: MagicMock = create_autospec(FlagPlanner, instance=True)
+    planner.side_effect = planning
+
+    return planner
 
 
 def a_discard_removing(entries: int) -> MagicMock:
@@ -751,7 +767,7 @@ def an_undo_that_put_it_back(subject: str = DONT_CARE_FLAG) -> MagicMock:
 
 
 def an_undo_putting_flags_back(
-    set_state: FlagSetter,
+    set_state: PlannedFlagSetter,
     changed_from_outside: ChangedFromOutside
 ) -> UndoChange:
     """The undo a flag's case needs: the real one, over the setter under test.

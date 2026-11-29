@@ -28,7 +28,7 @@ from typing import cast
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
+from argus_testkit import Assertion, Kept, Scenario, all_of, calling, one_record_was_logged
 from core import new_id
 from core.events import ChangeUndone, IncidentEvent
 from core.models import (
@@ -39,6 +39,7 @@ from core.models import (
     Undone,
     Verdict,
 )
+from core.replay import CallType, Replay, ReplayEntry
 from mitigation import UndoAttempt
 from orchestrator import unwinding
 from orchestrator.unwinding import unwind_incident
@@ -657,6 +658,69 @@ def test_each_change_is_put_back_while_acting_for_the_row_that_made_it(
 
 
 @pytest.mark.unit
+def test_each_change_is_put_back_under_the_incident_s_receipts(undo: MagicMock) -> None:
+    # A withdrawal's put-backs are writes like any other, and the last calls an
+    # incident makes: each is filed under the incident it puts back, into the
+    # recorder the unwind is given.
+    undo.return_value = _restored("dont care")
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .given(
+            an_incident_that_changed := _an_incident_that_changed(
+                _an_undo_descriptor_for("monthly-spend-feature"),
+                _an_undo_descriptor_for("checkout-kill-switch"))
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _SOME_INCIDENT_ID,
+                taken_actions_of=_reading(an_incident_that_changed),
+                undo=undo,
+                acting_for=_acting_for_whichever,
+                record_undone=_kept_nowhere,
+                recorder=receipts.take
+            )
+        ) \
+        .then(
+            _each_put_back_was_handed_the_receipts_of(_SOME_INCIDENT_ID, undo, receipts)
+        )
+
+
+# What a case files through the receipts the undo was handed, to see where they
+# lead: a tool, and nothing it asked or was told.
+_A_PROBE = "a-probe"
+_SOME_INCIDENT_ID = "2b9d4f1e-7c3a-4e8b-a6d5-0f1e2c3b4a59"
+
+
+def _each_put_back_was_handed_the_receipts_of(incident_id: str,
+                                              undo: MagicMock,
+                                              receipts: Kept[ReplayEntry]) -> Assertion[None]:
+    """That every put-back was handed receipts filing into the unwind's recorder
+    under this incident - seen by filing one through each and reading where it
+    went."""
+    def assertion(_unwound: None) -> bool:
+        handed = [asked.kwargs.get("replay") for asked in undo.call_args_list]
+
+        if not handed or not all(isinstance(one, Replay) for one in handed):
+            raise AssertionError(f"Expected every put-back handed receipts, got {handed}.")
+
+        for one in handed:
+            cast(Replay, one).record(call_type=CallType.MCP, target=_A_PROBE,
+                                     request={}, response={})
+        filed = [entry.incident_id for entry in receipts.taken]
+
+        if filed != [incident_id] * len(handed):
+            raise AssertionError(
+                f"Expected the receipts handed to file under [{incident_id}] into the "
+                f"unwind's recorder, they filed {filed}."
+            )
+
+        return True
+
+    return assertion
+
+
+@pytest.mark.unit
 def test_a_row_no_undo_is_asked_of_is_acted_for_by_nobody() -> None:
     # Nothing is written for it, so nothing is marked - and an action acted for
     # with nothing written would put its id on whatever was asked next.
@@ -706,9 +770,9 @@ def _acting_for_noted_into(
     return acting_for
 
 
-def _undoing_noted_into(happened: list[str]) -> Callable[[UndoDescriptor], UndoAttempt]:
+def _undoing_noted_into(happened: list[str]) -> Callable[..., UndoAttempt]:
     """An undo that puts each flag back, noting into `happened` when it did."""
-    def undoing(undo_descriptor: UndoDescriptor, /) -> UndoAttempt:
+    def undoing(undo_descriptor: UndoDescriptor, /, **dont_care_keywords: object) -> UndoAttempt:
         flag = undo_descriptor.flag if isinstance(undo_descriptor, FlagUndo) else None
         happened.append(f"put back {flag}")
 
@@ -766,7 +830,8 @@ def _keeping_whether_its_sync_came_back(
 def _an_undo_never_asked() -> unwinding.UndoChange:
     """For the rows no undo is asked of: a call is a question about a change
     there is nothing to act on."""
-    def undo(undo_descriptor: UndoDescriptor, /) -> UndoAttempt:
+    def undo(undo_descriptor: UndoDescriptor, /, *,
+             replay: Replay | None = None) -> UndoAttempt:
         raise AssertionError(f"Expected no undo to be asked, got [{undo_descriptor}].")
 
     return undo

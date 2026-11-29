@@ -33,6 +33,7 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from argus_testkit import (
     Assertion,
+    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -93,6 +94,7 @@ from core.models import (
     the_actions_through,
     why_it_was_refused,
 )
+from core.replay import CallType, Replay, ReplayEntry
 from incident_record import IsStillWanted
 from mcp_transport import LostAfterSending
 from mitigation import ChangeMade, NobodyCanSay, Performed, PutBackOwed
@@ -3885,7 +3887,8 @@ def _planning_answering(answer: Planned[Any] | Outcome | None,
     """The write tier answering every action's plan with `answer` - a plan, an
     outcome for a plan it refused, or nothing for an action with no plan -
     noting into `happened`, where a case gives one, when it was asked."""
-    def planning(dont_care_action: Action, /) -> Planned[Any] | Outcome | None:
+    def planning(dont_care_action: Action, /,
+                 **dont_care_keywords: object) -> Planned[Any] | Outcome | None:
         if happened is not None:
             happened.append("planned")
 
@@ -6328,7 +6331,8 @@ def test_a_claimed_change_found_changed_since_is_recorded_as_the_live_write_s_re
 
 def _the_read_tells_of_the_change(dont_care_action: Action,
                                   dont_care_plan: Planned[Any], /, *,
-                                  change_made: ChangeMade) -> Outcome:
+                                  change_made: ChangeMade,
+                                  **dont_care_keywords: object) -> Outcome:
     """The changed-since path's read: this claim's change had landed before
     somebody overtook it, told through the walk's own hook."""
     change_made(THE_WAY_BACK_THE_ROW_KEPT)
@@ -7962,3 +7966,217 @@ def test_a_change_told_as_made_of_an_incident_nothing_dates_is_watched(
             _an_action_with_an_undo_descriptor(),
             Performed(said=WHAT_THE_REVERT_SAID, undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT),
             resuming))
+
+
+# ---- receipts (spec §4 principle 6) ----
+
+
+@pytest.mark.unit
+def test_the_action_is_planned_and_taken_under_the_incident_s_receipts(
+    take: MagicMock,
+    record_action: MagicMock,
+    complete_action: MagicMock,
+    record_outcome: MagicMock,
+    already_taken: MagicMock,
+    acting_for: ports.ActingFor,
+    still_wanted: MagicMock
+) -> None:
+    # Every call the Mitigator makes is filed under the incident it was made
+    # for, and the agent is not told which incident that is any other way - so
+    # the node hands it the incident's receipts, bound to the walk's recorder.
+    receipts: Kept[ReplayEntry] = Kept()
+    plan_action = _a_plan_nobody_checks()
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_action_came_back(take, Verdict.CONFIRMED)),
+            an_action_taking_incident := _a_mitigating_incident(
+                proposing=_an_action_with_an_undo_descriptor()
+            )
+        ) \
+        .when(lambda: mitigation_node(an_action_taking_incident,
+                                      take=take,
+                                      plan_action=plan_action,
+                                      resuming=_resuming_nobody_checks(),
+                                      advance_action=_an_advance_nobody_checks(),
+                                      owe_a_put_back=_an_owing_nobody_checks(),
+                                      record_action=record_action,
+                                      complete_action=complete_action,
+                                      record_outcome=record_outcome,
+                                      already_taken=already_taken,
+                                      acting_for=acting_for,
+                                      still_wanted=still_wanted,
+                                      recorder=receipts.take)) \
+        .then(all_of(
+            _it_was_handed_the_receipts_of(an_action_taking_incident, plan_action, receipts),
+            _it_was_handed_the_receipts_of(an_action_taking_incident, take, receipts)
+        ))
+
+
+@pytest.mark.unit
+def test_a_resumed_walk_reads_and_watches_under_the_incident_s_receipts(
+    take: MagicMock,
+    record_action: MagicMock,
+    complete_action: MagicMock,
+    record_outcome: MagicMock,
+    already_taken: MagicMock,
+    acting_for: ports.ActingFor,
+    resuming: ports.Resuming,
+    still_wanted: MagicMock
+) -> None:
+    # A walk resumed after its worker died asks the estate whether the claim's
+    # change was made, and watches it - calls out of the process like any
+    # other, and filed under the same incident.
+    its_plan = _a_plan_of(A_ROLLBACK_NOBODY_LISTED)
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .given(
+            calling(lambda: _an_earlier_attempt_holds_the_claim(
+                record_action, already_taken, nothing_recorded=None, planned=its_plan)),
+            calling(lambda: _it_was_found_made(resuming, Made(
+                descriptor=its_plan.descriptor,
+                made_at=SOME_MOMENT_THE_ESTATE_SAYS_IT_WAS_MADE))),
+            calling(lambda: _the_watch_came_back(resuming, _an_outcome(Verdict.CONFIRMED))),
+            a_resumed_incident := _a_resumed_incident(proposing=A_ROLLBACK_NOBODY_LISTED)
+        ) \
+        .when(lambda: mitigation_node(a_resumed_incident,
+                                      take=take,
+                                      plan_action=_a_plan_nobody_checks(),
+                                      resuming=resuming,
+                                      advance_action=_an_advance_nobody_checks(),
+                                      owe_a_put_back=_an_owing_nobody_checks(),
+                                      record_action=record_action,
+                                      complete_action=complete_action,
+                                      record_outcome=record_outcome,
+                                      already_taken=already_taken,
+                                      acting_for=acting_for,
+                                      still_wanted=still_wanted,
+                                      now=_the_clock_at(SOME_NOW),
+                                      recorder=receipts.take)) \
+        .then(all_of(
+            _it_was_handed_the_receipts_of(a_resumed_incident,
+                                           _mocked(resuming.whether_it_was_made), receipts),
+            _it_was_handed_the_receipts_of(a_resumed_incident, _mocked(resuming.watch),
+                                           receipts)
+        ))
+
+
+@pytest.mark.unit
+def test_a_resumed_walk_asks_whether_its_change_still_stands_under_the_incident_s_receipts(
+    take: MagicMock,
+    record_action: MagicMock,
+    complete_action: MagicMock,
+    record_outcome: MagicMock,
+    already_taken: MagicMock,
+    acting_for: ports.ActingFor,
+    resuming: ports.Resuming,
+    still_wanted: MagicMock
+) -> None:
+    its_plan = _a_plan_of(A_ROLLBACK_NOBODY_LISTED)
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .given(
+            calling(lambda: _an_earlier_attempt_holds_the_claim(
+                record_action, already_taken, nothing_recorded=None, planned=its_plan,
+                progress=ActionProgress.PERFORMED, undo_descriptor=its_plan.descriptor,
+                performed_at=SOME_MOMENT_IT_WAS_MADE)),
+            calling(lambda: _it_was_found(resuming, ChangeFound(still_argus_s=True))),
+            calling(lambda: _the_watch_came_back(resuming, _an_outcome(Verdict.CONFIRMED))),
+            a_resumed_incident := _a_resumed_incident(proposing=A_ROLLBACK_NOBODY_LISTED)
+        ) \
+        .when(lambda: mitigation_node(a_resumed_incident,
+                                      take=take,
+                                      plan_action=_a_plan_nobody_checks(),
+                                      resuming=resuming,
+                                      advance_action=_an_advance_nobody_checks(),
+                                      owe_a_put_back=_an_owing_nobody_checks(),
+                                      record_action=record_action,
+                                      complete_action=complete_action,
+                                      record_outcome=record_outcome,
+                                      already_taken=already_taken,
+                                      acting_for=acting_for,
+                                      still_wanted=still_wanted,
+                                      now=_the_clock_at(SOME_NOW),
+                                      recorder=receipts.take)) \
+        .then(
+            _it_was_handed_the_receipts_of(a_resumed_incident,
+                                           _mocked(resuming.still_argus_s), receipts)
+        )
+
+
+@pytest.mark.unit
+def test_a_change_owed_back_is_put_back_under_the_incident_s_receipts(
+    take: MagicMock,
+    record_action: MagicMock,
+    complete_action: MagicMock,
+    record_outcome: MagicMock,
+    already_taken: MagicMock,
+    acting_for: ports.ActingFor,
+    resuming: ports.Resuming,
+    still_wanted: MagicMock
+) -> None:
+    its_plan = _a_plan_of(A_ROLLBACK_NOBODY_LISTED)
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .given(
+            calling(lambda: _an_earlier_attempt_holds_the_claim(
+                record_action, already_taken, nothing_recorded=None,
+                progress=ActionProgress.PUTTING_BACK, undo_descriptor=its_plan.descriptor,
+                performed_at=SOME_MOMENT_IT_WAS_MADE, put_back_because=SOME_FINDING)),
+            a_resumed_incident := _a_resumed_incident(proposing=A_ROLLBACK_NOBODY_LISTED)
+        ) \
+        .when(lambda: mitigation_node(a_resumed_incident,
+                                      take=take,
+                                      plan_action=_a_plan_nobody_checks(),
+                                      resuming=resuming,
+                                      advance_action=_an_advance_nobody_checks(),
+                                      owe_a_put_back=_an_owing_nobody_checks(),
+                                      record_action=record_action,
+                                      complete_action=complete_action,
+                                      record_outcome=record_outcome,
+                                      already_taken=already_taken,
+                                      acting_for=acting_for,
+                                      still_wanted=still_wanted,
+                                      now=_the_clock_at(SOME_NOW),
+                                      recorder=receipts.take)) \
+        .then(
+            _it_was_handed_the_receipts_of(a_resumed_incident, _mocked(resuming.settle),
+                                           receipts)
+        )
+
+
+# What a case files through the receipts a collaborator was handed, to see
+# where they lead: a tool, and nothing it asked or was told.
+A_PROBE = "a-probe"
+
+
+def _it_was_handed_the_receipts_of(state: IncidentState,
+                                   collaborator: MagicMock,
+                                   receipts: Kept[ReplayEntry]) -> Assertion[StateDelta]:
+    """That `collaborator` was asked, and every time handed receipts filing
+    into the walk's recorder under this incident - seen by filing one through
+    each and reading where it went."""
+    def assertion(dont_care_result: StateDelta) -> bool:
+        handed = [asked.kwargs.get("replay") for asked in collaborator.call_args_list]
+
+        if not handed or not all(isinstance(one, Replay) for one in handed):
+            raise AssertionError(f"Expected every call handed receipts, got {handed}.")
+
+        already = len(receipts.taken)
+        for one in handed:
+            cast(Replay, one).record(call_type=CallType.MCP, target=A_PROBE,
+                                     request={}, response={})
+        filed = [entry.incident_id for entry in receipts.taken[already:]]
+
+        if filed != [state.incident_id] * len(handed):
+            raise AssertionError(
+                f"Expected the receipts handed to file under [{state.incident_id}] into "
+                f"the walk's recorder, they filed {filed}."
+            )
+
+        return True
+
+    return assertion

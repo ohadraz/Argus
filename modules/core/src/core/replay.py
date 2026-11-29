@@ -23,17 +23,24 @@ has to carry an id it has no other use for.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from core.ids import UuidStr, new_id
 from core.telemetry import ARGUS_INCIDENT_ID
 from core.timestamps import utc_now
 
 _logger = logging.getLogger(__name__)
+
+# Whatever a tool call was handed or answered, as the JSON the log holds: a
+# model as its own JSON, and a list, a tuple or a mapping of them as theirs.
+# Asked of the value rather than of a declared type, because a receipt is kept
+# around calls of every shape and one adapter is what serves them all.
+_AS_JSON: Final[TypeAdapter[Any]] = TypeAdapter(Any)
 
 
 class CallType(StrEnum):
@@ -174,3 +181,46 @@ class Replay:
             ),
             self._recorder
         )
+
+
+def receipted[**P, R](replay: Replay,
+                      tool: str,
+                      call: Callable[P, R],
+                      *names: str) -> Callable[P, R]:
+    """`call`, keeping a receipt in `replay` for each answer it returns.
+
+    Kept around the call rather than at each place that makes it: one place
+    every call through a port passes, where a dozen call sites would be a dozen
+    chances to forget one. Filed under the tier's name for it (`tool`), with
+    the arguments under the names the tier asks them by - `names`, in the order
+    `call` takes them positionally, and a keyword under its own - and the
+    answer as it came back. Both as JSON, since the log holds nothing else: a
+    write is handed the plan its claim carries, and a read answers with
+    minutes, and kept as themselves either is a row nothing can write.
+
+    Written after the call returns, so a call that raised writes nothing -
+    nothing came back to keep a receipt for. And the receipt cannot fail the
+    call: a recorder that could not write costs the log a row and nothing else
+    (`record`).
+    """
+    def receipting(*args: P.args, **kwargs: P.kwargs) -> R:
+        answer = call(*args, **kwargs)
+        replay.record(
+            call_type=CallType.MCP,
+            target=tool,
+            request={"arguments": _as_recorded(
+                {**dict(zip(names, args, strict=False)), **kwargs}
+            )},
+            response={"answer": _as_recorded(answer)}
+        )
+
+        return answer
+
+    return receipting
+
+
+def _as_recorded(value: object) -> Any:
+    """A value as the log holds it: its JSON, and its `repr` for anything with
+    none - a receipt that could not be written would be a call costing the log
+    a row for a reason nobody chose."""
+    return _AS_JSON.dump_python(value, mode="json", fallback=repr)

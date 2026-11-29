@@ -43,8 +43,16 @@ from core.models import (
     ScaleOut,
     UndoDescriptor,
 )
+from core.replay import Replay, receipted
+from mcp_transport import ActionExhausted
 
 from mitigation.actions import Action, UndoAttempt, Undone, state_name
+from mitigation.receipting import (
+    ROLLOUT_PROGRESS_TOOL,
+    SERVICE_ARGUMENT,
+    receipted_putting_back,
+    receipted_writes,
+)
 from mitigation.tools import (
     Arrival,
     HasArrived,
@@ -284,7 +292,27 @@ class RevertFeatureFlagKind:
         return an_action_in_force_at_once
 
     def undo(self, descriptor: FlagUndo, putting_back: PuttingBack, /) -> UndoAttempt:
-        """Puts one flag back, where it is still Argus's to put back."""
+        """Puts one flag back, where it is still Argus's to put back.
+
+        Whether anybody but Argus changed it since is asked of the provider's
+        event log, and nothing else can answer it - current state cannot, since
+        a flag somebody switched and switched back reads exactly like one nobody
+        touched, and the provider serves current state from a cache that lags
+        the change that matters most. A read that failed is nobody can say, as
+        the tier's own answer of nobody can say is: neither is "nobody has been
+        in here", and the difference is putting a change back or overwriting a
+        person.
+
+        Put back as an action sets a flag: planned, and the plan written. The
+        tier writes a flag only from a plan, and a put-back has no claim to have
+        carried one, so the plan is read here, immediately before the write it
+        is for. A flag the plan finds already in the state asked for is put
+        back, with nothing written: the check above has just established nobody
+        but Argus has changed it since Argus set it, so a flag already back can
+        only be Argus's own put-back having landed - one whose answer was lost,
+        asked again - and refusing it as spent would report a change that is
+        back where Argus found it as one nobody can account for.
+        """
         flag = descriptor.flag
         was_enabled = descriptor.was_enabled
         written_at = descriptor.written_at
@@ -301,7 +329,12 @@ class RevertFeatureFlagKind:
                 ),
             )
 
-        changed = putting_back.changed_from_outside(flag, written_at)
+        try:
+            changed = putting_back.changed_from_outside(flag, written_at)
+        except Exception:
+            logger.warning("flag history could not be read", exc_info=True,
+                           extra={"flag": flag})
+            changed = None
 
         if changed is None:
             logger.warning("outside change could not be established", extra={"subject": flag})
@@ -328,7 +361,14 @@ class RevertFeatureFlagKind:
             )
 
         try:
-            putting_back.set_state(flag, was_enabled)
+            try:
+                planned = putting_back.plan_flag(flag, was_enabled)
+            except ActionExhausted:
+                # Already back, and by nobody but Argus: put back, as asked.
+                planned = None
+
+            if planned is not None:
+                putting_back.set_state(planned, was_enabled)
         except Exception as error:
             # A lost run is no failure to put this back: the incident is another
             # claim's walk, and the change is that walk's to put back or keep.
@@ -1118,7 +1158,10 @@ def kind_undoing(descriptor: UndoDescriptor) -> UndoableKind[Any]:
             assert_never(descriptor)
 
 
-def undo_change(undo_descriptor: UndoDescriptor, putting_back: PuttingBack) -> UndoAttempt:
+def undo_change(undo_descriptor: UndoDescriptor,
+                putting_back: PuttingBack,
+                *,
+                replay: Replay | None = None) -> UndoAttempt:
     """Puts one recorded change back, where it is still Argus's to put back.
 
     The capability, on its own: one change, one answer. Which changes to undo,
@@ -1145,7 +1188,13 @@ def undo_change(undo_descriptor: UndoDescriptor, putting_back: PuttingBack) -> U
     one, on the `PuttingBack` every kind is handed: a further kind of change is
     a member there and a kind here, rather than two parameters on whoever
     performs an action.
+
+    `replay` is the receipts of the incident the change is put back for, where
+    there are any: every call the put-back makes keeps one there.
     """
+    if replay is not None:
+        putting_back = receipted_putting_back(putting_back, replay)
+
     return kind_undoing(undo_descriptor).undo(undo_descriptor, putting_back)
 
 
@@ -1153,7 +1202,8 @@ def still_argus_s(planned: Planned[Any] | None,
                   descriptor: UndoDescriptor,
                   *,
                   writes: PerformingWrites,
-                  undoing_kinds: UndoingKindOf = kind_undoing) -> ChangeFound:
+                  undoing_kinds: UndoingKindOf = kind_undoing,
+                  replay: Replay | None = None) -> ChangeFound:
     """Whether the change `descriptor` records, made from `planned`, is still as
     Argus left it - asked of the write tier by the kind that made it.
 
@@ -1163,7 +1213,13 @@ def still_argus_s(planned: Planned[Any] | None,
     itself - so the change finds its kind, as it does to be put back. A claim
     that kept no plan is still asked of by every kind that reads the change
     alone; only a flag's read needs the plan. Writes nothing.
+
+    `replay` is the incident's receipts, where there are any: the read keeps
+    one there.
     """
+    if replay is not None:
+        writes = receipted_writes(writes, replay)
+
     return undoing_kinds(descriptor).still_argus_s(planned, descriptor, writes)
 
 
@@ -1183,7 +1239,10 @@ def performed_as_recorded(action: Action,
                      undo_descriptor=descriptor)
 
 
-def arrival_of(action: Action, *, rollouts: RolloutReader) -> HasArrived:
+def arrival_of(action: Action,
+               *,
+               rollouts: RolloutReader,
+               replay: Replay | None = None) -> HasArrived:
     """Which arrival this action has to wait for, chosen by what it changes.
 
     Five of the seven kinds have nothing to wait for, each for a reason of its
@@ -1199,7 +1258,13 @@ def arrival_of(action: Action, *, rollouts: RolloutReader) -> HasArrived:
     holds a bound `take_action` and not the action - the kind is only known at the
     moment one is taken. `kind_of` is exhaustive, so a further kind of action is a
     type error rather than an action silently judged as though it had arrived.
+
+    `replay` is the incident's receipts, where there are any: each read of the
+    rollout keeps one there.
     """
+    if replay is not None:
+        rollouts = receipted(replay, ROLLOUT_PROGRESS_TOOL, rollouts, SERVICE_ARGUMENT)
+
     return kind_of(action).arrival(action, rollouts)
 
 

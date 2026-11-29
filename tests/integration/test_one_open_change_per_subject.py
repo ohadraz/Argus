@@ -213,7 +213,7 @@ def _nothing_is_taken() -> MagicMock:
     return cast(MagicMock, create_autospec(ports.TakeAction, instance=True))
 
 
-def _no_plan(dont_care_action: Action, /) -> None:
+def _no_plan(dont_care_action: Action, /, **dont_care_keywords: object) -> None:
     """The write tier answering with no plan, which the claim never looks at."""
 
 

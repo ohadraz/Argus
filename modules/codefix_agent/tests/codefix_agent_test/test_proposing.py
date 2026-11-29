@@ -44,7 +44,9 @@ from codefix_agent.receipts import (
     CONTAINS_TOOL,
     FILES_ARGUMENT,
     INDEX_FRESHNESS_TOOL,
+    OPEN_PULL_REQUEST_TOOL,
     REVISION_ARGUMENT,
+    WRITE_BRANCH_TOOL,
 )
 from codefix_agent.retrieval import (
     BranchHead,
@@ -3884,10 +3886,12 @@ def _receipts_were_kept_for(receipts: Kept[ReplayEntry],
                             expected: list[tuple[str, dict[str, object]]]
                             ) -> Assertion[ProposedFix]:
     """That the tool calls kept a receipt for each of these reads - the tool,
-    and the arguments it was asked by - and for no other, in any order."""
+    and the arguments it was asked by - and for no other read, in any order.
+    The writes' receipts are their own cases'."""
     def assertion(_: ProposedFix) -> bool:
         kept = sorted((repr(entry.target), repr(entry.request["arguments"]))
-                      for entry in receipts.taken if entry.call_type is CallType.MCP)
+                      for entry in receipts.taken
+                      if entry.call_type is CallType.MCP and entry.target not in THE_WRITES)
         wanted = sorted((repr(tool), repr(arguments)) for tool, arguments in expected)
         if kept != wanted:
             raise AssertionError(f"Expected receipts for {wanted}, got {kept}.")
@@ -3895,6 +3899,131 @@ def _receipts_were_kept_for(receipts: Kept[ReplayEntry],
         return True
 
     return assertion
+
+
+# The write tier's names for the two writes a fix makes.
+THE_WRITES = (WRITE_BRANCH_TOOL, OPEN_PULL_REQUEST_TOOL)
+
+
+@pytest.mark.unit
+def test_both_writes_a_fix_makes_leave_a_receipt_of_what_was_written_and_what_came_back(
+) -> None:
+    # Principle 6 is every call out of the process, and the two that change the
+    # repository are the two a later reader most needs: which branch was
+    # written with which files on which commit, and which pull request came of
+    # it. Filed as the write tier asks them, each after its write returned.
+    repository = a_repository()
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .when(
+            lambda: propose_fix(
+                DONT_CARE_HYPOTHESIS,
+                DONT_CARE_INCIDENT,
+                settings=some_settings(),
+                recorder=receipts.take,
+                conversations=a_model_that(
+                    submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
+                ).conversations,
+                **repository.ports()
+            )
+        ) \
+        .then(
+            _the_writes_were_receipted_as_they_were_made(receipts, repository, THE_WRITES)
+        )
+
+
+@pytest.mark.unit
+def test_a_fix_an_earlier_attempt_claimed_leaves_a_receipt_for_each_write_too() -> None:
+    # Written again on the claim's commit rather than asked of the model, and
+    # written all the same: a write is a call out of the process whichever path
+    # reached it.
+    repository = a_repository()
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .when(
+            lambda: propose_fix(
+                DONT_CARE_HYPOTHESIS,
+                DONT_CARE_INCIDENT,
+                settings=some_settings(),
+                recorder=receipts.take,
+                conversations=create_autospec(Conversations, instance=True),
+                claimed=_a_claim,
+                **repository.ports()
+            )
+        ) \
+        .then(
+            _the_writes_were_receipted_as_they_were_made(receipts, repository, THE_WRITES)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("refusing", "receipted"), [
+    ("write_branch", ()),
+    ("open_pull_request", (WRITE_BRANCH_TOOL,))
+], ids=["the-branch", "the-pull-request"])
+def test_a_write_the_repository_refused_leaves_no_receipt_for_it(
+        refusing: str, receipted: tuple[str, ...]) -> None:
+    # A receipt is what came back, and a refused write gave nothing back. The
+    # branch written before a refused pull request did come back, so it keeps
+    # its own.
+    repository = a_repository()
+    getattr(repository, refusing).side_effect = RuntimeError("the repository refused the work")
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: propose_fix(
+                    DONT_CARE_HYPOTHESIS,
+                    DONT_CARE_INCIDENT,
+                    settings=some_settings(),
+                    recorder=receipts.take,
+                    conversations=a_model_that(
+                        submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
+                    ).conversations,
+                    **repository.ports()
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(FixNotProposed),
+                _the_writes_were_receipted_as_they_were_made(receipts, repository, receipted)
+            )
+        )
+
+
+def _the_writes_were_receipted_as_they_were_made(receipts: Kept[ReplayEntry],
+                                                 repository: _Repository,
+                                                 tools: tuple[str, ...]) -> Assertion[Any]:
+    """One receipt for each of these writes and for no other write, under this
+    incident - each carrying the arguments the write was called with and the
+    answer it came back with, as JSON."""
+    ports = {WRITE_BRANCH_TOOL: repository.write_branch,
+             OPEN_PULL_REQUEST_TOOL: repository.open_pull_request}
+
+    def assertion(_: Any) -> bool:
+        kept = [(entry.incident_id, entry.call_type, entry.target, entry.request,
+                 entry.response)
+                for entry in receipts.taken if entry.target in THE_WRITES]
+        wanted = [(DONT_CARE_INCIDENT, CallType.MCP, tool,
+                   {"arguments": ports[tool].call_args.kwargs},
+                   {"answer": _as_json(ports[tool].return_value)})
+                  for tool in tools]
+
+        if kept != wanted:
+            raise AssertionError(f"Expected the writes' receipts {wanted}, got {kept}.")
+
+        return True
+
+    return assertion
+
+
+def _as_json(answer: object) -> object:
+    """An answer as the log holds it: a model as its JSON, anything else as it is."""
+    return answer.model_dump(mode="json") if isinstance(answer, OpenedPullRequest) else answer
 
 
 @pytest.mark.unit

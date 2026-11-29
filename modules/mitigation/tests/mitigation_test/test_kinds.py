@@ -38,6 +38,7 @@ from unittest.mock import MagicMock, call, create_autospec
 import pytest
 from argus_testkit import (
     Assertion,
+    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -71,6 +72,7 @@ from core.models import (
     ScaleOut,
     UndoDescriptor,
 )
+from core.replay import CallType, Replay, ReplayEntry
 from mcp_transport import (
     ActionExhausted,
     ChangedSince,
@@ -97,6 +99,17 @@ from mitigation.kinds import (
     still_argus_s,
     undo_change,
 )
+from mitigation.receipting import (
+    FLAG_CHANGED_BY_OTHERS_TOOL,
+    PLAN_FLAG_TOOL,
+    RESTORE_ACCELERATOR_PIN_TOOL,
+    RESTORE_AUTOSCALER_FLOOR_TOOL,
+    RESTORE_DEPLOYMENT_TOOL,
+    RESTORE_REPLICA_COUNT_TOOL,
+    ROLLBACK_STILL_ARGUS_S_TOOL,
+    ROLLOUT_PROGRESS_TOOL,
+    SET_FEATURE_FLAG_TOOL,
+)
 from mitigation.tools import (
     AcceleratorPinner,
     AcceleratorPinPlanner,
@@ -109,11 +122,11 @@ from mitigation.tools import (
     AutoscalingRestorer,
     CacheEntryDiscarder,
     CapacityRestorer,
+    ChangedFromOutside,
     DeploymentRestorer,
     DeploymentRoller,
     DeploymentScaler,
     FlagPlanner,
-    FlagSetter,
     FlagStillArgusS,
     PerformingWrites,
     PlannedFlagSetter,
@@ -314,7 +327,7 @@ EVERY_KIND_OF_RESTORE = [
                  id="card-pin"),
     pytest.param(RevertFeatureFlagKind(),
                  lambda: an_undo_descriptor_for(SOME_FLAG, was_enabled=True),
-                 "set_state", FlagSetter, SOME_FLAG, id="flag")
+                 "set_state", PlannedFlagSetter, SOME_FLAG, id="flag")
 ]
 
 # Every kind of change, with a part of the way back that puts the whole of it back.
@@ -432,7 +445,7 @@ EVERY_ANSWER_BUT_A_RESTORE = [
                  id="flag-undated"),
     pytest.param(RevertFeatureFlagKind(),
                  lambda: an_undo_descriptor_for(SOME_FLAG, was_enabled=True),
-                 lambda: the_way_back(set_state=_a_collaborator_raising(FlagSetter)),
+                 lambda: the_way_back(set_state=_a_collaborator_raising(PlannedFlagSetter)),
                  id="flag-refused"),
     pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
                  lambda: the_way_back(restore_deployment=_a_collaborator_answering(
@@ -2621,7 +2634,7 @@ def _a_flag_setter_answering(descriptor: UndoDescriptor) -> MagicMock:
     Specced without `instance=True`, unlike the other doubles here: an instance
     autospec of a `Protocol` keeps `self` in its `__call__` signature, and
     `assert_called_once_with` then fails on calls that print identically."""
-    setter: MagicMock = create_autospec(FlagSetter)
+    setter: MagicMock = create_autospec(PlannedFlagSetter)
     setter.return_value = descriptor
 
     return setter
@@ -2830,8 +2843,16 @@ def _its_sync_was_put_back(expected: bool | None) -> Assertion[UndoAttempt]:
 def _the_flag_was_set_to(set_state: MagicMock,
                          flag: str,
                          enabled: bool) -> Assertion[UndoAttempt]:
+    """Written once, from a plan of `flag`, to `enabled`."""
     def assertion(_attempt: UndoAttempt) -> bool:
-        set_state.assert_called_once_with(flag, enabled)
+        written = [(asked.args[0].descriptor.flag, asked.args[1])
+                   for asked in set_state.call_args_list]
+
+        if written != [(flag, enabled)]:
+            raise AssertionError(
+                f"Expected flag [{flag}] written once to [{enabled}], got "
+                f"{set_state.call_args_list}."
+            )
 
         return True
 
@@ -3522,3 +3543,207 @@ def test_a_read_refused_reaches_whoever_asked_whether_it_was_made_as_the_tier_ra
         .then(
             an_error_was_raised(raised)
         )
+
+
+# ---- receipts (spec §4 principle 6) ----
+
+# What each kind's put-back asks of the write tier, as its receipts are filed:
+# a flag asks whether anybody changed it since before it is set back, and every
+# other kind's restore asks and writes in one call of its own.
+THE_CALLS_EACH_PUT_BACK_MAKES = {
+    "restore_deployment": [RESTORE_DEPLOYMENT_TOOL],
+    "restore_capacity": [RESTORE_REPLICA_COUNT_TOOL],
+    "restore_autoscaling": [RESTORE_AUTOSCALER_FLOOR_TOOL],
+    "restore_accelerator_pin": [RESTORE_ACCELERATOR_PIN_TOOL],
+    "set_state": [FLAG_CHANGED_BY_OTHERS_TOOL, PLAN_FLAG_TOOL, SET_FEATURE_FLAG_TOOL]
+}
+SOME_INCIDENT_ID = "6c0e8f3a-2d41-4b7e-9a15-8f3c2d7e1b60"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("dont_care_kind", "a_descriptor", "write", "a_whole_restore"),
+                         EVERY_WHOLE_RESTORE)
+def test_a_change_put_back_for_an_incident_leaves_a_receipt_for_each_call_it_makes(
+    dont_care_kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
+    a_whole_restore: Callable[[], MagicMock]
+) -> None:
+    # The put-back is a write, and a withdrawal's is the last thing that
+    # happens to an incident: the receipt is what says afterwards what was
+    # asked and what came back.
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .given(descriptor := a_descriptor()) \
+        .when(
+            lambda: undo_change(descriptor, the_way_back(**{write: a_whole_restore()}),
+                                replay=Replay(SOME_INCIDENT_ID, receipts.take))
+        ) \
+        .then(
+            _receipts_were_filed_for(receipts, THE_CALLS_EACH_PUT_BACK_MAKES[write])
+        )
+
+
+@pytest.mark.unit
+def test_whether_a_change_is_still_argus_s_asked_for_an_incident_leaves_a_receipt() -> None:
+    the_change = a_rollback_descriptor_for(SOME_APPLICATION)
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .when(
+            lambda: still_argus_s(
+                None, the_change,
+                writes=the_writes(rollback_still_argus_s=_a_collaborator_answering(
+                    RollbackStillArgusS, ChangeFound(still_argus_s=True)
+                )),
+                replay=Replay(SOME_INCIDENT_ID, receipts.take)
+            )
+        ) \
+        .then(
+            _receipts_were_filed_for(receipts, [ROLLBACK_STILL_ARGUS_S_TOOL])
+        )
+
+
+@pytest.mark.unit
+def test_a_rollout_waited_on_for_an_incident_leaves_a_receipt_for_each_read() -> None:
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .given(
+            rollouts := _a_rollout_reporting(
+                wanted=SOME_FLEET_SIZE, serving=SOME_FLEET_SIZE, updated=SOME_FLEET_SIZE
+            )
+        ) \
+        .when(
+            lambda: arrival_of(RollBackDeployment(application=SOME_APPLICATION),
+                               rollouts=rollouts,
+                               replay=Replay(SOME_INCIDENT_ID, receipts.take))()
+        ) \
+        .then(
+            _receipts_were_filed_for(receipts, [ROLLOUT_PROGRESS_TOOL])
+        )
+
+
+@pytest.mark.unit
+def test_a_flag_the_plan_finds_already_back_is_put_back_with_nothing_written() -> None:
+    # A put-back whose answer was lost, asked again. The undo has just found
+    # nobody but Argus has changed the flag since Argus set it, so a flag the
+    # plan finds already in the state asked for is Argus's own put-back having
+    # landed: put back, as asked, and writing it a second time is a write
+    # nothing asked for. Refused as spent, it would report a change that is
+    # back where Argus found it as one nobody can account for.
+    set_state = _a_flag_setter()
+
+    Scenario() \
+        .given(
+            descriptor := an_undo_descriptor_for(SOME_FLAG, was_enabled=True)
+        ) \
+        .when(
+            lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(
+                plan_flag=_a_flag_plan_refused_as_already_as_asked(), set_state=set_state))
+        ) \
+        .then(all_of(
+            _it_reports(Undone.RESTORED),
+            _nothing_was_written(set_state)
+        ))
+
+
+@pytest.mark.unit
+def test_a_flag_whose_history_could_not_be_read_is_not_put_back() -> None:
+    # A read that failed is nobody can say, as the tier's own answer of nobody
+    # can say is - never "nobody has been in here", which would overwrite
+    # whatever somebody did since.
+    set_state = _a_flag_setter()
+
+    Scenario() \
+        .given(
+            descriptor := an_undo_descriptor_for(SOME_FLAG, was_enabled=True)
+        ) \
+        .when(
+            lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(
+                changed_from_outside=_a_flag_history_nobody_can_read(), set_state=set_state))
+        ) \
+        .then(all_of(
+            _it_reports(Undone.NOT_ESTABLISHED),
+            _nothing_was_written(set_state)
+        ))
+
+
+@pytest.mark.unit
+def test_a_flag_history_that_could_not_be_read_is_logged(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Answered as nobody can say, which is right, and which loses the reason -
+    # so the reason is logged here, where the exception still is.
+    Scenario() \
+        .given(
+            descriptor := an_undo_descriptor_for(SOME_FLAG, was_enabled=True)
+        ) \
+        .when(
+            lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(
+                changed_from_outside=_a_flag_history_nobody_can_read()))
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_KINDS, logging.WARNING,
+                                  "flag history could not be read",
+                                  values={"flag": SOME_FLAG}, failure=ConnectionError)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("the_way_back_handed", "tools"), [
+    pytest.param(lambda: the_way_back(plan_flag=_a_flag_plan_refused_as_already_as_asked()),
+                 [FLAG_CHANGED_BY_OTHERS_TOOL], id="plan-refused-as-spent"),
+    pytest.param(lambda: the_way_back(changed_from_outside=_a_flag_history_nobody_can_read()),
+                 [], id="history-unread")
+])
+def test_a_flag_s_call_that_raised_leaves_no_receipt(
+    the_way_back_handed: Callable[[], PuttingBack], tools: list[str]
+) -> None:
+    # A receipt is what came back, and a call that raised gave nothing back: a
+    # plan refused as spent is no put-back written, and a history that could
+    # not be read is no answer of nobody can say.
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .given(descriptor := an_undo_descriptor_for(SOME_FLAG, was_enabled=True)) \
+        .when(
+            lambda: undo_change(descriptor, the_way_back_handed(),
+                                replay=Replay(SOME_INCIDENT_ID, receipts.take))
+        ) \
+        .then(
+            _receipts_were_filed_for(receipts, tools)
+        )
+
+
+def _a_flag_plan_refused_as_already_as_asked() -> MagicMock:
+    """The write tier refusing the plan as an action already spent - the flag
+    already in the state asked for - in the words of the refusal the tier
+    builds, as the transport raises it."""
+    return _a_collaborator_raising(FlagPlanner, ActionExhausted(
+        an_exhausted_action(f"flag [{SOME_FLAG}] is already ON").words
+    ))
+
+
+def _a_flag_history_nobody_can_read() -> ChangedFromOutside:
+    """The provider's event log could not be read at all."""
+    def changed_from_outside(dont_care_flag: str, dont_care_since: datetime) -> bool | None:
+        raise ConnectionError("the write tier is down")
+
+    return changed_from_outside
+
+
+def _receipts_were_filed_for(receipts: Kept[ReplayEntry],
+                             tools: list[str]) -> Assertion[object]:
+    """That the calls made kept one receipt each, under these tools in this
+    order, every one a tool call of the incident they were made for."""
+    def assertion(_: object) -> bool:
+        filed = [(entry.incident_id, entry.call_type, entry.target)
+                 for entry in receipts.taken]
+        wanted = [(SOME_INCIDENT_ID, CallType.MCP, tool) for tool in tools]
+
+        if filed != wanted:
+            raise AssertionError(f"Expected the receipts {wanted}, got {filed}.")
+
+        return True
+
+    return assertion

@@ -1,26 +1,22 @@
-"""A receipt for every read Code-Fix makes (spec §4 principle 6).
+"""The names Code-Fix's receipts are filed under (spec §4 principle 6).
 
 Every call out of the process is written to the replay log, with what was asked
 and what came back, so a run can be examined later without reaching the
 repository again. Code-Fix reads the repository in two ways - when the model
 asks, and on its own: the listing and the branch's history for the opening, the
 index's freshness, the code outside a patch, and the files as they ran - and
-each is a call to the read tier all the same.
+each is a call to the read tier all the same. And it writes twice, to the write
+tier: the branch the fix is committed to, and the draft pull request.
 
-So the receipt is kept around the read rather than at each place that asks:
-one place every read passes through, as the Investigator's dispatcher is for
-its channels, where seven places would be seven chances to forget. A read that
-raised leaves none, since nothing was read; and a name the model invented never
-reaches a read at all.
+The receipt itself is kept around each call by `core.replay.receipted`, one
+place every call passes through, as the Investigator's dispatcher is for its
+channels. What lives here is the vocabulary: the tiers' names for the calls
+that are never offered to the model, and for the arguments they are asked by.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Final
-
-from core.replay import CallType, Replay
-from pydantic import BaseModel
 
 # The read tier's names for the four reads Code-Fix makes that are never
 # offered to its model. The other four are offered, and named in `tools`.
@@ -34,34 +30,7 @@ BRANCH_ARGUMENT: Final = "branch"
 REVISION_ARGUMENT: Final = "revision"
 FILES_ARGUMENT: Final = "files"
 
-
-def receipted[**P, R](replay: Replay,
-                      tool: str,
-                      read: Callable[P, R],
-                      *names: str) -> Callable[P, R]:
-    """`read`, keeping a receipt in `replay` for each answer it returns.
-
-    Filed under the read tier's name for it (`tool`), with the arguments under
-    the names the tier asks them by (`names`, in the order `read` takes them)
-    and the answer as it came back. Written after the read returns, so a read
-    that raised writes nothing; and the receipt cannot fail the read - a
-    recorder that could not write costs the log a row and nothing else
-    (`core.replay.record`).
-    """
-    def receipting(*args: P.args, **kwargs: P.kwargs) -> R:
-        answer = read(*args, **kwargs)
-        replay.record(
-            call_type=CallType.MCP,
-            target=tool,
-            request={"arguments": {**dict(zip(names, args, strict=False)), **kwargs}},
-            response={"answer": _as_recorded(answer)}
-        )
-
-        return answer
-
-    return receipting
-
-
-def _as_recorded(answer: object) -> object:
-    """An answer as the log holds it: a model as its JSON, anything else as it is."""
-    return answer.model_dump(mode="json") if isinstance(answer, BaseModel) else answer
+# The write tier's names for the two writes a fix makes. Each is asked by
+# keyword, so its receipt files every argument under its own name.
+WRITE_BRANCH_TOOL: Final = "commit_to_new_branch"
+OPEN_PULL_REQUEST_TOOL: Final = "open_pull_request"

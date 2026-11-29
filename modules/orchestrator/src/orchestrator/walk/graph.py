@@ -214,7 +214,8 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
                     acting_for=collaborators.acting_for,
                     record_outcome=collaborators.record_outcome,
                     still_wanted=still_wanted,
-                    publisher=collaborators.publisher),
+                    publisher=collaborators.publisher,
+                    recorder=collaborators.recorder),
             discard=discarding(MITIGATION_NODE)
         )
     )

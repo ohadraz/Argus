@@ -69,7 +69,7 @@ from core.models import (
 
 # Aliased because `replay`'s no-op sink is called `nobody`, as `events`' is, and
 # this module has no use for the other one to be confused with.
-from core.replay import Recorder, Replay
+from core.replay import Recorder, Replay, receipted
 from core.replay import nobody as records_nothing
 from pydantic import ValidationError
 from read_mcp_client import ReadTier
@@ -107,8 +107,9 @@ from codefix_agent.receipts import (
     CONTAINS_TOOL,
     FILES_ARGUMENT,
     INDEX_FRESHNESS_TOOL,
+    OPEN_PULL_REQUEST_TOOL,
     REVISION_ARGUMENT,
-    receipted,
+    WRITE_BRANCH_TOOL,
 )
 from codefix_agent.retrieval import (
     BranchHead,
@@ -413,7 +414,8 @@ def propose_fix(hypothesis: Hypothesis | None,
     tier declares them - asked once, before the conversation starts.
 
     Every read of the repository leaves a receipt with `recorder`, whoever
-    asked for it (`receipts`): a run is examined later from what it read.
+    asked for it, and so does each of the two writes, on whichever path reached
+    it (`receipts`): a run is examined later from what it read and wrote.
 
     A fix is claimed before any of it is written (`claim`): its files, the
     commit `branch_head` says the branch read is at, the pull request's words
@@ -425,6 +427,13 @@ def propose_fix(hypothesis: Hypothesis | None,
     the earlier attempt wrote would refuse; written again on the same commit,
     the claim finds that branch, and the pull request it opened.
     """
+    # Before the claim is asked about, because a fix claimed by an earlier
+    # attempt is still written - and a write is a call out of the process
+    # whichever path reached it.
+    replay = Replay(incident_id, recorder)
+    write_branch = receipted(replay, WRITE_BRANCH_TOOL, write_branch)
+    open_pull_request = receipted(replay, OPEN_PULL_REQUEST_TOOL, open_pull_request)
+
     earlier = claimed()
 
     if earlier is not None:
@@ -437,7 +446,6 @@ def propose_fix(hypothesis: Hypothesis | None,
                                    write_branch=write_branch,
                                    open_pull_request=open_pull_request)
 
-    replay = Replay(incident_id, recorder)
     search = receipted(replay, SEARCH_TOOL, search, QUERY_ARGUMENT, REF_ARGUMENT)
     search_by_meaning = receipted(replay, SEARCH_BY_MEANING_TOOL, search_by_meaning,
                                   DESCRIPTION_ARGUMENT, REF_ARGUMENT)

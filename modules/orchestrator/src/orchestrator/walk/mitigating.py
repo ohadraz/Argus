@@ -42,6 +42,8 @@ from core.models import (
     whose_open_change,
     why_it_was_refused,
 )
+from core.replay import Recorder, Replay
+from core.replay import nobody as records_nothing
 from incident_record import IsStillWanted
 from mcp_transport import LostAfterSending
 from mitigation import (
@@ -120,7 +122,8 @@ def mitigation_node(
     resuming: Resuming,
     acting_for: ActingFor,
     publisher: Publisher = nobody,
-    now: Callable[[], datetime] = utc_now
+    now: Callable[[], datetime] = utc_now,
+    recorder: Recorder = records_nothing
 ) -> StateDelta:
     """Performs the action the gate admitted, and records what came of it
     (spec §7.3, §11.1).
@@ -173,6 +176,13 @@ def mitigation_node(
     attempt is picked up as any resumed walk picks it up - a change it made is
     still watched, and still put back where it is owed back, since neither is a
     new change - and only taking the action again is refused.
+
+    `recorder` is where the incident's receipts go (spec §4 principle 6). Every
+    call the Mitigator makes - planning, taking, reading a resumed claim's
+    estate, watching and putting back - keeps one under this incident, and the
+    agent is bound once for the process, so this node hands each of them the
+    incident's receipts rather than leaving the agent to know which incident
+    it acts for. The default records nowhere, as the investigator node's does.
     """
     # Both, because an action is taken *for* a candidate: one without the other
     # is not an attempt this node can account for, and recording it would leave
@@ -180,6 +190,8 @@ def mitigation_node(
     # so in a way the type checker can read.
     if state.action is None or state.cursor.hypothesis is None:
         return _nothing_to_act_on()
+
+    replay = Replay(state.incident_id, recorder)
 
     admission = admit(state.action.proposed_action,
                       alerting_service=state.alert.service,
@@ -203,7 +215,7 @@ def mitigation_node(
                 take=take, complete_action=complete_action, advance_action=advance_action,
                 owe_a_put_back=owe_a_put_back, record_outcome=record_outcome,
                 still_wanted=still_wanted, acting_for=acting_for, publisher=publisher,
-                now=now
+                now=now, replay=replay
             )
         )
 
@@ -212,7 +224,7 @@ def mitigation_node(
     # a resumed walk has nothing to compare with, for exactly the stretch it is
     # likeliest to be resumed in. A plan changes nothing, so a walk that loses
     # the claim below has changed nothing by planning.
-    planning = plan_action(state.action.proposed_action)
+    planning = plan_action(state.action.proposed_action, replay=replay)
     planned = planning if isinstance(planning, Planned) else None
     refused = planning if isinstance(planning, Outcome) else None
 
@@ -265,7 +277,7 @@ def mitigation_node(
                 take=take, complete_action=complete_action, advance_action=advance_action,
                 owe_a_put_back=owe_a_put_back, record_outcome=record_outcome,
                 still_wanted=still_wanted, acting_for=acting_for, publisher=publisher,
-                now=now
+                now=now, replay=replay
             )
         )
 
@@ -289,7 +301,8 @@ def mitigation_node(
         try:
             result = _take_on_the_claim(
                 state, take, admission, planned, claimed_at, action_id, acting_for,
-                still_wanted, advance_action, owe_a_put_back, announced, publisher, now
+                still_wanted, advance_action, owe_a_put_back, announced, publisher, now,
+                replay
             )
         except LostAfterSending:
             logger.warning("the action was asked for and its answer was lost",
@@ -322,14 +335,15 @@ def _take_on_the_claim(state: IncidentState,
                        owe_a_put_back: OweAPutBack,
                        announced: list[ActionTaken],
                        publisher: Publisher,
-                       now: Callable[[], datetime]) -> Outcome:
+                       now: Callable[[], datetime],
+                       replay: Replay) -> Outcome:
     """Takes the claimed action on its plan, inside the claim's action, and
     answers with what came of it."""
     # Inside the claim's action, put-back of a refuted change included, so that
     # every write the tier makes for it carries its mark.
     with acting_for(action_id):
         return _taken(state, take, admitted, planned, acted_from, still_wanted,
-                      advance_action, owe_a_put_back, announced, publisher, now)
+                      advance_action, owe_a_put_back, announced, publisher, now, replay)
 
 
 def _taken(state: IncidentState,
@@ -342,9 +356,11 @@ def _taken(state: IncidentState,
            owe_a_put_back: OweAPutBack,
            announced: list[ActionTaken],
            publisher: Publisher,
-           now: Callable[[], datetime]) -> Outcome:
+           now: Callable[[], datetime],
+           replay: Replay) -> Outcome:
     """Takes the admitted action on its plan, for whichever claim its caller
-    acts for, and answers with what came of it."""
+    acts for, and answers with what came of it - every call it makes keeping a
+    receipt in the incident's `replay`."""
     assert state.cursor.hypothesis is not None
 
     return take(
@@ -354,6 +370,7 @@ def _taken(state: IncidentState,
         # compares the estate with what the claim recorded.
         plan=planned,
         acted_from=acted_from,
+        replay=replay,
         **_what_the_wait_is_handed(state, still_wanted, publisher),
         change_made=partial(
             _the_change_was_made,
@@ -831,6 +848,10 @@ class _Resumption:
     acting_for: ActingFor
     publisher: Publisher
     now: Callable[[], datetime]
+    # The incident's receipts, handed to each call the resumed attempt makes
+    # out of the process - the reads of the estate, the watch and the put-back -
+    # as `take` is handed them.
+    replay: Replay
 
 
 def _the_earlier_attempt_resumed(state: IncidentState,
@@ -971,7 +992,8 @@ def _the_claim_resumed(state: IncidentState,
     with resumption.acting_for(claimed.action_id):
         answer = resumption.resuming.whether_it_was_made(
             action, planned,
-            change_made=partial(_the_change_was_found_made, resumption, claimed, state=state)
+            change_made=partial(_the_change_was_found_made, resumption, claimed, state=state),
+            replay=resumption.replay
         )
 
         if isinstance(answer, NobodyCanSay):
@@ -1056,7 +1078,7 @@ def _the_claim_taken(state: IncidentState,
         result = _taken(state, resumption.take, resumption.admission, planned,
                         claimed.claimed_at, resumption.still_wanted, resumption.advance_action,
                         resumption.owe_a_put_back, announced, resumption.publisher,
-                        resumption.now)
+                        resumption.now, resumption.replay)
     except LostAfterSending:
         # As the live walk handles it: nobody can say whether it was carried out.
         logger.warning("the action was asked for and its answer was lost",
@@ -1154,7 +1176,7 @@ def _whether_it_still_stands(state: IncidentState,
     or, where the read itself failed, nobody can say, in its own words. A lost
     run raises: the incident is another claim's walk."""
     try:
-        return resumption.resuming.still_argus_s(planned, descriptor)
+        return resumption.resuming.still_argus_s(planned, descriptor, replay=resumption.replay)
     except Exception as error:
         if was_lost(error):
             raise
@@ -1199,7 +1221,8 @@ def _the_change_watched(state: IncidentState,
             resumption.owe_a_put_back,
             incident_id=state.incident_id,
             hypothesis_id=state.cursor.hypothesis.id
-        )
+        ),
+        replay=resumption.replay
     )
 
     return _the_attempt_recorded(state, result, acted_at, resumption.complete_action,
@@ -1228,7 +1251,8 @@ def _the_put_back_resumed(state: IncidentState,
             state.action.proposed_action.action_type,
             performed_as_recorded(state.action.proposed_action, descriptor),
             because,
-            still_wanted=partial(resumption.still_wanted, state.incident_id)
+            still_wanted=partial(resumption.still_wanted, state.incident_id),
+            replay=resumption.replay
         )
 
     return _the_attempt_recorded(state, result, _when_it_was_made(claimed),

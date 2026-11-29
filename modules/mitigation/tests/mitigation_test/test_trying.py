@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, call, create_autospec
 import pytest
 from argus_testkit import (
     Assertion,
+    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -38,6 +39,7 @@ from core.models import (
     ScaleOut,
     UndoDescriptor,
 )
+from core.replay import CallType, Replay, ReplayEntry
 from mcp_transport import (
     ActionExhausted,
     ChangedSince,
@@ -64,22 +66,31 @@ from mitigation import (
     whether_it_was_made,
 )
 from mitigation.kinds import ActionKind, KindOf, Performed, UndoableKind, UndoingKindOf
+from mitigation.receipting import (
+    ALERT_RULE_TOOL,
+    METRICS_SUMMARY_TOOL,
+    PLAN_SCALE_OUT_TOOL,
+    SET_FEATURE_FLAG_TOOL,
+    WHETHER_SCALE_OUT_WAS_MADE_TOOL,
+)
 from mitigation.tools import (
     Arrival,
+    ArrivalFor,
     AutoscalerPinner,
     CacheEntryDiscarder,
     DeploymentRoller,
     DeploymentScaler,
     FlagPlanner,
-    FlagSetter,
     MetricsFetcher,
     MitigationSettings,
     PerformingWrites,
+    PlannedFlagSetter,
     RollbackPlanner,
     RuleReader,
     ScaleOutPlanner,
     ServiceRestarter,
     WhetherAScaleOutWasMade,
+    an_action_in_force_at_once,
 )
 from mitigation.trying import UndoChange, plan_action
 
@@ -1302,7 +1313,7 @@ def test_a_refuted_change_put_back_as_its_undo_told_it_ends_as_the_undo_said() -
                 fetch_metrics=metrics_reading(a_still_failing_window()),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
                 sleep=dont_care_sleep,
-                undo=lambda dont_care_descriptor: UndoAttempt(
+                undo=lambda dont_care_descriptor, **dont_care: UndoAttempt(
                     subject=DONT_CARE_FLAG, outcome=Undone.RESTORED,
                     detail=DONT_CARE_WHAT_THE_UNDO_FOUND, said_as=some_telling
                 ),
@@ -1797,7 +1808,7 @@ def test_a_change_the_platform_stopped_applying_reaches_no_verdict() -> None:
                 fetch_metrics=metrics_reading(a_still_failing_window()),
                 now=a_clock_frozen_at(ACTION_TIME),
                 sleep=dont_care_sleep,
-                arrivals=lambda _action: _a_platform_that_has_stopped_applying_it(),
+                arrivals=lambda _action, **dont_care: _a_platform_that_has_stopped_applying_it(),
                 undo=undo
             )
         ) \
@@ -1846,7 +1857,8 @@ def test_a_change_still_arriving_is_not_judged_until_it_has() -> None:
                 fetch_metrics=metrics_reading(a_recovered_window()),
                 now=a_clock_frozen_at(ACTION_TIME),
                 sleep=dont_care_sleep,
-                arrivals=lambda _action: _a_platform_that_takes_two_passes_to_apply_it(),
+                arrivals=lambda _action, **dont_care: (
+                    _a_platform_that_takes_two_passes_to_apply_it()),
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 undo=an_undo_nobody_calls()
@@ -2043,7 +2055,8 @@ def test_the_minute_a_verdict_is_read_from_follows_the_change_arriving() -> None
                     ACTION_TIME, the_change_lands_in_the_minute_after
                 ),
                 sleep=dont_care_sleep,
-                arrivals=lambda _action: _a_platform_that_takes_two_passes_to_apply_it(),
+                arrivals=lambda _action, **dont_care: (
+                    _a_platform_that_takes_two_passes_to_apply_it()),
                 undo=an_undo_nobody_calls()
             )
         ) \
@@ -3536,7 +3549,8 @@ def test_a_change_whose_arrival_cannot_be_read_is_asked_about_again() -> None:
                 fetch_metrics=metrics_reading(a_recovered_window()),
                 now=a_clock_frozen_at(ACTION_TIME),
                 sleep=dont_care_sleep,
-                arrivals=lambda _action: _a_platform_unreadable_once_then_applying_it(),
+                arrivals=lambda _action, **dont_care: (
+                    _a_platform_unreadable_once_then_applying_it()),
                 undo=an_undo_nobody_calls()
             )
         ) \
@@ -3566,7 +3580,7 @@ def test_a_change_whose_arrival_could_not_be_read_by_the_deadline_reaches_no_ver
                 fetch_metrics=metrics_reading(a_recovered_window()),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
                 sleep=dont_care_sleep,
-                arrivals=lambda _action: _a_platform_nobody_can_read(),
+                arrivals=lambda _action, **dont_care: _a_platform_nobody_can_read(),
                 undo=undo
             )
         ) \
@@ -4076,9 +4090,9 @@ def _a_restarter_bringing_up(service: str) -> MagicMock:
 
 
 def _a_flag_setter_changing_from(flag: str, was_enabled: bool) -> MagicMock:
-    """Answers as the real `set_flag` does - with the descriptor that would put
-    the change back."""
-    set_state: MagicMock = create_autospec(FlagSetter, instance=True)
+    """Answers as the real write does - with the descriptor that would put the
+    change back."""
+    set_state: MagicMock = create_autospec(PlannedFlagSetter, instance=True)
     set_state.return_value = an_undo_descriptor_for(flag, was_enabled)
 
     return set_state
@@ -4086,7 +4100,7 @@ def _a_flag_setter_changing_from(flag: str, was_enabled: bool) -> MagicMock:
 
 def _a_flag_setter_that_cannot_write(failure: str) -> MagicMock:
     """The provider refuses the write, so the flag never moved."""
-    set_state: MagicMock = create_autospec(FlagSetter, instance=True)
+    set_state: MagicMock = create_autospec(PlannedFlagSetter, instance=True)
     set_state.side_effect = RuntimeError(failure)
 
     return set_state
@@ -4121,7 +4135,7 @@ def _a_roller_whose_answer_was_lost() -> MagicMock:
 
 def _a_flag_setter_told_the_run_was_lost() -> MagicMock:
     """The write tier refuses the write: the run is a newer claim's."""
-    set_state: MagicMock = create_autospec(FlagSetter, instance=True)
+    set_state: MagicMock = create_autospec(PlannedFlagSetter, instance=True)
     set_state.side_effect = RunLost(A_NEWER_CLAIM_HOLDS_THE_RUN)
 
     return set_state
@@ -4129,7 +4143,7 @@ def _a_flag_setter_told_the_run_was_lost() -> MagicMock:
 
 def _a_flag_setter_that_cannot_put_it_back(flag: str, failure: str) -> MagicMock:
     """Setting the flag works; putting it back is what fails."""
-    set_state: MagicMock = create_autospec(FlagSetter, instance=True)
+    set_state: MagicMock = create_autospec(PlannedFlagSetter, instance=True)
     set_state.side_effect = [an_undo_descriptor_for(flag), RuntimeError(failure)]
 
     return set_state
@@ -4735,7 +4749,9 @@ def _the_flag_was_set_to(set_state: MagicMock,
                          flag: str,
                          enabled: bool) -> Assertion[Outcome]:
     def assertion(_outcome: Outcome) -> bool:
-        if set_state.call_args.args != (flag, enabled):
+        planned, written = set_state.call_args.args
+
+        if (planned.descriptor.flag, written) != (flag, enabled):
             raise AssertionError(
                 f"Expected flag [{flag}] to be set to [{enabled}], "
                 f"got {set_state.call_args.args}."
@@ -4750,8 +4766,8 @@ def _the_flag_was_written_from(set_state: MagicMock,
                                plan: Planned[Any],
                                enabled: bool) -> Assertion[Outcome]:
     """The action's own write, last: handed the plan the claim carries and the
-    state asked for - where `_the_flag_was_set_to` is a put-back, handed the
-    flag and the state it is put back to."""
+    state asked for - where `_the_flag_was_set_to` is a put-back, handed a plan
+    of the flag worked out as it is put back, and the state it is put back to."""
     def assertion(_outcome: Outcome) -> bool:
         if set_state.call_args.args != (plan, enabled):
             raise AssertionError(
@@ -6886,7 +6902,8 @@ def test_a_change_the_platform_stopped_applying_is_logged_as_a_warning(
     # rollout, and it will not pick it up again by itself.
     Scenario() \
         .given(
-            the_platform_gave_up := (lambda _action: _a_platform_that_has_stopped_applying_it())
+            the_platform_gave_up := (
+                lambda _action, **dont_care: _a_platform_that_has_stopped_applying_it())
         ) \
         .when(
             lambda: take_action(
@@ -6919,7 +6936,7 @@ def test_a_change_that_had_not_arrived_by_the_deadline_is_logged_as_a_warning(
     # own line rather than that one's.
     Scenario() \
         .given(
-            still_arriving := (lambda _action: lambda: Arrival.STILL_ARRIVING)
+            still_arriving := (lambda _action, **dont_care: lambda: Arrival.STILL_ARRIVING)
         ) \
         .when(
             lambda: take_action(
@@ -6950,7 +6967,8 @@ def test_an_arrival_that_could_not_be_read_is_logged_as_a_warning(
 ) -> None:
     Scenario() \
         .given(
-            unreadable_once := (lambda _action: _a_platform_unreadable_once_then_applying_it())
+            unreadable_once := (
+                lambda _action, **dont_care: _a_platform_unreadable_once_then_applying_it())
         ) \
         .when(
             lambda: take_action(
@@ -7263,7 +7281,8 @@ def _an_undo_noting_in(happened: list[tuple[str, str | None]]) -> MagicMock:
     """An undo that puts the change back, and notes when it did."""
     undo: MagicMock = create_autospec(UndoChange, instance=True)
 
-    def put_back(dont_care_descriptor: UndoDescriptor, /) -> UndoAttempt:
+    def put_back(dont_care_descriptor: UndoDescriptor, /,
+                 **dont_care_keywords: object) -> UndoAttempt:
         happened.append((_PUT_BACK, None))
 
         return UndoAttempt(subject=DONT_CARE_FLAG, outcome=Undone.RESTORED,
@@ -7669,6 +7688,236 @@ def _nothing_was_written_by(writes: PerformingWrites) -> Assertion[object]:
 
         if written:
             raise AssertionError(f"Expected nothing written, and it wrote {written}")
+
+        return True
+
+    return assertion
+
+
+# ---- receipts (spec §4 principle 6) ----
+
+
+@pytest.mark.unit
+def test_an_action_taken_for_an_incident_leaves_a_receipt_for_its_write_and_its_reads(
+) -> None:
+    # Every call the Mitigator makes is one out of the process, and the write
+    # that changed production is the one a later reader most needs - beside the
+    # minutes it was judged on. Filed under the incident it was taken for.
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .when(
+            lambda: take_action(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
+                settings=_some_mitigation_settings(),
+                thresholds=_some_thresholds(),
+                plan=DONT_CARE_PLAN,
+                acted_from=_CLAIMED_AT,
+                writes=the_writes(
+                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                ),
+                fetch_metrics=metrics_reading(a_recovered_window()),
+                now=a_clock_frozen_at(ACTION_TIME),
+                sleep=dont_care_sleep,
+                undo=an_undo_nobody_calls(),
+                replay=Replay(_SOME_INCIDENT_ID, receipts.take)
+            )
+        ) \
+        .then(
+            _receipts_were_filed_for(receipts, [SET_FEATURE_FLAG_TOOL, METRICS_SUMMARY_TOOL])
+        )
+
+
+@pytest.mark.unit
+def test_the_rule_an_action_is_judged_by_leaves_a_receipt_for_each_read() -> None:
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .when(
+            lambda: take_action(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
+                settings=_some_mitigation_settings(),
+                thresholds=_some_thresholds(),
+                plan=DONT_CARE_PLAN,
+                acted_from=_CLAIMED_AT,
+                writes=the_writes(
+                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                ),
+                fetch_metrics=metrics_reading(a_recovered_window()),
+                now=a_clock_frozen_at(ACTION_TIME),
+                sleep=dont_care_sleep,
+                undo=an_undo_nobody_calls(),
+                rule=SOME_RULE,
+                read_rule=_the_rule_stopped_firing(),
+                replay=Replay(_SOME_INCIDENT_ID, receipts.take)
+            )
+        ) \
+        .then(
+            _receipts_were_filed_for(receipts, [SET_FEATURE_FLAG_TOOL, METRICS_SUMMARY_TOOL,
+                                                ALERT_RULE_TOOL])
+        )
+
+
+@pytest.mark.unit
+def test_a_refuted_change_is_put_back_under_the_incident_s_receipts() -> None:
+    # The put-back is a write too, and whoever puts the change back files its
+    # receipt under the same incident - so it is handed the incident's receipts
+    # rather than left to make its own.
+    replay = Replay(_SOME_INCIDENT_ID)
+
+    Scenario() \
+        .given(
+            undo := an_undo_that_put_it_back(DONT_CARE_FLAG)
+        ) \
+        .when(
+            lambda: take_action(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
+                settings=_some_mitigation_settings(),
+                thresholds=_some_thresholds(),
+                plan=DONT_CARE_PLAN,
+                acted_from=_CLAIMED_AT,
+                writes=the_writes(
+                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                ),
+                fetch_metrics=metrics_reading(a_still_failing_window()),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
+                sleep=dont_care_sleep,
+                undo=undo,
+                replay=replay
+            )
+        ) \
+        .then(
+            _it_was_handed_the_receipts(undo, replay)
+        )
+
+
+@pytest.mark.unit
+def test_a_change_put_back_by_a_later_walk_is_put_back_under_its_incident_s_receipts(
+) -> None:
+    replay = Replay(_SOME_INCIDENT_ID)
+
+    Scenario() \
+        .given(
+            undo := an_undo_that_put_it_back(DONT_CARE_FLAG)
+        ) \
+        .when(
+            lambda: settle_the_refutation(
+                an_action_setting(DONT_CARE_FLAG, enabled=False).action_type,
+                Performed(said=DONT_CARE_WHAT_IT_DID,
+                          undo_descriptor=an_undo_descriptor_for(DONT_CARE_FLAG)),
+                THE_SERVICE_WAS_STILL_FAILING,
+                undo=undo,
+                replay=replay
+            )
+        ) \
+        .then(
+            _it_was_handed_the_receipts(undo, replay)
+        )
+
+
+@pytest.mark.unit
+def test_the_change_s_arrival_is_waited_for_under_the_incident_s_receipts() -> None:
+    # A rollout's progress is read through the platform, and only whoever
+    # chooses that read knows it is one - so the choosing is handed the receipts.
+    replay = Replay(_SOME_INCIDENT_ID)
+    arrivals: MagicMock = create_autospec(ArrivalFor, instance=True)
+    arrivals.return_value = an_action_in_force_at_once
+
+    Scenario() \
+        .when(
+            lambda: take_action(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
+                settings=_some_mitigation_settings(),
+                thresholds=_some_thresholds(),
+                plan=DONT_CARE_PLAN,
+                acted_from=_CLAIMED_AT,
+                writes=the_writes(
+                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
+                ),
+                fetch_metrics=metrics_reading(a_recovered_window()),
+                now=a_clock_frozen_at(ACTION_TIME),
+                sleep=dont_care_sleep,
+                arrivals=arrivals,
+                undo=an_undo_nobody_calls(),
+                replay=replay
+            )
+        ) \
+        .then(
+            _it_was_handed_the_receipts(arrivals, replay)
+        )
+
+
+@pytest.mark.unit
+def test_a_plan_worked_out_for_an_incident_leaves_a_receipt() -> None:
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .when(
+            lambda: plan_action(
+                _a_scale_out_of(SOME_APPLICATION),
+                writes=the_writes(plan_scale_out=_a_scale_out_planner_answering(
+                    a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION))
+                )),
+                replay=Replay(_SOME_INCIDENT_ID, receipts.take)
+            )
+        ) \
+        .then(
+            _receipts_were_filed_for(receipts, [PLAN_SCALE_OUT_TOOL])
+        )
+
+
+@pytest.mark.unit
+def test_whether_a_claim_s_change_was_made_asked_for_an_incident_leaves_a_receipt() -> None:
+    the_plan = a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION))
+    receipts: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .when(
+            lambda: whether_it_was_made(
+                _a_scale_out_of(SOME_APPLICATION), the_plan,
+                writes=the_writes(whether_scale_out_was_made=_a_made_read_answering(
+                    NotMade(left_behind=None)
+                )),
+                replay=Replay(_SOME_INCIDENT_ID, receipts.take)
+            )
+        ) \
+        .then(
+            _receipts_were_filed_for(receipts, [WHETHER_SCALE_OUT_WAS_MADE_TOOL])
+        )
+
+
+def _receipts_were_filed_for(receipts: Kept[ReplayEntry],
+                             tools: list[str]) -> Assertion[object]:
+    """That the calls made kept receipts under exactly these tools - a read made
+    on every look kept once per look - and every one under the incident they
+    were made for."""
+    def assertion(_: object) -> bool:
+        filed = [entry.target for entry in receipts.taken]
+        whose = {(entry.incident_id, entry.call_type) for entry in receipts.taken}
+
+        if sorted(set(filed)) != sorted(tools):
+            raise AssertionError(f"Expected receipts for {tools}, got {filed}.")
+
+        if whose != {(_SOME_INCIDENT_ID, CallType.MCP)}:
+            raise AssertionError(
+                f"Expected every receipt a tool call of [{_SOME_INCIDENT_ID}], got {whose}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_handed_the_receipts(collaborator: MagicMock,
+                                replay: Replay) -> Assertion[object]:
+    """That every call to `collaborator` was handed the incident's receipts."""
+    def assertion(_: object) -> bool:
+        handed = [asked.kwargs.get("replay") for asked in collaborator.call_args_list]
+
+        if not handed or any(one is not replay for one in handed):
+            raise AssertionError(
+                f"Expected every call handed the incident's receipts, got {handed}."
+            )
 
         return True
 

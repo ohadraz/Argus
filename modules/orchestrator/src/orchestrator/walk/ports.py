@@ -54,7 +54,7 @@ from core.models import (
 # `records_nothing` is aliased because `events` and `replay` each call their
 # no-op sink `nobody`, correctly and for the same reason - and this module
 # holds both.
-from core.replay import Recorder
+from core.replay import Recorder, Replay
 from core.replay import nobody as records_nothing
 from incident_memory.records import RememberedIncident
 from mitigation import (
@@ -234,6 +234,13 @@ class TakeAction(Protocol):
     # watched in. The agent cannot know it: the moment its write answers can be a
     # minute after the service acted, and the service restores its rows from its
     # own minute. Not defaulted either, for the same reason as the plan.
+    #
+    # `replay` is the incident's receipts, which every call the attempt makes
+    # keeps one in (spec §4 principle 6). The walk binds the recorder and the
+    # incident into it, because the agent below is bound once for the process
+    # and knows neither. Required, here and on every port the walk asks the
+    # agent through, so a call that forgot it is a type error rather than a
+    # call the log never hears of.
     def __call__(
         self,
         admitted: Admitted[Action],
@@ -248,7 +255,8 @@ class TakeAction(Protocol):
         incident_began: str | None = None,
         rule: str | None = None,
         change_made: ChangeMade = ...,
-        put_back_owed: PutBackOwed = ...
+        put_back_owed: PutBackOwed = ...,
+        replay: Replay
     ) -> Outcome: ...
 
 
@@ -258,10 +266,16 @@ class PlanAction(Protocol):
     refused to work it out, or `None` for an action with nothing to plan.
 
     Positional-only: the action is the whole question. The writes it is asked
-    through are bound where the walk is assembled.
+    through are bound where the walk is assembled; the incident's receipts,
+    which the plan's read keeps one in, are handed in by the walk, as
+    `TakeAction`'s are.
     """
 
-    def __call__(self, action: Action, /) -> Planned[Any] | Outcome | None: ...
+    def __call__(self,
+                 action: Action,
+                 /,
+                 *,
+                 replay: Replay) -> Planned[Any] | Outcome | None: ...
 
 
 class RecordAction(Protocol):
@@ -396,7 +410,8 @@ class WhetherItWasMade(Protocol):
     Made, with when; not made, with what of the claim's is out there all the
     same; somebody's change since, answered as the outcome the live write's
     refusal comes to; or nobody can say. A change the refusal says landed is
-    told to `change_made`, as the live write tells it.
+    told to `change_made`, as the live write tells it. `replay` is the
+    incident's receipts, as `TakeAction`'s.
     """
 
     def __call__(self,
@@ -404,7 +419,8 @@ class WhetherItWasMade(Protocol):
                  planned: Planned[Any],
                  /,
                  *,
-                 change_made: ChangeMade = ...
+                 change_made: ChangeMade = ...,
+                 replay: Replay
                  ) -> Made[Any] | NotMade[Any] | Outcome | NobodyCanSay: ...
 
 
@@ -416,13 +432,15 @@ class StillArgusS(Protocol):
     The plan is `None` for a claim that kept none. Every kind but a flag asks
     of the change alone, and so asks all the same; a flag's history is read
     from the plan's own read, so a flag with no plan is a question nobody can
-    answer.
+    answer. `replay` is the incident's receipts, as `TakeAction`'s.
     """
 
     def __call__(self,
                  planned: Planned[Any] | None,
                  descriptor: UndoDescriptor,
-                 /) -> ChangeFound: ...
+                 /,
+                 *,
+                 replay: Replay) -> ChangeFound: ...
 
 
 class WatchWhatWasPerformed(Protocol):
@@ -447,7 +465,8 @@ class WatchWhatWasPerformed(Protocol):
                  onset: datetime | None = None,
                  incident_began: str | None = None,
                  rule: str | None = None,
-                 put_back_owed: PutBackOwed = ...) -> Outcome: ...
+                 put_back_owed: PutBackOwed = ...,
+                 replay: Replay) -> Outcome: ...
 
 
 class SettleTheRefutation(Protocol):
@@ -461,7 +480,8 @@ class SettleTheRefutation(Protocol):
                  because: str,
                  /,
                  *,
-                 still_wanted: StillWanted = ...) -> Outcome: ...
+                 still_wanted: StillWanted = ...,
+                 replay: Replay) -> Outcome: ...
 
 
 class PlanTheClaim(Protocol):

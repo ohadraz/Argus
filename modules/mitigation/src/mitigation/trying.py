@@ -44,6 +44,7 @@ from core.models import (
     changes_something_persistent,
     the_kind,
 )
+from core.replay import Replay, receipted
 from mcp_transport import (
     ActionExhausted,
     ChangedSince,
@@ -66,6 +67,12 @@ from mitigation.kinds import (
     kind_of,
     kind_planning,
     kind_undoing,
+)
+from mitigation.receipting import (
+    ALERT_RULE_TOOL,
+    METRICS_SUMMARY_TOOL,
+    RULE_ARGUMENT,
+    receipted_writes,
 )
 from mitigation.tools import (
     Arrival,
@@ -120,10 +127,16 @@ class UndoChange(Protocol):
     thing that does. A test supplying its own gets to say so in a type.
     """
 
-    def __call__(self, undo_descriptor: UndoDescriptor, /) -> UndoAttempt:
+    def __call__(self,
+                 undo_descriptor: UndoDescriptor,
+                 /,
+                 *,
+                 replay: Replay | None = None) -> UndoAttempt:
         ...
 
-    # The descriptor and nothing else. Whoever supplies the undo binds every
+    # The descriptor and, where there are any, the incident's receipts - which
+    # are the incident's, so no binding made once for the process can carry
+    # them. Nothing else. Whoever supplies the undo binds every
     # collaborator into it - the provider check, because that check needs the
     # configuration this module is handed rather than the one it used to read,
     # and the writes, because a rollback's undo needs one this module has no
@@ -166,7 +179,8 @@ def take_action(admitted: Admitted[Action],
                 change_made: ChangeMade = _nobody_told,
                 put_back_owed: PutBackOwed = _nobody_owed,
                 kinds: KindOf = kind_of,
-                undoing_kinds: UndoingKindOf = kind_undoing) -> Outcome:
+                undoing_kinds: UndoingKindOf = kind_undoing,
+                replay: Replay | None = None) -> Outcome:
     """Performs the admitted action and answers with what the service then did
     (spec §7.3).
 
@@ -288,11 +302,21 @@ def take_action(admitted: Admitted[Action],
     put back, for the words that end the sentence. Both default to the one
     answer production has, and are here so that a case can say what a kind did
     without performing it.
+
+    `replay` is the receipts of the incident the action is taken for, where
+    there are any (spec §4 principle 6): every call the attempt makes - the
+    write, the reads the wait judges it on, and a put-back - keeps one there.
+    The bundles are bound once for the process, and only whoever takes the
+    action knows which incident it is for, so the receipts are handed in here
+    rather than bound with them.
     """
     # The type says so already; this says so to a caller nothing type-checked,
     # before anything is written.
     if not isinstance(admitted, Admitted):
         raise TypeError("only an admitted action is taken - ask core.autonomy.admit")
+
+    if replay is not None:
+        writes = receipted_writes(writes, replay)
 
     action = admitted.action
 
@@ -334,7 +358,7 @@ def take_action(admitted: Admitted[Action],
         action, performed, settings, thresholds, fetch_metrics, now, sleep, still_wanted,
         arrivals, incident_id, publisher, onset=onset, acted_from=acted_from,
         incident_began=incident_began, rule=rule, read_rule=read_rule, undo=undo,
-        put_back_owed=put_back_owed, undoing_kinds=undoing_kinds
+        put_back_owed=put_back_owed, undoing_kinds=undoing_kinds, replay=replay
     )
 
 
@@ -357,7 +381,8 @@ def watch_what_was_performed(action: Action,
                              read_rule: RuleReader | None = None,
                              undo: UndoChange,
                              put_back_owed: PutBackOwed = _nobody_owed,
-                             undoing_kinds: UndoingKindOf = kind_undoing) -> Outcome:
+                             undoing_kinds: UndoingKindOf = kind_undoing,
+                             replay: Replay | None = None) -> Outcome:
     """Watches a change already made, judges it, and puts it back where the
     watch refutes it - `take_action` from the moment its write has landed.
 
@@ -374,11 +399,21 @@ def watch_what_was_performed(action: Action,
     back and why. Then `settle_the_refutation` puts it back. A refutation that
     left nothing to put back - a restart, a discard - owes nobody anything and
     is said as such, with no question asked.
+
+    `replay` is the incident's receipts, where there are any: each read of the
+    service, of the rule and of the change's arrival keeps one there, and so
+    does a put-back.
     """
+    if replay is not None:
+        fetch_metrics = receipted(replay, METRICS_SUMMARY_TOOL, fetch_metrics)
+        read_rule = (receipted(replay, ALERT_RULE_TOOL, read_rule, RULE_ARGUMENT)
+                     if read_rule is not None else None)
+
     settled = _what_watching_the_service_settled(
         # Read for the rule that paged, so the recovery is dated on its series.
-        partial(fetch_metrics, rule=rule), arrivals(action), now, sleep, still_wanted, settings,
-        thresholds, action.action_type, acted_from, incident_id, publisher, onset,
+        partial(fetch_metrics, rule=rule), arrivals(action, replay=replay), now, sleep,
+        still_wanted, settings, thresholds, action.action_type, acted_from, incident_id,
+        publisher, onset,
         read_the_rule=(
             partial(read_rule, rule)
             if rule is not None and read_rule is not None
@@ -450,7 +485,7 @@ def watch_what_was_performed(action: Action,
 
     return settle_the_refutation(action.action_type, performed, settled.because,
                                  undo=undo, still_wanted=still_wanted,
-                                 undoing_kinds=undoing_kinds)
+                                 undoing_kinds=undoing_kinds, replay=replay)
 
 
 def settle_the_refutation(action_type: ActionType,
@@ -459,7 +494,8 @@ def settle_the_refutation(action_type: ActionType,
                           *,
                           undo: UndoChange,
                           still_wanted: StillWanted = wanted_throughout,
-                          undoing_kinds: UndoingKindOf = kind_undoing) -> Outcome:
+                          undoing_kinds: UndoingKindOf = kind_undoing,
+                          replay: Replay | None = None) -> Outcome:
     """Puts back a change the watch refuted, and says what came of it - the
     attempt from the moment its refutation was recorded as owed back.
 
@@ -473,6 +509,9 @@ def settle_the_refutation(action_type: ActionType,
     stands, refuted and judged, and nothing is put back: the outcome carries
     the change so a withdrawal's unwinding puts it back, and says it was not.
     A refutation with nothing to put back asks nothing, since nothing follows.
+
+    `replay` is the incident's receipts, where there are any, handed to the
+    undo so that each call the put-back makes keeps one there.
     """
     undo_descriptor = performed.undo_descriptor
 
@@ -491,10 +530,13 @@ def settle_the_refutation(action_type: ActionType,
             undone_detail=_NOT_PUT_BACK,
         )
 
-    return _undone(performed, undo, undoing_kinds, action_type, because)
+    return _undone(performed, undo, undoing_kinds, action_type, because, replay)
 
 
-def plan_action(action: Action, *, writes: PerformingWrites) -> Planned[Any] | Outcome | None:
+def plan_action(action: Action,
+                *,
+                writes: PerformingWrites,
+                replay: Replay | None = None) -> Planned[Any] | Outcome | None:
     """The change `action` will make, worked out by the write tier before the
     action is claimed - or, where the tier refused to work it out, the outcome
     the attempt comes to - or `None` for an action with nothing to plan.
@@ -511,7 +553,13 @@ def plan_action(action: Action, *, writes: PerformingWrites) -> Planned[Any] | O
     spent, a platform not answering - come from the plan now, and the walk
     records the attempt with them exactly as it did. Whatever stopped a plan, it
     left nothing behind, so the outcome says what it left is known.
+
+    `replay` is the incident's receipts, where there are any: the plan's read
+    keeps one there.
     """
+    if replay is not None:
+        writes = receipted_writes(writes, replay)
+
     kind = kind_planning(action)
 
     if kind is None:
@@ -546,7 +594,8 @@ def whether_it_was_made(action: Action,
                         *,
                         writes: PerformingWrites,
                         change_made: ChangeMade = _nobody_told,
-                        undoing_kinds: UndoingKindOf = kind_undoing
+                        undoing_kinds: UndoingKindOf = kind_undoing,
+                        replay: Replay | None = None
                         ) -> Made[Any] | NotMade[Any] | Outcome | NobodyCanSay:
     """Whether the claim's change on `planned` was made, for a walk resumed
     after the worker that claimed it died - the first question it asks of a
@@ -568,7 +617,13 @@ def whether_it_was_made(action: Action,
     suspension of the claim's a refusal found standing - and whether that is
     the whole of it is not read: a read that could not tell whether the change
     was made has not said it was not. A lost run raises. Writes nothing.
+
+    `replay` is the incident's receipts, where there are any: the read keeps
+    one there.
     """
+    if replay is not None:
+        writes = receipted_writes(writes, replay)
+
     try:
         return undoing_kinds(planned.descriptor).whether_it_was_made(action, planned, writes)
     except ChangedSince as changed:
@@ -1705,7 +1760,8 @@ def _undone(performed: Performed,
             undo: UndoChange,
             undoing_kinds: UndoingKindOf,
             action_type: ActionType,
-            because: str) -> Outcome:
+            because: str,
+            replay: Replay | None) -> Outcome:
     """Puts a refuted action back, and says so as a verdict.
 
     A refuted action was taken on a hypothesis the evidence has not borne out,
@@ -1755,7 +1811,7 @@ def _undone(performed: Performed,
             ),
         )
 
-    attempt = undo(undo_descriptor)
+    attempt = undo(undo_descriptor, replay=replay)
 
     # Matched exhaustively rather than tested two at a time with a fallthrough,
     # and the difference is what the unnamed case meant. "Anything else" here

@@ -28,6 +28,8 @@ from core.models import (
     leaves_something_to_put_back,
     the_identity_recorded,
 )
+from core.replay import Recorder, Replay
+from core.replay import nobody as records_nothing
 from incident_record import (
     PublisherFor,
     events_into_connection,
@@ -68,9 +70,15 @@ _SETTLED = frozenset({
 
 
 class UndoChange(Protocol):
-    """One recorded change, put back where it is still Argus's to put back."""
+    """One recorded change, put back where it is still Argus's to put back -
+    each call it makes keeping a receipt in `replay`. Required, so an unwind
+    that forgot the incident's receipts is a type error."""
 
-    def __call__(self, undo_descriptor: UndoDescriptor, /) -> UndoAttempt: ...
+    def __call__(self,
+                 undo_descriptor: UndoDescriptor,
+                 /,
+                 *,
+                 replay: Replay) -> UndoAttempt: ...
 
 
 def _changed_something_and_owed_nothing_back(taken_action: TakenAction) -> bool:
@@ -157,7 +165,8 @@ def unwind_incident(incident_id: str,
                     taken_actions_of: TakenActionsOf,
                     undo: UndoChange,
                     record_undone: RecordUndone,
-                    acting_for: ActingFor) -> None:
+                    acting_for: ActingFor,
+                    recorder: Recorder = records_nothing) -> None:
     """Puts back every change the incident made, and says what became of each.
 
     Each put back while acting for the row that made it, so the write tier marks
@@ -203,12 +212,20 @@ def unwind_incident(incident_id: str,
     that happens to an incident, and a failure that took the remaining changes
     with it would leave more behind rather than less.
 
+    Every call a put-back makes keeps a receipt with `recorder`, under this
+    incident (spec §4 principle 6): the undo is bound once for the process, so
+    the incident's receipts are handed to it here, with each change. A
+    recorder over the process's pool writes under its fence, as the unwind's
+    other writes do; the default records nowhere.
+
     Whatever is said about a change is kept on its row as well, as the walk's
     own undo keeps it, and in the same write. The row is what the walk page
     shows a change by, and said only on the timeline, a change a withdrawal put
     back read on the list of candidates as the step that stopped. It is also
     what a second pass asks: a change kept as settled here is passed over there.
     """
+    replay = Replay(incident_id, recorder)
+
     for taken_action in taken_actions_of(incident_id):
         if taken_action.undone in _SETTLED:
             continue
@@ -241,7 +258,7 @@ def unwind_incident(incident_id: str,
             continue
 
         with acting_for(taken_action.id):
-            attempt = undo(taken_action.undo_descriptor)
+            attempt = undo(taken_action.undo_descriptor, replay=replay)
 
         _said_in_the_log(attempt)
         record_undone(taken_action.id, ChangeUndone(

@@ -10,14 +10,13 @@ is what these say.
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, Mock, create_autospec
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged, the_answer_was
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import to_iso
 from core.models import (
     AcceleratorPinUndo,
@@ -30,18 +29,17 @@ from core.models import (
     Planned,
     ReplicaUndo,
 )
-from mcp_transport import ActionExhausted, McpClient, an_exhausted_action
+from mcp_transport import McpClient
 from mitigation.tools import (
     DeploymentsBetween,
     FlagChangesSince,
     MitigationSettings,
     PerformingWrites,
+    PuttingBack,
     fetch_recent_deployments,
     fetch_recent_flag_changes,
     performing_writes_over,
     putting_back_over,
-    set_flag,
-    somebody_else_changed_flag_since,
 )
 from pydantic import BaseModel
 from write_mcp_client import WriteTier
@@ -97,9 +95,6 @@ A_PIN_TO_PUT_BACK = AcceleratorPinUndo(
 A_PIN_PLAN = Planned(descriptor=A_PIN_TO_PUT_BACK, since=SOME_MOMENT_THE_PLAN_WAS_READ)
 
 A_FLAG_CHANGE = FlagUndo(flag=SOME_FLAG, was_enabled=False)
-# The state a put-back asks a flag back into, and finds it already in: Argus's
-# own put-back, landed, whose answer was lost.
-THE_STATE_IT_IS_ALREADY_BACK_IN = False
 A_FLAG_PLAN = Planned(descriptor=A_FLAG_CHANGE, since=SOME_MOMENT_THE_PLAN_WAS_READ)
 
 
@@ -114,8 +109,8 @@ def test_whether_anybody_else_changed_a_flag_is_asked_of_the_write_tier() -> Non
             write := _a_session_that_answers_with(None)
         ) \
         .when(
-            _asking(write, lambda tier: somebody_else_changed_flag_since(
-                SOME_FLAG, THE_MOMENT_IT_WAS_CLAIMED, write=tier
+            _asking(write, lambda tier: putting_back_over(tier).changed_from_outside(
+                SOME_FLAG, THE_MOMENT_IT_WAS_CLAIMED
             ))
         ) \
         .then(
@@ -129,53 +124,19 @@ def test_whether_anybody_else_changed_a_flag_is_asked_of_the_write_tier() -> Non
 def test_what_the_write_tier_answers_about_a_flag_is_the_answer(answer: bool | None) -> None:
     # The provider's adapter decides each, from who the provider says made each
     # change; this side carries the answer and adds nothing - least of all a
-    # `False` where the tier said nobody can say.
+    # `False` where the tier said nobody can say. A read that failed is not
+    # answered here: it raises, and the flag's kind says what that comes to.
     Scenario() \
         .given(
             write := _a_session_that_answers_with(answer)
         ) \
         .when(
-            lambda: somebody_else_changed_flag_since(SOME_FLAG, THE_MOMENT_IT_WAS_CLAIMED,
-                                                     write=WriteTier(write))
-        ) \
-        .then(
-            _it_answers(answer)
-        )
-
-
-@pytest.mark.unit
-def test_a_write_tier_that_cannot_be_reached_answers_nothing() -> None:
-    # The case that must not read as "nobody changed it": an undo would then
-    # overwrite whatever somebody did since.
-    Scenario() \
-        .given(
-            the_write_tier_is_down := _a_session_that_fails()
-        ) \
-        .when(
-            lambda: somebody_else_changed_flag_since(SOME_FLAG, THE_MOMENT_IT_WAS_CLAIMED,
-                                                     write=WriteTier(the_write_tier_is_down))
-        ) \
-        .then(
-            _it_answers(None)
-        )
-
-
-@pytest.mark.unit
-def test_the_way_back_answers_nobody_can_say_when_the_write_tier_cannot_be_reached() -> None:
-    # The bundle's own question, not the tier's. The tier's method has the same
-    # shape and would type-check in its place - and raise out of the undo where
-    # this answers that nobody can say, which is what leaves a flag as found.
-    Scenario() \
-        .given(
-            the_write_tier_is_down := _a_session_that_fails()
-        ) \
-        .when(
-            lambda: putting_back_over(WriteTier(the_write_tier_is_down)).changed_from_outside(
+            lambda: putting_back_over(WriteTier(write)).changed_from_outside(
                 SOME_FLAG, THE_MOMENT_IT_WAS_CLAIMED
             )
         ) \
         .then(
-            _it_answers(None)
+            _it_answers(answer)
         )
 
 
@@ -484,58 +445,27 @@ def test_the_one_write_argus_makes_goes_over_the_write_tier() -> None:
 
 
 @pytest.mark.integration
-def test_putting_a_flag_back_plans_it_and_writes_it_over_the_write_tier() -> None:
+def test_putting_a_flag_back_plans_it_and_writes_the_plan_over_the_write_tier() -> None:
     # A put-back has no claim to have carried a plan, and the tier writes a flag
-    # only from one - so the plan is read immediately before the write it is
-    # for, both over the tier that holds the admin credential the plan's read
-    # needs. The plan first: a write asked first would have nothing to compare.
+    # only from one - so the way back holds the plan and the write apart, both
+    # over the tier that holds the admin credential the plan's read needs, and
+    # the flag's kind asks the one and then the other.
     Scenario() \
         .given(
             write := _a_session_that_remembers_what_it_was_asked()
         ) \
         .when(
-            _asking(write,
-                    lambda tier: putting_back_over(tier).set_state(SOME_FLAG, False))
+            _asking(write, lambda tier: _the_flag_planned_and_written_back(
+                putting_back_over(tier)))
         ) \
         .then(
             _the_write_tier_was_asked_for(PLAN_FLAG_TOOL, SET_FLAG_TOOL)
         )
 
 
-@pytest.mark.integration
-def test_a_flag_the_plan_finds_already_back_is_not_written_again() -> None:
-    # A put-back whose answer was lost, asked again. The undo has just found
-    # nobody but Argus has changed the flag since Argus set it, so a flag the
-    # plan finds already in the state asked for is Argus's own put-back having
-    # landed - and writing it a second time is a write nothing asked for.
-    Scenario() \
-        .given(
-            write := _a_session_refusing_the_flag_as_already_as_asked()
-        ) \
-        .when(
-            _asking(write, lambda tier: set_flag(SOME_FLAG, THE_STATE_IT_IS_ALREADY_BACK_IN,
-                                                 write=tier))
-        ) \
-        .then(
-            _the_write_tier_was_asked_for(PLAN_FLAG_TOOL)
-        )
-
-
-@pytest.mark.unit
-def test_a_flag_the_plan_finds_already_back_is_answered_as_in_that_state() -> None:
-    # Answered as put there rather than refused as spent: the put-back reads a
-    # refusal as a flag it could not put back, and reports a change that is
-    # back where Argus found it as one nobody can account for.
-    Scenario() \
-        .given(
-            write := _a_session_refusing_the_flag_as_already_as_asked()
-        ) \
-        .when(
-            lambda: set_flag(SOME_FLAG, THE_STATE_IT_IS_ALREADY_BACK_IN, write=WriteTier(write))
-        ) \
-        .then(
-            the_answer_was(FlagUndo(flag=SOME_FLAG, was_enabled=THE_STATE_IT_IS_ALREADY_BACK_IN))
-        )
+def _the_flag_planned_and_written_back(way_back: PuttingBack) -> object:
+    """A flag put back as its kind puts it back: planned, and the plan written."""
+    return way_back.set_state(way_back.plan_flag(SOME_FLAG, False), False)
 
 
 @pytest.mark.integration
@@ -698,26 +628,6 @@ def _the_write_tier_was_asked_for(*tools: str) -> Assertion[list[str]]:
     return assertion
 
 
-def _a_session_refusing_the_flag_as_already_as_asked() -> Mock:
-    """The write tier refusing every question as an action already spent - the
-    plan of a flag already in the state asked for, in the words of the refusal
-    the tier builds, as the transport raises it."""
-    client: Mock = create_autospec(McpClient, instance=True)
-    client.call.side_effect = ActionExhausted(
-        an_exhausted_action(f"flag [{SOME_FLAG}] is already OFF").words
-    )
-
-    return client
-
-
-def _a_session_that_fails() -> Mock:
-    """The write tier cannot be reached at all."""
-    client: Mock = create_autospec(McpClient, instance=True)
-    client.call.side_effect = ConnectionError("the write tier is down")
-
-    return client
-
-
 def _it_asked_from(fetch: MagicMock, moment: str) -> Assertion[object]:
     def assertion(_answer: object) -> bool:
         if fetch.call_args.kwargs != {"since": moment}:
@@ -867,30 +777,6 @@ def _it_returned_the_deployments(
         return True
 
     return assertion
-
-
-# ---- what it logs ----
-
-
-@pytest.mark.unit
-def test_a_write_tier_that_cannot_say_whose_change_a_flag_was_is_logged(
-    caplog: pytest.LogCaptureFixture
-) -> None:
-    # Answered as nobody-can-say, which is right, and which loses the reason -
-    # so the reason is logged here, where the exception still is.
-    Scenario() \
-        .given(
-            the_write_tier_is_down := _a_session_that_fails()
-        ) \
-        .when(
-            lambda: somebody_else_changed_flag_since(SOME_FLAG, THE_MOMENT_IT_WAS_CLAIMED,
-                                                     write=WriteTier(the_write_tier_is_down))
-        ) \
-        .then(
-            one_record_was_logged(caplog, "mitigation.tools", logging.WARNING,
-                                  "flag history could not be read",
-                                  values={"flag": SOME_FLAG}, failure=ConnectionError)
-        )
 
 
 SOME_REVISION_ROLLED_BACK_TO = "9a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
