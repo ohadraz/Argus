@@ -57,6 +57,9 @@ SOME_KEY = "some-hr-key"
 
 DONT_CARE_URL = "http://hr.example"
 
+# An IPv6 host left unclosed: what the client refuses as no URL at all.
+A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
+
 
 @pytest.mark.unit
 def test_a_title_carries_the_band_of_the_level_it_is_assigned_to() -> None:
@@ -252,6 +255,22 @@ def test_a_source_that_prices_nothing_is_not_a_source_that_could_not_be_read() -
 
 
 @pytest.mark.unit
+def test_a_base_url_that_is_no_url_is_a_source_that_could_not_be_read() -> None:
+    # A deployment's typo, refused by the client before anything is asked - and
+    # still a source nothing could be read from, so the minutes stay unpriced
+    # rather than the whole write-up failing on it. A key is configured, so the
+    # source is really asked.
+    Scenario() \
+        .given(settings := _settings_with(SOME_KEY, base_url=A_BASE_URL_THAT_IS_NO_URL)) \
+        .when(
+            attempting(lambda: pay_bands(settings=settings))
+        ) \
+        .then(
+            _the_source_said_it_could_not_be_read()
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("answer", [
     # Each a callable, since the builders it is written with are defined below.
     pytest.param(lambda: b"not json", id="not-json"),
@@ -423,16 +442,17 @@ def _the_source_said_it_could_not_be_read() -> Assertion[Exception | None]:
     return assertion
 
 
-def _settings_with(api_key: str) -> BambooHrSettings:
+def _settings_with(api_key: str, base_url: str = DONT_CARE_URL) -> BambooHrSettings:
     """The settings this reader runs under.
 
-    The request is injected, so how long it may take is never waited on.
+    The request is injected, or refused before it is sent, so how long it may
+    take is never waited on.
     """
     dont_care_timeout_seconds = 10.0
 
     return BambooHrSettings(
         hr_api_key=api_key,
-        hr_base_url=DONT_CARE_URL,
+        hr_base_url=base_url,
         hr_timeout_seconds=dont_care_timeout_seconds
     )
 

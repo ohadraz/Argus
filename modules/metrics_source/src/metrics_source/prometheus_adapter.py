@@ -262,7 +262,9 @@ def _asked(get: Get, url: str, params: Mapping[str, str]) -> Any:
     """
     try:
         response = get(url, params=params, timeout=_TIMEOUT_SECONDS)
-    except httpx2.HTTPError as error:
+    # `InvalidURL` too, since it is no `HTTPError`: a base URL the client
+    # cannot parse is refused before anything is sent, and reaches nothing.
+    except (httpx2.HTTPError, httpx2.InvalidURL) as error:
         raise MetricsUnavailable(f"Prometheus could not be reached: {error}") from error
 
     if response.is_error:

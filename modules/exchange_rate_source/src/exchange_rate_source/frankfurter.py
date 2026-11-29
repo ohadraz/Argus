@@ -88,7 +88,10 @@ def rates_published_for(base: str,
             timeout=_A_PATIENT_WAIT
         )
         answered.raise_for_status()
-    except httpx2.HTTPError as error:
+    # `InvalidURL` too, since it is no `HTTPError`: a base URL the client
+    # cannot parse is refused before anything is sent, and is as much a
+    # provider that could not be read as one that did not answer.
+    except (httpx2.HTTPError, httpx2.InvalidURL) as error:
         raise RatesUnavailable(
             f"the exchange rate provider could not be read: {error}"
         ) from error

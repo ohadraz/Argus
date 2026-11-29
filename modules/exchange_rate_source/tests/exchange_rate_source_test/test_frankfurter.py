@@ -42,6 +42,9 @@ SOME_OTHER_CURRENCY = "eur"
 DONT_CARE_BASE_URL = "http://rates.invalid"
 DONT_CARE_RATE = Decimal("0.85")
 
+# An IPv6 host left unclosed: what the client refuses as no URL at all.
+A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
+
 
 @pytest.mark.unit
 def test_one_call_answers_the_whole_table_for_a_base_currency() -> None:
@@ -117,6 +120,20 @@ def test_a_provider_that_cannot_be_reached_says_no_rates_could_be_had() -> None:
                 SOME_BASE_CURRENCY,
                 settings=_pointed_at(DONT_CARE_BASE_URL),
                 asking=refusing()))
+        ) \
+        .then(
+            _it_was_reported_as_no_rates_at_all()
+        )
+
+
+@pytest.mark.unit
+def test_a_base_url_that_is_no_url_says_no_rates_could_be_had() -> None:
+    # A deployment's typo, refused by the client before anything is asked - and
+    # still a provider that could not be read, so still the caller's fallback.
+    Scenario() \
+        .given(settings := _pointed_at(A_BASE_URL_THAT_IS_NO_URL)) \
+        .when(
+            attempting(lambda: rates_published_for(SOME_BASE_CURRENCY, settings=settings))
         ) \
         .then(
             _it_was_reported_as_no_rates_at_all()

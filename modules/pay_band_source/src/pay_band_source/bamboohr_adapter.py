@@ -116,7 +116,9 @@ def _read(settings: BambooHrSettings, asking: AskHrSource) -> Any:
         answer.raise_for_status()
 
         return answer.json()
-    except (httpx2.HTTPError, ValueError) as error:
+    # `InvalidURL` too, since it is neither an `HTTPError` nor a `ValueError`:
+    # a base URL the client cannot parse is refused before anything is sent.
+    except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
         raise PayBandsUnavailable(
             f"the HR source could not be read: {error}"
         ) from error

@@ -79,6 +79,9 @@ QUERY_FOR = {
 
 SOME_BASE_URL = "http://some-host:8080/prometheus"
 
+# An IPv6 host left unclosed: what the client refuses as no URL at all.
+A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
+
 
 @pytest.mark.unit
 def test_every_question_is_put_to_prometheus_range_query_api() -> None:
@@ -359,6 +362,24 @@ def test_a_prometheus_nobody_can_reach_is_unavailability() -> None:
                 some_window_start, some_window_end,
                 settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
                 get=_a_prometheus_nobody_can_reach()))
+        ) \
+        .then(
+            an_error_was_raised(MetricsUnavailable)
+        )
+
+
+@pytest.mark.unit
+def test_a_base_url_that_is_no_url_is_unavailability() -> None:
+    # A deployment's typo, refused by the client before anything is asked - and
+    # still a Prometheus nothing could be read from, so still the port's.
+    some_window_start = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    some_window_end = some_window_start + timedelta(minutes=30)
+
+    Scenario() \
+        .given(settings := PrometheusSettings(prometheus_base_url=A_BASE_URL_THAT_IS_NO_URL)) \
+        .when(
+            attempting(lambda: buckets_between(some_window_start, some_window_end,
+                                               settings=settings))
         ) \
         .then(
             an_error_was_raised(MetricsUnavailable)
