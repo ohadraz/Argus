@@ -32,6 +32,7 @@ from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import Backlog, Place
 from narration import NarrationLine, a_narration_line
 
+from communication.offers import OfferFacts, the_offers_in
 from communication.policy import Register, how_it_is_said
 
 # Which reader this is, in `event_cursor`. Named for the destination rather
@@ -68,7 +69,8 @@ class Outcome(StrEnum):
 
 
 class Destination(Protocol):
-    """Where a line goes, how loudly it is said, and what became of it.
+    """Where a line goes, what it offers, how loudly it is said, and what
+    became of it.
 
     Answers rather than raises, because "the platform refused" is an ordinary
     outcome of talking to a chat platform and not an error in the relay: the
@@ -80,6 +82,12 @@ class Destination(Protocol):
     looks like - a thread reply, a channel message, a digest - is the
     destination's.
 
+    `offers` is what the line's event does to the offers a thread holds - the
+    one it posts, and the ones it takes away (`communication.offers`). Beside
+    the line rather than on it, because it is a fact about a chat thread and
+    the line is the account every destination shares: one that has no buttons
+    simply never reads it.
+
     `link` is a page that holds more than the line does, where there is one.
     The relay never has one; a destination that files write-ups adds it.
 
@@ -90,6 +98,7 @@ class Destination(Protocol):
     def __call__(self,
                  incident_id: str,
                  line: NarrationLine,
+                 offers: OfferFacts,
                  register: Register,
                  link: Link | None = None, /) -> Outcome: ...
 
@@ -153,6 +162,7 @@ def relay_once(backlog: Backlog,
         if register is not Register.UNSAID:
             outcome = say(recorded.event.incident_id,
                           a_narration_line(recorded.event),
+                          the_offers_in(recorded.event),
                           register)
 
             if outcome is Outcome.NOT_NOW:

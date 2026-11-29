@@ -24,9 +24,7 @@ from chat_platform import ChatPlatformWrites, Line, Link, Offer
 from core.events import CommunicationFailed
 from core.models import (
     CHAT_BRIEFING,
-    CHAT_RESOLUTION_OFFER,
     CHAT_THREAD,
-    CHAT_WITHDRAWAL_OFFER,
     IncidentStatus,
     a_chat_briefing,
     a_chat_resolution_offer,
@@ -45,6 +43,7 @@ from narration import (
 )
 from postgres import Connections
 
+from communication.offers import OfferFacts, nothing_offered
 from communication.policy import Register
 from communication.relaying import Destination, Outcome
 
@@ -111,23 +110,26 @@ def a_destination_per_register(conversation: Destination,
 
     def say(incident_id: str,
             line: NarrationLine,
+            offers: OfferFacts,
             register: Register,
             link: Link | None = None) -> Outcome:
         if register is Register.BRIEFED:
-            return briefing(incident_id, line, register, link)
+            return briefing(incident_id, line, offers, register, link)
 
         if register is not Register.FILED:
-            return conversation(incident_id, line, register, link)
+            return conversation(incident_id, line, offers, register, link)
 
         its_page = _the_postmortem_page(argus_at, incident_id)
-        outcome = archive(incident_id, line, register, its_page)
+        outcome = archive(incident_id, line, offers, register, its_page)
 
         # Only once the write-up is somewhere. Pointing at an archive that
         # refused the message would send a reader to an empty channel, which
-        # is worse than the silence it was meant to fix.
+        # is worse than the silence it was meant to fix. A line of this
+        # destination's own rather than an event's, so it offers nothing.
         if outcome is Outcome.SAID and filed_in:
             conversation(incident_id,
                          _where_to_read_it(line, filed_in),
+                         nothing_offered(),
                          Register.ANNOUNCED,
                          its_page)
 
@@ -183,6 +185,7 @@ def a_chat_destination(connections: Connections,
 
     def say(incident_id: str,
             line: NarrationLine,
+            offers: OfferFacts,
             register: Register,
             link: Link | None = None) -> Outcome:
         thread = _the_thread_of(connections, incident_id, channel)
@@ -195,8 +198,8 @@ def a_chat_destination(connections: Connections,
         # silence about an incident being worked.
         replying_to = thread if register is Register.FOLLOWED else None
         said = _the_chat_line(line, link, *_the_names_read_by(connections, incident_id))
-        about = line.asks_to_confirm
-        ending = line.offers_to_end_as
+        about = offers.asks_to_confirm
+        ending = offers.offers_to_end_as
         offer = (Offer(about=about, label=_CONFIRMING[ending])
                  if about is not None and ending is not None else None)
 
@@ -238,8 +241,9 @@ def a_chat_destination(connections: Connections,
 
         # Once the ending - or Argus carrying on without an answer - has been
         # said, not before: a line held back by a throttle comes round again,
-        # and its offers are retired then.
-        for kind in _the_offers_retired_by(line):
+        # and its offers are retired then. In a fixed order, so the offers of
+        # one ending are rewritten in the same order on every pass.
+        for kind in sorted(offers.retires):
             _retire_the_offers(connections, incident_id, channel, kind, line, said, chat)
 
         return Outcome.SAID
@@ -268,8 +272,11 @@ def a_briefing(connections: Connections,
 
     def say(incident_id: str,
             line: NarrationLine,
+            offers: OfferFacts,
             register: Register,
             link: Link | None = None) -> Outcome:
+        # `offers` goes unread: a synopsis is sent where no thread is, and it
+        # holds no button.
         waiting = [recipient for recipient in recipients
                    if not _the_messages_of(connections, incident_id, CHAT_BRIEFING, recipient)]
 
@@ -398,25 +405,6 @@ def _with_its_move(line: NarrationLine) -> NarrationLine:
               else {"before_emphasis": line.before_emphasis.rstrip() + move})
 
     return line.model_copy(update={"text": line.text.rstrip() + move, **ending})
-
-
-def _the_offers_retired_by(line: NarrationLine) -> list[str]:
-    """Which kinds of offer this line takes the button off.
-
-    An expiry takes every one: Argus carried on without an answer to any of
-    them. An ending takes each kind it leaves impossible - a resolution's at
-    `resolved`, `withdrawn` and `disproven`, a withdrawal's at those and at
-    every other ending too, `mitigated` among them.
-    """
-    retired = []
-
-    if line.leaves_nothing_to_resolve or line.expires_the_offers:
-        retired.append(CHAT_RESOLUTION_OFFER)
-
-    if line.leaves_nothing_to_withdraw or line.expires_the_offers:
-        retired.append(CHAT_WITHDRAWAL_OFFER)
-
-    return retired
 
 
 def _retire_the_offers(connections: Connections,

@@ -4,6 +4,7 @@ destination that remembers being told."""
 from __future__ import annotations
 
 from chat_platform import Link
+from communication.offers import OfferFacts
 from communication.policy import Register
 from communication.relaying import Outcome
 from core.events import ActionTaken, IncidentEvent, OnsetDetected, StatusChanged
@@ -52,6 +53,7 @@ class ADestination:
     def __call__(self,
                  incident_id: str,
                  line: NarrationLine,
+                 offers: OfferFacts,
                  register: Register,
                  link: Link | None = None, /) -> Outcome:
         if (self._gives_up_after is not None

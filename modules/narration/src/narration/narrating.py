@@ -87,7 +87,6 @@ from core.models import (
     PodPlacement,
     RecalledIncident,
     RecordedPlacement,
-    Reference,
     Refusal,
     Report,
     RetrievalChannel,
@@ -331,34 +330,6 @@ class NarrationLine(BaseModel):
     # Set where a line is shown (`shown`) and nowhere else: the record and what
     # a model is told name the revision as written, and link nothing.
     links: dict[str, str] = Field(default_factory=dict)
-    # The message a person wrote that this line asks them to confirm, where it
-    # asks - an offer to resolve, or to withdraw. A reference rather than words,
-    # because a destination that can carry a button makes one of it, and the
-    # button has to name the one message whose writer may press it; one that
-    # cannot simply says the sentence.
-    asks_to_confirm: Reference | None = None
-    # How the incident ends if the person this line asks presses - resolved,
-    # or withdrawn - where it asks anything. The button looks the same either
-    # way, so this is how a destination knows what to write on it, and which
-    # endings take it away again.
-    offers_to_end_as: IncidentStatus | None = None
-    # Whether, after this line, the incident can no longer be resolved -
-    # resolved already, withdrawn, or found to be no incident. Not the same
-    # as an ending: `mitigated` ends Argus's part and still takes a person's
-    # resolution, so a destination closing an offer on every ending would take
-    # a button away while it could still do what it says.
-    leaves_nothing_to_resolve: bool = False
-    # Whether, after this line, the incident can no longer be withdrawn - which
-    # is every ending, `mitigated` included: there is no work left to take over
-    # once Argus has stopped. A destination holding an offer to withdraw closes
-    # it on this, and one holding an offer to resolve does not.
-    leaves_nothing_to_withdraw: bool = False
-    # Whether, after this line, the incident's offers are no longer waited on -
-    # Argus carried on without an answer. Not the same as leaving nothing to
-    # resolve or withdraw: the incident can still end either way, by a person
-    # writing again or from anywhere else, and only the buttons already posted
-    # are done with.
-    expires_the_offers: bool = False
     # Whether this line is outside the walk: there because a person wrote or
     # pressed something, or because the relay could not post, rather than at a
     # step the walk takes whoever is watching. Where such a line lands among the
@@ -624,15 +595,6 @@ def _the_line(event: IncidentEvent, said: _Said) -> NarrationLine:
         names_incident=_the_incident_it_names(event),
         names_candidate=_the_candidate_it_names(event, said.text),
         aside=_what_it_says_beside_itself(event),
-        asks_to_confirm=(event.message
-                         if isinstance(event, ResolutionOffered | WithdrawalOffered)
-                         else None),
-        offers_to_end_as=_the_ending_offered_by(event),
-        leaves_nothing_to_resolve=(isinstance(event, StatusChanged)
-                                   and not event.to_status.accepts_resolution()),
-        leaves_nothing_to_withdraw=(isinstance(event, StatusChanged)
-                                    and not event.to_status.accepts_withdrawal()),
-        expires_the_offers=isinstance(event, OfferExpired),
         outside_the_walk=_outside_the_walk(event),
         emphasis_is_markdown=isinstance(event, QuestionAnswered),
         buckets=(
@@ -1567,18 +1529,6 @@ def _outside_the_walk(event: IncidentEvent) -> bool:
             return True
         case _:
             return False
-
-
-def _the_ending_offered_by(event: IncidentEvent) -> IncidentStatus | None:
-    """How the incident ends if an offer's press is made, or `None` for every
-    line that offers nothing."""
-    match event:
-        case ResolutionOffered():
-            return IncidentStatus.RESOLVED
-        case WithdrawalOffered():
-            return IncidentStatus.WITHDRAWN
-        case _:
-            return None
 
 
 def _the_minute_it_names(event: IncidentEvent) -> str:

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from unittest.mock import Mock, call, create_autospec
 
 import pytest
 from argus_testkit import (
@@ -29,8 +30,9 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
+from communication.offers import the_offers_in
 from communication.policy import Register
-from communication.relaying import relay_once
+from communication.relaying import Destination, Outcome, relay_once
 from core import new_id
 from core.events import (
     IncidentEvent,
@@ -254,6 +256,32 @@ def test_the_words_said_are_the_ones_the_dashboard_shows() -> None:
 
 
 @pytest.mark.unit
+def test_each_line_is_handed_what_its_event_offers() -> None:
+    # A thread's buttons are a fact about the thread rather than the account,
+    # so the narration says nothing of them: what an event posts or takes away
+    # is worked out from the event here, and handed over beside its line. The
+    # ending among these takes both kinds of offer away.
+    a_destination = create_autospec(Destination, instance=True)
+    a_destination.return_value = Outcome.SAID
+    onset, action, ending = the_steps = three_steps_of(AN_INCIDENT)
+
+    Scenario() \
+        .given(
+            the_log := _a_log_holding(the_steps),
+            the_place := _a_place_at(0)
+        ) \
+        .when(lambda: relay_once(the_log, the_place, a_destination)) \
+        .then(_it_was_told(a_destination, [
+            call(AN_INCIDENT, a_narration_line(onset), the_offers_in(onset),
+                 Register.FOLLOWED),
+            call(AN_INCIDENT, a_narration_line(action), the_offers_in(action),
+                 Register.FOLLOWED),
+            call(AN_INCIDENT, a_narration_line(ending), the_offers_in(ending),
+                 Register.ANNOUNCED)
+        ]))
+
+
+@pytest.mark.unit
 def test_the_log_is_asked_for_no_more_than_one_batch() -> None:
     # A relay an hour behind catches up a batch at a time rather than reading
     # an hour of events into memory, and what it does not reach this time it
@@ -472,6 +500,19 @@ def _they_read_as_the_narration_of(destination: ADestination,
         if said != the_narration:
             raise AssertionError(
                 f"Expected the narration's own words {the_narration}, got {said}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_told(destination: Mock, expected: Sequence[object]) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        if destination.call_args_list != list(expected):
+            raise AssertionError(
+                f"Expected the destination told {expected}, "
+                f"it was told {destination.call_args_list}."
             )
 
         return True
