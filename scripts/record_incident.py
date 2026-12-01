@@ -2040,7 +2040,10 @@ def _the_walk_is_recorded_afresh(stored: str) -> None:
         control.post("/double-control/release").raise_for_status()
 
 
-def _put_the_walk_in_place(stored: str, begins: int, shift: timedelta | None) -> list[str]:
+def _put_the_walk_in_place(stored: str,
+                           begins: int,
+                           shift: timedelta | None,
+                           started_at: float) -> list[str]:
     """Puts the answers just recorded where the set-aside ones were, each moved
     into the world the set's anchor names, drops the set-aside ones, and says
     what the set now holds - or, where nothing was recorded, puts the old ones
@@ -2051,6 +2054,15 @@ def _put_the_walk_in_place(stored: str, begins: int, shift: timedelta | None) ->
     on the way in; an answer left in this run's world would land in every
     replay as many days late as this run came after the anchor - reading
     windows the incident is not in.
+
+    The judge's answers this run wrote are moved back with them: a replay
+    seeds the judge's set by the walk's shift, as though it shared the
+    write-up's world, and left in this run's, a flag quoting a time would miss
+    the replayed write-up by one such shift - and the writer's retry would
+    never be asked. Only this run's, by when each was written: a walk that
+    stopped before its write-up asked the judge nothing, and an earlier answer
+    was written in another run's world, which this run's shift does not
+    measure.
     """
     afresh = _the_set_named(f"{stored}{_THE_WALK_AFRESH}")
 
@@ -2060,7 +2072,9 @@ def _put_the_walk_in_place(stored: str, begins: int, shift: timedelta | None) ->
                            f"answers are put back")
 
     if shift is not None:
-        for answer in afresh:
+        judged = [answer for answer in _the_set_named(judged_as(stored))
+                  if answer.stat().st_mtime >= started_at]
+        for answer in [*afresh, *judged]:
             _moved_back(answer.stem, shift)
 
     for old in _the_set_named(f"{stored}{_THE_OLD_WALK}"):
@@ -2501,7 +2515,8 @@ def _capture(recording: _Recording,
         # the old answers back for nothing where the paid ones are gone.
         if from_answer is not None and asked_for_the_walk:
             _the_double_stops_recording()
-            print(f"recorded: {', '.join(_put_the_walk_in_place(stored, begins, shift))}")
+            in_place = _put_the_walk_in_place(stored, begins, shift, started_at)
+            print(f"recorded: {', '.join(in_place)}")
         elif from_answer is not None:
             _the_old_walk_is_put_back(stored)
             print(f"recorded: nothing - the walk was not recorded from answer "
