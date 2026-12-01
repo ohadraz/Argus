@@ -133,8 +133,11 @@ JUDGE_BRIEF: Final = "\n".join([
     "- it is said as a reading - suspected, likely, suggests, consistent with, may have, "
     "appears - and the record holds it as possible, as it does a candidate cause;",
     "- it is said to be someone's - Code-Fix reads the code as, the investigation "
-    "suspected, a C or F row - and they said it; whether what they said is true is not "
-    "the question;",
+    "suspected, a C or F row - and they said it - all of it: an only, a none, an every or "
+    "an all is theirs where their line says it, or where the sentence keeps it to what "
+    "their line holds - what it shows, describes or reports; where their line names one "
+    "thing, that it is the only one they found, or the only one there is, is the "
+    "writer's claim, not theirs; whether what they said is true is not the question;",
     "- it is a judgement that rests on facts - detection was slow, the rollback was quick "
     "- and the record holds the facts it rests on.",
     "",
@@ -148,6 +151,9 @@ JUDGE_BRIEF: Final = "\n".join([
     "things said to be the same - the same stretch, the same minutes, the same count - "
     "where the record shows them differ, however little, a claim that no person knew of "
     "the incident or took part in it, where the record shows only that nobody was paged, "
+    "a claim that the record does not show something, or holds no sign of it, where a "
+    "line of the record does show it - a line logged after a flag was changed, with "
+    "every evaluation in it in the new state, shows the change reached the service - "
     "and anything else the record does not hold.",
     "",
     "Not judged, and listed neither way: recommendations and action items, which propose "
