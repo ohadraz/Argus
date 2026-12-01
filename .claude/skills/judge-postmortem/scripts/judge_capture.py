@@ -28,8 +28,10 @@ each file in it a drafted whole file; the repository's root drafts nothing. The
 working tree's diff against HEAD and each draft's diff against the repository's
 own file go into a new folder under .claude/local/reviews/, summed up in its
 review.md, with a copy of every draft and every untracked Python file and the
-HEAD it was taken on. With <earlier review> (a folder under reviews/), each
-draft - and each file whose working-tree diff moved - is also set against the
+HEAD it was taken on. Each drafted Python file is linted there as though it
+stood at its own path, without being put there. With <earlier review> (a folder
+under reviews/), each draft - and each file whose working-tree diff moved - is
+also set against the
 text that review saw, in since.diff: its copy where it kept one, else HEAD's
 text with that review's two diffs laid on, so a second look reads only what is
 new since the first.
@@ -41,6 +43,18 @@ On resume, what came after the handover was written is read back by the same pat
 After a commit, the commit check alone, for each captured test given or every one
 under a capture given - the blobs step, without the minutes the rest takes:
   uv run python .claude/skills/judge-postmortem/scripts/judge_capture.py commit-check <capture>...
+
+A commit's header and the files it changed, to set against the review that passed it:
+  uv run python .claude/skills/judge-postmortem/scripts/judge_capture.py commit <revision>
+
+Two texts of one file set against each other - a draft against the draft it was built
+on - as a unified diff, written under reviews/ and its path printed:
+  uv run python .claude/skills/judge-postmortem/scripts/judge_capture.py between <before> <after>
+
+Another worktree's code as it stands - its commits beyond main, its status, its diff
+against main's merge base, every changed file copied - written under reviews/; with
+<earlier> (an earlier checkout review), each copy set against that review's:
+  uv run python .claude/skills/judge-postmortem/scripts/judge_capture.py checkout <tree> [<earlier>]
 """
 
 import difflib
@@ -950,6 +964,7 @@ def review(drafts: Path, earlier: Path | None = None) -> None:
         lines.append(f"{changed_lines(printed):5}  {relative}")
         diffs.append(printed)
     (out / "drafts.diff").write_text("\n".join(diffs), encoding="utf-8")
+    lines += ["", *drafts_lint(drafts, drafted)]
     if earlier:
         lines += ["", *since_section(drafts, drafted, earlier, out)]
     status, printed = run([PYTHON, "-m", "ruff", "check", "--no-cache", "--output-format",
@@ -957,6 +972,33 @@ def review(drafts: Path, earlier: Path | None = None) -> None:
     lines += ["", "## script lint", "", f"ruff {status}", *printed.splitlines()]
     (out / "review.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"review: {out / 'review.md'}")
+
+
+def drafts_lint(drafts: Path, drafted: list[Path]) -> list[str]:
+    """Each drafted Python file linted as though it stood at its own path in the
+    repository - handed to ruff on stdin under that name, so the workspace's
+    rules and first-party packages apply and nothing in the working tree is
+    touched."""
+    lines = ["## drafts lint (ruff, each at its repository path)", ""]
+    for draft in (path for path in drafted if path.suffix == ".py"):
+        relative = draft.relative_to(drafts).as_posix()
+        try:
+            done = subprocess.run(
+                [PYTHON, "-m", "ruff", "check", "--no-cache", "--output-format", "concise",
+                 "--stdin-filename", relative, "-"],
+                input=draft.read_text(encoding="utf-8"), capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=120, cwd=REPO,
+                env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+        except subprocess.TimeoutExpired:
+            lines.append(f"  TIMED OUT  {relative}")
+            continue
+        verdict = "clean" if done.returncode == 0 else f"exit {done.returncode}"
+        lines.append(f"  {verdict:8}  {relative}")
+        lines += [f"      {line}" for line in (done.stdout + done.stderr).splitlines()
+                  if line.strip() and line.strip() != "All checks passed!"]
+    if len(lines) == 2:
+        lines.append("  nothing drafted in Python")
+    return [*lines, ""]
 
 
 def commit_check(folders: list[Path]) -> None:
@@ -980,6 +1022,108 @@ def commit_check(folders: list[Path]) -> None:
         print(f"{label}: " + " / ".join(blobs_held(Judge(test, []))), flush=True)
 
 
+def commit_files(revision: str) -> None:
+    """A commit's sha, author, date and subject, then every file it changed with its
+    count of lines - what a commit check sets against the review that passed it."""
+    print(git("show", "--stat=200", "--format=%H%n%an, %ad%n%s%n", revision))
+
+
+def between(before: Path, after: Path) -> None:
+    """`after` set against `before` as a unified diff, line endings read alike, written
+    under reviews/ - what one draft adds to the draft it was built on."""
+    REVIEWS.mkdir(parents=True, exist_ok=True)
+    out = REVIEWS / time.strftime("%Y%m%d-%H%M%S-between.diff", time.gmtime())
+    said = difflib.unified_diff(before.read_text(encoding="utf-8").splitlines(keepends=True),
+                                after.read_text(encoding="utf-8").splitlines(keepends=True),
+                                fromfile=str(before), tofile=str(after))
+    out.write_text("".join(said), encoding="utf-8")
+    print(f"between: {out}")
+
+
+def checkout(tree: Path, earlier: Path | None = None) -> None:
+    """Another worktree of this repository - code written in a checkout of its own - as it
+    stands, written under reviews/: its branch, HEAD and the commits it holds beyond main,
+    its status, its diff against main's merge base (committed and not, base.diff) and
+    against its HEAD (worktree.diff), the recordings left out, a copy of every file those
+    name or the status lists untracked, and each copy set against the main working tree's
+    own file (main.diff) - what the checkout adds where both carry the same uncommitted
+    stage. With <earlier> (an earlier checkout review),
+    each copy is set against that review's in since.diff, so a second look reads only
+    what is new since the first."""
+    out = REVIEWS / time.strftime("%Y%m%d-%H%M%S-checkout", time.gmtime())
+    (out / "files").mkdir(parents=True)
+
+    def there(*args: str) -> str:
+        _, printed = run(["git", "--no-optional-locks", "-C", str(tree), *args], tree, 120)
+        return printed.strip()
+
+    recordings = RECORDINGS.relative_to(REPO).as_posix()
+    outside = f":(exclude){recordings}"
+    head, base = there("rev-parse", "HEAD"), there("merge-base", "main", "HEAD")
+    status = there("status", "--porcelain", "--untracked-files=all")
+    (out / "head.txt").write_text(head + "\n", encoding="utf-8")
+    for name, against in (("base.diff", base), ("worktree.diff", "HEAD")):
+        (out / name).write_text(there("diff", against, "--", ".", outside) + "\n",
+                                encoding="utf-8")
+    untracked = {line[3:] for line in status.splitlines() if line.startswith("?? ")}
+    named = sorted(relative for relative in
+                   set(there("diff", "--name-only", base, "--", ".", outside).splitlines())
+                   | untracked
+                   if not relative.startswith(recordings) and (tree / relative).is_file())
+    for relative in named:
+        kept = out / "files" / relative
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(tree / relative, kept)
+    lines = ["# Checkout", "", f"tree: {tree}",
+             f"branch: {there('rev-parse', '--abbrev-ref', 'HEAD')}", f"HEAD: {head}",
+             f"main's merge base: {base}", "", "## commits beyond main", "",
+             there("log", "--format=%h %ad %s", "--date=format:%H:%M", "main..HEAD") or "none",
+             "", "## status", "", status or "clean", "",
+             "## against main's merge base, committed and not (base.diff)", "",
+             there("diff", "--stat=200", base, "--", ".", outside) or "no change", "",
+             "## untracked", "", *(sorted(untracked) or ["none"]), "",
+             "## against the main working tree - what this checkout adds to it (main.diff)", ""]
+    mains = []
+    for relative in named:
+        ours = REPO / relative
+        if not ours.exists():
+            lines.append(f"    NEW  {relative}")
+            continue
+        said = "".join(difflib.unified_diff(
+            ours.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True),
+            (out / "files" / relative).read_text(encoding="utf-8", errors="replace")
+            .splitlines(keepends=True),
+            fromfile=f"a/{relative}", tofile=f"b/{relative}"))
+        lines.append(f"{changed_lines(said):7}  {relative}")
+        mains.append(said)
+    (out / "main.diff").write_text("\n".join(mains), encoding="utf-8")
+    lines.append("")
+    if earlier:
+        lines += [f"## since {earlier.name} (since.diff)", ""]
+        then = {path.relative_to(earlier / "files").as_posix()
+                for path in (earlier / "files").rglob("*") if path.is_file()}
+        diffs = []
+        for relative in sorted(set(named) | then):
+            before, after = earlier / "files" / relative, out / "files" / relative
+            if not after.exists():
+                lines.append(f"   GONE  {relative}: no longer differs from the base")
+                continue
+            if not before.exists():
+                lines.append(f"    NEW  {relative}")
+                continue
+            said = list(difflib.unified_diff(
+                before.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True),
+                after.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True),
+                fromfile=f"a/{relative}", tofile=f"b/{relative}"))
+            if said:
+                lines.append(f"{changed_lines(''.join(said)):7}  {relative}")
+                diffs.append("".join(said))
+        (out / "since.diff").write_text("\n".join(diffs), encoding="utf-8")
+        lines.append("")
+    (out / "review.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"checkout: {out / 'review.md'}")
+
+
 def blobs_held(judge: Judge) -> list[str]:
     """One test's commit check, its whole output written to judge/commit-check.md:
     the lines saying whether the working tree and HEAD hold its blobs as judged,
@@ -997,6 +1141,15 @@ def main(argv: list[str]) -> None:
         sys.exit(2)
     if argv[1] == "commit-check":
         commit_check([Path(arg).resolve() for arg in argv[2:]])
+        return
+    if argv[1] == "commit" and len(argv) == 3:
+        commit_files(argv[2])
+        return
+    if argv[1] == "between" and len(argv) == 4:
+        between(Path(argv[2]), Path(argv[3]))
+        return
+    if argv[1] == "checkout" and len(argv) in (3, 4):
+        checkout(Path(argv[2]).resolve(), Path(argv[3]).resolve() if len(argv) == 4 else None)
         return
     if argv[1] == "resume":
         status, printed = run([PYTHON, "-B", "-X", "utf8", str(SCRIPTS / "resume.py"), *argv[2:]],

@@ -26,13 +26,14 @@ from pathlib import Path
 from typing import Any
 
 from core.models import LogsInTheGap, Reference, ThreadMessage, ToolDefinition
-from postmortem_writing.briefing import STANDING_BRIEF
-from postmortem_writing.prompting import (
+from llm_anthropic import to_tool
+from postmortem_writing.answer import (
     LEAD_EFFECTS_FIELD,
     LOGS_SHOW_SERVING_AS_BEFORE_FIELD,
     STOPS_THE_HARM_FIELD,
-    submit_postmortem_for,
 )
+from postmortem_writing.briefing import STANDING_BRIEF
+from postmortem_writing.prompting import submit_postmortem_for
 
 # What switches HEAD's optional fields on; their schemas are HEAD's constants.
 A_STAND_IN_LEAD = ThreadMessage(incident_id="00000000-0000-0000-0000-000000000000",
@@ -82,7 +83,7 @@ def main() -> None:
 
     recorded_tool = template["tools"][0]
     wire = {**{key: value for key, value in recorded_tool.items()
-               if key not in head.to_wire()}, **head.to_wire()}
+               if key not in to_tool(head)}, **to_tool(head)}
     body = {**template, "tools": [wire],
             "messages": [{"role": "user", "content": captured["transcript"][0]["text"]}]}
 
