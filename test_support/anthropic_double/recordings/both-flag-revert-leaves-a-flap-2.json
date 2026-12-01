@@ -5,7 +5,7 @@
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_013YyS8VSfNKSdZ3MMhN1oKv",
+      "id": "toolu_01XnMaH49i8utbr3DcY2skr6",
       "input": {
         "hypotheses": [
           {
@@ -14,27 +14,23 @@
             "faulting_service": null,
             "from_state": "off",
             "subject": "monthly-spend-feature",
-            "summary": "The feature flag monthly-spend-feature was switched from off to on at 2026-11-04T22:24:18Z. This enabled a code path that raises ZeroDivisionError at src/io_shop/spend_summary.py:47 on account page requests, and the error rate rose from about 1% to about 32%.",
+            "summary": "The feature flag monthly-spend-feature was switched on at 2026-12-01T08:57:26Z. Account page requests then began failing with ZeroDivisionError at src/io_shop/spend_summary.py:47, and the error rate stepped from about 1% to 35-40%. No deployment was recorded and no code changed.",
             "supporting_evidence": [
               {
-                "at": "2026-11-04T22:24:18Z",
+                "at": "2026-12-01T08:57:26Z",
                 "claim": "feature flag monthly-spend-feature was switched on (actor admin)"
               },
               {
-                "at": "2026-11-04T22:24:00Z",
-                "claim": "monthly-spend-feature=off 65 / on 135 - 200 evaluations"
+                "at": "2026-12-01T08:57:00Z",
+                "claim": "monthly-spend-feature=off 97 / on 103 - 200 evaluations; ZeroDivisionError: division by zero at src/io_shop/spend_summary.py:47"
               },
               {
-                "at": "2026-11-04T22:24:00Z",
-                "claim": "account page request failed - ZeroDivisionError: division by zero at src/io_shop/spend_summary.py:47"
-              },
-              {
-                "at": "2026-11-04T22:24:00Z",
-                "claim": "error_rate 0.21 at 22:24, then 0.345, 0.32, 0.37, 0.325 and 0.315 through 22:29, from a baseline near 0.01. Latency, traffic and memory held flat."
+                "at": "2026-12-01T08:58:00Z",
+                "claim": "account page error rate at 35.00% over the last minute; all later minutes show 30-41%"
               },
               {
                 "at": null,
-                "claim": "Rollout converged on all 3 replicas, with no deployment in the history. All pods started at 2026-11-04T10:29:18Z on the same V100 card type."
+                "claim": "Deployment has converged, and the deployment history holds no deployment. The three replicas share a start time of 2026-11-30T21:02:26Z and all run on V100 cards."
               }
             ],
             "to_state": "on"
@@ -46,7 +42,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgigHxUiWcjRQHddenagQ",
+  "id": "msg_011ChajbzaG2dw75qRsZuHF1",
   "model": "claude-sonnet-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -56,13 +52,13 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 5670
+      "ephemeral_5m_input_tokens": 5870
     },
-    "cache_creation_input_tokens": 5670,
+    "cache_creation_input_tokens": 5870,
     "cache_read_input_tokens": 30373,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 560,
+    "output_tokens": 494,
     "output_tokens_details": {
       "thinking_tokens": 0
     },

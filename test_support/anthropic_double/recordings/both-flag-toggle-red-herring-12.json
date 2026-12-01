@@ -2,24 +2,149 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm making sure the duration and customer loss figures come across correctly, and leaving out any \"at least\" wording since the figure already carries it. No on-call responder was paged. Next I'm looking at how Argus handled the flag: it reverted it, that didn't help, so it was put back, and Argus then proposed a different fix.\n\nI'm checking the wording of the draft so it avoids the PR number and doesn't claim the incident has ended. I'm also making sure the affected-shopper cause stays marked as likely, and that the setting's revert and the proposed fix are described accurately.\n\n",
-      "type": "thinking"
-    },
-    {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01UMRVWTe76XtMqQ4mdFhs3b",
+      "id": "toolu_015MvJNmAubhW2UWguzkMujN",
       "input": {
-        "overview": "On io-shop, shoppers' account pages started failing after a setting switched on a new monthly spending summary. That summary likely breaks for shoppers who have bought before but have bought nothing this month, because it divides by the number of this month's purchases. The problem lasted {duration}, and Argus estimates it cost the shop {customer_loss} in takings. Nobody was paged, so no on-call staff were called in. Argus turned the new setting back off, but that did not help, so the setting was switched on again. Argus has also proposed a fix. That fix is still a draft and has not been put in place."
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Add a check so that a feature flag gating a new code path can be switched on in production only after tests covering that path, including its empty and edge cases, have run and passed.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Roll feature flag switch-ons for io-shop out to a small share of shoppers first, and halt the rollout automatically when the error rate rises.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-3"
+            ],
+            "item": "Link the HighErrorRate alert on io-shop to an on-call rotation so that it pages a person.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1",
+              "Gbac1",
+              "G5309"
+            ],
+            "ruled_out": [],
+            "step": "Shoppers' account pages failed: account page requests ended in errors, and the service's share of failed requests rose with them until the alert fired."
+          },
+          {
+            "cites": [
+              "G5309"
+            ],
+            "ruled_out": [],
+            "step": "Account page requests raised ZeroDivisionError at line {F1.1} of src/io_shop/spend_summary.py, logged from the onset minute on ({G5309.3})."
+          },
+          {
+            "cites": [
+              "P1",
+              "G7e5d",
+              "G971b",
+              "Gce95"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T9",
+                  "T28"
+                ],
+                "what": "A deploy or release: the change history read for the day before the onset returned only the flag switch-on, and the later read returned only the switch-on and Argus's own switch-off."
+              },
+              {
+                "cites": [
+                  "G46bc",
+                  "Gad41",
+                  "G7e5d"
+                ],
+                "what": "The ClientDisconnected account page errors: shoppers closing the connection was already logged before the onset, while pages also rendered normally and the flag was off, so it was background, not the new failure."
+              }
+            ],
+            "step": "That code was reached because admin switched the feature flag monthly-spend-feature on at {P1.1}. The service's flag evaluations were all off during {G7e5d.4}, partly on in {G971b.6}, and logged as on during {Gce95.4}."
+          },
+          {
+            "cites": [
+              "F1"
+            ],
+            "ruled_out": [],
+            "step": "The monthly spend path the flag turns on divides by the number of this month's purchases, and that fails for shoppers who have none yet this month."
+          }
+        ],
+        "cause_in_plain_words": "An administrator switched on a new feature that summarises a shopper's spending this month, and account pages started failing, likely because the feature's arithmetic breaks for shoppers who have bought before but have not yet bought anything this month.",
+        "cause_rests_on_an_unrun_reading": true,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "No test was seen that ran the monthly spend summary for a shopper with past purchases but none this month before the flag was switched on, although tests/io_shop/test_spend_summary.py calls that shopper the ordinary case.",
+            "had_it_been_otherwise": "The division would have failed in a test before the flag was switched on in production, and account pages would not have broken.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "Switching the flag on was not seen being staged to a small share of shoppers first: the service's evaluations went from partly on in the minute of the switch to logged as on from the next minute.",
+            "had_it_been_otherwise": "Only a small share of shoppers would have hit the failing path, and a rise in errors could have stopped the rollout before it reached everyone.",
+            "label": "CF-2"
+          },
+          {
+            "addressed_by": [],
+            "factor": "Nobody was paged: the HighErrorRate alert on io-shop was linked to no on-call incident.",
+            "had_it_been_otherwise": "A person on call would have been engaged from the alert and could have turned the feature off where the service actually reads it when Argus's switch-off did not take effect, which would have shortened the incident.",
+            "label": "CF-3"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent tied the onset to the switch-on of monthly-spend-feature and to the ZeroDivisionError in the account page logs, and found no deploy behind it.",
+              "timed_by": "T13"
+            },
+            {
+              "item": "The Mitigator reverted the flag, an action that could be put back.",
+              "timed_by": "T18"
+            },
+            {
+              "item": "The Mitigator judged the revert against the service itself and put the flag back when the service stayed at the incident's level, rather than leaving an unhelpful change in place.",
+              "timed_by": "T21"
+            },
+            {
+              "item": "The Investigator Agent, investigating again, read new log lines and saw the flag still evaluating as on at the service after it had been switched off.",
+              "timed_by": "T35"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix with tests as draft PR #587 for a person to review.",
+              "timed_by": "T39"
+            }
+          ],
+          "went_wrong": [
+            "The revert of monthly-spend-feature was judged refuted while the service's own logs still showed the flag evaluating as on after the switch-off ({Gce95.5}). So C1 was never actually tested at the service, and the flag was put back on.",
+            "C2 explained why the revert did not help, but it inherited C1's verdict without being tested, and Argus moved to FIXING without trying to turn the feature off where io-shop actually evaluates it."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "Turning monthly-spend-feature on sends render_spend_summary down the monthly path. There, average_spend_per_item_this_month divides the account's total for this month by the number of purchases marked in_current_month. For a shopper who has bought before but not yet this month that list is empty, so it raises ZeroDivisionError at line {F1.1} of src/io_shop/spend_summary.py. serve_account_page catches the error at the request boundary and turns it into a failed account page.",
+        "still_at_risk": "Account pages could go on failing for every shopper with no purchases yet this month for as long as monthly-spend-feature stays on and the failing code is unchanged in production.",
+        "stops_the_harm": "Turn monthly-spend-feature off at the source io-shop actually reads it from, and confirm at the service that its flag evaluation log lines show monthly-spend-feature=off and that the ZeroDivisionError lines from src/io_shop/spend_summary.py stop.",
+        "symptom": "Shoppers' account pages failed",
+        "why_it_did_not_help": "Find out why io-shop kept logging monthly-spend-feature=on after the flag provider recorded Argus's switch-off at {P2.1}: whether io-shop reads the flag from that provider, caches it, or overrides it. If the switch-off did reach the service, find out why the account page errors went on."
       },
-      "name": "submit_executive_overview",
+      "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgyK7b99mmmwBcVxVQGR3",
+  "id": "msg_011ChacuM1jhQXNdhR7YTupZ",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -29,15 +154,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1052
+      "ephemeral_5m_input_tokens": 2524
     },
-    "cache_creation_input_tokens": 1052,
-    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 2524,
+    "cache_read_input_tokens": 12006,
     "inference_geo": "global",
-    "input_tokens": 4,
-    "output_tokens": 849,
+    "input_tokens": 2,
+    "output_tokens": 2425,
     "output_tokens_details": {
-      "thinking_tokens": 611
+      "thinking_tokens": 0
     },
     "service_tier": "standard",
     "speed": "standard"
