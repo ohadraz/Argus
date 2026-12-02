@@ -81,6 +81,9 @@ CODE = ("modules/", "test_support/", "tests/", "scripts/")
 PYTHON = sys.executable
 UNREACHABLE = "http://127.0.0.1:9"
 MODES = ("both", "grep", "meaning")
+# Code-Fix's search tools, one per way of finding source; which it was offered says the mode.
+SEARCH_TOOL = "search_repository"
+SEARCH_BY_MEANING_TOOL = "search_repository_by_meaning"
 INTENT_TOOLS = {"submit_meaning"}
 GROUNDING_JUDGE_TOOLS = {"flag_ungrounded_claims", "judge_claims"}
 WRITE_UP_TOOLS = {"submit_postmortem", "order_chain"}
@@ -361,20 +364,48 @@ def numbered(path: Path) -> int:
     return int(found.group(1)) if found else 1
 
 
-def modes_of(name: str, diverged: dict[str, str]) -> list[str]:
-    """The mode the run replayed - the diverged map names it where anything diverged;
-    otherwise the first mode the set is recorded in."""
+def test_of(capture: Path) -> str:
+    """The test a capture replayed: its folder's name, or - for a capture whose folder is
+    no test's name, a held `record --replay` walk - the name in its `test.txt`."""
+    named = capture / "test.txt"
+    return named.read_text(encoding="utf-8").strip() if named.exists() else capture.name
+
+
+def mode_of_capture(capture: Path) -> str | None:
+    """The mode the stack ran in, read from the capture: the worker's log says it
+    (`code_search=<mode>`); failing that, the search tools Code-Fix was offered."""
+    log = capture / "worker.log"
+    if log.exists():
+        said = re.search(r"\bcode_search=(\w+)", log.read_text(encoding="utf-8", errors="replace"))
+        if said and said.group(1) in MODES:
+            return said.group(1)
+    for _, _, request, _ in llm_calls(capture):
+        tools = set(tool_names(request))
+        by_grep, by_meaning = SEARCH_TOOL in tools, SEARCH_BY_MEANING_TOOL in tools
+        if by_grep or by_meaning:
+            return "both" if by_grep and by_meaning else "grep" if by_grep else "meaning"
+    return None
+
+
+def modes_of(name: str, diverged: dict[str, str], capture: Path) -> list[str]:
+    """The mode the run replayed - the capture's own, where it says; else the diverged
+    map's, where anything diverged; else the first mode the set is recorded in."""
+    own = mode_of_capture(capture)
     named = [mode for mode in MODES if any(key.startswith(f"{mode}-{name}") for key in diverged)]
     recorded = [mode for mode in MODES if (RECORDINGS / f"{mode}-{name}.json").exists()]
-    return named or recorded[:1]
+    return [own] if own else named or recorded[:1]
 
 
 def step_recording_set(judge: Judge) -> list[str]:
     diverged = state_of(judge.capture).get("diverged") or {}
-    names = recordings_named_by(judge.capture.name)
-    lines = [f"test {judge.capture.name} replays: {names or 'nothing found in tests/e2e'}"]
+    test = test_of(judge.capture)
+    names = recordings_named_by(test)
+    found_none = f"nothing found in tests/e2e - name the test in {judge.capture / 'test.txt'}"
+    mode = mode_of_capture(judge.capture)
+    lines = [f"test {test} replays: {names or found_none}",
+             f"mode: {mode or 'not said by the capture - taken from the recordings'}"]
     for name in names:
-        for mode in modes_of(name, diverged):
+        for mode in modes_of(name, diverged, judge.capture):
             exact = re.compile(rf"{re.escape(mode)}-{re.escape(name)}(?:-\d+)?\.json")
             candidates = RECORDINGS.glob(f"{mode}-{name}*.json")
             found = sorted((p for p in candidates if exact.fullmatch(p.name)), key=numbered)
