@@ -2,29 +2,165 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQSmggKEAgTGAI4AUIIdGhpbmtpbmcSDKsZr6KrK9EtWLvtuRoMGfSDwylfOsnzOC0WIjCxK/NA4FSs7HPxg+i3WxA2azaIW+epYrzHJmbFpp5BGj3kF6D8yXHJuV4erDsvcdEqtwfekoB+GUhNUURRTdKMz4Nv9m0ljM2YeRZ9+OwIf+UyRL3Zr5V43gKdqEEJCGU8gk80FmmitwvhEtBAxuFFDaLmLEl63BgxpVIUa8u/8I/Bz2Ut+BnQErqdIbp3hJSqZpxnarZRKMWNxaury3yk69JiNlL7OKXUOia+IQlyQy1eWXbOrSABIH1qGwfCPRAqbOZDS7UpbxheRJMZZNwmT/o8JM+c90ArK2Xsn+sHnkwd2qxmubnJDujSMkffE2rYHZe2HCsKV6GT0mionXh0qn4e9Y+kvx5BDXGDSXintbyfD/grsIq8iNrPBpgRMknxbbg2lFdU9qTCSw9Fle8W5M9dm6pupqLm5qhKgK13RPrZ75tkguoxgFb0OxWVBcU8QeuraLb9Hxbn/MQ+AehDNETrW7zEdkTPmm+J0InhQDZN5ex2Ka1vaFdYLQ8k3uKtMiRtHs/NsVBRBbxxq/6T1UvMmJ6rKghT4EjRLnPR4UuanPkg5GR+JZ6LIAqWqvruxMdpbC8k72A3hOV+q4zPtbYpuo++RJ5Vn72lOWN3w8qiAn2LfeEXn6gF0jroozmhefyVNxp6SW677q5Shp1QQlG5PrGoaOelvPUueVYkX0cTbD+a6XLhhoXVWmlIeI3YPJMsEh8DkGXFRzKCoHhpZJwY7AcXJhuByv/tRn3dJmorHp/tm45gorqJBJq9KuuSHKGSy2+KE98GNCIcln8ommDAriz4wtOXaH0mCarLYj7Z5KLX67VWqlVLJZX/cAQfAmbEB3XEpaTsEEyHPYIye+OvFLQX43jCN24CEPyZf4meqUAn5WXfHlbMIumUEchV6dXwBNxNd6zrviEmIY0GaQQYiCTTu2v8tu9dY+BszjNP/KY70FKjxiiBPDjB+5gs/LzBtBzjGi1qng7CDPU/+nbzrQoQUHnEg1BSwHTnrXGqksRFL88yb1hLoGNncSWPzq/wMO0uTLqYi9+SozioSpzncl8H/s7salVxLSfeyosq+lTTZMO+ouL8Ji7JrmVL33lb7PeQMcWAgZwA9A4CTUtmtIWkrYckqcN+ZruKvybVDh0efmkqk4j6QKs7RT0GsIz8MewqXmUk2WzwYF3oiHu1zkcy6LOHEcR2MCZfXXq9EKk251skkPiQKUn2ECEQwDi1VUiE6/ICPaTW3d0zMsSiftVo1ez5rYiOZFdMtsCSkHjQneYsuouWTkNix8Db2ZyDoYsN9S8Lhf9/Z2dUqDYk7XpGHO6J56oCXkVB9Muij5GyStRJyCIYAQ==",
-      "thinking": "I'm sorting out the order of the four points: the symptom, the ZeroDivisionError, the flag being on, and the mechanism. The first and last positions are fixed, so the only real question is whether the error and the flag could swap, and I'm checking that the flag explains why the error happened.\n\nThe last step, the flag being switched by an admin, doesn't break the chain, since the mechanism still closes it. So the order just needs to stay as it is: symptom, error, flag, mechanism.\n\n",
+      "signature": "CAQSjAgKEAgUGAI4AUIIdGhpbmtpbmcSDNbul6FaNqoccUUA+RoMtO/4zaF0WcCsiWmtIjDwRab2OwGrFQJ56m0DBrjMMS/6iAB82ts+4JbrQjxKpVvOHEAvB7J3U03+8hWZJt8qqQeF9O56fq7dCyYykHVSZJJz8cgQzfHIfwRaf3C2/S6QFLmvZUw4Ba2mAP8vw/vof8WE6j7Reew4JegeG2aGCZzEydud26XYT7Jw0F2OZM0zEeekKiIdjbRAVARdnosS3xFBSPHhBW7t4+cG3Ck9l5FBJuHViPSpmNe5qAGTgX5zxZKMEMf2gDex+7hFd3fOQnvCIgvHsEYfNpK+wmgcnXytTURFSf5GuzI57imB3yE8ZYp+b+dhA4iMxtpfyZ5BG9pGGZgSrBp2plvRl9FP+4B097NQoLnGBQEnkCsy0inysWU904L3zXZgH/n2tA43ZhhpZFxFgg35/hmtv3lu5WXjNnXxihQv0+RZ3jwDyRTnJBS3wTe6/ULNILzWy1k5/igjGlqq9vEj5Th1i8NM8W0pYmDM73YrXjiXGnfPuv8uwzsJWC4o5D9jAJa7+wOcsF4PmuTDr6VtgGqzSCjHd74f/j0BxB2IRhc55ZJ9FEWwNsBeHr4GNgmW3NbFobHQu5Ll/J1zQ5S+mz1piY6/aelI1wI9mq5zW/OogmTq7fGdsz0AItpBmAvJ79iqch+TDPkQ6gSLPZBfsjpLstjIVFXQ3TB+9h95PbksAdZ/9kyCRQGf5bmAvcFmRB0LkmLojINyVzbOpvx+VKrCmAWfsVoIyKT6NIfNyB6tyqhCFBpK70zl7lSxSlZ3aTT3V9FgF55DTSXwZBRxAk3cg5Y7ESD7+Us+f3+AaFa37E5wkxoTA34z//vWhLnT7Zx6qI+U8vd8+b4ZP/8lxMc8rg6gNYARbuUAICsneEK9h60or3Q/hfxQYp6Hon9DOhrOc+plXr4846T/KAUM1olCEWWDqLaI8eBUWWuKvrNfNW84N06UwGREMdkm4sI3MuksRk7oJbOiEOjpV8mVpEoiyAnGe0LYnClo1hUhsQYplKxAQApRLr3aKdjQf+wpRGDaV1HEoJSFjM7ri3wUc51PWGvF78Hlf07VpY/zgUZiqdPhuy0q+HzKZLDURZ1SjGLOkS7/PhNFefpHmgTSDZVvi/2OZcvnQOSWeufhB4QUv6K7nq4cOLNJ8oADw9Kw6knHyT/4tzA2Z93bYBBJnILJV06wEpiTpo/X1tbw39CShOaEy50wnvpcs1A0va+mmDjmb8Hu7LbKv0uv/b8OOdxaBdZLsXh1/LKxyO2IXNfZ77pyDPTtiAmBAnfo2Nr2FxmZQSqYpyYSIOGLZ7w7L2jR6ZnJvyfYy/852eECoDGlGAE=",
+      "thinking": "I need to soften the second step, and the claim that the errors appeared alongside those evaluations needs the same hedge. Checking the minutes, the two sets of timestamps mostly overlap but don't match exactly, so I'll say they occurred in many of the same minutes.\n\nI'm checking that the two sets of timestamps differ, so I'll describe the two events separately rather than as the same minutes.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01C9dHwFVDc5EEhwWgmm8hbm",
+      "id": "toolu_01GmwMd1KCcenmXrk97K86aC",
       "input": {
-        "order": [
-          1,
-          2,
-          3,
-          4
-        ]
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Before a feature flag is switched on in production, require tests to pass that run the code it enables against accounts with no activity in the period that code covers, such as shoppers with no purchases this month.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Link ErrorRateSustained on io-shop to the on-call paging so that a person is paged when it fires.",
+            "type": "detect"
+          },
+          {
+            "answers": [
+              "CF-3"
+            ],
+            "item": "Find out what delayed ErrorRateSustained on io-shop beyond what its evaluation interval and scraping allowance account for, and remove that delay.",
+            "type": "detect"
+          },
+          {
+            "answers": [
+              "CF-4"
+            ],
+            "item": "Alert when io-shop logs a flag evaluating to a value other than the one the flag provider currently holds.",
+            "type": "detect"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "G5309",
+              "Gbac1",
+              "AL1"
+            ],
+            "ruled_out": [],
+            "step": "Shoppers' account page requests failed. The service logged account page requests failing with a division-by-zero error, its account page error rate rose far above its usual level, and the share of all requests that failed crossed the alert's threshold."
+          },
+          {
+            "cites": [
+              "G5309",
+              "Gce95",
+              "G971b",
+              "P2"
+            ],
+            "ruled_out": [],
+            "step": "The failures were ZeroDivisionError raised in src/io_shop/spend_summary.py. They were first logged in the minute monthly-spend-feature began evaluating on. The logs do not link individual failing requests to on-evaluations. They show the two in overlapping minutes: after the flag was switched off at {P2.1}, the error was logged in {G5309.4} and the flag was logged evaluating on in {Gce95.5}."
+          },
+          {
+            "cites": [
+              "P1",
+              "T15"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T9",
+                  "T10",
+                  "T28",
+                  "T31"
+                ],
+                "what": "A deployment: the production change events read held no deploys, and all replicas ran one revision."
+              },
+              {
+                "cites": [
+                  "T15",
+                  "T37"
+                ],
+                "what": "Another flag change: in the hour before each read, the flag provider's history showed only this one flag change by anyone but Argus."
+              }
+            ],
+            "step": "The flag's code path was live in production because admin switched monthly-spend-feature on at {P1.1}, during the minute the incident began."
+          },
+          {
+            "cites": [
+              "F1",
+              "G5309"
+            ],
+            "ruled_out": [],
+            "step": "The code path the flag enables likely divides the account's spending this month by the number of its purchases this month. For a shopper who bought nothing this month that number is zero, so the division raises and the account page fails."
+          }
+        ],
+        "cause_in_plain_words": "An administrator switched on a setting that turned on new account-page code, and that code likely failed for every shopper who had bought nothing this month because it divided this month's spending by a purchase count of zero.",
+        "cause_rests_on_an_unrun_reading": true,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "No check was seen that ran the code monthly-spend-feature enables against a shopper who bought nothing this month before the flag was switched on in production.",
+            "had_it_been_otherwise": "The division by zero would have failed such a check before the flag was switched on, and account pages would not have failed.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No person was paged: the alert was not linked to any on-call incident.",
+            "had_it_been_otherwise": "An on-call engineer could have taken up the incident once Argus's flag revert did not help, before the flag was put back on and the incident was escalated.",
+            "label": "CF-2"
+          },
+          {
+            "addressed_by": [],
+            "factor": "ErrorRateSustained fired {beyond_accounted_for} later than its evaluation interval, scraping allowance and onset minute account for, and the record does not show what took the rest.",
+            "had_it_been_otherwise": "The response would have started sooner, so the flag could have been switched off sooner.",
+            "label": "CF-3"
+          },
+          {
+            "addressed_by": [],
+            "factor": "After monthly-spend-feature was switched off in the flag provider, the service was still logged evaluating it as on, and no check that the service's evaluations matched the provider's state was seen.",
+            "had_it_been_otherwise": "Had switching the flag off taken the code path out of every request, the incident could have been shortened.",
+            "label": "CF-4"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent tied the failures to monthly-spend-feature being switched on and to the division-by-zero error in src/io_shop/spend_summary.py.",
+              "timed_by": "T13"
+            },
+            {
+              "item": "The Mitigator switched monthly-spend-feature off, an action that can be put back.",
+              "timed_by": "T18"
+            },
+            {
+              "item": "The Investigator Agent, investigating again, found that the service was still logging the flag evaluating as on after it had been switched off.",
+              "timed_by": "T35"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as a draft pull request for a person to review.",
+              "timed_by": "T39"
+            }
+          ],
+          "went_wrong": [
+            "The Mitigator judged switching the flag off REFUTED and put monthly-spend-feature back on. The logs it could read cast doubt on that verdict: after the switch-off, the service was still logged evaluating the flag as on, and the division-by-zero errors were still logged in overlapping minutes. So the revert may not have reached every request, and putting the flag back on restored the failing path in the provider."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "In src/io_shop/spend_summary.py, average_spend_per_item_this_month divides the account's spending this month by the number of its purchases this month without handling the case where there are none, so for a shopper who bought nothing this month it raises ZeroDivisionError. render_spend_summary calls it when use_monthly_summary is true and use_typical_spend is false, which is the path the monthly-spend-feature flag enables, so those shoppers' account page requests failed.",
+        "still_at_risk": "With the flag back on, account pages could keep failing for shoppers who bought nothing this month, and switching the flag off again might again not reach every request.",
+        "stops_the_harm": "Switch monthly-spend-feature off again in the flag provider, then confirm at the service that io-shop logs no more monthly-spend-feature=on evaluations or ZeroDivisionError failures in src/io_shop/spend_summary.py, and that its account page error rate drops back to its usual level.",
+        "symptom": "Shoppers' account pages failed to load",
+        "why_it_did_not_help": "Find out why io-shop kept evaluating monthly-spend-feature as on after it was switched off in the flag provider: whether every replica received the off state, or whether a cache, a stale client or another source supplied the on value. If the off state did reach every replica, find out why the ZeroDivisionError failures continued."
       },
-      "name": "order_chain",
+      "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgvW2fUydBgLDiDrFyrVR",
+  "id": "msg_011ChbnBW8vFrcQiaprY3g7h",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -34,15 +170,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 375
+      "ephemeral_5m_input_tokens": 2652
     },
-    "cache_creation_input_tokens": 375,
-    "cache_read_input_tokens": 854,
+    "cache_creation_input_tokens": 2652,
+    "cache_read_input_tokens": 12142,
     "inference_geo": "global",
-    "input_tokens": 4,
-    "output_tokens": 261,
+    "input_tokens": 2,
+    "output_tokens": 2663,
     "output_tokens_details": {
-      "thinking_tokens": 203
+      "thinking_tokens": 164
     },
     "service_tier": "standard",
     "speed": "standard"
