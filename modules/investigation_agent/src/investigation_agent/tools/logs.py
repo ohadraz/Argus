@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import timedelta
-from typing import Final
+from typing import Final, NamedTuple
 
 from core import parse_iso, to_iso
 from core.events import LogsRetrieved, Narrator, RetrievalRequested
@@ -117,16 +117,20 @@ def read_logs(call: ToolCall,
             because=str(error)
         )
 
+    shown = _the_tail_within(lines, settings.log_most_characters)
     narrator.say(
         LogsRetrieved,
         window_start=to_iso(start),
         window_end=to_iso(end),
-        lines=list(lines)
+        lines=shown.lines
     )
     said = [
         f"Log lines from {to_iso(start)} to {to_iso(end)}.",
-        *(lines or [_NOTHING_IN_THIS_WINDOW])
+        *(shown.lines or [_NOTHING_IN_THIS_WINDOW])
     ]
+
+    if shown.left_out or shown.last_line_cut:
+        said.insert(0, _what_was_left_out(shown, settings.log_most_characters))
 
     if was_clamped:
         said.insert(0, (
@@ -137,3 +141,59 @@ def read_logs(call: ToolCall,
         ))
 
     return served(call, "\n".join(said), reading)
+
+
+class _Shown(NamedTuple):
+    """What of a window's lines one read shows: its last lines, how many before
+    them were left out, and whether the last line itself was cut short."""
+
+    lines: list[str]
+    left_out: int
+    last_line_cut: bool
+
+
+def _the_tail_within(lines: Sequence[str], most_characters: int) -> _Shown:
+    """The window's last lines, as many whole ones as fit in `most_characters`.
+
+    The tail rather than the head, for the reason a clamped window keeps its
+    end: the end is the half certainly inside the incident. A last line longer
+    than the whole ceiling is shown cut to it, from its start - which holds
+    the instant it was written - since showing nothing of the window would say
+    less than showing that.
+    """
+    kept: list[str] = []
+    used = 0
+
+    for line in reversed(lines):
+        if used + len(line) > most_characters:
+            break
+
+        kept.append(line)
+        used += len(line)
+
+    if not kept and lines:
+        return _Shown(lines=[lines[-1][:most_characters]],
+                      left_out=len(lines) - 1,
+                      last_line_cut=True)
+
+    return _Shown(lines=list(reversed(kept)), left_out=len(lines) - len(kept),
+                  last_line_cut=False)
+
+
+def _what_was_left_out(shown: _Shown, most_characters: int) -> str:
+    """The model told, before any line, what this read did not show it - so a
+    tail is never taken for the whole window, and the minutes left out for
+    minutes the service said nothing."""
+    said = [f"This window holds more than one read can show ({most_characters} "
+            f"characters), so only its end is shown."]
+
+    if shown.left_out:
+        earlier = "line was" if shown.left_out == 1 else "lines were"
+        said.append(f"{shown.left_out} earlier {earlier} left out; ask for a window "
+                    f"ending before the first line shown to read them.")
+
+    if shown.last_line_cut:
+        said.append(f"Its last line is longer than that, and only its first "
+                    f"{most_characters} characters are shown.")
+
+    return " ".join(said)

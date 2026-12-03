@@ -255,6 +255,16 @@ class Settings(BaseSettings):
     # onset that predates its window; this stops that widening from degenerating 
     # into a full-log dump.
     log_max_window_minutes: int = Field(default=180)
+    # Ceiling on what one log read shows the Investigator, in characters. The
+    # window bounds a read in minutes and not in size, and a service logging
+    # long lines in a loop fills three hours with more than an investigation's
+    # whole token budget - every character of it billed. A window over it is
+    # shown its last lines, the tail being the half certainly inside the
+    # incident. The largest read in the recorded corpus is 20,265 characters
+    # (207 lines, none longer than 200), so this is about three times it, with
+    # twice it to spare: about 28,000 tokens at the densest 2.15 characters a
+    # token measured there.
+    log_most_characters: int = Field(default=60_000, gt=0)
 
     # Metrics are pre-aggregated - one minute is four numbers - so the summary
     # is fetched at one fixed, wide span rather than iterating. Expected to be

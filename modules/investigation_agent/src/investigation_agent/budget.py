@@ -39,6 +39,7 @@ class InvestigationSettings(SettingsSlice):
     log_initial_lookback_minutes: int
     log_initial_lookahead_minutes: int
     log_max_window_minutes: int
+    log_most_characters: int
     change_lookback_minutes: int
     # How often the metrics are read again while the minute the alert fired in
     # has not been reported yet, and how long before giving up on it.

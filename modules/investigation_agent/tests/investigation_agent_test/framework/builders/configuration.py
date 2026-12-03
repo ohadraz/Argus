@@ -19,6 +19,7 @@ from investigation_agent.budget import InvestigationSettings
 A_LOOKBACK_IN_MINUTES = 30
 A_LOOKAHEAD_IN_MINUTES = 10
 A_LOG_CEILING_IN_MINUTES = 180
+A_LOG_CEILING_IN_CHARACTERS = 60_000
 A_CHANGE_LOOKBACK_IN_MINUTES = 1440
 
 # How often the metrics are read again while the alert's own minute is missing,
@@ -55,6 +56,7 @@ def some_investigation_settings(
     lookback_minutes: int = A_LOOKBACK_IN_MINUTES,
     lookahead_minutes: int = A_LOOKAHEAD_IN_MINUTES,
     log_ceiling_minutes: int = A_LOG_CEILING_IN_MINUTES,
+    log_ceiling_characters: int = A_LOG_CEILING_IN_CHARACTERS,
     change_lookback_minutes: int = A_CHANGE_LOOKBACK_IN_MINUTES,
     recheck_interval_seconds: float = SOME_RECHECK_INTERVAL_IN_SECONDS,
     recheck_max_wait_seconds: float = SOME_RECHECK_MAX_WAIT_IN_SECONDS
@@ -74,6 +76,7 @@ def some_investigation_settings(
         log_initial_lookback_minutes=lookback_minutes,
         log_initial_lookahead_minutes=lookahead_minutes,
         log_max_window_minutes=log_ceiling_minutes,
+        log_most_characters=log_ceiling_characters,
         change_lookback_minutes=change_lookback_minutes,
         metrics_recheck_interval_seconds=recheck_interval_seconds,
         metrics_recheck_max_wait_seconds=recheck_max_wait_seconds
