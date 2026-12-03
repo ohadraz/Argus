@@ -279,6 +279,19 @@ def test_the_tool_takes_one_required_overview() -> None:
 
 
 @pytest.mark.unit
+def test_the_overview_is_prose() -> None:
+    # Read by the people who lead, so a character the model escaped in it is
+    # written out rather than shown them as six characters of machinery.
+    Scenario() \
+        .when(
+            lambda: SUBMIT_EXECUTIVE_OVERVIEW.prose
+        ) \
+        .then(
+            the_answer_was(frozenset({OVERVIEW_FIELD}))
+        )
+
+
+@pytest.mark.unit
 def test_the_overview_is_asked_under_no_brief_of_the_postmortem_s() -> None:
     # Everything the overview needs is in its one message. The postmortem's
     # brief is about five whys and a causal chain, and sent as this call's

@@ -14,7 +14,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core.models import FailureMode, ToolDefinition
 from investigation_agent.tools.answer import HYPOTHESES_ARG, answer_tool
 
@@ -43,6 +43,22 @@ def test_an_explanation_asks_for_every_field_a_hypothesis_is_built_from() -> Non
                 _offers(built_from, _an_explanation, "an explanation"),
                 _requires(built_from, _an_explanation, "an explanation")
             )
+        )
+
+
+@pytest.mark.unit
+def test_the_explanations_are_prose() -> None:
+    # A summary and a quoted claim are read on the page, in the thread and in
+    # the postmortem, so a character the model escaped in one is written out.
+    # The whole argument rather than its prose fields one by one: what else an
+    # explanation holds is a name copied from the evidence or a cause from a
+    # list, and neither is a thing a model escapes a character into.
+    Scenario() \
+        .when(
+            lambda: answer_tool().prose
+        ) \
+        .then(
+            the_answer_was(frozenset({HYPOTHESES_ARG}))
         )
 
 

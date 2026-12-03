@@ -215,6 +215,11 @@ EVERY_FIELD_ASKED = (ROOT_CAUSE_FIELD, CAUSE_IN_PLAIN_WORDS_FIELD, STILL_AT_RISK
                      ASSUMPTIONS_FIELD, CAUSAL_CHAIN_FIELD, CONTRIBUTING_FACTORS_FIELD,
                      ACTION_ITEMS_FIELD, LESSONS_FIELD, SYMPTOM_FIELD,
                      REACHES_A_CAUSE_FIELD, CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD)
+# Every field a reader reads: all of them but the two answers the document
+# says in its own words.
+EVERY_PROSE_FIELD = tuple(field for field in EVERY_FIELD_ASKED
+                          if field not in (REACHES_A_CAUSE_FIELD,
+                                           CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD))
 
 # Error rates in each relation to their baseline that the prompt tells apart.
 ERRORS_THAT_STAYED_FLAT = ErrorRates(baseline=0.02, while_broken=0.02, at_its_worst=0.03,
@@ -4282,6 +4287,21 @@ def test_the_model_is_asked_for_no_figure_of_its_own() -> None:
 
 
 @pytest.mark.unit
+def test_every_field_a_reader_reads_is_prose() -> None:
+    # Prose is where a character the model escaped is written out, so each
+    # field a reader reads is declared it - a field left out would show its
+    # reader the escape. The two answers are not: the document says them in
+    # its own words.
+    Scenario() \
+        .when(
+            lambda: SUBMIT_POSTMORTEM
+        ) \
+        .then(
+            _calls_prose(*EVERY_PROSE_FIELD)
+        )
+
+
+@pytest.mark.unit
 def test_the_model_is_told_to_name_a_figure_rather_than_write_one() -> None:
     # In digits it restates a measurement it cannot check, and refused its
     # digits it spelled one out: "one thousand two hundred ninety-seven and
@@ -5534,7 +5554,8 @@ def test_an_incident_nobody_wrote_about_is_asked_for_what_it_always_was() -> Non
         .then(
             all_of(
                 _asks_only_for(*EVERY_FIELD_ASKED),
-                _requires(*REQUIRED_FIELDS)
+                _requires(*REQUIRED_FIELDS),
+                _calls_prose(*EVERY_PROSE_FIELD)
             )
         )
 
@@ -5557,7 +5578,11 @@ def test_an_incident_whose_investigation_named_no_cause_is_not_asked_what_the_ca
                 _asks_only_for(*(field for field in EVERY_FIELD_ASKED
                                  if field not in the_cause_fields)),
                 _requires(*(field for field in REQUIRED_FIELDS
-                            if field not in the_cause_fields))
+                            if field not in the_cause_fields)),
+                # Nor called prose: prose naming a field the tool does not
+                # offer is a tool its own check would refuse to build.
+                _calls_prose(*(field for field in EVERY_PROSE_FIELD
+                               if field not in the_cause_fields))
             )
         )
 
@@ -5575,6 +5600,7 @@ def test_an_incident_people_wrote_about_is_asked_what_each_lead_changed() -> Non
             all_of(
                 _asks_only_for(*EVERY_FIELD_ASKED, LEAD_EFFECTS_FIELD),
                 _requires(*REQUIRED_FIELDS, LEAD_EFFECTS_FIELD),
+                _calls_prose(*EVERY_PROSE_FIELD, LEAD_EFFECTS_FIELD),
                 _accepts_no_number()
             )
         )
@@ -5595,7 +5621,9 @@ def test_an_incident_whose_logs_reach_where_the_metrics_stopped_is_asked_how_the
         .then(
             all_of(
                 _asks_only_for(*EVERY_FIELD_ASKED, LOGS_SHOW_SERVING_AS_BEFORE_FIELD),
-                _requires(*REQUIRED_FIELDS, LOGS_SHOW_SERVING_AS_BEFORE_FIELD)
+                _requires(*REQUIRED_FIELDS, LOGS_SHOW_SERVING_AS_BEFORE_FIELD),
+                # An answer the document says in its own words, and no prose.
+                _calls_prose(*EVERY_PROSE_FIELD)
             )
         )
 
@@ -5616,7 +5644,9 @@ def test_an_incident_a_change_put_back_left_standing_is_asked_what_stops_the_har
             all_of(
                 _asks_only_for(*EVERY_FIELD_ASKED, STOPS_THE_HARM_FIELD,
                                WHY_IT_DID_NOT_HELP_FIELD),
-                _requires(*REQUIRED_FIELDS, STOPS_THE_HARM_FIELD, WHY_IT_DID_NOT_HELP_FIELD)
+                _requires(*REQUIRED_FIELDS, STOPS_THE_HARM_FIELD, WHY_IT_DID_NOT_HELP_FIELD),
+                _calls_prose(*EVERY_PROSE_FIELD, STOPS_THE_HARM_FIELD,
+                             WHY_IT_DID_NOT_HELP_FIELD)
             )
         )
 
@@ -6139,6 +6169,18 @@ def _refuses_every_call(*expected: str) -> Assertion[Transcript]:
             raise AssertionError(
                 f"Expected every call the submission made to be answered and "
                 f"refused, {wanted}, got {answered}.")
+
+        return True
+
+    return assertion
+
+
+def _calls_prose(*expected: str) -> Assertion[ToolDefinition]:
+    def assertion(tool: ToolDefinition) -> bool:
+        if sorted(tool.prose) != sorted(expected):
+            raise AssertionError(
+                f"Expected the tool to call {sorted(expected)} prose, got "
+                f"{sorted(tool.prose)}.")
 
         return True
 

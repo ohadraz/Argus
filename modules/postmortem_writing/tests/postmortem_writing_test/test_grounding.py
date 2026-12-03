@@ -41,6 +41,7 @@ from postmortem_writing.answer import WENT_WRONG_FIELD
 from postmortem_writing.grounding import (
     FLAGS_FIELD,
     JUDGE_BRIEF,
+    JUDGE_CLAIMS,
     JUDGE_TOOL_NAME,
     NO_REASON_GIVEN,
     QUOTE_FIELD,
@@ -401,6 +402,21 @@ def test_the_judge_is_offered_its_one_tool() -> None:
         ) \
         .then(
             _offered_only(offered, JUDGE_TOOL_NAME)
+        )
+
+
+@pytest.mark.unit
+def test_what_the_judge_quotes_and_why_it_flags_are_prose() -> None:
+    # Both lists. A quote is the document's own words, and is matched against
+    # the document as its prose was written out: left as the judge escaped it,
+    # a quote of a sentence with a dash in it would match nothing. And a
+    # flag's reason is read by whoever reviews the write-up.
+    Scenario() \
+        .when(
+            lambda: JUDGE_CLAIMS.prose
+        ) \
+        .then(
+            the_answer_was(frozenset({SUPPORTED_FIELD, FLAGS_FIELD}))
         )
 
 

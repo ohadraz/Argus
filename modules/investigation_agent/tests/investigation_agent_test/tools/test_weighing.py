@@ -11,7 +11,7 @@ would move them too, and they would not see it.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core.models import Standing, ToolDefinition
 from investigation_agent.tools.weighing import (
     LEAD_ARG,
@@ -30,6 +30,16 @@ def test_a_weighing_asks_for_the_lead_its_standing_and_why() -> None:
     Scenario() \
         .when(lambda: weigh_lead_tool()) \
         .then(all_of(_offers(asked_for), _requires(asked_for)))
+
+
+@pytest.mark.unit
+def test_only_the_reason_is_prose() -> None:
+    # The person who wrote the lead is told the reason, so a character the
+    # model escaped in it is written out. The lead and the standing are a
+    # label and a word read back exactly, and are left as they came.
+    Scenario() \
+        .when(lambda: weigh_lead_tool().prose) \
+        .then(the_answer_was(frozenset({REASON_ARG})))
 
 
 @pytest.mark.unit

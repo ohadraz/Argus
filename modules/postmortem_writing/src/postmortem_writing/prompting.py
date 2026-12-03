@@ -606,8 +606,29 @@ SUBMIT_POSTMORTEM = ToolDefinition(
             )
         }
     },
-    required=REQUIRED_FIELDS
+    required=REQUIRED_FIELDS,
+    # Every field a reader reads. The two answers, and nothing else, are not.
+    prose=frozenset({
+        ROOT_CAUSE_FIELD,
+        CAUSE_IN_PLAIN_WORDS_FIELD,
+        STILL_AT_RISK_FIELD,
+        SYMPTOM_FIELD,
+        ASSUMPTIONS_FIELD,
+        CAUSAL_CHAIN_FIELD,
+        CONTRIBUTING_FACTORS_FIELD,
+        ACTION_ITEMS_FIELD,
+        LESSONS_FIELD
+    })
 )
+
+# The fields offered only on some incidents that a reader reads - every one of
+# them but whether the logs show the service serving as before, which is an
+# answer the document says in its own words.
+_PROSE_WHERE_OFFERED: Final = frozenset({
+    LEAD_EFFECTS_FIELD,
+    STOPS_THE_HARM_FIELD,
+    WHY_IT_DID_NOT_HELP_FIELD
+})
 
 
 def submit_postmortem_for(leads: Sequence[ThreadMessage],
@@ -656,7 +677,8 @@ def submit_postmortem_for(leads: Sequence[ThreadMessage],
         "properties": {**{name: field for name, field in SUBMIT_POSTMORTEM.properties.items()
                           if name not in left_out},
                        **offered},
-        "required": [*(name for name in REQUIRED_FIELDS if name not in left_out), *offered]
+        "required": [*(name for name in REQUIRED_FIELDS if name not in left_out), *offered],
+        "prose": (SUBMIT_POSTMORTEM.prose - left_out) | (_PROSE_WHERE_OFFERED & offered.keys())
     })
 
 

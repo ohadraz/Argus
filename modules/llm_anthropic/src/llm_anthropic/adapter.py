@@ -538,13 +538,16 @@ def to_turn(message: Message, offered: Sequence[ToolDefinition] = ()) -> Turn:
     nothing, and dispatching it would run something nobody requested.
 
     A call's arguments are read as the model meant them, which is two repairs
-    of its own habits rather than of the API's: a character it escaped instead
-    of writing, and an argument it wrote in its native call syntax inside
-    another one (`_with_parameters_recovered`). Both are this vendor's model's,
-    so both are made here, where every agent's answer passes once. The second
-    needs the tools the request `offered`, since an argument is given back only
-    under a name the tool declares and in the type it declares; with none
-    offered, nothing is given back.
+    of its own habits rather than of the API's: an argument it wrote in its
+    native call syntax inside another one (`_with_parameters_recovered`), and a
+    character it escaped instead of writing (`_arguments_as_written`). Both are
+    this vendor's model's, so both are made here, where every agent's answer
+    passes once. Both need the tools the request `offered`: an argument is
+    given back only under a name the tool declares and in the type it declares,
+    and a character is written out only in an argument it declares prose. With
+    none offered, neither is made. In that order, so a file recovered out of
+    prose arrives as the model wrote it rather than repaired as the prose it
+    was written inside.
 
     Public for the same reason as `to_messages`: the rules above are worth
     testing against a hand-built response, without a client, a key or a
@@ -565,9 +568,10 @@ def to_turn(message: Message, offered: Sequence[ToolDefinition] = ()) -> Turn:
             ToolCall(
                 id=block.id,
                 name=block.name,
-                arguments=_with_parameters_recovered(
-                    declared.get(block.name), block.name,
-                    _arguments_as_written(dict(block.input or {}))
+                arguments=_arguments_as_written(
+                    declared.get(block.name),
+                    _with_parameters_recovered(declared.get(block.name), block.name,
+                                               dict(block.input or {}))
                 )
             )
             for block in message.content
@@ -623,18 +627,27 @@ def _what_it_cost(message: Message) -> Turn:
     )
 
 
-def _arguments_as_written(asked_for: dict[str, Any]) -> dict[str, Any]:
-    """One request's arguments, with any character the model escaped written out.
+def _arguments_as_written(offer: ToolDefinition | None,
+                          asked_for: dict[str, Any]) -> dict[str, Any]:
+    """One request's arguments, with any character the model escaped in its
+    prose written out.
 
-    Every string, however deeply the tool's schema nests it: the case this was
-    written for is one sentence inside a list of them, and arguments repaired
-    only at the top level would leave the escape standing in the record.
+    Only the arguments `offer` declares prose (`ToolDefinition.prose`), and
+    every string in them however deeply the tool's schema nests it: the case
+    this was written for is one sentence inside a list of them, and arguments
+    repaired only at the top level would leave the escape standing in the
+    record. Every other argument is left exactly as the model wrote it, since a
+    file's contents, a search pattern or a path repaired as prose is no longer
+    what the model asked for - and nothing would show it.
     """
-    return {name: _as_written(value) for name, value in asked_for.items()}
+    prose = offer.prose if offer is not None else frozenset()
+
+    return {name: _as_written(value) if name in prose else value
+            for name, value in asked_for.items()}
 
 
 def _as_written(value: Any) -> Any:
-    """One argument, repaired if it is prose and returned untouched if it is not.
+    """One prose argument, with every string in it repaired.
 
     Strings only. A number, a boolean and a null are not things a model escapes
     a character into, and a walk that reached every value rather than every

@@ -43,7 +43,8 @@ SUBMIT_ANSWER = ToolDefinition(
             )
         }
     },
-    required=[ANSWER_FIELD]
+    required=[ANSWER_FIELD],
+    prose=frozenset({ANSWER_FIELD})
 )
 
 # How many times the model is asked about one question.

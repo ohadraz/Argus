@@ -60,9 +60,18 @@ A_PATCH_TOOL: Final = ToolDefinition(
             "required": ["path", "content"]
         }}
     },
-    required=[SUMMARY, EXPLANATION, FILES]
+    required=[SUMMARY, EXPLANATION, FILES],
+    prose=frozenset({SUMMARY, EXPLANATION})
+)
+# The same tool with nothing declared prose: what every tool is until it says.
+A_PATCH_TOOL_CALLING_NOTHING_PROSE: Final = A_PATCH_TOOL.model_copy(
+    update={"prose": frozenset()}
 )
 SOME_PATCH: Final = [{"path": "src/io_shop/spend_summary.py", "content": "return 0\n"}]
+# A character the model escaped rather than wrote, as its answer arrives - six
+# characters of machinery - and the character it names.
+AN_ESCAPE: Final = "\\u00e9"
+THE_CHARACTER_IT_NAMES: Final = "é"
 # What arrives in `files` when the patch went into the prose instead.
 A_POINTER_TO_THE_PATCH: Final = [{"path": "src/io_shop/spend_summary.py",
                                   "content": "(see explanation)"}]
@@ -319,14 +328,25 @@ def test_a_character_the_model_escaped_is_said_as_that_character() -> None:
 
 
 @pytest.mark.unit
-def test_a_character_escaped_inside_an_argument_is_asked_for_as_that_character() -> None:
+def test_a_character_escaped_inside_a_prose_argument_is_asked_for_as_that_character() -> None:
     # Where it actually happens. The recorded case is a postmortem assumption -
     # one string inside a list inside the arguments - so an answer repaired
-    # only at its text would leave the escape standing in the record itself.
+    # only at its text, or only at the top level of a prose argument, would
+    # leave the escape standing in the record itself.
     #
     # A number rides along because arguments are not all prose: a walk that
     # reached every value rather than every string would hand the tool a
     # confidence it could not compare.
+    assumptions = "assumptions"
+    confidence = "confidence"
+    a_write_up_tool = ToolDefinition(
+        name="submit_postmortem",
+        description="dont care what it does",
+        properties={assumptions: {"type": "array", "items": {"type": "string"}},
+                    confidence: {"type": "number"}},
+        required=[assumptions, confidence],
+        prose=frozenset({assumptions})
+    )
     the_character_it_names = "–"
     some_escape_the_model_wrote = "\\u2013"
     some_span = "18:00"
@@ -337,29 +357,117 @@ def test_a_character_escaped_inside_an_argument_is_asked_for_as_that_character()
         .given(
             some_message := _a_message_asking_for(
                 _a_tool_call(
-                    name="submit_postmortem",
+                    name=a_write_up_tool.name,
                     arguments={
-                        "assumptions": [
+                        assumptions: [
                             f"The change record for {some_span}"
                             f"{some_escape_the_model_wrote}{some_span_it_ran_to} "
                             f"is complete."
                         ],
-                        "confidence": some_confidence
+                        confidence: some_confidence
                     }
                 )
             )
         ) \
         .when(
-            lambda: to_turn(some_message)
+            lambda: to_turn(some_message, [a_write_up_tool])
         ) \
         .then(
             _the_calls_ask_for({
-                "assumptions": [
+                assumptions: [
                     f"The change record for {some_span}{the_character_it_names}"
                     f"{some_span_it_ran_to} is complete."
                 ],
-                "confidence": some_confidence
+                confidence: some_confidence
             })
+        )
+
+
+@pytest.mark.unit
+def test_an_argument_not_declared_prose_keeps_what_looks_like_an_escape() -> None:
+    # A file's contents, a search pattern, a path: arguments whose text is
+    # code, where an escape is the code itself - a string literal naming a
+    # character, a pattern matching one. Written out, the proposed file is not
+    # the one the model wrote, and nothing shows it. Beside it, the prose of
+    # the same call is written out as ever.
+    a_file_naming_a_character = [{"path": "src/io_shop/names.py",
+                                  "content": f'ACUTE = "{AN_ESCAPE}"\n'}]
+    some_prose = "Name the accent"
+
+    Scenario() \
+        .given(
+            some_message := _a_message_asking_for(
+                _a_tool_call(name=A_PATCH_TOOL.name,
+                             arguments={EXPLANATION: f"{some_prose} {AN_ESCAPE}.",
+                                        FILES: a_file_naming_a_character})
+            )
+        ) \
+        .when(
+            lambda: to_turn(some_message, [A_PATCH_TOOL])
+        ) \
+        .then(
+            _the_calls_ask_for({EXPLANATION: f"{some_prose} {THE_CHARACTER_IT_NAMES}.",
+                                FILES: a_file_naming_a_character})
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("offered", [[A_PATCH_TOOL_CALLING_NOTHING_PROSE], []],
+                         ids=["declares-none", "none-offered"])
+def test_with_nothing_declared_prose_every_argument_keeps_what_looks_like_an_escape(
+    offered: list[ToolDefinition]
+) -> None:
+    # Prose is declared, never assumed. A tool nobody declared, or a reading
+    # with no offer to hand, leaves every argument as the model wrote it:
+    # prose left so shows a reader the escape, which anybody can see, where
+    # code repaired as prose is a change nobody can.
+    written = f"Name the accent {AN_ESCAPE}."
+
+    Scenario() \
+        .given(
+            some_message := _a_message_asking_for(
+                _a_tool_call(name=A_PATCH_TOOL.name, arguments={EXPLANATION: written})
+            )
+        ) \
+        .when(
+            lambda: to_turn(some_message, offered)
+        ) \
+        .then(
+            _the_calls_ask_for({EXPLANATION: written})
+        )
+
+
+@pytest.mark.unit
+def test_a_patch_given_back_out_of_prose_keeps_what_looks_like_an_escape() -> None:
+    # The path Code-Fix's answers actually took: the patch written into the
+    # explanation, which is prose. Given back as the files it is, it is read
+    # as the files are - as written - and only what is left of the explanation
+    # is written out. Repaired before it was given back, the patch would carry
+    # the change this exists to stop, on the one path every recorded slip took.
+    a_file_naming_a_character = [{"path": "src/io_shop/names.py",
+                                  "content": f'ACUTE = "{AN_ESCAPE}"\n'}]
+    some_prose = "Name the accent"
+
+    Scenario() \
+        .given(
+            some_message := _a_message_asking_for(
+                _a_tool_call(
+                    name=A_PATCH_TOOL.name,
+                    arguments={
+                        EXPLANATION: (f"{some_prose} {AN_ESCAPE}.{_closing(EXPLANATION)}\n"
+                                      f"{_opening(FILES)}"
+                                      f"{json.dumps(a_file_naming_a_character)}"),
+                        FILES: A_POINTER_TO_THE_PATCH
+                    }
+                )
+            )
+        ) \
+        .when(
+            lambda: to_turn(some_message, [A_PATCH_TOOL])
+        ) \
+        .then(
+            _the_calls_ask_for({EXPLANATION: f"{some_prose} {THE_CHARACTER_IT_NAMES}.",
+                                FILES: a_file_naming_a_character})
         )
 
 

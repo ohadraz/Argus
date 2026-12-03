@@ -207,6 +207,40 @@ def test_a_tool_that_takes_nothing_is_still_offered_as_an_object() -> None:
         )
 
 
+@pytest.mark.unit
+def test_what_a_tool_calls_prose_is_never_offered() -> None:
+    # Which arguments are prose is how a reply is read, not anything the model
+    # is told: offered, it would be a field of the schema no API knows, and a
+    # request that changed for every tool declaring it.
+    some_properties = {"explanation": {"type": "string"}, "files": {"type": "array"}}
+    some_required = ["explanation", "files"]
+
+    Scenario() \
+        .given(
+            a_tool_calling_nothing_prose := a_tool_definition(properties=some_properties,
+                                                              required=some_required)
+        ) \
+        .when(
+            lambda: to_tool(a_tool_definition(properties=some_properties,
+                                              required=some_required,
+                                              prose=frozenset({"explanation"})))
+        ) \
+        .then(
+            _the_offer_is(to_tool(a_tool_calling_nothing_prose))
+        )
+
+
+def _the_offer_is(expected: ToolParam) -> Assertion[ToolParam]:
+    """The offer whole, as the API is sent it."""
+    def assertion(offer: ToolParam) -> bool:
+        if offer != expected:
+            raise AssertionError(f"Expected the offer {expected}, got {offer}.")
+
+        return True
+
+    return assertion
+
+
 def _the_offer_names(name: str) -> Assertion[ToolParam]:
     """The name the model calls, and the dispatcher looks up."""
     def assertion(offer: ToolParam) -> bool:
@@ -375,10 +409,12 @@ def _the_definition_still_reads(tool: ToolDefinition,
 def a_tool_definition(name: str = "get_logs",
                       description: str = "dont care what it does",
                       properties: dict[str, Any] | None = None,
-                      required: list[str] | None = None) -> ToolDefinition:
+                      required: list[str] | None = None,
+                      prose: frozenset[str] = frozenset()) -> ToolDefinition:
     return ToolDefinition(
         name=name,
         description=description,
         properties=properties if properties is not None else {},
-        required=required if required is not None else []
+        required=required if required is not None else [],
+        prose=prose
     )

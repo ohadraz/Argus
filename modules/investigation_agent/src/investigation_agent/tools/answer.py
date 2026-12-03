@@ -60,7 +60,8 @@ def answer_tool() -> ToolDefinition:
                 "items": _one_explanation()
             }
         },
-        required=[HYPOTHESES_ARG]
+        required=[HYPOTHESES_ARG],
+        prose=frozenset({HYPOTHESES_ARG})
     )
 
 

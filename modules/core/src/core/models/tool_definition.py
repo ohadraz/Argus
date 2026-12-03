@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Final
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 # JSON Schema's own vocabulary, which is what a tool's arguments are written
 # in whoever is offered them. How an offer is laid out for one provider - the
@@ -40,13 +40,25 @@ class ToolDefinition(BaseModel):
     `properties` is a JSON Schema fragment rather than a typed structure,
     because what a tool takes is that tool's business and a type here would
     have to anticipate every one of them. What this class does enforce is that
-    the fragment is coherent with `required`.
+    the fragment is coherent with `required`, and with `prose`.
+
+    `prose` is the arguments whose strings, at any depth, are the model's words
+    for people to read, and so are written out where the model escaped a
+    character instead of writing it (`core.llm.with_escapes_resolved`). Every
+    other argument arrives exactly as the model wrote it: a file's contents, a
+    search pattern, a path. Declared rather than assumed, because the two ways
+    of being wrong differ: prose left undeclared shows a reader the escape
+    itself, which anybody can see; code repaired as prose is a proposed file
+    that is not what the model wrote, and nothing shows it. Never offered to
+    the model, and never kept with the request, so declaring it changes nothing
+    a model is asked or a record holds.
     """
 
     name: str
     description: str
     properties: dict[str, Any]
     required: list[str]
+    prose: frozenset[str] = Field(default=frozenset(), exclude=True)
 
     @model_validator(mode="after")
     def _cannot_require_what_it_does_not_offer(self) -> ToolDefinition:
@@ -63,6 +75,22 @@ class ToolDefinition(BaseModel):
             raise ValueError(
                 f"tool {self.name!r} requires {undeclared}, which it does not offer: "
                 f"a schema demanding an undeclared property is rejected whole"
+            )
+
+        return self
+
+    @model_validator(mode="after")
+    def _cannot_call_prose_what_it_does_not_offer(self) -> ToolDefinition:
+        """Refuses prose naming an argument the tool does not take.
+
+        A typo, or an argument renamed since, would otherwise end the repair
+        for that argument without a word - and the first anybody heard of it
+        would be an escape in front of a reader.
+        """
+        undeclared = sorted(name for name in self.prose if name not in self.properties)
+        if undeclared:
+            raise ValueError(
+                f"tool {self.name!r} calls {undeclared} prose, which it does not offer"
             )
 
         return self
@@ -121,7 +149,8 @@ class ToolDefinition(BaseModel):
         return self.model_copy(update={
             "properties": {argument: schema for argument, schema in self.properties.items()
                            if argument not in arguments},
-            "required": [argument for argument in self.required if argument not in arguments]
+            "required": [argument for argument in self.required if argument not in arguments],
+            "prose": self.prose - set(arguments)
         })
 
 

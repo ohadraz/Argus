@@ -25,7 +25,7 @@ import pytest
 from argus_testkit import Kept, Scenario, all_of, the_answer_was
 from core import to_iso
 from core.models import ToolCall, Turn
-from message_intent.answering import ANSWER_FIELD, ANSWER_TOOL_NAME, answer
+from message_intent.answering import ANSWER_FIELD, ANSWER_TOOL_NAME, SUBMIT_ANSWER, answer
 from narration import CandidateLine, NarrationLine
 
 from message_intent_test.framework.assertions import (
@@ -241,6 +241,15 @@ def test_the_model_is_offered_the_one_tool_to_answer_with() -> None:
         .when(lambda: answer(SOME_QUESTION, _a_timeline(), a_model_never_asked(),
                              platform=SOME_PLATFORM, ask=an_asker)) \
         .then(the_tools_offered_were(asked, [ANSWER_TOOL_NAME]))
+
+
+@pytest.mark.unit
+def test_the_answer_is_prose() -> None:
+    # Posted in the thread for the person who asked, so a character the model
+    # escaped in it is written out rather than shown them as machinery.
+    Scenario() \
+        .when(lambda: SUBMIT_ANSWER.prose) \
+        .then(the_answer_was(frozenset({ANSWER_FIELD})))
 
 
 @pytest.mark.unit

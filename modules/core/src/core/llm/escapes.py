@@ -10,10 +10,9 @@ Resolved here, where the answer is accepted, rather than in whichever view
 happens to show it. One summary reaches a web page, a postmortem and a message
 to a human, and a repair living in one of those is missing from the other two.
 
-Only `\uXXXX`. Every other backslash sequence is left as written, because this
-runs over every tool argument of every agent - Code-Fix's arguments are source
-code, and a `\n` inside a proposed string literal is two characters the model
-meant.
+Only `\uXXXX`. Every other backslash sequence is left as written: this runs over
+a turn's text and the arguments a tool declares prose (`ToolDefinition.prose`),
+and prose can quote code, where a `\n` is two characters the model meant.
 """
 
 from __future__ import annotations

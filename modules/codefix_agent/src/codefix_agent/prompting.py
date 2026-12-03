@@ -516,7 +516,9 @@ SUBMIT_FIX = ToolDefinition(
             )
         }
     },
-    required=REQUIRED_FIELDS
+    required=REQUIRED_FIELDS,
+    # Not the files: each one is written to the branch exactly as it arrives.
+    prose=frozenset({SUMMARY_FIELD, EXPLANATION_FIELD})
 )
 
 REPORT_NOTHING_TO_CHANGE = ToolDefinition(
@@ -538,7 +540,8 @@ REPORT_NOTHING_TO_CHANGE = ToolDefinition(
             )
         }
     },
-    required=[EXPLANATION_FIELD]
+    required=[EXPLANATION_FIELD],
+    prose=frozenset({EXPLANATION_FIELD})
 )
 
 # Offered from the first turn, though it is only ever wanted after a submission.
@@ -559,7 +562,8 @@ ANSWER_QUESTION = ToolDefinition(
             "description": "Why, in a few sentences."
         }
     },
-    required=[ANSWER_FIELD, EXPLANATION_FIELD]
+    required=[ANSWER_FIELD, EXPLANATION_FIELD],
+    prose=frozenset({EXPLANATION_FIELD})
 )
 
 # What a submission is told instead of being opened, and what an answer sent

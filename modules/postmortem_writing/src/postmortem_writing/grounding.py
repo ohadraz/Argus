@@ -214,7 +214,10 @@ JUDGE_CLAIMS: Final = ToolDefinition(
             }
         }
     },
-    required=[SUPPORTED_FIELD, FLAGS_FIELD]
+    required=[SUPPORTED_FIELD, FLAGS_FIELD],
+    # Both: a quote is the document's own words, matched against the document
+    # as its prose was repaired, and a reason is said to a reader.
+    prose=frozenset({SUPPORTED_FIELD, FLAGS_FIELD})
 )
 
 

@@ -110,7 +110,8 @@ SUBMIT_EXECUTIVE_OVERVIEW: Final = ToolDefinition(
         "words, naming figures rather than writing them."
     ),
     properties={OVERVIEW_FIELD: {"type": "string"}},
-    required=[OVERVIEW_FIELD]
+    required=[OVERVIEW_FIELD],
+    prose=frozenset({OVERVIEW_FIELD})
 )
 
 

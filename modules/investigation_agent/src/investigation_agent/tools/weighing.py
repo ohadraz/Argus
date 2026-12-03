@@ -60,5 +60,6 @@ def weigh_lead_tool() -> ToolDefinition:
                 )
             }
         },
-        required=[LEAD_ARG, STANDING_ARG, REASON_ARG]
+        required=[LEAD_ARG, STANDING_ARG, REASON_ARG],
+        prose=frozenset({REASON_ARG})
     )

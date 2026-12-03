@@ -19,11 +19,13 @@ import pytest
 from argus_testkit.assertions import Assertion, all_of
 from argus_testkit.scenario import Scenario
 from codefix_agent.prompting import (
+    ANSWER_QUESTION,
     EXPLANATION_FIELD,
     FILES_FIELD,
     REPORT_NOTHING_TO_CHANGE,
     REPORT_TOOL_NAME,
     SUBMIT_FIX,
+    SUMMARY_FIELD,
     SubmittedFix,
 )
 from core.models import ToolDefinition
@@ -397,6 +399,35 @@ def test_the_explanation_leaves_what_the_incident_did_to_the_investigation() -> 
                                          "evaluations it reached, and how far a rate moved - "
                                          "is the investigation's to say, not yours to restate")
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("tool", "prose"), [
+    (SUBMIT_FIX, {SUMMARY_FIELD, EXPLANATION_FIELD}),
+    (REPORT_NOTHING_TO_CHANGE, {EXPLANATION_FIELD}),
+    (ANSWER_QUESTION, {EXPLANATION_FIELD})
+], ids=["submit", "nothing-to-change", "answer"])
+def test_only_what_a_person_reads_is_prose(tool: ToolDefinition, prose: set[str]) -> None:
+    # Prose is where a character the model escaped is written out. The files
+    # are not prose, and so never are: each is written to the branch exactly
+    # as it arrived, and a string literal naming a character written out as
+    # the character is a file the model did not write, with nothing to show it.
+    Scenario() \
+        .when(lambda: tool) \
+        .then(_it_calls_prose(prose))
+
+
+def _it_calls_prose(prose: set[str]) -> Assertion[ToolDefinition]:
+    def assertion(offered: ToolDefinition) -> bool:
+        if offered.prose != prose:
+            raise AssertionError(
+                f"Expected {offered.name} to call {sorted(prose)} prose, "
+                f"got {sorted(offered.prose)}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_description_of(field: str, mentions: str) -> Assertion[ToolDefinition]:
