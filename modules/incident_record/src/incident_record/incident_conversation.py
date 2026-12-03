@@ -3,7 +3,8 @@ made of each message.
 
 The reader of people's messages writes what it understood a message to mean,
 who wrote it and what it offered them, and asks which messages nobody has
-understood yet; the web application finds the message a press answers. What the
+understood yet and which questions await their answer, and gives that answer;
+the web application finds the message a press answers. What the
 Investigator made of a lead is the walk's own write (`TheWalksWrites`), and the
 leads themselves are read with the rest of the incident (`IncidentReads`).
 
@@ -18,17 +19,30 @@ from __future__ import annotations
 from typing import Protocol
 
 import psycopg
+from core.events import QuestionAnswered
 from core.models import Meaning, OfferedEnding, Reference, ThreadMessage
 from postgres import Connections, unit_of_work
 
-from incident_record.repository import conversation
+from incident_record.repository import conversation, events
 
 
 class IncidentConversation(Protocol):
     """What people wrote in an incident's thread, as Argus keeps it."""
 
     def understood(self, message: Reference, meaning: Meaning, /) -> None:
-        """Keeps what the message was understood to mean."""
+        """Keeps what the message was understood to mean - a question as
+        awaiting its answer."""
+        ...
+
+    def answered(self, question: Reference, answer: QuestionAnswered | None, /) -> None:
+        """Keeps that the question was answered, and publishes `answer` with
+        it - or nothing, where there was nothing to answer from.
+
+        Published only by the write that found the question still awaiting its
+        answer, and in its unit of work: a question answered twice is told
+        once, and an answer that could not be published leaves the question
+        awaiting it, to be answered again.
+        """
         ...
 
     def named(self, message: Reference, person_name: str | None, /) -> None:
@@ -47,6 +61,11 @@ class IncidentConversation(Protocol):
         """Up to `limit` messages nobody has understood yet, oldest first."""
         ...
 
+    def awaiting_an_answer(self, limit: int, /) -> list[ThreadMessage]:
+        """Up to `limit` questions understood and not yet answered, oldest
+        first."""
+        ...
+
 
 class _OnAConnection:
     """The conversation, on a connection somebody else holds and commits."""
@@ -56,6 +75,13 @@ class _OnAConnection:
 
     def understood(self, message: Reference, meaning: Meaning, /) -> None:
         conversation.understood(self._conn, message, meaning)
+
+    def answered(self, question: Reference, answer: QuestionAnswered | None, /) -> None:
+        # Recorded on the connection rather than published beside it: the
+        # answer is the whole of what this write is for, so one that fails
+        # takes the write with it and the question stays owed.
+        if conversation.answered(self._conn, question) and answer is not None:
+            events.record(self._conn, answer)
 
     def named(self, message: Reference, person_name: str | None, /) -> None:
         conversation.named(self._conn, message, person_name)
@@ -69,6 +95,9 @@ class _OnAConnection:
     def not_understood(self, limit: int, /) -> list[ThreadMessage]:
         return conversation.get_not_understood(self._conn, limit)
 
+    def awaiting_an_answer(self, limit: int, /) -> list[ThreadMessage]:
+        return conversation.get_awaiting_an_answer(self._conn, limit)
+
 
 class _OverConnections:
     """The conversation, each call on a connection of its own from
@@ -80,6 +109,10 @@ class _OverConnections:
     def understood(self, message: Reference, meaning: Meaning, /) -> None:
         with unit_of_work(self._connections) as conn:
             incident_conversation_on(conn).understood(message, meaning)
+
+    def answered(self, question: Reference, answer: QuestionAnswered | None, /) -> None:
+        with unit_of_work(self._connections) as conn:
+            incident_conversation_on(conn).answered(question, answer)
 
     def named(self, message: Reference, person_name: str | None, /) -> None:
         with unit_of_work(self._connections) as conn:
@@ -96,6 +129,10 @@ class _OverConnections:
     def not_understood(self, limit: int, /) -> list[ThreadMessage]:
         with self._connections() as conn:
             return incident_conversation_on(conn).not_understood(limit)
+
+    def awaiting_an_answer(self, limit: int, /) -> list[ThreadMessage]:
+        with self._connections() as conn:
+            return incident_conversation_on(conn).awaiting_an_answer(limit)
 
 
 def incident_conversation_on(conn: psycopg.Connection) -> IncidentConversation:

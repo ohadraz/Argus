@@ -2,19 +2,32 @@
 through the conversation's role.
 
 A message nobody has understood is found by the reader of people's messages;
-once understood, it is not found again. The message a press answers is found
-by its own name. Built over connections, the role opens nothing until asked,
-and keeps what it writes once it has answered.
+once understood, it is not found again. A question understood awaits its
+answer until the answer is given, and the answer is told in the write that
+says so - once, however often it is given, and not at all where that write
+fails. The message a press answers is found by its own name. Built over
+connections, the role opens nothing until asked, and keeps what it writes once
+it has answered.
 """
 
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, calling, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    attempting,
+    calling,
+    the_answer_was,
+)
+from core import new_id
+from core.events import QuestionAnswered
 from core.models import Alert, Meaning, ThreadMessage, a_chat_message
 from incident_record import (
     incident_conversation_on,
     incident_conversation_over,
+    incident_reads_over,
     ingest_a_message,
 )
 from postgres import connect_from_env
@@ -28,6 +41,7 @@ SOME_MESSAGE = a_chat_message(THE_CHAT_PLATFORM, "C-some-channel", "1760000100.0
 SOME_PERSON = "U-some-person"
 SOME_WORDS = "rolled the flag back by hand, we're fine"
 SOME_MEANING = Meaning.INFORMATION
+SOME_ANSWER = "The checkout flag was reverted at 12:05, and errors fell after it."
 # More than any case here has written.
 EVERY_MESSAGE = 10
 
@@ -54,6 +68,80 @@ def test_a_message_understood_is_not_one_to_understand_again() -> None:
 
 
 @pytest.mark.component
+def test_a_question_understood_awaits_its_answer() -> None:
+    incident_id = _an_incident_with_a_message()
+    conversation = incident_conversation_over(connect_from_env)
+
+    Scenario() \
+        .given(calling(lambda: conversation.understood(SOME_MESSAGE, Meaning.QUESTION))) \
+        .when(lambda: conversation.awaiting_an_answer(EVERY_MESSAGE)) \
+        .then(_the_messages_are([(incident_id, SOME_MESSAGE.value)]))
+
+
+@pytest.mark.component
+def test_a_message_understood_as_anything_but_a_question_awaits_no_answer() -> None:
+    _an_incident_with_a_message()
+    conversation = incident_conversation_over(connect_from_env)
+
+    Scenario() \
+        .given(calling(lambda: conversation.understood(SOME_MESSAGE, SOME_MEANING))) \
+        .when(lambda: conversation.awaiting_an_answer(EVERY_MESSAGE)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.component
+def test_a_question_answered_twice_is_told_its_answer_once_and_awaits_no_more() -> None:
+    # Two looks can answer one question - a process restarted mid-answer, or two
+    # running at once - each with an answer of its own. Only the write that
+    # found it still awaiting tells it.
+    incident_id = _an_incident_with_a_message()
+    conversation = incident_conversation_over(connect_from_env)
+
+    Scenario() \
+        .given(
+            calling(lambda: conversation.understood(SOME_MESSAGE, Meaning.QUESTION)),
+            calling(lambda: conversation.answered(SOME_MESSAGE, _the_answer_in(incident_id)))
+        ) \
+        .when(lambda: conversation.answered(SOME_MESSAGE, _the_answer_in(incident_id))) \
+        .then(all_of(
+            _the_answers_told_are(incident_id, [SOME_ANSWER]),
+            _nothing_awaits_an_answer()
+        ))
+
+
+@pytest.mark.component
+def test_a_question_answered_with_nothing_is_told_nothing_and_awaits_no_more() -> None:
+    # A question about an incident with no record to answer from: there is
+    # nothing to say, and it is not to be asked again on every look.
+    incident_id = _an_incident_with_a_message()
+    conversation = incident_conversation_over(connect_from_env)
+
+    Scenario() \
+        .given(calling(lambda: conversation.understood(SOME_MESSAGE, Meaning.QUESTION))) \
+        .when(lambda: conversation.answered(SOME_MESSAGE, None)) \
+        .then(all_of(
+            _the_answers_told_are(incident_id, []),
+            _nothing_awaits_an_answer()
+        ))
+
+
+@pytest.mark.component
+def test_an_answer_that_could_not_be_told_leaves_the_question_awaiting_it() -> None:
+    # The answer is the whole of what the write is for, so one that cannot be
+    # recorded takes the write with it, and the next look answers again. An
+    # answer to an incident nobody opened is one the account refuses.
+    incident_id = _an_incident_with_a_message()
+    conversation = incident_conversation_over(connect_from_env)
+    an_answer_the_account_refuses = _the_answer_in(new_id())
+
+    Scenario() \
+        .given(calling(lambda: conversation.understood(SOME_MESSAGE, Meaning.QUESTION))) \
+        .when(attempting(lambda: conversation.answered(SOME_MESSAGE,
+                                                       an_answer_the_account_refuses))) \
+        .then(_these_await_an_answer([(incident_id, SOME_MESSAGE.value)]))
+
+
+@pytest.mark.component
 def test_a_message_is_found_by_its_own_name() -> None:
     incident_id = _an_incident_with_a_message()
 
@@ -77,6 +165,48 @@ def _an_incident_with_a_message() -> str:
     ingest_a_message(incident_id, SOME_MESSAGE, SOME_PERSON, SOME_WORDS, connect_from_env)
 
     return incident_id
+
+
+def _the_answer_in(incident_id: str) -> QuestionAnswered:
+    """An answer to SOME_MESSAGE - a new one each time, as each look that
+    answers builds its own."""
+    return QuestionAnswered(incident_id=incident_id, message=SOME_MESSAGE, answer=SOME_ANSWER)
+
+
+def _the_answers_told_are(incident_id: str, expected: list[str]) -> Assertion[object]:
+    """The answers the incident's account tells, in order."""
+    def assertion(_: object) -> bool:
+        told = [event.answer for event in incident_reads_over(connect_from_env).account(incident_id)
+                if isinstance(event, QuestionAnswered)]
+
+        if told != expected:
+            raise AssertionError(
+                f"Expected the account to tell the answers {expected}, and it tells {told}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _nothing_awaits_an_answer() -> Assertion[object]:
+    return _these_await_an_answer([])
+
+
+def _these_await_an_answer(expected: list[tuple[str, str]]) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        awaiting = [(written.incident_id, written.message.value) for written
+                    in incident_conversation_over(connect_from_env).awaiting_an_answer(
+                        EVERY_MESSAGE)]
+
+        if awaiting != expected:
+            raise AssertionError(
+                f"Expected {expected} to await an answer, and {awaiting} did."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_messages_are(expected: list[tuple[str, str]]) -> Assertion[list[ThreadMessage]]:

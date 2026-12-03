@@ -55,16 +55,37 @@ def write(conn: psycopg.Connection, written: ThreadMessage) -> bool:
 
 
 def understood(conn: psycopg.Connection, message: Reference, meaning: Meaning) -> None:
-    """Records what the message was understood to mean.
+    """Records what the message was understood to mean - and, for a question,
+    that it awaits its answer, in the same write, so no question is ever kept
+    as understood with nothing left to say it is owed one.
 
     Committing is the caller's, as in every repository here.
     """
     with conn.cursor() as cursor:
         cursor.execute(
-            "UPDATE thread_message SET meaning = %s "
+            "UPDATE thread_message SET meaning = %s, answer_pending = %s "
             " WHERE source = %s AND kind = %s AND value = %s",
-            (meaning, message.source, message.kind, message.value)
+            (meaning, meaning is Meaning.QUESTION,
+             message.source, message.kind, message.value)
         )
+
+
+def answered(conn: psycopg.Connection, message: Reference) -> bool:
+    """Records that the question was answered, and says whether this was the
+    write that recorded it.
+
+    Only a question still awaiting its answer is changed, so of two writes
+    answering one question only the first says it did - and only that one may
+    publish the answer, or the person is told it twice.
+    """
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "UPDATE thread_message SET answer_pending = false "
+            " WHERE source = %s AND kind = %s AND value = %s AND answer_pending",
+            (message.source, message.kind, message.value)
+        )
+
+        return cursor.rowcount == 1
 
 
 def named(conn: psycopg.Connection, message: Reference, person_name: str | None) -> None:
@@ -162,6 +183,21 @@ def get_not_understood(conn: psycopg.Connection, limit: int) -> list[ThreadMessa
         cursor.execute(
             f"SELECT {_COLUMNS} FROM thread_message "
             " WHERE meaning IS NULL "
+            " ORDER BY written_at, source, kind, value "
+            " LIMIT %s",
+            (limit,)
+        )
+
+        return [_a_message_from(row) for row in cursor.fetchall()]
+
+
+def get_awaiting_an_answer(conn: psycopg.Connection, limit: int) -> list[ThreadMessage]:
+    """Up to `limit` questions understood and not yet answered, in every
+    incident, oldest first - the order people asked them in."""
+    with conn.cursor() as cursor:
+        cursor.execute(
+            f"SELECT {_COLUMNS} FROM thread_message "
+            " WHERE answer_pending "
             " ORDER BY written_at, source, kind, value "
             " LIMIT %s",
             (limit,)

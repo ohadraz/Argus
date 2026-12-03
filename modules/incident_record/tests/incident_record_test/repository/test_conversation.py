@@ -4,7 +4,9 @@ The conversation is the one input to an incident Argus did not produce, and
 what decides on it - the wait, the press, the agents a lead reaches - reads it
 here rather than off the account of it. So what this owes its readers is that a
 message written is found again by its own name, whole, and that a message the
-chat platform delivers twice is one message.
+chat platform delivers twice is one message. And that a question understood is
+owed its answer until one write says it was given - only one, so the person is
+told it once.
 """
 
 from __future__ import annotations
@@ -339,6 +341,103 @@ def test_no_more_messages_nobody_has_understood_are_found_than_were_asked_for() 
 
 
 @pytest.mark.integration
+def test_the_questions_awaiting_an_answer_are_found_oldest_first_in_every_incident() -> None:
+    # What the intent reader answers: a message understood as a question, in
+    # the order people asked, across every incident - and nothing understood as
+    # anything else, which is owed no answer.
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        some_other_incident = an_incident_created_for(conn, _an_alert())
+        the_earliest = _a_message_at(some_other_incident, "1.000100", minutes=1)
+        no_question = _a_message_at(some_incident, "2.000200", minutes=2)
+        the_latest = _a_message_at(some_incident, "3.000300", minutes=3)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, the_latest)),
+                calling(lambda: conversation.write(conn, no_question)),
+                calling(lambda: conversation.write(conn, the_earliest)),
+                calling(lambda: _understood_as(conn, Meaning.QUESTION, the_latest, the_earliest)),
+                calling(lambda: _understood_as(conn, Meaning.INFORMATION, no_question))
+            ) \
+            .when(lambda: conversation.get_awaiting_an_answer(conn, 10)) \
+            .then(_the_messages_found_are([
+                written.model_copy(update={"meaning": Meaning.QUESTION})
+                for written in [the_earliest, the_latest]
+            ]))
+
+
+@pytest.mark.integration
+def test_no_more_questions_awaiting_an_answer_are_found_than_were_asked_for() -> None:
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        the_earliest = _a_message_at(some_incident, "1.000100", minutes=1)
+        the_latest = _a_message_at(some_incident, "2.000200", minutes=2)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, the_latest)),
+                calling(lambda: conversation.write(conn, the_earliest)),
+                calling(lambda: _understood_as(conn, Meaning.QUESTION, the_latest, the_earliest))
+            ) \
+            .when(lambda: conversation.get_awaiting_an_answer(conn, 1)) \
+            .then(_the_messages_found_are([
+                the_earliest.model_copy(update={"meaning": Meaning.QUESTION})
+            ]))
+
+
+@pytest.mark.integration
+def test_the_first_write_answering_a_question_says_it_answered_and_it_awaits_no_more() -> None:
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: _understood_as(conn, Meaning.QUESTION, written))
+            ) \
+            .when(lambda: conversation.answered(conn, SOME_MESSAGE)) \
+            .then(all_of(
+                _it_wrote(True),
+                _nothing_awaits_an_answer(conn)
+            ))
+
+
+@pytest.mark.integration
+def test_a_question_answered_again_says_it_answered_nothing() -> None:
+    # Only the first write may publish the answer, or the person is told it
+    # twice - so the second has to know it is the second.
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: _understood_as(conn, Meaning.QUESTION, written)),
+                calling(lambda: conversation.answered(conn, SOME_MESSAGE))
+            ) \
+            .when(lambda: conversation.answered(conn, SOME_MESSAGE)) \
+            .then(_it_wrote(False))
+
+
+@pytest.mark.integration
+def test_a_message_that_is_no_question_answered_says_it_answered_nothing() -> None:
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: _understood_as(conn, Meaning.INFORMATION, written))
+            ) \
+            .when(lambda: conversation.answered(conn, SOME_MESSAGE)) \
+            .then(_it_wrote(False))
+
+
+@pytest.mark.integration
 def test_a_meaning_rolled_back_by_its_caller_leaves_the_message_as_it_was() -> None:
     # Committing is the caller's. A meaning that committed on its own would
     # stand after its caller rolled back, and a message that has a meaning is
@@ -356,6 +455,29 @@ def test_a_meaning_rolled_back_by_its_caller_leaves_the_message_as_it_was() -> N
             ) \
             .when(lambda: conversation.get(conn, SOME_MESSAGE)) \
             .then(_the_message_found_is(written))
+
+
+@pytest.mark.integration
+def test_an_answer_rolled_back_by_its_caller_leaves_the_question_awaiting_it() -> None:
+    # Committing is the caller's, which publishes the answer on the same
+    # connection. An answer kept on its own would stand after the publishing
+    # rolled back, and the person would never be told it.
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: _understood_as(conn, Meaning.QUESTION, written)),
+                calling(written_and_rolled_back(
+                    conn, lambda: conversation.answered(conn, SOME_MESSAGE)
+                ))
+            ) \
+            .when(lambda: conversation.get_awaiting_an_answer(conn, 10)) \
+            .then(_the_messages_found_are([
+                written.model_copy(update={"meaning": Meaning.QUESTION})
+            ]))
 
 
 @pytest.mark.integration
@@ -471,6 +593,25 @@ def _a_message_at(incident_id: str, ts: str, *, minutes: int) -> ThreadMessage:
 
 def _understood_as_information(conn: psycopg.Connection, written: ThreadMessage) -> None:
     conversation.understood(conn, written.message, Meaning.INFORMATION)
+
+
+def _understood_as(conn: psycopg.Connection, meaning: Meaning, *written: ThreadMessage) -> None:
+    for each in written:
+        conversation.understood(conn, each.message, meaning)
+
+
+def _nothing_awaits_an_answer(conn: psycopg.Connection) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        awaiting = conversation.get_awaiting_an_answer(conn, 10)
+
+        if awaiting:
+            raise AssertionError(
+                f"Expected no question to await its answer, and {awaiting} did."
+            )
+
+        return True
+
+    return assertion
 
 
 def _an_ending_stored_by_hand(conn: psycopg.Connection, ending: IncidentStatus) -> None:

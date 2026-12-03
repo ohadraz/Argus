@@ -12,10 +12,12 @@ record, whatever the incident's status.
 
 The record is the work and the event the account of it, so the record is
 written first: what decides on a message reads the record, and an account that
-went missing costs the timeline a line and nothing more. A question is the one
-exception to "first": it is answered before it is recorded as understood, so a
-process that dies mid-answer leaves it to be asked again rather than marked
-understood and never answered.
+went missing costs the timeline a line and nothing more. A question is kept as
+understood without its answer - the walk waits on a message until it is
+understood, and an answer is a whole model call - and answered apart, the
+answer handed to the record to publish in the write that says it was given,
+so a process that dies mid-answer leaves the question owed rather than lost.
+It is answered from the account as it stood when it was understood.
 
 It never ends anything. The offer is the whole of what a classification can
 do, because a model's classification of a sentence is not a person's decision -
@@ -29,6 +31,7 @@ stood in for: the model's classification and answer are `classifying`'s and
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -44,6 +47,7 @@ from argus_testkit import (
 )
 from core import new_id
 from core.events import (
+    IncidentEvent,
     MessageUnderstood,
     Offered,
     QuestionAnswered,
@@ -57,7 +61,7 @@ from core.models import (
     ThreadMessage,
     a_chat_message,
 )
-from message_intent.understanding import COULD_NOT_ANSWER, understand
+from message_intent.understanding import COULD_NOT_ANSWER, answer_awaiting, understand
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -65,15 +69,19 @@ THE_CHAT_PLATFORM = "Slack"
 
 SOME_INCIDENT = new_id()
 SOME_MESSAGE = a_chat_message(THE_CHAT_PLATFORM, "C-some-channel", "1760000100.000200")
+SOME_OTHER_MESSAGE = a_chat_message(THE_CHAT_PLATFORM, "C-some-channel", "1760000200.000300")
 SOME_PERSON = "U-some-person"
 SOME_WORDS = "rolled the flag back by hand, we're fine"
 SOME_NAME = "Some Person"
 SOME_TIME = datetime(2026, 10, 11, 1, 0, tzinfo=UTC)
 SOME_ANSWER = "The checkout flag was reverted at 12:05, and errors fell after it."
-DONT_CARE_ANSWER = "dont care"
+SOME_OTHER_ANSWER = "Nobody had touched the flag before 12:00."
 
 # A status from which the incident can still end either way a person asks.
 STILL_WORKED_ON = IncidentStatus.INVESTIGATING
+
+# An account holding nothing, where a case is not about what it holds.
+DONT_CARE_ACCOUNT: list[IncidentEvent] = []
 
 
 @pytest.mark.unit
@@ -84,7 +92,6 @@ def test_every_message_is_kept_and_told_with_what_it_was_classified_as(
 
     Scenario() \
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: meaning,
-                                 answer_of=lambda _: DONT_CARE_ANSWER,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: SOME_NAME,
                                  record=_TheRecord(happened),
@@ -101,7 +108,6 @@ def test_what_a_message_meant_is_kept_before_it_is_told() -> None:
 
     Scenario() \
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.INFORMATION,
-                                 answer_of=lambda _: DONT_CARE_ANSWER,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: SOME_NAME,
                                  record=_TheRecord(happened),
@@ -120,7 +126,6 @@ def test_a_message_the_model_could_not_classify_is_nothing_to_act_on_and_is_said
 
     Scenario() \
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: None,
-                                 answer_of=lambda _: DONT_CARE_ANSWER,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: SOME_NAME,
                                  record=_TheRecord(happened),
@@ -143,7 +148,6 @@ def test_a_person_saying_it_is_over_is_offered_the_chance_to_confirm(named: str 
 
     Scenario() \
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.RESOLVE,
-                                 answer_of=lambda _: DONT_CARE_ANSWER,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: named,
                                  record=_TheRecord(happened),
@@ -164,7 +168,6 @@ def test_a_person_telling_argus_to_stand_down_is_offered_the_chance_to_confirm(
 
     Scenario() \
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.WITHDRAW,
-                                 answer_of=lambda _: DONT_CARE_ANSWER,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: named,
                                  record=_TheRecord(happened),
@@ -196,7 +199,6 @@ def test_no_offer_is_made_for_an_ending_the_incident_no_longer_accepts(
 
     Scenario() \
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: meaning,
-                                 answer_of=lambda _: DONT_CARE_ANSWER,
                                  status_of=lambda _: status,
                                  person_named=a_factory_that_must_not_be_called(
                                      a_name_was_asked_for),
@@ -215,7 +217,6 @@ def test_a_mitigated_incident_is_still_offered_a_resolution() -> None:
 
     Scenario() \
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.RESOLVE,
-                                 answer_of=lambda _: DONT_CARE_ANSWER,
                                  status_of=lambda _: IncidentStatus.MITIGATED,
                                  person_named=lambda _: SOME_NAME,
                                  record=_TheRecord(happened),
@@ -236,7 +237,6 @@ def test_a_lead_is_kept_with_the_name_of_whoever_wrote_it(named: str | None) -> 
 
     Scenario() \
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.INFORMATION,
-                                 answer_of=lambda _: DONT_CARE_ANSWER,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: named,
                                  record=_TheRecord(happened),
@@ -246,111 +246,20 @@ def test_a_lead_is_kept_with_the_name_of_whoever_wrote_it(named: str | None) -> 
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("status", [STILL_WORKED_ON, IncidentStatus.MITIGATED,
-                                    IncidentStatus.RESOLVED, IncidentStatus.WITHDRAWN],
-                         ids=["worked-on", "mitigated", "resolved", "withdrawn"])
-def test_a_question_is_answered_whatever_the_incident_s_status(
-        status: IncidentStatus) -> None:
-    # A question about an incident that has ended is still about something
-    # Argus recorded - and answering it changes nothing, so nothing is offered.
+@pytest.mark.parametrize("meaning", list(Meaning))
+def test_understanding_a_message_answers_nothing_a_question_included(meaning: Meaning) -> None:
+    # The walk waits on a message until it is understood, and an answer is a
+    # whole model call - so a question is kept as understood, awaiting its
+    # answer on the record, and answered apart (`answer_awaiting`).
     happened: list[object] = []
-
-    Scenario() \
-        .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.QUESTION,
-                                 answer_of=lambda _: SOME_ANSWER,
-                                 status_of=lambda _: status,
-                                 person_named=lambda _: SOME_NAME,
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
-        .then(all_of(_it_was_answered(happened, SOME_ANSWER),
-                     _no_offer_was_made(happened)))
-
-
-@pytest.mark.unit
-def test_a_question_is_answered_before_it_is_kept_as_understood() -> None:
-    # A process that dies mid-answer then leaves the question to be asked
-    # again, where answering after the record would leave it understood and
-    # never answered. The account of the answer follows the account of the
-    # meaning, as the reply follows the question.
-    happened: list[object] = []
-
-    def answering(_: str) -> str:
-        happened.append(_Answering())
-
-        return SOME_ANSWER
-
-    Scenario() \
-        .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.QUESTION,
-                                 answer_of=answering,
-                                 status_of=lambda _: STILL_WORKED_ON,
-                                 person_named=lambda _: SOME_NAME,
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
-        .then(_these_happened_in_order(happened, [_Answering, _Understood, MessageUnderstood,
-                                                  QuestionAnswered]))
-
-
-@pytest.mark.unit
-def test_a_question_the_model_could_not_answer_is_told_so_and_said(
-        caplog: pytest.LogCaptureFixture) -> None:
-    # The person learns their question was read, as a message nobody could
-    # classify is still recorded; the warning is how anybody learns which.
-    happened: list[object] = []
-
-    Scenario() \
-        .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.QUESTION,
-                                 answer_of=lambda _: None,
-                                 status_of=lambda _: STILL_WORKED_ON,
-                                 person_named=lambda _: SOME_NAME,
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
-        .then(all_of(
-            _it_was_answered(happened, COULD_NOT_ANSWER),
-            one_record_was_logged(caplog, "message_intent.understanding", logging.WARNING,
-                                  "question not answered",
-                                  values={"incident_id": SOME_INCIDENT,
-                                          "chat_message": SOME_MESSAGE.value})
-        ))
-
-
-@pytest.mark.unit
-def test_a_question_about_an_incident_argus_cannot_find_is_not_answered() -> None:
-    # There is no record to answer from, and no thread of Argus's to answer in.
-    happened: list[object] = []
-    an_answer_was_asked_for: Kept[bool] = Kept()
-
-    Scenario() \
-        .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.QUESTION,
-                                 answer_of=a_factory_that_must_not_be_called(
-                                     an_answer_was_asked_for),
-                                 status_of=lambda _: None,
-                                 person_named=lambda _: SOME_NAME,
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
-        .then(all_of(_it_was_classified_as(happened, Meaning.QUESTION),
-                     _no_answer_was_given(happened),
-                     nothing_was_collected(an_answer_was_asked_for)))
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("meaning", [Meaning.RESOLVE, Meaning.INFORMATION, Meaning.WITHDRAW,
-                                     Meaning.OTHER])
-def test_nothing_but_a_question_is_answered(meaning: Meaning) -> None:
-    # An answer costs a model call, and a reply to a message that asked
-    # nothing is Argus talking over the people in the thread.
-    happened: list[object] = []
-    an_answer_was_asked_for: Kept[bool] = Kept()
 
     Scenario() \
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: meaning,
-                                 answer_of=a_factory_that_must_not_be_called(
-                                     an_answer_was_asked_for),
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: SOME_NAME,
                                  record=_TheRecord(happened),
                                  publisher=happened.append)) \
-        .then(all_of(_no_answer_was_given(happened),
-                     nothing_was_collected(an_answer_was_asked_for)))
+        .then(_no_answer_was_given(happened))
 
 
 @pytest.mark.unit
@@ -363,7 +272,6 @@ def test_anything_else_is_offered_nothing_and_nobody_is_looked_up(meaning: Meani
 
     Scenario() \
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: meaning,
-                                 answer_of=lambda _: DONT_CARE_ANSWER,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=a_factory_that_must_not_be_called(
                                      a_name_was_asked_for),
@@ -371,6 +279,150 @@ def test_anything_else_is_offered_nothing_and_nobody_is_looked_up(meaning: Meani
                                  publisher=happened.append)) \
         .then(all_of(_no_offer_was_made(happened),
                      nothing_was_collected(a_name_was_asked_for)))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("status", [STILL_WORKED_ON, IncidentStatus.MITIGATED,
+                                    IncidentStatus.RESOLVED, IncidentStatus.WITHDRAWN],
+                         ids=["worked-on", "mitigated", "resolved", "withdrawn"])
+def test_a_question_is_answered_whatever_the_incident_s_status(
+        status: IncidentStatus) -> None:
+    # A question about an incident that has ended is still about something
+    # Argus recorded. The answer is handed to the record, which publishes it in
+    # the write that says the question was answered.
+    happened: list[object] = []
+
+    Scenario() \
+        .when(lambda: answer_awaiting(_a_person_writing(),
+                                      account_of=lambda _: DONT_CARE_ACCOUNT,
+                                      answer_of=lambda _question, _account: SOME_ANSWER,
+                                      status_of=lambda _: status,
+                                      record=_TheRecord(happened))) \
+        .then(_it_was_answered(happened, SOME_ANSWER))
+
+
+@pytest.mark.unit
+def test_the_model_is_asked_the_question_the_person_wrote() -> None:
+    asked: list[ThreadMessage] = []
+    some_question = _a_person_writing()
+
+    def answering(question: ThreadMessage, _account: Sequence[IncidentEvent]) -> str:
+        asked.append(question)
+
+        return SOME_ANSWER
+
+    Scenario() \
+        .when(lambda: answer_awaiting(some_question, account_of=lambda _: DONT_CARE_ACCOUNT,
+                                      answer_of=answering,
+                                      status_of=lambda _: STILL_WORKED_ON,
+                                      record=_TheRecord([]))) \
+        .then(_the_model_was_asked(asked, [some_question]))
+
+
+@pytest.mark.unit
+def test_a_question_the_model_could_not_answer_is_told_so_and_said(
+        caplog: pytest.LogCaptureFixture) -> None:
+    # The person learns their question was read, as a message nobody could
+    # classify is still recorded; the warning is how anybody learns which.
+    happened: list[object] = []
+
+    Scenario() \
+        .when(lambda: answer_awaiting(_a_person_writing(),
+                                      account_of=lambda _: DONT_CARE_ACCOUNT,
+                                      answer_of=lambda _question, _account: None,
+                                      status_of=lambda _: STILL_WORKED_ON,
+                                      record=_TheRecord(happened))) \
+        .then(all_of(
+            _it_was_answered(happened, COULD_NOT_ANSWER),
+            one_record_was_logged(caplog, "message_intent.understanding", logging.WARNING,
+                                  "question not answered",
+                                  values={"incident_id": SOME_INCIDENT,
+                                          "chat_message": SOME_MESSAGE.value})
+        ))
+
+
+@pytest.mark.unit
+def test_a_question_about_an_incident_argus_cannot_find_is_answered_with_nothing() -> None:
+    # There is no record to answer from, and no thread of Argus's to answer in
+    # - but the question is kept as answered all the same, or it would be asked
+    # again on every look for ever.
+    happened: list[object] = []
+    an_answer_was_asked_for: Kept[bool] = Kept()
+
+    Scenario() \
+        .when(lambda: answer_awaiting(_a_person_writing(),
+                                      account_of=lambda _: DONT_CARE_ACCOUNT,
+                                      answer_of=a_factory_that_must_not_be_called(
+                                          an_answer_was_asked_for),
+                                      status_of=lambda _: None,
+                                      record=_TheRecord(happened))) \
+        .then(all_of(_it_was_answered_with_nothing(happened),
+                     nothing_was_collected(an_answer_was_asked_for)))
+
+
+@pytest.mark.unit
+def test_a_question_is_answered_from_the_account_up_to_its_own_understanding() -> None:
+    # The walk waits on a message until it is understood, and goes on while the
+    # answer is worked out. Up to that line the account holds nothing the
+    # person could not have seen when they asked; after it, what it holds
+    # depends on how far the walk had got by the time the answer was asked.
+    before = MessageUnderstood(incident_id=SOME_INCIDENT, message=SOME_OTHER_MESSAGE,
+                               meaning=Meaning.INFORMATION)
+    its_own = MessageUnderstood(incident_id=SOME_INCIDENT, message=SOME_MESSAGE,
+                                meaning=Meaning.QUESTION)
+    after = QuestionAnswered(incident_id=SOME_INCIDENT, message=SOME_OTHER_MESSAGE,
+                             answer=SOME_OTHER_ANSWER)
+    handed: list[Sequence[IncidentEvent]] = []
+
+    Scenario() \
+        .when(lambda: answer_awaiting(_a_person_writing(),
+                                      account_of=lambda _: [before, its_own, after],
+                                      answer_of=_answering_and_keeping_the_account(handed),
+                                      status_of=lambda _: STILL_WORKED_ON,
+                                      record=_TheRecord([]))) \
+        .then(_the_model_was_handed(handed, [before]))
+
+
+@pytest.mark.unit
+def test_another_message_understood_does_not_end_the_account_a_question_is_answered_from(
+) -> None:
+    # Only the question's own line marks when it was understood.
+    another = MessageUnderstood(incident_id=SOME_INCIDENT, message=SOME_OTHER_MESSAGE,
+                                meaning=Meaning.QUESTION)
+    its_own = MessageUnderstood(incident_id=SOME_INCIDENT, message=SOME_MESSAGE,
+                                meaning=Meaning.QUESTION)
+    handed: list[Sequence[IncidentEvent]] = []
+
+    Scenario() \
+        .when(lambda: answer_awaiting(_a_person_writing(),
+                                      account_of=lambda _: [another, its_own],
+                                      answer_of=_answering_and_keeping_the_account(handed),
+                                      status_of=lambda _: STILL_WORKED_ON,
+                                      record=_TheRecord([]))) \
+        .then(_the_model_was_handed(handed, [another]))
+
+
+@pytest.mark.unit
+def test_a_question_whose_understanding_is_not_in_the_account_is_answered_from_all_of_it(
+) -> None:
+    # The line is missing where it was never published, or not yet - the
+    # meaning is written before it is told, and the answering loop can find the
+    # question in between. Either way the account as it stands is all there is.
+    some_account: list[IncidentEvent] = [
+        MessageUnderstood(incident_id=SOME_INCIDENT, message=SOME_OTHER_MESSAGE,
+                          meaning=Meaning.INFORMATION),
+        QuestionAnswered(incident_id=SOME_INCIDENT, message=SOME_OTHER_MESSAGE,
+                         answer=SOME_OTHER_ANSWER)
+    ]
+    handed: list[Sequence[IncidentEvent]] = []
+
+    Scenario() \
+        .when(lambda: answer_awaiting(_a_person_writing(),
+                                      account_of=lambda _: some_account,
+                                      answer_of=_answering_and_keeping_the_account(handed),
+                                      status_of=lambda _: STILL_WORKED_ON,
+                                      record=_TheRecord([]))) \
+        .then(_the_model_was_handed(handed, some_account))
 
 
 class _TheRecord:
@@ -383,6 +435,9 @@ class _TheRecord:
 
     def understood(self, message: Reference, meaning: Meaning) -> None:
         self._happened.append(_Understood(message, meaning))
+
+    def answered(self, question: Reference, answer: QuestionAnswered | None) -> None:
+        self._happened.append(_AnswerKept(question, answer))
 
     def named(self, message: Reference, person_name: str | None) -> None:
         self._happened.append(_NameKept(message, person_name))
@@ -397,6 +452,14 @@ class _Understood:
 
     message: Reference
     meaning: Meaning
+
+
+@dataclass(frozen=True)
+class _AnswerKept:
+    """The record told a question was answered, and with what."""
+
+    question: Reference
+    answer: QuestionAnswered | None
 
 
 @dataclass(frozen=True)
@@ -415,14 +478,36 @@ class _OfferKept:
     ending: IncidentStatus
 
 
-@dataclass(frozen=True)
-class _Answering:
-    """The model was asked for an answer."""
-
-
 def _a_person_writing() -> ThreadMessage:
     return ThreadMessage(incident_id=SOME_INCIDENT, message=SOME_MESSAGE,
                          person_id=SOME_PERSON, text=SOME_WORDS, written_at=SOME_TIME)
+
+
+def _answering_and_keeping_the_account(
+    handed: list[Sequence[IncidentEvent]]
+) -> Callable[[ThreadMessage, Sequence[IncidentEvent]], str]:
+    """A model answering any question, keeping the account it was handed."""
+    def answering(_question: ThreadMessage, account: Sequence[IncidentEvent]) -> str:
+        handed.append(list(account))
+
+        return SOME_ANSWER
+
+    return answering
+
+
+def _the_model_was_handed(handed: list[Sequence[IncidentEvent]],
+                          expected: list[IncidentEvent]) -> Assertion[object]:
+    """The model asked once, handed exactly this account."""
+    def assertion(_: object) -> bool:
+        if handed != [expected]:
+            raise AssertionError(
+                f"Expected the model handed the account {expected} once, and it was "
+                f"handed {handed}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _it_was_classified_as(happened: list[object], meaning: Meaning) -> Assertion[object]:
@@ -459,14 +544,36 @@ def _it_was_kept_before_it_was_told(happened: list[object]) -> Assertion[object]
 
 
 def _it_was_answered(happened: list[object], expected: str) -> Assertion[object]:
-    """One answer told, to this message on this incident, and it is this one."""
+    """The question kept as answered once, with an answer to this message on
+    this incident, and it is this one."""
     def assertion(_: object) -> bool:
-        told = [(event.incident_id, event.message, event.answer) for event in happened
-                if isinstance(event, QuestionAnswered)]
+        kept = [(entry.question, entry.answer.incident_id, entry.answer.message,
+                 entry.answer.answer)
+                for entry in happened
+                if isinstance(entry, _AnswerKept) and entry.answer is not None]
+        answered_with_nothing = [entry for entry in happened
+                                 if isinstance(entry, _AnswerKept) and entry.answer is None]
 
-        if told != [(SOME_INCIDENT, SOME_MESSAGE, expected)]:
+        if kept != [(SOME_MESSAGE, SOME_INCIDENT, SOME_MESSAGE, expected)] \
+                or answered_with_nothing:
             raise AssertionError(
-                f"Expected the question answered once with [{expected}], got {told}."
+                f"Expected the question answered once with [{expected}], got {kept}"
+                f"{' and answered with nothing' if answered_with_nothing else ''}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_answered_with_nothing(happened: list[object]) -> Assertion[object]:
+    """The question kept as answered, once, with nothing said."""
+    def assertion(_: object) -> bool:
+        kept = [entry for entry in happened if isinstance(entry, _AnswerKept)]
+
+        if kept != [_AnswerKept(SOME_MESSAGE, None)]:
+            raise AssertionError(
+                f"Expected the question kept as answered with nothing said, got {kept}."
             )
 
         return True
@@ -476,7 +583,8 @@ def _it_was_answered(happened: list[object], expected: str) -> Assertion[object]
 
 def _no_answer_was_given(happened: list[object]) -> Assertion[object]:
     def assertion(_: object) -> bool:
-        answers = [event for event in happened if isinstance(event, QuestionAnswered)]
+        answers = [entry for entry in happened
+                   if isinstance(entry, QuestionAnswered | _AnswerKept)]
 
         if answers:
             raise AssertionError(f"Expected no answer, got {answers}.")
@@ -486,15 +594,14 @@ def _no_answer_was_given(happened: list[object]) -> Assertion[object]:
     return assertion
 
 
-def _these_happened_in_order(happened: list[object],
-                             expected: list[type]) -> Assertion[object]:
+def _the_model_was_asked(asked: list[ThreadMessage],
+                         expected: list[ThreadMessage]) -> Assertion[object]:
     def assertion(_: object) -> bool:
-        order = [type(entry).__name__ for entry in happened
-                 if isinstance(entry, tuple(expected))]
-        wanted = [kind.__name__ for kind in expected]
-
-        if order != wanted:
-            raise AssertionError(f"Expected {wanted} in that order, got {order}.")
+        if asked != expected:
+            raise AssertionError(
+                f"Expected the model asked {[q.text for q in expected]}, and it was asked "
+                f"{[q.text for q in asked]}."
+            )
 
         return True
 

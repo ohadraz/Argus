@@ -12,9 +12,15 @@ record, whatever the incident's status.
 
 The record is the work and the event the account of it, so the record is
 written first. What decides on a message - the wait, the press - reads the
-record, and an account that went missing costs the timeline a line. An answer
-is the one thing worked out before the record is written, so a question is
-never kept as understood and left unanswered.
+record, and an account that went missing costs the timeline a line.
+
+A question is answered after it is understood, and apart from it
+(`answer_awaiting`): the walk waits on a message until it is understood, and an
+answer is a whole model call it has no reason to wait on. The meaning is kept
+with a mark that the question awaits its answer, and the answer is published in
+the write that clears the mark - so a process that dies between the two leaves
+the question marked, and it is answered on the next look, never kept as
+understood and left unanswered.
 
 It never ends anything. Towards an ending, the offer is the whole of what a
 classification can do, because a model's classification of a sentence is not a
@@ -25,10 +31,11 @@ for a withdrawal more than for anything: it puts back what Argus changed.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Final, Protocol
 
 from core.events import (
+    IncidentEvent,
     MessageUnderstood,
     Offered,
     Publisher,
@@ -43,9 +50,11 @@ logger = logging.getLogger(__name__)
 
 # What a message meant, as the model classifies it, or `None` where it could not.
 type MeaningOf = Callable[[str], Meaning | None]
-# The answer to a question, from the record of the incident it was asked in, or
-# `None` where the model gave none it could use.
-type AnswerOf = Callable[[str], str | None]
+# The answer to a question, from the account of the incident it was asked in as
+# it is handed over, or `None` where the model gave none it could use.
+type AnswerOf = Callable[[ThreadMessage, Sequence[IncidentEvent]], str | None]
+# Everything an incident's account says, by the incident's id, in the order said.
+type AccountOf = Callable[[str], Sequence[IncidentEvent]]
 
 # What a person whose question could not be answered is told, so they learn it
 # was read.
@@ -64,7 +73,14 @@ class ConversationRecord(Protocol):
     message writes to it."""
 
     def understood(self, message: Reference, meaning: Meaning) -> None:
-        """Keeps what the message was understood to mean."""
+        """Keeps what the message was understood to mean - a question as
+        awaiting its answer."""
+        ...
+
+    def answered(self, question: Reference, answer: QuestionAnswered | None) -> None:
+        """Keeps that the question was answered, publishing `answer` with it
+        where this is the first to - or nothing, where there was nothing to
+        answer from."""
         ...
 
     def named(self, message: Reference, person_name: str | None) -> None:
@@ -80,14 +96,13 @@ class ConversationRecord(Protocol):
 def understand(written: ThreadMessage,
                *,
                meaning_of: MeaningOf,
-               answer_of: AnswerOf,
                status_of: StatusOf,
                person_named: PersonNamed,
                record: ConversationRecord,
                publisher: Publisher) -> None:
-    """Records what a person's message meant, offers them the chance to
-    confirm the ending they asked for where the incident can still take it,
-    and answers what they asked."""
+    """Records what a person's message meant, and offers them the chance to
+    confirm the ending they asked for where the incident can still take it. A
+    question is kept awaiting its answer, which `answer_awaiting` gives."""
     meaning = meaning_of(written.text)
 
     if meaning is None:
@@ -101,12 +116,6 @@ def understand(written: ThreadMessage,
         })
         meaning = Meaning.OTHER
 
-    # Answered before the meaning is kept: a process that dies mid-answer then
-    # leaves the question to be asked again, where answering after would leave
-    # it understood and never answered.
-    answered = (_the_answer_to(written, answer_of, status_of)
-                if meaning is Meaning.QUESTION else None)
-
     record.understood(written.message, meaning)
     publish(MessageUnderstood(incident_id=written.incident_id,
                               message=written.message,
@@ -114,12 +123,7 @@ def understand(written: ThreadMessage,
             publisher)
 
     if meaning is Meaning.QUESTION:
-        if answered is not None:
-            publish(QuestionAnswered(incident_id=written.incident_id,
-                                     message=written.message,
-                                     answer=answered),
-                    publisher)
-
+        # Answered apart, once the walk is free to go on (`answer_awaiting`).
         return
 
     if meaning is Meaning.INFORMATION:
@@ -149,31 +153,69 @@ def understand(written: ThreadMessage,
             publisher)
 
 
-def _the_answer_to(written: ThreadMessage,
-                   answer_of: AnswerOf,
-                   status_of: StatusOf) -> str | None:
-    """What the person is told in answer to their question, or `None` where
-    the incident cannot be found - there is no record to answer from.
+def answer_awaiting(question: ThreadMessage,
+                    *,
+                    account_of: AccountOf,
+                    answer_of: AnswerOf,
+                    status_of: StatusOf,
+                    record: ConversationRecord) -> None:
+    """Answers a question understood and awaiting its answer, from the
+    incident's account as it stood when the question was understood, and keeps
+    that it was answered in the write that publishes the answer.
+
+    As it stood then: the account up to the line saying the question was
+    understood, that line left out - or the whole account, where that line is
+    missing, never published or not yet. The walk waits on a message until it
+    is understood, so up to that line nothing of the walk's is in the account
+    that the person could not have seen when they asked; after it, the walk goes
+    on while the answer is worked out, and an answer read from the account as it
+    then stands would depend on how far it had got.
 
     Answered whatever the incident's status: a question about an incident that
     has ended is still about something Argus recorded. Where the model gave no
     usable answer, the person is told so rather than left with nothing, and
-    the warning is how anybody learns which question it was.
+    the warning is how anybody learns which question it was. Where the incident
+    cannot be found there is no record to answer from: nothing is said, and the
+    question is answered all the same, so it is not asked again.
     """
-    if status_of(written.incident_id) is None:
+    record.answered(question.message,
+                    _the_answer_to(question, account_of, answer_of, status_of))
+
+
+def _the_answer_to(question: ThreadMessage,
+                   account_of: AccountOf,
+                   answer_of: AnswerOf,
+                   status_of: StatusOf) -> QuestionAnswered | None:
+    """What the person is told in answer to their question, or `None` where
+    the incident cannot be found."""
+    if status_of(question.incident_id) is None:
         return None
 
-    answered = answer_of(written.text)
+    answered = answer_of(question, _as_it_stood_when_understood(
+        account_of(question.incident_id), question.message
+    ))
 
     if answered is None:
         logger.warning("question not answered", extra={
-            "incident_id": written.incident_id,
-            "chat_message": written.message.value
+            "incident_id": question.incident_id,
+            "chat_message": question.message.value
         })
 
-        return COULD_NOT_ANSWER
+    return QuestionAnswered(incident_id=question.incident_id,
+                            message=question.message,
+                            answer=answered if answered is not None else COULD_NOT_ANSWER)
 
-    return answered
+
+def _as_it_stood_when_understood(account: Sequence[IncidentEvent],
+                                 message: Reference) -> list[IncidentEvent]:
+    """The account up to the line saying `message` was understood, that line
+    left out, or the whole account where it holds no such line
+    (`answer_awaiting` says why)."""
+    for at, event in enumerate(account):
+        if isinstance(event, MessageUnderstood) and event.message == message:
+            return list(account[:at])
+
+    return list(account)
 
 
 def _the_offer_for(meaning: Meaning,

@@ -753,6 +753,12 @@ CREATE TABLE IF NOT EXISTS thread_message (
     -- `core.models.Meaning`. Null until it has, which is what the
     -- intent reader finds its work by and what the wait holds a walk for.
     meaning TEXT,
+    -- A question understood and not yet answered: set in the write that keeps
+    -- the meaning, and cleared in the one that publishes the answer, so a
+    -- question is never kept as understood and left unanswered, and never
+    -- answered twice. What the intent reader finds its answers to give by;
+    -- the walk does not wait on it.
+    answer_pending BOOLEAN NOT NULL DEFAULT false,
     -- The ending offered back to the person, one of the incident statuses.
     -- Null is no offer.
     offered_ending TEXT,
@@ -771,6 +777,8 @@ CREATE INDEX IF NOT EXISTS thread_message_incident_idx
     ON thread_message (incident_id, written_at);
 CREATE INDEX IF NOT EXISTS thread_message_not_understood_idx
     ON thread_message (written_at) WHERE meaning IS NULL;
+CREATE INDEX IF NOT EXISTS thread_message_awaiting_an_answer_idx
+    ON thread_message (written_at) WHERE answer_pending;
 
 -- How far each reader of `incident_event` has got. A reader - the relay
 -- telling the chat platform - asks the log what has happened since it last looked, and
