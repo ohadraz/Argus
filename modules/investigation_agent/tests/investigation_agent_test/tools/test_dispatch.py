@@ -33,7 +33,15 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from core.models import DeploymentChanges, FileRead, Side, ToolResult
+from core.events import (
+    IncidentEvent,
+    LogsRetrieved,
+    Narrator,
+    ResultWithheld,
+    RetrievalRequested,
+    nobody,
+)
+from core.models import DeploymentChanges, FileRead, RetrievalChannel, Side, ToolResult
 from core.replay import CallType, Replay, ReplayEntry
 from investigation_agent.retrieval import (
     ChangeFetcher,
@@ -61,6 +69,8 @@ from investigation_agent_test.framework.failures import ChannelFailed
 from investigation_agent_test.framework.recording import a_recorder_that_keeps_what_it_is_given
 
 SOME_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
+SOME_LINE = "2026-08-29T22:15:00Z ERROR checkout: request failed"
+NOTHING_WITHHELD: list[str] = []
 
 
 @pytest.mark.unit
@@ -74,7 +84,7 @@ def test_a_result_answers_the_call_it_was_made_for() -> None:
             some_dispatcher := a_dispatcher()
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(METRICS_TOOL, call_id=some_call_id))
+            lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL, call_id=some_call_id))
         ) \
         .then(
             the_result_answers(some_call_id)
@@ -96,8 +106,9 @@ def test_what_each_deployment_changed_is_kept_under_its_revision() -> None:
 
     Scenario() \
         .given(
-            calling(lambda: some_dispatcher.dispatch(
-                a_call_to(DEPLOYMENT_DIFF_TOOL, revision=some_revision)))
+            calling(lambda: some_dispatcher.hold(
+                a_call_to(DEPLOYMENT_DIFF_TOOL, revision=some_revision))),
+            calling(lambda: some_dispatcher.settle(NOTHING_WITHHELD))
         ) \
         .when(
             lambda: some_dispatcher.deployment_changes
@@ -119,7 +130,7 @@ def test_a_tool_the_investigator_does_not_offer_comes_back_as_something_to_fix()
             some_dispatcher := a_dispatcher()
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(a_tool_that_is_not_offered))
+            lambda: some_dispatcher.hold(a_call_to(a_tool_that_is_not_offered))
         ) \
         .then(
             the_result_failed()
@@ -138,7 +149,7 @@ def test_a_window_that_was_already_read_is_not_read_again() -> None:
     some_fetch_logs = create_autospec(LogFetcher, instance=True, return_value=[])
 
     def the_same_window_again() -> ToolResult:
-        return some_dispatcher.dispatch(
+        return some_dispatcher.hold(
             a_call_to(LOGS_TOOL,
                       window_start=some_window_start,
                       window_end=some_window_end)
@@ -180,7 +191,7 @@ def test_a_retrieval_that_was_served_is_written_down() -> None:
                 reads_logs=create_autospec(
                     LogFetcher, instance=True, return_value=[some_line]
                 )
-            ).dispatch(
+            ).hold(
                 a_call_to(LOGS_TOOL,
                           window_start=some_window_start,
                           window_end=some_window_end)
@@ -209,7 +220,7 @@ def test_a_call_nothing_could_serve_is_not_written_down() -> None:
             recorded := a_recorder_that_keeps_what_it_is_given()
         ) \
         .when(
-            lambda: _a_dispatcher_recording_to(recorded).dispatch(
+            lambda: _a_dispatcher_recording_to(recorded).hold(
                 a_call_to(a_tool_that_is_not_offered)
             )
         ) \
@@ -231,7 +242,7 @@ def test_a_window_asked_for_twice_is_written_down_once() -> None:
     )
 
     def the_same_window_again() -> ToolResult:
-        return some_dispatcher.dispatch(
+        return some_dispatcher.hold(
             a_call_to(LOGS_TOOL,
                       window_start=dont_care_window_start,
                       window_end=dont_care_window_end)
@@ -250,6 +261,73 @@ def test_a_window_asked_for_twice_is_written_down_once() -> None:
 
 
 @pytest.mark.unit
+def test_a_call_held_says_nothing_until_it_is_settled_and_is_written_down_at_once() -> None:
+    # Whether the model is shown an answer is decided after every call of the
+    # turn is served, and every reader of a read's account takes it as what the
+    # model saw - so until then there is no account. The receipt is another
+    # matter: it records a call Argus made, and this one has been made.
+    some_call_id = "toolu_held"
+    published: list[IncidentEvent] = []
+    some_dispatcher = _a_dispatcher_recording_to(
+        recorded := a_recorder_that_keeps_what_it_is_given(),
+        reads_logs=create_autospec(LogFetcher, instance=True, return_value=[SOME_LINE]),
+        published=published
+    )
+
+    Scenario() \
+        .given(recorded) \
+        .when(lambda: some_dispatcher.hold(a_call_to(LOGS_TOOL, call_id=some_call_id))) \
+        .then(all_of(
+            _exactly_one_entry_was_recorded(recorded),
+            _the_kinds_published_were(published, [])
+        ))
+
+
+@pytest.mark.unit
+def test_a_call_settled_as_sent_is_said_and_written_down_as_read() -> None:
+    some_call_id = "toolu_sent"
+    published: list[IncidentEvent] = []
+    some_dispatcher = _a_dispatcher_recording_to(
+        recorded := a_recorder_that_keeps_what_it_is_given(),
+        reads_logs=create_autospec(LogFetcher, instance=True, return_value=[SOME_LINE]),
+        published=published
+    )
+
+    Scenario() \
+        .given(calling(lambda: some_dispatcher.hold(a_call_to(LOGS_TOOL, call_id=some_call_id)))) \
+        .when(lambda: some_dispatcher.settle(NOTHING_WITHHELD)) \
+        .then(all_of(
+            _exactly_one_entry_was_recorded(recorded),
+            _the_kinds_published_were(published, [RetrievalRequested, LogsRetrieved]),
+            _the_channels_read_were(some_dispatcher, [RetrievalChannel.LOGS])
+        ))
+
+
+@pytest.mark.unit
+def test_a_call_withheld_leaves_one_line_saying_so_and_nothing_read() -> None:
+    # Its lines would be taken as what the model saw, and its reading would
+    # refuse the model's next ask for that window as a repeat of one it never
+    # saw - so neither is kept, and one line says the answer was not shown. Its
+    # receipt stays: the call was made, whatever the model was shown of it.
+    some_call_id = "toolu_withheld"
+    published: list[IncidentEvent] = []
+    some_dispatcher = _a_dispatcher_recording_to(
+        recorded := a_recorder_that_keeps_what_it_is_given(),
+        reads_logs=create_autospec(LogFetcher, instance=True, return_value=[SOME_LINE]),
+        published=published
+    )
+
+    Scenario() \
+        .given(calling(lambda: some_dispatcher.hold(a_call_to(LOGS_TOOL, call_id=some_call_id)))) \
+        .when(lambda: some_dispatcher.settle([some_call_id])) \
+        .then(all_of(
+            _exactly_one_entry_was_recorded(recorded),
+            _the_kinds_published_were(published, [ResultWithheld]),
+            _the_channels_read_were(some_dispatcher, [])
+        ))
+
+
+@pytest.mark.unit
 def test_a_channel_that_would_not_answer_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -263,7 +341,7 @@ def test_a_channel_that_would_not_answer_is_logged_as_a_warning(
             ))
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(LOGS_TOOL))
+            lambda: some_dispatcher.hold(a_call_to(LOGS_TOOL))
         ) \
         .then(
             one_record_was_logged(caplog, "investigation_agent.tools.dispatch", logging.WARNING,
@@ -285,7 +363,7 @@ def test_a_tool_the_investigator_does_not_offer_is_logged_as_a_warning(
             some_dispatcher := a_dispatcher()
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(a_tool_that_is_not_offered))
+            lambda: some_dispatcher.hold(a_call_to(a_tool_that_is_not_offered))
         ) \
         .then(
             one_record_was_logged(caplog, "investigation_agent.tools.dispatch", logging.WARNING,
@@ -322,9 +400,43 @@ def _the_result_says_it_was_already_read() -> Assertion[ToolResult]:
     return assertion
 
 
+def _the_kinds_published_were(published: list[IncidentEvent],
+                              kinds: list[type[IncidentEvent]]) -> Assertion[Any]:
+    """What the dispatcher said, by kind and in order."""
+    def assertion(_result: Any) -> bool:
+        said = [type(event) for event in published]
+
+        if said != kinds:
+            raise AssertionError(
+                f"Expected {[kind.__name__ for kind in kinds]} said, got "
+                f"{[kind.__name__ for kind in said]}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_channels_read_were(dispatcher: Dispatcher,
+                            channels: list[RetrievalChannel]) -> Assertion[Any]:
+    """Which channels the dispatcher counts as read - what a repeat is refused
+    against, and what a later round is told was read."""
+    def assertion(_result: Any) -> bool:
+        read = [reading.channel for reading in dispatcher.readings]
+
+        if read != channels:
+            raise AssertionError(f"Expected {channels} read, got {read}.")
+
+        return True
+
+    return assertion
+
+
 def _a_dispatcher_recording_to(recorded: Kept[ReplayEntry],
-                               reads_logs: Any = None) -> Dispatcher:
-    """A dispatcher whose retrievals reach this test's recorder.
+                               reads_logs: Any = None,
+                               published: list[IncidentEvent] | None = None) -> Dispatcher:
+    """A dispatcher whose retrievals reach this test's recorder, and whose
+    account reaches `published` where a test keeps one.
 
     Built here rather than through the shared builder because the recorder is
     what these tests are about; every other channel answers with nothing, so a
@@ -349,6 +461,8 @@ def _a_dispatcher_recording_to(recorded: Kept[ReplayEntry],
             DeploymentDiffFetcher, instance=True, return_value=[]
         ),
         fetch_rollout=create_autospec(RolloutFetcher, instance=True, return_value=[]),
+        narrator=Narrator(SOME_INCIDENT_ID,
+                          published.append if published is not None else nobody),
         replay=Replay(SOME_INCIDENT_ID, recorded.take)
     )
 

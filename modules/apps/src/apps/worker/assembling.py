@@ -29,6 +29,7 @@ from core.anomaly import AnomalyThresholds
 from core.autonomy import admit
 from core.embedding import collection_for
 from core.llm import ModelProvider, build_llm_client, conversations_through
+from core.models import DEFAULT_MAX_OUTPUT_TOKENS
 from core.vector_store import VectorSearch
 from embedding_fastembed import an_embedder
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
@@ -44,7 +45,7 @@ from incident_record import (
 )
 from investigation_agent import InvestigationSettings, changes_from, read_tier_tools_over
 from investigation_agent import investigate as _investigate
-from llm_anthropic import AnthropicProvider, AnthropicSettings
+from llm_anthropic import AnthropicProvider, AnthropicSettings, context_window_of
 from mitigation import (
     MitigationSettings,
     an_undo_over,
@@ -104,6 +105,32 @@ class Vendors:
                    revenue=StripeSettings(),
                    rates=FrankfurterSettings(),
                    pay_bands=BambooHrSettings())
+
+
+def bounds_within_their_windows(settings: Settings, models: AnthropicSettings) -> None:
+    """Refuses to start where an agent's token bound and its room for an answer
+    reach past its model's context window.
+
+    Each agent keeps its next request and that request's answer inside its token
+    bound (`core.llm.within_room`), so a bound that fits the window, with the
+    answer's room on top, keeps every request inside it too - whether or not the
+    provider counts the answer against the window. Checked where the process
+    starts, since a deployment that set either too high should learn it before
+    an incident rather than from a request refused in the middle of one.
+    """
+    for agent, model, bound, room in (
+        ("the investigation", models.investigation_model, settings.investigation_max_tokens,
+         DEFAULT_MAX_OUTPUT_TOKENS),
+        ("Code-Fix", models.codefix_model, settings.codefix_max_tokens,
+         settings.codefix_max_output_tokens)
+    ):
+        window = context_window_of(model)
+
+        if bound + room > window:
+            raise ValueError(
+                f"{agent} may spend {bound} tokens with {room} more for an answer, past "
+                f"the {window} tokens {model} reads in one request - lower its token bound"
+            )
 
 
 class IncidentMemorySettings(SettingsSlice):

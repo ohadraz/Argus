@@ -52,6 +52,7 @@ from core.llm import (
     on_one_line,
     the_calls,
     told_next,
+    within_room,
 )
 from core.models import (
     RULE_READING_FIELD,
@@ -664,15 +665,20 @@ class _Investigating:
                 deployment_changes=self._dispatcher.deployment_changes
             ))
 
+        reads = [self._dispatcher.hold(call) for call in turn.tool_calls
+                 if call.name not in (ANSWER_TOOL, WEIGH_TOOL)]
         results = [
             *([answered] if answered is not None else []),
             *also_answering,
             *weighings,
-            *(self._dispatcher.dispatch(call) for call in turn.tool_calls
-              if call.name not in (ANSWER_TOOL, WEIGH_TOOL))
+            *reads
         ]
 
         if reached:
+            # Settled as read, as every read past the bounds always was: the run
+            # ends here, and what it read is what the account and the next
+            # round are told it read.
+            self._dispatcher.settle(())
             logger.info("investigation ran out of budget",
                         extra={"bounds": [bound.value for bound in reached]})
 
@@ -694,12 +700,22 @@ class _Investigating:
         first_new = len(shown) + 1
         self._shown = [*shown, *written_since]
 
-        return _what_the_model_is_told_next(
+        # Only the reads are weighed: the answers sent back, the weighings and
+        # the postscript are the loop's own words, sent whatever their size, so
+        # their room is taken first.
+        sent = within_room(
             results,
-            self._spend.is_on_its_last_call(),
-            news=_leads_written_since(written_since, first_new),
-            leads_shown=bool(self._shown)
+            self._spend.room_after(turn),
+            weighed={read.call_id for read in reads},
+            postscript=_the_postscript(
+                self._spend.is_on_its_last_call(),
+                news=_leads_written_since(written_since, first_new),
+                leads_shown=bool(self._shown)
+            )
         )
+        self._dispatcher.settle(sent.withheld)
+
+        return told_next(sent, nothing_asked=_A_TURN_THAT_ANSWERED_NOTHING)
 
     def ran_out(self) -> NoReturn:
         raise AssertionError("an investigation always goes on; its bounds end it in a turn")
@@ -839,16 +855,10 @@ def _a_cited_fact(cited: dict[str, Any]) -> Evidence:
     return validated.model_copy(update={"claim": on_one_line(validated.claim)})
 
 
-def _what_the_model_is_told_next(results: list[ToolResult],
-                                 one_turn_left: bool,
-                                 news: str = "",
-                                 leads_shown: bool = False) -> Exchange:
-    """The reply the model reads before its next turn.
-
-    Results when it asked for something, and a plain remark when it did not:
-    a turn that asked for nothing still has to be answered with something, or
-    the conversation has two consecutive turns from the model and no thread to
-    continue.
+def _the_postscript(one_turn_left: bool, news: str = "", leads_shown: bool = False) -> str:
+    """What rides on the reply the model reads before its next turn - on its
+    results when it asked for something, and on a plain remark when it did not
+    (`told_next`).
 
     The warning rides on whatever is being sent rather than travelling as its
     own message, because it is not a separate thing to consider - it is the
@@ -861,8 +871,7 @@ def _what_the_model_is_told_next(results: list[ToolResult],
     """
     last_turn = _ONE_TURN_LEFT + (_WEIGH_IN_THE_LAST_TURN if leads_shown else "")
 
-    return told_next(results, news + (last_turn if one_turn_left else ""),
-                     nothing_asked=_A_TURN_THAT_ANSWERED_NOTHING)
+    return news + (last_turn if one_turn_left else "")
 
 
 def _the_tools_for(tools: list[ToolDefinition],

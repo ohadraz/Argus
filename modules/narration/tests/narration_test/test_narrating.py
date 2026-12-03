@@ -61,6 +61,7 @@ from core.events import (
     RecoveryChecked,
     RememberingFailed,
     ResolutionOffered,
+    ResultWithheld,
     RetrievalRequested,
     RetrievalUnanswered,
     RolloutRead,
@@ -2095,6 +2096,24 @@ def test_a_read_that_went_unanswered_names_what_was_asked_and_the_minute() -> No
             # same way and for the same reason: the tier reported a call that
             # failed, and what is being said here is the walk's conclusion about
             # what it therefore does not know.
+            _the_lines_are_credited_to([ARGUS])))
+
+
+@pytest.mark.unit
+def test_an_answer_withheld_from_the_agent_names_the_tool_and_says_why() -> None:
+    # In place of the lines the read would have left, which every reader takes
+    # as what the agent saw: without this one, a read whose answer was too
+    # large to send leaves no trace, and reads as one never made. Argus's voice
+    # rather than the agent's - the agent asked and was answered, and it is
+    # the run's room, kept by Argus, that would not take the answer.
+    some_tool = "get_logs"
+    some_withheld_answer = ResultWithheld(incident_id=new_id(), what_was_asked=some_tool)
+
+    Scenario() \
+        .given(some_withheld_answer) \
+        .when(lambda: build_narration([some_withheld_answer])) \
+        .then(all_of(
+            _the_only_line_says(some_tool, "too large"),
             _the_lines_are_credited_to([ARGUS])))
 
 

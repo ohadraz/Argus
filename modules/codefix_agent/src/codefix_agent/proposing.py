@@ -41,6 +41,7 @@ from core.llm import (
     converse_until,
     the_call,
     told_next,
+    within_room,
 )
 from core.models import (
     Ask,
@@ -802,6 +803,8 @@ class _Writing:
         answered = _the_answer_in(turn)
 
         results: list[ToolResult]
+        # The calls that read the repository - the only results ever withheld.
+        reads: set[str] = set()
 
         if submitted is not None and submitted.files and not (
             the_paths_whose_content_is_not_source(submitted.files)
@@ -876,6 +879,7 @@ class _Writing:
             self._phase = _SentBack()
             results = _sent_back(turn, _no_patch_was_attached(turn))
         else:
+            reads = {call.id for call in turn.tool_calls if call.name != ANSWER_TOOL_NAME}
             results = [
                 _an_answer_that_counts_for_nothing(
                     call, self._phase.fix if isinstance(self._phase, _Asked) else None
@@ -899,12 +903,22 @@ class _Writing:
         # already sent.
         question_open = isinstance(self._phase, _Asked)
 
-        return _what_it_is_told_next(
+        # Only the reads are weighed: a submission sent back, a question and the
+        # postscript are the loop's own words, sent whatever their size, so
+        # their room is taken first. Nothing to settle: a read's receipt is
+        # kept as it is made, and Code-Fix publishes nothing of its reads.
+        sent = within_room(
             results,
-            one_call_left=self._spend.is_on_its_last_call() and not question_open,
-            news=what_people_wrote_since(written_since),
-            question_open=question_open
+            self._spend.room_after(turn),
+            weighed=reads,
+            postscript=_the_postscript(
+                one_call_left=self._spend.is_on_its_last_call() and not question_open,
+                news=what_people_wrote_since(written_since)
+            )
         )
+
+        return told_next(sent, nothing_asked=(THE_QUESTION_A_SUBMISSION_IS_ASKED if question_open
+                                              else _A_TURN_THAT_ASKED_FOR_NOTHING))
 
     def ran_out(self) -> NoReturn:
         if isinstance(self._phase, _Asked):
@@ -932,11 +946,9 @@ class _Writing:
         )
 
 
-def _what_it_is_told_next(results: list[ToolResult],
-                          one_call_left: bool,
-                          news: str = "",
-                          question_open: bool = False) -> Exchange:
-    """What comes back from one turn's requests, and the warning if it is due.
+def _the_postscript(one_call_left: bool, news: str = "") -> str:
+    """What rides on the reply to one turn's requests: the news, and the warning
+    if it is due.
 
     The warning rides on the last result rather than travelling as a message
     of its own, because it is not a separate thing to weigh - it is the
@@ -946,21 +958,17 @@ def _what_it_is_told_next(results: list[ToolResult],
     for the reason it arrives at all: between two turns, never inside one.
 
     A turn that asked for nothing has no result to ride on, so it is answered
-    in words of its own and both ride on those instead. Dropped there, the news
-    would be counted as shown and never sent, and the thread would not be asked
-    about it again.
+    in words of its own and both ride on those instead (`told_next`) - the
+    question again while one is open, since what is wanted then is the answer,
+    not another read or patch. Dropped there, the news would be counted as
+    shown and never sent, and the thread would not be asked about it again.
 
-    Without it a model spends its last call asking for one more file and
-    everything it read is thrown away as no fix proposed - which reads as a
+    Without the warning a model spends its last call asking for one more file
+    and everything it read is thrown away as no fix proposed - which reads as a
     verdict on code nobody finished looking at. That costs more here than
     anywhere else: the turns being discarded are whole files.
-
-    With `question_open`, a turn that asked for nothing is asked the question
-    again: what is wanted then is the answer, not another read or patch.
     """
-    return told_next(results, news + (_ONE_CALL_LEFT if one_call_left else ""),
-                     nothing_asked=(THE_QUESTION_A_SUBMISSION_IS_ASKED if question_open
-                                    else _A_TURN_THAT_ASKED_FOR_NOTHING))
+    return news + (_ONE_CALL_LEFT if one_call_left else "")
 
 
 def _sent_back(turn: Turn, submission: ToolResult) -> list[ToolResult]:

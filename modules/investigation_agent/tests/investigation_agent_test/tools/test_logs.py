@@ -61,7 +61,7 @@ def test_a_log_call_reads_the_window_the_model_named() -> None:
             some_dispatcher := a_dispatcher(reads_logs=some_fetch_logs)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(
+            lambda: some_dispatcher.hold(
                 a_call_to(LOGS_TOOL,
                           window_start=some_window_start,
                           window_end=some_window_end)
@@ -89,7 +89,7 @@ def test_a_log_call_naming_no_window_reads_from_before_the_onset_to_the_alert() 
             some_dispatcher := a_dispatcher(reads_logs=some_fetch_logs)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(LOGS_TOOL))
+            lambda: some_dispatcher.hold(a_call_to(LOGS_TOOL))
         ) \
         .then(
             _the_logs_read_were(some_fetch_logs, the_default_start, AN_ALERT_TIME)
@@ -117,7 +117,7 @@ def test_a_log_call_reads_past_the_onset_when_the_alert_says_no_time() -> None:
             some_dispatcher := a_dispatcher(reads_logs=some_fetch_logs, alert_time=None)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(LOGS_TOOL))
+            lambda: some_dispatcher.hold(a_call_to(LOGS_TOOL))
         ) \
         .then(
             _the_logs_read_were(some_fetch_logs, the_default_start, the_default_end)
@@ -138,7 +138,7 @@ def test_a_window_that_ends_before_it_starts_comes_back_as_something_to_fix() ->
             some_dispatcher := a_dispatcher(reads_logs=some_fetch_logs)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(
+            lambda: some_dispatcher.hold(
                 a_call_to(LOGS_TOOL,
                           window_start=a_window_start,
                           window_end=a_window_end_before_it)
@@ -174,7 +174,7 @@ def test_a_window_wider_than_the_maximum_is_clamped_and_said_to_be() -> None:
             some_dispatcher := a_dispatcher(reads_logs=some_fetch_logs)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(
+            lambda: some_dispatcher.hold(
                 a_call_to(LOGS_TOOL,
                           window_start=a_window_start_beyond_the_maximum,
                           window_end=a_window_end)

@@ -43,7 +43,7 @@ def test_a_metrics_call_reads_the_span_around_the_alert() -> None:
             some_dispatcher := a_dispatcher(reads_metrics=some_fetch_metrics)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(METRICS_TOOL))
+            lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL))
         ) \
         .then(
             _the_metrics_read_were_anchored_on(some_fetch_metrics, AN_ALERT_TIME)
@@ -64,7 +64,7 @@ def test_a_metrics_call_reads_the_series_the_rule_watches() -> None:
             some_dispatcher := a_dispatcher(reads_metrics=some_fetch_metrics, rule=some_rule)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(METRICS_TOOL))
+            lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL))
         ) \
         .then(
             _the_metrics_read_were_anchored_on(some_fetch_metrics, AN_ALERT_TIME, some_rule)
@@ -86,7 +86,7 @@ def test_the_buckets_that_came_back_are_what_the_model_is_shown() -> None:
             some_dispatcher := a_dispatcher(reads_metrics=some_fetch_metrics)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(METRICS_TOOL))
+            lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL))
         ) \
         .then(
             _the_result_shows(a_bucket_that_came_back)
@@ -106,7 +106,7 @@ def test_an_alert_with_no_start_time_still_reads_the_metrics() -> None:
             some_dispatcher := a_dispatcher(reads_metrics=some_fetch_metrics, alert_time=None)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(METRICS_TOOL))
+            lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL))
         ) \
         .then(
             _the_metrics_read_were_anchored_on(some_fetch_metrics, None)
@@ -175,7 +175,7 @@ def test_a_metrics_tier_that_would_not_answer_costs_one_channel_not_the_walk() -
     # The one channel whose reader lets a failure out. Logs, changes and
     # dependencies each catch what their fetch raises and come back as a result
     # the model can read and recover from; metrics does not, so a read tier that
-    # will not answer leaves `dispatch` by exception, leaves `investigate` with
+    # will not answer leaves `hold` by exception, leaves `investigate` with
     # it, and ends the run - with every minute already retrieved thrown away and
     # the incident stranded mid-walk, no verdict and nothing said about why.
     #
@@ -199,7 +199,7 @@ def test_a_metrics_tier_that_would_not_answer_costs_one_channel_not_the_walk() -
             some_dispatcher := a_dispatcher(reads_metrics=some_fetch_metrics)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(METRICS_TOOL))
+            lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL))
         ) \
         .then(
             the_result_failed()

@@ -10,9 +10,10 @@ has to show for itself afterwards.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Sequence
+from typing import NamedTuple
 
-from core.events import Narrator, RetrievalUnanswered, nobody
+from core.events import Narrator, ResultWithheld, RetrievalUnanswered, nobody
 from core.llm import served_by_name
 from core.models import (
     DeploymentChanges,
@@ -128,6 +129,7 @@ class Dispatcher:
         self._fetch_rollout = fetch_rollout
         self._readings: list[Reading] = list(having_read)
         self._deployment_changes: dict[str, DeploymentChanges] = {}
+        self._held: list[_Held] = []
 
     @property
     def deployment_changes(self) -> dict[str, DeploymentChanges]:
@@ -161,8 +163,9 @@ class Dispatcher:
         """
         return list(self._readings)
 
-    def dispatch(self, call: ToolCall) -> ToolResult:
-        """Serves one call the model made, labelled with the call it answers.
+    def hold(self, call: ToolCall) -> ToolResult:
+        """Serves one call the model made, labelled with the call it answers -
+        with its account held until `settle` says whether the model is shown it.
 
         A name that is not a channel comes back as a failed result rather than
         as an exception: a model that invented a tool has misunderstood
@@ -170,11 +173,14 @@ class Dispatcher:
         silently ignoring the call would leave it waiting on a result that
         never comes.
 
-        A receipt is kept for what was served and for nothing else. A reading is
-        exactly the evidence that a channel was actually read - a tool name that
-        is no channel, a window that ends before it starts, a window already
-        read, all come back without one - and a row for those would be a receipt
-        for a call nobody made, in a table something later counts retrievals in.
+        A receipt is kept for what was served and for nothing else, and kept
+        here, whether or not the model is shown the answer: it records a call
+        Argus made (spec §4 principle 6), and a read withheld was still made. A
+        reading is exactly the evidence that a channel was actually read - a
+        tool name that is no channel, a window that ends before it starts, a
+        window already read, all come back without one - and a row for those
+        would be a receipt for a call nobody made, in a table something later
+        counts retrievals in.
 
         A channel that would not answer is said here, at the one point every
         call passes through, rather than at each channel that could discover it.
@@ -183,15 +189,20 @@ class Dispatcher:
         that a person reading the incident has to be able to see. What is said
         is only that the channel did not answer - the loop goes on, because the
         model has been told and may read something else instead.
+
+        The reading is kept at once rather than at `settle`, so a second call in
+        the same turn for the same window is refused as a repeat; one withheld
+        is forgotten again there, since the model never saw it.
         """
-        answer = self._serve(call)
+        narrator, release = self._narrator.holding()
+        answer = self._serve(call, narrator)
 
         if answer.unanswered is not None:
             logger.warning("channel did not answer", extra={
                 "what_was_asked": answer.unanswered.what_was_asked,
                 "because": answer.unanswered.because
             })
-            self._narrator.say(
+            narrator.say(
                 RetrievalUnanswered,
                 what_was_asked=answer.unanswered.what_was_asked,
                 because=answer.unanswered.because
@@ -201,11 +212,38 @@ class Dispatcher:
             self._readings.append(answer.reading)
             self._record(call, answer.reading, answer.result)
 
-        if answer.deployment_read is not None:
-            self._deployment_changes.setdefault(answer.deployment_read.revision,
-                                                answer.deployment_read.changes)
+        self._held.append(_Held(call, answer, release))
 
         return answer.result
+
+    def settle(self, withheld: Collection[str]) -> None:
+        """Says what each call held since the last settling did, now that it is
+        known which the model is shown.
+
+        A call sent keeps what it would always have kept: its account
+        published, its reading and any deployment it read. A call in `withheld`
+        keeps none of them - every reader of a read's account takes its lines as
+        what the model saw - and leaves one line saying its answer was not
+        shown, so the read is neither lost nor taken as read. Its receipt stays,
+        written as it was served (`hold`).
+        """
+        for held in self._held:
+            if held.call.id in withheld:
+                if held.answer.reading is not None:
+                    self._readings.remove(held.answer.reading)
+
+                logger.warning("tool result withheld", extra={"tool": held.call.name})
+                self._narrator.say(ResultWithheld, what_was_asked=held.call.name)
+
+                continue
+
+            held.release()
+
+            if held.answer.deployment_read is not None:
+                self._deployment_changes.setdefault(held.answer.deployment_read.revision,
+                                                    held.answer.deployment_read.changes)
+
+        self._held.clear()
 
     def _record(self,
                 call: ToolCall,
@@ -236,31 +274,40 @@ class Dispatcher:
             response={"content": result.content}
         )
 
-    def _serve(self, call: ToolCall) -> Served:
+    def _serve(self, call: ToolCall, narrator: Narrator) -> Served:
         return served_by_name(call, {
             METRICS_TOOL: lambda call: read_metrics(
                 call, self._alert_time, self._rule, self._fetch_metrics, self._readings,
-                self._narrator
+                narrator
             ),
             LOGS_TOOL: lambda call: read_logs(
                 call, self._onset, self._alert_time, self._fetch_logs,
-                self._readings, self._narrator, self._settings
+                self._readings, narrator, self._settings
             ),
             CHANGES_TOOL: lambda call: read_changes(
                 call, self._service, self._onset, self._alert_time,
                 self._readings_cover_the_incident, self._fetch_change_events,
-                self._readings, self._narrator, self._settings
+                self._readings, narrator, self._settings
             ),
             DEPENDENCIES_TOOL: lambda call: read_dependencies(
-                call, self._service, self._fetch_dependencies, self._narrator
+                call, self._service, self._fetch_dependencies, narrator
             ),
             DEPLOYMENT_DIFF_TOOL: lambda call: read_what_a_deployment_changed(
-                call, self._service, self._fetch_what_a_deployment_changed, self._narrator
+                call, self._service, self._fetch_what_a_deployment_changed, narrator
             ),
             ROLLOUT_TOOL: lambda call: read_the_rollout(
-                call, self._service, self._fetch_rollout, self._narrator
+                call, self._service, self._fetch_rollout, narrator
             )
         }, unknown=_no_such_channel)
+
+
+class _Held(NamedTuple):
+    """One call served and not yet settled: the call, what it produced, and
+    what publishes the account it gave."""
+
+    call: ToolCall
+    answer: Served
+    release: Callable[[], None]
 
 
 def _no_such_channel(call: ToolCall) -> Served:

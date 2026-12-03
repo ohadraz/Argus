@@ -36,6 +36,7 @@ from core.llm.replying import told_next
 from core.llm.sending_back import sent_back
 from core.llm.traced_client import TracedLLMClient
 from core.llm.turns import Ended, TurnPolicy, converse_until
+from core.llm.withholding import TOO_LARGE_TO_SEND, Sent, tokens_at_most, within_room
 
 __all__ = [
     "AnswerTruncated",
@@ -51,6 +52,8 @@ __all__ = [
     "ModelUnavailable",
     "RecordedLLMClient",
     "RequestRejected",
+    "Sent",
+    "TOO_LARGE_TO_SEND",
     "TracedLLMClient",
     "TurnPaused",
     "TurnPolicy",
@@ -63,6 +66,8 @@ __all__ = [
     "served_by_name",
     "the_call",
     "the_calls",
+    "tokens_at_most",
     "told_next",
-    "with_escapes_resolved"
+    "with_escapes_resolved",
+    "within_room"
 ]

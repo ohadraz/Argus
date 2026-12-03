@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import pytest
-from argus_testkit import Assertion, Scenario, calling
+from argus_testkit import Assertion, Scenario, calling, the_answer_was
 from core.budget import Bound, Budget, wanted_throughout
 from core.models import ToolCall, Turn
 
@@ -307,6 +307,34 @@ def test_a_budget_with_tokens_to_spare_is_not_on_its_last_turn() -> None:
 
 
 @pytest.mark.unit
+def test_the_room_after_a_turn_is_the_bound_less_the_spend_the_resend_and_an_answer() -> None:
+    # What the results may take so the next request and its answer stay inside
+    # the bound: the next request resends everything the last turn was sent and
+    # what it wrote, and its answer is reserved at the longest so far - which
+    # is not the last turn's here, so a reserve read off the last turn fails.
+    some_token_bound = 10_000
+    a_first_turn = _a_turn_charged(sent=1_000, wrote=700)
+    a_second_turn = _a_turn_charged(sent=2_000, wrote=300)
+    spent = (a_first_turn.input_tokens + a_first_turn.output_tokens
+             + a_second_turn.input_tokens + a_second_turn.output_tokens)
+    resent = a_second_turn.input_tokens + a_second_turn.output_tokens
+    the_longest_answer = a_first_turn.output_tokens
+
+    Scenario() \
+        .given(
+            some_budget := _a_budget(max_tokens=some_token_bound),
+            calling(lambda: some_budget.record(a_first_turn)),
+            calling(lambda: some_budget.record(a_second_turn))
+        ) \
+        .when(
+            lambda: some_budget.room_after(a_second_turn)
+        ) \
+        .then(
+            the_answer_was(some_token_bound - spent - resent - the_longest_answer)
+        )
+
+
+@pytest.mark.unit
 def test_a_loop_nobody_stops_is_wanted_throughout() -> None:
     # The default every loop starts with, so a caller that has no way of
     # stopping one - a script, the eval, a test about something else - gets a
@@ -441,6 +469,13 @@ def _a_budget(max_tool_calls: int = 100,
         max_seconds=max_seconds,
         now=now if now is not None else a_clock_that_reads(0.0)
     )
+
+
+def _a_turn_charged(sent: int, wrote: int) -> Turn:
+    """A turn asking for one tool, sent `sent` tokens and writing `wrote` -
+    for a test where the two directions have to differ."""
+    return _a_turn_asking_for(1).model_copy(update={"input_tokens": sent,
+                                                    "output_tokens": wrote})
 
 
 def _a_turn_asking_for(calls: int,

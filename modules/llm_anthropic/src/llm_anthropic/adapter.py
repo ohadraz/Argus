@@ -132,6 +132,29 @@ MODEL: Final = "claude-opus-5-5"
 # The investigator's, on price: Sonnet's four rates are 40% of Opus's.
 INVESTIGATION_MODEL: Final = "claude-sonnet-5-5"
 
+# How many tokens each model Argus may be configured with reads in one request -
+# its context window, a fact of the model rather than of Argus, so written beside
+# the names, as Anthropic's model table gives it. Looked up by
+# `context_window_of`, which refuses a model not held here; the worker's root
+# reads it as it starts, and refuses an agent whose token bound and room for an
+# answer reach past its model's window - the bound is what keeps a request
+# inside, and only while it fits.
+CONTEXT_WINDOWS: Final[Mapping[str, int]] = {
+    "claude-fable-5-2": 1_000_000,
+    "claude-fable-5-1": 1_000_000,
+    "claude-fable-5": 1_000_000,
+    "claude-opus-5-5": 1_000_000,
+    "claude-opus-5": 1_000_000,
+    "claude-opus-4-8": 1_000_000,
+    "claude-opus-4-7": 1_000_000,
+    "claude-opus-4-6": 1_000_000,
+    "claude-sonnet-5-5": 1_000_000,
+    "claude-sonnet-5": 1_000_000,
+    "claude-sonnet-4-6": 1_000_000,
+    "claude-haiku-5-5": 1_000_000,
+    "claude-haiku-4-5": 200_000
+}
+
 # How much room an answer gets when nobody said, aliased from the one
 # declaration (`ModelPolicy`'s) rather than repeated. Named here because the
 # contract suite asks the real API with it, and that check means something only
@@ -840,6 +863,25 @@ def an_sdk_for(settings: AnthropicSettings) -> anthropic.Anthropic:
         base_url=base_url,
         max_retries=TRANSPORT_RETRIES,
     )
+
+
+def context_window_of(model: str) -> int:
+    """How many tokens `model` reads in one request.
+
+    Raises `ValueError` for a model `CONTEXT_WINDOWS` does not hold, naming it:
+    a window guessed for a model nobody measured is a bound that holds by luck,
+    and a deployment naming a new model learns that as it starts rather than
+    when a request is refused mid-incident.
+    """
+    window = CONTEXT_WINDOWS.get(model)
+
+    if window is None:
+        raise ValueError(
+            f"[{model}] has no context window known to Argus - add it to "
+            f"llm_anthropic's CONTEXT_WINDOWS before configuring it"
+        )
+
+    return window
 
 
 def _the_standing_brief(brief: str) -> list[TextBlockParam]:

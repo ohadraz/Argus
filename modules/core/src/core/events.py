@@ -388,6 +388,28 @@ class RetrievalUnanswered(_Event):
     minute: str | None = None
 
 
+class ResultWithheld(_Event):
+    """Something a tool answered that the model was not shown, because sending
+    it would have taken the run past the tokens it may spend.
+
+    In place of the account the answer would otherwise have left - its lines -
+    since every reader of those takes them as what the model saw. Without a
+    line of its own the answer would leave no trace on the incident's page,
+    and a reader could not tell a read that was withheld from one never made.
+    Its receipt is kept all the same: it records a call Argus made, and this
+    one was made.
+
+    `what_was_asked` is the tool the model called, spelt as `RetrievalUnanswered`
+    spells a tool the model named. Not a failure of the channel: it answered,
+    and it is the run's room that could not take the answer.
+    """
+
+    kind: Literal["result-withheld"] = "result-withheld"
+    # An answer nobody read, which a rule-out is weighed against.
+    MAY_RULE_OUT: ClassVar[bool] = True
+    what_was_asked: str
+
+
 class OnsetDetected(_Event):
     """The minute the incident is judged to have started, named as the bucket
     it was found in."""
@@ -1306,6 +1328,7 @@ type IncidentEvent = Annotated[
         | AlarmDisproven
         | PlatformUnavailable
         | RetrievalUnanswered
+        | ResultWithheld
         | ActionTaken
         | VerdictReached
         | MitigationResumed
@@ -1504,3 +1527,21 @@ class Narrator:
         the event's model that validates them - this is a seam, not a schema.
         """
         publish(event(incident_id=self._incident_id, **about), self._publisher)
+
+    def holding(self) -> tuple[Narrator, Callable[[], None]]:
+        """A narrator for this incident whose events wait, and what publishes
+        them where this one would have, in the order they were said.
+
+        For an account that is true only once something later is decided: a
+        read the model may yet not be shown says it was read only if it was
+        shown. Never published, what waits is never said.
+        """
+        held: list[IncidentEvent] = []
+
+        def release() -> None:
+            for event in held:
+                publish(event, self._publisher)
+
+            held.clear()
+
+        return Narrator(self._incident_id, held.append), release

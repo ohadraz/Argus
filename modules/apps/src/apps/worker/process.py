@@ -34,7 +34,13 @@ from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
 from write_mcp_client import write_mcp
 
-from apps.worker.assembling import IncidentMemorySettings, Vendors, against, the_store_for
+from apps.worker.assembling import (
+    IncidentMemorySettings,
+    Vendors,
+    against,
+    bounds_within_their_windows,
+    the_store_for,
+)
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -71,6 +77,7 @@ def main() -> None:
     the_clock()
     settings = get_settings()
     vendors = Vendors.read()
+    bounds_within_their_windows(settings, vendors.model_settings)
     database = DatabaseSettings.of(settings)
     holding = Holding()
 

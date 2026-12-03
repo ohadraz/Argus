@@ -47,7 +47,7 @@ def test_a_change_call_naming_no_window_ends_with_the_onset_s_minute() -> None:
             some_dispatcher := a_dispatcher(reads_changes=some_fetch_changes)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(CHANGES_TOOL))
+            lambda: some_dispatcher.hold(a_call_to(CHANGES_TOOL))
         ) \
         .then(
             _the_changes_read_were(some_fetch_changes, the_default_start,
@@ -80,7 +80,7 @@ def test_a_change_source_that_cannot_be_reached_is_reported_rather_than_raised()
             some_dispatcher := a_dispatcher(reads_changes=some_fetch_changes)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(CHANGES_TOOL))
+            lambda: some_dispatcher.hold(a_call_to(CHANGES_TOOL))
         ) \
         .then(all_of(
             the_result_failed(),
@@ -110,7 +110,7 @@ def test_a_change_call_whose_window_stops_at_the_incident_ends_at_the_alert() ->
             )
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(CHANGES_TOOL))
+            lambda: some_dispatcher.hold(a_call_to(CHANGES_TOOL))
         ) \
         .then(
             _the_changes_read_were(some_fetch_changes, the_default_start, AN_ALERT_TIME)
@@ -137,7 +137,7 @@ def test_a_change_is_shown_to_the_model_without_where_a_person_opens_it() -> Non
             some_dispatcher := a_dispatcher(reads_changes=some_fetch_changes)
         ) \
         .when(
-            lambda: some_dispatcher.dispatch(a_call_to(CHANGES_TOOL))
+            lambda: some_dispatcher.hold(a_call_to(CHANGES_TOOL))
         ) \
         .then(
             _the_result_shows_the_change_and_not(reference="7c3ca00", address=some_repository)

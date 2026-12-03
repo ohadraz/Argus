@@ -33,6 +33,7 @@ from apps.worker.assembling import (
     IncidentMemorySettings,
     Vendors,
     against,
+    bounds_within_their_windows,
     the_models_at,
     the_store_for,
 )
@@ -45,11 +46,12 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
     the_answer_was,
+    the_error_mentioned,
 )
-from core import Holding, get_settings
+from core import Holding, Settings, get_settings
 from core.models import ModelPolicy
 from incident_memory.records import RememberedIncident
-from llm_anthropic import AnthropicSettings
+from llm_anthropic import AnthropicSettings, context_window_of
 from orchestrator.walk.collaborators import Collaborators
 from postgres import Connections
 from postmortem_writing import judge_policy, postmortem_policy
@@ -334,6 +336,68 @@ def test_a_process_that_keeps_no_memory_says_so_when_it_starts(
             one_record_was_logged(caplog, "apps.worker.assembling", logging.INFO,
                                   "incident memory disabled")
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("bound", "model"), [
+    pytest.param("investigation_max_tokens", "investigation_model", id="investigation"),
+    pytest.param("codefix_max_tokens", "codefix_model", id="codefix")
+])
+def test_a_token_bound_reaching_past_its_models_window_is_refused_as_the_process_starts(
+    bound: str, model: str
+) -> None:
+    # The bound keeps each request inside the model's window only while it fits
+    # there with the answer's room on top - so a bound of the whole window leaves
+    # no room for an answer. Refused where the process starts, since the other
+    # place a deployment would learn it is a request refused mid-incident.
+    models = Vendors.read().model_settings
+    the_model = getattr(models, model)
+    settings = get_settings().model_copy(update={bound: context_window_of(the_model)})
+
+    Scenario() \
+        .when(attempting(lambda: bounds_within_their_windows(settings, models))) \
+        .then(
+            all_of(
+                an_error_was_raised(ValueError),
+                the_error_mentioned(the_model)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_the_token_bounds_a_deployment_is_given_by_default_fit_their_models_windows() -> None:
+    # The other half: a check that refused the bounds and models a deployment
+    # ships with would stop every worker from starting, for nothing anybody set.
+    # The declared defaults, not the settings as read, which this machine's
+    # environment may set.
+    settings_by_default = get_settings().model_copy(update={
+        field: Settings.model_fields[field].default
+        for field in ("investigation_max_tokens", "codefix_max_tokens",
+                      "codefix_max_output_tokens")
+    })
+    models_by_default = Vendors.read().model_settings.model_copy(update={
+        field: AnthropicSettings.model_fields[field].default
+        for field in ("investigation_model", "codefix_model")
+    })
+
+    Scenario() \
+        .when(attempting(lambda: bounds_within_their_windows(settings_by_default,
+                                                             models_by_default))) \
+        .then(_nothing_was_refused())
+
+
+def _nothing_was_refused() -> Assertion[Exception | None]:
+    """That the process would start: the check raised nothing."""
+    def assertion(raised: Exception | None) -> bool:
+        if raised is not None:
+            raise AssertionError(
+                f"Expected the bounds a deployment is given by default to be accepted, "
+                f"and they were refused: {raised}"
+            )
+
+        return True
+
+    return assertion
 
 
 def _vendors_reaching_two_addresses() -> Vendors:

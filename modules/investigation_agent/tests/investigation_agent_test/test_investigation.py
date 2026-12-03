@@ -37,6 +37,7 @@ from core.events import (
     MetricsRetrieved,
     OnsetDetected,
     PlacementRecorded,
+    ResultWithheld,
     RetrievalRequested,
     RetrievalUnanswered,
 )
@@ -181,6 +182,10 @@ THE_TIME_BOUND = "time"
 # What the loop says when one turn is all that is left. Restated for the same
 # reason as the bounds above: the model has to be able to act on it.
 THE_LAST_TURN_WARNING = "last turn"
+
+# What the model is told in place of an answer too large for the room the run
+# has left. Restated for the same reason: it has to know to ask for less.
+THE_ANSWER_WITHHELD = "too large to send"
 
 # What the loop says of a weighing it cannot keep for the answer: one made a
 # turn early, or beside an answer sent back. Restated for the same reason.
@@ -2791,6 +2796,40 @@ def test_an_answer_given_twice_in_one_turn_is_sent_back_with_every_call_answered
 
 
 @pytest.mark.unit
+def test_an_answer_sent_back_with_no_room_left_is_sent_back_whole() -> None:
+    # Only what was read is ever withheld. An answer sent back is the loop's own
+    # word to the model, lost if withheld, and "ask for less of it" is the wrong
+    # thing to say in its place - so it goes whatever the room, and the bound
+    # ends the run on the turn after.
+    #
+    # The room after the first turn is the bound, less that turn's cost spent,
+    # less that turn's cost again as the next request resends it - so a bound of
+    # two turns' cost leaves none.
+    a_turn_worth_of_tokens = 1000
+    some_first_call = "toolu_first"
+    some_second_call = "toolu_second"
+    investigation = an_investigation(
+        a_model_that_says(
+            _a_turn_answering_twice(some_first_call, some_second_call).model_copy(
+                update={"input_tokens": a_turn_worth_of_tokens}
+            ),
+            a_turn_answering(an_explanation())
+        ),
+        budget=a_budget(tokens=2 * a_turn_worth_of_tokens)
+    )
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(all_of(
+            _the_first_turn_was_answered_for(investigation.model,
+                                             [some_first_call, some_second_call]),
+            _what_the_model_saw_on_turn_avoids(investigation.model, turn=1,
+                                               forbidden=THE_ANSWER_WITHHELD)
+        ))
+
+
+@pytest.mark.unit
 def test_an_answer_given_twice_on_the_last_turn_is_taken_from_the_first_call() -> None:
     # Past the last turn there is no turn to send it back to, and a refusal
     # there throws away an investigation that read plenty - so the first is
@@ -4748,6 +4787,49 @@ def test_a_log_read_the_tier_would_not_answer_is_said_rather_than_ending_the_wal
 
 
 @pytest.mark.unit
+def test_a_log_read_too_large_for_the_room_left_is_withheld_and_said_to_be() -> None:
+    # The token bound is charged after a turn is paid for, so an answer larger
+    # than the room the run has left would be sent whole and billed past it.
+    # Withheld instead: the model is told to ask for less, and the account says
+    # the answer was withheld rather than publishing lines the model never saw -
+    # every reader of those lines takes them as what it read.
+    #
+    # The room after the first turn is the bound, less that turn's cost spent,
+    # less that turn's cost again as the next request resends it - so a bound
+    # of two turns' cost and a little leaves the little for what it is sent.
+    a_turn_worth_of_tokens = 1000
+    some_room_for_what_it_is_sent = 500
+    a_line_larger_than_the_room = "11:02 ERROR checkout failed " * some_room_for_what_it_is_sent
+    published: list[IncidentEvent] = []
+    investigation = an_investigation(
+        a_model_that_says(
+            a_turn_calling(LOGS_TOOL, input_tokens=a_turn_worth_of_tokens),
+            a_turn_answering(an_explanation())
+        ),
+        budget=a_budget(tokens=2 * a_turn_worth_of_tokens + some_room_for_what_it_is_sent)
+    )
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed(a_window_that_starts_calm())),
+            calling(investigation.logs_showed([a_line_larger_than_the_room]))
+        ) \
+        .when(
+            lambda: investigation.investigate(publisher=published.append)
+        ) \
+        .then(
+            all_of(
+                _what_the_model_saw_on_turn(investigation.model, turn=1,
+                                            mentions=THE_ANSWER_WITHHELD),
+                _what_the_model_saw_on_turn_avoids(investigation.model, turn=1,
+                                                   forbidden=a_line_larger_than_the_room),
+                _no_lines_were_published(published),
+                _the_reads_said_to_have_been_withheld(published, LOGS_TOOL)
+            )
+        )
+
+
+@pytest.mark.unit
 def test_metrics_that_could_not_be_read_are_said_and_investigated_from_the_alarms_minute(
 ) -> None:
     # The read that happens before the model is ever asked, and so the failure
@@ -5192,6 +5274,41 @@ def _the_lines_published_were(published: list[IncidentEvent],
         retrieved_lines = retrieved[0].lines
         if retrieved_lines != lines:
             raise AssertionError(f"Expected the lines {lines}, got {retrieved_lines}.")
+
+        return True
+
+    return assertion
+
+
+def _no_lines_were_published(published: list[IncidentEvent]) -> Assertion[Findings]:
+    """No log lines in the account, where the model was never shown them."""
+    def assertion(dont_care_findings: Findings) -> bool:
+        retrieved = [event for event in published if isinstance(event, LogsRetrieved)]
+        if retrieved:
+            raise AssertionError(
+                f"Expected no log lines to be published for a read the model was not "
+                f"shown, and {len(retrieved)} read(s) were - which reads as lines it saw."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_reads_said_to_have_been_withheld(published: list[IncidentEvent],
+                                          *what_was_asked: str) -> Assertion[Findings]:
+    """Every answer the investigation said it did not show the model, in order -
+    by the tool that was called, so a line naming the wrong read fails as one
+    naming none does."""
+    def assertion(dont_care_findings: Findings) -> bool:
+        said = [event.what_was_asked for event in published
+                if isinstance(event, ResultWithheld)]
+
+        if said != list(what_was_asked):
+            raise AssertionError(
+                f"Expected the answers to {list(what_was_asked)} to be said to have been "
+                f"withheld, and {said} were."
+            )
 
         return True
 

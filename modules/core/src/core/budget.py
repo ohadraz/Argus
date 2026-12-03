@@ -67,7 +67,8 @@ class Budget:
 
     Nothing here is expressed to the model. A bound it could ask to extend is
     not a bound, so every one of these is arithmetic the loop does on its own,
-    between turns, whatever the model would prefer.
+    between turns, whatever the model would prefer - including the room an
+    answer has to fit in before it is sent (`room_after`).
 
     `now` is a seam rather than a call to `time.monotonic` inside, because a
     test of the time bound would otherwise have to sleep for the duration it
@@ -90,6 +91,8 @@ class Budget:
         # What the most expensive turn so far cost, which is the only honest
         # estimate of what the next one will. See `is_on_its_last_call`.
         self._dearest_turn = 0
+        # The longest answer so far, the room the next one is kept in reserve.
+        self._dearest_output = 0
 
     def record(self, turn: Turn) -> None:
         """Charges one turn against the budget.
@@ -122,6 +125,26 @@ class Budget:
         charged = turn.input_tokens + turn.output_tokens
         self._tokens += charged
         self._dearest_turn = max(self._dearest_turn, charged)
+        self._dearest_output = max(self._dearest_output, turn.output_tokens)
+
+    def room_after(self, turn: Turn) -> int:
+        """How many tokens what the model is sent after `turn` may take, so that
+        the next request and its answer stay inside the token bound.
+
+        Called once `turn` is charged. The next request resends everything
+        `turn` was sent and what it wrote, and adds what it is sent now; its
+        answer is reserved at the longest one so far, the honest estimate
+        `is_on_its_last_call` makes too. So what is left for the reply is
+        the bound, less what was spent, less that resend, less that reserve -
+        and below nothing where even a reply of nothing would cross it.
+
+        Only the token bound. A bound at or under the model's context window,
+        less its room for an answer, which the worker's root checks as it
+        starts, keeps every request under the window too.
+        """
+        resent = turn.input_tokens + turn.output_tokens
+
+        return self._max_tokens - self._tokens - resent - self._dearest_output
 
     def tokens_spent(self) -> int:
         """Every token charged so far, as a figure rather than as a verdict.

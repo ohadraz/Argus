@@ -70,6 +70,7 @@ from llm_anthropic.adapter import (
     AnthropicProvider,
     AnthropicSettings,
     an_sdk_for,
+    context_window_of,
     to_messages,
     to_tool,
     to_turn,
@@ -139,6 +140,7 @@ __all__ = [
     "AnthropicProvider",
     "AnthropicSettings",
     "an_sdk_for",
+    "context_window_of",
     "to_messages",
     "to_tool",
     "to_turn"

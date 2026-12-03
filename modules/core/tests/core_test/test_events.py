@@ -23,6 +23,7 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
+    calling,
     one_record_was_logged,
     the_answer_was,
 )
@@ -39,6 +40,7 @@ from core.events import (
     LogsRetrieved,
     MessageUnderstood,
     MitigationResumed,
+    Narrator,
     OfferExpired,
     PersonWrote,
     PlacementRecorded,
@@ -716,6 +718,40 @@ def test_publishing_reaches_nobody_by_default() -> None:
 
 
 @pytest.mark.unit
+def test_what_a_holding_narrator_says_reaches_nobody_until_it_is_released() -> None:
+    # For an account true only once something later is decided: a read the
+    # model may yet not be shown says it was read only if it was shown.
+    everything_published: list[IncidentEvent] = []
+    held, dont_care_release = Narrator(new_id(), everything_published.append).holding()
+
+    Scenario() \
+        .given(everything_published) \
+        .when(lambda: held.say(AgentInvoked, agent=Actor.INVESTIGATOR)) \
+        .then(_the_agents_invoked_were(everything_published, []))
+
+
+@pytest.mark.unit
+def test_what_a_holding_narrator_said_is_published_in_order_once_released() -> None:
+    # Where the narrator it was taken from would have published it, for the
+    # incident that one narrates.
+    everything_published: list[IncidentEvent] = []
+    some_incident = new_id()
+    held, release = Narrator(some_incident, everything_published.append).holding()
+
+    Scenario() \
+        .given(
+            calling(lambda: held.say(AgentInvoked, agent=Actor.INVESTIGATOR)),
+            calling(lambda: held.say(AgentInvoked, agent=Actor.MITIGATION))
+        ) \
+        .when(release) \
+        .then(all_of(
+            _the_agents_invoked_were(everything_published,
+                                     [Actor.INVESTIGATOR, Actor.MITIGATION]),
+            _every_event_is_about(everything_published, some_incident)
+        ))
+
+
+@pytest.mark.unit
 def test_the_fix_argus_looked_for_is_said_however_it_turned_out() -> None:
     # Code-Fix is the one step whose whole outcome is invisible in the status:
     # a mitigated incident is mitigated whether a fix was proposed, was not
@@ -1137,6 +1173,34 @@ def _what_was_published(published: list[IncidentEvent],
     def assertion(_: object) -> bool:
         if published != expected:
             raise AssertionError(f"Expected {expected} published, got {published}.")
+
+        return True
+
+    return assertion
+
+
+def _the_agents_invoked_were(published: list[IncidentEvent],
+                             agents: list[Actor]) -> Assertion[object]:
+    """Which agents the published events say were invoked, in the order they
+    were published - and that nothing else was."""
+    def assertion(_: object) -> bool:
+        invoked = [event.agent if isinstance(event, AgentInvoked) else event
+                   for event in published]
+
+        if invoked != agents:
+            raise AssertionError(f"Expected {agents} invoked, in that order, got {invoked}.")
+
+        return True
+
+    return assertion
+
+
+def _every_event_is_about(published: list[IncidentEvent], incident_id: str) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        about = {event.incident_id for event in published}
+
+        if about != {incident_id}:
+            raise AssertionError(f"Expected every event about [{incident_id}], got {about}.")
 
         return True
 

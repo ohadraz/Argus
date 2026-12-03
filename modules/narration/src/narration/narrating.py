@@ -63,6 +63,7 @@ from core.events import (
     RecoveryChecked,
     RememberingFailed,
     ResolutionOffered,
+    ResultWithheld,
     RetrievalRequested,
     RetrievalUnanswered,
     RolloutRead,
@@ -538,6 +539,8 @@ def a_narration_line(event: IncidentEvent) -> NarrationLine:
             said = _said_of_step_run_again(event)
         case RetrievalUnanswered():
             said = _said_of_retrieval_unanswered(event)
+        case ResultWithheld():
+            said = _said_of_result_withheld(event)
         case PlatformUnavailable():
             said = _said_of_platform_unavailable(event)
         case CommunicationFailed():
@@ -1150,6 +1153,18 @@ def _said_of_retrieval_unanswered(event: RetrievalUnanswered) -> _Said:
     # as qualifying the other.
     why = "" if event.because is None else f" - {event.because}"
     text = f"Could not read {emphasis}{about}{why}"
+
+    return _Said(who=who, text=text, emphasis=emphasis)
+
+
+def _said_of_result_withheld(event: ResultWithheld) -> _Said:
+    who = _ARGUS
+    # Argus's voice rather than the agent's: the agent asked and was answered,
+    # and it is the run's room, kept by Argus, that would not take the answer.
+    # The tool is set apart, as what was asked is where a read went unanswered.
+    emphasis = event.what_was_asked
+    text = (f"Did not show the agent what {emphasis} answered - it was too large "
+            f"for the tokens the run had left")
 
     return _Said(who=who, text=text, emphasis=emphasis)
 

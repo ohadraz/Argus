@@ -191,6 +191,10 @@ NO_TOKENS = 0
 # and what matters is that the model was told which turn it is on.
 THE_LAST_CALL_WARNING = "last call"
 
+# What a result too large for the room the run has left is answered with -
+# words rather than the sentence, for the reason the warning above pins words.
+THE_ANSWER_WITHHELD = "too large to send"
+
 # The words that send the model to what it was already told, not the sentence
 # carrying them - for the reason the warning above pins words rather than prose.
 WHAT_THE_CONCLUSION_ALREADY_NAMES = "read it before you search"
@@ -2647,6 +2651,92 @@ def test_a_model_whose_tokens_are_nearly_gone_is_told_so_as_well() -> None:
         ) \
         .then(
             _the_model_was_told(model, THE_LAST_CALL_WARNING)
+        )
+
+
+@pytest.mark.unit
+def test_a_file_too_large_for_the_room_left_is_withheld_and_the_model_told_so() -> None:
+    # The token bound is charged after a turn is paid for, and Code-Fix reads
+    # whole files - so a file larger than the room the run has left would be
+    # sent whole and billed past the bound. Withheld instead, and the model told
+    # to ask for less or answer from what it has.
+    #
+    # The room after the read is the bound, less the read's cost spent, less
+    # its cost again as the next request resends it - so a bound of two reads'
+    # cost and a little leaves the little for what it is sent.
+    a_generous_number_of_calls = 99
+    a_costly_read = 3_000
+    some_room_for_what_it_is_sent = 500
+    a_source_larger_than_the_room = "total += item.price\n" * some_room_for_what_it_is_sent
+    # Ended by a refusal after the read, so the source can be in nothing the
+    # model is sent but the read's own result.
+    dont_care_refusal = "the model declined to answer"
+    repository = a_repository(whose_source_is=a_source_larger_than_the_room)
+    model = _Model([asks_to_read(SOME_PATH, costing=a_costly_read),
+                    ModelRefused(dont_care_refusal)])
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: propose_fix(
+                    DONT_CARE_HYPOTHESIS,
+                    DONT_CARE_INCIDENT,
+                    settings=some_settings(
+                        max_tool_calls=a_generous_number_of_calls,
+                        max_tokens=2 * a_costly_read + some_room_for_what_it_is_sent
+                    ),
+                    conversations=model.conversations,
+                    **repository.ports()
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                _a_result_said(model, THE_ANSWER_WITHHELD),
+                _the_model_was_not_told(model, a_source_larger_than_the_room)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_submission_sent_back_with_no_room_left_is_sent_back_whole() -> None:
+    # Only what was read is ever withheld. A submission sent back is the loop's
+    # own word to the model, lost if withheld, and "ask for less of it" is the
+    # wrong thing to say in its place - so it goes whatever the room, and the
+    # bound ends the run on the turn after.
+    #
+    # The room after the submission is the bound, less its cost spent, less its
+    # cost again as the next request resends it - so a bound of two turns' cost
+    # leaves none.
+    a_generous_number_of_calls = 99
+    a_costly_turn = 3_000
+    # Ended by a refusal after the submission, so what it was told is all there is.
+    dont_care_refusal = "the model declined to answer"
+    repository = a_repository()
+    model = _Model([submits_a_fix_bringing_no_test().model_copy(
+                        update={"input_tokens": a_costly_turn}),
+                    ModelRefused(dont_care_refusal)])
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: propose_fix(
+                    DONT_CARE_HYPOTHESIS,
+                    DONT_CARE_INCIDENT,
+                    settings=some_settings(
+                        max_tool_calls=a_generous_number_of_calls,
+                        max_tokens=2 * a_costly_turn
+                    ),
+                    conversations=model.conversations,
+                    **repository.ports()
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                _a_result_said(model, WHAT_NO_TEST_IS),
+                _the_model_was_not_told(model, THE_ANSWER_WITHHELD)
+            )
         )
 
 
