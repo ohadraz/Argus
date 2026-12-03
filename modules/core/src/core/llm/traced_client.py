@@ -49,6 +49,8 @@ from core.telemetry import (
     FINISH_REASON_STOP,
     FINISH_REASON_TOOL_CALL,
     GEN_AI_CHAT_OPERATION,
+    GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_READ_INPUT_TOKENS,
+    GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_WRITE_INPUT_TOKENS,
     GEN_AI_CLIENT_OPERATION_DURATION,
     GEN_AI_CLIENT_TOKEN_USAGE,
     GEN_AI_INPUT_MESSAGES,
@@ -58,6 +60,7 @@ from core.telemetry import (
     GEN_AI_REQUEST_MAX_TOKENS,
     GEN_AI_REQUEST_MODEL,
     GEN_AI_RESPONSE_FINISH_REASONS,
+    GEN_AI_TOKEN_MODALITY,
     GEN_AI_TOKEN_TYPE,
     GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS,
     GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
@@ -79,6 +82,7 @@ from core.telemetry import (
     ROLE_ASSISTANT,
     ROLE_TOOL,
     ROLE_USER,
+    TOKEN_MODALITY_TEXT,
     TOKEN_TYPE_INPUT,
     TOKEN_TYPE_OUTPUT,
     UNIT_SECONDS,
@@ -95,7 +99,9 @@ _SCOPE = __name__
 
 
 class TracedLLMClient:
-    """Wraps an `LLMClient`, making each call a span and two metric points.
+    """Wraps an `LLMClient`, making each call a span and its measurements: how
+    long it took, what it was billed, and what the provider's cache served and
+    was written.
 
     `model`, `provider` and `room` are supplied rather than asked of the
     client, as `RecordedLLMClient`'s are: the Protocol has none of them to ask
@@ -130,6 +136,14 @@ class TracedLLMClient:
         self._tokens = measured_by.create_histogram(
             GEN_AI_CLIENT_TOKEN_USAGE, unit=UNIT_TOKENS,
             description="What a model call was billed, by kind of token."
+        )
+        self._cache_read = measured_by.create_counter(
+            GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_READ_INPUT_TOKENS, unit=UNIT_TOKENS,
+            description="The input tokens a model call was served from the provider's cache."
+        )
+        self._cache_write = measured_by.create_counter(
+            GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_WRITE_INPUT_TOKENS, unit=UNIT_TOKENS,
+            description="The input tokens a model call wrote to the provider's cache."
         )
         self._clock = clock
 
@@ -210,15 +224,28 @@ class TracedLLMClient:
         return attributes
 
     def _count(self, turn: Turn, attributes: dict[str, AttributeValue]) -> None:
-        """One token-usage point per kind of token.
+        """One token-usage point per kind of token, and what the cache served
+        and was written, each on its own counter.
 
         A turn's input is already the convention's - every token that went in,
-        the cache counts parts of it - so it is recorded as the turn gives it.
+        the cache counts parts of it - so it is recorded as the turn gives it,
+        and the cache counts go on counters of their own rather than as more
+        points of the token metric, where a sum over it would count them twice.
+        Added only where there is something to add: the convention has every
+        measurement on them a strictly positive one, labelled with what kind of
+        content it was. The span still says zero where nothing was cached.
         """
         self._tokens.record(turn.input_tokens,
                             {**attributes, GEN_AI_TOKEN_TYPE: TOKEN_TYPE_INPUT})
         self._tokens.record(turn.output_tokens,
                             {**attributes, GEN_AI_TOKEN_TYPE: TOKEN_TYPE_OUTPUT})
+        in_text = {**attributes, GEN_AI_TOKEN_MODALITY: TOKEN_MODALITY_TEXT}
+
+        if turn.cache_read_tokens > 0:
+            self._cache_read.add(turn.cache_read_tokens, in_text)
+
+        if turn.cache_write_tokens > 0:
+            self._cache_write.add(turn.cache_write_tokens, in_text)
 
 
 def _what_it_cost(turn: Turn) -> dict[str, AttributeValue]:

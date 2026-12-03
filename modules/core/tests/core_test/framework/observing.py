@@ -15,7 +15,11 @@ from typing import Any
 
 from opentelemetry.metrics import Meter
 from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import HistogramDataPoint, InMemoryMetricReader
+from opentelemetry.sdk.metrics.export import (
+    HistogramDataPoint,
+    InMemoryMetricReader,
+    NumberDataPoint,
+)
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -55,6 +59,15 @@ class Observed:
 
     def points_of(self, metric: str) -> list[HistogramDataPoint]:
         """Every point recorded on one histogram, whatever its attributes."""
+        return [point for point in self._points_of(metric)
+                if isinstance(point, HistogramDataPoint)]
+
+    def counter_points_of(self, metric: str) -> list[NumberDataPoint]:
+        """Every point added up on one counter, whatever its attributes."""
+        return [point for point in self._points_of(metric)
+                if isinstance(point, NumberDataPoint)]
+
+    def _points_of(self, metric: str) -> list[Any]:
         collected = self._reader.get_metrics_data()
 
         if collected is None:
@@ -67,7 +80,6 @@ class Observed:
             for recorded in scope.metrics
             if recorded.name == metric
             for point in recorded.data.data_points
-            if isinstance(point, HistogramDataPoint)
         ]
 
 
@@ -75,5 +87,5 @@ def observing() -> Observed:
     return Observed()
 
 
-def attributes_of(point: HistogramDataPoint) -> dict[str, Any]:
+def attributes_of(point: HistogramDataPoint | NumberDataPoint) -> dict[str, Any]:
     return dict(point.attributes or {})

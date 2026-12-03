@@ -80,6 +80,23 @@ GEN_AI_CLIENT_TOKEN_USAGE: Final = "gen_ai.client.token.usage"
 GEN_AI_TOKEN_TYPE: Final = "gen_ai.token.type"
 TOKEN_TYPE_INPUT: Final = "input"
 TOKEN_TYPE_OUTPUT: Final = "output"
+# What a call read from the provider's cache and wrote to it, each a counter of
+# its own (the OTel GenAI conventions, semantic-conventions-genai). The
+# convention defines both as parts of `gen_ai.client.inference.usage.input_tokens`,
+# which Argus does not record; here they are parts of the token metric's input
+# points, and kept off that metric, which has no kind of point for them, so
+# nothing summing it counts them twice.
+GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_READ_INPUT_TOKENS: Final = (
+    "gen_ai.client.inference.usage.cache_read.input_tokens"
+)
+GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_WRITE_INPUT_TOKENS: Final = (
+    "gen_ai.client.inference.usage.cache_write.input_tokens"
+)
+# What kind of content the counted tokens were, which both counters require.
+# Text, and known rather than `unknown`: Argus sends a model nothing but text,
+# so every token it is billed is text by construction.
+GEN_AI_TOKEN_MODALITY: Final = "gen_ai.token.modality"
+TOKEN_MODALITY_TEXT: Final = "text"
 
 # UCUM, as OTel's metrics are unit-ed.
 UNIT_SECONDS: Final = "s"

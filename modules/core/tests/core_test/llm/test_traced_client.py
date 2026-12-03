@@ -1,4 +1,4 @@
-"""Every model call Argus makes, as a span and two measurements.
+"""Every model call Argus makes, as a span and its measurements.
 
 An `LLMClient` that wraps another and reports what passed through it - a
 decorator for the reason `RecordedLLMClient` is one, and beside it rather than
@@ -37,6 +37,8 @@ from core.models.turn import ToolCall, Turn
 from core.telemetry import (
     ARGUS_AGENT,
     ERROR_TYPE,
+    GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_READ_INPUT_TOKENS,
+    GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_WRITE_INPUT_TOKENS,
     GEN_AI_CLIENT_OPERATION_DURATION,
     GEN_AI_CLIENT_TOKEN_USAGE,
     GEN_AI_INPUT_MESSAGES,
@@ -46,6 +48,7 @@ from core.telemetry import (
     GEN_AI_REQUEST_MAX_TOKENS,
     GEN_AI_REQUEST_MODEL,
     GEN_AI_RESPONSE_FINISH_REASONS,
+    GEN_AI_TOKEN_MODALITY,
     GEN_AI_TOKEN_TYPE,
     GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS,
     GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
@@ -63,6 +66,12 @@ SOME_PROVIDER = "anthropic"
 SOME_ROOM = 16_000
 
 DONT_CARE_TRANSCRIPT: Transcript = [Ask(text="dont care what was asked")]
+
+# What each cache count carries: whose call it was, and that its tokens were
+# text - the one kind Argus sends.
+WHAT_A_CACHE_COUNT_IS_LABELLED = {GEN_AI_REQUEST_MODEL: SOME_MODEL,
+                                  GEN_AI_PROVIDER_NAME: SOME_PROVIDER,
+                                  GEN_AI_TOKEN_MODALITY: "text"}
 
 
 @pytest.mark.unit
@@ -131,6 +140,72 @@ def test_every_input_token_is_counted_as_input_once() -> None:
                 }),
                 _one_point_of(observed, GEN_AI_CLIENT_TOKEN_USAGE,
                               summing=some_input, labelled={GEN_AI_TOKEN_TYPE: "input"})
+            )
+        )
+
+
+@pytest.mark.unit
+def test_what_the_cache_served_and_was_written_is_counted_apart_from_the_input() -> None:
+    # Billed at a tenth of an input token and at a quarter more than one, so a
+    # dashboard of what the walks cost needs them as numbers of their own -
+    # and as counters of their own, beside the input rather than among its
+    # points, since they are parts of it: a third and a fourth kind of point
+    # on the token metric would have every sum over it count them twice.
+    some_uncached_input = 22
+    some_cache_read = 9_479
+    some_cache_write = 1_204
+    a_turn = Turn(
+        text="dont care",
+        tool_calls=[],
+        input_tokens=some_uncached_input + some_cache_read + some_cache_write,
+        output_tokens=308,
+        cache_read_tokens=some_cache_read,
+        cache_write_tokens=some_cache_write
+    )
+
+    Scenario() \
+        .given(
+            observed := observing()
+        ) \
+        .when(
+            lambda: _a_traced_client(_a_client_that_answers(a_turn), observed)
+                .converse(DONT_CARE_TRANSCRIPT, [])
+        ) \
+        .then(
+            all_of(
+                _one_count_of(observed, GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_READ_INPUT_TOKENS,
+                              adding_up_to=some_cache_read,
+                              labelled=WHAT_A_CACHE_COUNT_IS_LABELLED),
+                _one_count_of(observed, GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_WRITE_INPUT_TOKENS,
+                              adding_up_to=some_cache_write,
+                              labelled=WHAT_A_CACHE_COUNT_IS_LABELLED),
+                _the_token_metric_counts_only("input", "output", observed=observed)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_call_that_used_no_cache_adds_nothing_to_either_count() -> None:
+    # Every first turn of a walk, and every turn against a model that does not
+    # cache. The convention has every measurement on these counters a strictly
+    # positive one, so a call with nothing to add adds nothing - the span is
+    # where it says it read none.
+    a_turn = Turn(text="dont care", tool_calls=[], input_tokens=100, output_tokens=40)
+
+    Scenario() \
+        .given(
+            observed := observing()
+        ) \
+        .when(
+            lambda: _a_traced_client(_a_client_that_answers(a_turn), observed)
+                .converse(DONT_CARE_TRANSCRIPT, [])
+        ) \
+        .then(
+            all_of(
+                _nothing_was_counted_on(observed,
+                                        GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_READ_INPUT_TOKENS),
+                _nothing_was_counted_on(observed,
+                                        GEN_AI_CLIENT_INFERENCE_USAGE_CACHE_WRITE_INPUT_TOKENS)
             )
         )
 
@@ -453,6 +528,66 @@ def _the_span_failed(observed: Observed) -> Assertion[Any]:
 
         if status is not StatusCode.ERROR:
             raise AssertionError(f"Expected the span's status to be ERROR, got [{status.name}].")
+
+        return True
+
+    return assertion
+
+
+def _one_count_of(observed: Observed,
+                  metric: str,
+                  adding_up_to: int,
+                  labelled: dict[str, Any]) -> Assertion[Any]:
+    """That exactly one point of the counter carries these labels, and that it
+    adds up to this."""
+    def assertion(_result: Any) -> bool:
+        points = observed.counter_points_of(metric)
+        matching = [
+            point for point in points
+            if labelled.items() <= attributes_of(point).items()
+        ]
+
+        if len(matching) != 1:
+            raise AssertionError(
+                f"Expected one point of [{metric}] labelled {labelled}, and there were "
+                f"{len(matching)} among {[attributes_of(point) for point in points]}."
+            )
+
+        if matching[0].value != adding_up_to:
+            raise AssertionError(
+                f"Expected [{metric}] to add up to [{adding_up_to}], and it added up to "
+                f"[{matching[0].value}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _nothing_was_counted_on(observed: Observed, metric: str) -> Assertion[Any]:
+    def assertion(_result: Any) -> bool:
+        counted = [(attributes_of(point), point.value)
+                   for point in observed.counter_points_of(metric)]
+
+        if counted:
+            raise AssertionError(f"Expected nothing counted on [{metric}], got {counted}.")
+
+        return True
+
+    return assertion
+
+
+def _the_token_metric_counts_only(*kinds: str, observed: Observed) -> Assertion[Any]:
+    """That every point of the token metric is one of these kinds of token."""
+    def assertion(_result: Any) -> bool:
+        counted = sorted(str(attributes_of(point).get(GEN_AI_TOKEN_TYPE))
+                         for point in observed.points_of(GEN_AI_CLIENT_TOKEN_USAGE))
+
+        if counted != sorted(kinds):
+            raise AssertionError(
+                f"Expected the token metric to count {sorted(kinds)}, and it counted "
+                f"{counted}."
+            )
 
         return True
 
