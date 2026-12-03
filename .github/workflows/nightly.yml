@@ -159,6 +159,18 @@ jobs:
           # name - see `ci.yml` for why it has no default.
           UNLEASH_ADMIN_TOKEN: "*:*.argus-agent-token"
 
+      # The replay's divergence report - see `ci.yml`'s step of the same name
+      # for what it holds and why it can never fail the job.
+      - name: Keep the replay's divergence report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-divergence-both
+          path: Argus/.e2e-reports/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
       # Committed only where the figures actually moved. A commit a night that
       # says nothing is a commit a night somebody has to read past.
       - name: Commit the durations where they changed
@@ -248,3 +260,15 @@ jobs:
           # walked. Here rather than on the timing run above, whose figures
           # shard the push-time suite and would be a minute a case too long.
           METRICS_REPORTING_LAG_MINUTES: "1"
+
+      # The replay's divergence report - see `ci.yml`'s step of the same name.
+      # Named by mode, so the two legs of the matrix keep one each.
+      - name: Keep the replay's divergence report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-divergence-${{ matrix.mode }}
+          path: Argus/.e2e-reports/
+          include-hidden-files: true
+          if-no-files-found: ignore

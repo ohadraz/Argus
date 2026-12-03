@@ -20,7 +20,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import re
 import time
 import uuid
 from collections import deque
@@ -34,6 +33,7 @@ from pydantic import BaseModel, model_validator
 
 from anthropic_double import recordings
 from anthropic_double.clock import moved_in
+from anthropic_double.questions import the_parts_that_differ
 from anthropic_double.streaming import SSE_MEDIA_TYPE, as_stream, from_stream
 
 UPSTREAM_BASE_URL = os.environ.get("ANTHROPIC_DOUBLE_UPSTREAM", "https://api.anthropic.com")
@@ -204,9 +204,17 @@ class _State:
         # A hold for the first call the queue cannot answer, asked for and not
         # yet caught.
         self.holding_when_dry: bool = False
+        # Every recording served, by name, in the order first served - so a
+        # recording missing from `diverged` can be told apart as one served to
+        # its own question rather than one never served at all.
+        self.served: list[str] = []
         # Each recording served to a question other than the one it answered,
-        # by name, with the part of the question that differed.
-        self.diverged: dict[str, str] = {}
+        # by name, with every part of the question that differed.
+        self.diverged: dict[str, list[str]] = {}
+        # And the question each of them was served to, whole and unmasked, so
+        # a reader can apply a mask of its own to it - a report read against a
+        # later mask, or two runs' questions set side by side.
+        self.questions_asked: dict[str, dict[str, Any]] = {}
 
     def reset(self) -> None:
         self.seeds.clear()
@@ -217,7 +225,9 @@ class _State:
         self.held = False
         self.held_tools = []
         self.holding_when_dry = False
+        self.served.clear()
         self.diverged.clear()
+        self.questions_asked.clear()
 
     def catches(self) -> bool:
         """Whether the hold catches the call now arriving - the first to arrive
@@ -397,7 +407,9 @@ def state() -> dict[str, Any]:
         "holding_when_dry": _state.holding_when_dry,
         "held": _state.held,
         "held_tools": _state.held_tools,
+        "served": _state.served,
         "diverged": _state.diverged,
+        "questions_asked": _state.questions_asked,
         "available_recordings": recordings.available(),
     }
 
@@ -410,93 +422,6 @@ def _error_body(status: int) -> dict[str, Any]:
             "message": f"seeded {status} from the anthropic double",
         },
     }
-
-
-def _the_part_that_differs(recorded: dict[str, Any], asked: dict[str, Any]) -> str | None:
-    """Which part of the question a recorded answer was given to differs from
-    the question now asked - `None` where neither does.
-
-    Two parts, compared two ways, because a replay never asks exactly the
-    question its recording answered. The brief carries the run's own instants,
-    incident id and measured figures, so a run that changed nothing still asks
-    with different numbers in it - and a comparison that counted those would
-    report every recording stale on every run.
-
-    So everything but the conversation - the instructions, the tools, the
-    model, its budget and its effort - is compared exactly: those differ only
-    where the code changed. Every field rather than a list of them, so a field
-    the adapter starts sending tomorrow shows as a difference instead of
-    passing unread; only what says how a question travels, and cannot change
-    its answer, is left out.
-
-    The conversation is compared with every id and digit masked out: what is
-    left is the wording of the brief and which lines it holds, which differ
-    where a sentence changed or the run took a different branch - and either
-    is a different question.
-    """
-    def all_but_the_conversation(body: dict[str, Any]) -> dict[str, Any]:
-        return {field: value for field, value in body.items()
-                if field != _THE_CONVERSATION and field not in _HOW_IT_TRAVELS}
-
-    if all_but_the_conversation(recorded) != all_but_the_conversation(asked):
-        return "instructions"
-
-    if _masked(recorded.get(_THE_CONVERSATION)) != _masked(asked.get(_THE_CONVERSATION)):
-        return "conversation"
-
-    return None
-
-
-# The field of a Messages API request that holds the conversation.
-_THE_CONVERSATION: Final = "messages"
-
-# The fields that say how a question travels and cannot change its answer:
-# streamed or not, and where the cache breakpoints sit.
-_HOW_IT_TRAVELS: Final = frozenset({"stream", "cache_control"})
-
-# What a run writes into a question differently every time it runs, masked out
-# of the conversation before it is compared: an id - a uuid, whose groups can be
-# all letters, or a run of hex long enough to be a commit - and any digit, which
-# takes an instant, a measured figure, a count and a port with it.
-_RUN_SPECIFIC: Final = re.compile(
-    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-    r"|\b[0-9a-f]{7,40}\b"
-    r"|\d+"
-)
-
-# A span of time, masked whole before its digits are: which units it names, and
-# whether each is said in the singular, are run timing as much as its digits are
-# - a span landing on a whole minute drops its seconds, one landing on a single
-# second says "second", and one under a second says neither.
-_A_SPAN: Final = re.compile(
-    r"\b\d+ (?:day|hour|minute|second)s?(?: \d+ (?:day|hour|minute|second)s?)*\b"
-    r"|\bless than a second\b"
-)
-
-
-# A day as a reader says one - "Oct 16" - masked whole before its digits are:
-# the shift follows the day a replay runs, so its month moves as its digits
-# do. Only beside a day number, so "May" as a word is still compared.
-_A_DAY: Final = re.compile(
-    r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\b"
-)
-
-
-# A run of rows that are nothing but masked figures - a metrics table, one
-# minute a line - said as one row, after the digits are masked. How many
-# minutes a read covers is run timing too: a walk reading one minute later
-# than its recording holds one more row, and the question is the same one.
-# Matched in the dumped text, where a line ends in an escaped newline, and
-# only from a line's start: a line that merely ends in figures is not a row.
-_A_RUN_OF_ROWS: Final = re.compile(r"(?<=\\n)(?:[-.,:TZ ]*#[-#.,:TZ ]*\\n)+")
-
-
-def _masked(conversation: Any) -> str:
-    """A conversation as one canonical text, with everything a run writes
-    differently each time masked out."""
-    said = json.dumps(conversation, sort_keys=True)
-    said = _RUN_SPECIFIC.sub("#", _A_SPAN.sub("#", _A_DAY.sub("#", said)))
-    return _A_RUN_OF_ROWS.sub(r"#\\n", said)
 
 
 def _moved_on_arrival(seed: Seed, body: dict[str, Any]) -> dict[str, Any]:
@@ -530,17 +455,22 @@ def _serve(seed: Seed, streaming: bool = False, asked: dict[str, Any] | None = N
     A recorded answer is still served when the question it answered has since
     changed - a replay is not the place a stale recording fails, the case's own
     assertions are - but the name goes on the list `/double-control/state`
-    reports, which is what a partial re-record is chosen from.
+    reports, which is what a partial re-record is chosen from, with the
+    question it was served to beside it.
     """
     # A body rebased from a recording is compared as that recording: the
     # question it answered is the recording's, whatever instants it now names.
     named = seed.recording or seed.recorded_as
+    if named is not None and named not in _state.served:
+        _state.served.append(named)
+
     if named is not None and asked is not None:
         recorded_question = recordings.load_question(named)
         if recorded_question is not None:
-            differs = _the_part_that_differs(recorded_question, asked)
-            if differs is not None:
+            differs = the_parts_that_differ(recorded_question, asked)
+            if differs:
                 _state.diverged[named] = differs
+                _state.questions_asked[named] = asked
 
     if seed.recording is not None:
         answered = recordings.load(seed.recording)

@@ -387,7 +387,7 @@ def mode_of_capture(capture: Path) -> str | None:
     return None
 
 
-def modes_of(name: str, diverged: dict[str, str], capture: Path) -> list[str]:
+def modes_of(name: str, diverged: dict[str, list[str]], capture: Path) -> list[str]:
     """The mode the run replayed - the capture's own, where it says; else the diverged
     map's, where anything diverged; else the first mode the set is recorded in."""
     own = mode_of_capture(capture)

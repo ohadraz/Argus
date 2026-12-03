@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import subprocess
 import sys
 import time
+import warnings
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 import httpx2
 import pytest
@@ -88,11 +91,72 @@ _A_READER_THAT_PARKS_NOTHING = "the e2e teardown"
 # can be read. Named in the noxfile too, which sets it; nothing reads it but
 # this fixture.
 _HOLD_VARIABLE = "ARGUS_E2E_HOLD"
-_THE_HOLDER = Path(__file__).resolve().parents[2] / "scripts" / "hold_the_stack.py"
+_THE_REPOSITORY = Path(__file__).resolve().parents[2]
+_THE_HOLDER = _THE_REPOSITORY / "scripts" / "hold_the_stack.py"
+
+# Every double standing in for the model, by the role of whoever asks it, so a
+# report says which of them served a recording to a question it did not answer.
+_THE_MODEL_DOUBLES: Final = (
+    ("walk", ANTHROPIC_DOUBLE_BASE_URL),
+    ("judge", JUDGE_ANTHROPIC_DOUBLE_BASE_URL),
+    ("intent", INTENT_ANTHROPIC_DOUBLE_BASE_URL)
+)
+
+# Where a run's divergence reports are written, one file per mode - read by
+# `scripts/check_question_matching.py`, and uploaded by CI. Hidden, so the
+# repository's blanket rule keeps it out of git.
+_THE_REPORTS = _THE_REPOSITORY / ".e2e-reports"
+
+
+@dataclass(frozen=True)
+class _DivergenceReport:
+    """Where this session reports what the model doubles were asked that their
+    recordings did not answer, and what every line of it is stamped with: the
+    commit the run's recordings and code are at, and whether the tree held
+    anything that commit does not - a report from a dirty tree describes
+    recordings and briefs no commit holds."""
+
+    path: Path
+    mode: str
+    commit: str | None
+    clean: bool
+
+
+@pytest.fixture(scope="session")
+def the_divergence_report() -> _DivergenceReport:
+    """This session's divergence report, emptied as the session starts, so it
+    holds this run's cases alone.
+
+    One file per mode, so a local replay running each mode as a session of its
+    own keeps every mode's lines. Never fails the session: a report that cannot
+    be begun is said as a warning, and the cases run as they would without it.
+    """
+    mode = get_settings().code_search.value
+    path = _THE_REPORTS / f"divergence-{mode}.jsonl"
+
+    try:
+        commit = _git("rev-parse", "HEAD")
+        changed = _git("status", "--porcelain", "--untracked-files=no")
+        _THE_REPORTS.mkdir(exist_ok=True)
+        path.write_text("", encoding="utf-8")
+    except (OSError, subprocess.CalledProcessError) as failure:
+        warnings.warn(f"The divergence report was not begun: {failure!r}.", stacklevel=1)
+        return _DivergenceReport(path, mode, None, False)
+
+    return _DivergenceReport(path, mode, commit, changed == "")
+
+
+def _git(*arguments: str) -> str:
+    return subprocess.run(
+        ["git", *arguments], cwd=_THE_REPOSITORY, check=True, capture_output=True, text=True
+    ).stdout.strip()
 
 
 @pytest.fixture(autouse=True)
-def a_world_each_case_leaves_as_it_found_it() -> Iterator[None]:
+def a_world_each_case_leaves_as_it_found_it(
+    request: pytest.FixtureRequest,
+    the_divergence_report: _DivergenceReport
+) -> Iterator[None]:
     """Puts Argus and the Target Environment back the way the stack starts them.
 
     Every case, not only the ones that obviously dirty something. Argus now
@@ -147,6 +211,11 @@ def a_world_each_case_leaves_as_it_found_it() -> Iterator[None]:
       one case is evidence in the next, whatever state the flag itself was left
       in. It goes last because every step above is itself a change the provider
       records.
+    - and then, before the doubles forget it, what each model double served -
+      and which of it went to a question its recording did not answer - is
+      appended to the session's divergence report. Read once every run has
+      stopped, so it holds every question the case's walks asked. Report-only:
+      a line that cannot be written is a warning, never the case's failure.
     - and then every double that is the suite's alone is emptied - the walk's
       model, its judge's, the intent reader's, Slack and GitHub. They are the
       parties here that are neither Argus nor the Target Environment, and each
@@ -200,6 +269,7 @@ def a_world_each_case_leaves_as_it_found_it() -> Iterator[None]:
     _every_table_was_emptied()
     _long_term_memory_was_forgotten()
     the_target_environment_was_put_back()
+    _what_was_asked_was_reported(the_divergence_report, request.node.nodeid)
     _every_double_was_emptied()
     # Before either raise, so a case whose walk failed still hands the next one
     # an index that is current.
@@ -501,6 +571,55 @@ def _the_index_describes_what_is_deployed() -> None:
             )
 
         time.sleep(_SETTLING_POLL_SECONDS)
+
+
+def _what_was_asked_was_reported(report: _DivergenceReport, case: str) -> None:
+    """Appends one line to the report for `case`: per model double, every
+    recording it served, and each it served to a question other than its own,
+    with the parts that differed and the question asked, whole.
+
+    Every recording served, not only those that diverged: a case's walks are
+    withdrawn wherever they have got to when it ends, so two runs of it can
+    serve different recordings - and a recording one run never served says
+    nothing about the question the other asked it.
+
+    One line for every case, whatever diverged, so a reader can tell a case
+    whose walks asked their recordings' own questions from one that never ran.
+    A double nothing is listening for is passed over, as
+    `_every_double_was_emptied` passes over one, and is absent from the line.
+    Never fails the case: this is a report, and a line it cannot write is said
+    as a warning.
+    """
+    try:
+        doubles: dict[str, dict[str, Any]] = {}
+
+        for role, double in _THE_MODEL_DOUBLES:
+            try:
+                state = httpx2.get(
+                    f"{double}/double-control/state", timeout=REQUEST_TIMEOUT_SECONDS
+                )
+            except httpx2.ConnectError:
+                continue
+
+            state.raise_for_status()
+            held = state.json()
+            doubles[role] = {
+                "served": held["served"],
+                "diverged": {
+                    recording: {"parts": parts, "asked": held["questions_asked"][recording]}
+                    for recording, parts in held["diverged"].items()
+                }
+            }
+
+        line = {"case": case, "mode": report.mode, "commit": report.commit,
+                "clean": report.clean, "doubles": doubles}
+
+        with report.path.open("a", encoding="utf-8", newline="\n") as written:
+            written.write(json.dumps(line, sort_keys=True) + "\n")
+    # Every failure, not a list of them: whatever stops the line - a double
+    # answering in a shape this does not expect included - stops only the line.
+    except Exception as failure:
+        warnings.warn(f"[{case}]'s divergence was not reported: {failure!r}.", stacklevel=1)
 
 
 def _every_double_was_emptied() -> None:

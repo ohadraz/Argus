@@ -221,6 +221,24 @@ jobs:
           # same author and Argus cannot tell its own change from a person's.
           UNLEASH_ADMIN_TOKEN: "*:*.argus-agent-token"
 
+      # Every recording the double served to a question other than its own,
+      # with the question asked whole, one line per case - read by
+      # `scripts/check_question_matching.py`. Report-only: kept after a red run
+      # as after a green one, and an upload that fails leaves the job as it
+      # was. Named per share, because two shares uploading under one name would
+      # refuse the second.
+      # `.e2e-reports/` is hidden, and the action leaves hidden files out unless
+      # told otherwise.
+      - name: Keep the replay's divergence report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-divergence-both-shard-${{ matrix.shard }}
+          path: Argus/.e2e-reports/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
   detect-changes:
     runs-on: ubuntu-latest
     permissions:
