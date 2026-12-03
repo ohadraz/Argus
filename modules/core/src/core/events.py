@@ -1194,6 +1194,11 @@ class MessageUnderstood(_Event):
     says Argus understood it and what it made of it - including that it made nothing of
     it, which is an answer a person who wrote "thanks" is owed as much as one
     who wrote "it's fixed".
+
+    `unclassified` is a message nobody could classify - the model gave no
+    usable answer, or the intent reader gave up asking - taken as asking for
+    nothing so it holds nothing up, and said as such: one the model read as
+    nothing to act on is another thing.
     """
 
     kind: Literal["message-understood"] = "message-understood"
@@ -1201,6 +1206,7 @@ class MessageUnderstood(_Event):
     MAY_RULE_OUT: ClassVar[bool] = True
     message: Reference
     meaning: Meaning
+    unclassified: bool = False
 
 
 class ResolutionOffered(_Event):

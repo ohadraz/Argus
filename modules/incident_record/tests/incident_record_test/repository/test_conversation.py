@@ -6,7 +6,9 @@ here rather than off the account of it. So what this owes its readers is that a
 message written is found again by its own name, whole, and that a message the
 chat platform delivers twice is one message. And that a question understood is
 owed its answer until one write says it was given - only one, so the person is
-told it once.
+told it once. And that a message the intent reader failed at waits its time
+before it is found again, holding back only what was written after it in its
+own incident, with how it failed so far read back from the write that kept it.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from argus_testkit import (
 )
 from core.models import (
     Alert,
+    FailedSoFar,
     IncidentStatus,
     Meaning,
     Offer,
@@ -49,6 +52,9 @@ SOME_PERSON = "U-some-person"
 SOME_NAME = "Some Person"
 SOME_WORDS = "it's the checkout flag, not the other one"
 SOME_TIME = datetime(2026, 10, 11, 1, 0, tzinfo=UTC)
+# A moment the intent reader looks at, after every message here was written.
+SOME_NOW = SOME_TIME + timedelta(hours=1)
+SOME_WHILE = timedelta(seconds=30)
 
 
 @pytest.mark.integration
@@ -320,24 +326,137 @@ def test_the_messages_nobody_has_understood_are_found_oldest_first_in_every_inci
                 calling(lambda: conversation.understood(conn, already_understood.message,
                                                         Meaning.OTHER))
             ) \
-            .when(lambda: conversation.get_not_understood(conn, 10)) \
+            .when(lambda: conversation.get_not_understood(conn, SOME_NOW, 10)) \
             .then(_the_messages_found_are([the_earliest, the_latest]))
+
+
+@pytest.mark.integration
+def test_only_each_incidents_oldest_message_nobody_has_understood_is_found() -> None:
+    # The one after it is found once it is understood, so an incident's
+    # messages are understood in the order written whatever becomes of each.
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        the_earlier = _a_message_at(some_incident, "1.000100", minutes=1)
+        the_later = _a_message_at(some_incident, "2.000200", minutes=2)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, the_later)),
+                calling(lambda: conversation.write(conn, the_earlier))
+            ) \
+            .when(lambda: conversation.get_not_understood(conn, SOME_NOW, 10)) \
+            .then(_the_messages_found_are([the_earlier]))
 
 
 @pytest.mark.integration
 def test_no_more_messages_nobody_has_understood_are_found_than_were_asked_for() -> None:
     with connect_from_env() as conn:
         some_incident = an_incident_created_for(conn, _an_alert())
+        some_other_incident = an_incident_created_for(conn, _an_alert())
         the_earliest = _a_message_at(some_incident, "1.000100", minutes=1)
-        the_latest = _a_message_at(some_incident, "2.000200", minutes=2)
+        the_latest = _a_message_at(some_other_incident, "2.000200", minutes=2)
 
         Scenario() \
             .given(
                 calling(lambda: conversation.write(conn, the_latest)),
                 calling(lambda: conversation.write(conn, the_earliest))
             ) \
-            .when(lambda: conversation.get_not_understood(conn, 1)) \
+            .when(lambda: conversation.get_not_understood(conn, SOME_NOW, 1)) \
             .then(_the_messages_found_are([the_earliest]))
+
+
+@pytest.mark.integration
+def test_a_message_waiting_to_be_tried_again_holds_back_its_own_incident_and_no_other() -> None:
+    # One message the intent reader keeps failing at must not stop it at every
+    # other incident's - and must still stop the messages after it in its own,
+    # which would otherwise be understood before it.
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        some_other_incident = an_incident_created_for(conn, _an_alert())
+        waiting = _a_message_at(some_incident, "1.000100", minutes=1)
+        held_back = _a_message_at(some_incident, "2.000200", minutes=2)
+        elsewhere = _a_message_at(some_other_incident, "3.000300", minutes=3)
+
+        Scenario() \
+            .given(
+                calling(lambda: _written(conn, waiting, held_back, elsewhere)),
+                calling(lambda: _not_understood_yet(conn, waiting, retry_at=SOME_NOW + SOME_WHILE))
+            ) \
+            .when(lambda: conversation.get_not_understood(conn, SOME_NOW, 10)) \
+            .then(_the_messages_found_are([elsewhere]))
+
+
+@pytest.mark.integration
+def test_a_message_whose_time_to_be_tried_again_has_come_is_found() -> None:
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: _not_understood_yet(conn, written, retry_at=SOME_NOW))
+            ) \
+            .when(lambda: conversation.get_not_understood(conn, SOME_NOW, 10)) \
+            .then(_the_messages_found_are([written]))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("counted", "so_far"), [(True, 1), (False, 0)],
+                         ids=["counted", "the-models"])
+def test_a_first_failure_to_understand_says_it_is_the_first_and_when_it_was(
+        counted: bool, so_far: int) -> None:
+    # The model's failures are kept - they start the day the message is given
+    # up on after - and not counted, since every message meets them alike.
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+
+        Scenario() \
+            .given(calling(lambda: conversation.write(conn, _a_message_in(some_incident,
+                                                                          SOME_WORDS)))) \
+            .when(lambda: conversation.not_understood_yet(conn, SOME_MESSAGE, counted=counted,
+                                                          now=SOME_NOW,
+                                                          retry_at=SOME_NOW + SOME_WHILE)) \
+            .then(_it_failed_so_far(FailedSoFar(counted=so_far, since=SOME_NOW)))
+
+
+@pytest.mark.integration
+def test_a_later_failure_to_understand_adds_to_the_count_and_keeps_when_the_first_was() -> None:
+    # Read back from the write itself, so whatever decides on it decides by
+    # what the write left rather than by a read taken before it.
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+        the_next_failure = SOME_NOW + SOME_WHILE
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: _not_understood_yet(conn, written, retry_at=the_next_failure))
+            ) \
+            .when(lambda: conversation.not_understood_yet(conn, SOME_MESSAGE, counted=True,
+                                                          now=the_next_failure,
+                                                          retry_at=the_next_failure + SOME_WHILE)) \
+            .then(_it_failed_so_far(FailedSoFar(counted=2, since=SOME_NOW)))
+
+
+@pytest.mark.integration
+def test_a_failure_to_understand_a_message_understood_meanwhile_keeps_nothing() -> None:
+    # Understood by the time the failure is kept: there is nothing to try
+    # again, and nothing to give up on.
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, _a_message_in(some_incident,
+                                                                       SOME_WORDS))),
+                calling(lambda: conversation.understood(conn, SOME_MESSAGE, Meaning.OTHER))
+            ) \
+            .when(lambda: conversation.not_understood_yet(conn, SOME_MESSAGE, counted=True,
+                                                          now=SOME_NOW,
+                                                          retry_at=SOME_NOW + SOME_WHILE)) \
+            .then(_it_failed_so_far(None))
 
 
 @pytest.mark.integration
@@ -360,7 +479,7 @@ def test_the_questions_awaiting_an_answer_are_found_oldest_first_in_every_incide
                 calling(lambda: _understood_as(conn, Meaning.QUESTION, the_latest, the_earliest)),
                 calling(lambda: _understood_as(conn, Meaning.INFORMATION, no_question))
             ) \
-            .when(lambda: conversation.get_awaiting_an_answer(conn, 10)) \
+            .when(lambda: conversation.get_awaiting_an_answer(conn, SOME_NOW, 10)) \
             .then(_the_messages_found_are([
                 written.model_copy(update={"meaning": Meaning.QUESTION})
                 for written in [the_earliest, the_latest]
@@ -380,10 +499,106 @@ def test_no_more_questions_awaiting_an_answer_are_found_than_were_asked_for() ->
                 calling(lambda: conversation.write(conn, the_earliest)),
                 calling(lambda: _understood_as(conn, Meaning.QUESTION, the_latest, the_earliest))
             ) \
-            .when(lambda: conversation.get_awaiting_an_answer(conn, 1)) \
+            .when(lambda: conversation.get_awaiting_an_answer(conn, SOME_NOW, 1)) \
             .then(_the_messages_found_are([
                 the_earliest.model_copy(update={"meaning": Meaning.QUESTION})
             ]))
+
+
+@pytest.mark.integration
+def test_a_question_waiting_to_be_answered_again_holds_back_no_other() -> None:
+    # No answer depends on another's, so the questions after it in its own
+    # incident are answered meanwhile.
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        waiting = _a_message_at(some_incident, "1.000100", minutes=1)
+        the_next = _a_message_at(some_incident, "2.000200", minutes=2)
+
+        Scenario() \
+            .given(
+                calling(lambda: _written(conn, waiting, the_next)),
+                calling(lambda: _understood_as(conn, Meaning.QUESTION, waiting, the_next)),
+                calling(lambda: _not_answered_yet(conn, waiting, retry_at=SOME_NOW + SOME_WHILE))
+            ) \
+            .when(lambda: conversation.get_awaiting_an_answer(conn, SOME_NOW, 10)) \
+            .then(_the_messages_found_are([
+                the_next.model_copy(update={"meaning": Meaning.QUESTION})
+            ]))
+
+
+@pytest.mark.integration
+def test_a_question_whose_time_to_be_answered_again_has_come_is_found() -> None:
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: _understood_as(conn, Meaning.QUESTION, written)),
+                calling(lambda: _not_answered_yet(conn, written, retry_at=SOME_NOW))
+            ) \
+            .when(lambda: conversation.get_awaiting_an_answer(conn, SOME_NOW, 10)) \
+            .then(_the_messages_found_are([
+                written.model_copy(update={"meaning": Meaning.QUESTION})
+            ]))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("counted", "so_far"), [(True, 1), (False, 0)],
+                         ids=["counted", "the-models"])
+def test_a_first_failure_to_answer_says_it_is_the_first_and_when_it_was(
+        counted: bool, so_far: int) -> None:
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: _understood_as(conn, Meaning.QUESTION, written))
+            ) \
+            .when(lambda: conversation.not_answered_yet(conn, SOME_MESSAGE, counted=counted,
+                                                        now=SOME_NOW,
+                                                        retry_at=SOME_NOW + SOME_WHILE)) \
+            .then(_it_failed_so_far(FailedSoFar(counted=so_far, since=SOME_NOW)))
+
+
+@pytest.mark.integration
+def test_a_later_failure_to_answer_adds_to_the_count_and_keeps_when_the_first_was() -> None:
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+        the_next_failure = SOME_NOW + SOME_WHILE
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: _understood_as(conn, Meaning.QUESTION, written)),
+                calling(lambda: _not_answered_yet(conn, written, retry_at=the_next_failure))
+            ) \
+            .when(lambda: conversation.not_answered_yet(conn, SOME_MESSAGE, counted=True,
+                                                        now=the_next_failure,
+                                                        retry_at=the_next_failure + SOME_WHILE)) \
+            .then(_it_failed_so_far(FailedSoFar(counted=2, since=SOME_NOW)))
+
+
+@pytest.mark.integration
+def test_a_failure_to_answer_a_question_answered_meanwhile_keeps_nothing() -> None:
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: _understood_as(conn, Meaning.QUESTION, written)),
+                calling(lambda: conversation.answered(conn, SOME_MESSAGE))
+            ) \
+            .when(lambda: conversation.not_answered_yet(conn, SOME_MESSAGE, counted=True,
+                                                        now=SOME_NOW,
+                                                        retry_at=SOME_NOW + SOME_WHILE)) \
+            .then(_it_failed_so_far(None))
 
 
 @pytest.mark.integration
@@ -474,10 +689,30 @@ def test_an_answer_rolled_back_by_its_caller_leaves_the_question_awaiting_it() -
                     conn, lambda: conversation.answered(conn, SOME_MESSAGE)
                 ))
             ) \
-            .when(lambda: conversation.get_awaiting_an_answer(conn, 10)) \
+            .when(lambda: conversation.get_awaiting_an_answer(conn, SOME_NOW, 10)) \
             .then(_the_messages_found_are([
                 written.model_copy(update={"meaning": Meaning.QUESTION})
             ]))
+
+
+@pytest.mark.integration
+def test_a_failure_rolled_back_by_its_caller_leaves_the_message_due() -> None:
+    # Committing is the caller's. A failure that committed on its own would
+    # stand after its caller rolled back, and hold the message back for nothing.
+    with connect_from_env() as conn:
+        some_incident = an_incident_created_for(conn, _an_alert())
+        written = _a_message_in(some_incident, SOME_WORDS)
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(written_and_rolled_back(
+                    conn, lambda: _not_understood_yet(conn, written,
+                                                      retry_at=SOME_NOW + SOME_WHILE)
+                ))
+            ) \
+            .when(lambda: conversation.get_not_understood(conn, SOME_NOW, 10)) \
+            .then(_the_messages_found_are([written]))
 
 
 @pytest.mark.integration
@@ -591,6 +826,29 @@ def _a_message_at(incident_id: str, ts: str, *, minutes: int) -> ThreadMessage:
                          written_at=SOME_TIME + timedelta(minutes=minutes))
 
 
+def _written(conn: psycopg.Connection, *written: ThreadMessage) -> None:
+    for each in written:
+        conversation.write(conn, each)
+
+
+def _not_understood_yet(conn: psycopg.Connection,
+                        written: ThreadMessage,
+                        *,
+                        retry_at: datetime) -> None:
+    """A counted failure to understand `written`, at SOME_NOW."""
+    conversation.not_understood_yet(conn, written.message, counted=True, now=SOME_NOW,
+                                    retry_at=retry_at)
+
+
+def _not_answered_yet(conn: psycopg.Connection,
+                      written: ThreadMessage,
+                      *,
+                      retry_at: datetime) -> None:
+    """A counted failure to answer `written`, at SOME_NOW."""
+    conversation.not_answered_yet(conn, written.message, counted=True, now=SOME_NOW,
+                                  retry_at=retry_at)
+
+
 def _understood_as_information(conn: psycopg.Connection, written: ThreadMessage) -> None:
     conversation.understood(conn, written.message, Meaning.INFORMATION)
 
@@ -602,7 +860,7 @@ def _understood_as(conn: psycopg.Connection, meaning: Meaning, *written: ThreadM
 
 def _nothing_awaits_an_answer(conn: psycopg.Connection) -> Assertion[object]:
     def assertion(_: object) -> bool:
-        awaiting = conversation.get_awaiting_an_answer(conn, 10)
+        awaiting = conversation.get_awaiting_an_answer(conn, SOME_NOW, 10)
 
         if awaiting:
             raise AssertionError(
@@ -649,6 +907,16 @@ def _the_message_found_is(expected: ThreadMessage | None) -> Assertion[ThreadMes
     def assertion(found: ThreadMessage | None) -> bool:
         if found != expected:
             raise AssertionError(f"Expected the message found to be {expected}, got {found}.")
+
+        return True
+
+    return assertion
+
+
+def _it_failed_so_far(expected: FailedSoFar | None) -> Assertion[FailedSoFar | None]:
+    def assertion(so_far: FailedSoFar | None) -> bool:
+        if so_far != expected:
+            raise AssertionError(f"Expected the write to read back {expected}, got {so_far}.")
 
         return True
 

@@ -759,6 +759,19 @@ CREATE TABLE IF NOT EXISTS thread_message (
     -- answered twice. What the intent reader finds its answers to give by;
     -- the walk does not wait on it.
     answer_pending BOOLEAN NOT NULL DEFAULT false,
+    -- How the intent reader has failed so far at understanding the message,
+    -- and at answering it where it is a question, each apart: the failures
+    -- that were not the model's - the ones the intent reader gives up after a
+    -- few of - when the first failure of any kind was, which it gives up a
+    -- day after, and when it is to try again, null being now. On the row
+    -- rather than in the process, so a restart neither forgets them nor
+    -- starts the day again.
+    understanding_failures INTEGER NOT NULL DEFAULT 0,
+    understanding_first_failed_at TIMESTAMPTZ,
+    understanding_retry_at TIMESTAMPTZ,
+    answer_failures INTEGER NOT NULL DEFAULT 0,
+    answer_first_failed_at TIMESTAMPTZ,
+    answer_retry_at TIMESTAMPTZ,
     -- The ending offered back to the person, one of the incident statuses.
     -- Null is no offer.
     offered_ending TEXT,
@@ -776,7 +789,7 @@ CREATE TABLE IF NOT EXISTS thread_message (
 CREATE INDEX IF NOT EXISTS thread_message_incident_idx
     ON thread_message (incident_id, written_at);
 CREATE INDEX IF NOT EXISTS thread_message_not_understood_idx
-    ON thread_message (written_at) WHERE meaning IS NULL;
+    ON thread_message (incident_id, written_at) WHERE meaning IS NULL;
 CREATE INDEX IF NOT EXISTS thread_message_awaiting_an_answer_idx
     ON thread_message (written_at) WHERE answer_pending;
 

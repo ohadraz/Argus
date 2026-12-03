@@ -5,12 +5,15 @@ A message nobody has understood is found by the reader of people's messages;
 once understood, it is not found again. A question understood awaits its
 answer until the answer is given, and the answer is told in the write that
 says so - once, however often it is given, and not at all where that write
-fails. The message a press answers is found by its own name. Built over
-connections, the role opens nothing until asked, and keeps what it writes once
-it has answered.
+fails. A message or a question the reader failed at is not found again until
+it is due, and the role says how it has failed so far. The message a press
+answers is found by its own name. Built over connections, the role opens
+nothing until asked, and keeps what it writes once it has answered.
 """
 
 from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import (
@@ -23,7 +26,7 @@ from argus_testkit import (
 )
 from core import new_id
 from core.events import QuestionAnswered
-from core.models import Alert, Meaning, ThreadMessage, a_chat_message
+from core.models import Alert, FailedSoFar, Meaning, ThreadMessage, a_chat_message
 from incident_record import (
     incident_conversation_on,
     incident_conversation_over,
@@ -44,6 +47,10 @@ SOME_MEANING = Meaning.INFORMATION
 SOME_ANSWER = "The checkout flag was reverted at 12:05, and errors fell after it."
 # More than any case here has written.
 EVERY_MESSAGE = 10
+# A moment the reader looks at. Whether a message is due depends on when it is
+# to be tried again, not on when it was written.
+SOME_NOW = datetime(2026, 10, 11, 2, 0, tzinfo=UTC)
+SOME_WHILE = timedelta(seconds=30)
 
 
 @pytest.mark.component
@@ -52,7 +59,8 @@ def test_a_message_nobody_understood_is_one_to_understand() -> None:
 
     with connect_from_env() as conn:
         Scenario() \
-            .when(lambda: incident_conversation_on(conn).not_understood(EVERY_MESSAGE)) \
+            .when(lambda: incident_conversation_on(conn).not_understood(SOME_NOW,
+                                                                        EVERY_MESSAGE)) \
             .then(_the_messages_are([(incident_id, SOME_MESSAGE.value)]))
 
 
@@ -63,8 +71,22 @@ def test_a_message_understood_is_not_one_to_understand_again() -> None:
 
     Scenario() \
         .given(calling(lambda: conversation.understood(SOME_MESSAGE, SOME_MEANING))) \
-        .when(lambda: conversation.not_understood(EVERY_MESSAGE)) \
+        .when(lambda: conversation.not_understood(SOME_NOW, EVERY_MESSAGE)) \
         .then(the_answer_was([]))
+
+
+@pytest.mark.component
+def test_a_message_that_could_not_be_understood_says_so_and_is_not_one_to_understand_yet() -> None:
+    _an_incident_with_a_message()
+    conversation = incident_conversation_over(connect_from_env)
+
+    Scenario() \
+        .when(lambda: conversation.not_understood_yet(SOME_MESSAGE, counted=True, now=SOME_NOW,
+                                                      retry_at=SOME_NOW + SOME_WHILE)) \
+        .then(all_of(
+            the_answer_was(FailedSoFar(counted=1, since=SOME_NOW)),
+            _none_to_understand_at(SOME_NOW)
+        ))
 
 
 @pytest.mark.component
@@ -74,7 +96,7 @@ def test_a_question_understood_awaits_its_answer() -> None:
 
     Scenario() \
         .given(calling(lambda: conversation.understood(SOME_MESSAGE, Meaning.QUESTION))) \
-        .when(lambda: conversation.awaiting_an_answer(EVERY_MESSAGE)) \
+        .when(lambda: conversation.awaiting_an_answer(SOME_NOW, EVERY_MESSAGE)) \
         .then(_the_messages_are([(incident_id, SOME_MESSAGE.value)]))
 
 
@@ -85,8 +107,23 @@ def test_a_message_understood_as_anything_but_a_question_awaits_no_answer() -> N
 
     Scenario() \
         .given(calling(lambda: conversation.understood(SOME_MESSAGE, SOME_MEANING))) \
-        .when(lambda: conversation.awaiting_an_answer(EVERY_MESSAGE)) \
+        .when(lambda: conversation.awaiting_an_answer(SOME_NOW, EVERY_MESSAGE)) \
         .then(the_answer_was([]))
+
+
+@pytest.mark.component
+def test_a_question_that_could_not_be_answered_says_so_and_is_not_one_to_answer_yet() -> None:
+    _an_incident_with_a_message()
+    conversation = incident_conversation_over(connect_from_env)
+
+    Scenario() \
+        .given(calling(lambda: conversation.understood(SOME_MESSAGE, Meaning.QUESTION))) \
+        .when(lambda: conversation.not_answered_yet(SOME_MESSAGE, counted=True, now=SOME_NOW,
+                                                    retry_at=SOME_NOW + SOME_WHILE)) \
+        .then(all_of(
+            the_answer_was(FailedSoFar(counted=1, since=SOME_NOW)),
+            _nothing_awaits_an_answer()
+        ))
 
 
 @pytest.mark.component
@@ -197,12 +234,24 @@ def _these_await_an_answer(expected: list[tuple[str, str]]) -> Assertion[object]
     def assertion(_: object) -> bool:
         awaiting = [(written.incident_id, written.message.value) for written
                     in incident_conversation_over(connect_from_env).awaiting_an_answer(
-                        EVERY_MESSAGE)]
+                        SOME_NOW, EVERY_MESSAGE)]
 
         if awaiting != expected:
             raise AssertionError(
                 f"Expected {expected} to await an answer, and {awaiting} did."
             )
+
+        return True
+
+    return assertion
+
+
+def _none_to_understand_at(now: datetime) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        found = incident_conversation_over(connect_from_env).not_understood(now, EVERY_MESSAGE)
+
+        if found:
+            raise AssertionError(f"Expected no message to understand at {now}, and {found} were.")
 
         return True
 

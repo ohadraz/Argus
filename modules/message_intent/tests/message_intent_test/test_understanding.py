@@ -19,6 +19,12 @@ answer handed to the record to publish in the write that says it was given,
 so a process that dies mid-answer leaves the question owed rather than lost.
 It is answered from the account as it stood when it was understood.
 
+A message nobody could classify - the model gave no usable answer, or the
+reader gave up on it - is kept as asking for nothing, so it holds nothing up,
+and told as unclassified rather than as read as nothing to act on. A question
+given up on is answered as one the record could not answer, so the person
+learns it was read.
+
 It never ends anything. The offer is the whole of what a classification can
 do, because a model's classification of a sentence is not a person's decision -
 the press that answers the offer is.
@@ -61,7 +67,13 @@ from core.models import (
     ThreadMessage,
     a_chat_message,
 )
-from message_intent.understanding import COULD_NOT_ANSWER, answer_awaiting, understand
+from message_intent.understanding import (
+    COULD_NOT_ANSWER,
+    answer_awaiting,
+    give_up_answering,
+    give_up_understanding,
+    understand,
+)
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -116,12 +128,13 @@ def test_what_a_message_meant_is_kept_before_it_is_told() -> None:
 
 
 @pytest.mark.unit
-def test_a_message_the_model_could_not_classify_is_nothing_to_act_on_and_is_said(
+def test_a_message_the_model_could_not_classify_is_kept_unclassified_and_is_said(
         caplog: pytest.LogCaptureFixture) -> None:
     # Nothing to act on is the one meaning that does nothing, so the message
     # costs the person an offer and nothing else - which they can still make
-    # for themselves, from the page. The warning is how anybody learns which
-    # message on which incident it cost them.
+    # for themselves, from the page. Told as unclassified, since nobody read it
+    # as nothing; the warning is how anybody learns which message on which
+    # incident it cost them.
     happened: list[object] = []
 
     Scenario() \
@@ -131,12 +144,29 @@ def test_a_message_the_model_could_not_classify_is_nothing_to_act_on_and_is_said
                                  record=_TheRecord(happened),
                                  publisher=happened.append)) \
         .then(all_of(
-            _it_was_classified_as(happened, Meaning.OTHER),
+            _it_was_kept_unclassified(happened),
             _no_offer_was_made(happened),
             one_record_was_logged(caplog, "message_intent.understanding", logging.WARNING,
                                   "message not classified",
                                   values={"incident_id": SOME_INCIDENT,
                                           "chat_message": SOME_MESSAGE.value})
+        ))
+
+
+@pytest.mark.unit
+def test_a_message_given_up_on_is_kept_unclassified_and_nobody_is_looked_up() -> None:
+    # It stops holding up its incident's later messages, and the timeline says
+    # nobody could classify it rather than leaving it unsaid.
+    happened: list[object] = []
+
+    Scenario() \
+        .when(lambda: give_up_understanding(_a_person_writing(),
+                                            record=_TheRecord(happened),
+                                            publisher=happened.append)) \
+        .then(all_of(
+            _it_was_kept_unclassified(happened),
+            _no_offer_was_made(happened),
+            _nobody_was_named(happened)
         ))
 
 
@@ -361,6 +391,32 @@ def test_a_question_about_an_incident_argus_cannot_find_is_answered_with_nothing
 
 
 @pytest.mark.unit
+def test_a_question_given_up_on_is_told_it_could_not_be_answered() -> None:
+    # So the person learns it was read, and it is not asked again.
+    happened: list[object] = []
+
+    Scenario() \
+        .when(lambda: give_up_answering(_a_person_writing(),
+                                        status_of=lambda _: STILL_WORKED_ON,
+                                        record=_TheRecord(happened))) \
+        .then(_it_was_answered(happened, COULD_NOT_ANSWER))
+
+
+@pytest.mark.unit
+def test_a_question_given_up_on_about_an_incident_argus_cannot_find_is_answered_with_nothing(
+) -> None:
+    # As a question answered: no record to answer from, and no thread of
+    # Argus's to answer in, but kept as answered all the same.
+    happened: list[object] = []
+
+    Scenario() \
+        .when(lambda: give_up_answering(_a_person_writing(),
+                                        status_of=lambda _: None,
+                                        record=_TheRecord(happened))) \
+        .then(_it_was_answered_with_nothing(happened))
+
+
+@pytest.mark.unit
 def test_a_question_is_answered_from_the_account_up_to_its_own_understanding() -> None:
     # The walk waits on a message until it is understood, and goes on while the
     # answer is worked out. Up to that line the account holds nothing the
@@ -510,18 +566,38 @@ def _the_model_was_handed(handed: list[Sequence[IncidentEvent]],
     return assertion
 
 
-def _it_was_classified_as(happened: list[object], meaning: Meaning) -> Assertion[object]:
+def _it_was_classified_as(happened: list[object],
+                          meaning: Meaning,
+                          *,
+                          unclassified: bool = False) -> Assertion[object]:
     def assertion(_: object) -> bool:
         kept = [entry for entry in happened if isinstance(entry, _Understood)]
-        told = [(event.incident_id, event.message, event.meaning) for event in happened
-                if isinstance(event, MessageUnderstood)]
+        told = [(event.incident_id, event.message, event.meaning, event.unclassified)
+                for event in happened if isinstance(event, MessageUnderstood)]
 
         if kept != [_Understood(SOME_MESSAGE, meaning)] \
-                or told != [(SOME_INCIDENT, SOME_MESSAGE, meaning)]:
+                or told != [(SOME_INCIDENT, SOME_MESSAGE, meaning, unclassified)]:
             raise AssertionError(
-                f"Expected the message kept and told once as classified as [{meaning}], "
-                f"got kept {kept} and told {told}."
+                f"Expected the message kept and told once as [{meaning}]"
+                f"{', unclassified' if unclassified else ''}, got kept {kept} and told {told}."
             )
+
+        return True
+
+    return assertion
+
+
+def _it_was_kept_unclassified(happened: list[object]) -> Assertion[object]:
+    """Kept as asking for nothing, and told as nobody's classification."""
+    return _it_was_classified_as(happened, Meaning.OTHER, unclassified=True)
+
+
+def _nobody_was_named(happened: list[object]) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        named = [entry for entry in happened if isinstance(entry, _NameKept)]
+
+        if named:
+            raise AssertionError(f"Expected nobody named, got {named}.")
 
         return True
 

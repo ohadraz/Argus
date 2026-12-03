@@ -138,6 +138,11 @@ THE_CHAT_PLATFORM = "Slack"
 # The on-call platform's name, as its adapter gives it.
 THE_ON_CALL_PLATFORM = "PagerDuty"
 
+# What the line for a message nobody could classify says, and no other does -
+# and what the line for one the model classified says, and that one does not.
+COULD_NOT_CLASSIFY = "Could not classify"
+CLASSIFIED = "Classified"
+
 # The minute most lines here are about, and the one before it: a window from
 # the one to the other spans the minutes between them.
 SOME_MINUTE_AT = datetime(2026, 8, 30, 10, 14, tzinfo=UTC)
@@ -2539,6 +2544,23 @@ def test_what_a_message_was_classified_as_is_said_by_the_intent_reader(meaning: 
         .given(some_reading) \
         .when(lambda: build_narration([some_reading])) \
         .then(all_of(_the_only_line_marks(said_as),
+                     _the_only_line_does_not_say(COULD_NOT_CLASSIFY),
+                     _the_lines_are_credited_to([INTENT_READER])))
+
+
+@pytest.mark.unit
+def test_a_message_nobody_could_classify_is_said_so_and_not_as_classified() -> None:
+    # Taken as nothing to act on so it holds nothing up - which is not the
+    # model reading it as nothing, and the timeline does not say it was.
+    some_reading = MessageUnderstood(incident_id=new_id(), message=SOME_MESSAGE,
+                                     meaning=Meaning.OTHER, unclassified=True)
+
+    Scenario() \
+        .given(some_reading) \
+        .when(lambda: build_narration([some_reading])) \
+        .then(all_of(_the_only_line_says(COULD_NOT_CLASSIFY),
+                     _the_only_line_does_not_say(CLASSIFIED),
+                     _the_only_line_marks("nothing to act on"),
                      _the_lines_are_credited_to([INTENT_READER])))
 
 

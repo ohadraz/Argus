@@ -1219,7 +1219,10 @@ def _said_of_person_wrote(event: PersonWrote) -> _Said:
 def _said_of_message_understood(event: MessageUnderstood) -> _Said:
     who = _INTENT
     emphasis = _A_MEANING[event.meaning]
-    text = f"Classified the message as {emphasis}"
+    # One nobody could classify is said as such, not as the model's reading
+    # of it: "nothing to act on" was a judgement, and here nobody made one.
+    text = (f"Could not classify the message, so took it as {emphasis}" if event.unclassified
+            else f"Classified the message as {emphasis}")
 
     return _Said(who=who, text=text, emphasis=emphasis)
 

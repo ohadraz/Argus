@@ -203,6 +203,7 @@ from core.models.taken_action import (
     TakenAction,
 )
 from core.models.thread_message import (
+    FailedSoFar,
     Leads,
     Offer,
     OfferedEnding,
@@ -265,6 +266,7 @@ __all__ = [
     "Ask",
     "Attempt",
     "FailureMode",
+    "FailedSoFar",
     "ChangeEvent",
     "ChangeKind",
     "ChannelReading",

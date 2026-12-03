@@ -5,7 +5,9 @@ messages nobody has understood yet, understand each, oldest first, and ask
 again; and ask it for the questions understood and not yet answered, and answer
 each. Apart, because the walk waits on a message only until it is understood,
 and an answer is a whole model call that understanding the next message - and so
-the walk - has no reason to wait behind. Nothing calls it and it calls nothing
+the walk - has no reason to wait behind. A message it fails at is tried again a
+while later, and given up on after long enough (`message_intent.retrying`), so
+one message never stops it at every other. Nothing calls it and it calls nothing
 in the walk - the two share a table and no code, as the relay and the walk do.
 
 It finds its work on the record rather than by following the event log: a
@@ -28,13 +30,17 @@ import queue
 import threading
 import time
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from functools import partial
-from typing import Final, NoReturn
+from typing import Final, NoReturn, Protocol
 
+from core import utc_now
 from core.events import IncidentEvent
 from core.llm import LLMClient
 from core.models import (
+    FailedSoFar,
     IncidentStatus,
+    Reference,
     ThreadMessage,
 )
 from core.replay import Replay
@@ -50,7 +56,14 @@ from postgres import Connections
 
 from message_intent.answering import answer
 from message_intent.classifying import classify
-from message_intent.understanding import MeaningOf, answer_awaiting, understand
+from message_intent.retrying import given_up, is_the_models, tried_again_at
+from message_intent.understanding import (
+    MeaningOf,
+    answer_awaiting,
+    give_up_answering,
+    give_up_understanding,
+    understand,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,83 +71,135 @@ logger = logging.getLogger(__name__)
 # restart, never an hour of messages in memory at once.
 _A_BATCH: Final = 100
 
-# Up to so many messages nobody has understood, oldest first.
-type NotUnderstood = Callable[[int], list[ThreadMessage]]
+# Up to so many messages to understand at a moment: each incident's oldest
+# nobody has understood, where it is due, oldest first.
+type NotUnderstood = Callable[[datetime, int], list[ThreadMessage]]
 # Understanding one message a person wrote: classifying it, and offering what
 # it calls for.
 type Understand = Callable[[ThreadMessage], None]
-# Up to so many questions understood and not yet answered, oldest first.
-type AwaitingAnAnswer = Callable[[int], list[ThreadMessage]]
+# Up to so many questions to answer at a moment: understood, not yet answered
+# and due, oldest first.
+type AwaitingAnAnswer = Callable[[datetime, int], list[ThreadMessage]]
 # Answering one question, and keeping that it was answered.
 type Answer = Callable[[ThreadMessage], None]
+# Stopping trying at one message, and keeping what that leaves it as.
+type GiveUp = Callable[[ThreadMessage], None]
 # One look, saying how many messages it did what it was for.
 type Look = Callable[[], int]
 # A client for one incident's calls, recording into that incident's replay log.
 type ModelFor = Callable[[Replay], LLMClient]
 
 
+class KeepFailure(Protocol):
+    """Keeps that a message failed and when to try it again, and says how it
+    has failed so far, this failure counted - or `None` where it is no longer
+    owed what failed."""
+
+    def __call__(self,
+                 message: Reference,
+                 /,
+                 *,
+                 counted: bool,
+                 now: datetime,
+                 retry_at: datetime) -> FailedSoFar | None: ...
+
+
 def watch_once(not_understood: NotUnderstood,
                understand_one: Understand,
+               not_understood_yet: KeepFailure,
+               give_up: GiveUp,
+               *,
+               now: Callable[[], datetime] = utc_now,
                batch: int = _A_BATCH) -> int:
-    """One look: understands every message nobody has understood yet, oldest
-    first, and says how many it understood.
+    """One look: understands each message due to be, oldest first, and says
+    how many it is done with - understood, or given up on.
 
-    Which is what the process waits on. A message that could not be understood
-    stops the look where it is: the next look finds it again, because a
-    person's words skipped are words Argus never took in, and the messages
-    behind it wait rather than being understood out of order. It is not
-    counted, so a look that only failed waits before trying again rather than
-    spinning on it.
+    Which is what the process waits on. A message that could not be
+    understood is kept as failed, to be tried again a while later
+    (`message_intent.retrying`), and the look goes on: the record holds back
+    the messages written after it in its own incident, so none is understood
+    out of order, and nobody else's. It is not counted, so a look that only
+    failed waits before trying again rather than spinning on it. One failed
+    for long enough is given up on, and counted - it is done with.
     """
-    understood = 0
-
-    for written in not_understood(batch):
-        try:
-            understand_one(written)
-        except Exception:
-            # Anything at all, deliberately: the model unreachable and the
-            # database gone are both reasons to try again, and the next
-            # look does. A failure that keeps happening keeps being said.
-            logger.warning("message not understood", exc_info=True,
-                           extra={"incident_id": written.incident_id,
-                                  "chat_message": written.message.value})
-
-            break
-
-        understood += 1
-
-    return understood
+    return sum(_tried(written, understand_one, not_understood_yet, give_up, now,
+                      failing="message not understood")
+               for written in not_understood(now(), batch))
 
 
 def answer_once(awaiting: AwaitingAnAnswer,
                 answer_one: Answer,
+                not_answered_yet: KeepFailure,
+                give_up: GiveUp,
+                *,
+                now: Callable[[], datetime] = utc_now,
                 batch: int = _A_BATCH) -> int:
-    """One look: answers every question understood and not yet answered,
-    oldest first, and says how many it answered.
+    """One look: answers each question due to be, oldest first, and says how
+    many it is done with - answered, or given up on.
 
-    A question that could not be answered is said and passed over, unlike a
-    message that could not be understood: it stays awaiting its answer, and the
-    next look tries it again, but no answer depends on another's, so the
-    questions behind it are answered rather than kept waiting on it. It is not
-    counted, so a look that only failed waits before trying again rather than
-    spinning on it.
+    A question that could not be answered is kept as failed and tried again a
+    while later, as a message that could not be understood is; no answer
+    depends on another's, so it holds back nothing.
     """
-    answered = 0
+    return sum(_tried(question, answer_one, not_answered_yet, give_up, now,
+                      failing="question not answered yet")
+               for question in awaiting(now(), batch))
 
-    for question in awaiting(batch):
-        try:
-            answer_one(question)
-        except Exception:
-            # Anything at all, for `watch_once`'s reason.
-            logger.warning("question not answered yet", exc_info=True,
-                           extra={"incident_id": question.incident_id,
-                                  "chat_message": question.message.value})
 
-            continue
+def _tried(owed: ThreadMessage,
+           do: Callable[[ThreadMessage], None],
+           keep_failure: KeepFailure,
+           give_up: GiveUp,
+           now: Callable[[], datetime],
+           *,
+           failing: str) -> bool:
+    """Does what `owed` is owed, and says whether it is done with: done, or
+    failed for long enough to be given up on. `failing` is what a failure is
+    said as."""
+    said = {"incident_id": owed.incident_id, "chat_message": owed.message.value}
 
-        answered += 1
+    try:
+        do(owed)
+    except Exception as failure:
+        # Anything at all, deliberately: whatever failed, the message is tried
+        # again later, or given up on, and never left to stop the reader. A
+        # failure that keeps happening keeps being said.
+        logger.warning(failing, exc_info=True, extra=said)
 
-    return answered
+        return _kept_failing(owed, failure, keep_failure, give_up, now(), said)
+
+    return True
+
+
+def _kept_failing(owed: ThreadMessage,
+                  failure: Exception,
+                  keep_failure: KeepFailure,
+                  give_up: GiveUp,
+                  at: datetime,
+                  said: dict[str, str]) -> bool:
+    """Keeps that `owed` failed, and gives up on it where it has failed for
+    long enough; says whether it was given up on."""
+    try:
+        so_far = keep_failure(owed.message,
+                              counted=not is_the_models(failure),
+                              now=at,
+                              retry_at=tried_again_at(at))
+
+        if so_far is None or not given_up(so_far, at):
+            return False
+
+        give_up(owed)
+    except Exception:
+        # The database gone, most likely, which nothing here can mend: the row
+        # is as it was, and the next look finds it again.
+        logger.warning("failure not kept", exc_info=True, extra=said)
+
+        return False
+
+    logger.warning("given up", extra={**said, "failures": so_far.counted,
+                                      "failing_since": so_far.since.isoformat()})
+
+    return True
 
 
 def look_forever(look: Look, pause: float) -> NoReturn:
@@ -169,14 +234,18 @@ def side_by_side(*running: Callable[[], NoReturn]) -> NoReturn:
     raise stopped.get()
 
 
-def _not_understood(connections: Connections) -> NotUnderstood:
-    """What a look asks, wired to the record."""
-    return incident_conversation_over(connections).not_understood
+def _giving_up_understanding(connections: Connections) -> GiveUp:
+    """What giving up on a message is, wired to the record."""
+    return partial(give_up_understanding,
+                   record=incident_conversation_over(connections),
+                   publisher=events_into(connections))
 
 
-def _awaiting_an_answer(connections: Connections) -> AwaitingAnAnswer:
-    """What an answering look asks, wired to the record."""
-    return incident_conversation_over(connections).awaiting_an_answer
+def _giving_up_answering(connections: Connections) -> GiveUp:
+    """What giving up on a question is, wired to the record."""
+    return partial(give_up_answering,
+                   status_of=_status_of(incident_reads_over(connections)),
+                   record=incident_conversation_over(connections))
 
 
 def _understanding(connections: Connections,
@@ -255,10 +324,15 @@ def watch(connections: Connections,
     the Intent Reader's own model and effort; `person_named` is the chat
     platform's answer to what a person is called.
     """
-    understanding = partial(watch_once, _not_understood(connections),
-                            _understanding(connections, model_for, person_named))
-    answering = partial(answer_once, _awaiting_an_answer(connections),
-                        _answering(connections, model_for))
+    record = incident_conversation_over(connections)
+    understanding = partial(watch_once, record.not_understood,
+                            _understanding(connections, model_for, person_named),
+                            record.not_understood_yet,
+                            _giving_up_understanding(connections))
+    answering = partial(answer_once, record.awaiting_an_answer,
+                        _answering(connections, model_for),
+                        record.not_answered_yet,
+                        _giving_up_answering(connections))
 
     side_by_side(partial(look_forever, understanding, pause),
                  partial(look_forever, answering, pause))

@@ -101,6 +101,21 @@ class ThreadMessage(BaseModel):
     weighing: Weighing | None = None
 
 
+class FailedSoFar(BaseModel):
+    """How the intent reader has failed so far at one thing it owes a message -
+    understanding it, or answering it - as the record keeps it.
+
+    Here for `ThreadMessage`'s reason: the record keeps it and the intent
+    reader decides by it.
+    """
+
+    # The failures that were not the model's - the write after its answer, or a
+    # fault in Argus - each of which a retry may well meet again.
+    counted: int
+    # The first failure of any kind, the model's included.
+    since: datetime
+
+
 # What people have told an incident so far, as leads in the order they wrote
 # them. Asked rather than handed over once, because a person can write while
 # an agent is working, and an agent asks before each turn.

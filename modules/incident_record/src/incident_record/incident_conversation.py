@@ -3,7 +3,8 @@ made of each message.
 
 The reader of people's messages writes what it understood a message to mean,
 who wrote it and what it offered them, and asks which messages nobody has
-understood yet and which questions await their answer, and gives that answer;
+understood yet and which questions await their answer, gives that answer, and
+keeps how it failed at either and when it is to try again;
 the web application finds the message a press answers. What the
 Investigator made of a lead is the walk's own write (`TheWalksWrites`), and the
 leads themselves are read with the rest of the incident (`IncidentReads`).
@@ -16,11 +17,12 @@ work. Neither opens anything when it is built.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol
 
 import psycopg
 from core.events import QuestionAnswered
-from core.models import Meaning, OfferedEnding, Reference, ThreadMessage
+from core.models import FailedSoFar, Meaning, OfferedEnding, Reference, ThreadMessage
 from postgres import Connections, unit_of_work
 
 from incident_record.repository import conversation, events
@@ -57,13 +59,38 @@ class IncidentConversation(Protocol):
         """The message by its own name, where one was written."""
         ...
 
-    def not_understood(self, limit: int, /) -> list[ThreadMessage]:
-        """Up to `limit` messages nobody has understood yet, oldest first."""
+    def not_understood(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
+        """Up to `limit` messages to understand at `now`: each incident's oldest
+        nobody has understood yet, where it is due, oldest first."""
         ...
 
-    def awaiting_an_answer(self, limit: int, /) -> list[ThreadMessage]:
-        """Up to `limit` questions understood and not yet answered, oldest
-        first."""
+    def awaiting_an_answer(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
+        """Up to `limit` questions to answer at `now`: understood, not yet
+        answered and due, oldest first."""
+        ...
+
+    def not_understood_yet(self,
+                           message: Reference,
+                           /,
+                           *,
+                           counted: bool,
+                           now: datetime,
+                           retry_at: datetime) -> FailedSoFar | None:
+        """Keeps that understanding the message failed and when to try again,
+        and says how it has failed so far, this failure counted - or `None`
+        where it is no longer waiting to be understood."""
+        ...
+
+    def not_answered_yet(self,
+                         question: Reference,
+                         /,
+                         *,
+                         counted: bool,
+                         now: datetime,
+                         retry_at: datetime) -> FailedSoFar | None:
+        """Keeps that answering the question failed and when to try again,
+        and says how it has failed so far, this failure counted - or `None`
+        where it no longer awaits its answer."""
         ...
 
 
@@ -92,11 +119,31 @@ class _OnAConnection:
     def message(self, message: Reference, /) -> ThreadMessage | None:
         return conversation.get(self._conn, message)
 
-    def not_understood(self, limit: int, /) -> list[ThreadMessage]:
-        return conversation.get_not_understood(self._conn, limit)
+    def not_understood(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
+        return conversation.get_not_understood(self._conn, now, limit)
 
-    def awaiting_an_answer(self, limit: int, /) -> list[ThreadMessage]:
-        return conversation.get_awaiting_an_answer(self._conn, limit)
+    def awaiting_an_answer(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
+        return conversation.get_awaiting_an_answer(self._conn, now, limit)
+
+    def not_understood_yet(self,
+                           message: Reference,
+                           /,
+                           *,
+                           counted: bool,
+                           now: datetime,
+                           retry_at: datetime) -> FailedSoFar | None:
+        return conversation.not_understood_yet(self._conn, message,
+                                               counted=counted, now=now, retry_at=retry_at)
+
+    def not_answered_yet(self,
+                         question: Reference,
+                         /,
+                         *,
+                         counted: bool,
+                         now: datetime,
+                         retry_at: datetime) -> FailedSoFar | None:
+        return conversation.not_answered_yet(self._conn, question,
+                                             counted=counted, now=now, retry_at=retry_at)
 
 
 class _OverConnections:
@@ -126,13 +173,37 @@ class _OverConnections:
         with self._connections() as conn:
             return incident_conversation_on(conn).message(message)
 
-    def not_understood(self, limit: int, /) -> list[ThreadMessage]:
+    def not_understood(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
         with self._connections() as conn:
-            return incident_conversation_on(conn).not_understood(limit)
+            return incident_conversation_on(conn).not_understood(now, limit)
 
-    def awaiting_an_answer(self, limit: int, /) -> list[ThreadMessage]:
+    def awaiting_an_answer(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
         with self._connections() as conn:
-            return incident_conversation_on(conn).awaiting_an_answer(limit)
+            return incident_conversation_on(conn).awaiting_an_answer(now, limit)
+
+    def not_understood_yet(self,
+                           message: Reference,
+                           /,
+                           *,
+                           counted: bool,
+                           now: datetime,
+                           retry_at: datetime) -> FailedSoFar | None:
+        with unit_of_work(self._connections) as conn:
+            return incident_conversation_on(conn).not_understood_yet(
+                message, counted=counted, now=now, retry_at=retry_at
+            )
+
+    def not_answered_yet(self,
+                         question: Reference,
+                         /,
+                         *,
+                         counted: bool,
+                         now: datetime,
+                         retry_at: datetime) -> FailedSoFar | None:
+        with unit_of_work(self._connections) as conn:
+            return incident_conversation_on(conn).not_answered_yet(
+                question, counted=counted, now=now, retry_at=retry_at
+            )
 
 
 def incident_conversation_on(conn: psycopg.Connection) -> IncidentConversation:

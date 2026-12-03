@@ -12,10 +12,12 @@ second write writes nothing and says so.
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import datetime
+from typing import Any, Final, LiteralString
 
 import psycopg
 from core.models import (
+    FailedSoFar,
     Meaning,
     Offer,
     OfferedEnding,
@@ -27,6 +29,28 @@ from core.models import (
 
 _COLUMNS = ("incident_id, source, kind, value, person_id, person_name, text, written_at, "
             "meaning, offered_ending, offer_expired, standing, standing_reason")
+
+# A failure kept, on a message still owed what failed: a counted one adds to
+# the count, the first of any kind is when the day starts, and every one says
+# when to try again. Read back in the same statement, for the decision to read.
+_NOT_UNDERSTOOD_YET: Final = (
+    "UPDATE thread_message "
+    "   SET understanding_failures = understanding_failures + %(counted)s, "
+    "       understanding_first_failed_at = COALESCE(understanding_first_failed_at, %(now)s), "
+    "       understanding_retry_at = %(retry_at)s "
+    " WHERE source = %(source)s AND kind = %(kind)s AND value = %(value)s "
+    "   AND meaning IS NULL "
+    "RETURNING understanding_failures, understanding_first_failed_at"
+)
+_NOT_ANSWERED_YET: Final = (
+    "UPDATE thread_message "
+    "   SET answer_failures = answer_failures + %(counted)s, "
+    "       answer_first_failed_at = COALESCE(answer_first_failed_at, %(now)s), "
+    "       answer_retry_at = %(retry_at)s "
+    " WHERE source = %(source)s AND kind = %(kind)s AND value = %(value)s "
+    "   AND answer_pending "
+    "RETURNING answer_failures, answer_first_failed_at"
+)
 
 
 def write(conn: psycopg.Connection, written: ThreadMessage) -> bool:
@@ -86,6 +110,36 @@ def answered(conn: psycopg.Connection, message: Reference) -> bool:
         )
 
         return cursor.rowcount == 1
+
+
+def not_understood_yet(conn: psycopg.Connection,
+                       message: Reference,
+                       *,
+                       counted: bool,
+                       now: datetime,
+                       retry_at: datetime) -> FailedSoFar | None:
+    """Records that understanding the message failed, and when to try again,
+    and says how it has failed so far, counting this one - or `None` where it
+    is no longer waiting to be understood.
+
+    One write, which the give-up decision reads back, so it decides by what
+    the write left rather than by what a read before it saw.
+    """
+    return _failed(conn, message, _NOT_UNDERSTOOD_YET,
+                   counted=counted, now=now, retry_at=retry_at)
+
+
+def not_answered_yet(conn: psycopg.Connection,
+                     message: Reference,
+                     *,
+                     counted: bool,
+                     now: datetime,
+                     retry_at: datetime) -> FailedSoFar | None:
+    """Records that answering the question failed, and when to try again, and
+    says how it has failed so far, counting this one - or `None` where it no
+    longer awaits its answer. `not_understood_yet`, for answers."""
+    return _failed(conn, message, _NOT_ANSWERED_YET,
+                   counted=counted, now=now, retry_at=retry_at)
 
 
 def named(conn: psycopg.Connection, message: Reference, person_name: str | None) -> None:
@@ -172,38 +226,76 @@ def get_leads_by_incident(conn: psycopg.Connection, incident_id: str) -> list[Th
         return [_a_message_from(row) for row in cursor.fetchall()]
 
 
-def get_not_understood(conn: psycopg.Connection, limit: int) -> list[ThreadMessage]:
-    """Up to `limit` messages nobody has understood yet, in every incident,
-    oldest first.
+def get_not_understood(conn: psycopg.Connection, now: datetime, limit: int) -> list[ThreadMessage]:
+    """Up to `limit` messages to understand at `now`: each incident's oldest
+    message nobody has understood yet, where it is due - never failed, or
+    failed and due to be tried again - oldest first.
 
-    In the order people wrote them, because a message understood out of order
-    can be offered after a later one that changed it.
+    Each incident's oldest alone, because a message understood out of order
+    can be offered after a later one that changed it; and chosen before asking
+    whether it is due, so one waiting to be tried again holds back the
+    messages written after it in its own incident and nobody else's.
     """
     with conn.cursor() as cursor:
         cursor.execute(
-            f"SELECT {_COLUMNS} FROM thread_message "
-            " WHERE meaning IS NULL "
+            f"SELECT {_COLUMNS} FROM ("
+            "    SELECT DISTINCT ON (incident_id) * FROM thread_message "
+            "     WHERE meaning IS NULL "
+            "     ORDER BY incident_id, written_at, source, kind, value"
+            ") AS oldest "
+            " WHERE understanding_retry_at IS NULL OR understanding_retry_at <= %s "
             " ORDER BY written_at, source, kind, value "
             " LIMIT %s",
-            (limit,)
+            (now, limit)
         )
 
         return [_a_message_from(row) for row in cursor.fetchall()]
 
 
-def get_awaiting_an_answer(conn: psycopg.Connection, limit: int) -> list[ThreadMessage]:
-    """Up to `limit` questions understood and not yet answered, in every
-    incident, oldest first - the order people asked them in."""
+def get_awaiting_an_answer(conn: psycopg.Connection,
+                           now: datetime,
+                           limit: int) -> list[ThreadMessage]:
+    """Up to `limit` questions to answer at `now`: understood, not yet
+    answered, and due - never failed, or failed and due to be tried again -
+    in every incident, oldest first, the order people asked them in.
+
+    No answer depends on another's, so one waiting to be tried again holds
+    back nothing."""
     with conn.cursor() as cursor:
         cursor.execute(
             f"SELECT {_COLUMNS} FROM thread_message "
             " WHERE answer_pending "
+            "   AND (answer_retry_at IS NULL OR answer_retry_at <= %s) "
             " ORDER BY written_at, source, kind, value "
             " LIMIT %s",
-            (limit,)
+            (now, limit)
         )
 
         return [_a_message_from(row) for row in cursor.fetchall()]
+
+
+def _failed(conn: psycopg.Connection,
+            message: Reference,
+            statement: LiteralString,
+            *,
+            counted: bool,
+            now: datetime,
+            retry_at: datetime) -> FailedSoFar | None:
+    """Keeps a failure by `statement` - `_NOT_UNDERSTOOD_YET` or
+    `_NOT_ANSWERED_YET` - and reads back
+    what it left - or `None` where the message is no longer owed what failed."""
+    with conn.cursor() as cursor:
+        cursor.execute(statement, {"counted": int(counted), "now": now, "retry_at": retry_at,
+                                   "source": message.source, "kind": message.kind,
+                                   "value": message.value})
+        row = cursor.fetchone()
+
+    if row is None:
+        return None
+
+    failures, since = row
+
+    return FailedSoFar(counted=failures, since=since)
 
 
 def _a_message_from(row: tuple[Any, ...]) -> ThreadMessage:

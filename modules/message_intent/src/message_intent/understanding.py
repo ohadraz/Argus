@@ -106,15 +106,14 @@ def understand(written: ThreadMessage,
     meaning = meaning_of(written.text)
 
     if meaning is None:
-        # Nothing to act on is the one meaning that does nothing, so the
-        # message costs the person an offer and nothing else - which they can
-        # still make for themselves, from the page. This is how anybody learns
-        # which message it cost them.
+        # This is how anybody learns which message it was.
         logger.warning("message not classified", extra={
             "incident_id": written.incident_id,
             "chat_message": written.message.value
         })
-        meaning = Meaning.OTHER
+        _kept_unclassified(written, record, publisher)
+
+        return
 
     record.understood(written.message, meaning)
     publish(MessageUnderstood(incident_id=written.incident_id,
@@ -151,6 +150,34 @@ def understand(written: ThreadMessage,
                     person_name=person_name,
                     said=written.text),
             publisher)
+
+
+def give_up_understanding(written: ThreadMessage,
+                          *,
+                          record: ConversationRecord,
+                          publisher: Publisher) -> None:
+    """Stops trying to understand a message, keeping it as unclassified.
+
+    For a message the intent reader has failed at for long enough
+    (`message_intent.retrying`): it stops holding up its incident's later
+    messages, and the timeline says nobody could classify it rather than
+    leaving it unsaid.
+    """
+    _kept_unclassified(written, record, publisher)
+
+
+def give_up_answering(question: ThreadMessage,
+                      *,
+                      status_of: StatusOf,
+                      record: ConversationRecord) -> None:
+    """Stops trying to answer a question, telling the person it could not be
+    answered, so they learn it was read and it is not asked again - or nothing,
+    as `answer_awaiting` says nothing, where the incident cannot be found."""
+    record.answered(question.message,
+                    (QuestionAnswered(incident_id=question.incident_id,
+                                      message=question.message,
+                                      answer=COULD_NOT_ANSWER)
+                     if status_of(question.incident_id) is not None else None))
 
 
 def answer_awaiting(question: ThreadMessage,
@@ -216,6 +243,24 @@ def _as_it_stood_when_understood(account: Sequence[IncidentEvent],
             return list(account[:at])
 
     return list(account)
+
+
+def _kept_unclassified(written: ThreadMessage,
+                       record: ConversationRecord,
+                       publisher: Publisher) -> None:
+    """Keeps a message nobody could classify as asking for nothing, and says
+    so.
+
+    Nothing to act on is the one meaning that does nothing, so the message
+    costs the person an offer and nothing else - which they can still make for
+    themselves, from the page.
+    """
+    record.understood(written.message, Meaning.OTHER)
+    publish(MessageUnderstood(incident_id=written.incident_id,
+                              message=written.message,
+                              meaning=Meaning.OTHER,
+                              unclassified=True),
+            publisher)
 
 
 def _the_offer_for(meaning: Meaning,

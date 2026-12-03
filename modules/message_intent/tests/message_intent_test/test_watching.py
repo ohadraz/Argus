@@ -4,22 +4,24 @@ nobody has answered, from the intent reader's side.
 The intent reader finds its work on the incident record rather than in the event
 log: a message is the agent's to understand until the record says what it
 meant, and a question its to answer until the record says it was answered, so
-the record is what it asks. Each look takes the oldest first.
+the record is what it asks - for what is due at the moment it looks, oldest
+first. The two looks differ only in what they ask for and do, so each case here
+is asked of both.
 
-A message that could not be understood - the model unreachable, the database
-gone - stops the look where it is. The next look finds it again, because a
-person's words skipped are words Argus never took in, and the messages behind
-it wait rather than being understood out of order: one understood out of order
-can be offered after a later one that changed it. A question that could not be
-answered is passed over instead: it stays owed and the next look tries it
-again, but no answer depends on another's, so the questions behind it are not
-kept waiting on it.
+A message that could not be understood, or a question that could not be
+answered, is said, kept as failed - counted where the failure was not the
+model's - to be tried again a while later, and the look goes on to the next: one
+message failing never stops the reader at every other, and the record holds
+back what must wait behind it. One that has failed for long enough is given up
+on (`message_intent.retrying` says when). A failure that cannot itself be kept
+- the database gone - is said, and the record is left as it was for the next
+look to find again.
 
 The two looks run side by side, each on a thread of its own, and the first to
 stop takes the process down with it - a process understanding and no longer
 answering would leave questions unanswered and say nothing of it.
 
-The record is stood in for: it is `incident_record`' and tested there.
+The record is stood in for: it is `incident_record`'s and tested there.
 """
 
 from __future__ import annotations
@@ -27,8 +29,9 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import NoReturn
+from typing import NoReturn, Protocol
 
 import pytest
 from argus_testkit import (
@@ -40,8 +43,10 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import new_id
-from core.models import ThreadMessage, a_chat_message
-from message_intent.watching import answer_once, side_by_side, watch_once
+from core.llm import ModelUnavailable, RequestRejected
+from core.models import FailedSoFar, Reference, ThreadMessage, a_chat_message
+from message_intent.retrying import LONGEST_TRIED, MOST_COUNTED_FAILURES, tried_again_at
+from message_intent.watching import KeepFailure, answer_once, side_by_side, watch_once
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -49,6 +54,42 @@ THE_CHAT_PLATFORM = "Slack"
 
 SOME_INCIDENT = new_id()
 SOME_TIME = datetime(2026, 10, 11, 1, 0, tzinfo=UTC)
+# The moment a look is taken at, on the stack's clock.
+SOME_NOW = datetime(2026, 10, 11, 2, 0, tzinfo=UTC)
+# How a message that has failed once, and is nowhere near given up, has
+# failed so far.
+FAILED_ONCE = FailedSoFar(counted=1, since=SOME_NOW)
+
+
+class _Look(Protocol):
+    """`watch_once` or `answer_once`: the same look over different work."""
+
+    def __call__(self,
+                 found: Callable[[datetime, int], list[ThreadMessage]],
+                 do: Callable[[ThreadMessage], None],
+                 keep_failure: KeepFailure,
+                 give_up: Callable[[ThreadMessage], None],
+                 /,
+                 *,
+                 now: Callable[[], datetime] = ...,
+                 batch: int = ...) -> int: ...
+
+
+# Each look, and what it says when what it does fails.
+EACH_LOOK = [
+    pytest.param(watch_once, "message not understood", id="understanding"),
+    pytest.param(answer_once, "question not answered yet", id="answering")
+]
+
+
+@dataclass(frozen=True)
+class _Kept:
+    """One failure a look kept, as the record was asked to keep it."""
+
+    message: Reference
+    counted: bool
+    now: datetime
+    retry_at: datetime
 
 
 @pytest.fixture
@@ -63,126 +104,206 @@ def released() -> Iterator[threading.Event]:
 
 
 @pytest.mark.unit
-def test_each_message_nobody_has_understood_is_understood_in_the_order_found() -> None:
+@pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
+def test_each_message_found_is_done_in_the_order_found(look: _Look,
+                                                       dont_care_failing: str) -> None:
     first, second = _a_person_writing("first"), _a_person_writing("second")
-    understood: list[ThreadMessage] = []
+    done: list[ThreadMessage] = []
 
     Scenario() \
-        .when(lambda: watch_once(_found(first, second), understood.append)) \
-        .then(_these_were_done(understood, [first, second]))
+        .when(lambda: look(_found(first, second), done.append, _kept_into([], FAILED_ONCE),
+                           _dont_care_give_up, now=_at_some_now)) \
+        .then(_these_were_done(done, [first, second]))
 
 
 @pytest.mark.unit
-def test_a_message_that_could_not_be_understood_stops_the_look_in_front_of_it(
-        caplog: pytest.LogCaptureFixture) -> None:
+@pytest.mark.parametrize(("look", "failing"), EACH_LOOK)
+def test_a_message_that_failed_is_said_kept_and_the_look_goes_on_to_the_next(
+        look: _Look, failing: str, caplog: pytest.LogCaptureFixture) -> None:
+    # The record holds back what must wait behind it - the messages after it in
+    # its own incident - so the look need not stop for anybody else's.
     first, second = _a_person_writing("first"), _a_person_writing("second")
     tried: list[ThreadMessage] = []
+    kept: list[_Kept] = []
+    given_up_on: list[ThreadMessage] = []
 
-    def understanding_fails(written: ThreadMessage) -> None:
+    def the_first_fails(written: ThreadMessage) -> None:
         tried.append(written)
-        raise ConnectionError("the model could not be reached")
+
+        if written is first:
+            raise ConnectionError("the database could not be reached")
 
     Scenario() \
-        .when(lambda: watch_once(_found(first, second), understanding_fails)) \
+        .when(lambda: look(_found(first, second), the_first_fails,
+                           _kept_into(kept, FAILED_ONCE), given_up_on.append,
+                           now=_at_some_now)) \
         .then(all_of(
-            _these_were_done(tried, [first]),
+            _these_were_done(tried, [first, second]),
+            _these_were_kept(kept, [first.message]),
+            _these_were_done(given_up_on, []),
             one_record_was_logged(caplog, "message_intent.watching", logging.WARNING,
-                                  "message not understood", failure=ConnectionError)
+                                  failing, failure=ConnectionError)
         ))
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("waiting", "understood"), [(0, 0), (3, 3)])
-def test_a_look_says_how_many_messages_it_understood(waiting: int, understood: int) -> None:
+@pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
+@pytest.mark.parametrize(("failure", "counted"), [
+    (ModelUnavailable("overloaded"), False),
+    (RequestRejected("401 invalid x-api-key"), False),
+    (ConnectionError("the database could not be reached"), True)
+], ids=["unavailable", "rejected", "anything-else"])
+def test_a_failure_is_kept_counted_unless_the_models_and_to_be_tried_again_a_while_later(
+        look: _Look, dont_care_failing: str, failure: Exception, counted: bool) -> None:
+    written = _a_person_writing("some words")
+    kept: list[_Kept] = []
+    given_up_on: list[ThreadMessage] = []
+
+    def fails(_written: ThreadMessage) -> None:
+        raise failure
+
+    Scenario() \
+        .when(lambda: look(_found(written), fails, _kept_into(kept, FAILED_ONCE),
+                           given_up_on.append, now=_at_some_now)) \
+        .then(all_of(
+            _the_failures_kept_are(kept, [_Kept(message=written.message,
+                                                counted=counted,
+                                                now=SOME_NOW,
+                                                retry_at=tried_again_at(SOME_NOW))]),
+            _these_were_done(given_up_on, [])
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
+@pytest.mark.parametrize("so_far", [
+    FailedSoFar(counted=MOST_COUNTED_FAILURES, since=SOME_NOW),
+    FailedSoFar(counted=0, since=SOME_NOW - LONGEST_TRIED)
+], ids=["counted-enough", "failing-a-day"])
+def test_a_message_that_has_failed_for_long_enough_is_given_up_on_and_done_with(
+        look: _Look, dont_care_failing: str, so_far: FailedSoFar,
+        caplog: pytest.LogCaptureFixture) -> None:
+    # Done with: a look that only gave up has still changed the record, and
+    # looks again at once rather than waiting.
+    written = _a_person_writing("some words")
+    given_up_on: list[ThreadMessage] = []
+
+    Scenario() \
+        .when(lambda: look(_found(written), _failing, _kept_into([], so_far),
+                           given_up_on.append, now=_at_some_now)) \
+        .then(all_of(
+            _it_answers(1),
+            _these_were_done(given_up_on, [written]),
+            one_record_was_logged(caplog, "message_intent.watching", logging.WARNING,
+                                  "given up", values={"failures": so_far.counted})
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
+@pytest.mark.parametrize("so_far", [
+    FailedSoFar(counted=MOST_COUNTED_FAILURES - 1, since=SOME_NOW),
+    None
+], ids=["not-long-enough", "no-longer-owed"])
+def test_a_message_is_not_given_up_on_short_of_long_enough_or_once_no_longer_owed(
+        look: _Look, dont_care_failing: str, so_far: FailedSoFar | None) -> None:
+    # No longer owed: understood, or answered, by somebody else meanwhile, so
+    # there is nothing left to give up on.
+    given_up_on: list[ThreadMessage] = []
+
+    Scenario() \
+        .when(lambda: look(_found(_a_person_writing("some words")), _failing,
+                           _kept_into([], so_far), given_up_on.append, now=_at_some_now)) \
+        .then(all_of(
+            _it_answers(0),
+            _these_were_done(given_up_on, [])
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
+def test_a_failure_that_could_not_be_kept_is_said_and_nothing_is_given_up_on(
+        look: _Look, dont_care_failing: str, caplog: pytest.LogCaptureFixture) -> None:
+    # The database gone, most likely: the record is as it was, and the next
+    # look finds the message again.
+    given_up_on: list[ThreadMessage] = []
+
+    Scenario() \
+        .when(lambda: look(_found(_a_person_writing("some words")), _failing,
+                           _keeping_fails, given_up_on.append, now=_at_some_now)) \
+        .then(all_of(
+            _it_answers(0),
+            _these_were_done(given_up_on, []),
+            one_record_was_logged(caplog, "message_intent.watching", logging.WARNING,
+                                  "failure not kept", failure=ConnectionError)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
+def test_a_message_that_could_not_be_given_up_on_is_said_and_not_done_with(
+        look: _Look, dont_care_failing: str, caplog: pytest.LogCaptureFixture) -> None:
+    # Still owed, and still failed for long enough: the next look that finds it
+    # due gives up on it again.
+    def giving_up_fails(_written: ThreadMessage) -> None:
+        raise ConnectionError("the database could not be reached")
+
+    Scenario() \
+        .when(lambda: look(_found(_a_person_writing("some words")), _failing,
+                           _kept_into([], FailedSoFar(counted=MOST_COUNTED_FAILURES,
+                                                      since=SOME_NOW)),
+                           giving_up_fails, now=_at_some_now)) \
+        .then(all_of(
+            _it_answers(0),
+            one_record_was_logged(caplog, "message_intent.watching", logging.WARNING,
+                                  "failure not kept", failure=ConnectionError)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
+@pytest.mark.parametrize(("waiting", "done"), [(0, 0), (3, 3)])
+def test_a_look_says_how_many_it_did(look: _Look, dont_care_failing: str,
+                                     waiting: int, done: int) -> None:
     # What the process waits on: a look that found nothing waits before the
     # next, and one that found something looks again at once.
     some_messages = [_a_person_writing(f"message {n}") for n in range(waiting)]
 
     Scenario() \
-        .when(lambda: watch_once(_found(*some_messages), lambda _: None)) \
-        .then(_it_answers(understood))
+        .when(lambda: look(_found(*some_messages), lambda _: None, _kept_into([], FAILED_ONCE),
+                           _dont_care_give_up, now=_at_some_now)) \
+        .then(_it_answers(done))
 
 
 @pytest.mark.unit
-def test_a_message_that_could_not_be_understood_is_not_counted() -> None:
+@pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
+def test_a_message_that_failed_is_not_counted(look: _Look, dont_care_failing: str) -> None:
     # A look whose only message failed found nothing it could do, and waits
-    # before trying it again rather than spinning on it.
-    def understanding_fails(_written: ThreadMessage) -> None:
-        raise ConnectionError("the model could not be reached")
+    # before trying again rather than spinning on it.
+    given_up_on: list[ThreadMessage] = []
 
     Scenario() \
-        .when(lambda: watch_once(_found(_a_person_writing("first")), understanding_fails)) \
-        .then(_it_answers(0))
-
-
-@pytest.mark.unit
-def test_a_look_asks_for_no_more_than_a_batch() -> None:
-    # A few looks to catch up after a restart, never an hour of messages in
-    # memory at once.
-    asked_for: list[int] = []
-    some_batch = 7
-
-    Scenario() \
-        .when(lambda: watch_once(_asking_into(asked_for), lambda _: None, batch=some_batch)) \
-        .then(_it_asked_for(asked_for, [some_batch]))
-
-
-@pytest.mark.unit
-def test_each_question_awaiting_its_answer_is_answered_in_the_order_found() -> None:
-    first, second = _a_person_writing("first?"), _a_person_writing("second?")
-    answered: list[ThreadMessage] = []
-
-    Scenario() \
-        .when(lambda: answer_once(_found(first, second), answered.append)) \
-        .then(_these_were_done(answered, [first, second]))
-
-
-@pytest.mark.unit
-def test_a_question_that_could_not_be_answered_is_said_and_the_ones_behind_it_answered(
-        caplog: pytest.LogCaptureFixture) -> None:
-    # It stays owed, and the next look tries it again; the questions behind it
-    # depend on nothing it says, so they are not kept waiting on it.
-    first, second = _a_person_writing("first?"), _a_person_writing("second?")
-    tried: list[ThreadMessage] = []
-
-    def the_first_fails(question: ThreadMessage) -> None:
-        tried.append(question)
-
-        if question is first:
-            raise ConnectionError("the model could not be reached")
-
-    Scenario() \
-        .when(lambda: answer_once(_found(first, second), the_first_fails)) \
+        .when(lambda: look(_found(_a_person_writing("first")), _failing,
+                           _kept_into([], FAILED_ONCE), given_up_on.append, now=_at_some_now)) \
         .then(all_of(
-            _these_were_done(tried, [first, second]),
-            one_record_was_logged(caplog, "message_intent.watching", logging.WARNING,
-                                  "question not answered yet", failure=ConnectionError)
+            _it_answers(0),
+            _these_were_done(given_up_on, [])
         ))
 
 
 @pytest.mark.unit
-def test_an_answering_look_says_how_many_it_answered_and_counts_none_that_failed() -> None:
-    # What the process waits on, as for understanding: a look that only failed
-    # waits before trying again rather than spinning on it.
-    some_answered, some_failing = _a_person_writing("answered?"), _a_person_writing("failing?")
-
-    def only_one_is_answered(question: ThreadMessage) -> None:
-        if question is some_failing:
-            raise ConnectionError("the model could not be reached")
-
-    Scenario() \
-        .when(lambda: answer_once(_found(some_failing, some_answered), only_one_is_answered)) \
-        .then(_it_answers(1))
-
-
-@pytest.mark.unit
-def test_an_answering_look_asks_for_no_more_than_a_batch() -> None:
-    asked_for: list[int] = []
+@pytest.mark.parametrize(("look", "dont_care_failing"), EACH_LOOK)
+def test_a_look_asks_for_what_is_due_when_it_looks_and_no_more_than_a_batch(
+        look: _Look, dont_care_failing: str) -> None:
+    # A few looks to catch up after a restart, never an hour of messages in
+    # memory at once.
+    asked_for: list[tuple[datetime, int]] = []
     some_batch = 7
 
     Scenario() \
-        .when(lambda: answer_once(_asking_into(asked_for), lambda _: None, batch=some_batch)) \
-        .then(_it_asked_for(asked_for, [some_batch]))
+        .when(lambda: look(_asking_into(asked_for), lambda _: None, _kept_into([], FAILED_ONCE),
+                           _dont_care_give_up, now=_at_some_now, batch=some_batch)) \
+        .then(_it_asked_for(asked_for, [(SOME_NOW, some_batch)]))
 
 
 @pytest.mark.unit
@@ -216,18 +337,60 @@ def _a_person_writing(words: str) -> ThreadMessage:
                          written_at=SOME_TIME)
 
 
-def _found(*messages: ThreadMessage) -> Callable[[int], list[ThreadMessage]]:
+def _at_some_now() -> datetime:
+    """The stack's clock, stopped at SOME_NOW."""
+    return SOME_NOW
+
+
+def _failing(_written: ThreadMessage) -> None:
+    """Doing what a message is owed, failing - not the model's failure."""
+    raise ConnectionError("the database could not be reached")
+
+
+def _dont_care_give_up(_written: ThreadMessage) -> None:
+    """Giving up, where nothing in the case fails and so nothing reaches it."""
+
+
+def _keeping_fails(message: Reference,
+                   /,
+                   *,
+                   counted: bool,
+                   now: datetime,
+                   retry_at: datetime) -> FailedSoFar | None:
+    """The record, out of reach as a failure is kept."""
+    raise ConnectionError("the database could not be reached")
+
+
+def _kept_into(kept: list[_Kept], so_far: FailedSoFar | None) -> KeepFailure:
+    """The record, keeping each failure into `kept` and saying `so_far` of
+    every one."""
+    def keep(message: Reference,
+             /,
+             *,
+             counted: bool,
+             now: datetime,
+             retry_at: datetime) -> FailedSoFar | None:
+        kept.append(_Kept(message=message, counted=counted, now=now, retry_at=retry_at))
+
+        return so_far
+
+    return keep
+
+
+def _found(*messages: ThreadMessage) -> Callable[[datetime, int], list[ThreadMessage]]:
     """The record, holding `messages` for a look to find, oldest first."""
-    def found(limit: int) -> list[ThreadMessage]:
+    def found(_now: datetime, limit: int) -> list[ThreadMessage]:
         return list(messages)[:limit]
 
     return found
 
 
-def _asking_into(asked_for: list[int]) -> Callable[[int], list[ThreadMessage]]:
-    """The record, holding nothing, and keeping how many a look asked for."""
-    def found(limit: int) -> list[ThreadMessage]:
-        asked_for.append(limit)
+def _asking_into(
+        asked_for: list[tuple[datetime, int]]
+) -> Callable[[datetime, int], list[ThreadMessage]]:
+    """The record, holding nothing, and keeping what a look asked for."""
+    def found(now: datetime, limit: int) -> list[ThreadMessage]:
+        asked_for.append((now, limit))
         return []
 
     return found
@@ -247,6 +410,28 @@ def _these_were_done(done: list[ThreadMessage],
     return assertion
 
 
+def _these_were_kept(kept: list[_Kept], expected: list[Reference]) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        failed = [each.message for each in kept]
+
+        if failed != expected:
+            raise AssertionError(f"Expected failures kept for {expected}, kept {failed}.")
+
+        return True
+
+    return assertion
+
+
+def _the_failures_kept_are(kept: list[_Kept], expected: list[_Kept]) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        if kept != expected:
+            raise AssertionError(f"Expected the failures kept to be {expected}, got {kept}.")
+
+        return True
+
+    return assertion
+
+
 def _it_answers(expected: int) -> Assertion[int]:
     def assertion(looked_at: int) -> bool:
         if looked_at != expected:
@@ -257,7 +442,8 @@ def _it_answers(expected: int) -> Assertion[int]:
     return assertion
 
 
-def _it_asked_for(asked_for: list[int], expected: list[int]) -> Assertion[object]:
+def _it_asked_for(asked_for: list[tuple[datetime, int]],
+                  expected: list[tuple[datetime, int]]) -> Assertion[object]:
     def assertion(_: object) -> bool:
         if asked_for != expected:
             raise AssertionError(f"Expected the look to ask for {expected}, got {asked_for}.")
