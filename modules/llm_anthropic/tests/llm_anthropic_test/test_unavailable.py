@@ -21,16 +21,21 @@ walk, Slack and the postmortem wherever a step said why it stopped.
 
 A streamed answer can fail after its 200 has arrived, as an error event inside
 the stream, and the SDK raises that with the status the response already had -
-so it is told by the type the event names, not by a status.
+so it is told by the type the event names, not by a status. Or the stream can be
+cut while it is read - stalled, or its connection dropped - which the SDK raises
+as its transport's own error, unretried: the model could not be reached for now
+all the same.
 """
 
 from __future__ import annotations
 
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import anthropic
 import httpx2
 import pytest
+from anthropic.lib.streaming import MessageStream, MessageStreamManager
+from anthropic.resources import Messages
 from argus_testkit import Assertion, Scenario
 from core.llm import ModelUnavailable, RequestRejected
 from core.models import Ask, ToolDefinition
@@ -239,6 +244,70 @@ def test_a_stream_rejected_as_asked_after_it_answered_is_not_said_as_unavailable
         )
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("cut", [
+    httpx2.ReadTimeout("The read operation timed out", request=SOME_REQUEST),
+    httpx2.RemoteProtocolError("peer closed connection without sending complete message body",
+                               request=SOME_REQUEST),
+    httpx2.ReadError("connection reset by peer", request=SOME_REQUEST)
+], ids=["stalled", "closed-mid-body", "reset"])
+def test_a_stream_cut_while_it_was_read_is_said_as_unavailable(cut: Exception) -> None:
+    # Raised once the stream has begun, as the transport's own error: the SDK
+    # converts and retries a failure only within its own attempt - the whole
+    # of an unstreamed answer, but a stream only until it begins.
+    Scenario() \
+        .given(
+            client := AnthropicLLMClient(settings_that_reach_no_api(),
+                                         a_policy_naming_the_adapters_model(),
+                                         client=_an_api_whose_stream_is_cut_by(cut))
+        ) \
+        .when(
+            lambda: _what_was_raised_by(client, streamed=True)
+        ) \
+        .then(
+            _the_failure_was_unavailable_for(cut)
+        )
+
+
+@pytest.mark.unit
+def test_a_stream_cut_is_said_in_the_transports_words() -> None:
+    some_words = "peer closed connection without sending complete message body"
+    cut = httpx2.RemoteProtocolError(some_words, request=SOME_REQUEST)
+
+    Scenario() \
+        .given(
+            client := AnthropicLLMClient(settings_that_reach_no_api(),
+                                         a_policy_naming_the_adapters_model(),
+                                         client=_an_api_whose_stream_is_cut_by(cut))
+        ) \
+        .when(
+            lambda: _what_was_raised_by(client, streamed=True)
+        ) \
+        .then(
+            _the_failure_was_unavailable_saying(some_words)
+        )
+
+
+@pytest.mark.unit
+def test_a_stream_cut_the_transport_gave_no_words_for_is_said_as_the_kind_of_cut() -> None:
+    # A timeout can carry no message at all, and "could not be reached for
+    # now: " with nothing after it tells a reader nothing.
+    cut = httpx2.ReadTimeout("", request=SOME_REQUEST)
+
+    Scenario() \
+        .given(
+            client := AnthropicLLMClient(settings_that_reach_no_api(),
+                                         a_policy_naming_the_adapters_model(),
+                                         client=_an_api_whose_stream_is_cut_by(cut))
+        ) \
+        .when(
+            lambda: _what_was_raised_by(client, streamed=True)
+        ) \
+        .then(
+            _the_failure_was_unavailable_saying(type(cut).__name__)
+        )
+
+
 def _an_error_event_in_a_stream(error_type: str,
                                 message: str = "dont care") -> anthropic.APIStatusError:
     """What the SDK raises for an error event in a stream that answered 200: a
@@ -282,7 +351,8 @@ def _the_failure_was_unavailable_for(cause: Exception) -> Assertion[Exception | 
 
 
 def _the_failure_was_unavailable_saying(words: str) -> Assertion[Exception | None]:
-    """Unavailable, in the API's words and not the SDK's display of the error."""
+    """Unavailable, in the words of whoever said it - the API or the transport -
+    and not the SDK's display of the error."""
     def assertion(raised: Exception | None) -> bool:
         if not isinstance(raised, ModelUnavailable) or not str(raised).endswith(words):
             raise AssertionError(
@@ -315,7 +385,23 @@ def _an_api_failing_with(failure: Exception) -> Mock:
     """An SDK client whose every request fails as `failure` - specced against
     `anthropic.Anthropic`, so a rename of its surface fails here."""
     api = Mock(spec=anthropic.Anthropic)
+    api.messages = Mock(spec=Messages)
     api.messages.create.side_effect = failure
     api.messages.stream.side_effect = failure
+
+    return api
+
+
+def _an_api_whose_stream_is_cut_by(cut: Exception) -> Mock:
+    """An SDK client whose stream opens and is then cut as `cut` while its
+    answer is read - the client, the stream's manager and the stream each
+    specced against the SDK's own, so a rename of any of them fails here."""
+    api = Mock(spec=anthropic.Anthropic)
+    api.messages = Mock(spec=Messages)
+    streaming = Mock(spec=MessageStream)
+    streaming.get_final_message.side_effect = cut
+    opened = MagicMock(spec=MessageStreamManager)
+    opened.__enter__.return_value = streaming
+    api.messages.stream.return_value = opened
 
     return api

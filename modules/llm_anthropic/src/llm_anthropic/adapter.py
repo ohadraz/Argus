@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final, Literal, Self, cast
 
 import anthropic
+import httpx2
 from anthropic.types import (
     CacheControlEphemeralParam,
     Message,
@@ -332,13 +333,23 @@ _STOP_REASON_ERRORS: dict[str, type[ModelDidNotAnswer]] = {
 
 # The SDK's errors that mean the model could not be reached for now, raised
 # once its own retries are spent: 429, 529, any other 5xx, and a connection
-# that failed or timed out (`APITimeoutError` is one). Each is said as
-# `ModelUnavailable`; any other status - a 400 above all - is `RequestRejected`,
-# and so is the one 429 that is not for now, the account's spending cap.
+# that failed or timed out within the SDK's own attempt - the whole of an
+# unstreamed answer, but a stream only until it begins (`APITimeoutError` is
+# one). Each is said as `ModelUnavailable`; any other status - a 400 above all -
+# is `RequestRejected`, and so is the one 429 that is not for now, the account's
+# spending cap.
 _UNAVAILABLE_FOR_NOW: Final = (anthropic.RateLimitError,
                                anthropic.OverloadedError,
                                anthropic.InternalServerError,
                                anthropic.APIConnectionError)
+
+# A stream cut while it is being read - stalled past the read timeout, or its
+# connection dropped - which the SDK raises as the transport's own error, once
+# and unretried: it converts and retries a failure only within its own attempt,
+# which holds the whole of an unstreamed answer but a stream only until it
+# begins. The model could not be reached for now as surely as for any of the
+# above, and is said so.
+_A_STREAM_CUT_WHILE_READ: Final = httpx2.TransportError
 
 # The same, as the type an error names in its body - which is all there is to
 # go by for an error event inside a stream that has already answered 200: the
@@ -388,6 +399,12 @@ def _in_the_apis_words(failed: anthropic.APIError) -> str:
     message = error.get(MESSAGE_KEY) if isinstance(error, dict) else None
 
     return message if isinstance(message, str) and message else failed.message
+
+
+def _in_the_transports_words(cut: httpx2.TransportError) -> str:
+    """What the transport said cut the stream, or what kind of cut it was
+    where it said nothing - a timeout can carry no message at all."""
+    return str(cut) or type(cut).__name__
 
 
 def _rejected(failed: anthropic.APIStatusError) -> RequestRejected:
@@ -1122,6 +1139,9 @@ class AnthropicLLMClient:
 
             raise ModelUnavailable(f"the model could not be reached for now: "
                                    f"{_in_the_apis_words(failed)}") from failed
+        except _A_STREAM_CUT_WHILE_READ as cut:
+            raise ModelUnavailable(f"the model could not be reached for now: "
+                                   f"{_in_the_transports_words(cut)}") from cut
 
     def _request(self,
                  transcript: Transcript,

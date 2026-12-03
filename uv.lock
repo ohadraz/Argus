@@ -984,6 +984,7 @@ source = { editable = "modules/llm_anthropic" }
 dependencies = [
     { name = "anthropic" },
     { name = "argus-core" },
+    { name = "httpx2" },
 ]
 
 [package.dev-dependencies]
@@ -991,7 +992,6 @@ dev = [
     { name = "argus-anthropic-double" },
     { name = "argus-argus-testkit" },
     { name = "argus-model-provider-double" },
-    { name = "httpx2" },
     { name = "uvicorn" },
 ]
 
@@ -999,6 +999,7 @@ dev = [
 requires-dist = [
     { name = "anthropic", specifier = ">=1.0" },
     { name = "argus-core", editable = "modules/core" },
+    { name = "httpx2" },
 ]
 
 [package.metadata.requires-dev]
@@ -1006,7 +1007,6 @@ dev = [
     { name = "argus-anthropic-double", editable = "test_support/anthropic_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-model-provider-double", editable = "test_support/model_provider_double" },
-    { name = "httpx2" },
     { name = "uvicorn" },
 ]
 

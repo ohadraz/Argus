@@ -10,14 +10,15 @@ requires-python = ">=3.14"
 dependencies = [
     "argus-core",
     "anthropic>=1.0",
+    # The SDK's own transport, whose errors say a stream was cut while it was
+    # read - the adapter names them to say the model could not be reached.
+    "httpx2",
 ]
 
 
 [dependency-groups]
 dev = [
     "argus-argus_testkit",
-    # What the suite builds the SDK's transport errors from.
-    "httpx2",
     # The stand-in the port's suite runs the adapter against, served in-process
     # with the server it already installs.
     "argus-anthropic_double",
