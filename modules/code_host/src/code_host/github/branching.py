@@ -33,7 +33,9 @@ exposing the bug is the fix a person can trust, and that test belongs wherever
 the service's tests live - so a tier second-guessing which files a patch may
 touch would be refusing the most valuable half of it. What keeps a bad change
 out is not this module's opinion of a path: it is that everything lands on a
-branch nobody runs, and that merging is a person's act (§13).
+branch, and that merging is a person's act. Nothing runs the branch in the
+Target Service's repository; §13 says what a repository whose CI runs it on
+push withholds from that run.
 """
 
 from __future__ import annotations
