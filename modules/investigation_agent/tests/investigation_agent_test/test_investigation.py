@@ -2766,6 +2766,58 @@ def test_a_subject_of_more_than_one_name_on_the_last_turn_does_not_cost_the_answ
 
 
 @pytest.mark.unit
+def test_an_answer_given_twice_in_one_turn_is_sent_back_with_every_call_answered() -> None:
+    # Two calls to the answer tool do not say which is the answer, and a call
+    # left without a result makes the next request one the API refuses - which
+    # would end the run as an escalation. Each call is answered, and the answer
+    # is asked for once.
+    some_first_call = "toolu_first"
+    some_second_call = "toolu_second"
+    some_key = "metrics.portName"
+    investigation = an_investigation(a_model_that_says(
+        _a_turn_answering_twice(some_first_call, some_second_call),
+        a_turn_answering(an_explanation(subject=some_key))
+    ))
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=2),
+            _the_first_turn_was_answered_for(investigation.model,
+                                             [some_first_call, some_second_call]),
+            _the_subject_is(some_key)
+        ))
+
+
+@pytest.mark.unit
+def test_an_answer_given_twice_on_the_last_turn_is_taken_from_the_first_call() -> None:
+    # Past the last turn there is no turn to send it back to, and a refusal
+    # there throws away an investigation that read plenty - so the first is
+    # taken, as the postmortem's reader takes it.
+    some_first_key = "metrics.portName"
+    some_second_key = "checkout.fallback"
+    dont_care_first_call = "toolu_first"
+    dont_care_second_call = "toolu_second"
+    the_two_calls_it_makes = 2
+    investigation = an_investigation(
+        a_model_that_says(_a_turn_answering_twice(
+            dont_care_first_call, dont_care_second_call,
+            subjects=(some_first_key, some_second_key)
+        )),
+        budget=a_budget(tool_calls=the_two_calls_it_makes)
+    )
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=1),
+            _the_subject_is(some_first_key)
+        ))
+
+
+@pytest.mark.unit
 def test_an_upstream_failure_naming_no_dependency_is_sent_back() -> None:
     # udf's both walk: the cause was a dependency outside the service, and the
     # answer named none. Whatever acts on it - an escalation, the owner it is
@@ -4034,6 +4086,42 @@ def _the_evidence_is(*cited: Evidence) -> Assertion[Findings]:
 
         if rested_on != list(cited):
             raise AssertionError(f"Expected the evidence {list(cited)}, got {rested_on}.")
+
+        return True
+
+    return assertion
+
+
+def _a_turn_answering_twice(first_call: str,
+                            second_call: str,
+                            subjects: tuple[str | None, str | None] = (None, None)) -> Turn:
+    """One turn that called the answer tool twice, each call carrying an answer
+    blaming its own subject."""
+    first_subject, second_subject = subjects
+    first = a_turn_answering(an_explanation(subject=first_subject), call_id=first_call)
+    second = a_turn_answering(an_explanation(subject=second_subject), call_id=second_call)
+
+    return first.model_copy(update={"tool_calls": [*first.tool_calls, *second.tool_calls]})
+
+
+def _the_first_turn_was_answered_for(model: Mock, call_ids: list[str]) -> Assertion[Findings]:
+    """That the reply to the model's first turn holds a result for each of its
+    calls, in order - a call left without one is a request the API refuses."""
+    def assertion(dont_care_findings: Findings) -> bool:
+        transcript = _the_transcript_of(model, turn=1)
+        replies = [exchange for exchange in transcript if isinstance(exchange, ToolResults)]
+
+        if not replies:
+            raise AssertionError(
+                f"Expected a reply to the model's first turn, and it was shown [{transcript}]."
+            )
+
+        answered = [result.call_id for result in replies[0].results]
+
+        if answered != call_ids:
+            raise AssertionError(
+                f"Expected results for the calls {call_ids}, got results for {answered}."
+            )
 
         return True
 

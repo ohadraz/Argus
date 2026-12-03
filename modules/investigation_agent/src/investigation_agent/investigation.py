@@ -50,7 +50,6 @@ from core.llm import (
     ModelRefused,
     converse_until,
     on_one_line,
-    the_call,
     the_calls,
     told_next,
 )
@@ -610,9 +609,18 @@ class _Investigating:
         weighed_beside = {call.arguments.get(LEAD_ARG)
                           for call, weighing in zip(weighing_calls, weighings, strict=True)
                           if not weighing.failed}
-        answering = the_call(turn, ANSWER_TOOL)
+        answerings = the_calls(turn, ANSWER_TOOL)
+        answering = answerings[0] if answerings else None
+        # Two answers do not say which is the answer, so a turn giving more than
+        # one is sent back while a turn remains - and on the last, the first is
+        # taken, as the postmortem's reader takes it for an attempt with no
+        # second after it.
         answered = (None if answering is None
+                    else _given_more_than_once(answerings) if len(answerings) > 1 and not reached
                     else _the_answer_in(answering, self._incident_id, self._earlier_candidates))
+        # Every answer after the first is answered too, whatever the first comes
+        # to: a call left without a result is a request the API refuses.
+        also_answering = [_not_the_one_read(call) for call in answerings[1:]]
         unweighed = [label for label, _lead in labelled(shown) if label not in weighed_beside]
 
         if answered is None:
@@ -658,6 +666,7 @@ class _Investigating:
 
         results = [
             *([answered] if answered is not None else []),
+            *also_answering,
             *weighings,
             *(self._dispatcher.dispatch(call) for call in turn.tool_calls
               if call.name not in (ANSWER_TOOL, WEIGH_TOOL))
@@ -933,6 +942,32 @@ def _an_answer_past(_answered: list[Hypothesis],
         call_id=answering.id,
         content=(f"that answer was not taken: {', '.join(unweighed)} not weighed in this "
                  f"turn. Call {WEIGH_TOOL} for each in the same turn as {ANSWER_TOOL}."),
+        failed=True
+    )
+
+
+def _given_more_than_once(answerings: Sequence[ToolCall]) -> ToolResult:
+    """The answer refused, addressed to the first of the calls that gave one,
+    because two answers in one turn do not say which is the answer. In the
+    turn that showed it in the postmortem the real one came first; a model
+    revising its answer puts the real one second, so keeping either is a guess.
+    """
+    return ToolResult(
+        call_id=answerings[0].id,
+        content=(f"that answer was not taken: your turn called {ANSWER_TOOL} "
+                 f"{len(answerings)} times, and they do not say which is the answer. "
+                 f"Call {ANSWER_TOOL} once, with the whole answer."),
+        failed=True
+    )
+
+
+def _not_the_one_read(answering: ToolCall) -> ToolResult:
+    """What an answer after the first in a turn is told: that only the first
+    call's result says what became of the answer."""
+    return ToolResult(
+        call_id=answering.id,
+        content=(f"not read: this turn called {ANSWER_TOOL} more than once, and only "
+                 f"the result of the first call says what became of the answer."),
         failed=True
     )
 
