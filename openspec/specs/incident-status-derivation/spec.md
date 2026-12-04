@@ -85,12 +85,12 @@ with. A node SHALL NOT be responsible for noticing that the status changed.
 - **THEN** exactly one transition is persisted and exactly one `StatusChanged`
   event is published
 
-### Requirement: Narration is recorded whether or not the status moved
+### Requirement: Work that settles nothing is on the timeline without a transition
 
-The system SHALL record a node's narration on the incident's timeline
-independently of whether the status changed, so that work which settles nothing
-- an action refused at the tier gate, a candidate skipped - is still visible to
-a human reading the incident.
+The system SHALL record a node's narration on the incident's timeline only with
+the transition it accompanies. Work which settles nothing - an action refused at
+the tier gate - SHALL be published by the node that did it,
+as its own event, so that it is still visible to a human reading the incident.
 
 #### Scenario: A rejection at the gate is on the timeline
 
@@ -99,12 +99,6 @@ a human reading the incident.
 - **THEN** the incident's timeline carries a row naming the rejection and its
   reason, and no status transition is persisted, because the incident was
   already `mitigating`
-
-#### Scenario: The actor on a row is the agent the node belongs to
-
-- **GIVEN** a node registered in the graph as belonging to an agent
-- **WHEN** it records narration or a transition
-- **THEN** the row carries that agent as its actor
 
 ### Requirement: A withdrawal overrides the status the walk would derive
 
@@ -192,13 +186,14 @@ and refused as unconfirmable, and SHALL derive it in preference to the status th
 rest of that walk would otherwise produce.
 
 An incident of this kind still goes on to Code-Fix - the fault is in the code
-whether or not anybody may act on it - so it passes through `fixing` and reaches
-the end of the graph the same way a mitigated incident does. The derivation must
+whether or not anybody may act on it - with its status already `RECOMMENDED`,
+and reaches the end of the graph the same way a mitigated incident does. The
+derivation must
 therefore be decided by the refusal rather than by where the walk stopped, or the
 incident would report itself escalated and the named action would be lost.
 
-`RECOMMENDED` SHALL be terminal, alongside `mitigated`, `resolved`, `escalated`
-and `withdrawn`: as far as Argus can take it, with something owed that is a
+`RECOMMENDED` SHALL be terminal, alongside `mitigated`, `resolved`, `escalated`,
+`disproven` and `withdrawn`: as far as Argus can take it, with something owed that is a
 person's to do.
 
 #### Scenario: A walk that went on to Code-Fix still reports the recommendation

@@ -26,32 +26,57 @@ running rather than a convention its callers observe.
   evaluate
 
 ### Requirement: The write server can set a feature flag's state
-The write server SHALL expose a tool that sets a named feature flag on or off in
-the flag provider's configured environment, returning once the provider reports
-the flag as evaluating to the requested state. The tool SHALL report a flag it
-could not change as a failure rather than as success. One tool serves both
-directions, because undoing a flag change and undoing that undo are the same
-operation with the state reversed.
+The write server SHALL set a named feature flag on or off in the flag provider's
+configured environment in two calls. The first, a plan, SHALL be a read that
+changes nothing: it SHALL answer with the state the provider holds the flag in,
+dated by the provider's own clock, and SHALL be refused as an exhausted action
+where the flag is already in the state asked for. The second SHALL take that
+plan and the state asked for, and SHALL return once the provider reports the
+flag as evaluating to the requested state. Where Argus's own change since the
+plan already left the flag in the state asked for - the same change asked again
+after its answer was lost - it SHALL answer that change as made, writing nothing
+and waiting for nothing. It SHALL be refused as changed since, writing nothing,
+where somebody other than Argus changed the flag after the plan, and refused,
+writing nothing, where a change since the plan is one nobody can attribute. It
+SHALL report a flag it could not change as a failure rather than as success.
+One pair serves both directions, because undoing a flag change and undoing that
+undo are the same operation with the state reversed.
 
 #### Scenario: An enabled flag is turned off
 - **GIVEN** a flag that is enabled in the provider
-- **WHEN** the tool is called to set that flag off
+- **WHEN** the flag is planned and set off
 - **THEN** the flag is off afterwards, as the provider reports it
 
 #### Scenario: A disabled flag is turned on
 - **GIVEN** a flag that is disabled in the provider
-- **WHEN** the tool is called to set that flag on
+- **WHEN** the flag is planned and set on
 - **THEN** the flag is on afterwards, as the provider reports it
+
+#### Scenario: A flag already as asked is not planned
+- **GIVEN** a flag that is already off in the provider
+- **WHEN** the plan is asked to set it off
+- **THEN** it is refused as an exhausted action, and nothing is written
+
+#### Scenario: A flag changed by somebody since the plan is not written over
+- **GIVEN** a planned flag that somebody other than Argus changed after the plan
+- **WHEN** the flag is set
+- **THEN** it is refused as changed since, and nothing is written
+
+#### Scenario: Argus's own change already standing is not written twice
+- **GIVEN** a planned flag that Argus's own change since the plan already left
+  in the state asked for
+- **WHEN** the flag is set
+- **THEN** the change is answered as made, and nothing is written
 
 #### Scenario: The tool returns only once the change is visible
 - **GIVEN** a flag whose state is about to be changed
-- **WHEN** the tool returns successfully
+- **WHEN** the set returns successfully
 - **THEN** an evaluation of that flag made immediately afterwards reports the
   requested state
 
 #### Scenario: An unreachable provider is a failure
 - **GIVEN** the flag provider cannot be reached
-- **WHEN** the tool is called
+- **WHEN** the flag is planned or set
 - **THEN** it reports a failure, and does not report the flag as changed
 
 ### Requirement: The write server reports recent flag changes
@@ -103,22 +128,26 @@ that could authorize one.
 - **THEN** it reports the service restarted and the instant the new process
   began, so the caller can confirm the restart landed rather than assume it
 
-### Requirement: Each write tool is a typed function on a client package
-The system SHALL expose every write tool as a typed function in a
-`write_mcp_client` package installed into the agents that call it, rather than
+### Requirement: Each write tool is a typed method on a client package
+The system SHALL expose every write tool as a typed method of `WriteTier`, the
+class `write_mcp(endpoint)` in the `write_mcp_client` package builds over one
+session to the write server, installed into the agents that call it, rather than
 requiring callers to name tools as strings and pass untyped payloads, so that a
 mistyped tool name or argument is a static type error.
 
 #### Scenario: A write tool is called through the typed client
 - **GIVEN** the write server is running
-- **WHEN** an agent calls the flag-revert function on `write_mcp_client`
-- **THEN** the call succeeds and the flag is reverted
+- **WHEN** an agent calls `plan_flag` and then `set_feature_flag` on the
+  `WriteTier` built by `write_mcp`
+- **THEN** the call succeeds and the flag is set to the state asked for
 
-### Requirement: Every state-changing action carries an undo descriptor
-The write tier SHALL return, with every action that changed persistent state, a
-descriptor sufficient to put that state back - what was changed, and what it
-held before. An action that changed no persistent state SHALL return no
-descriptor, and SHALL say so explicitly rather than returning an empty one.
+### Requirement: Every state-changing mitigation carries an undo descriptor
+The write tier SHALL return, with every mitigation that changed persistent
+state, a descriptor sufficient to put that state back - what was changed, and
+what it held before - save the cache discard, whose entries were copies that
+putting back would recreate the incident with. A mitigation that changed no
+persistent state, and the cache discard, SHALL return no descriptor, and their
+results SHALL have no field for one.
 
 The descriptor is how a mitigation is unwound when its hypothesis is refuted or
 its incident withdrawn. It is not what decides whether an action may be taken:
@@ -132,29 +161,46 @@ with nothing to put back is admitted on the same terms as one with an undo.
 
 #### Scenario: A restart comes back with nothing to put back
 - **WHEN** a service is restarted through the write tier
-- **THEN** the result carries no undo descriptor, and states that the action
-  changed nothing that can be restored
+- **THEN** the result carries no undo descriptor and has no field for one: it
+  names the service and the start time of the process now serving it
+
+#### Scenario: A cache discard comes back with nothing to put back
+- **WHEN** cache entries are discarded through the write tier
+- **THEN** the result carries the count removed, and no undo descriptor
 
 ### Requirement: A patch is written to a branch and never to the base
-The system SHALL create a branch from the base branch's head and SHALL write
-every file of a patch to that branch, naming the branch on each write. It SHALL
-NOT write to the base branch. The credential it writes under SHALL reach the
-Target Service's repository and no other (§15.1).
+The system SHALL write every file of a patch, each as its whole new content, as
+one tree over the tree of a base commit the caller supplies, and one commit of
+that tree whose parent is the base commit; and only then SHALL create a new
+branch pointing at that commit. Where the branch already exists at a commit
+holding the tree this call wrote - the same fix asked again after its answer was
+lost - that branch SHALL be returned as written; where it holds any other tree,
+the write SHALL be refused and the branch left as it is. The only ref it writes
+SHALL be that new branch, so it SHALL NOT write to the base branch. The
+credential it writes under SHALL reach the Target Service's repository and no
+other (§15.1).
 
-#### Scenario: A fix gets a branch cut from what is deployed
+#### Scenario: A fix gets a branch cut from the commit it was written over
+- **GIVEN** a base commit the caller read from the base branch's head
 - **WHEN** a patch is written
-- **THEN** the branch is created at the base branch's current head, so the fix
-  applies to the code actually running
+- **THEN** its one commit has that base commit as its parent, so the fix
+  applies to the code it was written against
 
-#### Scenario: Every write names the branch
-- **WHEN** each file of a patch is written
-- **THEN** the branch is named explicitly, so no write can fall back to the
-  repository's default branch
+#### Scenario: The branch is the last thing written
+- **WHEN** any step before the branch is created is refused
+- **THEN** no branch exists, rather than a branch holding part of the fix
+
+#### Scenario: A branch already holding other work is not written over
+- **GIVEN** a branch of the name asked for, at a commit whose tree is not the
+  one this call wrote
+- **WHEN** a patch is written
+- **THEN** it is refused, and the branch is left as it is
 
 #### Scenario: An existing file is replaced and a new file is created
 - **GIVEN** a patch changing one file and adding another
 - **WHEN** it is written
-- **THEN** the change names the version it replaces, and the addition names none
+- **THEN** both are entries of the one tree written over the base's, and every
+  file the patch does not name stays as it was
 
 ### Requirement: A draft pull request is the furthest this tier goes
 The system SHALL open pull requests as drafts and SHALL NOT expose any function
@@ -191,11 +237,19 @@ of which files an agent may touch.
 ### Requirement: A platform that could not be reached is reported apart from an action that failed
 The write tier SHALL report a failure to reach the deployment platform as an
 unreachable platform, naming it, rather than as a failure of the action asked
-for. The four tools that act through that platform - the deployment rollback,
-the service restart, the scale-out and the autoscaler pin - SHALL each report it
-this way. A platform that refuses the connection, does not answer within the
-request timeout, or answers that its own API is unavailable SHALL all be
-reported this way.
+for. The five tools that act through that platform - the deployment rollback,
+the service restart, the scale-out, the autoscaler pin and the accelerator pin -
+SHALL each report it this way. A platform that cannot be connected to, or that
+answers that it cannot handle the request (503), SHALL be reported this way; so
+SHALL one that does not answer within the request timeout or answers with any
+other fault of its own (a 5xx), where the request was a read. A change request
+that went out and whose answer was lost - a timeout once it was sent, a dropped
+connection, or any 5xx but a 503 - SHALL be reported as unaccounted for and not
+as an unreachable platform, since the change may have landed; and so SHALL one
+the platform answers, whatever the status, by saying another operation is
+already in progress, since that says nothing of whether the one already running
+will land. A restart the platform took SHALL NOT be reported as an unreachable
+platform when confirming it fails.
 
 The tier is the only place that holds both facts at once - which action was
 asked for, and whether anything was there to receive it. Above it there is an
@@ -205,13 +259,22 @@ parsing prose for something the tier knew and threw away.
 
 #### Scenario: A platform that does not answer
 - **GIVEN** a deployment platform that cannot be connected to
-- **WHEN** any of the rollback, the restart, the scale-out or the pin is called
+- **WHEN** any of the rollback, the restart, the scale-out, the autoscaler pin
+  or the accelerator pin is called
 - **THEN** each reports an unreachable platform, naming the platform
 
 #### Scenario: A platform that reports its own API unavailable
-- **GIVEN** a deployment platform answering that its API is unavailable
-- **WHEN** one of the four tools is called
+- **GIVEN** a deployment platform answering 503, that it cannot handle the
+  request
+- **WHEN** one of the five tools is called
 - **THEN** it reports an unreachable platform and not a failed action
+
+#### Scenario: A change whose answer was lost is unaccounted for
+- **GIVEN** a deployment platform that answers a change request with a 500,
+  502 or 504, or does not answer it within the request timeout once it was sent
+- **WHEN** one of the five tools asks for that change
+- **THEN** it reports the change as unaccounted for, and does not report the
+  platform as unreachable
 
 #### Scenario: An action the platform answered and rejected is not unreachability
 - **GIVEN** a deployment platform that answers, and rejects the action asked for
@@ -277,11 +340,17 @@ which of the two it is looking at.
 - **THEN** what is reported is the platform being unreachable, and not the
   server
 
-### Requirement: Recognising the platform's answer is vocabulary; raising is the action's own
-The platform's vocabulary SHALL hold the predicate that recognises a response as
-the platform reporting its own API unavailable, shared by every tool that speaks
-to it. Each tool SHALL raise for itself, and no shared helper SHALL raise on a
-tool's behalf.
+### Requirement: Recognising the platform's answer is the adapter's; raising is the action's own
+The deployment platform's adapter SHALL say what each failed request means, as
+one of two kinds - the platform unreachable (no answer, or a fault of its own, a
+5xx) or the platform refusing (a 4xx, or an answer it cannot read) - each
+marked with whether the request is known not to have been applied, by the rule
+the deployment platform's and the flag provider's write paths share - save that
+an answer saying another operation is already in progress is never known not to
+have been applied, whatever its status. One shared function of the
+write tier SHALL turn such a failure into the refusal it leaves known, and SHALL
+return it rather than raise it. Each tool SHALL raise its own exception carrying
+that refusal, and no shared helper SHALL raise on a tool's behalf.
 
 Which status and which shape of body mean "this platform is not answering for
 itself" is a fact about the platform, and a second copy of it is a second copy
@@ -289,20 +358,23 @@ that comes to disagree with the first. What the caller should then be told is
 not a fact about the platform at all: it is the action's own business, and each
 module's name for its failure is what that module's callers catch.
 
-#### Scenario: The four tools recognise the same answer the same way
-- **GIVEN** a response in which the platform reports its own API unavailable
-- **WHEN** each of the four tools receives it
-- **THEN** all four recognise it, by the one predicate that holds the platform's
-  vocabulary
+#### Scenario: The five tools read the same answer the same way
+- **GIVEN** a response in which the platform reports a fault of its own
+- **WHEN** each of the five tools receives it
+- **THEN** all five are given the same kind of failure by the adapter, and
+  turn it into a refusal through the one shared function
 
-#### Scenario: The vocabulary raises nothing
-- **WHEN** the module holding the platform's vocabulary is read
-- **THEN** it decides what a response means and raises no exception of its own
+#### Scenario: The shared refusal raises nothing
+- **WHEN** the function that turns a platform failure into a refusal is read
+- **THEN** it returns the refusal and raises no exception of its own
 
 ### Requirement: The write server can discard named cache entries
 
 The write server SHALL expose a tool that discards a named set of cache entries and
-answers with how many of them were removed.
+answers with how many of them were removed. A discard that removes none SHALL be
+refused as an exhausted action rather than answered with a count of zero, and a
+call naming no keys SHALL be refused, saying it left nothing, without asking the
+store.
 
 It takes the keys and nothing else that identifies them: no service, no shopper, no
 pattern. A tool taking a pattern would be a tool whose blast radius its caller
@@ -313,6 +385,15 @@ format the server holds - which is the service's own and not the server's.
 - **GIVEN** a cache holding the entries a call names
 - **WHEN** the tool is called with those keys
 - **THEN** they are removed and the number removed is returned
+
+#### Scenario: Entries no longer there are an exhausted action
+- **GIVEN** a cache holding none of the entries a call names
+- **WHEN** the tool is called with those keys
+- **THEN** it is refused as an exhausted action, and no count is returned
+
+#### Scenario: No keys named
+- **WHEN** the tool is called with no keys
+- **THEN** it is refused, saying it left nothing, and the store is not asked
 
 #### Scenario: The tool takes no pattern
 - **GIVEN** the tool's schema
@@ -341,13 +422,14 @@ lifecycle and its size, and none of them reaches what a cache holds.
 - **WHEN** it is read
 - **THEN** it says the write is issued to the cache itself
 
-### Requirement: The discard is a typed function on the client package
+### Requirement: The discard is a typed method on the client package
 
-The write client SHALL expose the discard as a typed function taking the keys and
-returning the count removed, as every other write tool is exposed.
+The write client SHALL expose the discard as `WriteTier.discard_cache_entries`, a
+typed method taking the keys and returning `CacheEntriesDiscarded`, which carries
+the count removed, as every other write tool is exposed.
 
-#### Scenario: The client exposes it as a function
-- **GIVEN** the write client package
+#### Scenario: The client exposes it as a method
+- **GIVEN** the `WriteTier` the write client package builds
 - **WHEN** the discard is called
-- **THEN** it is called as a typed function, with the keys as a sequence and the
-  count as its result
+- **THEN** it is called as a typed method, with the keys as a sequence and a
+  `CacheEntriesDiscarded` carrying the count as its result

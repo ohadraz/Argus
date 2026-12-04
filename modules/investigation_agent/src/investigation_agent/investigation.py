@@ -1474,11 +1474,12 @@ def _the_alarm_was_disproven(alert: Alert,
         incident_id,
         earlier_candidates,
         (
-            f"the alarm reported a condition on a series, and no minute of the "
-            f"{disproof.minutes_judged} read between {disproof.earliest_minute} "
-            f"and {disproof.latest_minute} departs from the service's baseline in "
-            f"any of {', '.join(disproof.signals_judged)} - so what fired is the "
-            f"rule rather than the service"
+            f"the alarm reported a condition on a series, and in the minutes read "
+            f"from {disproof.earliest_minute} to {disproof.latest_minute} "
+            f"({disproof.minutes_judged} in all) no departure from the service's baseline "
+            f"lasted long enough to be an onset in any of "
+            f"{', '.join(disproof.signals_judged)} - so what fired is the rule rather "
+            f"than the service"
         ),
         metric_buckets
     )
@@ -1550,7 +1551,8 @@ def _reason_nothing_was_found(metric_buckets: list[MetricBucket]) -> str:
     if not metric_buckets:
         return "no metrics were retrieved for the incident window"
 
-    return "no minute in the metrics window departs from the service's baseline"
+    return ("no departure from the service's baseline in the metrics window lasted "
+            "long enough to be an onset")
 
 
 def _say_formed(narrator: Narrator, hypothesis: Hypothesis) -> None:

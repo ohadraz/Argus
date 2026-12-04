@@ -25,8 +25,10 @@ ended. Answering SHALL NOT change the incident, the walk or any offer.
 
 ### Requirement: An answer comes from the incident's record
 
-The system SHALL answer a question from the incident's recorded timeline alone
-- every recorded event, said as the timeline says it - and the question. It
+The system SHALL answer a question from the incident's recorded timeline as it
+stood when the question was understood - every event recorded before the line
+saying the question was understood, or every recorded event where the timeline
+holds no such line, said as the timeline says it - and the question. It
 SHALL read nothing else to answer, and SHALL say so plainly when the timeline
 does not hold the answer rather than give one it does not support. An answer
 SHALL NOT promise or describe an action as one Argus will take.
@@ -44,14 +46,27 @@ SHALL NOT promise or describe an action as one Argus will take.
 
 ### Requirement: A question that cannot be answered is still acknowledged
 
-The system SHALL try a question at most twice. A question that cannot be
-answered after that SHALL be recorded as understood and answered with a line
+The system SHALL ask the model about a question at most twice each time it is
+tried where its answer cannot be used. A question given no usable answer after
+that SHALL be answered with a line saying Argus could not answer it, with a
+warning. A question whose answering fails - the model unreachable or the
+request rejected, or anything else - SHALL be tried again 30 seconds later, and
+SHALL be given up on a day after its first failure, or after five failures that
+were not the model's; a question given up on SHALL be answered with the line
 saying Argus could not answer it, with a warning.
 
-#### Scenario: The model cannot be reached
+#### Scenario: The model gives no usable answer
 
-- **GIVEN** a model call that fails twice
+- **GIVEN** a model whose answer cannot be used, twice
 - **WHEN** a question is answered
 - **THEN** the thread is told Argus could not answer it, and a warning is
   logged
+
+#### Scenario: The model cannot be reached
+
+- **GIVEN** a model that cannot be reached
+- **WHEN** a question is answered
+- **THEN** it is tried again 30 seconds after each failure
+- **AND** a day after its first failure the thread is told Argus could not
+  answer it, and a warning is logged
 

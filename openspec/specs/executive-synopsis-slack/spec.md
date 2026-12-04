@@ -21,15 +21,14 @@ that channel.
 - **WHEN** an incident's synopsis is written
 - **THEN** nothing is posted for it
 
-### Requirement: The message is the synopsis and its link, with no file
-The Slack message SHALL carry the overview, every other part of the synopsis in
-order, and the full postmortem's address where one is configured. It SHALL
-carry no file.
+### Requirement: The message is the overview and its link, with no file
+The Slack message SHALL carry the synopsis's overview and, where Argus's address
+is configured, a link to the whole synopsis as a PDF. It SHALL carry no file.
 
-#### Scenario: Every part, in order
-- **GIVEN** a synopsis with something in every part
+#### Scenario: The overview and the synopsis's PDF
+- **GIVEN** a synopsis with an overview, and Argus's address configured
 - **WHEN** it is posted to Slack
-- **THEN** the message says each part, in the order the synopsis reads
+- **THEN** the message says the overview and links to the synopsis's PDF
 
 ### Requirement: Said only to the people it is for
 The synopsis SHALL be posted only to the configured members and channel: never

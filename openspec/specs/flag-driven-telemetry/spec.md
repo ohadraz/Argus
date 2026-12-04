@@ -3,33 +3,38 @@
 ## Purpose
 TBD - created by archiving change reactive-target-service. Update Purpose after archive.
 ## Requirements
-### Requirement: A checkout code path fails while the flag is on
-The Target Service SHALL contain a checkout code path guarded by a live flag
-evaluation, whose flag-on branch contains a real defect that raises at runtime
-for every request routed to it. The defect SHALL be a genuine programming error
-in ordinary-looking code, not a deliberate raise, so that a correct patch is a
-change to the logic rather than the removal of a marker.
+### Requirement: An account-page code path fails while the flag is on
+The Target Service SHALL contain an account-page code path - the monthly-spend
+feature, average spend per item this month - guarded by a live evaluation of the
+`monthly-spend-feature` flag, whose flag-on branch contains a real defect that
+raises at runtime for the requests routed to it whose account bought nothing
+this month. The defect SHALL be a genuine programming error in ordinary-looking
+code, not a deliberate raise, so that a correct patch is a change to the logic
+rather than the removal of a marker. The flag SHALL be rolled out as a canary,
+to 40% of account pages.
 
 #### Scenario: The flag-on branch raises
 - **GIVEN** the flag evaluates true
-- **WHEN** a checkout is processed through the flag-on branch
-- **THEN** it raises an error rather than returning a result
+- **WHEN** an account page whose account bought nothing this month is served
+  through the flag-on branch
+- **THEN** the branch raises, and the page reports that failure rather than a
+  figure
 
 #### Scenario: The flag-off branch succeeds
 - **GIVEN** the flag evaluates false
-- **WHEN** a checkout is processed
+- **WHEN** an account page is served
 - **THEN** it returns a result and raises nothing
 
 #### Scenario: Only part of the traffic takes the new branch
 - **GIVEN** the flag evaluates true
-- **WHEN** a minute's worth of checkouts is processed
+- **WHEN** a minute's worth of account pages is served
 - **THEN** a fixed minority of them are routed to the flag-on branch and the
   remainder succeed, so the service reads as degraded rather than as wholly down
 
 ### Requirement: Metrics and logs are computed from live flag state at request time
 The Target Service SHALL derive `GET /scenario/metrics` and `GET /logs` from the current
 flag state and the record of when that state changed, computed when the request
-arrives, by exercising the real checkout code path. No background task, timer,
+arrives, by exercising the real account-page code path. No background task, timer,
 or self-directed request traffic SHALL be required for the derived content to
 stay current.
 
@@ -53,7 +58,7 @@ stay current.
 #### Scenario: The failure's own words reach the log
 - **GIVEN** the flag is on
 - **WHEN** `GET /logs` is requested for a minute in which the flag was on
-- **THEN** the returned lines include the error the checkout path actually
+- **THEN** the returned lines include the error the account-page path actually
   raised
 
 #### Scenario: Log volume stays bounded
@@ -104,16 +109,23 @@ staged.
 ### Requirement: Every generated bucket reports resource usage
 The Target Service SHALL report `memory_used_bytes`, `memory_limit_bytes` and
 `process_start_time_seconds` on every metric bucket it generates, whatever
-scenario is staged and whether or not one is. A field that appears only during
-the scenario that needs it would be a field a reader learns to treat as a
-signal by its presence rather than by its value, and a baseline nobody can see
-is not a baseline.
+scenario is staged. A field that appears only during the scenario that needs it
+would be a field a reader learns to treat as a signal by its presence rather
+than by its value, and a baseline nobody can see is not a baseline. With no
+scenario staged, `GET /scenario/metrics` and `GET /logs` SHALL return empty
+lists: there is no bucket to report on.
 
-#### Scenario: A calm service reports steady resource usage
-- **GIVEN** no scenario is staged
+#### Scenario: A calm minute reports steady resource usage
+- **GIVEN** a scenario is staged, and a minute in which its failure is not
+  showing
 - **WHEN** `GET /scenario/metrics` is requested
-- **THEN** every bucket reports memory near a steady baseline, well under its
-  limit, and an unchanging process start time
+- **THEN** that minute's bucket reports memory near a steady baseline, well
+  under its limit, and the start time of the process serving it
+
+#### Scenario: Nothing staged reports nothing
+- **GIVEN** no scenario is staged
+- **WHEN** `GET /scenario/metrics` or `GET /logs` is requested
+- **THEN** an empty list is returned
 
 #### Scenario: The flag scenario's resource usage stays flat
 - **GIVEN** the flag has been on for several minutes

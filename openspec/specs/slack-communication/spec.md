@@ -12,8 +12,9 @@ incident's outcome.
 The system SHALL post a message to the configured war-room channel when an
 incident is accepted, naming the incident and what was alerted, and SHALL keep
 that message as the incident's war room for the rest of its life. Every later
-message about the incident SHALL be posted in relation to that message rather
-than as a message of its own, so that an incident reads as one conversation.
+progress update about the incident SHALL be posted in relation to that message
+rather than as a message of its own, so that an incident reads as one
+conversation.
 
 #### Scenario: An accepted alert opens a war room
 - **WHEN** an alert is accepted
@@ -58,8 +59,9 @@ The channel hears an ending and its reason; the thread is where the case for it
 is followed.
 
 #### Scenario: A resolved incident is announced
-- **GIVEN** an incident that reaches `resolved`
-- **WHEN** the walk ends
+- **GIVEN** an incident a person reports `resolved` - the walk reaches
+  `mitigated` at furthest, and never `resolved`
+- **WHEN** its change of status is relayed
 - **THEN** a message naming the incident and its status is posted to the
   war-room channel
 
@@ -83,15 +85,21 @@ is followed.
 
 ### Requirement: The postmortem is delivered where it can be read
 The system SHALL deliver the postmortem document the Postmortem Writer produced
-to the configured postmortem channel, and the incident's closing message SHALL
-link to it. The Postmortem Writer SHALL NOT deliver anything: it produces the
-document and nothing more.
+to the configured postmortem channel, linking to the postmortem's page where
+Argus is configured with its own address. Where the postmortem channel is not
+the war-room channel, the war-room channel SHALL be told in a line of its own -
+"Postmortem filed in" the channel - carrying the same link, and only once the
+postmortem was posted. The message announcing the incident's terminal
+status SHALL carry no link. The Postmortem Writer SHALL NOT deliver anything: it
+produces the document and nothing more.
 
 #### Scenario: A postmortem is posted and linked
-- **GIVEN** an incident whose postmortem has been written
-- **WHEN** the incident is announced as ended
-- **THEN** the postmortem is posted to the postmortem channel, and the closing
-  message links to it
+- **GIVEN** an incident whose postmortem has been written, a postmortem
+  channel other than the war-room channel, and Argus configured with its own
+  address
+- **WHEN** the postmortem is filed
+- **THEN** it is posted to the postmortem channel linking to its page, and the
+  war-room channel is told where it was filed, with the same link
 
 #### Scenario: An incident with no postmortem is still announced
 - **GIVEN** an incident that ended without a postmortem

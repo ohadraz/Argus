@@ -41,8 +41,11 @@ reporting an unwind that failed.
   nothing to put back
 
 ### Requirement: A restart is verified by the reclaim, not only by recovery
-The system SHALL confirm a restart took effect by reading back a change in the
-process start time **of the service that was restarted**, and SHALL judge
+The system SHALL confirm a restart took effect by reading back, from the
+deployment platform, a change in the start time of the newest process serving
+**the service that was restarted** - read before the restart and polled after it
+until it moves, the write tier refusing with `ServiceNotRestarted` where it
+never does - and SHALL judge
 whether it helped by whether the alerting service's symptoms eased - its
 resource use, its latency, and whatever else the incident departed on. The two
 are separate questions asked of two services when those differ: a restart that
@@ -57,11 +60,11 @@ where none is configured: a platform that answers nothing to a caller it cannot
 identify would otherwise leave every restart unconfirmable.
 
 #### Scenario: A restart that never landed is distinguished from one that did not help
-- **GIVEN** a restart whose call returned without error
-- **WHEN** the metrics after it are read and the restarted service's process
-  start time is unchanged
-- **THEN** the outcome recorded is that the restart did not take effect, not
-  that it failed to help
+- **GIVEN** a restart the deployment platform accepted
+- **WHEN** the start time of the restarted service's newest process, read back
+  from the platform, is unchanged on every attempt
+- **THEN** the write tier refuses with `ServiceNotRestarted`, and the outcome
+  recorded is that the restart did not take effect, not that it failed to help
 
 #### Scenario: A restart that reclaimed memory and eased the symptoms is confirmed
 - **GIVEN** a restart after which the restarted service's process start time

@@ -43,13 +43,22 @@ retrieve better, and the trade is made deliberately.
 
 ### Requirement: The index is built before an incident, never during one
 The system SHALL build the index ahead of the services that read it, and SHALL
-NOT build it in response to an incident. A service that reads the index SHALL NOT
-begin serving until a first index has completed.
+NOT build it in response to an incident. A stack SHALL run one indexing pass to
+completion (`apps.indexer --once`) before it starts the services that read the
+index. A service that reads the index SHALL NOT wait for one itself: asked while
+no index has been built, the read tier SHALL answer with a notice that nothing
+has been indexed yet, so that retrieval by meaning finds nothing whatever the
+source contains.
 
 #### Scenario: The index is ready before anything queries it
-- **WHEN** the system is started
-- **THEN** the first index completes before any service that reads it accepts
-  work
+- **WHEN** the stack is started
+- **THEN** its first indexing pass completes before any service that reads the
+  index is started
+
+#### Scenario: An index never built is said to be missing
+- **GIVEN** no index has been built for the repository
+- **WHEN** the read tier is asked to retrieve by meaning
+- **THEN** its answer says that nothing has been indexed yet
 
 #### Scenario: An incident does not trigger indexing
 - **GIVEN** an alert arrives for a repository whose index is behind

@@ -34,6 +34,8 @@ answers. That covers:
 - no pod started at the onset;
 - more than one good accelerator;
 - a pod with no accelerator;
+- a placement recorded against the alarm's minute, because nothing dated the
+  incident;
 - no recorded placement.
 
 #### Scenario: A replica moved at the onset

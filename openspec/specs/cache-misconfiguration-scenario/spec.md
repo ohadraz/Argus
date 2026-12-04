@@ -14,7 +14,9 @@ before recomputing - the rendered spend summary, looked up by shopper - so that
 the cache sits on the request path in source rather than in a fixture. The
 lookup SHALL be made through a seam the generator can answer without a network
 round trip, because the window's metrics are produced by rendering the page many
-times a minute. No cache server SHALL be required to run.
+times a minute. This scenario SHALL require no cache server: the shop's stack
+runs one for another scenario, and this scenario's lookups are answered by the
+seam without dialling it.
 
 #### Scenario: The page consults the cache before computing
 - **GIVEN** an account page rendered for a shopper whose summary is cached
@@ -89,14 +91,17 @@ whether reading the tail alone is enough.
 - **WHEN** the onset is located from the metrics
 - **THEN** it is the minute the cache became unreachable
 
-### Requirement: The hit ratio is reported on every minute of every scenario
+### Requirement: The hit ratio is reported on every minute of every scenario whose deployment has a cache
 The Target Service SHALL report the share of lookups served from the cache on
-every generated minute, whether or not the seeded scenario concerns the cache. A
-field that appeared only when it mattered would be a signal by its presence, and
-a baseline nobody can see is not a baseline.
+every generated minute of a scenario whose deployment has a cache, whether or
+not the seeded scenario concerns the cache. A field that appeared only when it
+mattered would be a signal by its presence, and a baseline nobody can see is not
+a baseline. A deployment with no cache reports no hit ratio rather than zero,
+because zero is what a cache answering nothing reports.
 
 #### Scenario: A scenario about something else still reports a hit ratio
-- **GIVEN** a seeded scenario that stages no cache condition
+- **GIVEN** a seeded scenario whose deployment has a cache and that stages no
+  cache condition
 - **WHEN** a metrics window is retrieved
 - **THEN** every bucket reports a hit ratio at the healthy baseline
 

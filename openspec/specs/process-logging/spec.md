@@ -51,7 +51,7 @@ In every case it flushes before the process ends.
 - it installs the OTel log handler;
 - it installs a console handler that writes from a background thread through a queue, so console I/O never blocks the thread that logged.
 
-No other code SHALL call `logging.basicConfig`, except the schema job, which starts no telemetry because the kernel it lives in depends on nothing else in the workspace. The loggers `httpx`, `httpx2`, `httpcore`, `httpcore2`, `mcp` and `uvicorn.access` SHALL be held at WARNING, whatever `LOG_LEVEL` says.
+No other code SHALL call `logging.basicConfig`, except the schema job (`apps.schema`), which starts no telemetry because it runs once, before there is anything to trace. The loggers `httpx`, `httpx2`, `httpcore`, `httpcore2`, `mcp` and `uvicorn.access` SHALL be held at WARNING, whatever `LOG_LEVEL` says.
 
 #### Scenario: Default level
 - **WHEN** a process starts with `LOG_LEVEL` unset

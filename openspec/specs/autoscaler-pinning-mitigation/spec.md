@@ -47,7 +47,7 @@ is saturation's telemetry exactly.
 The system SHALL offer, on the write tier, a tool that raises a deployment's
 autoscaler floor to that autoscaler's own ceiling. It SHALL belong to the
 declared set of generic mitigations, so it is taken without approval - on the
-same ground the other four are, that it is a routine, well-understood procedure
+same ground the other six are, that it is a routine, well-understood procedure
 applied before the cause is fully understood.
 
 It SHALL be the first mitigation that stops something rather than adding or

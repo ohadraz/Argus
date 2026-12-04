@@ -82,7 +82,9 @@ follow-up read exists only because Kubernetes performs a restart asynchronously.
 
 The write tier SHALL distinguish a cache it could not reach from a cache that
 answered and held none of the named keys, and SHALL raise rather than report a
-count where no answer arrived.
+count where no answer arrived. A cache that answered that none of the named keys
+were there SHALL be refused as an exhausted action (`NothingLeftToDiscard`), and
+never as an unreachable cache.
 
 The two end differently for whoever picks the incident up. A cache that answered
 with nothing is a divergence somebody or something else has already cleared; a
@@ -95,10 +97,12 @@ the diagnosis.
 - **WHEN** a discard is attempted
 - **THEN** it raises, naming the endpoint dialled, and no count is reported
 
-#### Scenario: A reachable cache holding nothing reports zero
+#### Scenario: A reachable cache holding nothing is an exhausted action
 - **GIVEN** a cache that answers and holds none of the named keys
 - **WHEN** the discard is performed
-- **THEN** zero is reported as the count, and nothing raises
+- **THEN** the store answers zero, and the write tier refuses with
+  `NothingLeftToDiscard`, an exhausted-action refusal rather than an unreachable
+  one
 
 ### Requirement: Where the cache is comes from configuration, and which keys from the evidence
 

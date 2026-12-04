@@ -123,7 +123,8 @@ and SHALL change nothing.
 
 The system SHALL answer `503` when the platform cannot be read while a
 person's resolution is being matched, so that the platform delivers it again.
-It SHALL answer every other verified delivery with a success status.
+It SHALL answer `422` for a verified delivery it cannot read in any of the
+platform's shapes, and every other verified delivery with a success status.
 
 #### Scenario: The platform is unreachable mid-match
 

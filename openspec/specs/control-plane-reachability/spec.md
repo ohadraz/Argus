@@ -47,9 +47,10 @@ read whatever the platform is.
 ### Requirement: Every action kind names the platform it acts through
 
 The system SHALL record, for each kind of generic mitigation, which platform it
-reaches the estate through. The restart, the deployment rollback, the scale-out
-and the autoscaler pin SHALL name the deployment platform; the feature flag
-revert SHALL name the flag provider.
+reaches the estate through. The restart, the deployment rollback, the scale-out,
+the autoscaler pin and the pin to an accelerator SHALL name the deployment
+platform; the feature flag revert SHALL name the flag provider; and the cache
+discard SHALL name the cache.
 
 Held as a property of the kind rather than derived at the point of failure. The
 question is asked of candidates that have not been attempted, so it cannot be
@@ -57,7 +58,7 @@ answered by watching one fail.
 
 #### Scenario: The five platform actions share a platform
 - **WHEN** the platform of the restart, the rollback, the scale-out, the
-  autoscaler pin and the pin to a card is asked for
+  autoscaler pin and the pin to an accelerator is asked for
 - **THEN** all five name the same platform
 
 #### Scenario: The flag revert names a different platform

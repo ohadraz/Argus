@@ -59,7 +59,7 @@ press on an incident that has since ended SHALL change nothing.
 
 A withdrawal through Slack SHALL end the walk exactly as a withdrawal through
 any other channel does: no further step, Argus's own changes put back where
-they still hold what Argus set, and the timeline saying who withdrew it,
+nobody else has changed them since Argus set them, and the timeline saying who withdrew it,
 through Slack, and what was undone.
 
 #### Scenario: Withdrawn before any action

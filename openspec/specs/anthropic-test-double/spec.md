@@ -49,31 +49,37 @@ response that does not satisfy the requested schema.
 #### Scenario: A rate-limit response is seeded
 - **GIVEN** the double seeded to return a rate-limit error
 - **WHEN** the adapter requests a hypothesis
-- **THEN** the adapter surfaces that as a rate-limit failure, not as an
-  undetermined cause
+- **THEN** the adapter raises `ModelUnavailable`, the model unreachable for
+  now, not an undetermined cause - and a rate limit that is the account's
+  spending cap it raises as `RequestRejected`
 
 ### Requirement: Contract tests verify the double still matches the real API
-The system SHALL provide tests that issue equivalent requests to both the
-double and the real Anthropic API and compare their structure: that both
-produce a response parsing into the same hypothesis type, and that both answer
-an equivalent malformed request with an equivalent error. These tests SHALL
-compare structure and not generated content, since the real model's wording
-varies between calls.
+The system SHALL provide tests, driven through the SDK rather than Argus's
+adapter, that check the real Anthropic API still behaves as the adapter assumes
+and that the double still stands for it: that a model given a tool and a
+question only the tool answers stops for tool use, asking for that tool with an
+input; that the API accepts every tool schema the Investigator's loop offers;
+that a repeated prefix is written to cache and then read from it; that the
+double's stream reader assembles a real stream as the SDK does; that every
+stored tool-use recording still parses as a tool-use turn; and that a rejection
+from either raises the same error class. These tests SHALL compare structure
+and not generated content, since the real model's wording varies between calls.
 
-#### Scenario: Both produce a parseable hypothesis
-- **WHEN** the same evidence is sent to the double and to the real API
-- **THEN** both responses parse into a valid hypothesis
+#### Scenario: The real API answers with a tool-use turn
+- **WHEN** a question only a tool answers is sent to the real API with that tool
+- **THEN** the turn stops for tool use, asking for that tool with an input
 
-#### Scenario: Both reject an equivalent malformed request
-- **WHEN** an equivalently malformed request is sent to the double and to the
-  real API
-- **THEN** both answer with an equivalent error
+#### Scenario: Both reject with the same error class
+- **GIVEN** the double seeded with the status the real API rejects a request
+  for an unknown model with
+- **WHEN** that request is sent to the real API, and a request to the double
+- **THEN** the SDK raises the same error class from both
 
 #### Scenario: A stale recording is reported
-- **GIVEN** a recorded response whose structure no longer matches what the real
-  API returns
+- **GIVEN** a stored tool-use recording the SDK no longer parses into a
+  tool-use turn
 - **WHEN** the contract tests run
-- **THEN** they fail, identifying the recording as stale
+- **THEN** they fail, naming the recording
 
 ### Requirement: Benchmark tests check the model's answer against known ground truth
 The system SHALL provide tests, separately marked so they do not run on every

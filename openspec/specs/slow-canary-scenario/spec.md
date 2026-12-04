@@ -31,31 +31,34 @@ an incident visible in the error rate is not the incident this scenario stages.
 - **WHEN** each page is rendered by the slow path
 - **THEN** the second costs proportionally more than the first
 
-### Requirement: The flag ships one feature at a time
-The Target Service SHALL route the flag's traffic to exactly one of the features
-that flag guards, decided by the scenario staged. A flag that shipped the slow
-path and the failing path at once would stage two faults rather than one: the
-error rate would move, and the incident this scenario exists to stage - the one
-no aggregate but the tail reports - would be visible in the first aggregate
-anybody looks at.
+### Requirement: The slow rollout ships no failing path
+The slow path SHALL ship behind a flag of its own, `typical-purchase-feature`
+(the scenario's `typical-purchase` flag role), rather than the monthly-spend
+flag the failing monthly summary ships behind. While this
+scenario is staged the Target Service SHALL serve the monthly summary to no
+request. A scenario that shipped the slow path and the failing path at once
+would stage two faults rather than one: the error rate would move, and the
+incident this scenario exists to stage - the one no aggregate but the tail
+reports - would be visible in the first aggregate anybody looks at.
 
 This SHALL hold for every request of every minute, not only for the requests the
-rollout reached. The cohort is a small share of the sample; the choice of what
-the flag ships is a property of the scenario, and applying it only to the cohort
-leaves the rest of the flag's traffic on the other feature.
+rollout reached. The suppression is the generator's: it draws one flag, the
+staged one, and routes that flag's canary to the summary unless the staged
+scenario ships something else behind it - which this one does - so no request of
+any minute reaches the summary, inside the cohort or outside it.
 
-Suppressing the other feature SHALL NOT change what any other scenario reports.
-Each minute seeds one generator, so the draw that decides the other feature's
-cohort is still taken and its result discarded.
+Suppressing the summary SHALL NOT change what any other scenario reports. Each
+minute seeds one generator, so the draw that decides the summary's canary is
+still taken and its result discarded.
 
 #### Scenario: Staging the slow rollout ships no failing path
 - **GIVEN** the scenario staged, with its flag on
 - **WHEN** the window's telemetry is generated
 - **THEN** no minute's error rate departs from the shop's idle, and no log line
-  reports the other feature's failure
+  reports the monthly summary's failure
 
-#### Scenario: The four scenarios that ship the other feature are unchanged
-- **GIVEN** a scenario that stages the flag without the rollout
+#### Scenario: The scenarios that ship the monthly summary are unchanged
+- **GIVEN** a scenario that ships the monthly summary behind its flag
 - **WHEN** its telemetry is generated
 - **THEN** every figure it reports is the one it reported before the slow
   feature existed
@@ -114,8 +117,13 @@ mechanism by which it does not move when a few pages become much slower.
 #### Scenario: The tail moves unmistakably
 - **GIVEN** the same window
 - **WHEN** its buckets are read
-- **THEN** every minute after the onset reports a `p99_ms` several times the
-  baseline, and every minute before it reports the baseline
+- **THEN** every minute after the onset reports a `p99_ms` above the baseline's
+  band - a slow page costs a recompute plus one per item bought, so a
+  one-item account's page is about twice a recomputed one and a heavy account's
+  many times it - and every minute before it reports the baseline
+- **AND** a minute whose slow pages all belong to light accounts can report a
+  `p99_ms` below the alert's line, which is why the rule reads the maximum over
+  two minutes
 
 #### Scenario: The cache is answering throughout
 - **GIVEN** any minute of the scenario, before or after the onset

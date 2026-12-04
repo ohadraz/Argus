@@ -22,12 +22,14 @@ matching the requested window and filters.
 
 ### Requirement: A typed client package exposes the read server's tools
 The system SHALL provide a `read_mcp_client` package, separate from the server
-package, exposing each of `argus-read-mcp`'s tools as a typed Python function
-that performs a real MCP call over the streamable-HTTP transport.
+package, exposing each of `argus-read-mcp`'s tools as a typed method of
+`ReadTier` - the class `read_mcp_client.read_mcp(endpoint)` builds over one
+session held to the server - that performs a real MCP call over the
+streamable-HTTP transport.
 
 #### Scenario: Calling the read server through its typed client succeeds
 - **GIVEN** the `argus-read-mcp` server is running
-- **WHEN** `read_mcp_client.get_log_lines()` is called
+- **WHEN** `get_log_lines()` is called on the `ReadTier` that `read_mcp` built
 - **THEN** it returns the Target Service's current log lines, without raising
 
 #### Scenario: Consuming the client does not require the server package
@@ -57,13 +59,13 @@ read-only like the rest of that server's surface.
 
 ### Requirement: The typed client exposes the change-event tool
 The system SHALL expose `get_change_events` from `read_mcp_client` as a typed
-Python function performing a real MCP call, matching how the client already
-exposes the server's other tools.
+method of `ReadTier` performing a real MCP call, matching how the client
+already exposes the server's other tools.
 
 #### Scenario: Calling the change-event tool through its typed client succeeds
 - **GIVEN** the `argus-read-mcp` server is running and its change source is
   reachable
-- **WHEN** `read_mcp_client.get_change_events(...)` is called
+- **WHEN** `ReadTier.get_change_events(...)` is called
 - **THEN** it returns the change events for the requested window, without
   raising
 
@@ -128,8 +130,10 @@ and a fix would be written for the wrong file.
 
 ### Requirement: argus-read-mcp exposes search_repository_by_meaning over MCP
 The read server SHALL expose retrieval by meaning over the Target Service's
-source as an MCP tool, taking a description and a limit, and SHALL answer the
-nearest passages with their paths and line spans. The tool SHALL live on the
+source as an MCP tool, taking a description and a ref - the branch or commit
+the caller works against, which the index's own commit is compared with - and
+SHALL answer the nearest passages, at most eight, with their paths and line
+spans. The tool SHALL live on the
 read tier, under the credential that cannot write, beside the three channels
 that already read the repository.
 
@@ -146,13 +150,13 @@ already do.
 - **THEN** it calls the retrieval module and returns what it answered
 
 ### Requirement: The typed client exposes the meaning-retrieval tool
-The client package SHALL expose the tool as a typed function taking the
-description, the limit and the connection, rather than a stringly-typed tool
-call, as it does for every other tool on this server.
+The client package SHALL expose the tool as a typed method of `ReadTier` taking
+the description and the ref, rather than a stringly-typed tool call, as it does
+for every other tool on this server.
 
-#### Scenario: A caller gets a function, not a tool name
+#### Scenario: A caller gets a method, not a tool name
 - **WHEN** a calling agent retrieves by meaning
-- **THEN** it calls a typed function whose parameters are checked statically
+- **THEN** it calls a typed method whose parameters are checked statically
 
 ### Requirement: argus-read-mcp exposes what a deployment changed over MCP
 
@@ -189,12 +193,12 @@ change either.
 ### Requirement: The typed client exposes the deployment-diff tool
 
 The system SHALL expose the deployment-diff tool from `read_mcp_client` as a typed
-Python function performing a real MCP call, matching how the client already
+method of `ReadTier` performing a real MCP call, matching how the client already
 exposes the server's other tools.
 
 #### Scenario: Calling the deployment-diff tool through its typed client succeeds
 - **GIVEN** the `argus-read-mcp` server is running, and its deployment history and
   repository are both reachable
-- **WHEN** the typed client function is called with a service and a revision
+- **WHEN** the typed client method is called with a service and a revision
 - **THEN** it returns what that deployment changed, without raising
 

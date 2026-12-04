@@ -1023,8 +1023,8 @@ def grade_fixes(session: nox.Session) -> None:
     recordings that are committed and a repository that is committed, so it runs
     against any past commit and needs no API key. It does need the Target
     Service checked out beside this one, though not clean: each patch is
-    graded side by side in a throwaway worktree of the shop's HEAD, so the
-    shop's own checkout is never written.
+    graded side by side in a throwaway worktree of the shop's HEAD, so
+    nothing the shop tracks, and no uncommitted work in it, is written.
     """
     session.run(
         "uv", "run", "python", "-m", "pytest", *_by_default(_THE_FREE_EVAL), "-v",

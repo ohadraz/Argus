@@ -63,11 +63,12 @@ Prometheus's own.
 - **WHEN** the adapter is asked for a window
 - **THEN** the buckets carry `None` for that field
 
-#### Scenario: Prometheus's error envelope is unavailability
-- **GIVEN** Prometheus answers `"status": "error"` or a non-2xx status
+#### Scenario: Prometheus's refusal is unavailability
+- **GIVEN** Prometheus answers an error status, 4xx or 5xx
 - **WHEN** the adapter is asked for a window
-- **THEN** it raises `MetricsUnavailable` carrying Prometheus's `errorType`
-  and `error`
+- **THEN** it raises `MetricsUnavailable` carrying the status and Prometheus's
+  `errorType` and `error`, or the body as it came where the body is not that
+  envelope
 
 ### Requirement: A window may carry one more query's values
 The Prometheus adapter SHALL accept one additional PromQL query beside its fixed ones and, when

@@ -18,11 +18,11 @@ during that minute, and SHALL NOT be authored in advance.
 - **THEN** the returned log entries describe an elevated error rate arising from
   the feature flag being on
 
-#### Scenario: The bad-deployment scenario reads as a deployment-caused latency spike
+#### Scenario: The bad-deployment scenario's logs name no release
 - **GIVEN** the `bad-deployment` scenario is activated
 - **WHEN** `GET /logs` is requested
-- **THEN** the returned log entries describe a deployment and a resulting
-  latency spike
+- **THEN** no returned log entry mentions a release, and the deploy is recorded
+  in the deploy history alone
 
 #### Scenario: A generated scenario's content follows its condition
 - **GIVEN** a scenario whose content is generated from a live condition
@@ -93,8 +93,12 @@ that a freshly seeded scenario always reads as recent.
 ### Requirement: Each scenario serves per-minute metric buckets
 The system SHALL provide `GET /scenario/metrics`, returning the active
 scenario's per-minute buckets for the period it covers - each carrying its
-minute, error rate, p50 and p95 latency, request volume, memory used, memory
-limit and process start time - with no filtering and no query parameters,
+minute, error rate, p50, p95 and p99 latency, request volume, memory used,
+memory limit, process start time, CPU used and CPU limit, and, where the minute
+has them, the cache hit ratio (absent for a deployment with no cache), the
+share of purchases the categoriser filed with confidence and the share the
+fraud scorer held for review (both absent from an authored minute) - with no
+filtering and no query parameters,
 mirroring `GET /logs`. For a generated scenario the buckets are derived from
 the state of its condition during each minute. These rows are the shop's own
 view, read by its console and by tests; Argus reads the same minutes through
@@ -134,8 +138,10 @@ and no flag causes a leak in any case.
 
 The restart SHALL be exposed under the scenario-control prefix, SHALL reclaim
 what the scenario has accumulated, and SHALL take effect for whoever calls it -
-the demo console or Argus through the write tier - so that the telemetry cannot
-distinguish who restarted the service.
+`POST /scenario/restart` called directly, or Argus through the write tier, whose
+restart arrives at the deployment platform's restart action and lands in the
+same restart - so that the telemetry cannot distinguish who restarted the
+service.
 
 #### Scenario: Restarting resets what the scenario accumulated
 - **GIVEN** a staged scenario whose resource usage has climbed
@@ -145,14 +151,14 @@ distinguish who restarted the service.
 
 #### Scenario: The accumulation begins again after a restart
 - **GIVEN** a staged scenario that has just been restarted
-- **WHEN** several minutes pass and `GET /metrics` is requested
+- **WHEN** several minutes pass and `GET /scenario/metrics` is requested
 - **THEN** usage is climbing again from the baseline, because the fault is
   still in the deployed code
 
 #### Scenario: A restart by anyone has the same effect
 - **GIVEN** a staged scenario whose usage has climbed
-- **WHEN** the restart is performed through the demo console in one case and by
-  Argus in another
+- **WHEN** the restart is performed through `POST /scenario/restart` in one case
+  and by Argus, through the deployment platform's restart action, in another
 - **THEN** the telemetry that follows is the same in both
 
 ### Requirement: The Target Service serves deploy history in a real deployment tool's shape
@@ -209,13 +215,13 @@ incident with enough history to be diagnosed exists immediately upon seeding.
 
 #### Scenario: An incident exists immediately
 - **GIVEN** `POST /scenario/seed` has just been called with `feature-flag-toggle`
-- **WHEN** `GET /metrics` is requested
+- **WHEN** `GET /scenario/metrics` is requested
 - **THEN** several already-completed minutes carry an elevated error rate,
   without waiting for time to pass
 
 #### Scenario: Seeding is not needed a second time
 - **GIVEN** `feature-flag-toggle` was seeded and time has passed
-- **WHEN** `GET /metrics` is requested
+- **WHEN** `GET /scenario/metrics` is requested
 - **THEN** the minutes that elapsed since seeding also carry an elevated error
   rate, for as long as the flag remains on
 
@@ -231,8 +237,9 @@ running against the next reader.
 
 #### Scenario: Reset stops the anomaly
 - **GIVEN** `feature-flag-toggle` is active
-- **WHEN** `POST /scenario/reset` is called and a further minute elapses
-- **THEN** `GET /metrics` reports that minute at the healthy baseline
+- **WHEN** `POST /scenario/reset` is called
+- **THEN** nothing is left staged, and `GET /scenario/metrics` returns an empty
+  list
 
 ### Requirement: The condition may be changed by anyone
 The system SHALL derive a generated scenario's content from the current state of
@@ -243,7 +250,7 @@ than scenario control - a human in the provider's console, or an automated agent
 #### Scenario: An externally reverted flag ends the incident
 - **GIVEN** `feature-flag-toggle` is active and the flag is on
 - **WHEN** the flag is turned off by a party other than scenario control
-- **THEN** subsequent reads of `GET /metrics` show recovery, and
+- **THEN** subsequent reads of `GET /scenario/metrics` show recovery, and
   `GET /scenario/status` still reports the scenario as active
 
 ### Requirement: A scenario's live condition may belong to a third party
@@ -368,8 +375,9 @@ at once, which is an outage rather than this mode.
 
 Scenario control SHALL support a scenario whose condition is the Target Service
 no longer publishing its own metrics. Seeding such a scenario SHALL stop the
-publishing, and resetting SHALL restore it, as seeding and resetting already do
-for a flag, a heap, a third party's outage and a platform that will not act.
+publishing, and resetting SHALL leave nothing staged, so that staging any other
+scenario finds the shop publishing, as seeding and resetting already do for a
+flag, a heap, a third party's outage and a platform that will not act.
 
 Publishing is a state the shop is in for the length of the incident rather than
 a property of one request, so it belongs with the other live conditions rather
@@ -389,11 +397,11 @@ publishing resuming an answer to an action rather than a timer expiring.
 - **THEN** no bucket is served for the minute the seed fell in, nor for any
   minute after it
 
-#### Scenario: Resetting restores the publishing
+#### Scenario: Resetting leaves another scenario publishing
 - **GIVEN** such a scenario is active
 - **WHEN** scenario control resets
-- **THEN** buckets are served again for the minutes that follow, and staging
-  any other scenario finds the shop publishing
+- **THEN** nothing is left staged and no bucket is served, and staging any
+  other scenario finds the shop publishing
 
 #### Scenario: Status reports the scenario like any other
 - **GIVEN** such a scenario is active
@@ -437,9 +445,10 @@ pass.
 
 ### Requirement: The metrics route answers rather than failing
 
-While the condition holds, `GET /metrics` SHALL answer successfully, carrying
-the minutes it has and omitting the minutes it does not. It SHALL NOT refuse,
-error, hang or drop the connection.
+While the condition holds, `GET /scenario/metrics` - and the Prometheus
+stand-in, which reads the same minutes - SHALL answer successfully, carrying the
+minutes it has and omitting the minutes it does not. It SHALL NOT refuse, error,
+hang or drop the connection.
 
 This is the whole of what makes the mode what it is, and it is the one place a
 plausible implementation would get it wrong. A route that failed would be an
@@ -455,17 +464,18 @@ malformed.
 
 #### Scenario: The route answers successfully while the condition holds
 - **GIVEN** the condition holds
-- **WHEN** `GET /metrics` is called
+- **WHEN** `GET /scenario/metrics` is called
 - **THEN** it answers successfully
 
 #### Scenario: The answer carries the minutes before the condition began
 - **GIVEN** the condition holds
-- **WHEN** `GET /metrics` is called
+- **WHEN** `GET /scenario/metrics` is called
 - **THEN** its buckets are the minutes before the condition began, and it
   carries no bucket for any minute at or after it
 
 #### Scenario: The shortened answer is valid
 - **GIVEN** the condition holds
-- **WHEN** the answer to `GET /metrics` is read by a consumer of that route
+- **WHEN** the answer to `GET /scenario/metrics` is read by a consumer of that
+  route
 - **THEN** it validates against the shape every other scenario's answer takes
 

@@ -301,10 +301,11 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
     the candidate again, already among the hypotheses, and under "Trigger" it
     reads as a change somebody made.
 
-    One exception, said as such: where nothing was confirmed because the
-    leading candidate was never tested - the action that would have tested it
-    only recommended, or none Argus can take answering it - and a change read
-    made what it blames, that change is the trigger, suspected: one naming
+    One exception, said as such: where nothing was confirmed and the leading
+    candidate was never tested, whatever kept it so - its action only
+    recommended, refused or never taken, none Argus can take answering it, or
+    one taken and watched to no verdict - and a change read made what it
+    blames, that change is the trigger, suspected: one naming
     it, or the deploy whose diff carried it. Never where the leader was
     refuted, and never on the candidate's word alone with no change read to
     point at.

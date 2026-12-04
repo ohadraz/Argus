@@ -53,9 +53,12 @@ Grafana's shape, that fires when the share stays above its threshold.
 ### Requirement: The resource tree says where each replica runs
 The Argo CD stand-in's resource tree SHALL list one pod per replica. Each pod
 SHALL carry a `Node` info item, and the tree SHALL list `hosts` whose `labels`
-carry `nvidia.com/gpu.product`. Outside this scenario every pod SHALL start at
-the process's start and run on a V100 node. In it, the rescheduled pod SHALL
-start at the onset on an A100 node.
+carry `nvidia.com/gpu.product`. With no scenario staged the tree SHALL list no
+pod. Every pod SHALL start at the later of the shop's latest start (its latest
+restart, or with none the process start the scenario staged, twelve hours
+before the seed) and the last change to the pod template, and run on a V100
+node. In this scenario the rescheduled pod SHALL run on an A100 node and start
+at the onset, or at that later start where it falls after the onset.
 
 #### Scenario: The rescheduled pod is the newest and on A100
 - **GIVEN** the scenario is seeded

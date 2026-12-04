@@ -21,8 +21,8 @@ The system SHALL allow a live incident to be withdrawn, meaning a human has
 taken it back and Argus is to stop working on it. Withdrawal SHALL be accepted
 for any non-terminal incident and SHALL be refused for a terminal one, so that
 withdrawal cannot undo a mitigation that is confirmed and holding the service
-up. Withdrawing an already-withdrawn incident SHALL be accepted and change
-nothing further.
+up. Withdrawing an already-withdrawn incident SHALL be refused and change
+nothing further, so that a second press is not a second undo.
 
 The withdrawal SHALL record who withdrew the incident and the channel it came
 through. From the Argus UI that is "demo user". From Slack it is the person
@@ -53,7 +53,8 @@ who confirmed the offer, with their message as the note.
 
 - **GIVEN** an incident already withdrawn
 - **WHEN** it is withdrawn again
-- **THEN** the request is accepted, and no action is undone a second time
+- **THEN** the request is refused, the status is unchanged, and no action is
+  undone a second time
 
 ### Requirement: A withdrawn incident is not walked further
 
@@ -126,17 +127,20 @@ this sense and SHALL complete.
 - **WHEN** the incident is withdrawn while that change is being put back
 - **THEN** the change is put back regardless
 
-### Requirement: A withdrawn incident is not claimed
+### Requirement: A withdrawn incident's run is not walked
 
-A worker SHALL NOT claim a run whose incident has been withdrawn, and SHALL
-settle such a run without walking it. An incident withdrawn before anything
-picked it up SHALL never be investigated.
+A worker that claims a run whose incident has been withdrawn SHALL NOT walk it:
+it SHALL put back what Argus changed and settle the run. A run waiting out its
+time before a retry SHALL be claimable at once once its incident is withdrawn,
+so that Argus's changes do not stand until the wait is over. An incident
+withdrawn before anything picked it up SHALL never be investigated.
 
 #### Scenario: A queued run for a withdrawn incident is never walked
 
 - **GIVEN** an incident whose run is queued and which is then withdrawn
-- **WHEN** a worker looks for work
-- **THEN** the graph is not invoked for that incident, and its run is settled
+- **WHEN** a worker claims that run
+- **THEN** the graph is not invoked for that incident, what Argus changed is
+  put back, and its run is settled
 
 ### Requirement: Withdrawal is terminal and stamps the end
 
@@ -163,11 +167,11 @@ time it was withdrawn as the time it ended.
 
 The system SHALL record on the incident's timeline that it was withdrawn, what
 Argus had done by that point, and one entry per undo step attempted, each saying
-whether the state was put back, was found already changed by somebody else, or
-needed no putting back. A human reading a withdrawn incident SHALL be able to tell
+whether the state was put back, was found already changed by somebody else, could
+not be established, or needed no putting back. A human reading a withdrawn incident SHALL be able to tell
 what state Argus left behind without inspecting the environment.
 
-The third case arrives with the first action whose change is a removal. Discarding
+The last case arrives with the first action whose change is a removal. Discarding
 a cache entry leaves nothing to restore - the entry was a copy of data that never
 moved, and the service has already rebuilt whichever copies anybody has asked for -
 so a withdrawal there makes no write and must say that it made none. A timeline
@@ -184,19 +188,20 @@ silent about it would read as an undo that was skipped.
 - **GIVEN** a withdrawn incident in which Argus had changed a flag that somebody
   then changed again
 - **WHEN** the incident's timeline is read
-- **THEN** it records that the flag was left as found because it no longer held
-  what Argus set
+- **THEN** it records that the flag was left as found because somebody else had
+  changed it since Argus set it
 
-#### Scenario: A withdrawal with nothing to undo says so
+#### Scenario: A withdrawal with nothing to undo records no undo step
 
 - **GIVEN** an incident withdrawn before Argus took any action
 - **WHEN** the incident's timeline is read
-- **THEN** it records the withdrawal and that nothing had been changed
+- **THEN** it records the withdrawal and no undo step, since there was
+  nothing to put back
 
 #### Scenario: An action that needed no undo is narrated as such
 
 - **GIVEN** a withdrawn incident in which Argus had discarded cache entries
 - **WHEN** the incident's timeline is read
-- **THEN** it records the discard, that nothing was written back, and that the
-  entries the service needed have been rebuilt from data that never changed
+- **THEN** it records the discard, and that nothing was owed back because what
+  was removed was derived from records Argus never touched
 

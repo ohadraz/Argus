@@ -90,11 +90,12 @@ credentials appear above the engagement port. Nothing that consumes engagement
 SHALL be able to tell which provider answered, and no responder SHALL be
 identified by name or address above the port.
 
-#### Scenario: The consumer sees minutes, a count and titles only
+#### Scenario: The consumer sees minutes, counts and titles only
 - **WHEN** the postmortem reads engagement
-- **THEN** what it receives is minutes, a number of responders and their
-  titles, carrying no provider identifier, object type, credential, or
-  responder's name or address
+- **THEN** what it receives is the total minutes, a number of responders, their
+  titles, each responder's minutes beside their title, and how many other
+  incidents shared the page, carrying no provider identifier, object type,
+  credential, or responder's name or address
 
 ### Requirement: Engagement is read on the platform's own incident
 

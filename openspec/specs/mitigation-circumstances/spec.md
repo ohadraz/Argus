@@ -14,17 +14,19 @@ action can be worked out from. That value holds:
 - the recorded flag changes;
 - the stale entry keys the evidence named;
 - the recorded deployments;
-- the recorded placement, with the onset it was recorded against.
+- the recorded placement, with the onset it was recorded against;
+- what each deployment the investigation looked into changed, by its revision;
+- the minute the incident is dated from, or none where the round had no minute.
 
 A new kind of input SHALL arrive as part of that value, never as a further
 parameter.
 
 #### Scenario: Every per-round input reaches the strategy through one value
 - **GIVEN** a round with an alerting service, flag changes, stale entry keys,
-  deployments and a recorded placement
+  deployments, a recorded placement, the changes a deployment made and an onset
 - **WHEN** an action is proposed for a candidate
 - **THEN** the strategy receives the candidate and a single value holding all
-  five
+  seven
 
 ### Requirement: An unreadable flag history yields no circumstances
 The system SHALL build the round's circumstances in one place, and SHALL build

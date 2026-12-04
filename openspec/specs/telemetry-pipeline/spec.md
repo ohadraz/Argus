@@ -107,11 +107,11 @@ A call that failed SHALL set the span's status to error and carry `error.type`, 
 
 #### Scenario: A completed call
 - **WHEN** a model call completes with a turn
-- **THEN** its span carries the model, the turn's token counts, its stop reason as a finish reason, and the transcript and turn as input and output messages
+- **THEN** its span carries the model, the turn's token counts, a finish reason of `tool_call` where the turn calls tools and `stop` where it does not, and the transcript and turn as input and output messages
 
 #### Scenario: A failed call
 - **WHEN** a model call raises `ModelDidNotAnswer`
-- **THEN** its span has error status, `error.type` naming the exception, and the token counts the exception carried
+- **THEN** its span has error status, `error.type` naming the exception, the token counts the exception carried, and a finish reason of `length` for a truncated answer, `content_filter` for a refusal and `error` for any other failure
 
 ### Requirement: An MCP tool call is a span
 Each MCP tool call SHALL produce a CLIENT span named `tools/call <tool>`, carrying the tool name and the server it was made to. A call that failed SHALL set error status and `error.type`.

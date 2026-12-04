@@ -5,7 +5,7 @@
 TBD - covers the end-to-end lifecycle of an incident: alert ingestion via webhook,
 Orchestrator invocation, the FSM's status transitions, timeline auditing, and state
 persistence across the sub-agent graph (Investigator, Mitigation, Code-Fix,
-Communicator, Postmortem) and the tier-gate node.
+Postmortem) and the tier-gate node.
 ## Requirements
 ### Requirement: `web_app` receives the alert webhook and invokes the Orchestrator in-process
 The system SHALL expose an alert webhook endpoint on `web_app` (spec §7.9)
@@ -20,7 +20,10 @@ alert cannot be what a run depends on.
 A webhook carrying only `resolved` alerts SHALL NOT open an incident, and one carrying
 both SHALL open it from the first alert still firing. A firing alert whose rule identity and
 service match the alert of an incident still open SHALL NOT open a new one, and the endpoint
-SHALL answer with that incident's id.
+SHALL answer with that incident's id. A firing an earlier incident for the same
+service already holds SHALL join the newest such incident however it ended, unless
+it ended `mitigated`: an alarm still going after a mitigation contradicts it, and is
+a new incident.
 
 #### Scenario: Webhook call starts a new incident
 - **GIVEN** `web_app`'s alert webhook endpoint is running
@@ -48,9 +51,19 @@ SHALL answer with that incident's id.
 - **WHEN** the same rule fires again
 - **THEN** no new incident is created, and the answer is the open one's id
 
-#### Scenario: A firing after the incident closed is a new incident
+#### Scenario: A new firing after the incident closed is a new incident
 - **GIVEN** an incident opened by a rule and since closed
-- **WHEN** the same rule fires again
+- **WHEN** the same rule fires again, in a firing that incident does not hold
+- **THEN** a new incident is created
+
+#### Scenario: A firing an ended incident holds joins it
+- **GIVEN** an incident that holds a firing and ended other than `mitigated`
+- **WHEN** a delivery carries that same firing
+- **THEN** no new incident is created, and the answer is that incident's id
+
+#### Scenario: A firing a mitigated incident holds is a new incident
+- **GIVEN** an incident that holds a firing and ended `mitigated`
+- **WHEN** a delivery carries that same firing
 - **THEN** a new incident is created
 
 #### Scenario: The same rule firing for another service is a new incident
@@ -116,51 +129,65 @@ still waiting to be worked, and anything polling it must keep polling.
 - **THEN** it is reported as still running
 
 ### Requirement: A failed run is recorded against its incident
-The system SHALL record a run that failed, with the reason it failed, and SHALL
-leave the incident at the status the graph last reached. A failure SHALL NOT be
-reported as a completed incident, and SHALL NOT be discoverable only as a log
-line.
+The system SHALL record a run that failed, with the reason it failed. A run that
+failed for want of a model, on any try but its last, SHALL instead be queued to
+be tried again. A run that failed before the walk reached an ending SHALL move
+the incident to `escalated` and put back what the walk changed; one that failed
+after the walk's own ending SHALL leave the incident at that ending. An incident
+a person withdrew SHALL have what the walk changed put back and SHALL NOT be
+escalated, and one a person resolved SHALL be neither. A run taken back by
+another claim SHALL be left to that claim, with nothing written about it. A
+failure SHALL NOT be reported as a completed incident, and SHALL NOT be
+discoverable only as a log line.
 
 #### Scenario: A run that raised is recorded as failed
-- **GIVEN** an incident whose graph raises while being walked
+- **GIVEN** an incident whose graph raises before the walk reaches an ending
 - **WHEN** the run ends
-- **THEN** the run is recorded as failed with its reason, and the incident is
-  not recorded as resolved
+- **THEN** the run is recorded as failed with its reason, the incident is
+  `escalated`, and what the walk changed is put back
 
-### Requirement: FSM completes the investigating → mitigating → resolved happy path
+### Requirement: FSM completes the investigating → mitigating → mitigated happy path
 The system SHALL transition an incident through `investigating` → `mitigating` →
-`resolved` (spec §10) with no manual intervention, using stub sub-agent logic for
-Code-Fix, Communicator, and Postmortem. The Investigator performs real cause
-detection via the bounded ReAct loop (spec §9) - onset-anchored retrieval and an
-LLM verdict - for at least the `feature-flag-toggle` scenario. Mitigation
-performs a real reversible action and returns a verdict measured from re-queried
-metrics: `resolved` SHALL follow only from a `confirmed` verdict, so an incident
-is never marked resolved while the condition that caused it is still in effect.
-When no cause is determined, the Investigator reports a candidate that names no
-cause, nothing is tried for it, and the incident routes to `escalated` rather
-than continuing the happy path.
+`mitigated` (spec §10) with no manual intervention. The Investigator performs
+real cause detection via the bounded ReAct loop (spec §9) - onset-anchored
+retrieval and an LLM verdict - for at least the `feature-flag-toggle` scenario.
+Mitigation performs a real reversible action and returns a verdict measured from
+re-queried metrics: `mitigated` SHALL follow only from a `confirmed` verdict, so
+an incident is never marked mitigated while the condition that caused it is
+still in effect. A mitigated incident goes on to Code-Fix and then to the
+Postmortem Writer with its status unchanged. The walk SHALL NOT derive
+`resolved`: only a person resolves an incident. When no cause is determined,
+the Investigator reports a candidate that names no cause, nothing is tried for
+it, and the incident routes to `escalated` rather than continuing the happy
+path.
 
 `mitigating` SHALL be re-enterable, and a refuted action SHALL self-loop on it.
 The incident stays in `mitigating` for the next candidate rather than passing
-through any other status on the way, and it leaves `mitigating` only on a
-confirmed action, on an outcome that could not be taken at all, or when the walk
-has run out of candidates and wider looks - in which last case it leaves for
-`fixing`.
+through any other status on the way. It leaves `mitigating` for `mitigated` on
+a confirmed action; for `recommended` on an action the tier gate refused because
+nothing could confirm it; for `fixing` when no mitigation answers the mode, or
+when the walk has run out of candidates and no further investigation round is
+bought; for `investigating` when a further round is bought; and for `escalated`
+on an action that settled nothing Argus can go on from - its outcome could not
+be measured, or its change may or may not stand, or nobody can account for it -
+or when the candidates are spent and a platform an action needed did not
+answer. An incident also ends `escalated` once Code-Fix has run with no action
+confirmed and none recommended, and when a round finds nothing worth trying.
 
 #### Scenario: No scenario seeded escalates rather than resolving
 - **GIVEN** a new `Incident` in `investigating` status, and no scenario active on the Target Service
 - **WHEN** the graph runs to completion
 - **THEN** the Investigator determines no cause, and the incident's final status is `escalated`
 
-#### Scenario: Happy path resolves an incident with a real diagnosed cause
+#### Scenario: Happy path mitigates an incident with a real diagnosed cause
 - **GIVEN** a new `Incident` in `investigating` status, and the `feature-flag-toggle` scenario active on the Target Service
 - **WHEN** the graph runs to completion
 - **THEN** the Investigator determines `failure_mode = "feature-flag-toggle"`,
   Mitigation turns the flag off and confirms recovery from
-  the metrics, and the incident's final status is `resolved`
+  the metrics, and the incident's final status is `mitigated`
 
-#### Scenario: A resolved incident leaves the condition ended
-- **GIVEN** an incident that reached `resolved`
+#### Scenario: A mitigated incident leaves the condition ended
+- **GIVEN** an incident that reached `mitigated`
 - **WHEN** the flag provider is asked for the flag's state
 - **THEN** the flag is off
 
@@ -172,11 +199,11 @@ has run out of candidates and wider looks - in which last case it leaves for
   remains in `mitigating` for the next candidate rather than leaving for `fixing`
 
 #### Scenario: A walk with nothing left routes onward from mitigating
-- **GIVEN** an incident whose candidates are all refuted and whose widening
-  schedule has reached its maximum
+- **GIVEN** an incident whose candidates are all refuted and for which no
+  further investigation round is bought
 - **WHEN** the graph runs to completion
-- **THEN** the incident leaves `mitigating` for `fixing`, a human is paged, and
-  the final status is not `resolved`
+- **THEN** the incident leaves `mitigating` for `fixing`, Code-Fix runs, and
+  the final status is `escalated`
 
 #### Scenario: A refuted incident leaves the environment as it was found
 - **GIVEN** an incident whose mitigation was refuted
@@ -211,8 +238,8 @@ once Argus has no move left at all, so that a human reading a status can tell
 
 #### Scenario: Reaching Code-Fix is recorded as fixing
 
-- **GIVEN** an incident whose candidates are all refuted and whose widening
-  schedule has reached its maximum
+- **GIVEN** an incident whose candidates are all refuted and for which no
+  further investigation round is bought
 - **WHEN** the graph hands the incident to Code-Fix
 - **THEN** the incident's status is `fixing`, and `fixing` reports itself as
   non-terminal
@@ -262,24 +289,29 @@ checkpointing (spec §7.1).
   re-running already-completed steps
 
 ### Requirement: All sub-agent nodes and the tier-gate node exist in the graph
-The system SHALL include a node for every sub-agent named in spec §7
-(Investigator, Mitigation, Code-Fix, Communicator, Postmortem) and the tier-gate
-node (spec §13) in the `StateGraph`. The tier-gate node SHALL stand between a
-proposed action and the call that performs it, and SHALL reject any reversible
-action whose undo descriptor is absent or empty, so that the guarantee does not
-rest on the agent that performs the write also policing itself.
+The system SHALL include a node for every sub-agent the walk runs
+(Investigator, Mitigation, Code-Fix, Postmortem) and the tier-gate node
+(spec §13) in the `StateGraph`. The tier-gate node SHALL stand between a
+proposed action and the call that performs it, and SHALL refuse a candidate for
+which no action was proposed, and an action whose kind is not in the declared
+set of generic mitigations, that is addressed to a service outside the estate
+Argus may touch, that this incident has already applied to its subject as often
+as configured, or whose result nothing could confirm - so that the guarantee
+does not rest on the agent that performs the write also policing itself.
 
 #### Scenario: Graph shape matches the full FSM
 - **GIVEN** the assembled `StateGraph`
 - **WHEN** its nodes and edges are inspected
-- **THEN** a node exists for each of the five sub-agents and the tier-gate node, and edges
+- **THEN** a node exists for each of the four sub-agents and the tier-gate node, and edges
   exist for every transition in spec §10's state diagram, including `fixing` and
   `escalated`
 
-#### Scenario: An action without an undo descriptor never reaches its call
-- **GIVEN** a proposed reversible action carrying no undo descriptor
+#### Scenario: An action the gate refuses never reaches its call
+- **GIVEN** a proposed action whose kind is not in the declared set of generic
+  mitigations
 - **WHEN** the graph runs
-- **THEN** no state-changing call is made and the incident escalates
+- **THEN** no state-changing call is made for it, and an `ActionRefused` event
+  naming the refusal is published
 
 ### Requirement: An action row records what it did and how to undo it
 The system SHALL persist, for every action taken, its type, its outcome, and the
@@ -294,28 +326,32 @@ changed and what would restore it.
 
 ### Requirement: Escalation on insufficient evidence is distinguishable from a confident outcome
 The system SHALL record, on an incident that escalated because investigation
-exhausted its iterations or its window span, that the escalation was for
-insufficient evidence - so a human picking it up can tell "Argus could not
-determine the cause" from "Argus was confident and something else failed".
+reached its tool-call, token or time bound before naming a cause, that the
+escalation was for insufficient evidence, and which bound ended it - so a human
+picking it up can tell "Argus could not determine the cause" from "Argus was
+confident and something else failed".
 
 #### Scenario: An exhausted investigation is recorded as insufficient evidence
-- **GIVEN** an incident whose investigation exhausted its iteration budget with no
+- **GIVEN** an incident whose investigation reached one of its bounds with no
   hypothesis naming a cause
 - **WHEN** the incident transitions to `escalated`
 - **THEN** the timeline records that the escalation was for insufficient evidence
 
-### Requirement: A human is kept informed during a walk and paged once at its end
-The system SHALL post an update for a human after each refuted or rejected attempt while candidates or wider looks remain, saying what was tried, what it did, and what is next. It SHALL raise a page exactly once, when the walk ends without a confirmed fix. A page SHALL NOT be raised per refuted attempt.
+### Requirement: A human is kept informed during a walk and told at its end
+The system SHALL post, where the incident is followed, each attempt as the walk makes it - the action taken, its verdict, an action refused at the tier gate, and the next candidate selected. It SHALL announce to the channel each terminal status the incident enters: whichever ending the walk reaches, `mitigated` included, a person's withdrawal, and a person's resolution, of a running incident or of an ending Argus reached. A line SHALL reach the channel at least once, and MAY reach it twice where a delivery's landing went unrecorded. Argus SHALL NOT raise a page: the on-call platform is read, never written.
 
-#### Scenario: Refutations mid-walk inform rather than page
+#### Scenario: Refutations mid-walk inform rather than announce
 - **GIVEN** an incident with three candidates
 - **WHEN** the first two are refuted
-- **THEN** two updates are posted and no page is raised
+- **THEN** each attempt's action and verdict are posted where the incident is
+  followed, nothing is announced to the channel, and no page is raised
 
-#### Scenario: The end of a walk pages once
-- **GIVEN** an incident whose walk has exhausted its candidates and its schedule
+#### Scenario: The end of a walk is announced
+- **GIVEN** an incident whose walk has exhausted its candidates and for which
+  no further investigation round is bought
 - **WHEN** the walk ends
-- **THEN** exactly one page is raised
+- **THEN** its terminal status is announced to the channel, the walk's statuses
+  before it are not, and no page is raised
 
 ### Requirement: An incident records when it ended
 The system SHALL record the time an incident ended, at the transition that ends
@@ -326,8 +362,13 @@ silently the moment anything is logged late, and which for a withdrawn incident
 would keep counting while its undo steps were still being written.
 
 #### Scenario: A terminal transition stamps the end
-- **WHEN** an incident transitions into a terminal status
+- **WHEN** an incident with no end transitions into a terminal status
 - **THEN** the incident records the time of that transition as its end
+
+#### Scenario: Resolving an incident Argus already ended keeps its end
+- **GIVEN** an incident Argus ended, as `escalated` or another of its endings
+- **WHEN** a person resolves it
+- **THEN** its end stays the moment Argus ended it
 
 #### Scenario: A running incident has no end
 - **WHEN** an incident has not reached a terminal status

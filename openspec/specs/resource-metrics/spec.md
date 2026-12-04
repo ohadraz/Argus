@@ -13,8 +13,9 @@ and the limit it is measured against, as `memory_used_bytes` and
 `memory_limit_bytes`. Both SHALL be absolute byte counts rather than a ratio: a
 ratio is derivable from the pair, where the pair is not derivable from a ratio,
 and forecasting when usage will reach the limit needs both. The names SHALL be
-those of metrics that already exist in ordinary monitoring - a working-set gauge
-and a configured limit - rather than names invented for this system.
+those of metrics that already exist in ordinary monitoring - the process's
+resident memory (`process_resident_memory_bytes`), taken at its peak over the
+minute, and a configured limit - rather than names invented for this system.
 
 #### Scenario: Usage and limit both reach the model
 - **WHEN** a metrics summary is retrieved for a window

@@ -91,27 +91,27 @@ An onset is dated from a run of departed minutes reaching
 supplies.
 
 Recovery needs more than the shape, and this is the requirement's load-bearing
-half. How long a recovery has to hold for is measured off the incident - one minute
-more than the longest lull it has already come back from - so a running cycle of two
-bad minutes to one good asks for two consecutive clear minutes and supplies one. The
-cycle's good minute is therefore allowed to be genuinely good, and what the shape
-SHALL never supply is a lull longer than the ones the incident keeps returning from.
+half. This incident pages on the p95 latency rule, `io-shop-high-latency-p95`, which
+reads the most of the last two minutes, and an action is judged by that rule's state:
+it holds when an evaluation whose whole range follows the change reads normal. A
+running cycle of two bad minutes to one good puts a bad minute in every two, so the
+rule never reads normal while the cycle runs. The cycle's good minute is therefore
+allowed to be genuinely good, and what the shape SHALL never supply is two good
+minutes in a row.
 
 **The cycle SHALL be regular, and the window SHALL NOT end on a lull longer than
-the cycle's own.** A regular cycle refuses a mitigation by construction whatever its
-ratio: three bad minutes to two good asks for three clear ones and supplies two,
-exactly as this one asks for two and supplies one. What would confirm an action that
-changed nothing is therefore not a particular ratio but an irregular lull - a stretch
-clear for longer than the incident has ever been seen to pause, which is what a
-recovery looks like, and which is what a window frozen part-way through an unusually
-long good stretch would present. That is why the shape here is arithmetic and not
-flavour, and why it may not be adjusted for looks.
+the cycle's own.** What would confirm an action that changed nothing is a lull of two
+good minutes - a stretch the rule reads as normal, which is what a recovery looks
+like, and which is what a window frozen part-way through an unusually long good
+stretch would present. That is why the shape here is arithmetic and not flavour, and
+why it may not be adjusted for looks.
 
 The alternative - a cycle whose good minute is merely less bad and never clear -
-SHALL NOT be staged. The level recovery is judged against sits well above the
-baseline, and the queue two saturated minutes build drains in seconds once the
-replicas arrive, so a fixture holding that minute above the level would be
-reporting a service no controller produces. A flapping autoscaler genuinely does
+SHALL NOT be staged. The paging rule's threshold, which recovery is judged by,
+sits well above the baseline, and the queue two saturated minutes build drains in
+seconds once the replicas arrive, so a fixture holding that minute above the
+threshold would be reporting a service no controller produces. A flapping
+autoscaler genuinely does
 serve good minutes; a fixture that denied it would hide a defect which is real in
 production and would make this scenario's own evidence a fiction.
 
@@ -121,15 +121,16 @@ saturated, and a minute there can fall either side of the departure bar by a few
 milliseconds - so the ramp is allowed a lone departed minute, and a requirement
 forbidding one would assert something the fixture only mostly does, which is
 worse than asserting less. What is required is that no run which *clears*
-persistence is longer than the cycle's two, because that is the property recovery
-is judged by.
+persistence is longer than the cycle's two.
 
 This is the one requirement here that depends on a setting outside the fixture,
 and it SHALL be stated rather than left implicit so that a reader of either finds
-it. A deployment that raised `anomaly_persistence_minutes` to three would stop
-this incident being detected; one that lowered it to one would let every
-down-swing confirm whatever had just been tried. Neither failure announces
-itself.
+it. Dating the onset rests on `anomaly_persistence_minutes`; the verdict on an
+action does not, because the paging rule decides it and the levels are read only
+to date a recovery the rule has already confirmed. A deployment that raised the
+setting to three would lose the onset wherever the window ends on the cycle's
+good minute - a run still going at the window's end counts however short - and
+that failure does not announce itself.
 
 #### Scenario: No departed run outlasts the cycle
 - **GIVEN** a window over the flapping minutes
@@ -151,9 +152,9 @@ itself.
 #### Scenario: No down-swing reads as recovery
 - **GIVEN** a staged autoscaler-flapping scenario and an action taken against it
   that changes nothing
-- **WHEN** recovery is judged over the minutes since that action, for as long as
-  it is allowed
-- **THEN** it is not confirmed
+- **WHEN** the paging rule is evaluated over ranges that begin after that action,
+  until the deadline the rule sets
+- **THEN** it reads firing at every one, and the action is not confirmed
 
 ### Requirement: The scenario's live condition is the autoscaler, and each minute's count is derived
 The Target Service SHALL compute each minute's telemetry from the replica count
@@ -167,8 +168,9 @@ read differently the second time it is fetched - which is the one property
 everything generated here rests on.
 
 The Target Service SHALL expose the autoscaler as state the platform's patch
-operation changes, so the scenario reacts to whoever pins it, the demo console or
-Argus, exactly as the flag scenarios react to whoever moves the flag.
+operation changes, so the scenario reacts to whoever pins it through the
+platform, Argus or anyone else, exactly as the flag scenarios react to whoever
+moves the flag.
 
 A floor that has reached the ceiling SHALL stop the cycle rather than override it.
 The distinction is the mechanism and not a nicety: the floor is consulted *before*
@@ -195,8 +197,8 @@ moment it is performed.
 
 #### Scenario: Pinning the floor at the ceiling ends the incident
 - **GIVEN** a staged autoscaler-flapping scenario whose latency is oscillating
-- **WHEN** the autoscaler's floor is raised to its ceiling, by the console or by
-  Argus
+- **WHEN** the autoscaler's floor is raised to its ceiling through the platform's
+  patch operation, by Argus or by anyone else
 - **THEN** the replica count stops changing, `cpu_used_cores` stays below
   `cpu_limit_cores`, and latency returns to its baseline and stays there
 
@@ -220,8 +222,9 @@ first served minute.
 The Target Service SHALL let the autoscaler put back a replica count that Argus
 sets directly. A scale-out here is the near-miss - the mode next door, reached by
 a reader who saw pinned utilisation and stopped looking - and the controller
-re-derives the count within the cycle, so the shop returns to flapping and the
-mitigation is refuted by the fixture rather than by a rule.
+re-derives the count within the cycle, so the shop returns to flapping, the paging
+rule never reads normal on an evaluation that followed the change, and the
+mitigation is refuted by what the fixture does rather than by a special case.
 
 That second property is what this scenario adds that no other has. Until now
 nothing in the fixture ever put a replica count back, so the claim that a
@@ -231,15 +234,17 @@ reasoned about and never demonstrated.
 **The refutation SHALL hold in every phase of the cycle, not merely on average.**
 A directly-set count reaches at most two consecutive clear minutes - its own
 bucket, plus the cycle's next ceiling minute where it happens to land just before
-one - and every stretch after it contains a run of two departed minutes. So a
-settling window of any length sees a departed run before it sees three clear
-minutes, whichever minute the scale-out landed in.
+one - and every stretch after it contains a run of two departed minutes. The
+scale-out's own bucket began before the change, so it lies in no range the rule
+judges the change by, and every two-minute range that begins after the change
+holds a departed minute, whichever minute the scale-out landed in.
 
 This is the one figure in the scenario that had to be measured rather than
 reasoned about, because it is what separates a refuted scale-out from a
-*confirmed* one. Had a directly-set count bought three clear minutes in any phase,
-adding capacity would have been accidentally right here and the scenario would
-have lost the whole of its second point.
+*confirmed* one. Had a directly-set count bought two clear minutes after its own
+bucket in any phase, the rule would have read normal over them, adding capacity
+would have been accidentally right here and the scenario would have lost the whole
+of its second point.
 
 #### Scenario: Restarting changes nothing but the start time
 - **GIVEN** a staged autoscaler-flapping scenario whose latency is oscillating

@@ -133,8 +133,8 @@ a page offering a flag to watch would be offering a control that changes nothing
 
 #### Scenario: Rolling the deployment back ends it
 - **GIVEN** a staged half-finished-rollout scenario
-- **WHEN** the deployment is returned to the revision before it, by the console or
-  by Argus
+- **WHEN** the deployment is returned to the revision before it through the
+  platform's rollback, by Argus or anyone else
 - **THEN** every replica reports one revision, the error rate returns to its
   baseline, and it stays there
 

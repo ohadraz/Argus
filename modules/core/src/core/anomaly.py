@@ -303,7 +303,7 @@ def _the_start_the_opening_can_claim(index: int | None,
     fault, so the first minute to clear it says where the window happens to
     open and not where anything began. The honest answer is then the earliest
     minute there is, reported as the lower bound it is - which is exactly what
-    makes the next round widen the window rather than believe this one.
+    tells the Investigator to read further back rather than believe this one.
     """
     if index is None:
         return None

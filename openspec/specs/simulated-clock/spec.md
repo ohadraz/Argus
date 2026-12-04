@@ -56,9 +56,13 @@ a few simulated seconds, for the whole run.
 
 ### Requirement: The replayed e2e session runs on a simulated clock
 `e2e_replay` SHALL start its stack with an epoch of the session's start and a
-speed above 1, handed to every service and to the pytest process alike. Every
-other session SHALL run on the real clock - `e2e` included, because a real model's
-answer takes real seconds that a faster clock turns into minutes.
+speed above 1, handed to every service and to the pytest process alike. `record`
+SHALL run on the same simulated clock where it re-records the write-up, the
+synopsis or the judge's readings alone (`--postmortem-only`, `--synopsis-only`,
+`--judge-only`), because everything before them is a replay of a walk recorded
+against the world a replay draws. Every other session SHALL run on the real
+clock - `e2e` and every other `record` run included, because a real model's
+answer inside a walk takes real seconds that a faster clock turns into minutes.
 
 #### Scenario: A replayed case on the simulated clock
 - **WHEN** `e2e_replay` runs a case that waits out a verification window

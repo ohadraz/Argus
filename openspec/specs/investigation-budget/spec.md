@@ -13,8 +13,10 @@ wide window is cheap in calls and expensive in tokens, and a narrow one is the r
 
 #### Scenario: The tool-call bound ends the investigation
 - **GIVEN** a configured maximum of three tool calls
-- **WHEN** the model makes a fourth tool call without having answered
-- **THEN** the investigation ends without dispatching it
+- **WHEN** a turn without an answer brings the calls the model has made to three
+  or more
+- **THEN** that turn's calls are served and recorded for replay, the model is
+  shown none of their results, and the investigation ends
 
 #### Scenario: The token bound ends the investigation
 - **GIVEN** an investigation whose cumulative token usage passes the configured maximum
@@ -37,15 +39,18 @@ at the bound.
 - **GIVEN** a model that calls a retrieval tool on every turn and never calls
   `final_answer`
 - **WHEN** the investigation runs
-- **THEN** it ends at the first bound reached, having made no more tool calls than the
-  configured maximum
+- **THEN** it ends on the turn that reaches the first bound, and the model is shown
+  no result from that turn - a turn asking several calls at once can take the count
+  past the configured maximum, and every call it asked is served
 
-### Requirement: Metrics are read once before the model's first turn
+### Requirement: Metrics are read before the model's first turn
 
 The system SHALL read the metrics summary itself, before opening the conversation, and
 SHALL locate the onset from that read. The model SHALL NOT be able to skip it. The model
-MAY read metrics again over a different window; that is an ordinary tool call and is
-counted against the budget like any other.
+names no window for the metrics: its metrics tool reads the same fixed span, and SHALL be
+refused as already read once that span has been read in the investigation - by the read
+before the conversation where that read was answered, or by the model's own. A call to it
+is an ordinary tool call and is counted against the budget like any other.
 
 #### Scenario: Metrics are read even when the model asks for logs first
 - **GIVEN** a model whose first turn calls the log tool
@@ -53,11 +58,27 @@ counted against the budget like any other.
 - **THEN** the metrics summary was already retrieved and an onset located before that
   first turn
 
-#### Scenario: No anomalous minute ends the investigation before the model is asked
-- **GIVEN** a metrics summary in which no minute departs from the baseline
+#### Scenario: A flat window that reaches the alarm disproves it before the model is asked
+- **GIVEN** a metrics summary in which no departure from the baseline persists,
+  that reaches the minute the alarm fired in and carries the series the rule
+  watches, and an alert reporting a series condition and stating no onset
 - **WHEN** the investigation runs
-- **THEN** it reports no determined cause, and the conversation with the model is never
-  opened
+- **THEN** it reports the alarm disproven, and the conversation with the model is
+  never opened
+
+#### Scenario: A window that cannot contradict the alarm is anchored on it
+- **GIVEN** a metrics summary that dates nothing and either holds no minutes or
+  cannot contradict the alarm, and an alert stating no onset but saying when it
+  fired
+- **WHEN** the investigation runs
+- **THEN** it is anchored on the minute the alarm fired in, and the model is asked
+
+#### Scenario: Nothing to work from ends the investigation before the model is asked
+- **GIVEN** a metrics summary that dates nothing, and an alert stating no onset
+  and not saying when it fired
+- **WHEN** the investigation runs
+- **THEN** it reports no determined cause, and the conversation with the model is
+  never opened
 
 ### Requirement: A spent budget reports which bound was reached
 
@@ -80,8 +101,11 @@ for different human responses and SHALL NOT be reported alike.
 ### Requirement: The model is warned before a bound binds
 
 The system SHALL tell the model, in the tool result of the last turn before a bound
-would bind, that it has one turn left. This SHALL be a hint only: the loop SHALL cut at
-the bound regardless of what the model does with the warning.
+would bind, that it has one turn left. The tool-call bound's last turn is known exactly;
+the token bound's is judged from the dearest turn so far, so that warning can come a turn
+early, and a next turn that reaches no bound is shown its results and the investigation
+goes on. This SHALL be a hint only: the loop SHALL cut at the bound regardless of what the
+model does with the warning.
 
 #### Scenario: The last turn carries a warning
 - **GIVEN** an investigation one tool call short of its configured maximum
@@ -89,7 +113,8 @@ the bound regardless of what the model does with the warning.
 - **THEN** the result says this is the final turn available
 
 #### Scenario: Ignoring the warning does not extend the budget
-- **GIVEN** a model that receives the final-turn warning and calls a retrieval tool
+- **GIVEN** a model warned with one tool call left that calls a retrieval tool
   anyway
 - **WHEN** the loop receives that call
-- **THEN** the investigation ends without dispatching it
+- **THEN** the call is served, the model is shown none of its result, and the
+  investigation ends

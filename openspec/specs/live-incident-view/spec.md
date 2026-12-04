@@ -48,12 +48,12 @@ The live view SHALL render the incident's recorded events as an ordered narratio
 
 ### Requirement: Retrieved evidence is shown as it was retrieved
 
-Where an event carries evidence Argus read - metric buckets, log lines, recorded flag changes, production changes - the view SHALL render that evidence as the values that were recorded, never re-fetched at render time. The evidence SHALL be gathered into a table per channel below the narration, each row shown once however many retrievals returned it. Metrics SHALL be shown as the table of buckets they are, with anomalous values marked; log lines SHALL be shown with their level distinguished.
+Where an event carries evidence Argus read - metric buckets, log lines, recorded flag changes, production changes - the view SHALL render that evidence as the values that were recorded, never re-fetched at render time. The evidence SHALL be gathered into a table per channel below the narration, each row shown once however many retrievals returned it. Metrics SHALL be shown as the table of buckets they are, with each minute whose error rate is at or above a fixed presentation threshold (0.05, the figure the Target Service's own console marks a row at) marked - a mark for the reader's eye, not the judgement of which minutes departed from the baseline, which is made while the investigation runs and is in the narration as the onset; log lines SHALL be shown with their level distinguished.
 
 #### Scenario: A metrics retrieval
 
 - **WHEN** a metrics retrieval has been made
-- **THEN** the buckets it returned are shown as a table, and the ones that departed from the baseline are marked
+- **THEN** the buckets it returned are shown as a table, and the ones whose error rate is at or above the presentation threshold are marked
 
 #### Scenario: A log retrieval
 
@@ -94,17 +94,28 @@ Nothing the live view exposes SHALL stage, mitigate, approve or delete
 anything, and it SHALL hold no incident-domain logic - it renders recorded
 events and never decides what they mean.
 
-Withdrawal is the single exception, and is one because it is the human's own
-act rather than Argus's: it stops the response and puts back what the response
-changed, and it is refused - not merely hidden - for an incident that has
-already ended. The view SHALL carry none of its logic; it names the incident
-and the orchestrator decides everything else.
+A person's two endings are the exceptions, and are ones because each is the
+human's own act rather than Argus's. Withdrawal stops the response and puts
+back what the response changed, and it is refused - not merely hidden - for an
+incident that has already ended. Resolution records that a person reports the
+incident over, with an optional note saying what ended it; it is offered on the
+live page and on the incident page wherever the incident accepts one, and
+refused for an incident withdrawn, disproven or already resolved. The view
+SHALL carry none of the logic of either; it names the incident and the incident
+record decides everything else.
 
 #### Scenario: A request to the live view
 
 - **WHEN** any route the live view serves is called, other than the withdrawal
+  and the resolution
 - **THEN** no incident, hypothesis, action, timeline or event row is created,
   modified or deleted
+
+#### Scenario: Resolution decides nothing on the page
+
+- **WHEN** the resolution is invoked from the page
+- **THEN** the page passes on which incident it is and the note, and whether the
+  resolution is accepted is decided where the incident lives
 
 #### Scenario: Withdrawal decides nothing on the page
 
@@ -120,7 +131,7 @@ deliberate confirmation, because it stops an autonomous response and puts back
 what that response changed.
 
 A withdrawn incident SHALL read as withdrawn on the page - distinguishable at a
-glance from one Argus resolved and one Argus escalated - and SHALL show what
+glance from one a person resolved and one Argus escalated - and SHALL show what
 was undone and what was left as found.
 
 #### Scenario: Withdrawing an incident in progress

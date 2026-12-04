@@ -4,7 +4,7 @@
 Dating a fault that ramps rather than steps. A baseline taken from the
 window's quietest minutes cannot find the start of a climb, so the window's
 earliest minutes furnish a second baseline and the earlier onset wins - and a
-climb that fills the whole window asks for a wider one. Resource usage joins
+climb that fills the whole window is reported as a lower bound. Resource usage joins
 error rate and latency as a signal an onset is found in.
 ## Requirements
 ### Requirement: A fault that ramps is dated where the climb began
@@ -43,7 +43,7 @@ its own beginning.
 - **THEN** the onset is the current departure's first minute, not the earlier
   one's
 
-### Requirement: A climb older than the window asks to be widened
+### Requirement: A climb older than the window is reported as having no start
 The system SHALL report that a window has no visible start whenever its earliest
 minutes are themselves already part of the departure, including when the
 departure is a gradual climb rather than a step. A ramp that fills the whole
@@ -52,17 +52,23 @@ before, no minute looks like a departure from its neighbours, and the system
 would otherwise report a confident onset from the middle of a fault that began
 before anything retrievable.
 
+The Investigator's opening message SHALL say so: that the window opens already
+elevated, so the minute it names is a lower bound rather than the onset itself,
+and a window anchored on it may not contain the cause. Nothing widens the
+metrics window on this account - it is read at one fixed span.
+
 #### Scenario: A window filled entirely by a climb is flagged as having no start
 - **GIVEN** a window in which every minute is higher than the one before it,
   from the first minute to the last
 - **WHEN** the buckets are classified
-- **THEN** the earliest bucket is anomalous, so the onset is reported as a lower
-  bound and the window is widened on the next round
+- **THEN** the earliest bucket is anomalous, so the Investigator is told the
+  onset is a lower bound
 
 #### Scenario: A climb that begins inside the window is not flagged
 - **GIVEN** a window whose first third is steady before a climb begins
 - **WHEN** the buckets are classified
-- **THEN** the earliest bucket is not anomalous and the window is not widened
+- **THEN** the earliest bucket is not anomalous and the opening message says
+  nothing of a lower bound
 
 ### Requirement: Resource usage is one of the signals an onset is found in
 The system SHALL treat a departure in `memory_used_bytes` as marking a minute
@@ -165,9 +171,12 @@ been, and refused a mitigation that had genuinely worked.
   held to the departure bar and failing it
 
 ### Requirement: A baseline's spread is what its quiet minutes range over
-The system SHALL measure a baseline's spread as the distance between the
-quietest and the least quiet of the minutes it takes to be calm, floored at
-twice the finest difference that series distinguishes.
+The system SHALL measure a baseline's spread as the largest of three figures: the
+calm stretch's own spread - for the value-ordered half, the distance between the
+quietest and the least quiet of the minutes it takes to be calm; a fraction of the
+baseline - a tenth for the quiet half, four tenths for the window's opening, whose
+few minutes have not seen the metric's range; and twice the finest difference that
+series distinguishes.
 
 The stretch taken to be calm is the window's lowest half by value, so a quantile
 read inside it never looks at an ordinary minute: the 90th percentile of the
@@ -270,14 +279,16 @@ that there is an incident at all.
 - **THEN** the service is found to have recovered
 
 ### Requirement: How long a recovery has to hold for is measured off the incident
-The system SHALL require a run of clear minutes one longer than the longest lull
-this incident has already come back from, and SHALL NOT require a configured
-number of them.
+The system SHALL require a run of clear minutes one longer than the longest gap
+between departures whose length the window shows more than once, read from where
+the incident first persisted onwards - or across the whole window where nothing
+persisted - and SHALL NOT require a configured number of them. Where no gap's
+length recurs it SHALL require one clear minute.
 
-A lull of the length the incident is known to take is the one length that proves
-nothing: the service has already been exactly that well once and returned, so a
-stretch of that length is a stretch the window holds a counterexample to. One
-minute past it is the shortest run that has none.
+A gap of a length the incident keeps taking is the one length that proves
+nothing: the service has already been exactly that well more than once and
+returned, so a stretch of that length is a stretch the window holds a
+counterexample to. One minute past it is the shortest run that has none.
 
 **A fixed count is wrong in both directions, because the number stands in for
 something it cannot see.** What it is really being asked is whether the signal
@@ -287,21 +298,28 @@ to a second spends a minute of the verification window re-establishing what the
 window already settles - which matters, because that window is bounded and every
 minute of it is a minute the incident is still open. A service clear four minutes
 in every six has recovered on none of them, and any count at or below four
-confirms a mitigation in the middle of a lull. A count chosen to fit one cycle is
+confirms a mitigation in the middle of a gap. A count chosen to fit one cycle is
 wrong about the next: two bad minutes to one good is answered by two, and two bad
 to four good defeats it.
 
-**Only a lull the incident returned from properly counts**, its following run of
-departed minutes reaching the same persistence a relapse has to reach. A lone
-departed minute is not the incident coming back - that is the allowance the
-departed side of this judgement already makes - so crediting one would let a
-recovery followed by a single noisy sample demand a longer clear run than the
-recovery that sample interrupted, and the allowance would defeat itself.
+**Only a gap whose length recurs counts.** The departed run after a gap SHALL
+NOT be required to reach persistence: the shape this exists to catch is made
+entirely of departed runs of one minute, and a persistence requirement on the
+return would discard every gap in it. Recurrence is what keeps a lone noisy
+sample from counting as the incident coming back - a gap one stray minute bounds
+occurs once - so a recovery followed by a single noisy sample does not demand a
+longer clear run than the recovery that sample interrupted. A single stray minute
+far from the incident cannot ask a well service for an hour of clear minutes
+either, because one gap cannot recur however long it is.
 
-The calm a window opens with is not a lull. It is followed by the onset, which
-reaches persistence by definition, so counting it would have every window demand
+The calm a window opens with is not a gap, and neither is the clear stretch it
+ends on: each is bounded on one side only, and a one-sided stretch is not a length
+the service has returned from. Counting the opening would have every window demand
 one more clear minute than the calm it opened with - which is most of the window
-and never available.
+and never available - and counting the closing one would let the recovery being
+accrued inflate the number it is judged against. Strays before the incident first
+persisted are not read either, because the calm before an incident is not a rhythm
+the incident has.
 
 Which minute the service came back at SHALL be measured once, by the party that
 was watching when it happened, and recorded with the verdict; a reader of that
@@ -316,14 +334,14 @@ settles it.
 
 #### Scenario: A step incident is recovered from on one clear minute
 - **GIVEN** a window in which the service departed, was acted on, and came back,
-  with no lull anywhere inside the incident
+  with no gap between departures anywhere inside the incident
 - **WHEN** the service is asked whether it has recovered since the action
 - **THEN** one clear minute is enough
 
-#### Scenario: A cycle is not recovered from in the length of its own lull
+#### Scenario: A cycle is not recovered from in the length of its own gap
 - **GIVEN** a window in which the service is clear for four minutes of every six,
-  each lull followed by two departed minutes
-- **WHEN** the service is asked whether it has recovered, from the start of a lull
+  each gap followed by two departed minutes
+- **WHEN** the service is asked whether it has recovered, from the start of a gap
 - **THEN** four clear minutes are not enough
 
 #### Scenario: A noisy minute after a recovery does not lengthen what recovery needs

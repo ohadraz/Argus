@@ -120,11 +120,12 @@ The system SHALL report this mode as mitigated rather than resolved, and SHALL
 account for what remains: the replication that let a copy fall behind, and the
 promotion that made the behind copy the one being served.
 
-`RESOLVED` is unreachable here for a structural reason rather than a circumstantial
-one - it means the permanent fix is merged, which Argus does not reach on its own by
-construction. What remains is a recurrence path and not a refill one: nothing
-upstream is pushing stale values into a promoted primary, and what is untouched is
-that a cache which can promote a lagging replica will do it again.
+The walk never derives `RESOLVED` here, for a structural reason rather than a
+circumstantial one - a confirmed discard leaves the incident `MITIGATED`, and only
+a person reports one resolved, as they may report a mitigated one. What remains is
+a recurrence path and not a refill one: nothing upstream is pushing stale values
+into a promoted primary, and what is untouched is that a cache which can promote a
+lagging replica will do it again.
 
 The set also goes on growing while the incident is open, so a discard holds the same
 position a restart holds against a leak: it clears what accumulated, and time starts

@@ -5,9 +5,9 @@ TBD - created by archiving change 2026-09-17-rag-retrieval-for-code-fix. Update 
 ## Requirements
 ### Requirement: The source can be retrieved by meaning
 The system SHALL answer a description of what some code does with the passages
-of the service's source that are nearest it in meaning, ranked, and bounded by a
-caller-supplied limit. It SHALL NOT require the description to appear in the
-source.
+of the service's source that are nearest it in meaning, ranked, and bounded at
+eight passages (`MOST_PASSAGES_WORTH_ANSWERING`), a bound the caller does not
+set. It SHALL NOT require the description to appear in the source.
 
 #### Scenario: Code is found by what it does
 - **GIVEN** source that divides by `len(purchases)` and a repository containing
@@ -16,18 +16,20 @@ source.
 - **THEN** that passage is among the answers
 
 #### Scenario: The answer is bounded
-- **WHEN** retrieval is asked with a limit
-- **THEN** no more than that many passages come back, nearest first
+- **WHEN** retrieval answers
+- **THEN** no more than eight passages come back, nearest first
 
 ### Requirement: A retrieved passage names where it is
-The system SHALL answer each passage with the path and line span it occupies,
-followed by its text, in the same shape the substring channel answers in. A model
-that has read either answer SHALL be able to go on to read the whole file without
-learning a second convention.
+The system SHALL answer each passage with the path and line span it occupies, as
+`path:start-end` on a line of its own, followed by its text on the lines below -
+where the substring channel answers each matching line as `path:line: text`. A
+model that has read either answer SHALL be able to go on to read the whole file
+from the path it names.
 
 #### Scenario: A hit carries its address
 - **WHEN** a passage is returned
-- **THEN** it is prefixed with the path and the line span it came from
+- **THEN** its first line is the path and the line span it came from, and its
+  text follows
 
 ### Requirement: Nothing near enough is an answer, and not reaching the index is not
 The system SHALL distinguish a query that matched nothing near enough from an
@@ -61,11 +63,21 @@ caller SHALL NOT have to ask a second question to learn this.
 - **WHEN** retrieval answers
 - **THEN** the answer carries the passages and no staleness notice
 
-### Requirement: Retrieval takes no commit to search at
-The system SHALL NOT accept a commit or ref to retrieve at. The index describes
-one commit at a time, and a caller naming another SHALL find no way to ask for
-it.
+### Requirement: Retrieval searches only the commit the index describes
+The system SHALL take a ref - the branch or commit the caller works against -
+and SHALL use it only as what the index's own commit is compared with, for the
+notice above; the passages SHALL be searched as the index holds them, never at
+the ref. The index describes one commit at a time, and a caller naming another
+SHALL find no way to search at it. Code-Fix SHALL fill the ref itself, with the
+commit its fix is cut from, and SHALL NOT offer it to the model.
 
-#### Scenario: There is no ref to pass
-- **WHEN** the retrieval tool's parameters are enumerated
+#### Scenario: The ref decides only the notice
+- **GIVEN** an index describing one commit
+- **WHEN** retrieval is asked at a ref naming another
+- **THEN** the passages answered are those the index holds, and the answer
+  opens with a notice naming both commits
+
+#### Scenario: The model has no ref to pass
+- **WHEN** the retrieval tool's parameters are enumerated as Code-Fix offers
+  them
 - **THEN** none of them names a commit, ref or branch

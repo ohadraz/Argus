@@ -27,15 +27,25 @@ decision, not a plan computed before the model has seen anything.
 ### Requirement: Only the read tier's tools are offered
 
 The system SHALL offer the Investigator exactly the retrieval tools of the read-only
-tier and the answer tool below. No tool that changes state SHALL be present in the
-Investigator's tool list. This SHALL hold by which client the loop possesses, not by
-instructing the model to refrain.
+tier and the answer tool below and, once a lead a person wrote in the incident's thread
+has been shown to the model, the tool that weighs a lead against what was read - never
+before. No tool that changes state SHALL be present in the Investigator's tool list.
+This SHALL hold by which client the loop possesses, not by instructing the model to
+refrain.
 
 #### Scenario: No write-tier tool is offered
-- **GIVEN** an investigation about to open its conversation
+- **GIVEN** an investigation about to open its conversation, with no lead in the
+  incident's thread
 - **WHEN** the tool definitions given to the model are inspected
 - **THEN** they name only retrieval tools and the answer tool, and none of them can
   change a flag, a deployment, or a pull request
+
+#### Scenario: A lead shown brings the tool that weighs it
+- **GIVEN** an investigation whose model has been shown a lead from the incident's
+  thread
+- **WHEN** the tool definitions given to the model on the next turn are inspected
+- **THEN** they add the tool that weighs a lead, and still none of them can change
+  state
 
 ### Requirement: The investigation ends by the model calling a typed answer tool
 

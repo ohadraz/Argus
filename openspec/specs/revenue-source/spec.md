@@ -26,15 +26,23 @@ path differing from the one a real account takes.
   under a fabricated credential
 
 ### Requirement: Revenue is what was taken and kept, over the window asked for
-The system SHALL count charges that succeeded within the window and SHALL
-subtract refunds issued within it. Charges that failed or are still pending
-SHALL NOT be counted, because they are not revenue.
+The system SHALL count the charges created within the window that succeeded,
+each less whatever has been refunded off it, whenever that refund was issued. A
+refund issued within the window against a charge created before it SHALL NOT be
+subtracted. Charges that failed or are still pending SHALL NOT be counted,
+because they are not revenue.
 
-#### Scenario: A refund during the window reduces the figure
-- **GIVEN** a window containing one succeeded charge and a later refund of part
-  of it
+#### Scenario: A refund of a charge in the window reduces the figure
+- **GIVEN** a window containing one succeeded charge, part of which has been
+  refunded
 - **WHEN** revenue is read for that window
 - **THEN** the figure is the charge less the refund
+
+#### Scenario: A refund of an earlier charge is not subtracted
+- **GIVEN** a refund issued within the window against a charge created before
+  it
+- **WHEN** revenue is read for that window
+- **THEN** the figure is not reduced by that refund
 
 #### Scenario: A failed charge is not revenue
 - **GIVEN** a window containing a failed charge

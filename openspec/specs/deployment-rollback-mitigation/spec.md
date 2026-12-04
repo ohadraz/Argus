@@ -83,13 +83,19 @@ would make the sentence a human reads about a rolled-back code deploy false.
 
 ### Requirement: The revision to return to is the platform's to resolve
 The system SHALL name only the application when proposing a rollback, and the
-tier performing it SHALL resolve which revision to return to - the immediately
-preceding deployment. Nothing above the write tier holds a deployment history
-to choose from: a strategy reads a hypothesis, the recorded flag changes and a
-service name, so an action naming a revision would be naming one nothing could
-have read. A commit found in a diff is not necessarily a revision this
-application ever ran, and rolling onto one would be shipping an untested state
-under the name of a rollback.
+tier performing it SHALL resolve which revision to return to - the deployment
+before the running one, a run of history entries of one revision being one
+deployment. Where the running revision appears earlier in the history, the
+rollback SHALL be refused as having nothing earlier to return to, since the
+newest run is itself a return. The walk does carry the deploy history, as
+vendor-neutral change events, and the corruption strategy reads it - but only to
+ask whether the candidate names a recorded deployment, never which entry to
+return to (`corruption-mitigation-choice`). The platform's history entries, and
+which of them precedes the running one, are read only in the tier, so an action
+naming a revision would be naming one nothing above the tier could resolve. A
+commit found in a diff is not necessarily a revision this application ever ran,
+and rolling onto one would be shipping an untested state under the name of a
+rollback.
 
 #### Scenario: A proposed rollback names the application and nothing else
 - **WHEN** a rollback is proposed for either deployment mode
@@ -125,8 +131,15 @@ The system SHALL suspend the application's automated sync before rolling back,
 because a platform that reconciles continuously refuses a rollback while
 automated sync is enabled and would re-apply the broken revision as soon as it
 resumed. The suspension SHALL be recorded as part of the change, so that undoing
-the mitigation restores both the revision the application was on and the sync
-setting it had.
+the mitigation can restore both the revision the application was on and the
+sync setting it had.
+
+The undo SHALL put back only what is still Argus's, and both together where it
+is. Where somebody has changed
+the deployment since - a revision they deployed, or images they set without a
+deployment - the undo SHALL write nothing, SHALL leave the automated sync Argus
+suspended suspended, and SHALL say what it found: putting the revision back
+would overwrite them, and so would resuming sync.
 
 #### Scenario: Sync is suspended before the rollback is attempted
 - **GIVEN** an application whose automated sync is enabled
@@ -134,10 +147,17 @@ setting it had.
 - **THEN** automated sync is suspended first, and the rollback follows
 
 #### Scenario: The undo restores the revision and the sync setting together
-- **GIVEN** a performed rollback that is later withdrawn or refuted
+- **GIVEN** a performed rollback that is later withdrawn or refuted, and a
+  deployment still as Argus left it
 - **WHEN** it is undone
 - **THEN** the application is returned to the revision it was on and its
   automated sync is restored to the state it had
+
+#### Scenario: A deployment somebody changed since is left as they set it
+- **GIVEN** a performed rollback, and a deployment somebody changed after it
+- **WHEN** it is undone
+- **THEN** the deployment is left as found, the automated sync Argus suspended
+  stays suspended, and the undo says so
 
 #### Scenario: An application already not auto-syncing is left as it is
 - **GIVEN** an application whose automated sync is already disabled

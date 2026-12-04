@@ -66,8 +66,8 @@ either would blur the one distinction it exists to draw.
 The Target Service SHALL compute each minute's telemetry from the replica count
 that was in force **during that minute**, and SHALL expose the count as state the
 deployment platform's scaling operation changes - so the scenario reacts to
-whoever scales it, the demo console or Argus, exactly as the flag scenarios react
-to whoever moves the flag.
+whoever scales it through that operation, Argus or anyone else, exactly as the
+flag scenarios react to whoever moves the flag.
 
 The count SHALL therefore be recorded as a history of resizes rather than as a
 single value, for the reason the serving process's restarts are: a minute already
@@ -83,7 +83,8 @@ honestly graded against.
 
 #### Scenario: Scaling out ends the incident whoever asks
 - **GIVEN** a staged demand-saturation scenario whose latency has climbed
-- **WHEN** the replica count is raised, by the console or by Argus
+- **WHEN** the replica count is raised through the platform's scaling operation, by
+  Argus or anyone else
 - **THEN** `cpu_used_cores` falls below `cpu_limit_cores` and latency returns to
   its baseline in the following minutes
 

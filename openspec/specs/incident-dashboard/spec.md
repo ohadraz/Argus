@@ -19,21 +19,29 @@ Argus's own screen - what it saw about an incident, and what it did about it. Se
 
 ### Requirement: The page reads through the repositories and owns no domain logic
 
-The view SHALL obtain everything it shows by calling the repositories that own the incident tables, and SHALL NOT write SQL of its own against Postgres or Chroma. It decides how something is displayed, never what it means.
+The view SHALL obtain everything it shows by calling the repositories that own the incident tables, and SHALL NOT write SQL of its own against Postgres. It decides how something is displayed, never what it means.
 
 #### Scenario: No second opinion about an incident
 
 - **WHEN** the page shows a verdict, a status or a confidence
 - **THEN** the value shown is the one recorded when it was decided, not one the page derived at render time
 
-### Requirement: The view changes nothing
+### Requirement: The view changes nothing but a person's own ending
 
-Nothing the view exposes SHALL stage, mitigate, approve, undo or delete anything. Looking at what Argus did must not be able to alter it, and an irreversible action requires human approval in the code path - a button is not that.
+Nothing the view exposes SHALL stage, mitigate, approve or delete anything. Looking at what Argus did must not be able to alter it, and an irreversible action requires human approval in the code path - a button is not that.
 
-#### Scenario: A request to the view
+The one exception is a person ending the incident themselves. The incident page SHALL offer a withdrawal (`POST /incidents/{id}/withdraw`) while the incident has not reached a terminal status, which stops the walk and has it put back what Argus changed, and a resolution (`POST /incidents/{id}/resolve`) while the incident accepts one, which records that a person reports the incident over. Each is the human's own act, recorded with who made it and through which channel; each is decided by the incident record, and a refusal is answered `409`.
 
-- **WHEN** any route the view serves is called
+#### Scenario: A request to read the view
+
+- **WHEN** any route the view serves to read an incident is called
 - **THEN** no incident, hypothesis, action or timeline row is created, modified or deleted
+
+#### Scenario: A person ends the incident from the page
+
+- **GIVEN** a live incident shown on its page
+- **WHEN** the person withdraws it or reports it resolved
+- **THEN** its status records that ending, with "demo user" from the Argus UI as who made it
 
 ### Requirement: An incident that does not exist says so
 
@@ -65,7 +73,7 @@ The page SHALL show every ranked candidate, in rank order, distinguishing one th
 #### Scenario: An incident that was wrong before it was right
 
 - **WHEN** an incident whose first candidate was refuted is shown
-- **THEN** the refuted candidate, its action, and its undo are visible alongside the candidate that resolved the incident
+- **THEN** the refuted candidate, its action, and its undo are visible alongside the candidate that mitigated the incident
 
 #### Scenario: An escalated incident
 

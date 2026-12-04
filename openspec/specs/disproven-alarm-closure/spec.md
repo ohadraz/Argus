@@ -1,7 +1,8 @@
 # disproven-alarm-closure Specification
 
 ## Purpose
-An alarm that fired about a series the metrics then show never departed is an
+An alarm that fired about a series the metrics then show never departed for long
+enough to be an onset is an
 alarm the window disproves. Argus says so and stops, rather than handing a
 responder an incident it could not explain - which is the same ending for two
 opposite findings, and sends them to the service when what is wrong is the rule.
@@ -43,15 +44,17 @@ distinguishes the two is what the rule looked at, which only the rule knows.
   rule watching a threshold is and what a monitoring stack that says nothing
   about itself most likely has
 
-### Requirement: A window with no departure disproves an alarm that reported a series
+### Requirement: A window with no departure that persisted disproves an alarm that reported a series
 
 The system SHALL conclude that the alarm was disproven when the retrieved window
-holds no departure in any judged signal, the alert states no onset, the alert
-reports a series condition, and - where the alert names a rule - the window
-carries that rule's series. The conclusion SHALL record which signals were
-judged, the paging rule's series among them where it was read, and over what
-window, because an assertion that nothing departed is only as good as the span
-and the signals it was made over.
+holds no departure in any judged signal that persisted - a departure shorter than
+the configured persistence, with calm minutes after it, being none - the alert
+states no onset, the alert reports a series condition, the window reaches the
+minute the alarm fired, and - where the alert names a rule - the window carries
+that rule's series. The conclusion SHALL record which signals were judged, the
+paging rule's series among them where it was read, and over what window, because
+an assertion that nothing departed is only as good as the span and the signals it
+was made over.
 
 #### Scenario: A well service under a series alarm is disproven
 - **GIVEN** an alert reporting a high error rate, and a window in which no judged
@@ -60,12 +63,19 @@ and the signals it was made over.
 - **THEN** the alarm is recorded as disproven, naming the signals judged and the
   window judged over
 
-#### Scenario: A departure anywhere in the window is not a disproof
+#### Scenario: A departure that persists is not a disproof
 - **GIVEN** an alert reporting a high error rate, and a window in which one
-  judged signal departs
+  judged signal departs and stays departed for the configured persistence
 - **WHEN** the investigation runs
 - **THEN** the alarm is not disproven and the investigation proceeds from the
   onset it measured
+
+#### Scenario: A departure that did not persist does not stand in the way of a disproof
+- **GIVEN** an alert reporting a high error rate, and a window reaching the
+  minute the alarm fired in where one judged signal departs for fewer minutes
+  than the configured persistence and the minutes after it do not
+- **WHEN** the investigation runs
+- **THEN** the alarm is recorded as disproven
 
 #### Scenario: A disproof names the rule's series it judged
 - **GIVEN** an alert naming a rule whose series was read, and a window in which
@@ -78,7 +88,8 @@ and the signals it was made over.
 
 The system SHALL NOT conclude that an alarm was disproven where the window holds
 no minutes - whether the metrics could not be retrieved at all, or the retrieval
-answered and returned nothing. A window that was read and held no departure says
+answered and returned nothing. A window that was read and held no departure that
+persisted says
 the service is well; a window with nothing in it says nothing at all about the
 service, and closing an alarm on the second would be reporting an absence of
 evidence as evidence.
@@ -88,45 +99,58 @@ this judgement goes, and separating them is how the second gets missed: a read
 that fails is plainly no evidence, where a read that succeeds and returns an
 empty list looks like an answer and is not.
 
-#### Scenario: An unreadable window escalates as it already does
-- **GIVEN** an alert reporting a high error rate, and metrics that cannot be
-  retrieved
+#### Scenario: An unreadable window is investigated from the alarm's minute
+- **GIVEN** an alert reporting a high error rate and the minute it fired, and
+  metrics that cannot be retrieved
 - **WHEN** the investigation runs
-- **THEN** the alarm is not disproven, and the incident ends as it does today for
-  a window nobody could read
+- **THEN** the alarm is not disproven, and the investigation proceeds anchored on
+  the minute the alarm fired
 
-#### Scenario: A window that answered with nothing escalates
-- **GIVEN** an alert reporting a high error rate, and a metrics channel that
-  answers with no minutes at all
+#### Scenario: An unreadable window under an alert that does not say when it fired ends undetermined
+- **GIVEN** an alert reporting a high error rate that does not say when it fired,
+  and metrics that cannot be retrieved
 - **WHEN** the investigation runs
-- **THEN** the alarm is not disproven, and the incident escalates - the
-  retrieval having answered is not the same as there having been something to
-  judge
+- **THEN** the alarm is not disproven, and the investigation ends undetermined,
+  saying the metrics could not be read
+
+#### Scenario: A window that answered with nothing is investigated from the alarm's minute
+- **GIVEN** an alert reporting a high error rate and the minute it fired, and a
+  metrics channel that answers with no minutes at all
+- **WHEN** the investigation runs
+- **THEN** the alarm is not disproven, and the investigation proceeds anchored on
+  the minute the alarm fired - the retrieval having answered is not the same as
+  there having been something to judge
 
 ### Requirement: An alarm carrying its own finding is not disproven by a flat window
 
-The system SHALL go on investigating where the window holds no departure, the
+The system SHALL go on investigating where the window holds no departure that
+persisted - flat, or departing for less than the configured persistence with calm
+minutes after it - the
 alert states no onset, and the alert reports a finding of its own. The window is
-not evidence against such an alarm, and the investigation SHALL proceed without a
-date rather than close.
+not evidence against such an alarm, and the investigation SHALL proceed rather
+than close, anchored on the minute the alarm fired and never stating that minute
+as when the incident began. Where the alert does not say when it fired, nothing
+gives a minute to look from, and the investigation SHALL end undetermined without
+asking a model.
 
 This is the branch a dateless finding needs: a check comparing stored values
 against the records behind them can find a disagreement it cannot date, because
-what would date it is what went missing. No scenario produces one today, and the
+what would date it is what went missing. No scenario produces one, and the
 requirement exists so that the closure above cannot swallow one when a scenario
 does.
 
-#### Scenario: A finding with no onset is investigated without a date
-- **GIVEN** an alert reporting a finding of its own and stating no onset, for a
-  window in which no judged signal departs
+#### Scenario: A finding with no onset is investigated from the alarm's minute
+- **GIVEN** an alert reporting a finding of its own, stating no onset and saying
+  when it fired, for a window in which no judged signal departs
 - **WHEN** the investigation runs
-- **THEN** the alarm is not disproven, a model is asked, and the investigation
-  works without an onset
+- **THEN** the alarm is not disproven, a model is asked, and the investigation is
+  anchored on the minute the alarm fired, announced as where it looked from
+  rather than as an onset
 
 #### Scenario: A finding with an onset is unaffected
 - **GIVEN** an alert reporting a finding of its own and stating an onset
 - **WHEN** the investigation runs
-- **THEN** it proceeds from the stated onset exactly as it does today
+- **THEN** it proceeds from the stated onset, as any investigation handed one does
 
 ### Requirement: A disproven alarm forms no candidate and takes no action
 
@@ -143,17 +167,20 @@ be spending a model's attention on a service it has already established is well.
 
 ### Requirement: A human is told the rule was wrong rather than the service
 
-The system SHALL page once at the end of a disproven alarm, as it does at the end
-of any walk, and the message SHALL say that the alarm's own claim was not in the
-window - naming the condition the rule reported and what the signals held
-instead. A message that said only "no cause determined" would send a responder to
-look at a service Argus has established is well.
+The system SHALL announce the end of a disproven alarm to the channel, as it does
+the end of any walk, saying that the alarm's own claim was not in the window; and
+SHALL tell where the incident is followed the grounds - the condition the rule
+reported, the signals judged and the minutes read. The channel hears the ending
+and its reason, and the grounds belong where the incident is followed. A message
+that said only "no cause determined" would send a responder to look at a service
+Argus has established is well.
 
-#### Scenario: The page names the claim and what was found instead
+#### Scenario: The ending and its grounds are told where each belongs
 - **GIVEN** an incident whose alarm was disproven
 - **WHEN** the walk ends
-- **THEN** exactly one page is raised, saying which condition the rule reported
-  and that the window held no departure in any judged signal
+- **THEN** the channel is told the incident ended because the alarm's own claim was
+  not in the window, and where the incident is followed is told which condition
+  the rule reported, the signals judged and the minutes read
 
 ### Requirement: An alarm whose rule's series could not be read is not disproven
 The system SHALL NOT conclude that an alarm was disproven when the alert names a

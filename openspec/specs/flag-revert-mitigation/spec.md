@@ -39,8 +39,8 @@ incident.
 #### Scenario: A cause with no generic mitigation yields none
 - **GIVEN** a hypothesis whose cause has no generic mitigation mapped to it
 - **WHEN** an action is proposed for it
-- **THEN** no action is proposed, and the incident escalates rather than
-  resolving
+- **THEN** no action is proposed, and the walk goes to Code-Fix, after which the
+  incident is escalated
 
 #### Scenario: An action that changes nothing to put back is still admitted
 - **GIVEN** a proposed action whose kind is a declared generic mitigation and
@@ -62,13 +62,19 @@ authority for the direction of the revert.
 
 Where the hypothesis names a flag the provider recorded as changing, that is the
 flag. Where it names one the provider recorded no change for, the agent SHALL
-take no action and the incident SHALL escalate - the Investigator named
-something the environment does not corroborate, which is a disagreement a human
-resolves rather than a write Argus should guess at.
+take no action, and the gate SHALL refuse the candidate as naming a change
+nothing recorded - the Investigator named something the environment does not
+corroborate, which is a disagreement a human resolves rather than a write Argus
+should guess at.
 
-Where the hypothesis names no flag, the agent SHALL fall back to the history
-alone: exactly one changed flag is the flag; none, or several, takes no action
-and escalates.
+Where the hypothesis names no flag, the agent SHALL take no action, however many
+flags the provider recorded as changing - even exactly one - and the gate SHALL
+refuse the candidate as having no mitigation proposed. The walk reads the
+history over a window of its own, and its one change can be a flag the
+Investigator never saw: reverting it would be acting on a cause nobody weighed.
+
+A refused candidate ends that attempt, not the incident: the walk SHALL move on
+to the next candidate.
 
 Where a flag changed more than once, the latest of its changes is the one
 undone. Current state alone SHALL NOT be used to identify the flag: a flag
@@ -82,11 +88,12 @@ configuration, which would hardcode one environment's answer into the agent.
 - **WHEN** mitigation runs
 - **THEN** the named flag is the one changed back, and the other is left alone
 
-#### Scenario: A named flag the provider never recorded escalates
+#### Scenario: A named flag the provider never recorded is refused
 - **GIVEN** a flag-toggle hypothesis naming a flag the provider recorded no
   change for
 - **WHEN** mitigation runs
-- **THEN** no flag is changed and the incident escalates
+- **THEN** no flag is changed, the gate refuses the candidate as naming a
+  change nothing recorded, and the walk moves on to the next candidate
 
 #### Scenario: The direction comes from the history, not from the hypothesis
 - **GIVEN** a flag-toggle hypothesis naming a flag the provider recorded as
@@ -95,28 +102,33 @@ configuration, which would hardcode one environment's answer into the agent.
 - **THEN** the flag is switched on, whatever direction the hypothesis's prose
   described
 
-#### Scenario: The changed flag is the one reverted
+#### Scenario: A lone changed flag is not reverted unless the hypothesis names it
 - **GIVEN** exactly one flag changed in the window and a flag-toggle hypothesis
   naming no flag
 - **WHEN** mitigation runs
-- **THEN** that flag is the one changed back
+- **THEN** no flag is changed, the gate refuses the candidate as having no
+  mitigation proposed, and the walk moves on to the next candidate
 
 #### Scenario: A flag toggled more than once is put back to its state before the latest change
 - **GIVEN** a flag was toggled twice in the window and a flag-toggle hypothesis
+  naming it
 - **WHEN** mitigation runs
 - **THEN** the flag is set to the state it held before the later of the two
   changes
 
-#### Scenario: An ambiguous environment escalates rather than guessing
+#### Scenario: An ambiguous environment is refused rather than guessed at
 - **GIVEN** more than one flag changed in the window and a flag-toggle
   hypothesis naming no flag
 - **WHEN** mitigation runs
-- **THEN** no flag is changed and the incident escalates
+- **THEN** no flag is changed, the gate refuses the candidate as having no
+  mitigation proposed, and the walk moves on to the next candidate
 
-#### Scenario: Nothing changed escalates rather than acting
-- **GIVEN** no flag changed in the window and a flag-toggle hypothesis
+#### Scenario: Nothing changed is refused rather than acted on
+- **GIVEN** no flag changed in the window and a flag-toggle hypothesis naming
+  no flag
 - **WHEN** mitigation runs
-- **THEN** no flag is changed and the incident escalates
+- **THEN** no flag is changed, the gate refuses the candidate as having no
+  mitigation proposed, and the walk moves on to the next candidate
 
 ### Requirement: A flag is reverted in whichever direction it was changed
 The Mitigator SHALL undo a flag change in either direction: a flag that
@@ -251,28 +263,44 @@ both act.
 - **WHEN** the mitigation node runs for it
 - **THEN** the action is taken and its outcome recorded against the claim
 
-### Requirement: An action claimed but never answered for is settled by the provider
+### Requirement: An action claimed but never answered for is settled by its platform's record
 The system SHALL treat a recorded action carrying no outcome as unresolved
 rather than as taken or as untaken. For an action that goes through the flag
 provider, the system SHALL ask the provider's own record whether the change
-reached it. Where the provider records the change, the incident SHALL escalate:
-the change was made and nothing measured what followed, and no verdict can be
-invented for it. Where the provider records no such change, the system SHALL
-take the action. Where the provider cannot say - unreachable, or attributing
-nothing to Argus because it shares a credential with its operators - the
-incident SHALL escalate rather than act on the guess.
+reached it. Where the provider records the change, the system SHALL record the
+action as made and ask whether the change still stands - no second action is
+taken. Where it stands, the system SHALL watch the service for its verdict, as
+it would have had the worker lived; where somebody has changed it since, or
+nobody can say, the incident SHALL escalate. Where the provider records no such
+change, the system SHALL take the action. Either way, where the metrics kept no
+longer reach back to when the incident began, nothing could judge the change:
+the system SHALL neither watch nor take it, and the incident SHALL escalate.
+Where the provider cannot say - unreachable, or attributing nothing to Argus
+because it shares a credential with its operators - the incident SHALL escalate
+rather than act on the guess.
 
-For an action through any other platform - a restart, a rollback, a scale-out,
-a pin - the system SHALL NOT ask the flag provider, whose record knows nothing
-of it and would answer "no such change" for a change that was made. Nothing
-else records whether Argus's own change to a deployment landed, so the
-incident SHALL escalate as an action nothing can account for.
+For an action through any other platform - a rollback, a scale-out, a pin - the
+system SHALL NOT ask the flag provider, whose record knows nothing of it and
+would answer "no such change" for a change that was made. It SHALL ask that
+action's own platform whether the change landed, and settle it on the same
+terms. A restart or a cache discard has no plan and no record of whether it
+ran, and is never done twice on a guess: the incident SHALL escalate as an
+action nothing can account for.
 
-#### Scenario: A change that landed but was never measured escalates
+#### Scenario: A change that landed but was never measured is carried on
 - **GIVEN** an action recorded with no outcome, whose change the provider
-  records as made
+  records as made and still standing
 - **WHEN** the walk resumes
-- **THEN** the incident escalates, and no second action is taken
+- **THEN** no second action is taken, the action is recorded as made, and the
+  service is watched for its verdict
+
+#### Scenario: A change made too long ago to judge is handed over
+- **GIVEN** an action recorded with no outcome, whose change the provider
+  records as made and still standing, and metrics kept that no longer reach
+  back to when the incident began
+- **WHEN** the walk resumes
+- **THEN** no second action is taken, the service is not watched, and the
+  incident escalates
 
 #### Scenario: A change that never landed is taken now
 - **GIVEN** an action recorded with no outcome, and a provider recording no
@@ -286,11 +314,17 @@ incident SHALL escalate as an action nothing can account for.
 - **WHEN** the walk resumes
 - **THEN** the incident escalates rather than acting again
 
-#### Scenario: A deployment action is not settled by the flag provider
+#### Scenario: A deployment action is settled by its own platform
 - **GIVEN** a rollback, a scale-out or a pin recorded with no outcome
 - **WHEN** the walk resumes
-- **THEN** the flag provider is not asked, no second action is taken, and the
-  incident escalates
+- **THEN** the flag provider is not asked, and the platform that action goes
+  through is asked whether the change landed
+
+#### Scenario: A restart is not settled on a guess
+- **GIVEN** a restart or a cache discard recorded with no outcome
+- **WHEN** the walk resumes
+- **THEN** no platform is asked, no second action is taken, and the incident
+  escalates
 
 ### Requirement: Argus can recognise its own change in the provider's record
 The system SHALL be able to determine whether a recorded flag change was made

@@ -62,8 +62,13 @@ the scenario runs without a rollback.
 - **WHEN** a further minute is served after a fix is proposed
 - **THEN** no bucket exists for that minute
 
-#### Scenario: A reset restores collecting
+#### Scenario: A rollback restores collecting
+- **GIVEN** a staged scenario
+- **WHEN** the deployment is rolled back and a further minute is served
+- **THEN** a bucket exists for that minute
+
+#### Scenario: A reset clears the scenario rather than restoring collecting
 - **GIVEN** a staged scenario
 - **WHEN** the scenario is reset
-- **THEN** the next minute served carries a bucket
+- **THEN** nothing is staged, and the metrics answer no bucket for any minute
 

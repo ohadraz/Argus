@@ -6,8 +6,10 @@ TBD - created by archiving change the-alert-decides-whether-a-mitigation-held. U
 ### Requirement: An action on a series alert is judged by the alert rule's state
 Mitigation SHALL confirm an action when the alert rule is normal at an evaluation whose
 query range lies wholly after the change was in force, and SHALL refute it when the rule is
-still firing at the deadline, for an incident whose alert reports a series
-(`claim = series-condition`) and names the rule that fired. Argus's own metrics SHALL NOT reach a verdict
+not normal at the deadline and an evaluation whose whole range followed the change was read,
+for an incident whose alert reports a series (`claim = series-condition`) and names the rule
+that fired. Where no such evaluation was read by the deadline, or the rule cannot be read,
+Mitigation SHALL escalate rather than refute. Argus's own metrics SHALL NOT reach a verdict
 on such an action, and a metrics read that fails SHALL NOT keep the rule from being read.
 
 #### Scenario: The rule resolves after the fix
@@ -34,6 +36,12 @@ on such an action, and a metrics read that fails SHALL NOT keep the rule from be
 - **THEN** only an evaluation whose range starts after the change was in force can confirm
   it
 
+#### Scenario: No evaluation since the change does not refute
+- **GIVEN** an action after which every evaluation read by the deadline, the one read at it
+  included, spans minutes from before the change was in force
+- **WHEN** the deadline passes
+- **THEN** the action is escalated, not refuted
+
 #### Scenario: A window with nothing departed in it does not refute
 - **GIVEN** an action whose metrics window shows no departure
 - **WHEN** the rule reads normal over a range after the change
@@ -45,16 +53,17 @@ on such an action, and a metrics read that fails SHALL NOT keep the rule from be
 - **THEN** the action is confirmed
 
 ### Requirement: The deadline is read off the rule
-The deadline SHALL be the instant the change was in force plus the rule's query range, plus
-one evaluation interval of its group, plus its keep-firing-for period, plus
-`metrics_reporting_lag_minutes`. Once the rule has been read, no setting of Argus's own other
-than that lag SHALL bound it.
+The deadline SHALL be the rule's first evaluation strictly after the instant the change was
+in force plus the rule's query range, plus one evaluation interval of its group, plus its
+keep-firing-for period, plus `metrics_reporting_lag_minutes` - or, for a rule with no
+evaluation interval, that sum itself. Once the rule has been read, no setting of Argus's own
+other than that lag SHALL bound it.
 
 #### Scenario: A five-minute rule evaluated every minute
-- **GIVEN** a rule over the last 5 minutes, evaluated every minute, with no keep-firing-for
-  period and a reporting lag of 1
+- **GIVEN** a rule over the last 5 minutes, evaluated every minute on the minute, with no
+  keep-firing-for period and a reporting lag of 1
 - **WHEN** the change is in force at 10:00
-- **THEN** the deadline is 10:07
+- **THEN** the deadline is 10:08, the first evaluation after 10:07
 
 ### Requirement: The rule's state is polled, not waited for
 Mitigation SHALL read the rule's definition and current state through the read tier, by the

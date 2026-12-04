@@ -6,9 +6,8 @@ TBD - created by archiving change reactive-target-service. Update Purpose after 
 ### Requirement: A real feature-flag provider runs in the stack
 The system SHALL run a self-hosted feature-flag provider as its own service in
 the compose stack, exposing an administrative UI and an HTTP API for both
-evaluating and changing flag state. The provider SHALL persist its state in the
-stack's existing database server, in a database of its own, rather than
-introducing a second database server.
+evaluating and changing flag state. The provider SHALL persist its state in a
+Postgres server of its own in the compose stack, apart from Argus's.
 
 #### Scenario: The provider is reachable once the stack is up
 - **WHEN** the compose stack reports the flag provider healthy
@@ -18,8 +17,8 @@ introducing a second database server.
 #### Scenario: The provider's database is created with the stack
 - **GIVEN** a stack brought up from empty volumes
 - **WHEN** the flag provider starts
-- **THEN** its database exists in the stack's existing database server and it
-  completes its own schema setup without manual intervention
+- **THEN** its database exists in its own Postgres server and it completes its
+  own schema setup without manual intervention
 
 #### Scenario: Dependents wait for the provider
 - **GIVEN** the flag provider takes longer to become healthy than the services
@@ -39,12 +38,14 @@ human has to log into the provider's UI before the stack is usable.
 - **WHEN** the Target Service evaluates a flag and scenario control changes one
 - **THEN** both succeed using credentials that were provisioned at startup
 
-### Requirement: The Target Service bootstraps its flag at startup
-The Target Service SHALL ensure, at startup, that the flag its checkout path
-reads exists in the provider, is scoped to the environment being used, and
-carries a rollout strategy that makes it evaluate true whenever its environment
-is enabled. Creating the flag without such a strategy SHALL NOT be treated as
-success.
+### Requirement: The Target Service bootstraps its flags at startup
+The Target Service SHALL ensure, at startup, that its project carries the
+configured environment and no other, and that each of its flags exists in the
+provider - reviving one found archived - and carries a rollout strategy that
+makes it evaluate true whenever its environment is enabled. A flag it created
+or revived SHALL be set to where that flag rests; a flag already there and not
+archived SHALL keep its state.
+Creating a flag without such a strategy SHALL NOT be treated as success.
 
 #### Scenario: A missing flag is created
 - **GIVEN** the provider has no flag by the configured name
@@ -52,10 +53,15 @@ success.
 - **THEN** the flag exists afterwards, together with a rollout strategy covering
   every request
 
-#### Scenario: An existing flag is left alone
-- **GIVEN** the flag already exists in the provider
+#### Scenario: An existing flag keeps its state
+- **GIVEN** the flag already exists in the provider with its rollout strategy
 - **WHEN** the Target Service starts
-- **THEN** the flag's configuration is unchanged and startup succeeds
+- **THEN** the flag's state and strategies are unchanged and startup succeeds
+
+#### Scenario: An existing flag missing its strategy gets one
+- **GIVEN** the flag already exists in the provider with no rollout strategy
+- **WHEN** the Target Service starts
+- **THEN** the strategy is added, and the flag's state is unchanged
 
 #### Scenario: An enabled flag actually evaluates true
 - **GIVEN** the Target Service has bootstrapped its flag

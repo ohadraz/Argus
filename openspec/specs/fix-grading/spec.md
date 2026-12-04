@@ -12,28 +12,43 @@ calling a model. Code-Fix proposes statically and never learns whether its patch
 works; this is where that is found out, against patches already captured in the
 committed corpus.
 
+The suite is the Target Service's `tests/io_shop`, never its whole `tests`: the
+harness suite beside it asserts the planted faults are still present, so every
+working fix breaks it by design. The suite SHALL first pass on the Target
+Service as committed, before anything is written, so that every later failure
+is attributable to what the patch wrote. A patch whose every file is
+configuration MAY come without a test; the run of its test files alone is
+skipped, and the whole patch SHALL still leave the suite green.
+
 #### Scenario: A patch that fixes the fault and proves it
 
-- **WHEN** a recorded patch's test files alone are written to the Target Service
-  and its suite is run, and then the whole patch is written and the suite run
-  again
+- **WHEN** a recorded patch's test files alone are written to a worktree of the
+  Target Service and those test files alone are run, and then the whole patch is
+  written and the suite is run
 - **THEN** the first run SHALL fail and the second SHALL pass
 - **AND** the patch SHALL be reported as holding up
 
+#### Scenario: The service was not sound to begin with
+
+- **WHEN** the suite fails on the Target Service before any patch is written
+- **THEN** no patch SHALL be reported as holding up
+
 #### Scenario: A patch whose test proves nothing
 
-- **WHEN** a recorded patch's test files alone are written and the suite passes
+- **WHEN** a recorded patch's test files alone are written and run, and they pass
 - **THEN** the patch SHALL be reported as having brought a test that passes
   without the fix
 - **AND** it SHALL NOT be reported as holding up, whatever the whole patch does
 
-#### Scenario: The red run failed somewhere else
+#### Scenario: The red run fails on an import
 
-- **WHEN** the suite fails with the patch's test files alone, and no failing test
-  belongs to those files
-- **THEN** the patch SHALL NOT be reported as holding up
-- **AND** the failure SHALL be reported as unrelated to the patch, so that a
-  pre-existing failure or a test file that will not import is not read as proof
+- **WHEN** the patch's test files, run alone, fail because they will not import
+  against the Target Service without the fix
+- **THEN** the red run SHALL count as failing, as a failing assertion does: a
+  fix that adds a module, a class or a constant leaves its test unable to import
+  until it is applied
+- **AND** the suite having passed before anything was written is what makes the
+  import error the patch's rather than the Target Service's
 
 #### Scenario: The tests that failed are the tests that pass
 
@@ -52,8 +67,15 @@ committed corpus.
 #### Scenario: A walk that proposed no fix
 
 - **WHEN** a corpus contains no `submit_fix` answer
-- **THEN** that scenario SHALL be reported as having nothing to grade
-- **AND** it SHALL NOT be counted as a failure
+- **THEN** that scenario SHALL NOT be graded
+- **AND** it SHALL NOT be counted as a failure, unless its scenario is one
+  declared as having to carry a fix
+
+#### Scenario: A walk that had to propose a fix went quiet
+
+- **WHEN** a recorded corpus for a scenario declared as having to carry a fix
+  contains no `submit_fix` answer
+- **THEN** grading SHALL fail, naming that scenario
 
 ### Requirement: The grader is written by a human, not by the agent it grades
 
@@ -88,22 +110,26 @@ moment a corpus is re-recorded.
 - **WHEN** any graded patch does not hold up
 - **THEN** the run SHALL print which patch and why, and SHALL exit non-zero
 
-### Requirement: Grading refuses to run over uncommitted work
+### Requirement: Grading leaves the Target Service's tracked files and uncommitted work as they were
 
-Grading SHALL refuse to start when the Target Service's working tree has
-uncommitted changes, and SHALL restore that tree even when grading fails
-part-way. It grades by writing the patch into the tree and putting it back with
-version control, so somebody's unfinished work there would be put back to the
-last commit along with it.
+Grading SHALL leave the Target Service's tracked files and any uncommitted work
+in its checkout as they were. What it writes there is the Target Service's own
+environment, synced from the lock at HEAD and keeping whatever else is installed
+in it, and the git records of its worktrees, pruned when grading ends. The
+baseline, and each patch, SHALL be graded in a throwaway git worktree of the
+Target Service's HEAD, one worktree each, so that no patch sees another's files
+and somebody's uncommitted work in the checkout is neither graded nor touched.
+Each worktree SHALL be removed when its grading ends, whether or not it
+succeeded.
 
 #### Scenario: The Target Service has uncommitted changes
 
 - **WHEN** grading starts and the Target Service's tree is not clean
-- **THEN** grading SHALL refuse to run, SHALL say why, and SHALL write nothing
+- **THEN** grading SHALL run against HEAD, and the uncommitted changes SHALL be
+  left as they were
 
 #### Scenario: Grading fails part-way
 
 - **WHEN** the suite cannot be run, or grading raises after writing a patch
-- **THEN** the Target Service SHALL be restored to its last commit, added files
-  included
-- **AND** files version control is told to ignore SHALL be left untouched
+- **THEN** that patch's worktree SHALL be removed, and the Target Service's
+  tracked files and uncommitted work SHALL be as they were before grading began

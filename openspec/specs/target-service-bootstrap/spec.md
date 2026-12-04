@@ -33,7 +33,7 @@ The system SHALL provide a `Dockerfile` in `Argus-Demo-Target-App` that builds a
 - **THEN** the resulting container responds to the health-check endpoint
 
 ### Requirement: `docker-compose up` in this repo brings up the Target Service alongside Postgres
-The system SHALL extend this repo's `docker-compose.yml` with a service definition that builds `Argus-Demo-Target-App` from a sibling-checkout relative path, so it starts together with the existing Postgres service.
+The system SHALL `include` `Argus-Demo-Target-App`'s own `docker-compose.yml` in this repo's `docker-compose.yml` by a sibling-checkout relative path, re-declaring none of its services, so the Target Service - whose build is defined in that included file, from its own repo - starts together with the existing Postgres service.
 
 #### Scenario: Local dev stack includes the Target Service
 - **GIVEN** `Argus-Demo-Target-App` is checked out as a sibling directory to this repo

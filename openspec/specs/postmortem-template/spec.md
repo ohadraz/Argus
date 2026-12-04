@@ -8,9 +8,14 @@ written by the model, so a reader can trust each figure without checking it.
 ### Requirement: The document has one shape
 
 A postmortem SHALL open with a header carrying the incident's full ID, its
-title, and two labelled times: **Incident**, the window from onset to recovery
-with the alert and the service it fired on, and **Written**, when the document
-was composed. Its sections SHALL follow Google's example postmortem in this
+title, and labelled rows in this order: **Incident**, the alert and the service
+it fired on; **Date**, the window from onset to recovery; **Status**, draft or
+final, with how many action items are done; **Written by**, the author and when
+the document was composed; **First told**, where and when Argus first posted
+about the incident, only where a post was accepted; and **Ended by**, who ended
+the incident. The PDF SHALL group them instead: Incident, Date and Written by
+under the title, and Status, First told and Ended by below the rule beneath it.
+Its sections SHALL follow Google's example postmortem in this
 order: Summary, Impact, Root cause and contributing factors, Hypotheses
 considered, Trigger, Resolution, Detection, Action items, Lessons learned,
 Timeline, What people told Argus,
@@ -21,7 +26,7 @@ Argus, which an incident nobody wrote in has none of.
 #### Scenario: The header tells the two times apart
 - **WHEN** a postmortem is shown
 - **THEN** its header names the incident's ID, and labels the incident's window
-  and the document's writing time separately
+  (Date) and the document's writing time (Written by) separately
 
 #### Scenario: The sections arrive in order
 - **WHEN** a postmortem is shown
@@ -32,9 +37,18 @@ Argus, which an incident nobody wrote in has none of.
 The system SHALL compute from the incident's record, and never ask the model
 for: every figure, the timeline, detection, trigger, hypotheses considered,
 resolution, the action items the record implies, every action item's number,
-the links, and the review checks. The model SHALL write only the summary, the
-root cause, the causal chain, the contributing factors, the action items it
-proposes, and the lessons learned.
+the links, and the review checks. The model SHALL write only: the symptom the
+title opens with; the two sentences of the summary only it can write - the
+cause in plain words and what is still at risk - code writing the rest of the
+summary from the record; the root cause; the causal chain, with what each step
+ruled out; the contributing factors, each with what it would have changed had it
+been otherwise; the action items it proposes and, where it is asked for them,
+the item that stops the harm and the item to find out why a change put back did
+not help; the assumptions it states; what each lead changed; the lessons
+learned; and its yes-or-no answers to whether the chain reaches a cause beyond
+the change that set the incident off, whether that cause rests on a reading of
+the source nothing ran, and, where asked, whether the logs show the service
+serving as before.
 
 #### Scenario: A computed section is unchanged by the answer
 - **GIVEN** an incident's record
@@ -62,7 +76,7 @@ no gap.
 #### Scenario: A measured gap
 - **GIVEN** an onset at 14:03:00 and an alert at 14:05:40
 - **WHEN** the postmortem is written
-- **THEN** Detection states a gap of 2m 40s
+- **THEN** Detection says the alert fired 2 minutes 40 seconds later
 
 #### Scenario: No onset, no gap
 - **GIVEN** an incident with no recorded onset
@@ -73,8 +87,16 @@ no gap.
 
 Trigger SHALL name the change the confirmed candidate blamed - its subject,
 the transition where one was recorded, and when the change was made where the
-retrieved changes date it. Where no candidate was confirmed, Trigger SHALL say
-none was established.
+retrieved changes date it. Where nothing was confirmed and the leading
+candidate was never tested, whatever kept it so - its action only recommended,
+refused or never taken, none Argus can take answering it, or one taken and
+watched to no verdict - and a change read made what it blames, Trigger SHALL
+name that change, opening "Suspected, not confirmed:".
+Where a confirmed candidate came to no change - none read to it or carrying it,
+and no transition recorded - Trigger SHALL say why no change was matched to it:
+from what was read or went unread, or from what it blames where that is the
+reason. Otherwise Trigger SHALL say no trigger was
+established.
 
 #### Scenario: A confirmed flag change
 - **GIVEN** a confirmed candidate blaming a flag that went from off to on
@@ -82,8 +104,21 @@ none was established.
 - **THEN** Trigger names the flag, the transition, and the time the change was
   made
 
+#### Scenario: An untested leader's change is suspected
+- **GIVEN** an incident where nothing was confirmed, the leading candidate's
+  test was only recommended, and a change read made what it blames
+- **WHEN** the postmortem is written
+- **THEN** Trigger names that change, opening "Suspected, not confirmed:"
+
+#### Scenario: A confirmed cause that names no change
+- **GIVEN** a confirmed candidate no change read could be matched to, and which
+  records no transition
+- **WHEN** the postmortem is written
+- **THEN** Trigger says why no change was matched, and not that no trigger was
+  established
+
 #### Scenario: Nothing confirmed
-- **GIVEN** an incident whose candidates were all refuted or never tried
+- **GIVEN** an incident whose candidates were all refuted
 - **WHEN** the postmortem is written
 - **THEN** Trigger says no trigger was established
 
@@ -145,9 +180,20 @@ does neither SHALL be a fault put back to the model.
 
 Action items SHALL be numbered `AI-1`, `AI-2`, ... in this order: the items
 the record implies - each action that brought recovery (mitigate, done, owned
-by Argus), the proposed fix (prevent, open, tracked by its pull request), the
-action Argus recommended and did not take (mitigate, open) - then the model's
-proposals. Each SHALL carry a type from mitigate, prevent, detect and process.
+by Argus); the proposed fix (open, tracked by its pull request); writing again a
+fix that was written and not kept (open); opening as a pull request a fix
+written and proposed nowhere, from the branch it is on, or writing it again
+where it is on none (open); turning automatic sync back on, once for each
+application an action left it off for (mitigate, open); asking whoever runs a
+failed third-party service to restore it (mitigate, open); the action Argus
+recommended and did not take (mitigate, open) - then the model's proposals,
+then, where the model was asked for them, the item that stops the harm and the
+item to find out why the change put back did not help - and after that one, a
+process item of the document's own: that the Mitigator confirm from the
+service's own logs that a change it made reached the service before judging
+it. Each fix item SHALL be
+typed prevent where the service is known back to normal, and mitigate where it
+is not. Each SHALL carry a type from mitigate, prevent, detect and process.
 An open item SHALL have no owner and no due date. Nothing in Argus edits an
 action item after the document is written.
 
@@ -186,8 +232,9 @@ markers placed by code: IMPACT BEGINS at the onset - METRICS STOP there
 instead, where the metrics carry no minute from the onset on, since the onset
 then dates the metrics stopping and not the service being hurt - DETECTED at the
 alert, MITIGATION APPLIED on the line that took the first action whose recovery
-was confirmed, and IMPACT ENDS at the recovery. A marker whose time is unknown
-SHALL be left out.
+was confirmed, and IMPACT ENDS where the service was back to normal - or, where
+a person reported the end, on the line of their report. A marker whose time is
+unknown SHALL be left out.
 
 #### Scenario: All four markers
 - **WHEN** a postmortem is written for an incident Argus mitigated
@@ -248,9 +295,14 @@ timeline, and evidence cited at every chain step), impact assessed (duration
 and loss, each measured or explained), and the root-cause analysis complete
 (a chain of more than one step, every factor answered, a cause an action
 confirmed, and the answer saying its chain reaches a cause beyond the change
-that set the incident off). Two - every action item owned and dated, and
-reviewed and shared - SHALL be shown as left for a person, never as met or
-failed.
+that set the incident off). Each of the three SHALL instead be left for a
+person, with the reason, where what is left is a person's next step: key data
+where all it lacks is a window of metrics that came back empty; impact where
+the loss is measured and the end nothing could measure; and the analysis where
+its cause rests on a reading of the source nothing ran, or where nothing was
+confirmed only because the leading candidate's test was refused at a boundary
+of Argus's. Two - every action item owned and dated, and reviewed and shared -
+SHALL be shown as left for a person, never as met or failed.
 
 #### Scenario: A complete answer
 - **WHEN** the answer passed every check, says its chain reaches a cause beyond
@@ -262,6 +314,12 @@ failed.
 - **WHEN** the answer says its chain does not reach beyond the change that set
   the incident off
 - **THEN** the root-cause analysis is shown as not complete
+
+#### Scenario: A cause resting on a reading nothing ran
+- **WHEN** an answer otherwise complete says its cause rests on a reading of the
+  source nothing ran
+- **THEN** the root-cause analysis is shown as left for a person, with the
+  reason, rather than as met
 
 ### Requirement: Money is shown to two decimal places
 

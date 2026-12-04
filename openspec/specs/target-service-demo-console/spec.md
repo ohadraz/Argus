@@ -9,10 +9,12 @@ catalog of the scenarios it can run - each with its id and a human-readable
 description of the incident it stages - so that a UI can offer them without
 hardcoding the registry.
 
-#### Scenario: The catalog lists every scenario
+#### Scenario: The catalog lists every scenario offered in the console
 - **WHEN** the scenario catalog is requested
-- **THEN** it returns every scenario in the registry, each with its id and a
-  description
+- **THEN** it returns every scenario in the registry that is offered in the
+  console, each with its id and a description
+- **AND** a scenario not offered in the console is left out, and is still
+  seedable by its id
 
 #### Scenario: The catalog reports which scenario is active
 - **GIVEN** a scenario is active
@@ -47,12 +49,17 @@ incident can be watched as it develops and recovers.
   from an earlier session is visible rather than mysterious
 
 ### Requirement: The Target Service does not depend on Argus
-The Target Service's server SHALL contain no reference to Argus and no
-configuration naming it. Where the console triggers an alert to Argus, the
-request SHALL be made by the page in the browser, not by the Target Service.
+The Target Service's server SHALL import no Argus code, and SHALL reach Argus
+only as its monitoring reaches whatever listens for its alerts. Where the
+console triggers an alert, the page SHALL post to the Target Service's own
+`POST /monitoring/alert`, and the Target Service SHALL send the alert the staged
+scenario raises, from the server, to the webhook URL its monitoring settings
+configure (`MONITORING_ALERT_WEBHOOK_URL`), which defaults to Argus's
+`/webhooks/alerts` on the host. An alert the webhook does not accept SHALL be
+answered 502, not reported as raised.
 
-#### Scenario: Alerting Argus is a browser-side action
+#### Scenario: Alerting Argus is a server-side action
 - **GIVEN** the console offers to trigger an alert for the applied scenario
 - **WHEN** that alert is triggered
-- **THEN** the request to Argus originates from the browser, and the Target
-  Service makes no request to Argus
+- **THEN** the page posts to the Target Service's `/monitoring/alert`, and the
+  Target Service posts the alert to its configured webhook URL

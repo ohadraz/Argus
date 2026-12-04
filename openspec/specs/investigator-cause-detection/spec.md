@@ -4,9 +4,13 @@
 TBD - created by archiving change investigator-hypothesis-loop. Update Purpose after archive.
 ## Requirements
 ### Requirement: Investigator determines failure_mode from the Target Service's current logs
-The system SHALL make the `argus-read-mcp` server's `get_log_lines` and
-`get_change_events` tools available to the model during investigation, and SHALL
-dispatch them when the model calls them. It SHALL determine a `failure_mode`
+The system SHALL offer the model the Investigator's own retrieval tools during
+investigation - `get_metrics`, `get_logs`, `get_changes` (deploys and flag
+changes as one history), `get_service_dependencies`,
+`get_what_a_deployment_changed` and `get_rollout_state` - and SHALL serve them
+when the model calls them, the logs through the `argus-read-mcp` server's
+`get_log_lines` and the deploys through its `get_change_events`. It SHALL
+determine a `failure_mode`
 by asking a real LLM to judge the evidence it retrieved - metrics, logs and
 changes, whichever of them it chose to read. Deterministic keyword matching SHALL NOT be
 the mechanism, and the model SHALL NOT be the thing that parses a change source's
@@ -34,7 +38,7 @@ acted on.
   treated as missing evidence
 
 ### Requirement: failure_mode is persisted on the hypothesis row
-The system SHALL write the determined `failure_mode` (or leave it `NULL` if undetermined) to the `hypothesis` table's `failure_mode` column, in addition to `description` and `confidence`.
+The system SHALL write the determined `failure_mode` (or leave it `NULL` if undetermined) to the `hypothesis` table's `failure_mode` column, in addition to `summary` and `confidence`.
 
 #### Scenario: A determined cause is persisted
 - **GIVEN** the Investigator determines `failure_mode = "feature-flag-toggle"` for an incident
@@ -54,7 +58,7 @@ not.
 - **THEN** the evidence the verdict relied on is recorded with it
 
 #### Scenario: What was never read is distinguishable from what came back empty
-- **GIVEN** an investigation in which the model never called the change-events tool
+- **GIVEN** an investigation in which the model never called the `get_changes` tool
 - **WHEN** the incident's record is examined
 - **THEN** it shows that channel as unread, not as read and empty
 

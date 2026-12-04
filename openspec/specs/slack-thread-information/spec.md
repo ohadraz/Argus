@@ -35,10 +35,13 @@ something it read agrees with the lead; refuted, when something it read
 contradicts it; unverified, when neither. A refuted lead SHALL NOT be acted on.
 An unverified lead MAY become a candidate, at the confidence the model gives
 it, and SHALL pass the tier gate as any candidate does. An answer SHALL be
-refused while a lead shown is unweighed and the budget leaves a turn to weigh it
-in; on the last turn the answer SHALL be taken, and the lead SHALL come back
-unweighed. Every standing given SHALL come back with the findings, however the
-investigation ends.
+refused while a lead shown is not weighed in the same turn as the answer and the
+budget leaves a turn to weigh it in; on the last turn the answer SHALL be taken,
+and the lead SHALL come back unweighed. An answer taken SHALL come back with the
+standings given in its own turn alone. An investigation that ends without an
+answer - out of budget, cut short, or declined - SHALL bring back every standing
+given. An investigation stopped because a person ended the incident SHALL bring
+back none.
 
 #### Scenario: A supported lead is evidence for what it names
 
@@ -53,6 +56,14 @@ investigation ends.
 - **GIVEN** an Investigator shown a lead
 - **WHEN** it answers without weighing it
 - **THEN** the answer is refused and the model is told which lead is unweighed
+
+#### Scenario: A lead weighed a turn before the answer
+
+- **GIVEN** an Investigator that weighed a lead on an earlier turn
+- **AND** a turn left after this one
+- **WHEN** it answers without weighing the lead again in the same turn
+- **THEN** the answer is refused and the model is told which lead is not
+  weighed in this turn
 
 #### Scenario: A lead shown with the last result
 
@@ -75,12 +86,13 @@ investigation ends.
 
 ### Requirement: The person is told how their lead was weighed
 
-The system SHALL record each standing on the incident with its reason, and SHALL
-say it on the incident's timeline and in its Slack thread.
+The system SHALL record each standing the investigation brings back on the
+incident with its reason, and SHALL say it on the incident's timeline and in
+its Slack thread.
 
 #### Scenario: A lead is weighed
 
-- **WHEN** the Investigator weighs a lead
+- **WHEN** the Investigator weighs a lead in the same turn as its answer
 - **THEN** the standing and its reason are on the incident, on its timeline,
   and in its thread
 

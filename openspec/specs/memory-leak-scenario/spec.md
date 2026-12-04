@@ -55,20 +55,30 @@ order a real leak makes them depart.
 
 ### Requirement: The leak's logs name what is happening
 The Target Service SHALL emit log lines that describe the resource condition in
-the words a real service uses - the heap approaching its limit, and the
-termination and restart when it reaches it - so that a reader who found the
-incident through metrics can confirm it through logs, and so that the logs alone
-identify the fault as a leak rather than as a slow dependency.
+the words a real service uses - the heap approaching its limit, allocations
+failing once it reaches nine tenths of the limit, and the termination and start
+when the process is restarted - so that a reader who found the incident through
+metrics can confirm it through logs, and so that the logs alone identify the
+fault as a leak rather than as a slow dependency. A process at its limit SHALL
+NOT restart itself: it is restarted only from outside, through the restart
+control or the deployment platform's restart action.
 
 #### Scenario: The logs report the heap approaching its limit
 - **GIVEN** a window in which memory has climbed past a warning level
 - **WHEN** the log lines for that window are read
 - **THEN** they report the heap's size against its limit
 
+#### Scenario: The logs report failed allocations near the limit
+- **GIVEN** a window in which memory has reached nine tenths of its limit
+- **WHEN** the log lines for that window are read
+- **THEN** they report heap allocations failing against the limit, and no
+  restart
+
 #### Scenario: A restart is recorded in the logs as well as the metrics
-- **GIVEN** a service that restarted after exhausting its memory
+- **GIVEN** a service restarted through the restart control
 - **WHEN** the log lines covering that minute are read
-- **THEN** they record the termination and the start that followed it
+- **THEN** they record the termination and the start that followed it, with the
+  heap reclaimed
 
 ### Requirement: The scenario is restarted through a control, and graded on the fix
 The Target Service SHALL expose, under its scenario-control prefix, a restart
@@ -85,7 +95,8 @@ demonstrate.
 
 #### Scenario: Restarting reclaims the memory whoever asks
 - **GIVEN** a staged leak whose memory has climbed
-- **WHEN** the restart control is called, by the demo console or by Argus
+- **WHEN** it is restarted, through the restart control in one case and by
+  Argus through the deployment platform's restart action in another
 - **THEN** memory returns to baseline and the scenario continues to climb from
   there
 

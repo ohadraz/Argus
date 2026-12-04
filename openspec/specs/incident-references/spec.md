@@ -4,29 +4,41 @@
 
 Covers the names external tools know an incident by: each recorded on the
 incident as a source, a kind and a value, taken from the alert at intake and
-added as other tools link to it, and the lookup that finds an incident from
-any one of them. A new tool adds references, never columns on the incident.
+added as other tools link to it, and the lookup that finds every incident
+holding any one of them. A new tool adds references, never columns on the incident.
 ## Requirements
 ### Requirement: Argus records what each tool calls an incident
 
 The system SHALL record, for each incident, the names external tools know it
-by, each as a source, a kind and a value. A value SHALL belong to at most one
-incident per source and kind. A new tool SHALL add references, never columns on
+by, each as a source, a kind and a value. An incident SHALL hold a name once. A
+value SHALL belong to at most one incident per source and kind, except for the
+three kinds the tools handing them out cannot tell Argus's incidents apart by -
+a notification key, an on-call incident and an alert firing - each of which
+several incidents may hold. A new tool SHALL add references, never columns on
 the incident.
 
 #### Scenario: A reference names one incident
 
-- **GIVEN** a reference recorded for one incident
+- **GIVEN** a reference of a kind other than those three recorded for one
+  incident
 - **WHEN** the same source, kind and value is recorded for another
 - **THEN** the first incident keeps it, and the second records nothing
+
+#### Scenario: A shared name is held by several incidents
+
+- **GIVEN** a notification key recorded for one incident
+- **WHEN** the same source, kind and value is recorded for another
+- **THEN** both incidents hold it
 
 ### Requirement: Intake records the alert's references
 
 The system SHALL record the references an alert carries when the alert opens
 an incident, and also when it joins an open one. For a Grafana alert, it SHALL
 record the key Grafana stamps on every notification it sends a paging tool:
-the SHA-256 of the alert group's key. An alert without a group key SHALL be
-accepted with no reference.
+the SHA-256 of the alert group's key. It SHALL also record each firing the
+notification carries, as an alert firing: the alert's fingerprint and the
+moment that firing started. An alert without a group key SHALL be accepted
+with no notification key, and an alert without a fingerprint names no firing.
 
 #### Scenario: A Grafana alert with a group key
 
@@ -43,12 +55,19 @@ accepted with no reference.
 #### Scenario: No group key
 
 - **WHEN** a Grafana alert without a group key arrives
-- **THEN** the incident opens with no reference
+- **THEN** the incident opens with no notification key, and with an alert
+  firing for each of its alerts that carries a fingerprint
+
+#### Scenario: Each firing is recorded
+
+- **WHEN** a Grafana alert opens an incident
+- **THEN** the incident has an alert-firing reference for each alert carrying a
+  fingerprint, whose value is that fingerprint and the firing's start
 
 ### Requirement: An incident is found by any of its references
 
-The system SHALL find the incident that holds any of a set of reference values
-of a given kind, and SHALL answer that none does when none matches.
+The system SHALL find every incident that holds any of a set of reference
+values of a given kind, and SHALL answer that none does when none matches.
 
 #### Scenario: Found by one key among several
 

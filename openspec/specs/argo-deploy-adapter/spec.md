@@ -17,11 +17,12 @@ usable against a real server and not only against a stand-in.
 - **THEN** the adapter requests that path on that base URL, naming the service
   as the application
 
-#### Scenario: Revision history becomes deploy events
+#### Scenario: Revision history becomes deployment records
 - **GIVEN** an Argo response whose application has revision history entries
-- **WHEN** the adapter maps the response
-- **THEN** each entry becomes a deploy change event carrying the time it was
-  deployed and the revision that was deployed
+- **WHEN** the adapter reads the response
+- **THEN** each entry becomes a deployment record carrying the time it was
+  deployed and the revision that was deployed, in the order the server lists
+  them
 
 ### Requirement: The adapter authenticates when a token is configured
 The system SHALL send a configured bearer token with every request to the Argo
@@ -39,25 +40,27 @@ so a stand-in that requires none is reachable without inventing a credential.
 - **THEN** the request carries no authorization credential, and no placeholder
   credential is invented
 
-### Requirement: The adapter filters the window itself
-The system SHALL filter retrieved deploy history to the requested window within
-the adapter, because the Argo API accepts no time parameters and answers with
-an application's entire history. The window semantics SHALL be identical to
-those of any other change source, so that no caller can tell which source
-filtered where.
+### Requirement: The read tier maps and windows the whole history
+The adapter SHALL return an application's whole recorded history, because the
+Argo API accepts no time parameters and answers with all of it. The read tier
+SHALL map each record onto a deploy change event, order the events oldest
+first, and filter them to the requested window. The window semantics SHALL be
+identical to those of any other change source, so that no caller can tell which
+source filtered where.
 
 #### Scenario: History outside the window is discarded
 - **GIVEN** an Argo response containing deploys both inside and outside the
   requested window
-- **WHEN** the adapter maps the response
+- **WHEN** the read tier fetches the deploys in that window
 - **THEN** only the deploys inside the window are returned
 
 ### Requirement: The deploy time is taken from the field Argo always sets
-The system SHALL anchor each deploy event on the time the revision was
-deployed, which Argo always reports, and SHALL treat the deploy start time as
-optional - read when present, never required.
+The system SHALL anchor each deploy on the time the revision was deployed,
+which Argo always reports, and SHALL NOT read the deploy start time, which Argo
+may omit.
 
-#### Scenario: A deploy without a start time is still an event
+#### Scenario: A deploy without a start time is still a record
 - **GIVEN** an Argo revision history entry that reports no deploy start time
-- **WHEN** the adapter maps it
-- **THEN** a deploy event is produced, anchored on the time it was deployed
+- **WHEN** the adapter reads it
+- **THEN** a deployment record is produced, anchored on the time it was
+  deployed

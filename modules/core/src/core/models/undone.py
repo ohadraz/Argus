@@ -16,8 +16,8 @@ class Undone(StrEnum):
 
     Five answers, not two, because "nothing was written" has several meanings
     and a caller's next move differs between them. `LEFT_AS_FOUND` is a
-    decision: the subject holds something Argus did not set, so somebody
-    changed it and it is no longer Argus's to restore - and nothing of Argus's
+    decision: somebody else has changed the subject since Argus set it, so it
+    is no longer Argus's to restore - and nothing of Argus's
     is left standing beside it. `NOT_ESTABLISHED` is an absence: the provider or
     the platform could not say what the subject holds, and writing on a reading that never
     came back is the blind restore the check exists to prevent.

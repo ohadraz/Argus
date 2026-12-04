@@ -11,13 +11,13 @@ When a mitigation is refuted and an untried candidate that names a cause remains
 - **WHEN** the action for the first is taken and the service does not return to baseline
 - **THEN** an action is proposed and taken for the second candidate
 
-#### Scenario: A confirmed candidate ends the walk
+#### Scenario: A confirmed candidate ends the mitigation phase
 - **GIVEN** an incident mid-walk
 - **WHEN** an action is confirmed by the service returning to baseline
-- **THEN** no further candidate is tried and the incident resolves
+- **THEN** no further candidate is tried, the incident is mitigated, and the walk goes on to Code-Fix
 
 ### Requirement: The undo is confirmed before the next attempt begins
-Before taking an action for the next candidate, the system SHALL verify that the refuted action's undo actually took effect, by reading the changed state back from the provider that holds it. An undo that cannot be confirmed SHALL end the walk immediately with an escalation, and no further action SHALL be taken.
+Before taking an action for the next candidate, the system SHALL verify that the refuted action's undo actually took effect, by reading the changed state back from the provider that holds it. An undo whose subject's state cannot be established, or that leaves standing a reconciliation Argus suspended because somebody else has since changed the subject, SHALL escalate the incident at once, and no further action SHALL be taken. A subject somebody else has changed since Argus set it SHALL be left as found - it is no longer Argus's to restore, whatever it holds now - and the attempt SHALL stand refuted, with the walk going on.
 
 #### Scenario: A confirmed undo lets the walk continue
 - **GIVEN** a refuted action whose flag has been put back
@@ -26,32 +26,52 @@ Before taking an action for the next candidate, the system SHALL verify that the
 
 #### Scenario: An unconfirmed undo stops the walk
 - **GIVEN** a refuted action whose undo did not take effect
-- **WHEN** the provider reports a state other than the original
+- **WHEN** the provider cannot say what the subject holds
 - **THEN** the incident escalates, the timeline records that the undo could not be confirmed, and no action is taken for any further candidate
 
-### Requirement: An irreversible candidate is skipped, not fatal
-When the tier gate rejects the action proposed for a candidate - because no action was proposed, or because it carries no undo descriptor - the system SHALL record the rejection, post it for a human, and continue to the next candidate. A gate rejection SHALL end the incident only when no candidate remains.
+#### Scenario: A subject somebody else changed is left as found
+- **GIVEN** a refuted action whose subject was changed by somebody else since
+- **WHEN** the provider reports that change
+- **THEN** the subject is left as found, the attempt stands refuted, and the walk proceeds to the next candidate
+
+### Requirement: A rejected candidate is skipped, not fatal
+When the tier gate rejects the action proposed for a candidate - because no action was proposed, because its kind is not one of the generic mitigations or it is addressed to a service outside the estate Argus may touch, or because this incident has already applied it to its subject as often as configured - the system SHALL record the rejection, post it for a human, and continue to the next candidate. Where no candidate remains, the walk SHALL escalate, with no further round and no Code-Fix, if a platform an action needed did not answer; it SHALL otherwise investigate again if an attempt was refuted since the latest round began and rounds remain, and SHALL otherwise go on to Code-Fix, the incident escalating once Code-Fix has run. Three refusals SHALL end the mitigation phase whatever candidates remain: the two that say no mitigation answers the candidate's mode, below, and the one that says nothing could confirm any action on the incident, which leaves a recommendation and goes on to Code-Fix.
 
 #### Scenario: A rejected action does not end a walk with candidates left
-- **GIVEN** an incident whose second candidate yields an action with no undo descriptor
+- **GIVEN** an incident whose second candidate yields an action this incident has already applied to its subject as often as configured, and a third candidate
 - **WHEN** the gate rejects it
 - **THEN** the rejection is recorded and posted, and the third candidate is tried
 
-#### Scenario: A rejected action on the last candidate escalates
-- **GIVEN** an incident whose final candidate's action is rejected by the gate
+#### Scenario: A rejected action on the last candidate goes on to Code-Fix
+- **GIVEN** an incident whose final candidate's action is rejected by the gate, no attempt refuted since the latest round began, and every platform its actions needed answering
 - **WHEN** no candidate remains
-- **THEN** the incident escalates
+- **THEN** no further round is opened, the walk goes on to Code-Fix, and the incident escalates once Code-Fix has run
 
-### Requirement: An action that could not be taken ends the walk
-An outcome of `escalated` - the action could not be performed at all - SHALL end the walk immediately, without trying a further candidate. Nothing was changed and nothing was measured, so the state of the world is unknown, and a further experiment would be run against a world Argus cannot describe.
+#### Scenario: A rejected action after a refutation buys another round
+- **GIVEN** an incident with rounds remaining, an attempt refuted since the latest round began, every platform its actions needed answering, and a final candidate whose action the gate rejects
+- **WHEN** no candidate remains
+- **THEN** the Investigator is asked again
 
-#### Scenario: A provider that cannot be written to ends the walk
-- **GIVEN** an incident mid-walk whose next action cannot be performed
+#### Scenario: An action nothing could confirm ends the mitigation phase
+- **GIVEN** an incident with candidates left, whose current action the gate rejects because nothing could confirm it
+- **WHEN** the gate rejects it
+- **THEN** no further candidate is tried, a recommendation is left, and the walk goes on to Code-Fix
+
+### Requirement: An action that failed at its tier escalates the incident at once
+An outcome of `escalated` - the action failed at its tier, or the attempt otherwise settled nothing Argus can go on from - SHALL escalate the incident at once, without trying a further candidate. The state of the world is unknown, and a further experiment would be run against a world Argus cannot describe. Two actions not taken SHALL NOT escalate it: one the tier answered as having nowhere left to go (`not-attempted`, a bound already reached), and one whose platform did not answer (`platform-unreachable`), which passes over the candidates acting through that platform. Each leaves the walk to its next candidate.
+
+#### Scenario: An action that fails at its tier escalates the incident
+- **GIVEN** an incident mid-walk whose next action fails at its tier
 - **WHEN** the action returns an escalated outcome
 - **THEN** the incident escalates and no further candidate is tried
 
+#### Scenario: An action with nowhere left to go does not escalate the incident
+- **GIVEN** an incident mid-walk whose next action the tier answers as already at its bound, and a further candidate
+- **WHEN** the action returns a not-attempted outcome
+- **THEN** an action is proposed for the further candidate
+
 ### Requirement: Each attempt is recorded against its own candidate
-Every attempt SHALL mark its candidate as tested and record what the attempt did. The action recorded for an attempt SHALL name the hypothesis it was taken for, so the association between a decision and the act carried out for it is stored rather than inferred. The incident's timeline SHALL show which candidates were tried, in what order, and with what result.
+Every attempt SHALL record what the attempt did, and an attempt whose action was taken and watched to a verdict SHALL mark its candidate as tested. An attempt that reached no verdict, was stopped, or whose action was not performed SHALL leave its candidate untested, keeping the reason an action was not performed on the candidate's row. The action recorded for an attempt SHALL name the hypothesis it was taken for, so the association between a decision and the act carried out for it is stored rather than inferred. The incident's timeline SHALL show which candidates were tried, in what order, and with what result.
 
 #### Scenario: The timeline reads as an ordered set of attempts
 - **GIVEN** an incident where two candidates were tried and refuted and a third confirmed
@@ -97,36 +117,38 @@ attempt in progress.
 
 ### Requirement: Candidate order is informed by what was tried before
 
-Before the first action of an incident is proposed, the system SHALL search
-long-term memory for records of similar past incidents, and SHALL demote any
-candidate whose subject was acted on in one of them and refuted. Candidates not
-named by any such record SHALL keep their confidence order among themselves.
+Before the first action of each investigation round is proposed, the system
+SHALL search long-term memory for records of similar past incidents, and SHALL
+demote any candidate whose action - its kind and its subject - was taken in one
+of them and refuted. Candidates not matched by any such record SHALL keep the
+model's ranking among themselves, and so SHALL the demoted ones.
 
-The search happens once, before the order is fixed, rather than being offered as
-something to ask for. A past refutation is not a hypothesis and the walk does
-not reason about it - it is an ordering fact, and the walk that consults it every
-time is the only one whose behaviour with memory and without it can be compared.
+The search happens once per round, before the order is fixed, rather than being
+offered as something to ask for. A past refutation is not a hypothesis and the
+walk does not reason about it - it is an ordering fact, and the walk that
+consults it every time is the only one whose behaviour with memory and without
+it can be compared.
 
-#### Scenario: A subject refuted on a similar incident is tried later
+#### Scenario: An action refuted on a similar incident is tried later
 
-- **GIVEN** an incident with two candidates, the higher-confidence one naming a
-  flag that a similar past incident acted on and refuted
+- **GIVEN** an incident with two candidates, the model's first answered by
+  reverting a flag that a similar past incident reverted and was refuted on
 - **WHEN** the candidate order is fixed
 - **THEN** the other candidate is tried first
 
-#### Scenario: A subject confirmed on a similar incident keeps its place
+#### Scenario: An action confirmed on a similar incident keeps its place
 
-- **GIVEN** a candidate naming a flag that a similar past incident acted on and
-  confirmed
+- **GIVEN** a candidate answered by reverting a flag that a similar past incident
+  reverted and was confirmed on
 - **WHEN** the candidate order is fixed
 - **THEN** it is not demoted
 
-#### Scenario: Candidates untouched by memory keep confidence order
+#### Scenario: Candidates untouched by memory keep the model's ranking
 
-- **GIVEN** three candidates, none named by any past record
+- **GIVEN** three candidates, none matched by any past record
 - **WHEN** the candidate order is fixed
-- **THEN** they are tried in descending confidence order, as they would be with
-  no memory at all
+- **THEN** they are tried in the order the model ranked them, as they would be
+  with no memory at all
 
 ### Requirement: Memory demotes a candidate but never removes it
 
@@ -164,7 +186,7 @@ walk a human reading the incident back cannot account for.
 
 #### Scenario: A reordering is accounted for
 
-- **GIVEN** an incident where memory demoted the highest-confidence candidate
+- **GIVEN** an incident where memory demoted the model's first candidate
 - **WHEN** the incident is read back
 - **THEN** the timeline says the order was changed, and names the past incident
   it was changed on the strength of
@@ -208,9 +230,9 @@ The system SHALL extend the deadline by which an action's recovery must have
 shown by `metrics_reporting_lag_minutes` (default 1), so that a metrics source
 which reports a minute only once it has ended is not read as showing no
 recovery before the minutes that would carry it can have been reported. For an
-incident whose alert names the rule that paged, the deadline extended is the one
-read off that rule; for every other incident, it is the one measured off the
-incident.
+incident whose alert reports a series and names the rule that paged, the
+deadline extended is the one read off that rule; for every other incident, it
+is the one measured off the incident.
 
 #### Scenario: A lagging source does not refute a recovery
 - **GIVEN** a reporting lag of 1 and a source that reports each minute only

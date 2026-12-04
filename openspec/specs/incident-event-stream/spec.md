@@ -10,7 +10,7 @@ Every component that investigates, decides or acts on an incident SHALL publish 
 
 #### Scenario: An agent is invoked
 
-- **WHEN** the Orchestrator invokes a sub-agent for an incident
+- **WHEN** the Orchestrator invokes the Investigator or the Mitigator for an incident
 - **THEN** an event is published naming the agent and the incident, at the time of the invocation
 
 #### Scenario: A retrieval is made
@@ -39,7 +39,7 @@ The event stream SHALL be an account of the work, never part of it. No decision,
 
 ### Requirement: The stream is recorded per incident, in order
 
-A subscriber SHALL persist published events against the incident they belong to, preserving the order in which they occurred, so an incident's story can be read back after the process that produced it has gone. Recorded events SHALL be append-only: nothing that was published is later amended or removed.
+A subscriber SHALL persist published events against the incident they belong to, preserving the order in which they occurred, so an incident's story can be read back after the process that produced it has gone. Recorded events SHALL be append-only: nothing that was published is later amended or removed, with one exception - a step of the walk run again from its checkpoint SHALL first take back the lines its interrupted attempt published, so that the account tells that step once.
 
 #### Scenario: Reading an incident back after it has finished
 
@@ -129,7 +129,9 @@ would be publishing about work it cannot see the shape of.
 ### Requirement: It is said as one line naming the platform and what it took away
 
 The event SHALL be narrated as a single line naming the platform and the actions
-it made unavailable, in the same words wherever the incident is told.
+it made unavailable, in the same words wherever the incident's timeline is told.
+It SHALL NOT be said in the incident's chat conversation, whose policy leaves
+it to the page.
 
 An incident mitigated by the one action on a reachable platform reads, without
 this line, as though Argus simply preferred that action - which is the record
@@ -143,7 +145,7 @@ teaches a reader to skim exactly the sentence that explains the outcome.
 - **THEN** the line says that platform could not be reached and which actions
   were unavailable while it could not
 
-#### Scenario: Every destination says it the same way
+#### Scenario: Every timeline says it the same way
 - **GIVEN** an incident whose platform was unreachable
-- **WHEN** the incident is told on the dashboard, in Slack and in its postmortem
-- **THEN** the line is the same in each
+- **WHEN** the incident is told on the dashboard and in its postmortem
+- **THEN** the line is the same in each, and the chat does not say it

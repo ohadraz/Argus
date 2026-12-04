@@ -63,23 +63,26 @@ quietly turn a failure into an empty history.
 - **WHEN** the change channel is read
 - **THEN** the failure reaches the caller rather than an empty history
 
-### Requirement: The change window is wider than the log window and read once
-The system SHALL retrieve change events over a configured lookback that is
-independent of, and wider than, the log window, and SHALL read them once per
-investigation rather than once per iteration. Changes are sparse, so a wide
-window is affordable where the same width in logs is not.
+### Requirement: The change window is wider than the log window and read on request
+The system SHALL offer change events to the Investigator's model as a tool it
+calls, `get_changes`, over a window the model may name. Where it names none, the
+window SHALL reach back a configured lookback, independent of and wider than the
+log window, and end at the end of the onset's minute - at the onset itself where
+it is dated to its second. Where no reading covers the incident's own minutes and
+the alert says when it fired, it SHALL end at the alert instead. A window already
+read in the investigation SHALL be refused rather than read again. Changes are
+sparse, so a wide window is affordable where the same width in logs is not.
 
 #### Scenario: The change lookback is configured independently
 - **GIVEN** a configured change lookback
-- **WHEN** change events are retrieved for an incident
-- **THEN** the requested window spans that lookback, regardless of the log
-  window's current width
+- **WHEN** the model asks for change events naming no window
+- **THEN** the window read starts that lookback before the onset and ends at the
+  end of the onset's minute, regardless of the log window's current width
 
-#### Scenario: Widening the log window does not re-read changes
-- **GIVEN** an investigation that runs more than one iteration
-- **WHEN** its retrieval calls are counted
-- **THEN** change events were retrieved once, while log lines were retrieved
-  once per iteration
+#### Scenario: A window already read is not read again
+- **GIVEN** an investigation that has read the changes for a window
+- **WHEN** the model asks for the changes over that window again
+- **THEN** the call is refused, and the change source is not asked
 
 ### Requirement: The change channel reads every system that records a change
 

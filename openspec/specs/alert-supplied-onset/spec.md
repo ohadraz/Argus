@@ -32,10 +32,16 @@ because what is wrong is a value are the same window, and only the alert can tel
 them apart.
 
 An alert that states no onset is not one case. One reports a condition on a
-series the system also retrieves, and a window with no departure in it disproves
-that alert. One reports a finding of its own, which no series carries, and a flat
-window is no evidence against it - so that investigation proceeds with no onset
-rather than ending.
+series the system also retrieves, and a window read with that series, reaching
+the alarm's minute, in which no departure persisted disproves that alert. One
+reports a finding of its own, which no series carries, and a flat window is no
+evidence against it. Nor is a window read without the series the rule watches,
+because its query could not be followed or nothing answered for it, nor one still
+short of the alarm's minute when the wait to read it again runs out, nor a window
+with no minutes in it. Where such a window dates nothing, the investigation SHALL
+proceed anchored on the minute the alarm fired in, said as where it looked from
+and never as when the incident began. Where the alert does not say when it
+fired either, it SHALL end without asking a model.
 
 #### Scenario: A flat window with a stated onset is investigated
 - **GIVEN** an alert carrying an onset, for a window in which no series departs
@@ -44,16 +50,38 @@ rather than ending.
 
 #### Scenario: A flat window under a series alarm with no stated onset is disproven
 - **GIVEN** an alert reporting a series condition and carrying no onset, for a
-  window in which no series departs
+  window read with the series its rule watches, reaching the alarm's minute, in
+  which no series departs
 - **WHEN** the investigation runs
 - **THEN** it returns without asking a model, and reports that the alarm was
   disproven
+
+#### Scenario: A series alarm whose own series could not be read is investigated
+- **GIVEN** an alert reporting a series condition on a rule's own series and
+  carrying no onset, for a window read without that series in which no series
+  departs
+- **WHEN** the investigation runs
+- **THEN** a model is asked, and the investigation works from the minute the
+  alarm fired in
+
+#### Scenario: An empty window is investigated
+- **GIVEN** an alert carrying no onset, for a window with no minutes in it
+- **WHEN** the investigation runs
+- **THEN** a model is asked, and the investigation works from the minute the
+  alarm fired in
 
 #### Scenario: A flat window under a finding with no stated onset is investigated
 - **GIVEN** an alert reporting a finding of its own and carrying no onset, for a
   window in which no series departs
 - **WHEN** the investigation runs
-- **THEN** a model is asked, and the investigation works without an onset
+- **THEN** a model is asked, and the investigation works from the minute the
+  alarm fired in, said as where it looked from rather than as an onset
+
+#### Scenario: Nothing dates an alarm that does not say when it fired
+- **GIVEN** an alert reporting a finding of its own, carrying no onset and no
+  firing time, for a window in which no series departs
+- **WHEN** the investigation runs
+- **THEN** it returns without asking a model
 
 ### Requirement: The opening message says a stated onset is uncorroborated
 

@@ -6,7 +6,8 @@ TBD - created by archiving change the-alert-decides-whether-a-mitigation-held. U
 ### Requirement: A fix that seems to hold while the shop goes on flapping
 The Target Service SHALL offer a scenario in which reverting the flag clears the shop for a
 minute and the shop then fails single minutes with gaps that do not repeat, often enough
-that its rule's condition stays true, until the scenario's real cause is fixed.
+that its rule's condition stays true, for as long as the scenario is staged: only a reset
+ends it.
 
 #### Scenario: The revert does not resolve the rule
 - **GIVEN** the scenario seeded and its flag reverted

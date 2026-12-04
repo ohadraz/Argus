@@ -199,7 +199,7 @@ able to check it.
 
 #### Scenario: A figure named is written in as the run measured it
 - **WHEN** a summary says the service was broken for `{duration}`
-- **THEN** it is accepted without a further call, and the published summary
+- **THEN** it is accepted without being sent back, and the published summary
   states the duration this run measured
 
 #### Scenario: A working is worked out from the figures as shown
@@ -222,27 +222,47 @@ mitigation and the end of the incident is not in what it stored.
 - **WHEN** the postmortem reads metrics
 - **THEN** the window it requests ends no earlier than the incident's end
 
-### Requirement: The document is checked once and then handed off regardless
+### Requirement: The document is checked, each fault sent back once, and then handed off regardless
 The system SHALL check its own document for missing required fields, for chain
 steps that cite no evidence or a label never given, for contributing factors no
-action item answers, and for figures the prose may not name. Where any of these
-are found it SHALL ask the model once more, naming them. Whatever comes back
-SHALL be written, with the review checklist recording what it fell short of.
-There SHALL be no further attempt. The document SHALL then be handed to the
-Communicator for delivery: the Postmortem Writer SHALL produce the document and
-SHALL NOT send it anywhere, so that what a postmortem says and where it is read
-stay separate concerns.
+action item answers, and for figures the prose may not name; an answer those
+checks pass SHALL be read by the grounding judge, whose flags count as faults.
+Where any are found it SHALL ask the model once more, naming them. Where the
+second answer has faults the first was never told of - a fault being a check at
+the place it names, so the same check at another step is a fault of its own -
+it SHALL ask a third time, naming those; each fault is sent back once, save
+that where the second answer made no call the third ask starts again from the
+opening and names the first answer's faults again beside the new ones. There
+SHALL be no further attempt. Whatever is kept SHALL be written, with the review
+checklist recording what the checks found it fell short of; the grounding
+judge's flags on the answer kept SHALL be logged and never recorded in the
+review. A kept answer whose causal chain has four or more steps SHALL be put to
+the model once more for the order of its steps, and nothing else - save where
+the asking stopped short, the model not answering, out of reach or its request
+rejected, where the chain is kept as written. The document SHALL then be handed
+to the Communicator for delivery: the Postmortem Writer SHALL produce the
+document and SHALL NOT send it anywhere, so that what a postmortem says and
+where it is read stay separate concerns.
 
-#### Scenario: A complete document is written without a second call
-- **WHEN** the first answer carries every required field and passes every check
-- **THEN** the document is written with the review checks met, with no second
-  model call
+#### Scenario: A complete document is written without a second attempt
+- **WHEN** the first answer carries every required field, passes every check,
+  and the judge flags nothing
+- **THEN** the document is written with the review checks met, and the model
+  is not asked for a second answer
 
 #### Scenario: A second faulty answer is still written
 - **GIVEN** a first answer with a chain step citing nothing
-- **WHEN** the second answer still has one
+- **WHEN** the second answer still has one, at the same step
 - **THEN** the document is written with what is present, and the review
-  checklist shows the root-cause analysis as not complete
+  checklist shows the root-cause analysis as not complete, with no third
+  attempt
+
+#### Scenario: A fault the second answer introduced is sent back once
+- **GIVEN** a first answer with a chain step citing nothing
+- **WHEN** the second answer fixes it and misses a required field the first
+  carried
+- **THEN** the model is asked a third time, naming the missing field, and the
+  third answer is written whatever it holds
 
 #### Scenario: The written document is handed over for delivery
 - **GIVEN** a written postmortem

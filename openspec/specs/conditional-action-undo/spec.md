@@ -1,33 +1,48 @@
 # conditional-action-undo
 
 ## Purpose
-Putting back what Argus changed, but only where the world still holds it. Every
+Putting back what Argus changed, but only where nobody else has changed it since. Every
 reversible mitigation owes an undo, and an undo run blindly is a second
 unrequested write - it overwrites whatever a person did to the subject after
 Argus acted, which is exactly what they were doing when they withdrew the
-incident. So the question is asked of the provider's record of who changed what
-and when, never by comparing the subject's current value against the value Argus
-wrote: a provider serving current state from its own cache reports an empty room
-for as long as that cache is stale, and the change at risk of being overwritten
-in that window is a deliberate human one. Where the subject was touched, the
+incident. So for a flag the question is asked of the provider's record of who
+changed what and when, never by comparing the flag's current value against the
+value Argus wrote: a provider serving current state from its own cache reports an
+empty room for as long as that cache is stale, and the change at risk of being
+overwritten in that window is a deliberate human one. For a change on the
+deployment platform it is asked of what the platform holds, read by the write
+tier before it writes. Where the subject was touched, the
 undo declines and says it was overridden from outside, which is a different fact
 from an undo that was attempted and failed.
 
 ## Requirements
 
-### Requirement: An undo is conditional on the world still holding what Argus left
+### Requirement: An undo is conditional on nobody else having changed what Argus left
 
 The system SHALL restore the state named in an action's undo descriptor only
 where nothing has changed the subject since Argus wrote it. Where anything has,
 the system SHALL leave it alone and record that it was overridden from outside.
 
-The question SHALL be answered from the provider's record of changes - who
-changed what, and when - and SHALL NOT be answered by comparing the subject's
+For a flag, the question SHALL be answered from the provider's record of changes
+- who changed what, and when - and SHALL NOT be answered by comparing the flag's
 current value against the value Argus wrote. A provider serves current state
 from a cache it refreshes on its own schedule, so a comparison of values reports
 that nobody has been in there for as long as that cache is stale. Nobody in
 production waits for a cache, and the change being overwritten in that window is
 a deliberate human one.
+
+For a change on the deployment platform - a rollback, a scale-out, an autoscaler
+pin or an accelerator pin - the write tier SHALL answer it from what the platform
+holds, read before anything is written and compared with what the action's undo
+descriptor records it found and set; the marks on the platform's objects SHALL
+NOT decide it. A subject still as Argus left it SHALL be put back; one already
+back where Argus found it SHALL count as put back with nothing written; a replica
+count an autoscaler now owns SHALL be left to it, with no count written and the
+reconciliation Argus suspended resumed; and a rollback whose platform is in the
+middle of a sync of its own, or whose rollback has not yet finished, SHALL be
+reported as not established, with nothing written. Anything else is somebody's
+change since, and SHALL be left as they set it, with the reconciliation Argus
+suspended left suspended.
 
 A blind restore would overwrite a deliberate change made by a human after
 Argus acted - and where the undo is being run because that human withdrew the
@@ -62,11 +77,14 @@ incident, overwriting them is precisely the thing being withdrawn from.
 - **THEN** nothing is written, and the outcome records that the state could not
   be established
 
-### Requirement: Every undone action reports which of the three it was
+### Requirement: Every undone action reports which of the five it was
 
-Undoing an action SHALL yield, for each action, one of: restored, left as found
-because it was changed from outside, or not established. An undo SHALL NOT
-report success where nothing was written.
+Undoing an action SHALL yield, for each action, one of: restored; left as found
+because it was changed from outside; left standing, changed from outside with
+the reconciliation Argus suspended still in place; not established; or no undo
+was owed, for an action that owes none. An undo SHALL NOT report success where
+nothing was written, save for a subject already back where Argus found it and a
+replica count left to its autoscaler.
 
 #### Scenario: A run of actions each report their own outcome
 
@@ -90,9 +108,9 @@ requirement exists to remove, and a descriptor written before this rule existed
 is not evidence that nobody has been in there.
 
 Changes the provider attributes to Argus itself SHALL NOT count as somebody
-else's. Where the provider attributes nothing - a deployment in which Argus and
-its operators share one credential - no change can be told from another, and the
-undo SHALL leave the flag as found rather than act on an attribution it does not
+else's. Where no actor is configured for Argus, the provider's record cannot tell
+Argus's changes from anybody's, and the undo SHALL write nothing and report that
+the state could not be established rather than act on an attribution it does not
 have.
 
 #### Scenario: Only changes after Argus's write are considered

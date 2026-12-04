@@ -5,19 +5,24 @@ TBD - created by archiving change 2026-09-18-long-term-memory-of-what-was-tried.
 ## Requirements
 ### Requirement: An incident that ends is remembered by what was done to it
 
-When an incident reaches a terminal state, the system SHALL write one record of
-it to long-term memory. The record SHALL carry the incident's identity, the text
-describing what the incident looked like, and every action taken on it with the
-outcome that action reached.
+When an incident's walk reaches its end, whichever ending it reaches - one of
+Argus's own or a person reporting it resolved - the system SHALL file one record
+of it for long-term memory, where at least one action taken on it named a
+subject and reached a determined outcome. The record SHALL carry the incident's
+identity, the text describing what the incident looked like, and every such
+action with the outcome it reached. A withdrawn incident leaves the walk before
+the record is filed, and a run that fails before the walk's end never reaches
+that step; neither is recorded. The record is filed before the postmortem and
+the synopsis are written, so a run that fails in either has already filed it.
 
-Every incident that ends is recorded, not only a resolved one. An incident that
-was escalated after three refuted attempts is the more valuable record of the
-two: it says what does not work, which nothing in a later incident's own
-evidence can supply.
+An incident is recorded whatever its ending, not only a mitigated one. An
+incident that was escalated after three refuted attempts is the more valuable
+record of the two: it says what does not work, which nothing in a later
+incident's own evidence can supply.
 
-#### Scenario: A resolved incident is recorded with its confirmed action
+#### Scenario: A mitigated incident is recorded with its confirmed action
 
-- **GIVEN** an incident resolved by one confirmed action
+- **GIVEN** an incident mitigated by one confirmed action
 - **WHEN** it reaches its terminal state
 - **THEN** one record is written naming that action, its subject, and that it
   was confirmed
@@ -64,12 +69,16 @@ The memory record SHALL be written by a step of the walk that does nothing else.
 It SHALL NOT be written by the step that produces the postmortem, and a failure
 to write it SHALL NOT prevent the postmortem from being stored, nor the reverse.
 
-#### Scenario: A failed memory write leaves the postmortem intact
+The walk SHALL only file the record as a row in Postgres. Carrying a filed record
+into the memory store SHALL be the deliverer's, a process of its own, so a
+memory store that cannot be reached costs the walk nothing.
 
-- **GIVEN** an incident whose memory store cannot be reached
+#### Scenario: A failed filing leaves the postmortem intact
+
+- **GIVEN** an incident whose memory record cannot be filed
 - **WHEN** the incident ends
 - **THEN** the postmortem is stored, the incident still reaches its terminal
-  state, and the timeline records that the memory could not be written
+  state, and the timeline records that what was tried could not be filed
 
 ### Requirement: Memory is searched by what the incident looked like
 
@@ -122,17 +131,19 @@ was down would be a worse system than one with no memory at all.
 ### Requirement: Memory can be switched off
 
 A deployment SHALL be able to disable long-term memory, and with it disabled the
-system SHALL neither write records nor consult them, and SHALL behave in every
-other respect as it does with an empty store.
+system SHALL neither carry records into the store nor consult them, and SHALL
+behave in every other respect as it does with an empty store. Every walk SHALL
+file its record either way, so a deployment that turns memory on later has every
+incident it walked in the meantime.
 
 Two configurations that differ in exactly one thing are what let the benchmark
 (§21) say whether memory is worth its cost.
 
-#### Scenario: Disabled memory writes nothing
+#### Scenario: Disabled memory delivers nothing
 
 - **GIVEN** a deployment with memory disabled
 - **WHEN** an incident ends
-- **THEN** no record is written
+- **THEN** its record is filed, and nothing is written to the memory store
 
 #### Scenario: Disabled memory is not consulted
 

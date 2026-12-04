@@ -70,22 +70,23 @@ invalidation on, and the scenario SHALL NOT be given one.
 - **WHEN** its entry is read
 - **THEN** it is unchanged
 
-### Requirement: The divergence grows while the incident is open
+### Requirement: The divergence holds steady while the incident is open
 
-The Target Service SHALL stage a stale set that grows: an account diverges as soon as
-it buys after the lag began, so the count climbs with time until every account the
-check examines is stale.
+The Target Service SHALL derive the stale set afresh at each instant asked, as the
+accounts that bought within a fixed lag - three hours - before that instant, so the
+count is the same whenever the check runs.
 
-This is what a promoted stale replica does, and the scenario SHALL describe it rather
-than engineer around it. What closes the set is the lasting fix in the cache's own
-operation - a time-to-live, or refusing to promote a replica that is behind - and
-nothing in the shop or in the mitigation does.
+The lag is counted from the instant asked rather than from a fixed break, because a
+lag that went on growing would saturate: every account would have bought, every entry
+would be stale, and discarding the entries the evidence named would be
+indistinguishable from discarding the whole cache. A named set is worth naming only
+while it is narrower than the store.
 
-#### Scenario: The count climbs with the lag
+#### Scenario: The count does not climb
 - **GIVEN** the scenario is staged
-- **WHEN** the check is run at two minutes further apart than the shop's order
+- **WHEN** the check is run at two instants further apart than the shop's order
   cadence
-- **THEN** the later run finds more accounts disagreeing than the earlier one
+- **THEN** both runs find the same number of accounts disagreeing
 
 ### Requirement: The stale share is derived from the shop's own order grid
 
@@ -150,22 +151,29 @@ to read - carries it.
 ### Requirement: The shop's own data check is what pages somebody
 
 The Target Service SHALL fire an alert from its own data-integrity job, which
-compares what the cache holds against the purchases behind it, and SHALL NOT publish
-a series, an endpoint or a metric existing for Argus's benefit.
+compares entries worked out afresh at the check's own instant - each shopper's
+purchases as they stood the fixed lag before it, not read back from the store -
+against the purchases behind them, and SHALL NOT publish a series, an endpoint or
+a metric existing for Argus's benefit. Working the entries out rather than reading
+them back keeps a discard Argus makes from reading as a shrinking incident while
+the walk is still running. Once time has passed since the staging, these are not
+the entries the staging seeded: the lag slides with the instant asked.
 
-The alert SHALL carry how many cached figures disagree, out of how many were checked,
-the widest gap in cents, how many purchases the most incomplete figure is missing,
-and the cache keys of the entries found stale. The two figures are separate facts
+The alert's summary SHALL say how many cached figures disagree, out of how many were
+checked, the widest gap in whole units to two places, and how many purchases the most
+incomplete figure is missing; its annotations SHALL carry the count found stale and
+the cache keys of the entries found stale. The two figures are separate facts
 about possibly different entries - one shopper may have bought a single expensive
 thing and another three cheap ones - so they SHALL NOT be reported as one entry's
 gap over one entry's missing purchases, which would describe an entry that need
-not exist. The keys are carried because the job addressed the cache to
-compare it and therefore already holds them, and because the shop's key format is the
-shop's own - a consumer that derived a key would be a consumer holding this shop's
-internals.
+not exist. The keys are spelled by the cache's own key format, handed to the
+monitoring by what keeps the cache rather than composed there, because the shop's
+key format is the shop's own - a consumer that derived a key would be a consumer
+holding this shop's internals.
 
 The alert SHALL state that the key list is a snapshot at the minute the check ran,
-because the set goes on growing after it.
+because the lag slides with the instant asked and a later check names a different
+set.
 
 #### Scenario: The check fires and names what it found
 - **GIVEN** cached figures that disagree with the purchases behind them
@@ -229,9 +237,11 @@ reasons.
 The Target Service SHALL serve a correct figure for any shopper whose entry has been
 discarded, by working it out from the ledger on the next read.
 
-The promoted standby SHALL remain the cache being served, on the endpoint the
-deployment configured, and nothing about the replication that let it fall behind SHALL
-change - so the shop is correct and the condition that made it wrong is still there.
+The promoted standby SHALL remain the cache being served, on the working endpoint -
+the deployment's host at the port the revision before the current one named, where
+the cache actually listens, rather than the port the values file now configures - and
+nothing about the replication that let it fall behind SHALL change - so the shop is
+correct and the condition that made it wrong is still there.
 
 #### Scenario: A discarded entry renders correctly
 - **GIVEN** an affected shopper whose cache entry has been discarded
@@ -242,20 +252,21 @@ change - so the shop is correct and the condition that made it wrong is still th
 #### Scenario: Discarding changes nothing about the cache itself
 - **GIVEN** every stale entry the check named has been discarded
 - **WHEN** the cache is asked what it is
-- **THEN** it is the promoted standby still, serving on the endpoint the deployment
-  configured
+- **THEN** it is the promoted standby still, serving on the working endpoint
 
-### Requirement: The cache is a real Redis, reached by this scenario alone
+### Requirement: The cache is a real Redis, staged by this scenario alone
 
 The Target Service SHALL keep this scenario's cache entries in a real Redis reached
 over the real protocol, so that the action taken against them is the action a
 responder would take.
 
-Every other scenario's cache behaviour SHALL remain computed, and the real client
-SHALL be reached only while this scenario is live. A shop dialling the address its
-deployment configured would otherwise be *genuinely* refused where that address is
-wrong, which turns the misconfiguration scenario from arithmetic into a real outage
-and invalidates its recordings.
+Every other scenario's cache behaviour SHALL remain computed. The shop SHALL dial the
+real client only to stage this scenario's entries and, on every reset whichever
+scenario was staged, to empty the cache - tolerating one it cannot reach - and SHALL
+dial it only at the working endpoint, never at the address the values file
+configures. A shop dialling the configured address would otherwise be *genuinely*
+refused where that address is wrong, which turns the misconfiguration scenario from
+arithmetic into a real outage and invalidates its recordings.
 
 The entropy the cache's own staging draws SHALL be drawn unconditionally and in the
 order it already is, so that a request which skips the cache cannot shift the
@@ -270,8 +281,8 @@ identical by construction rather than by comparison.
 #### Scenario: Another scenario reaches no real cache
 - **GIVEN** any scenario other than this one
 - **WHEN** it is staged and its window is generated
-- **THEN** nothing dials Redis, and its telemetry is what it was before Redis existed
-  in the stack
+- **THEN** nothing dials Redis but the reset, which empties the cache at the working
+  endpoint, and its telemetry is computed with no store behind it
 
 #### Scenario: The draws are unchanged
 - **GIVEN** the cache's staging for any scenario

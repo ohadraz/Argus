@@ -8,11 +8,16 @@ full log (spec §16).
 ## Requirements
 ### Requirement: argus-read-mcp exposes get_metrics_summary
 The system SHALL provide a
-`get_metrics_summary(alert_time, window_start, window_end)` tool on
+`get_metrics_summary(alert_time, window_start, window_end, rule)` tool on
 `argus-read-mcp` returning per-minute pre-aggregated buckets - each
-carrying its bucket id, error rate, p50 and p95 latency, and request volume -
-for the Target Service, read through the configured metrics source and asked
-of it for the resolved window rather than fetched whole and filtered.
+carrying its bucket id, error rate, p50, p95 and p99 latency, request volume,
+memory and CPU use with their limits, the process's start time and the cache
+hit ratio - for the Target Service, read through the configured metrics source
+and asked of it for the resolved window rather than fetched whole and filtered.
+`rule` is the uid of the rule that paged, where the alert named one: its series
+is read beside the fixed ones, so each bucket also carries the rule's reading
+for that minute where the series has a sample for it, and a rule whose series
+cannot be followed adds nothing.
 
 #### Scenario: A call with no window returns the configured span up to now
 - **GIVEN** a scenario is active on the Target Service
@@ -55,11 +60,14 @@ is visible in the same summary as one whose first signal is errors.
 - **THEN** the buckets after the deploy report a materially higher p95 latency
   than those before it
 
-#### Scenario: The memory-leak scenario shows a climb rather than a step
-- **GIVEN** the memory-leak scenario is active
+#### Scenario: The resource-leak scenario shows a climb rather than a step
+- **GIVEN** the `resource-leak` scenario is active
 - **WHEN** `get_metrics_summary` is called
-- **THEN** each bucket reports higher `memory_used_bytes` than the one before
-  it, and no single bucket is far above its predecessor
+- **THEN** the buckets before the leak begins report `memory_used_bytes` at the
+  baseline, wobbling within 12 MiB of it; from the leak's start until the heap
+  reaches its limit each bucket reports higher `memory_used_bytes` than the one
+  before it, and no single bucket is far above its predecessor; and once the
+  limit is reached the buckets stay within that wobble below it, never above
 
 #### Scenario: Every bucket carries resource usage whatever the scenario
 - **GIVEN** any active scenario
@@ -72,9 +80,11 @@ The system SHALL derive each phase's window from a supplied alert time `T0`,
 using bounds configured separately per phase, so that a caller need only say
 which incident it is asking about.
 
-The log window SHALL be `[T0 - initial_lookback, T0 + initial_lookahead]`,
-both configurable. The metrics window SHALL be one fixed configurable span
-around `T0`, wider than the log window and never narrowed: the summary is what
+The log window SHALL be `[T0 - initial_lookback, min(now, T0 +
+initial_lookahead)]`, both bounds configurable, so a live incident's newly
+elapsed minutes come into range without the caller asking for them. The metrics
+window SHALL be `[T0 - span, min(now, T0 + span)]` for one fixed configurable
+span, wider than the log window and never narrowed: the summary is what
 locates the incident's onset, so a narrow metrics window can hide the very
 thing the caller is looking for, and per-minute aggregates are cheap enough
 that there is no reason to narrow it.
@@ -101,9 +111,10 @@ that there is no reason to narrow it.
 ### Requirement: An explicit window overrides the derived one, clamped to a maximum span
 The system SHALL let a caller supply an explicit `window_start`/`window_end`
 in place of the derived window, and SHALL clamp any such window to that
-phase's configured maximum span, reporting that the span was clamped rather
-than raising, so that widening a window cannot degenerate into retrieving the
-full log.
+phase's configured maximum span rather than raising, so that widening a window
+cannot degenerate into retrieving the full log. `get_log_lines` SHALL report
+the clamp in a leading `WARN` line; `get_metrics_summary` clamps its window to
+its own span without saying so.
 
 #### Scenario: An explicit window takes precedence over the alert time
 - **GIVEN** an alert time and an explicit window that differ

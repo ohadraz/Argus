@@ -13,7 +13,9 @@ simulated clock.
 #### Scenario: A rule fires and resolves
 - **GIVEN** a scenario whose metrics cross a rule's condition and later fall back
 - **WHEN** the rule's state is read through both changes
-- **THEN** it reads firing, then normal
+- **THEN** it reads `pending` while the condition has held for less than the
+  rule's `for`, then `firing`, then `inactive` the first evaluation it does not
+  hold
 
 #### Scenario: A frozen window still resolves
 - **GIVEN** a scenario whose window froze after the fix
@@ -21,13 +23,17 @@ simulated clock.
 - **THEN** it is evaluated over the window's last minutes, not over minutes with no data
 
 ### Requirement: The rule is readable in Grafana's shape
-The Target Service SHALL answer `GET /api/v1/provisioning/alert-rules/{uid}` with the rule's
-`data[].relativeTimeRange`, `for` and `keep_firing_for`, the rule-group route with its
-`interval`, and `GET /api/prometheus/grafana/api/v1/rules?rule_uid=` with its current state,
-`health` and `lastEvaluation`.
+The Target Service SHALL serve Grafana's routes under `/grafana`: it SHALL answer
+`GET /grafana/api/v1/provisioning/alert-rules/{uid}` with the rule's
+`data[].relativeTimeRange`, `for` and `keep_firing_for`,
+`GET /grafana/api/v1/provisioning/folder/{folder_uid}/rule-groups/{group}` with the
+group's `interval`, `GET /grafana/api/dashboards/uid/{uid}` with the dashboard whose
+panels say each rule's unit, and `GET /grafana/api/prometheus/grafana/api/v1/rules?rule_uid=`
+with its current state, `health` and `lastEvaluation`.
 
 #### Scenario: Argus reads a rule
-- **WHEN** the rule-definition, rule-group and rule-state routes are asked for a rule
+- **WHEN** the rule-definition, rule-group, dashboard and rule-state routes are asked for
+  a rule
 - **THEN** they answer with the fields Argus reads, in Grafana's field names
 
 ### Requirement: The alerts the shop sends name their rule
@@ -44,7 +50,7 @@ after its fix.
 
 #### Scenario: A reverted flag resolves inside the frozen window
 - **WHEN** the flag scenario's flag is turned off
-- **THEN** its rule reads normal before the window freezes
+- **THEN** its rule reads inactive before the window freezes
 
 ### Requirement: A rule definition carries its query and its comparator
 The rule-definition route SHALL carry, in Grafana's shape, the PromQL query each

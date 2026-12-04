@@ -194,12 +194,15 @@ this mode undatable.
 - **THEN** it is the minute after the last bucket the window carries, and no
   bucket exists at it
 
-#### Scenario: The cause is looked for from the stated onset onwards
-- **GIVEN** an incident whose alert states the onset of an absence
-- **WHEN** the investigation reads what changed
-- **THEN** it reads the change histories from the stated onset to the present,
-  rather than in a window ending at that onset or around the minute the alert
-  fired
+#### Scenario: The cause is looked for after the stated onset
+- **GIVEN** an incident whose alert states the onset of an absence, with no
+  reading at or after it
+- **WHEN** what changed is read
+- **THEN** the Investigator's default change window runs from
+  `change_lookback_minutes` before the stated onset to the minute the alert
+  fired, and the walk reads the flag and deploy histories over the last
+  `mitigation_change_lookback_minutes`, ending at the present - neither in a
+  window ending at that onset
 
 ### Requirement: A deployment stopped the collecting, and returning it restores the sight
 
@@ -269,7 +272,7 @@ in the logs channel it already has, and the cause in the deploy history it
 already reads.
 
 No retrieval channel, tool or endpoint SHALL be added for this mode. Every
-existing recording stays valid for exactly that reason, and a sixth channel
+existing recording stays valid for exactly that reason, and a further channel
 would invalidate all of them to carry a fact three channels already carry
 between them.
 

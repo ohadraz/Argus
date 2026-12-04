@@ -37,8 +37,9 @@ class IncidentStatus(StrEnum):
     # shared status would erase.
     RECOMMENDED = "recommended"
     # There was no incident. The alarm reported a condition on a series the
-    # system also retrieves, and the window holds no departure in any series it
-    # judges - so what fired is the rule rather than the service.
+    # system also retrieves, and the window holds no departure lasting long
+    # enough to be an onset in any series it judges - so what fired is the rule
+    # rather than the service.
     #
     # Not a kind of escalation, and the distinction is the whole of why it is
     # here. An escalation hands a human an incident nobody has explained, and

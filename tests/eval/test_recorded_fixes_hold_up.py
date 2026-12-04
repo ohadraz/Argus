@@ -40,11 +40,11 @@ run 3 still has to pass - a setting that breaks the shop's suite is graded wrong
 The suite is `tests/io_shop`, never `tests`: the harness suite beside it asserts
 the planted faults are still present, so every working fix breaks it by design.
 
-Nothing is written into the shop's own checkout. Each patch, and the baseline,
-gets a throwaway `git worktree` of the shop's HEAD, and the patches are graded
-side by side, one worktree each, so no patch can see another's files. The shop
-need only be there: uncommitted work in it is neither graded nor touched, which
-is why a dirty tree is no longer refused.
+Nothing the shop tracks, and no uncommitted work in it, is written: each patch,
+and the baseline, gets a throwaway `git worktree` of the shop's HEAD, and the
+patches are graded side by side, one worktree each, so no patch can see
+another's files. The shop need only be there: uncommitted work in it is not
+graded, which is why a dirty tree is no longer refused.
 
 Every worktree runs in the shop's one environment, synced from HEAD's lock. A
 patch that rewrites the shop's `pyproject.toml` or `uv.lock` would be graded

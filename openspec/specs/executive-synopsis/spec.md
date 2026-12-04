@@ -43,13 +43,15 @@ whether or not any destination is configured.
 ### Requirement: Pay is shown only where the synopsis is posted
 The system SHALL NOT show the responder cost's midpoint, minimum or maximum,
 per title or in total, anywhere but the synopsis's Slack messages to the
-configured members and channels: not in `web_app`, an event, the
-timeline, the war room, an incident's thread, the postmortem channel, or a
+configured members and channels, whose overview names the total's midpoint, and
+the synopsis's PDF they link to, served by `web_app` at
+`/incidents/{id}/synopsis.pdf`: not on any other `web_app` route, in an event,
+the timeline, the war room, an incident's thread, the postmortem channel, or a
 request to the model.
 
-#### Scenario: No route serves pay
+#### Scenario: Only the synopsis's PDF serves pay
 - **WHEN** every `web_app` route is requested for an incident with a synopsis
-- **THEN** no response carries a responder cost figure
+- **THEN** no response but the synopsis's PDF carries a responder cost figure
 
 #### Scenario: The war room hears no pay
 - **WHEN** an incident's synopsis is posted to Slack
@@ -258,9 +260,14 @@ holds none, it SHALL be left as written.
 
 ### Requirement: The overview is asked again once, then given up
 The system SHALL send a refused overview back once, through the call's own tool
-result, and SHALL give up after a second refusal, any model error, or a request
-the model's API rejects - logging the rejection as an error. A synopsis
-given up SHALL be stored without an overview, and the system SHALL publish on
+result, and SHALL give up after a second refusal, a model that does not answer,
+or a request the model's API rejects - logging the rejection as an error. A model
+that cannot be reached SHALL fail the run, to be tried again, and give the
+overview up only on the run's last try. An overview the checks pass SHALL be read
+by the grounding judge against the postmortem and the ask that defines each
+figure it names: a claim neither supports is sent back once like any refusal,
+and on the second attempt the judge's flags are logged rather than refused. A
+synopsis given up SHALL be stored without an overview, and the system SHALL publish on
 the incident's timeline that the executive synopsis was withheld and why. That
 event SHALL carry no figure.
 

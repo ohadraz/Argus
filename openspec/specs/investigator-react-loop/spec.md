@@ -20,27 +20,53 @@ answerable without reading the others.
 - **WHEN** the model reads them and answers
 - **THEN** the investigation returns that answer and performs no further retrieval
 
-#### Scenario: The bound is never exceeded
+#### Scenario: The investigation stops at the first bound reached
 - **GIVEN** an incident on which the model never produces an answer
 - **WHEN** the investigation runs
 - **THEN** it ends at the first configured bound reached and makes no further tool calls
 
-### Requirement: The metrics summary is read once, before the loop
-The system SHALL read the metrics summary a single time before the conversation with the
-model is opened, for one fixed, wide window, and SHALL locate the onset from it. A window
-in which no minute departs from the baseline SHALL end the investigation without opening
-the conversation at all, except where the alert reports a finding of its own - in which
-case the investigation proceeds without an onset. Where such a window ends the
-investigation and the alert reported a series condition, the investigation SHALL report
-that the alarm was disproven rather than that no cause was determined. The model MAY read
-metrics again over another window as an ordinary tool call.
+### Requirement: The metrics summary is read before the loop
+The system SHALL read the metrics summary before the conversation with the model is
+opened, anchored on the alert over the read tier's configured metrics span
+(`metrics_window_minutes`), and SHALL locate the onset from it. Where the window stops
+short of the minute the alarm fired in and would otherwise disprove the alarm - no onset
+was handed down from an earlier round, the window holds minutes and measures no onset,
+the alert states none and does not report a finding of its own, and the rule's series was
+read wherever the alert names a rule - the system SHALL read it again at the configured
+interval until it reaches that minute, the configured wait runs out, or a read fails or
+comes back empty, which ends the wait with the window read before it, since only a window
+reaching that minute can call the alarm false. Where the window measures no onset, an
+onset the alert states SHALL be used.
+
+A window that holds minutes, reaches the alarm's minute, carries whatever series the
+rule that paged watches, and measures no onset - no departure in it persisted, a lone
+departed minute being none - for an alert reporting a series condition and stating no
+onset, SHALL end the investigation without opening the conversation, and the
+investigation SHALL report that the alarm was disproven rather than that no cause was
+determined. Where nothing dates the incident and the window cannot contradict the alarm -
+the alert reports a finding of its own, the rule's own series was not read, the window
+stops before the alarm's minute, or the window is empty or could not be read - the
+investigation SHALL go on anchored on the minute the alarm fired in, which is where to
+look from rather than an onset. Only where the alert does not say when it fired either
+SHALL it end there with no determined cause. The model SHALL NOT name a window
+for the metrics: its metrics tool reads the same fixed span, and SHALL be refused
+as already read once that span has been read in the investigation - by the read
+before the conversation where that read was answered, or by the model's own.
 
 #### Scenario: No anomalous bucket means no onset and no model call
-- **GIVEN** a metrics summary in which no bucket is anomalous, for an alert reporting a
-  series condition
+- **GIVEN** a metrics summary reaching the alarm's minute in which no bucket is
+  anomalous, for an alert reporting a series condition
 - **WHEN** the Investigator investigates
 - **THEN** it does not report a determined cause, does not fabricate an onset,
   and does not ask the model
+
+#### Scenario: A flat window short of the alarm's minute is read again
+- **GIVEN** a metrics summary in which no bucket is anomalous and whose last minute
+  comes before the minute the alarm fired in
+- **WHEN** the Investigator investigates
+- **THEN** it reads the metrics again until the window reaches that minute, the
+  configured wait runs out, or a read fails or comes back empty, before deciding
+  whether the alarm was disproven
 
 #### Scenario: No anomalous bucket under a series alarm reports a disproof
 - **GIVEN** a metrics summary in which no bucket is anomalous, for an alert reporting a
@@ -53,13 +79,15 @@ metrics again over another window as an ordinary tool call.
 - **GIVEN** a metrics summary in which no bucket is anomalous, for an alert reporting a
   finding of its own and stating no onset
 - **WHEN** the Investigator investigates
-- **THEN** the conversation is opened and the investigation proceeds with no onset
+- **THEN** the conversation is opened and the investigation proceeds with no onset,
+  anchored on the minute the alarm fired in
 
 ### Requirement: A minute is anomalous relative to the window's own baseline
 The system SHALL classify a metric bucket by comparing it against the calm
 stretch of the same window, not against an absolute configured value. A bucket
-SHALL be anomalous when its `error_rate`, its `p95_ms` or its
-`memory_used_bytes` sits further from that baseline than the configured number
+SHALL be anomalous when its `error_rate`, its `p50_ms`, its `p95_ms`, its
+`p99_ms`, its `memory_used_bytes` or - where the window carries it - the paging
+rule's own series sits further from that baseline than the configured number
 of the baseline's own deviations. The baseline's spread SHALL be measured
 against the calm stretch's own worst minutes rather than its average deviation,
 which reads as zero whenever a metric takes few distinct values - a sampled
@@ -103,15 +131,22 @@ the same buckets SHALL yield the same classification on every run.
 - **THEN** the departing bucket is anomalous
 
 ### Requirement: An onset is a departure that persisted
-The system SHALL take as the onset the first minute of a run of consecutive
-anomalous minutes lasting at least the configured number of minutes, rather
-than any single anomalous minute. An incident is a state the service remains
-in, so it is still present the minute after it began, where a measurement that
-departs alone has already recovered by then - and anchoring retrieval on one of
-those aims every window, and every widening, at a minute in which nothing
+The system SHALL take as the onset the first minute of the latest run of
+consecutive anomalous minutes lasting at least the configured number of
+minutes, rather than any single anomalous minute. An incident is a state the
+service remains in, so it is still present the minute after it began, where a
+measurement that departs alone has already recovered by then - and anchoring
+retrieval on one of those aims every window at a minute in which nothing
 happened. A run still in progress when the window ends SHALL count as an onset
 however short it is, since an incident that began a minute ago has not failed
 to persist.
+
+The latest run rather than the first, because a departure the service recovered
+from is an incident that is over. The system SHALL reach that run back across
+every earlier pause shorter than the clear stretch a recovery would have to
+show, joining only runs that themselves persisted: a pause the service keeps
+taking is no recovery, and a service broken two minutes in three entered its
+state where the flapping began.
 
 Where the two calm stretches disagree about when the run began, the system SHALL
 report the earlier of the two onsets. A ramp is dated from where the climb
@@ -161,7 +196,7 @@ counted - is otherwise aimed after the fault began.
   from the first to the last
 - **WHEN** the buckets are classified
 - **THEN** the earliest bucket is anomalous, so the onset is a lower bound and
-  the next round widens the window
+  the opening message says so
 
 ### Requirement: A confident answer from a window with no visible start is not trusted on sight
 The system SHALL state to the model, as a fact in the opening message, that the onset it
@@ -170,7 +205,7 @@ anomalous - because the incident began before anything retrievable and a confide
 from that evidence is least trustworthy and least detectable. This determination SHALL be
 made from the metrics summary in code, never from the model's own account of its
 certainty. The system SHALL NOT withhold the model's answer on this ground, since the
-model can now widen its own window and is told why it might need to.
+model names its own windows and is told why it might need to reach further back.
 
 #### Scenario: A lower-bound onset is stated as such
 - **GIVEN** a metrics window whose earliest bucket is anomalous
@@ -185,11 +220,17 @@ model can now widen its own window and is told why it might need to.
 
 ### Requirement: Exhaustion reports insufficient evidence rather than a guess
 The system SHALL exit investigation with no determined cause and no confidence when a
-configured bound is reached without the model having answered, or when no minute in the
-metrics window was anomalous. It SHALL NOT return a hypothesis manufactured to fill the
-field, and the outcome SHALL be distinguishable from a confident answer. The reported
-reason SHALL distinguish an incident that began before the retrievable window, one where
-the evidence was read and still explained nothing, and one that ran out of budget.
+configured bound is reached without the model having answered, when the window disproves
+the alarm, or when nothing gives a minute to look from - the window measures no onset,
+the alert states none, and the alert does not say when it fired. It SHALL NOT return a
+hypothesis manufactured to fill the field, and the outcome SHALL be distinguishable from
+a confident answer. The reported
+reason SHALL say which ending it was: the configured bounds that ran out, each named; the
+model's turn cut short before it finished; the model declining to answer; the
+investigation stopped because the incident is no longer wanted; no departure from the
+baseline lasting long enough to be an onset, or no metrics retrieved; or metrics that
+could not be read. That an onset
+is only a lower bound SHALL be said in the opening message, not as a reason.
 
 #### Scenario: A spent budget escalates
 - **GIVEN** an incident where a configured bound is reached with no answer from the model
@@ -197,12 +238,11 @@ the evidence was read and still explained nothing, and one that ran out of budge
 - **THEN** it reports no determined cause and no confidence, says which bound ended it,
   and the incident routes to `escalated`
 
-#### Scenario: An onset beyond the retrievable window escalates
-- **GIVEN** a metrics window whose earliest bucket is anomalous and a model that reads
-  the widest window available and still identifies nothing
+#### Scenario: A turn cut short is told apart from a spent budget
+- **GIVEN** a model whose turn is cut short before it finishes
 - **WHEN** the loop finishes
-- **THEN** it reports no determined cause, indicating the incident began before the
-  retrievable window
+- **THEN** it reports no determined cause and says the turn was cut short, rather than
+  that a bound was reached
 
 ### Requirement: The loop retrieves change events as a third input
 The system SHALL offer change-event retrieval to the model as one of its tools, over a
@@ -211,15 +251,20 @@ SHALL NOT retrieve change events on the model's behalf before it is asked, and S
 require that they be read: an incident answerable from logs alone SHALL be answerable
 without paying for them.
 
-The default change window offered to the model SHALL end at the onset and reach back from
-it by the configured lookback. A change made after the incident began did not begin it,
-and offering it as a candidate invites attribution by mere proximity.
+The default change window offered to the model SHALL end at the end of the onset's
+minute - at the onset itself where it is dated to its second - and reach back from the
+onset by the configured lookback. A change made after the incident began did not begin
+it, and offering it as a candidate invites attribution by mere proximity; a change a few
+seconds into the onset's minute is what broke that minute. Where no reading covers the
+incident's own minutes and the alert says when it fired, the default window SHALL end at
+the alert instead, since an onset dated off readings that stop only bounds the incident
+from below and the change that stopped them lies after it.
 
-#### Scenario: The default change window ends at the onset
+#### Scenario: The default change window ends with the onset's minute
 - **GIVEN** a model that calls the change-events tool without naming a window
 - **WHEN** the call is dispatched
-- **THEN** the window requested ends at the onset and starts the configured change
-  lookback before it
+- **THEN** the window requested ends at the end of the onset's minute and starts the
+  configured change lookback before the onset
 
 #### Scenario: Change events reach the model as a tool result
 - **GIVEN** a change source reporting a change before the incident's onset
@@ -231,17 +276,18 @@ and offering it as a candidate invites attribution by mere proximity.
 - **WHEN** the model calls the change-events tool over the change lookback
 - **THEN** that change is in the result it receives
 
-### Requirement: A failed change retrieval stops the investigation rather than shrinking it
-The system SHALL let a change-source failure surface as a failure, and SHALL
-NOT continue with logs alone while reporting a cause as though the change
-evidence had been seen and found empty. This SHALL apply when the model calls the tool
+### Requirement: A failed change retrieval is reported rather than read as empty
+The system SHALL return a change-source failure to the model as a failed tool result
+saying the window could not be read and that this is not the same as nothing having
+changed, and the investigation SHALL go on. It SHALL NOT present the change evidence as
+though it had been seen and found empty. This SHALL apply when the model calls the tool
 and it fails; it SHALL NOT apply when the model chose not to call it at all.
 
-#### Scenario: An unreachable change source does not become a quiet logs-only investigation
+#### Scenario: An unreachable change source does not read as an empty one
 - **GIVEN** a change source that cannot be reached
 - **WHEN** the model calls the change-events tool
-- **THEN** the investigation fails rather than producing a hypothesis drawn
-  from logs alone
+- **THEN** it receives a failed result saying the changes could not be read and that
+  this is not that nothing changed, and the investigation continues
 
 #### Scenario: Not asking for changes is not a failure
 - **GIVEN** an investigation the model answered from logs and metrics alone

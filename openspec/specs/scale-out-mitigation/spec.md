@@ -41,7 +41,7 @@ The system SHALL offer, on the write tier, a tool that raises a deployment's
 replica count, performed through the deployment platform's own scaling operation
 rather than by writing to the configuration repository. It SHALL belong to the
 declared set of generic mitigations, so it is taken without approval - on the
-same ground the other three are, that it is a routine, well-understood procedure
+same ground the other six are, that it is a routine, well-understood procedure
 applied before the cause is fully understood.
 
 It SHALL be the first mitigation that adds something rather than restoring
@@ -123,11 +123,15 @@ reconciliation setting as it was found. The setting SHALL never be restored to a
 default - an application somebody had already stopped reconciling is left
 stopped, because Argus does not turn on a thing it did not turn off.
 
-The undo SHALL restore the count it recorded even where something else has since
-moved the live count away from it. The descriptor's job is to leave nothing Argus
-set behind, not to leave the deployment at a size Argus can vouch for - and a
-count a controller immediately re-derives is a count Argus is no longer
-responsible for.
+The undo SHALL read the live count before writing anything, and SHALL put back
+only what is still Argus's. A live count still the one Argus asked for SHALL be
+set back to the count recorded; one already back where Argus found it SHALL need
+no write and count as put back. Any other count is somebody's change since: the
+undo SHALL write nothing, SHALL leave automated sync suspended, and SHALL say what
+it found - writing over it would decide that somebody else's change should not
+stand. Where an autoscaler owns the count, the undo SHALL write no count, since a
+count a controller re-derives is a count Argus is no longer responsible for, and
+SHALL still resume the reconciliation Argus suspended.
 
 #### Scenario: A scale-out suspends reconciliation first
 - **GIVEN** an application the platform reconciles itself
@@ -141,9 +145,17 @@ responsible for.
 - **THEN** the count is put back and automated sync is left suspended
 
 #### Scenario: The undo puts the count back
-- **GIVEN** a scale-out that was refuted or an incident that was withdrawn
+- **GIVEN** a scale-out that was refuted or an incident that was withdrawn, and
+  a live count still the one Argus asked for
 - **WHEN** the undo runs
 - **THEN** the replica count recorded on the descriptor is set again
+
+#### Scenario: Somebody's change since is left standing
+- **GIVEN** a scale-out whose live count somebody has since set to neither the
+  count Argus found nor the count it asked for
+- **WHEN** the undo runs
+- **THEN** no count is written, automated sync stays suspended, and the answer
+  says what was found
 
 #### Scenario: A live autoscaler is not suspended by a scale-out
 - **GIVEN** an application whose replica count an autoscaler is moving
@@ -154,7 +166,8 @@ responsible for.
 #### Scenario: A scale-out the controller undoes is refuted
 - **GIVEN** a scale-out of an application whose autoscaler re-derives the count
 - **WHEN** the service is watched for recovery
-- **THEN** the hypothesis is refuted, the recorded count is put back, and the
+- **THEN** the hypothesis is refuted, no count is written back - the count is
+  left to its autoscaler - the reconciliation Argus suspended is resumed, and the
   walk moves on to another candidate
 
 ### Requirement: A scale-out is bounded by how far it may go
