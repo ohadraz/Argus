@@ -17,6 +17,7 @@ from typing import Any, NamedTuple, Protocol, assert_never
 from core import sleep_on_the_clock, to_iso_minute, utc_now, was_lost
 from core.anomaly import (
     AnomalyThresholds,
+    find_onset,
     find_recovery,
     has_a_departure_in_it,
     has_a_reading_since,
@@ -845,6 +846,14 @@ class _Settled(NamedTuple):
     because: str
 
 
+# What a blind spot's confirmation adds where the minutes it came back to depart
+# from the service's baseline: a finding of its own, beside a verdict it does not
+# change (spec: unreadable-service-recovery).
+_THE_RETURNED_MINUTES_DEPART = (
+    ", and the minutes it came back with depart from the service's baseline - a "
+    "finding of their own, which this verdict does not judge"
+)
+
 # What a wait a person ended - resolved or withdrawn - settles as, wherever in a
 # pass it is asked.
 _ENDED_DURING_THE_WAIT = _Settled(
@@ -1405,8 +1414,21 @@ class _Watching:
                     read_again=True
                 ))
 
+            # Confirmed whatever level the minutes came back at, since what was
+            # mitigated was the blindness - but a departure among them is said
+            # beside the verdict rather than swallowed. Nobody could see those
+            # minutes before, so this walk is the first to, and a verdict silent
+            # about them would close the incident on a service still unwell.
+            # Asked of the departure's own minute, so a wobble before the
+            # incident began is not reported as what the sight came back to.
+            departed_at = find_onset(buckets, self.thresholds)
+            returned_unwell = (departed_at is not None and self.onset is not None
+                               and departed_at >= to_iso_minute(self.onset))
+
             return _Settled(
-                Verdict.CONFIRMED, "the service could be read again"
+                Verdict.CONFIRMED,
+                "the service could be read again"
+                + (_THE_RETURNED_MINUTES_DEPART if returned_unwell else "")
             )
 
         # What both rules below are measured against, and asked once because it

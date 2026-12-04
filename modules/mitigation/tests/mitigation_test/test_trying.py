@@ -3860,7 +3860,9 @@ def test_readings_returning_confirms_the_action_that_restored_them() -> None:
     # The sight came back, which is the whole of what the action was for. Confirmed
     # on the minutes existing rather than on their levels - they happen to be calm
     # here, and the next case is the one that proves the levels are not what
-    # decided it.
+    # decided it. Calm, they are no finding, and none is reported.
+    no_departure_is_reported = "depart from the service's baseline"
+
     Scenario() \
         .given(
             some_old_state := False,
@@ -3885,9 +3887,10 @@ def test_readings_returning_confirms_the_action_that_restored_them() -> None:
                 undo=an_undo_nobody_calls()
             )
         ) \
-        .then(
-            the_verdict_is(Verdict.CONFIRMED)
-        )
+        .then(all_of(
+            the_verdict_is(Verdict.CONFIRMED),
+            _the_detail_does_not_mention(no_departure_is_reported)
+        ))
 
 
 @pytest.mark.unit
@@ -3897,6 +3900,12 @@ def test_readings_that_return_unwell_still_confirm_the_sight_was_restored() -> N
     # until now nobody could see anything. Judged on levels this refutes, which
     # undoes the revert, blinds the shop again, and strikes off the one cause that
     # was right. What was mitigated was the blindness, and the blindness is over.
+    #
+    # Confirmed, and the departure said beside it rather than swallowed: the
+    # first anybody has seen of those minutes is this walk, so a verdict that
+    # stayed silent about them would close the incident on a shop still unwell.
+    the_departure_is_reported = "depart from the service's baseline"
+
     Scenario() \
         .given(
             some_old_state := False,
@@ -3923,9 +3932,58 @@ def test_readings_that_return_unwell_still_confirm_the_sight_was_restored() -> N
                 undo=an_undo_nobody_calls()
             )
         ) \
-        .then(
-            the_verdict_is(Verdict.CONFIRMED)
-        )
+        .then(all_of(
+            the_verdict_is(Verdict.CONFIRMED),
+            _the_detail_mentions(the_departure_is_reported)
+        ))
+
+
+@pytest.mark.unit
+def test_a_departure_from_before_the_blind_spot_is_not_reported_as_what_the_sight_came_back_to(
+) -> None:
+    # The service wobbled for two minutes long before the blind spot began, and
+    # came back calm. The only departure in the window is that old one, and it
+    # says nothing about the minutes the sight returned to - so the verdict
+    # carries no finding about them.
+    no_departure_is_reported = "depart from the service's baseline"
+    a_wobble_begins = 2
+    a_wobble_lasts = _some_thresholds().persistence_minutes
+    returned = CALM_MINUTES + FAILING_MINUTES
+    the_calm_minutes_before = {minute: CALM_RATE for minute in range(CALM_MINUTES)}
+    the_wobble = {minute: FAILING_RATE
+                  for minute in range(a_wobble_begins, a_wobble_begins + a_wobble_lasts)}
+
+    Scenario() \
+        .given(
+            some_old_state := False,
+            the_readings_come_back_calm := a_window_of_minutes(
+                the_calm_minutes_before | the_wobble
+                | {returned: CALM_RATE, returned + 1: CALM_RATE}
+            )
+        ) \
+        .when(
+            lambda: take_action(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
+                settings=_some_mitigation_settings(),
+                thresholds=_some_thresholds(),
+                onset=THE_ONSET,
+                plan=DONT_CARE_PLAN,
+                acted_from=_CLAIMED_AT,
+                writes=the_writes(
+                    set_state=_a_flag_setter_changing_from(
+                        DONT_CARE_FLAG, was_enabled=some_old_state
+                    )
+                ),
+                fetch_metrics=metrics_reading(the_readings_come_back_calm),
+                now=a_clock_frozen_at(ACTION_TIME),
+                sleep=dont_care_sleep,
+                undo=an_undo_nobody_calls()
+            )
+        ) \
+        .then(all_of(
+            the_verdict_is(Verdict.CONFIRMED),
+            _the_detail_does_not_mention(no_departure_is_reported)
+        ))
 
 
 @pytest.mark.unit
