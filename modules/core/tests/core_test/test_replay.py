@@ -34,14 +34,25 @@ from argus_testkit import (
     Kept,
     Scenario,
     all_of,
+    an_error_was_raised,
     attempting,
     nothing_was_collected,
     one_record_was_logged,
     the_answer_was,
+    the_error_mentioned,
     the_same_error_reached_the_caller,
 )
 from core.models import CodeOutsideThePatch
-from core.replay import CallType, Replay, ReplayEntry, receipted
+from core.replay import (
+    ADDED_KEY,
+    CONTINUES_KEY,
+    TRANSCRIPT_KEY,
+    CallType,
+    Replay,
+    ReplayEntry,
+    receipted,
+    the_transcript_of,
+)
 from core.telemetry import ARGUS_INCIDENT_ID
 
 from core_test.framework.replay import (
@@ -59,6 +70,12 @@ SOME_PATH = "src/io_shop/spend_summary.py"
 SOME_REF = "main"
 SOME_SOURCE = "def average_spend_per_item_this_month(account):\n    ...\n"
 DONT_CARE_REASON = "dont care why"
+# Exchanges as a request holds them - their JSON - and the rows they are in.
+SOME_EXCHANGE = {"text": "what caused the error rate to climb at 22:15?"}
+SOME_OTHER_EXCHANGE = {"text": "checking the logs first"}
+A_THIRD_EXCHANGE = {"text": "22:14 flag switched"}
+SOME_ENTRY_ID = "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c"
+SOME_OTHER_ENTRY_ID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
 
 
 @pytest.mark.unit
@@ -289,6 +306,111 @@ def test_a_recorder_that_cannot_write_costs_the_call_nothing() -> None:
         .then(
             the_answer_was(SOME_SOURCE)
         )
+
+
+@pytest.mark.unit
+def test_a_recorded_call_is_answered_with_its_entrys_id() -> None:
+    # What a later call names when it continues this one, so a reader can
+    # rebuild the conversation from the rows alone.
+    Scenario() \
+        .given(
+            recorded := a_recorder_that_keeps_what_it_is_given()
+        ) \
+        .when(
+            lambda: Replay(SOME_INCIDENT_ID, recorded.take).record(
+                call_type=CallType.LLM,
+                target=SOME_MODEL,
+                request={"dont": "care"},
+                response={"dont": "care"}
+            )
+        ) \
+        .then(
+            _the_id_of_the_one_kept(recorded)
+        )
+
+
+@pytest.mark.unit
+def test_a_call_the_recorder_refused_is_answered_with_no_id() -> None:
+    # A row that was never written is one no later call may continue.
+    Scenario() \
+        .when(
+            lambda: Replay(SOME_INCIDENT_ID, _a_recorder_that_fails).record(
+                call_type=CallType.LLM,
+                target=SOME_MODEL,
+                request={"dont": "care"},
+                response={"dont": "care"}
+            )
+        ) \
+        .then(
+            the_answer_was(None)
+        )
+
+
+@pytest.mark.unit
+def test_a_transcript_recorded_whole_is_read_as_it_was_recorded() -> None:
+    Scenario() \
+        .when(
+            lambda: the_transcript_of({TRANSCRIPT_KEY: [SOME_EXCHANGE]}, {})
+        ) \
+        .then(
+            the_answer_was([SOME_EXCHANGE])
+        )
+
+
+@pytest.mark.unit
+def test_a_transcript_continuing_another_is_read_as_that_one_and_what_it_added() -> None:
+    first = {TRANSCRIPT_KEY: [SOME_EXCHANGE]}
+    second = {CONTINUES_KEY: SOME_ENTRY_ID, ADDED_KEY: [SOME_OTHER_EXCHANGE]}
+
+    Scenario() \
+        .when(
+            lambda: the_transcript_of(second, {SOME_ENTRY_ID: first})
+        ) \
+        .then(
+            the_answer_was([SOME_EXCHANGE, SOME_OTHER_EXCHANGE])
+        )
+
+
+@pytest.mark.unit
+def test_a_transcript_continuing_a_continuation_is_read_back_to_where_it_began() -> None:
+    first = {TRANSCRIPT_KEY: [SOME_EXCHANGE]}
+    second = {CONTINUES_KEY: SOME_ENTRY_ID, ADDED_KEY: [SOME_OTHER_EXCHANGE]}
+    third = {CONTINUES_KEY: SOME_OTHER_ENTRY_ID, ADDED_KEY: [A_THIRD_EXCHANGE]}
+
+    Scenario() \
+        .when(
+            lambda: the_transcript_of(third, {SOME_ENTRY_ID: first,
+                                              SOME_OTHER_ENTRY_ID: second})
+        ) \
+        .then(
+            the_answer_was([SOME_EXCHANGE, SOME_OTHER_EXCHANGE, A_THIRD_EXCHANGE])
+        )
+
+
+@pytest.mark.unit
+def test_a_transcript_continuing_an_entry_not_given_is_refused_naming_it() -> None:
+    # A transcript read short would be a question nobody asked.
+    continuing = {CONTINUES_KEY: SOME_ENTRY_ID, ADDED_KEY: [SOME_OTHER_EXCHANGE]}
+
+    Scenario() \
+        .when(
+            attempting(lambda: the_transcript_of(continuing, {}))
+        ) \
+        .then(
+            all_of(an_error_was_raised(ValueError),
+                   the_error_mentioned(SOME_ENTRY_ID))
+        )
+
+
+def _the_id_of_the_one_kept(recorded: Kept[ReplayEntry]) -> Assertion[str | None]:
+    def assertion(answered: str | None) -> bool:
+        if answered != recorded.only().id:
+            raise AssertionError(f"Expected the entry's id [{recorded.only().id}], got "
+                                 f"[{answered}].")
+
+        return True
+
+    return assertion
 
 
 class _UnwritableLog:

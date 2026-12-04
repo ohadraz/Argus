@@ -25,15 +25,16 @@ from argus_testkit import (
     Assertion,
     Scenario,
     all_of,
+    calling,
     the_answer_was,
     the_same_error_reached_the_caller,
 )
 from core.llm.client import AnswerTruncated, LLMClient, ModelRefused
 from core.llm.recorded_client import RecordedLLMClient
 from core.models.tool_definition import ToolDefinition
-from core.models.transcript import Ask, Transcript
+from core.models.transcript import Ask, ToolResult, ToolResults, Transcript
 from core.models.turn import Turn
-from core.replay import Replay
+from core.replay import ADDED_KEY, CONTINUES_KEY, TRANSCRIPT_KEY, Replay, ReplayEntry
 
 from core_test.framework.llm import a_turn_that_said
 from core_test.framework.replay import (
@@ -46,6 +47,8 @@ SOME_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
 SOME_MODEL = "claude-opus-5"
 
 DONT_CARE_TRANSCRIPT: Transcript = [Ask(text="dont care what was asked")]
+SOME_CALL_ID = "toolu_01"
+SOME_OTHER_CALL_ID = "toolu_02"
 
 # What the remembering double below holds before anybody asks it anything.
 # `None` is the answer this file asserts - the caller named no room - so it
@@ -224,6 +227,133 @@ def test_a_call_that_produced_no_turn_still_records_what_it_cost() -> None:
         )
 
 
+@pytest.mark.unit
+def test_a_call_continuing_the_last_records_only_what_it_added() -> None:
+    # Every call resends the whole conversation, so recording each whole stores
+    # its opening once per turn - quadratic, and worst for whole files. A call
+    # that continues the last one names it and keeps only what came after.
+    #
+    # Three calls, so the last one before it is not also the first: a client
+    # that kept continuing its first entry would store every exchange after the
+    # opening once per turn again.
+    a_turn = a_turn_that_said("checking the logs first")
+    some_results = ToolResults(results=[ToolResult(call_id=SOME_CALL_ID,
+                                                   content="22:14 flag switched")])
+    a_later_turn = a_turn_that_said("the flag was switched a minute before the climb")
+    some_later_results = ToolResults(results=[ToolResult(call_id=SOME_OTHER_CALL_ID,
+                                                         content="no deploy in the window")])
+    the_second_call = [*DONT_CARE_TRANSCRIPT, a_turn, some_results]
+
+    Scenario() \
+        .given(
+            recorded := a_recorder_that_keeps_what_it_is_given(),
+            client := _a_recorded_client(_a_client_that_answers(a_turn), recorded),
+            calling(lambda: client.converse(DONT_CARE_TRANSCRIPT, [_a_tool()])),
+            calling(lambda: client.converse(the_second_call, [_a_tool()]))
+        ) \
+        .when(
+            lambda: client.converse([*the_second_call, a_later_turn, some_later_results],
+                                    [_a_tool()])
+        ) \
+        .then(
+            _the_last_entry_continued_the_one_before(recorded,
+                                                     [a_later_turn, some_later_results])
+        )
+
+
+@pytest.mark.unit
+def test_a_call_after_a_refused_write_is_recorded_whole() -> None:
+    # The row it would continue was never written, and a chain pointing at it
+    # would be a conversation nobody can read back.
+    a_turn = a_turn_that_said("checking the logs first")
+    recorded = _a_recorder_refusing_its_first_write()
+
+    Scenario() \
+        .given(
+            client := RecordedLLMClient(_a_client_that_answers(a_turn),
+                                        Replay(SOME_INCIDENT_ID, recorded.take),
+                                        target=SOME_MODEL),
+            calling(lambda: client.converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
+        ) \
+        .when(
+            lambda: client.converse([*DONT_CARE_TRANSCRIPT, a_turn], [_a_tool()])
+        ) \
+        .then(
+            _the_entry_asked(recorded.kept, [*DONT_CARE_TRANSCRIPT, a_turn])
+        )
+
+
+@pytest.mark.unit
+def test_a_call_not_continuing_the_last_is_recorded_whole() -> None:
+    # A new conversation through the same client.
+    some_other_opening: Transcript = [Ask(text="some other question")]
+
+    Scenario() \
+        .given(
+            recorded := a_recorder_that_keeps_what_it_is_given(),
+            client := _a_recorded_client(
+                _a_client_that_answers(a_turn_that_said("dont care what it said")), recorded
+            ),
+            calling(lambda: client.converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
+        ) \
+        .when(
+            lambda: client.converse(some_other_opening, [_a_tool()])
+        ) \
+        .then(
+            _the_last_entry_asked(recorded, some_other_opening)
+        )
+
+
+class _ARecorderRefusingItsFirstWrite:
+    """A recorder whose first write fails and which keeps every one after."""
+
+    def __init__(self) -> None:
+        self.kept = a_recorder_that_keeps_what_it_is_given()
+        self._refused = False
+
+    def take(self, entry: ReplayEntry) -> None:
+        if not self._refused:
+            self._refused = True
+            raise RuntimeError("the replay log is unreachable")
+
+        self.kept.take(entry)
+
+
+def _a_recorder_refusing_its_first_write() -> _ARecorderRefusingItsFirstWrite:
+    return _ARecorderRefusingItsFirstWrite()
+
+
+def _the_last_entry_continued_the_one_before(recorded: KeptEntries,
+                                             added: Transcript) -> Assertion[Any]:
+    def assertion(_result: Any) -> bool:
+        before, last = recorded.taken[-2], recorded.taken[-1]
+        expected = [exchange.model_dump(mode="json") for exchange in added]
+        got = (last.request.get(CONTINUES_KEY), last.request.get(ADDED_KEY),
+               TRANSCRIPT_KEY in last.request)
+
+        if got != (before.id, expected, False):
+            raise AssertionError(f"Expected the last entry to continue [{before.id}] adding "
+                                 f"{expected} and nothing whole, got {got}.")
+
+        return True
+
+    return assertion
+
+
+def _the_last_entry_asked(recorded: KeptEntries, transcript: Transcript) -> Assertion[Any]:
+    def assertion(_result: Any) -> bool:
+        asked = recorded.taken[-1].request.get(TRANSCRIPT_KEY)
+        expected = [exchange.model_dump(mode="json") for exchange in transcript]
+
+        if asked != expected:
+            raise AssertionError(f"Expected the last entry recorded whole as {expected}, got "
+                                 f"{asked}.")
+
+        return True
+
+    return assertion
+
+
 class _AClientThatAnswers:
     """An `LLMClient` that returns a prepared turn and asks nothing of anyone.
 
@@ -371,7 +501,7 @@ def _no_room_was_asked_for(client: _AClientThatRemembersItsRoom) -> Assertion[An
 def _the_entry_asked(recorded: KeptEntries, transcript: Transcript) -> Assertion[Any]:
     """The conversation as it stood when the call was made."""
     def assertion(_result: Any) -> bool:
-        asked = recorded.only().request.get("transcript")
+        asked = recorded.only().request.get(TRANSCRIPT_KEY)
         expected = [exchange.model_dump(mode="json") for exchange in transcript]
 
         if asked != expected:

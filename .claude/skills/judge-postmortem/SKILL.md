@@ -42,8 +42,11 @@ recommendation - yes/no plus the exact wording - never to the other session.
 Ask the running session to hold the stack after the replay and save into one folder:
 
 - every table, one JSON file each (`postmortem`, `incident`, `incident_event`,
-  `hypothesis`, `replay_log`, ...) and `write_up_request.json` (keys `tools`,
-  `transcript`; `transcript[0].text` is the brief);
+  `hypothesis`, `replay_log`, ...) - `replay_log` as rows of `seq, id, call_type, target,
+  request, response`, the id included, since a model call continuing the one before it is
+  logged as that entry's id and what it added - and `write_up_request.json` (keys `tools`,
+  `transcript`, the transcript whole, as `core.replay.the_transcript_of` rebuilds it;
+  `transcript[0].text` is the brief);
 - `postmortem_page.html`, `walk_page.html`, `incident_page.html`, `postmortem.pdf`;
 - `slack_posted.json` - the Slack double's `/double-control/posted`;
 - `metrics_after.json` - the minute buckets from an hour before the onset to the incident's

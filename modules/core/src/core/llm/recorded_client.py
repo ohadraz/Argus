@@ -27,7 +27,7 @@ from core.models.model_policy import DEFAULT_MAX_OUTPUT_TOKENS
 from core.models.tool_definition import ToolDefinition
 from core.models.transcript import Transcript
 from core.models.turn import Turn
-from core.replay import CallType, Replay
+from core.replay import ADDED_KEY, CONTINUES_KEY, TRANSCRIPT_KEY, CallType, Replay
 
 # Which of a turn's fields a failed call's receipt copies. The counts and not
 # the content: a turn that did not answer carries an empty text and no tool
@@ -65,6 +65,9 @@ class RecordedLLMClient:
         self._replay = replay
         self._target = target
         self._room = room
+        # The last request recorded - its entry's id and its conversation as
+        # recorded - which a call continuing it names instead of repeating.
+        self._last: tuple[str, list[Any]] | None = None
 
     def converse(self,
                  transcript: Transcript,
@@ -95,9 +98,19 @@ class RecordedLLMClient:
 
         `within` is handed on and not written down: how long the call was given
         is not part of what the model was asked.
+
+        A call that continues the last one recorded - its conversation begins
+        with that one's - is written as that entry's id and what it added
+        (`core.replay.the_transcript_of` reads it back). Every call resends the
+        whole conversation, so writing each whole stored its opening once per
+        turn: quadratic, and worst for an agent whose answers are whole files.
+        Any other call is written whole: the first, one whose conversation is
+        another, and one after a write the recorder refused - a chain pointing
+        at a row never written would be a conversation nobody can read back.
         """
+        conversation = [exchange.model_dump(mode="json") for exchange in transcript]
         asked = {
-            "transcript": [exchange.model_dump(mode="json") for exchange in transcript],
+            **self._the_conversation_as_recorded(conversation),
             "tools": [tool.model_dump(mode="json") for tool in tools],
             "max_tokens": max_tokens if max_tokens is not None else self._room
         }
@@ -105,21 +118,38 @@ class RecordedLLMClient:
         try:
             turn = self._client.converse(transcript, tools, max_tokens, within=within)
         except Exception as error:
-            self._record(request=asked, response=_what_went_wrong(error))
+            self._record(conversation, request=asked, response=_what_went_wrong(error))
             raise
 
-        self._record(request=asked, response=turn.model_dump(mode="json"))
+        self._record(conversation, request=asked, response=turn.model_dump(mode="json"))
 
         return turn
 
-    def _record(self, request: dict[str, Any], response: dict[str, Any]) -> None:
-        """Writes one call down, as a call to the model this client records."""
-        self._replay.record(
+    def _the_conversation_as_recorded(self, conversation: list[Any]) -> dict[str, Any]:
+        """The conversation whole, or as the last call and what came after it."""
+        if self._last is not None:
+            last_id, last = self._last
+
+            if conversation[:len(last)] == last:
+                return {CONTINUES_KEY: last_id, ADDED_KEY: conversation[len(last):]}
+
+        return {TRANSCRIPT_KEY: conversation}
+
+    def _record(self,
+                conversation: list[Any],
+                request: dict[str, Any],
+                response: dict[str, Any]) -> None:
+        """Writes one call down, as a call to the model this client records,
+        and keeps it as the call the next may continue - or none, where the
+        recorder did not take it."""
+        written = self._replay.record(
             call_type=CallType.LLM,
             target=self._target,
             request=request,
             response=response
         )
+
+        self._last = (written, conversation) if written is not None else None
 
 
 def _what_went_wrong(error: Exception) -> dict[str, Any]:

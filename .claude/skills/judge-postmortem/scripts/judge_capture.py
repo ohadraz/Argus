@@ -209,9 +209,32 @@ def turn_text(turn: dict[str, Any]) -> list[str]:
 
 
 def llm_calls(capture: Path) -> list[tuple[int, str, dict[str, Any], dict[str, Any]]]:
+    """Every model call in the capture, each request with its whole transcript.
+
+    A call continuing the one before it is logged as that entry's id and what
+    it added ("continues", "added"), so the rows must carry their ids: dumped as
+    seq, id, call_type, target, request, response. A dump without ids is read
+    as before, and refused where a call continues another."""
     rows = read_json(capture / "replay_log.json")
-    return [(int(seq), target, request, response or {})
-            for seq, kind, target, request, response in rows if kind == "llm"]
+    with_ids = [row if len(row) == 6 else [row[0], None, *row[1:]] for row in rows]
+    by_id = {entry_id: request for _, entry_id, _, _, request, _ in with_ids
+             if entry_id is not None}
+    return [(int(seq), target, {**request, "transcript": transcript_of(request, by_id)},
+             response or {})
+            for seq, _, kind, target, request, response in with_ids if kind == "llm"]
+
+
+def transcript_of(request: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> list[Any]:
+    """The whole conversation a call was asked - `core.replay.the_transcript_of`,
+    restated because this script runs outside the workspace."""
+    if "transcript" in request:
+        return list(request["transcript"])
+    continued = request["continues"]
+    if continued not in by_id:
+        sys.exit(f"a call continues replay entry {continued}, which the capture does not hold - "
+                 "dump replay_log with its id column (seq, id, call_type, target, request, "
+                 "response)")
+    return [*transcript_of(by_id[continued], by_id), *request["added"]]
 
 
 def tool_names(request: dict[str, Any]) -> list[str]:

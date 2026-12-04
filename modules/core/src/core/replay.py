@@ -11,7 +11,9 @@ An event is a sentence about the investigation and is read by a page; an entry
 here is a call and is read by the eval tier, which needs to re-examine a run
 without re-spending the tokens or re-hitting the systems that produced it. That
 is only possible if the entry stands in *for* the call rather than describing
-it, which is why the payloads are stored whole.
+it, which is why the payloads are never summarised: stored whole, or - for a
+model call continuing the one before it - as the entry it continues and what it
+added (`the_transcript_of`).
 
 Shaped after `events.py` throughout, because the two solve the same problem:
 something must be written down about work that must not depend on the writing
@@ -23,7 +25,7 @@ has to carry an id it has no other use for.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Final, Protocol
@@ -41,6 +43,12 @@ _logger = logging.getLogger(__name__)
 # Asked of the value rather than of a declared type, because a receipt is kept
 # around calls of every shape and one adapter is what serves them all.
 _AS_JSON: Final[TypeAdapter[Any]] = TypeAdapter(Any)
+
+# Where a model call's request holds its conversation: whole, or as the call it
+# continues and what it added (`the_transcript_of`).
+TRANSCRIPT_KEY: Final = "transcript"
+CONTINUES_KEY: Final = "continues"
+ADDED_KEY: Final = "added"
 
 
 class CallType(StrEnum):
@@ -60,7 +68,9 @@ class CallType(StrEnum):
 class ReplayEntry(BaseModel):
     """One call out of this process, and everything needed to stand in for it.
 
-    `request` and `response` are stored whole rather than summarised. A summary
+    `request` and `response` are never summarised: stored whole, or - for a
+    model call continuing the one before it - as the entry it continues and the
+    exchanges it added, read back whole by `the_transcript_of`. A summary
     answers questions someone thought of when they wrote it; the point of this
     table is the question nobody thought of yet, asked months later against a
     run nobody wants to pay for twice.
@@ -116,7 +126,7 @@ def nobody(entry: ReplayEntry) -> None:
     """
 
 
-def record(entry: ReplayEntry, recorder: Recorder = nobody) -> None:
+def record(entry: ReplayEntry, recorder: Recorder = nobody) -> bool:
     """Hands one entry to a recorder, and cannot fail.
 
     The swallowed exception `publish` has, for the same reason and with the
@@ -130,6 +140,9 @@ def record(entry: ReplayEntry, recorder: Recorder = nobody) -> None:
     Logged at warning rather than silently, so a log that has stopped recording
     is discoverable before an eval run is planned around rows that are not
     there.
+
+    Answers whether the recorder took it, so a later entry continues only one
+    that was written.
     """
     try:
         recorder(entry)
@@ -139,6 +152,10 @@ def record(entry: ReplayEntry, recorder: Recorder = nobody) -> None:
             "target": entry.target,
             ARGUS_INCIDENT_ID: entry.incident_id
         })
+
+        return False
+
+    return True
 
 
 class Replay:
@@ -163,24 +180,24 @@ class Replay:
                call_type: CallType,
                target: str,
                request: dict[str, Any],
-               response: dict[str, Any]) -> None:
-        """Writes down one call this incident made.
+               response: dict[str, Any]) -> str | None:
+        """Writes down one call this incident made, answering the entry's id -
+        or `None` where the recorder did not take it.
 
         Keyword arguments by shape rather than convention: four values of which
         two are dictionaries is exactly the signature a positional call gets
         subtly wrong, and a request stored as a response is a row that reads
         correctly and replays nothing.
         """
-        record(
-            ReplayEntry(
-                incident_id=self._incident_id,
-                call_type=call_type,
-                target=target,
-                request=request,
-                response=response
-            ),
-            self._recorder
+        entry = ReplayEntry(
+            incident_id=self._incident_id,
+            call_type=call_type,
+            target=target,
+            request=request,
+            response=response
         )
+
+        return entry.id if record(entry, self._recorder) else None
 
 
 def receipted[**P, R](replay: Replay,
@@ -217,6 +234,29 @@ def receipted[**P, R](replay: Replay,
         return answer
 
     return receipting
+
+
+def the_transcript_of(request: Mapping[str, Any],
+                      earlier: Mapping[str, Mapping[str, Any]]) -> list[Any]:
+    """The whole conversation a recorded model call was asked, as JSON.
+
+    A call is recorded whole (`TRANSCRIPT_KEY`), or - where it continued the
+    call recorded before it - as that call's id (`CONTINUES_KEY`) and what it
+    added (`ADDED_KEY`), so a conversation's opening is stored once rather
+    than once per turn. `earlier` is the incident's requests by entry id.
+
+    Raises `ValueError` naming an entry a call continues that `earlier` does
+    not hold: a transcript read short would be a question nobody asked.
+    """
+    if TRANSCRIPT_KEY in request:
+        return list(request[TRANSCRIPT_KEY])
+
+    continued = request[CONTINUES_KEY]
+
+    if continued not in earlier:
+        raise ValueError(f"the call continues entry {continued}, which is not among those given")
+
+    return [*the_transcript_of(earlier[continued], earlier), *request[ADDED_KEY]]
 
 
 def _as_recorded(value: object) -> Any:
