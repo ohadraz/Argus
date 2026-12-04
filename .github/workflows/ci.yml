@@ -119,7 +119,8 @@ jobs:
   #
   # What it does NOT prove: that the model reaches the right conclusion. That
   # answer was decided when the recording was made. Judgement is measured by
-  # `nox -s eval` in `paid-suites.yml`, over fifty samples a case.
+  # `nox -s eval` in `paid-suites.yml`, a batch of samples a case at a time,
+  # pooled until a case has the fifty a bar is re-derived from.
   #
   # Unconditional rather than behind `detect-changes`: that matrix exists to
   # skip a module's unit tests when nothing in it changed, and this job's whole

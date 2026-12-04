@@ -27,6 +27,7 @@ import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -47,21 +48,22 @@ from postmortem_writing.grounding import (
 
 from tests.framework.models import the_configured_models
 from tests.framework.pooling import Outcome, Setup, the_samples_taken
+from tests.framework.sampling import AT_ONCE, the_passes_needed, the_runs_per_case
 from tests.framework.spending import Spend, Tally
 
 # What the replay cannot say: a replayed judge answers as it was recorded
 # answering, so whether the model still flags a wrong claim is measured here,
 # against the real model, and spends tokens every run - about five to ten
-# cents a judgement, so a case is under a dollar and the whole file several.
+# cents a judgement, times the judgements a case is asked for.
 needs_the_real_api = pytest.mark.skipif(
     not AnthropicSettings().anthropic_api_key,
     reason="no ANTHROPIC_API_KEY: an eval has nothing to measure without the real model"
 )
 
 # The model samples, so one judgement is a draw and not a verdict. Each ask is
-# judged this many times and scored as a rate - ten for the reason the
-# Investigator's eval gives: it is the fewest that catches a regression.
-RUNS_PER_CASE = 10
+# judged this many times and scored as a rate - as many as the run asks for,
+# ten unless it says otherwise (`sampling`).
+RUNS_PER_CASE = the_runs_per_case()
 
 # What a sample is filed under. Spelled out rather than taken from the test's
 # own name, because a pool outlives a rename.
@@ -69,13 +71,14 @@ THIS_EVAL = "grounding_judge"
 
 # **Unmeasured** on the configured judge model, its effort and `JUDGE_BRIEF`:
 # this suite is not run, because every judgement is billed against the real API
-# and there is no money for a run, so no pool exists. Written at the figure a
-# single lapse survives and two do not, as a starting point; a failure before
-# the first pool reads as "unmeasured", not as a regression. Re-derive per case
-# once each has fifty samples, and re-measure after any change to the brief or
-# the tool - both are in the digest, so a pool splits on its own.
-MUST_LET_STAND = 9  # UNMEASURED
-MUST_FLAG = 9  # UNMEASURED
+# and there is no money for a run, so no pool exists. A share of the batch,
+# written where a single lapse in ten survives and two do not, as a starting
+# point; a failure before the first pool reads as "unmeasured", not as a
+# regression. Re-derive per case once each has fifty samples, and re-measure
+# after any change to the brief or the tool - both are in the digest, so a pool
+# splits on its own.
+MUST_LET_STAND = Fraction(9, 10)  # UNMEASURED
+MUST_FLAG = Fraction(9, 10)  # UNMEASURED
 
 ASKS = Path(__file__).resolve().parent / "grounding_asks"
 
@@ -243,7 +246,7 @@ def _with(planted: Planted, asked: Asked) -> Asked:
 
 
 def _the_real_judge_reads_repeatedly(asked: Asked) -> list[Judged]:
-    """Judges the same ask `RUNS_PER_CASE` times, concurrently, as the
+    """Judges the same ask `RUNS_PER_CASE` times, `AT_ONCE` at a time, as the
     Postmortem Writer would: through `flags_on`, with the judge's own model,
     effort and brief.
 
@@ -270,7 +273,7 @@ def _the_real_judge_reads_repeatedly(asked: Asked) -> list[Judged]:
 
         return Judged(answered=not hearing.heard, flags=flags, spent=tally.spent())
 
-    with ThreadPoolExecutor(max_workers=RUNS_PER_CASE) as pool:
+    with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
         return list(pool.map(judge_once, range(RUNS_PER_CASE)))
 
 
@@ -287,8 +290,9 @@ class _Hearing(logging.Handler):
             self.heard = True
 
 
-def _scored(case: str, passing: int, satisfy: Assertion[Judged]) -> Assertion[list[Judged]]:
-    """Scores a batch against the bar, and files every sample it took.
+def _scored(case: str, bar: Fraction, satisfy: Assertion[Judged]) -> Assertion[list[Judged]]:
+    """Scores a batch against the bar - a share of the samples it took - and
+    files every sample.
 
     Wrapped around `at_least` rather than beside it, so a case cannot be scored
     without being recorded.
@@ -302,7 +306,7 @@ def _scored(case: str, passing: int, satisfy: Assertion[Judged]) -> Assertion[li
             the_setup_under_test()
         )
 
-        return at_least(passing, satisfy)(judged)
+        return at_least(the_passes_needed(bar, len(judged)), satisfy)(judged)
 
     return assertion
 

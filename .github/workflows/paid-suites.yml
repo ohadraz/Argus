@@ -24,7 +24,8 @@ name: Paid Suites (manual)
 #
 #   contract   2 calls                                          ~$0.04
 #   e2e        up to ~6 across two scenarios                    ~$0.12
-#   eval      40 calls (4 cases x 10 runs, scored as a rate)    ~$0.80
+#   eval      every case x the runs per case (scored as a rate) - an
+#             investigation is many calls, so price a run before ticking it
 
 on:
   # --------------------------------------------------------------------------
@@ -50,7 +51,7 @@ on:
   # unless a prompt does - a timer would buy repeated samples of an unchanged
   # number. Both are triggered by a human doing the thing that invalidates
   # them. The cadence they would want if funded is nightly and weekly
-  # respectively, ~$5/month together.
+  # respectively.
   #
   # The `scheduled form:` comment above each step below is what to swap that
   # step's `if:` for when a suite is put on a timer - `inputs.*` is empty on a
@@ -71,9 +72,13 @@ on:
         type: boolean
         default: false
       eval:
-        description: 'Evals (~$0.40) - does the model still pick the right cause?'
+        description: 'Evals - does the model still pick the right cause?'
         type: boolean
         default: false
+      eval_runs_per_case:
+        description: 'Evals: how many times each case is asked - blank for the default of 10; below 10 checks the harness, not the model'
+        type: string
+        default: ''
 
 jobs:
   paid:
@@ -144,3 +149,6 @@ jobs:
         run: uv run python -m nox -s eval
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Read by `tests/framework/sampling.py`, which takes an empty value -
+          # a scheduled run's - as unset and uses its own default.
+          EVAL_RUNS_PER_CASE: ${{ inputs.eval_runs_per_case }}

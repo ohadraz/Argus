@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from fractions import Fraction
 
 import pytest
 from argus_testkit.assertions import Assertion, at_least
@@ -16,6 +17,7 @@ from message_intent.prompting import SUBMIT_MEANING, opening_ask
 
 from tests.framework.models import the_configured_models
 from tests.framework.pooling import Outcome, Setup, the_samples_taken
+from tests.framework.sampling import AT_ONCE, the_passes_needed, the_runs_per_case
 from tests.framework.spending import Spend, Tally
 
 # What the replay cannot say. `intent-resolve` proves a reading reaches the
@@ -29,9 +31,9 @@ needs_the_real_api = pytest.mark.skipif(
 )
 
 # The model samples, so one reading is a draw and not a verdict. Each message is
-# read this many times and scored as a rate - ten for the reason the
-# Investigator's eval gives: it is the fewest that catches a regression.
-RUNS_PER_CASE = 10
+# read this many times and scored as a rate - as many as the run asks for, ten
+# unless it says otherwise (`sampling`).
+RUNS_PER_CASE = the_runs_per_case()
 
 # What a sample is filed under. Spelled out rather than taken from the test's
 # own name, because a pool outlives a rename.
@@ -42,12 +44,13 @@ THIS_EVAL = "intent"
 # asked then.
 THE_CHAT_PLATFORM = "Slack"
 
-# **Unmeasured** - no pooled samples yet. Written at the figure a single lapse
-# survives and two do not, as a starting point; a failure before the first pool
-# reads as "unmeasured", not as a regression. Re-derive per case once each has
-# fifty samples, and re-measure after any change to the tool's description or
-# the opening ask - both are in the digest, so a pool splits on its own.
-MUST_READ_AS_MEANT = 9
+# **Unmeasured** - no pooled samples yet. A share of the batch, written where a
+# single lapse in ten survives and two do not, as a starting point; a failure
+# before the first pool reads as "unmeasured", not as a regression. Re-derive
+# per case once each has fifty samples, and re-measure after any change to the
+# tool's description or the opening ask - both are in the digest, so a pool
+# splits on its own.
+MUST_READ_AS_MEANT = Fraction(9, 10)
 
 
 @dataclass(frozen=True)
@@ -133,7 +136,7 @@ def test_a_message_is_read_as_its_writer_meant_it(message: Labelled) -> None:
 
 
 def _the_real_model_reads_repeatedly(words: str) -> list[Reading]:
-    """Reads the same message `RUNS_PER_CASE` times, concurrently, as the
+    """Reads the same message `RUNS_PER_CASE` times, `AT_ONCE` at a time, as the
     intent reader would: through `classify`, with the intent reader's own model and
     effort, and its second ask included.
 
@@ -159,14 +162,15 @@ def _the_real_model_reads_repeatedly(words: str) -> list[Reading]:
 
         return Reading(meaning if meaning is not None else Meaning.OTHER, tally.spent())
 
-    with ThreadPoolExecutor(max_workers=RUNS_PER_CASE) as pool:
+    with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
         return list(pool.map(read_once, range(RUNS_PER_CASE)))
 
 
 def _scored(case: str,
-            passing: int,
+            bar: Fraction,
             satisfy: Assertion[Reading]) -> Assertion[list[Reading]]:
-    """Scores a batch against the bar, and files every sample it took.
+    """Scores a batch against the bar - a share of the samples it took - and
+    files every sample.
 
     Wrapped around `at_least` rather than beside it, so a case cannot be scored
     without being recorded.
@@ -179,7 +183,7 @@ def _scored(case: str,
             the_setup_under_test()
         )
 
-        return at_least(passing, satisfy)(readings)
+        return at_least(the_passes_needed(bar, len(readings)), satisfy)(readings)
 
     return assertion
 

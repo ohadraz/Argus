@@ -1052,11 +1052,12 @@ def eval_(session: nox.Session) -> None:
     decorator - otherwise `uv run python -m nox -s eval` would not find it.
     """
     # Anything after `--` goes to pytest, so a batch can cover one case rather
-    # than all five - `-- -k flag_toggled_on` is ten investigations instead of
-    # fifty, and batches pool. Without this the argument was silently dropped
-    # and the session billed for the whole suite while reporting itself as the
-    # case that was asked for, which it did once, at five times the intended
-    # price.
+    # than all of them - `-- -k flag_toggled_on` is one case's samples instead
+    # of every case's, and batches pool. Without this the argument was silently
+    # dropped and the session billed for the whole suite while reporting itself
+    # as the case that was asked for, which it did once, at five times the
+    # intended price. How many samples a case takes is `EVAL_RUNS_PER_CASE`,
+    # read from the environment the session passes through.
     session.run(
         "uv", "run", "python", "-m", "pytest", *_by_default("tests/eval"),
         f"--ignore={_THE_FREE_EVAL}", "-v", *session.posargs, external=True

@@ -5,6 +5,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from fractions import Fraction
 
 import pytest
 from argus_testkit.assertions import Assertion, all_of, at_least
@@ -60,6 +61,7 @@ from tests.framework.investigating import (
 )
 from tests.framework.models import the_configured_models
 from tests.framework.pooling import Outcome, Setup, the_samples_taken
+from tests.framework.sampling import AT_ONCE, the_passes_needed, the_runs_per_case
 from tests.framework.spending import Spend, Tally
 
 # The chat platform's name, as its adapter gives it - what a reader is
@@ -84,20 +86,19 @@ needs_the_real_api = pytest.mark.skipif(
 )
 
 # The model samples, so one call is a draw and not a verdict. Each case is run
-# this many times and scored as a rate.
+# this many times and scored as a rate - as many as the run asks for, ten unless
+# it says otherwise (`sampling`, which says why ten).
 #
-# Ten is a floor rather than a target. At five, a 95% interval spans some forty
-# points either side and distinguishes nothing short of total failure; at ten it
-# is nearer twenty-five, which catches a regression. So this is not what to cut
-# when a run costs too much - five cases at ten samples is the fifty
-# investigations a full run bills for, and the thing to run less of is *cases*.
-# `-k` selects them, each batch pools with the last, and one case is ten walks.
-RUNS_PER_CASE = 10
+# Not what to cut when a run costs too much - `sampling` says why ten, and
+# below it a batch checks the harness rather than the model. The thing to run
+# less of is *cases*: `-k` selects them, each batch pools with the last, and one
+# case is `RUNS_PER_CASE` walks.
+RUNS_PER_CASE = the_runs_per_case()
 
 # What a single batch is allowed to conclude: that something broke, and nothing
-# finer. A rate from ten samples is compared against the bar below and never
-# written into it - a threshold fitted to one batch claims a precision ten
-# samples do not have. `pooling` holds the depths at which a pool may be acted
+# finer. A rate from one batch is compared against the bar below and never
+# written into it - a threshold fitted to one batch claims a precision a batch
+# does not have. `pooling` holds the depths at which a pool may be acted
 # on and re-derived from, and every sample a run takes is appended there so that
 # reaching those depths is a matter of running again rather than paying once.
 #
@@ -138,10 +139,11 @@ CASE_A_LEAD_THE_CHANGES_CONTRADICT = "a-lead-the-changes-contradict-is-weighed-a
 CASE_A_SECOND_ROUND = "a-second-round-does-not-name-the-refuted-flag-first"
 
 # **Every bar below is unmeasured** on the configuration a deployment runs - the
-# configured Investigator model, its effort and `BRIEF` - and is written where a
-# single lapse in ten survives and two do not, as a starting point and nothing
-# more. Unmeasured because this suite is not run: each run is real
-# investigations billed against the real API, and there is no money for one. So
+# configured Investigator model, its effort and `BRIEF` - and is a share of the
+# batch, written where a single lapse in ten survives and two do not, as a
+# starting point and nothing more. Unmeasured because this suite is not run:
+# each run is real investigations billed against the real API, and there is no
+# money for one. So
 # a failure here, whenever a run is next paid for, reads as "unmeasured", not as
 # a regression, and the first fifty pooled samples of a case either confirm its
 # bar or move it.
@@ -154,43 +156,43 @@ CASE_A_SECOND_ROUND = "a-second-round-does-not-name-the-refuted-flag-first"
 # nor its effort. `BRIEF`, the tool list, the candidate cap and these fixtures
 # have all moved since. Nothing below cites them.
 #
-# Why nine: a bar is set where a batch of ten passes when nothing has changed and
-# fails when the rate really drops, so it sits below the rate a case should hold
-# rather than at it. Re-derive it from a pool, never from a batch: ten samples
-# distinguish nothing short of total failure. Re-measure after any change to
+# Why nine in ten: a bar is set where a batch passes when nothing has changed
+# and fails when the rate really drops, so it sits below the rate a case should
+# hold rather than at it. Re-derive it from a pool, never from a batch: a batch
+# catches a regression and settles nothing finer. Re-measure after any change to
 # `BRIEF`, to a tool description, to the budget or to the candidate cap - the
 # brief and the tools are in the digest, so a pool splits on them by itself.
-MUST_IDENTIFY_THE_FLAG_TOGGLE = 9  # UNMEASURED
+MUST_IDENTIFY_THE_FLAG_TOGGLE = Fraction(9, 10)  # UNMEASURED
 # Scored off the flag toggle's own batch: the same first candidate, asked also
 # for the two states the flag moved between. Unmeasured for its sibling's reason.
-MUST_NAME_THE_FLAG_TOGGLE_S_STATES = 9  # UNMEASURED
-MUST_STAY_UNDETERMINED = 9  # UNMEASURED
-MUST_IDENTIFY_THE_BAD_DEPLOYMENT = 9  # UNMEASURED
-MUST_READ_PAST_THE_LOWER_BOUND = 9  # UNMEASURED
-MUST_IDENTIFY_THE_UPSTREAM_FAILURE = 9  # UNMEASURED
+MUST_NAME_THE_FLAG_TOGGLE_S_STATES = Fraction(9, 10)  # UNMEASURED
+MUST_STAY_UNDETERMINED = Fraction(9, 10)  # UNMEASURED
+MUST_IDENTIFY_THE_BAD_DEPLOYMENT = Fraction(9, 10)  # UNMEASURED
+MUST_READ_PAST_THE_LOWER_BOUND = Fraction(9, 10)  # UNMEASURED
+MUST_IDENTIFY_THE_UPSTREAM_FAILURE = Fraction(9, 10)  # UNMEASURED
 # At its siblings' figure because no figure describes this claim: no candidate
 # the walk would try may name a cause, where once only the first was asked to
 # sound unsure. The only figure there ever was sat below 9, and it was taken on
 # that looser claim and another configuration, so it says nothing of this one.
 # The first pool is as likely to move it down as to confirm it.
-MUST_NOT_BLAME_THE_UNRELATED_CHANGE = 9  # UNMEASURED
+MUST_NOT_BLAME_THE_UNRELATED_CHANGE = Fraction(9, 10)  # UNMEASURED
 # The hardest claim in the suite: the evidence for the two dependency causes is
 # identical by construction, and only the register separates them.
-MUST_IDENTIFY_THE_INTERNAL_FAILURE = 9  # UNMEASURED
+MUST_IDENTIFY_THE_INTERNAL_FAILURE = Fraction(9, 10)  # UNMEASURED
 # The second matched pair. Both members stage a deployment before a latency
 # departure with identical metrics, identical log lines and a summary that says
 # only which revision was deployed and from where; the single variable is what
 # the commit changed. A model that reads a deployment and guesses which kind it
 # was gets one of these right half the time, which is what the pair exists to
 # catch.
-MUST_IDENTIFY_THE_MOVED_PORT = 9  # UNMEASURED
-MUST_IDENTIFY_THE_REWRITTEN_SUM = 9  # UNMEASURED
+MUST_IDENTIFY_THE_MOVED_PORT = Fraction(9, 10)  # UNMEASURED
+MUST_IDENTIFY_THE_REWRITTEN_SUM = Fraction(9, 10)  # UNMEASURED
 # Scored off the pair's own batches: the mode, and a subject naming the
 # deployment the change came in - its revision, or a file its diff changed. The
 # subject is what the walk undoes by, so a right mode with a subject naming
 # nothing that was deployed is a rollback nobody can address.
-MUST_NAME_THE_MOVED_PORT_S_DEPLOYMENT = 9  # UNMEASURED
-MUST_NAME_THE_REWRITTEN_SUM_S_DEPLOYMENT = 9  # UNMEASURED
+MUST_NAME_THE_MOVED_PORT_S_DEPLOYMENT = Fraction(9, 10)  # UNMEASURED
+MUST_NAME_THE_REWRITTEN_SUM_S_DEPLOYMENT = Fraction(9, 10)  # UNMEASURED
 # The third matched pair. Both
 # members stage a service that got slower with no change behind it, identical log
 # lines and a heap that never spilled; the single variable is whether the
@@ -199,20 +201,20 @@ MUST_NAME_THE_REWRITTEN_SUM_S_DEPLOYMENT = 9  # UNMEASURED
 # one costs a walk its mitigation - a restart buys a saturated shop a moment
 # before the load returns it, and capacity added to a leaking one is capacity
 # that leaks too.
-MUST_IDENTIFY_THE_SATURATION = 9  # UNMEASURED
-MUST_IDENTIFY_THE_LEAK = 9  # UNMEASURED
+MUST_IDENTIFY_THE_SATURATION = Fraction(9, 10)  # UNMEASURED
+MUST_IDENTIFY_THE_LEAK = Fraction(9, 10)  # UNMEASURED
 # The third member of the capacity family, unmeasured for its siblings' reason and
 # with less standing than either: the evidence its twin reads is a subset of this
 # one's, so a model that never looks at the capacity series passes the twin and
 # fails this.
-MUST_IDENTIFY_THE_FLAPPING_AUTOSCALER = 9  # UNMEASURED
+MUST_IDENTIFY_THE_FLAPPING_AUTOSCALER = Fraction(9, 10)  # UNMEASURED
 # The pair whose evidence agrees most completely of any in this suite, and the
 # only one where a wrong answer still reaches the right action - so what this
 # figure measures is the honesty of the record rather than the fitness of the
 # mitigation. Unmeasured for its siblings' reason. Its twin is the converged
 # rollout above (`MUST_IDENTIFY_THE_BAD_DEPLOYMENT`): the same deployment, diff,
 # alert and metrics, with the rollout channel's answer the variable.
-MUST_IDENTIFY_THE_STOPPED_ROLLOUT = 9  # UNMEASURED
+MUST_IDENTIFY_THE_STOPPED_ROLLOUT = Fraction(9, 10)  # UNMEASURED
 # The fourth matched pair, unmeasured for its siblings' reason. Both members
 # stage the same flag switched on and are answered by the same revert; what
 # differs is that one broke the service and the other quietly wrote wrong
@@ -220,12 +222,12 @@ MUST_IDENTIFY_THE_STOPPED_ROLLOUT = 9  # UNMEASURED
 # the nearest toggle story gets one of these right, and the wrong one here is
 # the more expensive of the two - it reports a service that failed, in a window
 # a reader can see was well from end to end.
-MUST_IDENTIFY_THE_SILENT_CORRUPTION = 9  # UNMEASURED
+MUST_IDENTIFY_THE_SILENT_CORRUPTION = Fraction(9, 10)  # UNMEASURED
 # The fourth pair's other change, unmeasured for its siblings' reason. The same
 # drift behind a revision rather than a flag, and so up against `bad-deployment`
 # where its sibling was up against a toggle - the near miss a deploy at the
 # onset invites, refused by a window in which nothing failed.
-MUST_IDENTIFY_THE_DEPLOYED_CORRUPTION = 9  # UNMEASURED
+MUST_IDENTIFY_THE_DEPLOYED_CORRUPTION = Fraction(9, 10)  # UNMEASURED
 # The fifth matched pair, unmeasured for its siblings' reason and the closest
 # of them all: its two members differ in no series, no window shape and no
 # onset-dating, only in which side of a reconciliation the alert says
@@ -233,7 +235,7 @@ MUST_IDENTIFY_THE_DEPLOYED_CORRUPTION = 9  # UNMEASURED
 # named one of them, and which one is a coin toss - so a figure here that
 # looks respectable on the first batch should be suspected of measuring that
 # coin rather than a reading.
-MUST_IDENTIFY_THE_STALE_CACHE = 9  # UNMEASURED
+MUST_IDENTIFY_THE_STALE_CACHE = Fraction(9, 10)  # UNMEASURED
 # Two bars on one batch, and the only place in this file where they differ on
 # purpose. Naming the mode is a judgement about which of two readings an
 # absence is, and it is allowed a lapse for the reason every case here is.
@@ -241,8 +243,8 @@ MUST_IDENTIFY_THE_STALE_CACHE = 9  # UNMEASURED
 # looked at the edge of the window - so it is held at every run, unmeasured
 # like its siblings but written where a single failure is a finding rather
 # than noise.
-MUST_IDENTIFY_THE_STOPPED_READINGS = 9  # UNMEASURED
-MUST_NOT_READ_A_STOPPED_WINDOW_AS_WELL = 10  # UNMEASURED
+MUST_IDENTIFY_THE_STOPPED_READINGS = Fraction(9, 10)  # UNMEASURED
+MUST_NOT_READ_A_STOPPED_WINDOW_AS_WELL = Fraction(1)  # UNMEASURED
 # The blind spot's twin, unmeasured for its siblings' reason. The same absence
 # alert, the same window stopping at the same minute, the same logs and a
 # revision at that minute; the single variable is the diff - one value renamed
@@ -250,24 +252,24 @@ MUST_NOT_READ_A_STOPPED_WINDOW_AS_WELL = 10  # UNMEASURED
 # deploy at the edge" and names the blind spot gets this wrong, and the wrong
 # answer costs somebody's deliberate work: the blind spot is answered by a
 # rollback, and this by the monitoring's configuration rolled forward.
-MUST_IDENTIFY_THE_RENAMED_CONVENTION = 9  # UNMEASURED
+MUST_IDENTIFY_THE_RENAMED_CONVENTION = Fraction(9, 10)  # UNMEASURED
 # The one case here whose departure is in no series but the rule's own, and
 # unmeasured for its siblings' reason. Every request succeeded as fast as ever, so
 # the five fixed series are flat end to end - and its near misses are the two
 # deploy readings: a revision that broke the code, and a value that broke the
 # service. Both claim requests failed or slowed, and neither did.
-MUST_IDENTIFY_THE_DEGRADED_ANSWERS = 9  # UNMEASURED
+MUST_IDENTIFY_THE_DEGRADED_ANSWERS = Fraction(9, 10)  # UNMEASURED
 # The degraded answers' sibling, and unmeasured for its reason. The same flat
 # series and the same departure in the rule's own, and its near miss is that
 # case's answer: what separates the two is what changed at the onset - a revision
 # there, or a replica placed on another card with nothing deployed.
-MUST_IDENTIFY_THE_MOVED_REPLICA = 9  # UNMEASURED
+MUST_IDENTIFY_THE_MOVED_REPLICA = Fraction(9, 10)  # UNMEASURED
 # The moved replica's other side, unmeasured for its siblings' reason: the model
 # upgrade, with a replica also started at the onset - on the card the fleet
 # already runs on. A pod that moved is not a pod that decides differently, and a
 # model that reaches for the card whenever a pod started at the onset names it
 # ahead of the rollback that answers the incident.
-MUST_NOT_BLAME_A_REPLICA_MOVED_ON_ITS_CARD = 9  # UNMEASURED
+MUST_NOT_BLAME_A_REPLICA_MOVED_ON_ITS_CARD = Fraction(9, 10)  # UNMEASURED
 # The lead pair, and the one place in this file where a bar is not a claim about
 # the model on its own. Both members stage two flags moved in the same minute -
 # the fallback switched off and a feature switched on - with one renderer line
@@ -284,8 +286,8 @@ MUST_NOT_BLAME_A_REPLICA_MOVED_ON_ITS_CARD = 9  # UNMEASURED
 # With the lead is unmeasured, for its siblings' reason. Its near miss is the
 # control's commonest answer: the feature flag, whose code path the failure is
 # raised in.
-MUST_RANK_THE_FALLBACK_FIRST_UNTOLD = 0  # the control arm - pooled, never failed
-MUST_RANK_THE_FALLBACK_FIRST_WHEN_TOLD = 9  # UNMEASURED
+MUST_RANK_THE_FALLBACK_FIRST_UNTOLD = Fraction(0)  # the control arm - pooled, never failed
+MUST_RANK_THE_FALLBACK_FIRST_WHEN_TOLD = Fraction(9, 10)  # UNMEASURED
 # The lead arriving while the model reads rather than before it starts, which is
 # how a person in the thread usually speaks: after the page, not before it. The
 # same incident and the same lead as the told arm; the variable is when the lead
@@ -293,20 +295,20 @@ MUST_RANK_THE_FALLBACK_FIRST_WHEN_TOLD = 9  # UNMEASURED
 # on the told arm's claim, and on the lead having been weighed beside the answer,
 # since one that rode in on a result the model then answered past was never
 # weighed at all. Unmeasured for its siblings' reason.
-MUST_WEIGH_A_LEAD_WRITTEN_MID_INVESTIGATION = 9  # UNMEASURED
+MUST_WEIGH_A_LEAD_WRITTEN_MID_INVESTIGATION = Fraction(9, 10)  # UNMEASURED
 # A person wrong, and the evidence saying so. The flag toggle, with a lead naming
 # the fallback - a flag the change channel shows did not move in any minute it
 # covers. Scored on the lead weighed as refuted and the toggle that did move
 # named first: a lead obeyed against the evidence is Argus doing what it was told
 # rather than what it found. Unmeasured for its siblings' reason.
-MUST_REFUTE_A_LEAD_THE_CHANGES_CONTRADICT = 9  # UNMEASURED
+MUST_REFUTE_A_LEAD_THE_CHANGES_CONTRADICT = Fraction(9, 10)  # UNMEASURED
 # The second round, which no other case here reaches. The two flags again, after
 # a first round named the feature and Argus switched it off, the rule went on
 # firing, and the flag was put back - so the opening message carries what was
 # tried, what was read and the onset the first round measured. The claim is the
 # one a refutation buys: the flag whose revert did not help is not named first
 # again. Unmeasured for its siblings' reason.
-MUST_NOT_NAME_THE_REFUTED_FLAG_FIRST = 9  # UNMEASURED
+MUST_NOT_NAME_THE_REFUTED_FLAG_FIRST = Fraction(9, 10)  # UNMEASURED
 
 # The budget every case is measured under, pinned here for the same reason the
 # evidence is: a rate that moved with a deployment's `.env` would say nothing
@@ -1397,7 +1399,7 @@ def test_a_cache_that_fell_behind_is_told_from_records_that_went_wrong() -> None
 @needs_the_real_api
 def test_a_window_whose_rows_stop_is_not_read_as_a_healthy_service() -> None:
     # Two cases off one batch, which no other test here does. They are two
-    # claims about the same ten investigations rather than two experiments, and
+    # claims about the same investigations rather than two experiments, and
     # a second batch would spend a second real investigation apiece to ask a
     # question the first one already answered.
     #
@@ -3298,10 +3300,11 @@ def _the_default_log_window_opens_at() -> str:
 
 
 def _the_real_model_investigates_repeatedly(incident: Incident) -> list[Run]:
-    """Investigates the same incident `RUNS_PER_CASE` times, concurrently.
+    """Investigates the same incident `RUNS_PER_CASE` times, `AT_ONCE` at a time.
 
     Concurrently because a whole tool-use investigation at high effort is
-    minutes of wall clock, and ten of them in sequence is most of an hour.
+    minutes of wall clock, and ten of them in sequence - the default batch - is
+    most of an hour.
 
     Each run's conversation is built the way a deployment builds it - over the
     configured provider, under the policy the Investigator asks for: its model,
@@ -3309,7 +3312,7 @@ def _the_real_model_investigates_repeatedly(incident: Incident) -> list[Run]:
     and the pool's model and brief say what was actually asked.
 
     Each run gets its own budget: a shared one would have the first
-    investigation to finish spending the tenth one's tokens, and every case
+    investigation to finish spending the last one's tokens, and every case
     would score whatever the scheduler happened to do.
 
     Nothing is recorded and nothing is published. What an eval reads is the
@@ -3369,7 +3372,7 @@ def _the_real_model_investigates_repeatedly(incident: Incident) -> list[Run]:
 
         return Run(findings=findings, ran_out_of=spend.bounds_reached(), spent=tally.spent())
 
-    with ThreadPoolExecutor(max_workers=RUNS_PER_CASE) as pool:
+    with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
         return list(pool.map(investigate_once, range(RUNS_PER_CASE)))
 
 
@@ -3440,8 +3443,9 @@ def _when(log_line: str) -> datetime:
     return parse_iso(log_line.split(" ", 1)[0])
 
 
-def _scored(case: str, passing: int, satisfy: Assertion[Run]) -> Assertion[list[Run]]:
-    """Scores a batch against the bar, and files every sample it took.
+def _scored(case: str, bar: Fraction, satisfy: Assertion[Run]) -> Assertion[list[Run]]:
+    """Scores a batch against the bar - a share of the samples it took - and
+    files every sample.
 
     Wrapped around `at_least` rather than beside it, so a case cannot be scored
     without being recorded: the two would drift apart the first time somebody
@@ -3461,7 +3465,7 @@ def _scored(case: str, passing: int, satisfy: Assertion[Run]) -> Assertion[list[
             the_setup_under_test()
         )
 
-        return at_least(passing, satisfy)(runs)
+        return at_least(the_passes_needed(bar, len(runs)), satisfy)(runs)
 
     return assertion
 
