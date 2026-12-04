@@ -660,11 +660,18 @@ def _said_of_status_changed(event: StatusChanged) -> _Said:
 def _said_of_retrieval_requested(event: RetrievalRequested) -> _Said:
     who = _INVESTIGATOR
     text = (
-        f"Asked for {_CHANNELS[event.channel]}, "
+        f"Asked for {_CHANNELS[event.channel]}{_narrowed(event.containing)}, "
         f"{a_window(event.window_start, event.window_end, beside=to_iso(event.at))}"
     )
 
     return _Said(who=who, text=text)
+
+
+def _narrowed(containing: str | None) -> str:
+    """The text a read was narrowed to, as a phrase to follow what it read -
+    nothing for a whole read. Said wherever the read is: a timeline that says
+    "read the logs" of a narrowed read says the logs held nothing else."""
+    return f' containing "{containing}"' if containing is not None else ""
 
 
 def _said_of_metrics_retrieved(event: MetricsRetrieved) -> _Said:
@@ -690,7 +697,7 @@ def _said_of_metrics_retrieved(event: MetricsRetrieved) -> _Said:
 def _said_of_logs_retrieved(event: LogsRetrieved) -> _Said:
     who = _INVESTIGATOR
     read = len(event.lines)
-    text = f"Read back {read} log line{'s' if read != 1 else ''}"
+    text = f"Read back {read} log line{'s' if read != 1 else ''}{_narrowed(event.containing)}"
 
     return _Said(who=who, text=text)
 

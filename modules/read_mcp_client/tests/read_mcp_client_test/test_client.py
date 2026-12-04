@@ -46,6 +46,7 @@ from read_mcp_client_test.framework.builders import (
     a_cause_line_at,
     a_failure_line_at,
     a_metric_at,
+    a_success_line_at,
     an_iso_minute,
 )
 
@@ -128,6 +129,35 @@ def test_get_log_lines_reaches_the_real_read_mcp_server(
         ) \
         .then(
             _the_returned_lines_are(some_logs)
+        )
+
+
+@pytest.mark.integration
+def test_a_log_read_narrowed_to_a_text_reaches_the_real_read_mcp_server_narrowed(
+    running_read_mcp: type[FakeTargetServiceHandler]
+) -> None:
+    # The text crosses the protocol under the name the tool takes it by: under
+    # any other, the tier would read the whole log and the caller would take
+    # every line for one that said what it asked about.
+    some_minute = datetime(2026, 8, 20, 11, 45, 0, tzinfo=UTC)
+    some_text_only_the_failure_says = "request failed"
+    the_target_service_has_logs = partial(_the_target_service_has, running_read_mcp)
+
+    Scenario() \
+        .given(
+            calling(the_target_service_has_logs([
+                a_success_line_at(some_minute),
+                a_failure_line_at(some_minute),
+                a_cause_line_at(some_minute)
+            ]))
+        ) \
+        .when(
+            _asking_the_server(lambda read: read.get_log_lines(
+                containing=some_text_only_the_failure_says
+            ))
+        ) \
+        .then(
+            _the_returned_lines_are([a_failure_line_at(some_minute)])
         )
 
 

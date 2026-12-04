@@ -3227,6 +3227,59 @@ def test_logs_nobody_read_are_carried_as_unread() -> None:
 
 
 @pytest.mark.unit
+def test_the_texts_the_logs_were_narrowed_to_are_carried_with_the_logs_in_the_stretch() -> None:
+    # Where the reading ended is the whole reads', and a narrowed read's
+    # silence is no finding: a line without its text was never asked for. The
+    # page says so only knowing what the reads were narrowed to.
+    some_lines = [f"{to_iso(ONSET + timedelta(minutes=4))} WARN io-shop: dont care"]
+    some_alert = ONSET + timedelta(minutes=10)
+    some_whole_reading_end = some_alert + timedelta(minutes=10)
+    some_narrowed_to = ["fallback unavailable", "checkout"]
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(log_lines=some_lines, alerted_at=some_alert,
+                                           log_reading_ended=some_whole_reading_end,
+                                           logs_narrowed_to=some_narrowed_to),
+            measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET)
+        ) \
+        .when(
+            lambda: logs_in_the_gap_of(evidence, measured)
+        ) \
+        .then(
+            the_answer_was(LogsInTheGap(read=True,
+                                        labels=labels_reaching_into(some_lines, ONSET),
+                                        reach_until=ONSET + timedelta(minutes=4),
+                                        read_until=some_whole_reading_end,
+                                        read_until_the_alert=False,
+                                        narrowed_to=some_narrowed_to))
+        )
+
+
+@pytest.mark.unit
+def test_logs_read_only_narrowed_are_carried_as_read() -> None:
+    # A narrowed read that returned nothing is still a read, and no whole read
+    # ended anywhere: carried as unread, the page would say nobody looked at
+    # logs the investigation asked for.
+    some_narrowed_to = ["fallback unavailable"]
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(log_lines=[], log_reading_ended=None,
+                                           logs_narrowed_to=some_narrowed_to),
+            measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET)
+        ) \
+        .when(
+            lambda: logs_in_the_gap_of(evidence, measured)
+        ) \
+        .then(
+            the_answer_was(LogsInTheGap(read=True, labels=[], reach_until=None,
+                                        read_until=None, read_until_the_alert=False,
+                                        narrowed_to=some_narrowed_to))
+        )
+
+
+@pytest.mark.unit
 def test_metrics_that_never_stopped_leave_no_stretch_for_the_logs_to_reach_into() -> None:
     Scenario() \
         .given(

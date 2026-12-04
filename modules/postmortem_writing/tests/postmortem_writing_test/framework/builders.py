@@ -202,6 +202,7 @@ def an_evidence_bundle(started_at: datetime = STARTED_AT,
                        watched_and_never_recovered: bool = False,
                        alerted_at: datetime | None = None,
                        log_reading_ended: datetime | None = None,
+                       logs_narrowed_to: list[str] | None = None,
                        escalated: bool = False,
                        onset_stated_by_the_alert: datetime | None = None,
                        disproven: bool = False,
@@ -239,6 +240,9 @@ def an_evidence_bundle(started_at: datetime = STARTED_AT,
     Neither the deploys nor the flags asked for by default, as the record
     says of a channel it holds nothing about - a test about a reading says
     what came of it.
+
+    No read of the logs narrowed to a text by default: every read whole, which
+    is every incident written before a read could be narrowed.
     """
     return IncidentEvidence(
         incident_id=DONT_CARE_INCIDENT_ID,
@@ -265,6 +269,7 @@ def an_evidence_bundle(started_at: datetime = STARTED_AT,
         # test says the two differ.
         alerted_at=alerted_at if alerted_at is not None else started_at,
         log_reading_ended=log_reading_ended,
+        logs_narrowed_to=logs_narrowed_to if logs_narrowed_to is not None else [],
         escalated=escalated,
         onset_stated_by_the_alert=onset_stated_by_the_alert,
         disproven=disproven,

@@ -34,6 +34,12 @@ from postmortem_rendering_test.framework.builders import a_marker, a_postmortem,
 
 SOME_MINUTE = datetime(2026, 10, 21, 19, 12, tzinfo=UTC)
 
+# Texts a read of the logs was narrowed to, the lines containing them alone
+# returned. Any texts do.
+SOME_NARROWING = "fallback unavailable"
+ANOTHER_NARROWING = "checkout"
+A_THIRD_NARROWING = "monthly-spend-feature"
+
 # A loss and the currency it is in, as the loss card says them: "500.00 USD".
 SOME_LOSS = Decimal("500")
 SOME_CURRENCY = "usd"
@@ -606,6 +612,90 @@ def test_logs_that_show_nothing_of_the_stretch_the_metrics_missed_say_so(logs: L
         ) \
         .then(
             _the_note_reads(said)
+        )
+
+
+@pytest.mark.unit
+def test_logs_some_reads_of_which_were_narrowed_are_said_read_whole_up_to_where_they_were(
+) -> None:
+    # Only a whole read speaks to what is absent: a line a narrowed read did
+    # not return may still have been logged. So the reading said to have ended
+    # is the whole reads', and the narrowing is said after it - before whether
+    # the lines show the service serving as before, which both bound.
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(impact=_metrics_missing(LogsInTheGap(
+                read=True, labels=["G46bc"], reach_until=SOME_MINUTE,
+                read_until=SOME_MINUTE + timedelta(seconds=55), read_until_the_alert=True,
+                serving_as_before=True, narrowed_to=[SOME_NARROWING])))
+        ) \
+        .when(
+            lambda: the_impact(some_postmortem, an_alert()).logs_in_the_gap
+        ) \
+        .then(
+            _the_note_reads(
+                "The service's own logs reach into the stretch the metrics missed until "
+                "Oct 21, 2026, 19:12 UTC: G46bc. They were read whole up to "
+                "Oct 21, 2026, 19:12:55 UTC, when the alert was raised. Some reads asked only "
+                f'for lines containing "{SOME_NARROWING}": a line they did not return may '
+                "still have been logged. As far as they show, the service went on serving as "
+                "it had before the metrics stopped.")
+        )
+
+
+@pytest.mark.unit
+def test_logs_a_narrowed_read_returned_past_the_whole_reading_are_said_beside_it() -> None:
+    # A narrowed read reaching past the last whole one returns lines past where
+    # the whole reading ended. Said as "read up to" an instant the rows reach
+    # beyond, the note contradicts its own rows; said as read whole, it does
+    # not.
+    some_whole_reading_end = SOME_MINUTE
+    some_reach_past_it = some_whole_reading_end + timedelta(minutes=5)
+
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(impact=_metrics_missing(LogsInTheGap(
+                read=True, labels=["G46bc"], reach_until=some_reach_past_it,
+                read_until=some_whole_reading_end, read_until_the_alert=False,
+                narrowed_to=[SOME_NARROWING])))
+        ) \
+        .when(
+            lambda: the_impact(some_postmortem, an_alert()).logs_in_the_gap
+        ) \
+        .then(
+            # 19:17 is the reach, five minutes past the whole reading's 19:12.
+            _the_note_reads(
+                "The service's own logs reach into the stretch the metrics missed until "
+                "Oct 21, 2026, 19:17 UTC: G46bc. They were read whole up to "
+                "Oct 21, 2026, 19:12 UTC. Some reads asked only for lines containing "
+                f'"{SOME_NARROWING}": a line they did not return may still have been logged.')
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("narrowed_to", "said"), [
+    ([SOME_NARROWING], f'"{SOME_NARROWING}"'),
+    ([SOME_NARROWING, ANOTHER_NARROWING], f'"{SOME_NARROWING}" or "{ANOTHER_NARROWING}"'),
+    ([SOME_NARROWING, ANOTHER_NARROWING, A_THIRD_NARROWING],
+     f'"{SOME_NARROWING}", "{ANOTHER_NARROWING}" or "{A_THIRD_NARROWING}"')
+], ids=["one-text", "two-texts", "three-texts"])
+def test_every_text_the_logs_were_narrowed_to_is_said_in_the_order_it_was_asked(
+        narrowed_to: list[str], said: str) -> None:
+    # With no row reaching in, of "the logs" rather than of "they".
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(impact=_metrics_missing(LogsInTheGap(
+                read=True, labels=[], reach_until=None, read_until=SOME_MINUTE,
+                read_until_the_alert=False, narrowed_to=narrowed_to)))
+        ) \
+        .when(
+            lambda: the_impact(some_postmortem, an_alert()).logs_in_the_gap
+        ) \
+        .then(
+            _the_note_reads(
+                "No log line read reaches into the stretch the metrics missed. The logs were "
+                f"read whole up to Oct 21, 2026, 19:12 UTC. Some reads asked only for lines "
+                f"containing {said}: a line they did not return may still have been logged.")
         )
 
 

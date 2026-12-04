@@ -16,11 +16,11 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Final
 
 from core.models import ImpactExtent, ResolutionStep
-from narration import whether_it_can_be_put_back
+from narration import what_narrowed_reads_leave_out, whether_it_can_be_put_back
 
 from postmortem_writing.estimate import LatencyLevels
 from postmortem_writing.evidence import ActionRecord, IncidentEvidence
@@ -121,8 +121,9 @@ def the_executive_summary(evidence: IncidentEvidence,
 
     return " ".join([
         *_when_and_for_how_long(measured,
-                                bool(evidence.log_lines) or evidence.log_reading_ended is not None,
-                                written, written_if_any),
+                                (bool(evidence.log_lines) or evidence.log_reading_ended is not None
+                                 or bool(evidence.logs_narrowed_to)),
+                                evidence.logs_narrowed_to, written, written_if_any),
         *_how_bad(measured, the_latency_told(evidence, measured), written),
         _what_customers_lost(measured, written),
         *([cause] if cause else []),
@@ -142,6 +143,7 @@ def said_off_the_page(summary: str) -> str:
 
 def _when_and_for_how_long(measured: Measurements,
                            read: bool,
+                           narrowed_to: Sequence[str],
                            written: _Written,
                            written_if_any: Callable[[str], str | None]) -> list[str]:
     """When it broke and for how long, on the four stretches the brief tells
@@ -178,7 +180,7 @@ def _when_and_for_how_long(measured: Measurements,
                     f"No metrics were collected from {written(METRICS_STOPPED_AT_FIGURE)} until "
                     f"they resumed at {written(METRICS_RESUMED_AT_FIGURE)}, "
                     f"{written(DURATION_FIGURE)} later{showed}.",
-                    _what_the_logs_show(read, written_if_any)]
+                    _what_the_logs_show(read, narrowed_to, written_if_any)]
         # A person's report while they were still missing ended the stretch,
         # and the duration runs to it, not to the close.
         case ImpactExtent.METRICS_MISSING if measured.reported_by is not None:
@@ -187,13 +189,13 @@ def _when_and_for_how_long(measured: Measurements,
                     f"they had not resumed when {measured.reported_by} reported the incident "
                     f"resolved at {written(BACK_TO_NORMAL_FIGURE)}, "
                     f"{written(DURATION_FIGURE)} later.",
-                    _what_the_logs_show(read, written_if_any)]
+                    _what_the_logs_show(read, narrowed_to, written_if_any)]
         case ImpactExtent.METRICS_MISSING:
             return [*said,
                     f"No metrics were collected from {written(METRICS_STOPPED_AT_FIGURE)} on, and "
                     f"they had not resumed by {written(ARGUS_STOPPED_FIGURE)}, "
                     f"{written(DURATION_FIGURE)} later.",
-                    _what_the_logs_show(read, written_if_any)]
+                    _what_the_logs_show(read, narrowed_to, written_if_any)]
         case ImpactExtent.REPORTED:
             return [*said,
                     *([f"The service broke at {written(BEGAN_FIGURE)}."] if onset else []),
@@ -212,6 +214,7 @@ def _when_and_for_how_long(measured: Measurements,
 
 
 def _what_the_logs_show(read: bool,
+                        narrowed_to: Sequence[str],
                         written_if_any: Callable[[str], str | None]) -> str:
     """How far the service's own logs reach into the stretch the metrics did
     not cover, and where their reading ended - said apart, since where the
@@ -221,24 +224,30 @@ def _what_the_logs_show(read: bool,
     quiet in its logs too is not nobody having looked.
 
     Once where the two are the same instant as written: said twice, one
-    instant reads as two facts."""
+    instant reads as two facts.
+
+    Where any read was narrowed to `narrowed_to`, the reading said is the
+    whole reads', and what the narrowed ones cannot say follows: a line they
+    did not return may still have been logged."""
     if not read:
         return "No logs were read."
 
     reach = written_if_any(LOGS_REACH_UNTIL_FIGURE)
     ended = written_if_any(LOG_READING_ENDED_FIGURE)
+    whole = " whole" if narrowed_to else ""
+    narrowed = f" {what_narrowed_reads_leave_out(narrowed_to)}" if narrowed_to else ""
     if reach is None:
         logs, they = "No log line read reaches into that stretch", "the logs"
     else:
         logs, they = f"The service's own logs reach into that stretch until {reach}", "they"
 
     if ended is None:
-        return f"{logs}."
+        return f"{logs}.{narrowed}"
 
     if ended == reach:
-        return f"{logs}, as far as they were read."
+        return f"{logs}, as far as they were read{whole}.{narrowed}"
 
-    return f"{logs}, and {they} were read up to {ended}."
+    return f"{logs}, and {they} were read{whole} up to {ended}.{narrowed}"
 
 
 def _how_bad(measured: Measurements,

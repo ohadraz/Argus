@@ -46,11 +46,14 @@ class ChannelReading(StrEnum):
     history's alone - a second attempt reads back the toggle the first one made,
     and nothing from once the walk acted is listed, so the read found something
     and shows nothing. Said by when, not by whom: the cut is by time, and a
-    person's toggle in those minutes is cut with Argus's.
+    person's toggle in those minutes is cut with Argus's. Only narrowed is the
+    logs' alone - every read asked only for the lines holding a text, so none
+    coming back says nothing of the lines holding anything else.
     """
 
     READ = "read"
     ONLY_SINCE_ARGUS_ACTED = "only_since_argus_acted"
+    ONLY_NARROWED = "only_narrowed"
     NOT_ASKED = "not_asked"
     UNANSWERED = "unanswered"
 
@@ -66,11 +69,16 @@ class Reading:
     Both bounds are optional because one channel has no window to name: the
     metrics span belongs to the metrics source, and what identifies that
     reading is the anchor it was taken around.
+
+    `containing` is the text a read was narrowed to, where it was: a window
+    read narrowed and the same window read whole are two readings, since the
+    whole read cut to a ceiling can miss lines the narrowed one returns.
     """
 
     channel: RetrievalChannel
     window_start: str | None = None
     window_end: str | None = None
+    containing: str | None = None
 
     def __str__(self) -> str:
         """How a reading is put to the model - as prose, not as a repr.
@@ -79,10 +87,12 @@ class Reading:
         else is written in sentences, and `Reading(channel=...)` in the middle
         of one would be Argus showing the model its own data structures.
         """
+        narrowed = f' containing "{self.containing}"' if self.containing is not None else ""
+
         if self.window_start is None and self.window_end is None:
-            return f"{self.channel}"
+            return f"{self.channel}{narrowed}"
 
         return (
             f"{self.channel} from {self.window_start or 'the start'} "
-            f"to {self.window_end or 'the end'}"
+            f"to {self.window_end or 'the end'}{narrowed}"
         )

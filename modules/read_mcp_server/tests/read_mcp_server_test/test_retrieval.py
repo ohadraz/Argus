@@ -198,6 +198,110 @@ def test_get_log_lines_drops_lines_with_no_timestamp_when_windowed() -> None:
 
 
 @pytest.mark.unit
+def test_get_log_lines_keeps_the_lines_in_the_window_containing_the_text_in_any_case() -> None:
+    # The text is asked in a case no line is written in, so a match that minded
+    # case would keep nothing; and one line saying it sits outside the window,
+    # so narrowing is shown to apply inside the window rather than in its place.
+    some_alert_time = _an_alert_time()
+    some_timeline = _a_log_timeline_around(some_alert_time)
+    some_error = "OutOfStockError"
+    some_lines = [
+        _a_log_line_saying(some_error, at=some_timeline.too_early),
+        _a_log_line_saying(some_error, at=some_timeline.inside_lookback),
+        _a_log_line_at(some_timeline.inside_lookback),
+        _a_log_line_at(some_timeline.inside_lookahead),
+        _a_log_line_saying(some_error.upper(), at=some_timeline.inside_lookahead),
+        _a_log_line_at(some_timeline.too_late)
+    ]
+
+    Scenario() \
+        .given(
+            some_alert_time, some_timeline, some_lines
+        ) \
+        .when(
+            lambda: get_log_lines(
+                alert_time=an_iso_minute(some_alert_time),
+                containing=some_error.swapcase(),
+                fetch=lambda: some_lines,
+                settings=CONFIGURED_WINDOWS
+            )
+        ) \
+        .then(
+            _the_lines_are([
+                _a_log_line_saying(some_error, at=some_timeline.inside_lookback),
+                _a_log_line_saying(some_error.upper(), at=some_timeline.inside_lookahead)
+            ])
+        )
+
+
+@pytest.mark.unit
+def test_get_log_lines_without_a_window_keeps_only_the_lines_containing_the_text() -> None:
+    # With no window, no line is dropped for its timestamp - so the line with
+    # none is kept where it says the text, and narrowing alone decides the rest.
+    some_minute = _an_alert_time()
+    some_error = "OutOfStockError"
+    some_untimestamped_line_saying_it = f"ERROR target-service: legacy {some_error.lower()}"
+    some_untimestamped_line = "INFO target-service: legacy line with no timestamp"
+    some_lines = [
+        _a_log_line_at(some_minute),
+        _a_log_line_saying(some_error, at=some_minute),
+        some_untimestamped_line_saying_it,
+        some_untimestamped_line
+    ]
+
+    Scenario() \
+        .given(
+            some_lines
+        ) \
+        .when(
+            lambda: get_log_lines(
+                containing=some_error.swapcase(),
+                fetch=lambda: some_lines,
+                settings=CONFIGURED_WINDOWS
+            )
+        ) \
+        .then(
+            _the_lines_are([
+                _a_log_line_saying(some_error, at=some_minute),
+                some_untimestamped_line_saying_it
+            ])
+        )
+
+
+@pytest.mark.unit
+def test_get_log_lines_reports_the_clamp_where_no_line_contains_the_text() -> None:
+    # The notice is the read tier's own word about the window, not a line of
+    # the service's, so narrowing never drops it - least of all where nothing
+    # matched, since a narrowed read of a shortened window that came back empty
+    # is exactly the absence a caller would otherwise take for evidence.
+    some_alert_time = _an_alert_time()
+    some_timeline = _a_log_timeline_around(some_alert_time)
+    some_lines = _some_log_lines_at(some_timeline)
+    some_text_no_line_says = "OutOfStockError"
+    an_over_span_window_end = some_timeline.too_early + timedelta(
+        minutes=CONFIGURED_WINDOWS.log_max_window_minutes + 1
+    )
+
+    Scenario() \
+        .given(
+            some_timeline, some_text_no_line_says, an_over_span_window_end
+        ) \
+        .when(
+            lambda: get_log_lines(
+                window_start=an_iso_minute(some_timeline.too_early),
+                window_end=an_iso_minute(an_over_span_window_end),
+                containing=some_text_no_line_says,
+                fetch=lambda: some_lines,
+                settings=CONFIGURED_WINDOWS
+            )
+        ) \
+        .then(all_of(
+            _the_clamp_was_reported_first(),
+            _the_lines_after_the_warning_are([])
+        ))
+
+
+@pytest.mark.unit
 def test_get_metrics_summary_returns_what_the_source_reports() -> None:
     some_alert_time = _an_alert_time()
     some_buckets = [_a_bucket(some_alert_time), _a_bucket(some_alert_time + timedelta(minutes=1))]
@@ -649,6 +753,10 @@ def _a_log_timeline_around(alert_time: datetime) -> _Timeline:
 
 def _a_log_line_at(minute: datetime) -> str:
     return f"{an_iso_minute(minute)} INFO target-service: some log line"
+
+
+def _a_log_line_saying(words: str, at: datetime) -> str:
+    return f"{an_iso_minute(at)} ERROR target-service: raised {words}"
 
 
 def _some_log_lines_at(timeline: _Timeline) -> list[str]:

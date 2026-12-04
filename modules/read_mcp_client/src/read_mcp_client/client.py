@@ -109,13 +109,14 @@ class ReadTier:
                       alert_time: str | None = None,
                       window_start: str | None = None,
                       window_end: str | None = None,
-                      filters: str | None = None) -> list[str]:
+                      containing: str | None = None) -> list[str]:
         """Reads the Target Service's log lines for one window of an incident.
 
         Phase two of spec §16's two-phase retrieval - see `argus-read-mcp`'s
         `get_log_lines` for how the window is derived and clamped. Times are
-        ISO-8601 strings. Retrieval is by window only: a window anchored on the
-        onset a `get_metrics_summary` result located, reaching back before it.
+        ISO-8601 strings. Retrieval is by window: a window anchored on the
+        onset a `get_metrics_summary` result located, reaching back before it,
+        narrowed where `containing` is given to the lines holding that text.
 
         Keyword-only, all four, because all four are the same type: a seam that
         passed two of them by position would type-check against this and read
@@ -128,7 +129,7 @@ class ReadTier:
             alert_time=alert_time,
             window_start=window_start,
             window_end=window_end,
-            filters=filters,
+            containing=containing,
         )
 
     def get_metrics_summary(self,

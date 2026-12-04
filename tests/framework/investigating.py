@@ -84,10 +84,14 @@ def metrics_that_show_an_onset(*,
     ]
 
 
-def logs_that_say_little(*, window_start: str, window_end: str) -> list[str]:
+def logs_that_say_little(*,
+                         window_start: str,
+                         window_end: str,
+                         containing: str | None = None) -> list[str]:
     """One failure and no explanation - enough to read, not enough to conclude
     from, which is what keeps these suites off the model's judgement. Whatever
-    the window, which is named because the channel is asked for it by name."""
+    the window and whatever the text, each named because the channel is asked
+    for it by name."""
     return ["2026-08-29T22:15:00Z ERROR io-shop: request failed"]
 
 

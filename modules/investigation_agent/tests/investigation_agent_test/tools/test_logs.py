@@ -5,21 +5,26 @@ window is most likely to be wrong - too wide, inverted, or absent. None of
 those may end the investigation: an inverted window is the model's mistake to
 correct on its next turn, and a clamped one is only honest if the model is
 told it was clamped.
+
+A read may be narrowed to the lines containing a text, and a narrowed read is
+a reading of its own: it says what it was narrowed to wherever it is said,
+since lines it did not return may still have been logged.
 """
 
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Any
 from unittest.mock import Mock, call, create_autospec
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, calling
 from core import get_settings, parse_iso, to_iso
-from core.events import IncidentEvent, LogsRetrieved, Narrator
-from core.models import ToolResult
+from core.events import IncidentEvent, LogsRetrieved, Narrator, RetrievalRequested
+from core.models import ToolCall, ToolDefinition, ToolResult
 from investigation_agent.retrieval import LogFetcher
 from investigation_agent.tools import LOGS_TOOL
-from investigation_agent.tools.logs import read_logs
+from investigation_agent.tools.logs import logs_tool, read_logs
 from investigation_agent.tools.results import Served
 
 from investigation_agent_test.framework.assertions.tool_results import the_result_failed
@@ -45,6 +50,26 @@ A_WINDOW_START = to_iso(parse_iso(AN_ALERT_TIME) - timedelta(minutes=2 * SOME_LI
 # How many times a line too long for one read repeats its payload: enough that
 # it is plainly longer than the line around it.
 SOME_PAYLOAD_REPEATS = 20
+DONT_CARE_CALL_ID = "toolu_dont_care"
+# The argument a read is narrowed with, as the model writes it.
+CONTAINING_ARG = "containing"
+# JSON Schema's word for a text, the type the offer gives that argument.
+A_STRING_TYPE = "string"
+# What the model is told the argument does, word for word: it is the model's
+# only guide to when a narrowed read is the one it wants.
+THE_CONTAINING_DESCRIPTION = (
+    "Only the lines containing this text, matched without regard to case - an "
+    "error's name, a component, a flag. Every other line is left out, the "
+    "service's own account of what changed among them, so read the window whole "
+    "before narrowing it. Leave it out for every line."
+)
+# A text to narrow a read to. In mixed case, so a text casefolded on its way
+# is not the text that was asked.
+SOME_TEXT_TO_NARROW_BY = "PaymentDeclined"
+# What a read of every line is asked to be narrowed to.
+NOT_NARROWED = None
+# What a window that returned no line at all says, read whole.
+NOTHING_IN_THE_WINDOW = "(no log lines in this window)"
 
 
 @pytest.mark.unit
@@ -307,6 +332,293 @@ def test_a_window_both_clamped_and_cut_says_the_clamp_first_and_the_cut_next() -
         )
 
 
+@pytest.mark.unit
+def test_the_log_tool_offers_a_text_to_narrow_by_and_requires_none() -> None:
+    # Offered rather than required: the whole window is the read that shows
+    # what changed among the lines, and narrowing is for finding one error's
+    # lines once it has been seen. The description is asserted whole, since it
+    # is all that tells the model which of the two reads it wants.
+    Scenario() \
+        .when(
+            lambda: logs_tool()
+        ) \
+        .then(
+            all_of(
+                _the_tool_offers(CONTAINING_ARG, {"type": A_STRING_TYPE,
+                                                  "description": THE_CONTAINING_DESCRIPTION}),
+                _the_tool_requires_nothing()
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_log_call_narrowed_to_a_text_asks_the_channel_for_the_lines_containing_it() -> None:
+    # Narrowed where the lines are, by the read tier, and with the text as the
+    # model wrote it: whether case matters is the tier's to decide, once.
+    some_window_start = "2026-08-29T21:50:00Z"
+    some_window_end = "2026-08-29T22:05:00Z"
+    some_fetch_logs = create_autospec(LogFetcher, instance=True, return_value=[])
+
+    Scenario() \
+        .given(
+            some_dispatcher := a_dispatcher(reads_logs=some_fetch_logs)
+        ) \
+        .when(
+            lambda: some_dispatcher.hold(
+                a_call_to(LOGS_TOOL,
+                          window_start=some_window_start,
+                          window_end=some_window_end,
+                          containing=SOME_TEXT_TO_NARROW_BY)
+            )
+        ) \
+        .then(
+            _the_logs_read_were(some_fetch_logs, some_window_start, some_window_end,
+                                containing=SOME_TEXT_TO_NARROW_BY)
+        )
+
+
+@pytest.mark.unit
+def test_a_narrowed_read_says_what_it_was_narrowed_to_before_its_lines() -> None:
+    # Lines shown without it would read as the whole window, and every line
+    # the narrowing left out as a minute the service said nothing.
+    some_line_containing_the_text = f"{A_WINDOW_START} ERROR io-shop: {SOME_TEXT_TO_NARROW_BY}"
+    the_header = (f'Log lines from {A_WINDOW_START} to {AN_ALERT_TIME} '
+                  f'containing "{SOME_TEXT_TO_NARROW_BY}".')
+
+    Scenario() \
+        .given(
+            some_fetch_logs := _a_log_reader_returning([some_line_containing_the_text])
+        ) \
+        .when(
+            lambda: read_logs(
+                a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME,
+                          containing=SOME_TEXT_TO_NARROW_BY),
+                AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                Narrator(SOME_INCIDENT),
+                some_investigation_settings()
+            )
+        ) \
+        .then(
+            _the_result_opens_with(the_header)
+        )
+
+
+@pytest.mark.unit
+def test_a_narrowed_read_that_matched_no_line_says_no_line_contained_the_text() -> None:
+    # Not that the window was empty: the service may have said a great deal
+    # over it, only nothing holding this text.
+    no_lines: list[str] = []
+    the_window_holds_no_line_containing_it = (
+        f'(no log lines in this window contain "{SOME_TEXT_TO_NARROW_BY}")'
+    )
+
+    Scenario() \
+        .given(
+            some_fetch_logs := _a_log_reader_returning(no_lines)
+        ) \
+        .when(
+            lambda: read_logs(
+                a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME,
+                          containing=SOME_TEXT_TO_NARROW_BY),
+                AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                Narrator(SOME_INCIDENT),
+                some_investigation_settings()
+            )
+        ) \
+        .then(
+            _the_model_was_shown([the_window_holds_no_line_containing_it],
+                                 not_shown=[NOTHING_IN_THE_WINDOW])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("blank_text", ["", "   "], ids=["empty", "spaces only"])
+def test_a_blank_text_to_narrow_by_is_refused_with_nothing_read_or_said(blank_text: str) -> None:
+    # Every line contains the empty text, so reading it would be a whole read
+    # recorded as a narrowed one - and a second whole read of a window already
+    # read. Refused as the model's to correct, before anything is asked or
+    # said on the timeline.
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            some_fetch_logs := _a_log_reader_returning([])
+        ) \
+        .when(
+            lambda: read_logs(
+                a_call_to(LOGS_TOOL, containing=blank_text),
+                AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                Narrator(SOME_INCIDENT, published.append),
+                some_investigation_settings()
+            )
+        ) \
+        .then(
+            all_of(
+                _the_model_was_refused_over(CONTAINING_ARG),
+                _nothing_was_read(some_fetch_logs),
+                _nothing_was_published(published)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("not_text", [42, [SOME_TEXT_TO_NARROW_BY]], ids=["a number", "a list"])
+def test_a_text_to_narrow_by_that_is_not_text_is_refused_with_nothing_read_or_said(
+    not_text: object
+) -> None:
+    # The arguments are whatever the model wrote, and a read narrowed to a
+    # number or a list is no read the tier can make.
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            some_fetch_logs := _a_log_reader_returning([])
+        ) \
+        .when(
+            lambda: read_logs(
+                ToolCall(id=DONT_CARE_CALL_ID, name=LOGS_TOOL,
+                         arguments={CONTAINING_ARG: not_text}),
+                AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                Narrator(SOME_INCIDENT, published.append),
+                some_investigation_settings()
+            )
+        ) \
+        .then(
+            all_of(
+                _the_model_was_refused_over(CONTAINING_ARG),
+                _nothing_was_read(some_fetch_logs),
+                _nothing_was_published(published)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_window_read_whole_and_then_narrowed_is_read_both_times() -> None:
+    # Two readings, not one read twice: the narrowed read returns lines the
+    # whole one may have cut for the ceiling, which is what it is for.
+    some_window_start = "2026-08-29T21:50:00Z"
+    some_window_end = "2026-08-29T22:05:00Z"
+    some_fetch_logs = create_autospec(LogFetcher, instance=True, return_value=[])
+    some_dispatcher = a_dispatcher(reads_logs=some_fetch_logs)
+
+    Scenario() \
+        .given(
+            calling(lambda: some_dispatcher.hold(
+                a_call_to(LOGS_TOOL,
+                          window_start=some_window_start,
+                          window_end=some_window_end)
+            ))
+        ) \
+        .when(
+            lambda: some_dispatcher.hold(
+                a_call_to(LOGS_TOOL,
+                          window_start=some_window_start,
+                          window_end=some_window_end,
+                          containing=SOME_TEXT_TO_NARROW_BY)
+            )
+        ) \
+        .then(
+            all_of(
+                _the_result_was_served(),
+                _the_window_was_read(some_fetch_logs, some_window_start, some_window_end,
+                                     narrowed_to=[NOT_NARROWED, SOME_TEXT_TO_NARROW_BY])
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_window_narrowed_to_the_same_text_twice_is_not_read_again() -> None:
+    # The already-read refusal, for a narrowed reading as for a whole one:
+    # nothing further would come back.
+    some_window_start = "2026-08-29T21:50:00Z"
+    some_window_end = "2026-08-29T22:05:00Z"
+    some_fetch_logs = create_autospec(LogFetcher, instance=True, return_value=[])
+    some_dispatcher = a_dispatcher(reads_logs=some_fetch_logs)
+
+    def the_same_narrowed_window_again() -> ToolResult:
+        return some_dispatcher.hold(
+            a_call_to(LOGS_TOOL,
+                      window_start=some_window_start,
+                      window_end=some_window_end,
+                      containing=SOME_TEXT_TO_NARROW_BY)
+        )
+
+    Scenario() \
+        .given(
+            calling(the_same_narrowed_window_again)
+        ) \
+        .when(
+            the_same_narrowed_window_again
+        ) \
+        .then(
+            all_of(
+                the_result_failed(),
+                _the_window_was_read(some_fetch_logs, some_window_start, some_window_end,
+                                     narrowed_to=[SOME_TEXT_TO_NARROW_BY]),
+                _the_result_says_it_was_already_read()
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_narrowed_read_is_published_as_narrowed_when_asked_and_when_read() -> None:
+    # The page and the postmortem read the timeline, and a narrowed read
+    # published as a whole one would tell them the window held nothing else.
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            some_fetch_logs := _a_log_reader_returning(_some_log_lines(SOME_LINES_IN_THE_WINDOW))
+        ) \
+        .when(
+            lambda: read_logs(
+                a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME,
+                          containing=SOME_TEXT_TO_NARROW_BY),
+                AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                Narrator(SOME_INCIDENT, published.append),
+                some_investigation_settings()
+            )
+        ) \
+        .then(
+            _the_reads_published_were_narrowed_to(published, SOME_TEXT_TO_NARROW_BY)
+        )
+
+
+@pytest.mark.unit
+def test_a_narrowed_window_longer_than_one_read_shows_its_last_lines_and_says_how_many_left_out(
+) -> None:
+    # Narrowing does not lift the ceiling: what the channel kept is shown
+    # within it, tail first, as a whole window's lines are.
+    some_narrowed_lines = [f"{line} {SOME_TEXT_TO_NARROW_BY}"
+                           for line in _some_log_lines(SOME_LINES_IN_THE_WINDOW)]
+    the_lines_that_fit = some_narrowed_lines[-SOME_LINES_THAT_FIT:]
+    the_lines_before_them = some_narrowed_lines[:-SOME_LINES_THAT_FIT]
+    the_lines_left_out = len(the_lines_before_them)
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            a_ceiling_holding_the_last_few := _characters_in(the_lines_that_fit),
+            some_fetch_logs := _a_log_reader_returning(some_narrowed_lines)
+        ) \
+        .when(
+            lambda: read_logs(
+                a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME,
+                          containing=SOME_TEXT_TO_NARROW_BY),
+                AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                Narrator(SOME_INCIDENT, published.append),
+                some_investigation_settings(
+                    log_ceiling_characters=a_ceiling_holding_the_last_few
+                )
+            )
+        ) \
+        .then(all_of(
+            _the_model_was_shown(the_lines_that_fit, not_shown=the_lines_before_them),
+            _the_model_was_told(f"{the_lines_left_out} earlier lines were left out"),
+            _the_lines_published_were(published, the_lines_that_fit)
+        ))
+
+
 def _some_log_lines(count: int) -> list[str]:
     """`count` lines the service wrote, a minute apart, each saying which it is."""
     first = parse_iso(A_WINDOW_START)
@@ -396,21 +708,24 @@ def _the_lines_published_were(published: list[IncidentEvent],
 
 def _the_logs_read_were(reader: Mock,
                         window_start: str,
-                        window_end: str) -> Assertion[ToolResult]:
-    """Which window the log channel was actually asked for.
+                        window_end: str,
+                        containing: str | None = NOT_NARROWED) -> Assertion[ToolResult]:
+    """Which window the log channel was actually asked for, and what it was
+    narrowed to - nothing, unless a test says what.
 
     Compared against `call_args` rather than through `assert_called_once_with`,
     which does not survive a spec built from a `Protocol`: `self` is left on the
     signature, so every comparison fails while printing identically.
     """
     def assertion(dont_care_result: ToolResult) -> bool:
-        asked_for = call(window_start=window_start, window_end=window_end)
+        asked_for = call(window_start=window_start, window_end=window_end,
+                         containing=containing)
 
         if reader.call_count != 1 or reader.call_args != asked_for:
             raise AssertionError(
                 f"Expected the logs to be read once over "
-                f"[{window_start}..{window_end}], and they were read "
-                f"{reader.call_count} time(s) as {reader.call_args}"
+                f"[{window_start}..{window_end}] narrowed to [{containing}], and "
+                f"they were read {reader.call_count} time(s) as {reader.call_args}"
             )
 
         return True
@@ -418,10 +733,148 @@ def _the_logs_read_were(reader: Mock,
     return assertion
 
 
-def _nothing_was_read(reader: Mock) -> Assertion[ToolResult]:
-    """A request the dispatcher refused must not also have been served."""
+def _the_window_was_read(reader: Mock,
+                         window_start: str,
+                         window_end: str,
+                         narrowed_to: list[str | None]) -> Assertion[ToolResult]:
+    """The log channel asked for one window once per text, in order - each
+    narrowed to that text, or to nothing where it is `NOT_NARROWED`."""
     def assertion(dont_care_result: ToolResult) -> bool:
+        asked_for = [call(window_start=window_start, window_end=window_end, containing=text)
+                     for text in narrowed_to]
+
+        if reader.call_args_list != asked_for:
+            raise AssertionError(
+                f"Expected the logs over [{window_start}..{window_end}] to be read "
+                f"narrowed to {narrowed_to} in turn, and they were read as "
+                f"{reader.call_args_list}"
+            )
+
+        return True
+
+    return assertion
+
+
+def _nothing_was_read(reader: Mock) -> Assertion[object]:
+    """A request the dispatcher refused must not also have been served."""
+    def assertion(dont_care_result: object) -> bool:
         reader.assert_not_called()
+
+        return True
+
+    return assertion
+
+
+def _nothing_was_published(published: list[IncidentEvent]) -> Assertion[object]:
+    """A call refused in the asking put nothing on the timeline."""
+    def assertion(dont_care_result: object) -> bool:
+        if published:
+            raise AssertionError(f"Expected nothing published, got {published}")
+
+        return True
+
+    return assertion
+
+
+def _the_model_was_refused_over(argument: str) -> Assertion[Served]:
+    """Refused as something for the model to correct, naming the argument it
+    has to correct."""
+    def assertion(served: Served) -> bool:
+        if not served.result.failed:
+            raise AssertionError(f"Expected the call to be refused, and it was served: "
+                                 f"[{served.result.content}].")
+
+        if argument not in served.result.content:
+            raise AssertionError(f"Expected the refusal to name [{argument}], got "
+                                 f"[{served.result.content}].")
+
+        return True
+
+    return assertion
+
+
+def _the_result_was_served() -> Assertion[ToolResult]:
+    def assertion(result: ToolResult) -> bool:
+        if result.failed:
+            raise AssertionError(f"Expected the call to be served, and it was refused: "
+                                 f"[{result.content}].")
+
+        return True
+
+    return assertion
+
+
+def _the_result_says_it_was_already_read() -> Assertion[ToolResult]:
+    """Said rather than answered with the same lines: the useful reply to a
+    repeat is that nothing further is there."""
+    def assertion(result: ToolResult) -> bool:
+        if "already read" not in result.content:
+            raise AssertionError(f"Expected the result to say the window was already read, "
+                                 f"got [{result.content}].")
+
+        return True
+
+    return assertion
+
+
+def _the_result_opens_with(line: str) -> Assertion[Served]:
+    def assertion(served: Served) -> bool:
+        said = served.result.content.splitlines()
+        first = said[0] if said else None
+
+        if first != line:
+            raise AssertionError(f"Expected the result to open with [{line}], got "
+                                 f"[{served.result.content}].")
+
+        return True
+
+    return assertion
+
+
+def _the_reads_published_were_narrowed_to(published: list[IncidentEvent],
+                                           text: str) -> Assertion[Served]:
+    """The request and the lines it returned, each published once and each
+    saying what the read was narrowed to."""
+    def assertion(dont_care_served: Served) -> bool:
+        narrowed_to = [
+            (type(event).__name__, event.containing) for event in published
+            if isinstance(event, RetrievalRequested | LogsRetrieved)
+        ]
+        expected = [(RetrievalRequested.__name__, text), (LogsRetrieved.__name__, text)]
+
+        if narrowed_to != expected:
+            raise AssertionError(f"Expected the reads published as {expected} "
+                                 f"(event, narrowed to), got {narrowed_to}")
+
+        return True
+
+    return assertion
+
+
+def _the_tool_offers(argument: str, schema: dict[str, Any]) -> Assertion[ToolDefinition]:
+    def assertion(tool: ToolDefinition) -> bool:
+        offered = tool.properties.get(argument)
+
+        if offered is None:
+            raise AssertionError(f"Expected {tool.name} to offer [{argument}], and it "
+                                 f"offers only {sorted(tool.properties)}")
+
+        if offered != schema:
+            raise AssertionError(f"Expected {tool.name} to offer [{argument}] as {schema}, "
+                                 f"got {offered}")
+
+        return True
+
+    return assertion
+
+
+def _the_tool_requires_nothing() -> Assertion[ToolDefinition]:
+    """Every argument optional, so a call naming none reads the default window
+    whole."""
+    def assertion(tool: ToolDefinition) -> bool:
+        if tool.required:
+            raise AssertionError(f"Expected {tool.name} to require nothing, got "
+                                 f"{tool.required}")
 
         return True
 

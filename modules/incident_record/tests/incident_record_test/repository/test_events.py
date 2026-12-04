@@ -673,7 +673,9 @@ def test_an_account_written_in_an_older_shape_is_brought_up_before_it_is_read() 
                                   window_start="2026-08-30T10:02:00Z",
                                   window_end="2026-08-30T10:12:00Z",
                                   lines=[SOME_LOG_LINE])
-        one_step_on = Shapes(upcasters={some_logs.kind: [_a_step_adding_a_line]})
+        one_step_on = Shapes(upcasters={
+            some_logs.kind: [*SHIPPED.upcasters.get(some_logs.kind, ()), _a_step_adding_a_line]
+        })
 
         Scenario() \
             .given(

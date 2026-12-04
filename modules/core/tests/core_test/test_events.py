@@ -91,7 +91,7 @@ from core.models.pull_request import OpenedPullRequest
 from core.models.reading import RetrievalChannel
 from core.models.refusal import Refusal
 from core.models.undone import Undone
-from core.stored import FIRST_SHAPE, SHIPPED, NewerShape, Shapes
+from core.stored import FIRST_SHAPE, SHIPPED, NewerShape, Shapes, Upcaster
 from core.telemetry import ARGUS_INCIDENT_ID
 from pydantic import ValidationError
 
@@ -124,6 +124,25 @@ A_LINE_A_STEP_WROTE = "written by the step to the next shape"
 # A kind of event no release of this one publishes - as a newer release's
 # would read to it.
 SOME_KIND_NO_RELEASE_PUBLISHES = "some-kind-of-event-yet-to-come"
+# A text a log read may be narrowed to: only the lines containing it.
+SOME_TEXT_TO_NARROW_TO = "ZeroDivisionError"
+# A request for the logs and the read that answered it, each asking for every
+# line - and each narrowed to the lines containing `SOME_TEXT_TO_NARROW_TO`.
+# Built as the module loads, since the cases below are parametrized by them.
+A_REQUEST_FOR_EVERY_LINE = RetrievalRequested(incident_id=new_id(),
+                                              channel=RetrievalChannel.LOGS,
+                                              window_start=SOME_WINDOW_START,
+                                              window_end=SOME_WINDOW_END)
+A_READ_OF_EVERY_LINE = LogsRetrieved(incident_id=new_id(), window_start=SOME_WINDOW_START,
+                                     window_end=SOME_WINDOW_END, lines=[SOME_LOG_LINE])
+A_NARROWED_REQUEST = RetrievalRequested(incident_id=new_id(),
+                                        channel=RetrievalChannel.LOGS,
+                                        window_start=SOME_WINDOW_START,
+                                        window_end=SOME_WINDOW_END,
+                                        containing=SOME_TEXT_TO_NARROW_TO)
+A_NARROWED_READ = LogsRetrieved(incident_id=new_id(), window_start=SOME_WINDOW_START,
+                                window_end=SOME_WINDOW_END, lines=[SOME_LOG_LINE],
+                                containing=SOME_TEXT_TO_NARROW_TO)
 
 
 @pytest.mark.unit
@@ -206,11 +225,53 @@ def test_a_stored_event_in_an_older_shape_is_brought_up_before_it_is_read() -> N
     Scenario() \
         .given(
             published := _some_logs_retrieved(),
-            one_step_on := Shapes(upcasters={published.kind: [_a_step_adding_a_line]})
+            one_step_on := _a_release_one_step_on(published.kind, _a_step_adding_a_line)
         ) \
         .when(lambda: parse_stored_event(published.kind, SHIPPED.current(published.kind),
                                          published.model_dump(mode="json"), one_step_on)) \
         .then(_it_carries([SOME_LOG_LINE, A_LINE_A_STEP_WROTE]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("published", [A_REQUEST_FOR_EVERY_LINE, A_READ_OF_EVERY_LINE],
+                         ids=["the-request", "the-read"])
+def test_a_log_read_stored_before_one_could_be_narrowed_is_read_as_asking_for_every_line(
+        published: RetrievalRequested | LogsRetrieved) -> None:
+    # Stored in the first shape, which had no `containing`: every read then
+    # asked for every line, and is read back as having asked for them.
+    Scenario() \
+        .given(stored := published.model_dump(mode="json", exclude={"containing"})) \
+        .when(lambda: parse_stored_event(published.kind, FIRST_SHAPE, stored)) \
+        .then(_it_was_narrowed_to(None))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("published", [A_NARROWED_REQUEST, A_NARROWED_READ],
+                         ids=["the-request", "the-read"])
+def test_a_narrowed_log_read_is_read_back_narrowed_to_the_text_it_asked_for(
+        published: RetrievalRequested | LogsRetrieved) -> None:
+    # The text kept, so the account says the read left lines out, and which.
+    Scenario() \
+        .given(published) \
+        .when(lambda: parse_stored_event(published.kind, SHIPPED.current(published.kind),
+                                         published.model_dump(mode="json"))) \
+        .then(all_of(_it_was_narrowed_to(SOME_TEXT_TO_NARROW_TO),
+                     _it_is(published)))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("published", [A_NARROWED_REQUEST, A_NARROWED_READ],
+                         ids=["the-request", "the-read"])
+def test_a_log_read_stored_in_a_shape_after_the_one_this_release_writes_is_newer(
+        published: RetrievalRequested | LogsRetrieved) -> None:
+    # Written by a newer release, which knows something about a log read this
+    # one does not: waited for, rather than read without it.
+    Scenario() \
+        .given(the_shape_after_this_release_s := SHIPPED.current(published.kind) + 1) \
+        .when(attempting(lambda: parse_stored_event(published.kind,
+                                                    the_shape_after_this_release_s,
+                                                    published.model_dump(mode="json")))) \
+        .then(an_error_was_raised(NewerShape))
 
 
 @pytest.mark.unit
@@ -1048,6 +1109,27 @@ def _some_logs_retrieved() -> LogsRetrieved:
 
 def _a_step_adding_a_line(raw: dict[str, Any]) -> dict[str, Any]:
     return {**raw, "lines": [*raw["lines"], A_LINE_A_STEP_WROTE]}
+
+
+def _a_release_one_step_on(kind: str, step: Upcaster) -> Shapes:
+    """The shapes a release shipping `step` after every step this one ships
+    would read with - so a row this release writes is one step behind there."""
+    return Shapes(upcasters={**SHIPPED.upcasters,
+                             kind: [*SHIPPED.upcasters.get(kind, ()), step]})
+
+
+def _it_was_narrowed_to(expected: str | None) -> Assertion[object]:
+    def assertion(read_back: object) -> bool:
+        if not isinstance(read_back, RetrievalRequested | LogsRetrieved):
+            raise AssertionError(f"Expected a log read, got [{type(read_back).__name__}].")
+
+        if read_back.containing != expected:
+            raise AssertionError(f"Expected the read narrowed to [{expected}], got "
+                                 f"[{read_back.containing}].")
+
+        return True
+
+    return assertion
 
 
 def _it_carries(lines: list[str]) -> Assertion[LogsRetrieved]:

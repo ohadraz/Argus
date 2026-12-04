@@ -33,7 +33,7 @@ from narration.levels import (
     said_as_a_level,
     said_as_a_share,
 )
-from narration.logs import LogLine, a_log_line, the_minutes_logged
+from narration.logs import LogLine, a_log_line, the_minutes_logged, what_narrowed_reads_leave_out
 from narration.metrics import BucketRow, a_bucket_row
 from narration.money import said_as_money
 from narration.narrating import (
@@ -137,6 +137,7 @@ __all__ = [
     "the_revisions",
     "the_short_forms",
     "what_the_action_does",
+    "what_narrowed_reads_leave_out",
     "what_to_do",
     "what_was_done",
     "what_was_not_done",

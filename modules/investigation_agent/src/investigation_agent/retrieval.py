@@ -47,10 +47,15 @@ class LogFetcher(Protocol):
     Always a window, never an alert anchor - by the time the loop reads logs it
     has an onset, and the point of two-phase retrieval is to spend the
     expensive phase around that onset. Keyword-only for `MetricsFetcher`'s
-    reason.
+    reason. `containing` narrows it to the lines holding that text, matched
+    without regard to case.
     """
 
-    def __call__(self, *, window_start: str, window_end: str) -> list[str]: ...
+    def __call__(self,
+                 *,
+                 window_start: str,
+                 window_end: str,
+                 containing: str | None = None) -> list[str]: ...
 
 
 class ChangeFetcher(Protocol):

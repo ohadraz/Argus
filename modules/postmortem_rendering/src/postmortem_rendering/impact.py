@@ -26,6 +26,7 @@ from narration import (
     said_as_a_share,
     said_as_a_time,
     said_as_money,
+    what_narrowed_reads_leave_out,
 )
 from pydantic import BaseModel, ConfigDict
 
@@ -284,11 +285,18 @@ def _the_logs_in_the_gap(impact: Impact | None) -> Line | None:
                    Run(text="."))
 
     serving = _whether_serving_as_before(logs)
+    # Where any read was narrowed, what those reads cannot say, after where the
+    # whole reads ended: a line they did not return may still have been logged.
+    narrowed = ((Run(text=f" {what_narrowed_reads_leave_out(logs.narrowed_to)}"),)
+                if logs.narrowed_to else ())
 
     if logs.read_until is None:
-        return Line(runs=(*reached, *serving))
+        return Line(runs=(*reached, *narrowed, *serving))
 
     who_read = "They were" if logs.labels else "The logs were"
+    # Whole reads, where any was narrowed: a narrowed read may have run past
+    # where they ended.
+    whole = " whole" if logs.narrowed_to else ""
     when = ", when the alert was raised" if logs.read_until_the_alert else ""
     # Once where the reading ended where they reach: said twice, one instant
     # reads as two facts.
@@ -296,9 +304,10 @@ def _the_logs_in_the_gap(impact: Impact | None) -> Line | None:
         Run.a_moment(logs.read_until),)
 
     return Line(runs=(*reached,
-                      Run(text=f" {who_read} read up to "),
+                      Run(text=f" {who_read} read{whole} up to "),
                       *read_until,
                       Run(text=f"{when}."),
+                      *narrowed,
                       *serving))
 
 

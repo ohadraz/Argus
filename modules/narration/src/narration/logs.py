@@ -9,7 +9,7 @@ never labelled is still a line Argus read.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 from pydantic import BaseModel
 
@@ -73,6 +73,21 @@ def a_log_line(text: str) -> LogLine:
         when=a_moment(stamp) if stamp else "",
         message=" ".join(rest)
     )
+
+
+def what_narrowed_reads_leave_out(texts: Sequence[str]) -> str:
+    """What reads narrowed to `texts` cannot say, as a sentence: a line they
+    did not return may still have been logged.
+
+    Said once, because the postmortem's brief and the document both say it,
+    and must say it alike. `texts` is never empty: with no narrowed read there
+    is nothing to say.
+    """
+    quoted = [f'"{text}"' for text in texts]
+    joined = quoted[0] if len(quoted) == 1 else f"{', '.join(quoted[:-1])} or {quoted[-1]}"
+
+    return (f"Some reads asked only for lines containing {joined}: a line they did not "
+            f"return may still have been logged.")
 
 
 def the_minutes_logged(logs: Iterable[LogLine]) -> list[str]:

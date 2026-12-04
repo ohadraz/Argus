@@ -21,11 +21,29 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from core.stored import FIRST_SHAPE, NewerShape, Shapes, Unreadable, up_to_date
+from core.events import LogsRetrieved, RetrievalRequested
+from core.stored import (
+    FIRST_SHAPE,
+    POSTMORTEM,
+    SHIPPED,
+    NewerShape,
+    Shapes,
+    Unreadable,
+    up_to_date,
+)
 
 SOME_KIND = "some-kind"
 ANOTHER_KIND = "another-kind"
 SOME_ROW = {"said": "something"}
+# The kinds a log read narrowed to the lines containing a text added a field
+# to: the request for the logs and the read that answered it, each by its
+# event's own `kind`, and the postmortem, whose gap in the logs says what the
+# reads were narrowed to.
+THE_KINDS_A_NARROWED_READ_ADDED_A_FIELD_TO = [
+    RetrievalRequested.model_fields["kind"].default,
+    LogsRetrieved.model_fields["kind"].default,
+    POSTMORTEM
+]
 
 
 @pytest.mark.unit
@@ -105,10 +123,24 @@ def test_a_shape_below_the_first_is_no_shape(shape: int) -> None:
 
 @pytest.mark.unit
 def test_the_shapes_a_reader_is_given_by_default_are_the_shipped_ones() -> None:
-    # Every kind starts at its first shape: no upcaster ships yet.
+    # A kind no shipped step names is at its first shape, and read as written.
     Scenario() \
         .when(lambda: up_to_date(SOME_KIND, FIRST_SHAPE, SOME_ROW)) \
         .then(the_answer_was(SOME_ROW))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kind", THE_KINDS_A_NARROWED_READ_ADDED_A_FIELD_TO,
+                         ids=["the-request", "the-read", "the-postmortem"])
+def test_a_kind_a_field_was_added_to_is_written_past_its_first_shape(kind: str) -> None:
+    # A field added to a stored kind takes a step, defaulted or not: a row
+    # written with it, read by a release that does not know it, is waited for
+    # rather than read as though the field were not there. Past its first,
+    # not one on from it: a field added later takes a step of its own.
+    Scenario() \
+        .given(kind) \
+        .when(lambda: SHIPPED.current(kind)) \
+        .then(_past_its_first_shape(kind))
 
 
 @pytest.mark.unit
@@ -136,6 +168,17 @@ def _marking(step: str) -> Any:
         return {**raw, "steps": [*raw.get("steps", []), step]}
 
     return upcast
+
+
+def _past_its_first_shape(kind: str) -> Assertion[int]:
+    def assertion(shape: int) -> bool:
+        if shape <= FIRST_SHAPE:
+            raise AssertionError(f"Expected [{kind}] written past its first shape "
+                                 f"[{FIRST_SHAPE}], and it is written in shape [{shape}].")
+
+        return True
+
+    return assertion
 
 
 def _it_was_brought_up_through(expected: list[str]) -> Assertion[Any]:

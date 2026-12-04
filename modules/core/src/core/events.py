@@ -152,6 +152,9 @@ class RetrievalRequested(_Event):
     channel: RetrievalChannel
     window_start: str | None = None
     window_end: str | None = None
+    # The text a log read was narrowed to, where it was - a read that asked
+    # for the lines holding it, and nothing about the rest.
+    containing: str | None = None
 
     @property
     def may_rule_out(self) -> bool:
@@ -193,6 +196,10 @@ class LogsRetrieved(_Event):
     Whole rather than as a reference to fetch again: the log store moves on,
     and a page that re-asked would show what the service says now instead of
     what Argus read - which is the difference between an account and a guess.
+
+    `containing` is the text the read was narrowed to, where it was: its lines
+    are every one holding that text, and say nothing of the lines that do not -
+    so what is absent from them is absent only from the narrowing.
     """
 
     kind: Literal["logs-retrieved"] = "logs-retrieved"
@@ -201,6 +208,7 @@ class LogsRetrieved(_Event):
     window_start: str
     window_end: str
     lines: list[str]
+    containing: str | None = None
 
 
 class ChangesRetrieved(_Event):

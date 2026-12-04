@@ -290,6 +290,91 @@ def test_logs_that_show_nothing_of_the_unseen_stretch_are_said_to_show_nothing(
 
 
 @pytest.mark.unit
+def test_logs_read_only_narrowed_to_a_text_are_not_said_unread() -> None:
+    # A read narrowed to a text is a read, though it returned nothing and no
+    # whole read ended anywhere: said unread, the summary tells a reader nobody
+    # looked at logs the investigation asked for.
+    some_narrowing = "fallback unavailable"
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(log_lines=[], log_reading_ended=None,
+                                           logs_narrowed_to=[some_narrowing]),
+            measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET,
+                                            duration_in_hours=0.5)
+        ) \
+        .when(
+            lambda: the_executive_summary(evidence, measured, SOME_CAUSE, "")
+        ) \
+        .then(all_of(
+            _says("No log line read reaches into that stretch."),
+            _does_not_say("No logs were read.")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("read_until", "said_of_the_reading"), [
+    (ONSET + timedelta(minutes=20),
+     "The service's own logs reach into that stretch until 12:04 UTC, and they were read whole "
+     "up to 12:20 UTC."),
+    (ONSET + timedelta(minutes=4),
+     "The service's own logs reach into that stretch until 12:04 UTC, as far as they were read "
+     "whole."),
+    (None, "The service's own logs reach into that stretch until 12:04 UTC.")
+], ids=["whole-reading-ended-past-the-reach", "whole-reading-ended-at-the-reach",
+        "no-whole-reading-ended"])
+def test_logs_some_reads_narrowed_to_a_text_say_the_reading_whole_and_what_the_narrowed_leave_out(
+        read_until: datetime | None, said_of_the_reading: str) -> None:
+    # Only a whole read ends a reading: "read up to 12:20 UTC" beside reads that
+    # asked only for lines holding a text would say nothing else was logged
+    # before then. And what a narrowed read cannot say follows, in the words
+    # the brief says it in.
+    some_narrowing = "fallback unavailable"
+    logged_at_the_reach = ONSET + timedelta(minutes=4)
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                log_lines=[f"{to_iso(logged_at_the_reach)} WARN io-shop: {some_narrowing}"],
+                log_reading_ended=read_until,
+                logs_narrowed_to=[some_narrowing]),
+            measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET,
+                                            duration_in_hours=0.5)
+        ) \
+        .when(
+            lambda: the_executive_summary(evidence, measured, SOME_CAUSE, "")
+        ) \
+        .then(
+            _says(f"{said_of_the_reading} Some reads asked only for lines containing "
+                  f"\"{some_narrowing}\": a line they did not return may still have been logged.")
+        )
+
+
+@pytest.mark.unit
+def test_logs_no_read_narrowed_say_nothing_of_what_a_narrowed_read_leaves_out() -> None:
+    # Every read was whole: nothing was asked only for some lines, and saying a
+    # line may still have been logged would cast doubt on reads that left none
+    # out.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                log_lines=[f"{to_iso(ONSET + timedelta(minutes=4))} WARN io-shop: dont care"],
+                log_reading_ended=ONSET + timedelta(minutes=20),
+                logs_narrowed_to=[]),
+            measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET,
+                                            duration_in_hours=0.5)
+        ) \
+        .when(
+            lambda: the_executive_summary(evidence, measured, SOME_CAUSE, "")
+        ) \
+        .then(all_of(
+            _says("The service's own logs reach into that stretch until 12:04 UTC, and they "
+                  "were read up to 12:20 UTC."),
+            _does_not_say("asked only for lines containing")
+        ))
+
+
+@pytest.mark.unit
 def test_with_no_onset_measured_the_summary_says_so_and_dates_it_from_the_alert() -> None:
     # Never as when it broke: the alert is when the rule fired.
     Scenario() \

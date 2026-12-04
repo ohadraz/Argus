@@ -17,6 +17,12 @@ over, since waiting would stop everything behind it for good (`Unreadable`).
 The shapes a kind has been through are a value handed to `up_to_date`, not a
 registry anybody writes into: the shipped ones by default (`SHIPPED`), and a
 test's own where a test needs steps no release has shipped.
+
+A field added to a stored kind takes a step, default or not, and so does a value
+one of its fields could not hold before, so an older reader waits rather than
+misreads: one that ignored a field it does not know would read a narrowed log
+read as a whole one, and say so, and one handed a value it does not know would
+pass the row over as one nobody can read.
 """
 
 from __future__ import annotations
@@ -75,9 +81,37 @@ POSTMORTEM: Final = "postmortem"
 EXECUTIVE_SYNOPSIS: Final = "executive-synopsis"
 # The fix Code-Fix claimed before writing any of it.
 FIX_CLAIM: Final = "fix-claim"
+# A channel asked about a span of time, as the event log stores it.
+RETRIEVAL_REQUESTED: Final = "retrieval-requested"
+# The lines a log read returned, as the event log stores them.
+LOGS_RETRIEVED: Final = "logs-retrieved"
+
+
+def read_whole(raw: Any) -> Any:
+    """A log request or read stored before reads could be narrowed: every one
+    of them was a read of the whole window."""
+    return {**raw, "containing": None}
+
+
+def narrowed_to_nothing(raw: Any) -> Any:
+    """A postmortem stored before log reads could be narrowed: where it says
+    what the logs show of a stretch the metrics missed, none of the reads
+    behind it was narrowed."""
+    impact = raw.get("impact")
+    if not isinstance(impact, dict) or not isinstance(impact.get("logs_in_the_gap"), dict):
+        return raw
+
+    gap = {**impact["logs_in_the_gap"], "narrowed_to": []}
+
+    return {**raw, "impact": {**impact, "logs_in_the_gap": gap}}
+
 
 # The shapes this release reads and writes.
-SHIPPED: Final = Shapes()
+SHIPPED: Final = Shapes(upcasters={
+    RETRIEVAL_REQUESTED: (read_whole,),
+    LOGS_RETRIEVED: (read_whole,),
+    POSTMORTEM: (narrowed_to_nothing,)
+})
 
 
 def up_to_date(kind: str, shape: int, raw: Any, shapes: Shapes = SHIPPED) -> Any:

@@ -48,6 +48,7 @@ from core.events import (
     IncidentEvent,
     IncidentRemembered,
     LeadWeighed,
+    LogsRetrieved,
     MessageUnderstood,
     MetricsRetrieved,
     MitigationResumed,
@@ -244,6 +245,16 @@ UNNAMED_PERSON = "A person"
 SOME_EXPLANATION = ("The scrape selects the metrics port by its old name, so "
                     "scrape.yaml would have to name http-metrics instead.")
 
+# A text a log read may be narrowed to: only the lines containing it.
+SOME_TEXT_TO_NARROW_TO = "ZeroDivisionError"
+# How a request for the logs is said, up to what it was narrowed to and its
+# window.
+THE_LOGS_ASKED_FOR = "Asked for the service's log lines"
+# How many lines a read came back with: one, said as one line, and more.
+ONE_LINE = 1
+SOME_LINES = 3
+DONT_CARE_LOG_LINE = "2026-08-30T10:14:00Z ERROR io-shop: dont care"
+
 
 # Built here rather than with the helpers at the end, because the parametrized
 # cases below are built as the module loads.
@@ -408,6 +419,79 @@ def test_a_line_says_whether_it_may_support_a_rule_out_as_its_event_does(
         .given(some_request) \
         .when(lambda: build_narration([some_request])[0].may_rule_out) \
         .then(the_answer_was(some_request.may_rule_out))
+
+
+@pytest.mark.unit
+def test_a_log_request_narrowed_to_a_text_says_the_text_before_its_window() -> None:
+    # A reader told only the window takes the lines that came back for every
+    # line the service logged there.
+    some_request = RetrievalRequested(
+        incident_id=new_id(),
+        channel=RetrievalChannel.LOGS,
+        window_start=AN_EARLIER_MINUTE,
+        window_end=SOME_MINUTE,
+        containing=SOME_TEXT_TO_NARROW_TO
+    )
+
+    Scenario() \
+        .given(some_request) \
+        .when(lambda: build_narration([some_request])) \
+        .then(all_of(
+            _the_only_line_mentions(
+                f"{THE_LOGS_ASKED_FOR} containing \"{SOME_TEXT_TO_NARROW_TO}\", "),
+            _the_only_line_mentions(SOME_MINUTE_BY_THE_CLOCK)
+        ))
+
+
+@pytest.mark.unit
+def test_a_log_request_for_every_line_names_no_text() -> None:
+    some_request = RetrievalRequested(
+        incident_id=new_id(),
+        channel=RetrievalChannel.LOGS,
+        window_start=AN_EARLIER_MINUTE,
+        window_end=SOME_MINUTE
+    )
+
+    Scenario() \
+        .given(some_request) \
+        .when(lambda: build_narration([some_request])) \
+        .then(_the_only_line_mentions(f"{THE_LOGS_ASKED_FOR}, "))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("read", "said_as"), [(ONE_LINE, "line"), (SOME_LINES, "lines")],
+                         ids=["one-line", "several-lines"])
+def test_a_narrowed_log_read_says_how_many_lines_contained_the_text(read: int,
+                                                                     said_as: str) -> None:
+    # A count alone reads as every line the window held.
+    some_read = LogsRetrieved(
+        incident_id=new_id(),
+        window_start=AN_EARLIER_MINUTE,
+        window_end=SOME_MINUTE,
+        lines=[DONT_CARE_LOG_LINE] * read,
+        containing=SOME_TEXT_TO_NARROW_TO
+    )
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(_the_only_line_reads(
+            f"Read back {read} log {said_as} containing \"{SOME_TEXT_TO_NARROW_TO}\""))
+
+
+@pytest.mark.unit
+def test_a_log_read_of_every_line_says_how_many_came_back_and_no_text() -> None:
+    some_read = LogsRetrieved(
+        incident_id=new_id(),
+        window_start=AN_EARLIER_MINUTE,
+        window_end=SOME_MINUTE,
+        lines=[DONT_CARE_LOG_LINE] * SOME_LINES
+    )
+
+    Scenario() \
+        .given(some_read) \
+        .when(lambda: build_narration([some_read])) \
+        .then(_the_only_line_reads(f"Read back {SOME_LINES} log lines"))
 
 
 @pytest.mark.unit

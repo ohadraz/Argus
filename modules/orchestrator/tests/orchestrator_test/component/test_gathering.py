@@ -32,7 +32,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
 from argus_testkit.assertions import an_error_was_raised
 from argus_testkit.scenario import attempting
-from core import new_id, parse_iso, utc_now
+from core import new_id, parse_iso, to_iso, utc_now
 from core.anomaly import AnomalyThresholds
 from core.events import (
     ActionRecommended,
@@ -595,6 +595,151 @@ def test_an_incident_that_read_no_logs_says_no_reading_of_them_ended(
 
 
 @pytest.mark.component
+def test_the_lines_a_read_narrowed_to_a_text_returned_are_among_the_log_lines(
+        a_clean_database: None) -> None:
+    # Narrowed, a read returns fewer lines, and every one it returns is a line
+    # the service logged: true evidence, carried as a whole read's are.
+    some_narrowing = "fallback unavailable"
+    some_log_line = f"12:04 ERROR checkout: {some_narrowing}"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _an_incident_that_ended(conn),
+                calling(lambda: events.record(conn, LogsRetrieved(
+                    incident_id=incident_id,
+                    window_start=SOME_WINDOW_START,
+                    window_end=SOME_WINDOW_END,
+                    lines=[some_log_line],
+                    containing=some_narrowing
+                )))
+            ) \
+            .when(
+                lambda: gather_evidence(conn, incident_id)
+            ) \
+            .then(
+                _mentions_among(lambda evidence: evidence.log_lines, some_log_line)
+            )
+
+
+@pytest.mark.component
+def test_a_read_narrowed_to_a_text_past_the_last_whole_one_moves_no_reading_end(
+        a_clean_database: None) -> None:
+    # Only a whole read speaks to what is absent: past where the whole reads
+    # ended, a line a narrowed read did not return may still have been logged,
+    # and "nothing after that was read" would say it was not.
+    some_whole_reading_end = parse_iso(SOME_WINDOW_END)
+    some_narrowed_reading_end = to_iso(some_whole_reading_end + timedelta(minutes=30))
+    dont_care_narrowing = "fallback unavailable"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _an_incident_that_ended(conn),
+                calling(lambda: events.record(conn, LogsRetrieved(
+                    incident_id=incident_id,
+                    window_start=SOME_WINDOW_START,
+                    window_end=SOME_WINDOW_END,
+                    lines=[]
+                ))),
+                calling(lambda: events.record(conn, LogsRetrieved(
+                    incident_id=incident_id,
+                    window_start=SOME_WINDOW_START,
+                    window_end=some_narrowed_reading_end,
+                    lines=[],
+                    containing=dont_care_narrowing
+                )))
+            ) \
+            .when(
+                lambda: gather_evidence(conn, incident_id)
+            ) \
+            .then(
+                _the_logs_were_read_until(some_whole_reading_end)
+            )
+
+
+@pytest.mark.component
+def test_an_incident_that_read_the_logs_only_narrowed_says_no_whole_reading_of_them_ended(
+        a_clean_database: None) -> None:
+    dont_care_narrowing = "fallback unavailable"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _an_incident_that_ended(conn),
+                calling(lambda: events.record(conn, LogsRetrieved(
+                    incident_id=incident_id,
+                    window_start=SOME_WINDOW_START,
+                    window_end=SOME_WINDOW_END,
+                    lines=[],
+                    containing=dont_care_narrowing
+                )))
+            ) \
+            .when(
+                lambda: gather_evidence(conn, incident_id)
+            ) \
+            .then(
+                _the_logs_were_read_until(None)
+            )
+
+
+@pytest.mark.component
+def test_the_evidence_carries_each_text_the_logs_were_narrowed_to_once_as_first_asked(
+        a_clean_database: None) -> None:
+    # What tells a reader which lines a read left out: any without one of
+    # these. A text asked again is one text, and a whole read narrows nothing.
+    some_narrowing = "fallback unavailable"
+    another_narrowing = "checkout"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _an_incident_that_ended(conn),
+                calling(lambda: _recorded_in_order(conn, [
+                    LogsRetrieved(incident_id=incident_id, window_start=SOME_WINDOW_START,
+                                  window_end=SOME_WINDOW_END, lines=[],
+                                  containing=some_narrowing),
+                    LogsRetrieved(incident_id=incident_id, window_start=SOME_WINDOW_START,
+                                  window_end=SOME_WINDOW_END, lines=[]),
+                    LogsRetrieved(incident_id=incident_id, window_start=SOME_WINDOW_START,
+                                  window_end=SOME_WINDOW_END, lines=[],
+                                  containing=another_narrowing),
+                    LogsRetrieved(incident_id=incident_id, window_start=SOME_WINDOW_START,
+                                  window_end=SOME_WINDOW_END, lines=[],
+                                  containing=some_narrowing)
+                ]))
+            ) \
+            .when(
+                lambda: gather_evidence(conn, incident_id)
+            ) \
+            .then(
+                _the_logs_were_narrowed_to([some_narrowing, another_narrowing])
+            )
+
+
+@pytest.mark.component
+def test_an_incident_that_read_the_logs_whole_carries_nothing_they_were_narrowed_to(
+        a_clean_database: None) -> None:
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _an_incident_that_ended(conn),
+                calling(lambda: events.record(conn, LogsRetrieved(
+                    incident_id=incident_id,
+                    window_start=SOME_WINDOW_START,
+                    window_end=SOME_WINDOW_END,
+                    lines=[]
+                )))
+            ) \
+            .when(
+                lambda: gather_evidence(conn, incident_id)
+            ) \
+            .then(
+                _the_logs_were_narrowed_to([])
+            )
+
+
+@pytest.mark.component
 def test_the_evidence_carries_where_the_furthest_read_of_the_changes_ended(
         a_clean_database: None) -> None:
     # What tells a change only the walk found, made past the end of the
@@ -887,6 +1032,66 @@ def test_what_came_of_a_read_the_investigation_makes_is_what_was_asked_and_answe
             ) \
             .then(
                 the_answer_was(reading)
+            )
+
+
+@pytest.mark.component
+def test_logs_every_read_of_which_was_narrowed_to_a_text_are_said_read_only_narrowed(
+        a_clean_database: None) -> None:
+    # None of those coming back says nothing of the lines holding anything
+    # else: said read, an empty list would read as a service that logged
+    # nothing.
+    some_narrowing = "fallback unavailable"
+    another_narrowing = "checkout"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _an_incident_that_ended(conn),
+                calling(lambda: _recorded_in_order(conn, [
+                    LogsRetrieved(incident_id=incident_id, window_start=SOME_WINDOW_START,
+                                  window_end=SOME_WINDOW_END, lines=[],
+                                  containing=some_narrowing),
+                    LogsRetrieved(incident_id=incident_id, window_start=SOME_WINDOW_START,
+                                  window_end=SOME_WINDOW_END, lines=[],
+                                  containing=another_narrowing)
+                ]))
+            ) \
+            .when(
+                lambda: gather_evidence(conn, incident_id).logs_reading
+            ) \
+            .then(
+                the_answer_was(ChannelReading.ONLY_NARROWED)
+            )
+
+
+@pytest.mark.component
+def test_logs_read_whole_once_among_reads_narrowed_to_a_text_are_said_read(
+        a_clean_database: None) -> None:
+    # The whole read speaks to every line in its window, however many others
+    # asked only for some.
+    dont_care_narrowing = "fallback unavailable"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _an_incident_that_ended(conn),
+                calling(lambda: _recorded_in_order(conn, [
+                    LogsRetrieved(incident_id=incident_id, window_start=SOME_WINDOW_START,
+                                  window_end=SOME_WINDOW_END, lines=[],
+                                  containing=dont_care_narrowing),
+                    LogsRetrieved(incident_id=incident_id, window_start=SOME_WINDOW_START,
+                                  window_end=SOME_WINDOW_END, lines=[]),
+                    LogsRetrieved(incident_id=incident_id, window_start=SOME_WINDOW_START,
+                                  window_end=SOME_WINDOW_END, lines=[],
+                                  containing=dont_care_narrowing)
+                ]))
+            ) \
+            .when(
+                lambda: gather_evidence(conn, incident_id).logs_reading
+            ) \
+            .then(
+                the_answer_was(ChannelReading.READ)
             )
 
 
@@ -4176,6 +4381,18 @@ def _the_logs_were_read_until(expected: datetime | None) -> Assertion[IncidentEv
             raise AssertionError(
                 f"Expected the logs to have been read until {expected}, and the evidence "
                 f"says {evidence.log_reading_ended}.")
+
+        return True
+
+    return assertion
+
+
+def _the_logs_were_narrowed_to(expected: list[str]) -> Assertion[IncidentEvidence]:
+    def assertion(evidence: IncidentEvidence) -> bool:
+        if evidence.logs_narrowed_to != expected:
+            raise AssertionError(
+                f"Expected the logs to have been narrowed to {expected}, and the evidence "
+                f"says {evidence.logs_narrowed_to}.")
 
         return True
 

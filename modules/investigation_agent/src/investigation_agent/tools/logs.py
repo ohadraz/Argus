@@ -30,11 +30,26 @@ from investigation_agent.tools.windows import window_of, window_properties
 
 LOGS_TOOL: Final = "get_logs"
 
+# The argument a read is narrowed by. Named once because the schema offers it
+# and the read takes it back.
+CONTAINING_ARG: Final = "containing"
+
 _NOTHING_IN_THIS_WINDOW = "(no log lines in this window)"
+
+# What narrowing costs, said where it is offered: a read narrowed to an error's
+# name leaves out the lines that are not errors, and the line deciding a cause
+# is as often a warning or a notice of what changed.
+_CONTAINING_DESCRIPTION = (
+    "Only the lines containing this text, matched without regard to case - an error's "
+    "name, a component, a flag. Every other line is left out, the service's own account "
+    "of what changed among them, so read the window whole before narrowing it. Leave it "
+    "out for every line."
+)
 
 
 def logs_tool() -> ToolDefinition:
-    """The offer: read the service's own account of one window."""
+    """The offer: read the service's own account of one window, whole or
+    narrowed to the lines holding a text."""
     return ToolDefinition(
         name=LOGS_TOOL,
         description=(
@@ -44,7 +59,10 @@ def logs_tool() -> ToolDefinition:
             "window wider than the maximum is clamped at its start, and you are told "
             "when that happened."
         ),
-        properties=window_properties(),
+        properties={
+            **window_properties(),
+            CONTAINING_ARG: {"type": "string", "description": _CONTAINING_DESCRIPTION}
+        },
         required=[]
     )
 
@@ -63,7 +81,20 @@ def read_logs(call: ToolCall,
     which is the one moment the service is known to have been unhealthy. With
     no alert time to end at it runs a short way past the onset instead, which
     is the same window the loop read before the model had any say.
+
+    Narrowed where the call names a text, which is kept as written: the read
+    tier matches it without regard to case, and the model is told back the
+    text it asked for. A text of nothing narrows to nothing anybody meant, so
+    it is refused rather than read.
     """
+    containing = call.arguments.get(CONTAINING_ARG)
+
+    if containing is not None and (not isinstance(containing, str) or not containing.strip()):
+        return could_not_serve(call, (
+            f"{CONTAINING_ARG} has to be some text to look for, and {containing!r} is none. "
+            f"Leave it out to read every line."
+        ))
+
     onset_at = parse_iso(onset)
     window = window_of(
         call,
@@ -80,7 +111,7 @@ def read_logs(call: ToolCall,
     was_clamped = start < earliest_affordable
     start = max(start, earliest_affordable)
 
-    reading = Reading(RetrievalChannel.LOGS, to_iso(start), to_iso(end))
+    reading = Reading(RetrievalChannel.LOGS, to_iso(start), to_iso(end), containing)
     if was_already_read(reading, already_read):
         return could_not_serve(call, (
             f"you already read the log lines for {reading} in this investigation, and "
@@ -92,10 +123,12 @@ def read_logs(call: ToolCall,
         RetrievalRequested,
         channel=RetrievalChannel.LOGS,
         window_start=to_iso(start),
-        window_end=to_iso(end)
+        window_end=to_iso(end),
+        containing=containing
     )
     try:
-        lines = fetch_logs(window_start=to_iso(start), window_end=to_iso(end))
+        lines = fetch_logs(window_start=to_iso(start), window_end=to_iso(end),
+                           containing=containing)
     except Exception as error:
         # Reported rather than raised, for the reason an inverted window is:
         # everything already retrieved has been paid for, and the model has
@@ -122,11 +155,17 @@ def read_logs(call: ToolCall,
         LogsRetrieved,
         window_start=to_iso(start),
         window_end=to_iso(end),
-        lines=shown.lines
+        lines=shown.lines,
+        containing=containing
     )
+    # A narrowed read that found nothing says what it looked for: no line
+    # holding a text is a finding about the text, not a service gone quiet.
+    narrowed = f' containing "{containing}"' if containing is not None else ""
+    nothing = (f'(no log lines in this window contain "{containing}")' if containing is not None
+               else _NOTHING_IN_THIS_WINDOW)
     said = [
-        f"Log lines from {to_iso(start)} to {to_iso(end)}.",
-        *(shown.lines or [_NOTHING_IN_THIS_WINDOW])
+        f"Log lines from {to_iso(start)} to {to_iso(end)}{narrowed}.",
+        *(shown.lines or [nothing])
     ]
 
     if shown.left_out or shown.last_line_cut:

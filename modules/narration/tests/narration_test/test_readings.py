@@ -76,12 +76,17 @@ def test_nothing_is_said_where_both_kinds_have_rows() -> None:
 @pytest.mark.parametrize(("reading", "said"), [
     (ChannelReading.READ, "Read; none came back."),
     (ChannelReading.ONLY_SINCE_ARGUS_ACTED, "Read; none came back."),
+    (ChannelReading.ONLY_NARROWED, "Read only for the lines holding a text; none came back, and "
+                                   "a line holding anything else may still have been logged."),
     (ChannelReading.NOT_ASKED, "Not read."),
     (ChannelReading.UNANSWERED, "Asked for; no answer came back.")
 ])
 @pytest.mark.unit
 def test_no_log_message_listed_is_said_by_what_came_of_reading_the_logs(
         reading: ChannelReading, said: str) -> None:
+    # Read only narrowed, none coming back says nothing of the lines holding
+    # anything else: "Read; none came back." would say the service logged
+    # nothing.
     Scenario() \
         .when(
             lambda: no_logs_listed(reading)

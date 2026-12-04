@@ -194,12 +194,14 @@ def logs_in_the_gap_of(evidence: IncidentEvidence,
     labels = labels_reaching_into(evidence.log_lines, since, until)
 
     return LogsInTheGap(
-        read=bool(evidence.log_lines) or read_until is not None,
+        read=(bool(evidence.log_lines) or read_until is not None
+              or bool(evidence.logs_narrowed_to)),
         labels=labels,
         reach_until=the_last_minute_logged_inside(evidence.log_lines, since, until),
         read_until=read_until,
         read_until_the_alert=read_until is not None and read_until == evidence.alerted_at,
-        serving_as_before=serving_as_before if labels else None
+        serving_as_before=serving_as_before if labels else None,
+        narrowed_to=list(evidence.logs_narrowed_to)
     )
 
 

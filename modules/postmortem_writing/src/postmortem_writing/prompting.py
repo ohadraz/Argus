@@ -60,6 +60,7 @@ from narration import (
     shorter_than_the_rules_wait,
     the_detection_lesson_said,
     the_revision_named,
+    what_narrowed_reads_leave_out,
 )
 
 from postmortem_writing.answer import (
@@ -1635,7 +1636,8 @@ def _the_logs_reaching_into(evidence: IncidentEvidence,
     Up to where they reach and no further - where they end before the reading
     did, the service may have stopped with its metrics.
     """
-    if not evidence.log_lines and evidence.log_reading_ended is None:
+    if (not evidence.log_lines and evidence.log_reading_ended is None
+            and not evidence.logs_narrowed_to):
         return "No logs were read."
 
     labels = labels_reaching_into(evidence.log_lines, metrics_stopped_at, metrics_resumed_at)
@@ -1647,22 +1649,30 @@ def _the_logs_reaching_into(evidence: IncidentEvidence,
         if labels else "No log line read reaches into it."
     )
 
-    return f"{reached}{_where_the_reading_ended(evidence, figures)}"
+    narrowed = (f" {what_narrowed_reads_leave_out(evidence.logs_narrowed_to)}"
+                if evidence.logs_narrowed_to else "")
+
+    return f"{reached}{_where_the_reading_ended(evidence, figures)}{narrowed}"
 
 
 def _where_the_reading_ended(evidence: IncidentEvidence, figures: Mapping[str, Figure]) -> str:
-    """Where the furthest read of the logs ended, as a sentence to follow the
-    lines' own - and at the alert, where it ended there, which is where it
-    ends unless the investigation asked for more. Nothing where no read is
-    recorded."""
+    """Where the furthest whole read of the logs ended, as a sentence to follow
+    the lines' own - and at the alert, where it ended there, which is where it
+    ends unless the investigation asked for more. Nothing where no whole read
+    is recorded.
+
+    Said of whole reads where any read was narrowed: a narrowed read past it
+    read something after it, and "nothing after that was read" would not be
+    true."""
     if evidence.log_reading_ended is None:
         return ""
 
     when = (", when the alert was raised" if evidence.log_reading_ended == evidence.alerted_at
             else "")
+    whole = " whole" if evidence.logs_narrowed_to else ""
 
-    return (f" The logs were read up to {_shown(LOG_READING_ENDED_FIGURE, figures)}{when} - "
-            f"nothing after that was read.")
+    return (f" The logs were read{whole} up to {_shown(LOG_READING_ENDED_FIGURE, figures)}{when} - "
+            f"nothing after that was read{whole}.")
 
 
 def _the_logs_reaching_in(evidence: IncidentEvidence, measured: Measurements) -> list[str]:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import psycopg
@@ -11,18 +11,22 @@ from core import utc_now
 from core.models import (
     Alert,
     ChannelReading,
+    Impact,
+    ImpactExtent,
+    LogsInTheGap,
     Postmortem,
     PostmortemDocument,
     PostmortemLead,
     Standing,
 )
-from core.stored import POSTMORTEM, Shapes
+from core.stored import FIRST_SHAPE, POSTMORTEM, SHIPPED, Shapes
 from incident_record.repository import postmortems
 from postgres import connect_from_env
 
 from incident_record_test.framework import no_column_is_empty, written_and_rolled_back
 from incident_record_test.framework.assertions import each_field_of
 from incident_record_test.framework.builders import (
+    DONT_CARE_MOMENT,
     a_lead_weighed_as,
     a_postmortem_document,
     a_postmortem_document_with_every_field,
@@ -35,6 +39,18 @@ from incident_record_test.framework.builders import (
 # step: a value nothing here is written with, so a row carrying it was brought
 # up through the step and not read as it was stored.
 SOME_CAUSE_A_STEP_WROTE = "written by the step to the next shape"
+# Where the impact column holds what a gap's log reads were narrowed to - the
+# gap, then the field, mirroring `Impact.logs_in_the_gap` and
+# `LogsInTheGap.narrowed_to` - which the first shape had no field for.
+WHAT_THE_GAP_S_READS_WERE_NARROWED_TO = ["logs_in_the_gap", "narrowed_to"]
+# Narrowed to no text: every read asked for every line.
+NARROWED_TO_NOTHING: list[str] = []
+# How long the service was broken and how badly, where the metrics never
+# stopped: no gap in the logs to say anything of. Built as the module loads,
+# since a case below is parametrized by it.
+AN_IMPACT_WITH_NO_GAP_IN_THE_METRICS = Impact(duration=timedelta(minutes=47),
+                                              extent=ImpactExtent.AT_LEAST,
+                                              peak_error_rate=0.42)
 
 
 @pytest.mark.integration
@@ -272,7 +288,10 @@ def test_a_document_written_in_an_older_shape_is_brought_up_before_it_is_read() 
     # Every column together, through the steps after the shape it was written
     # in. Read with the shapes of a release one step on, which reads this
     # release's as one step behind.
-    one_step_on = Shapes(upcasters={POSTMORTEM: [_a_step_writing_the_cause]})
+    one_step_on = Shapes(upcasters={
+        **SHIPPED.upcasters,
+        POSTMORTEM: [*SHIPPED.upcasters.get(POSTMORTEM, ()), _a_step_writing_the_cause]
+    })
 
     with connect_from_env() as conn:
         incident_id = an_incident_created_for(conn, _an_alert())
@@ -287,6 +306,56 @@ def test_a_document_written_in_an_older_shape_is_brought_up_before_it_is_read() 
             ) \
             .then(
                 _its_root_cause_is(SOME_CAUSE_A_STEP_WROTE)
+            )
+
+
+@pytest.mark.integration
+def test_a_gap_written_before_log_reads_could_be_narrowed_reads_as_narrowed_to_nothing() -> None:
+    # Written in the first shape, whose gap in the logs said nothing of what
+    # its reads were narrowed to: every read then asked for every line.
+    some_impact = AN_IMPACT_WITH_NO_GAP_IN_THE_METRICS.model_copy(
+        update={"logs_in_the_gap": _a_gap_in_the_logs()}
+    )
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, _an_alert())
+
+        Scenario() \
+            .given(
+                calling(lambda: _recorded_as_the_first_shape_wrote_it(
+                    conn, incident_id, a_postmortem_document(impact=some_impact)
+                ))
+            ) \
+            .when(
+                lambda: postmortems.get_by_incident(conn, incident_id)
+            ) \
+            .then(all_of(
+                _its_gap_was_narrowed_to(NARROWED_TO_NOTHING),
+                _its_impact_is(some_impact)
+            ))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("impact", [AN_IMPACT_WITH_NO_GAP_IN_THE_METRICS, None],
+                         ids=["no-gap", "no-impact"])
+def test_a_document_written_before_log_reads_could_be_narrowed_with_no_gap_reads_as_written(
+        impact: Impact | None) -> None:
+    # Only a gap in the logs says what its reads were narrowed to: an impact
+    # with none, or no impact at all, is brought up as it was written.
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, _an_alert())
+
+        Scenario() \
+            .given(
+                calling(lambda: _recorded_as_the_first_shape_wrote_it(
+                    conn, incident_id, a_postmortem_document(impact=impact)
+                ))
+            ) \
+            .when(
+                lambda: postmortems.get_by_incident(conn, incident_id)
+            ) \
+            .then(
+                _its_impact_is(impact)
             )
 
 
@@ -486,6 +555,65 @@ def _an_alert() -> Alert:
 
 def _a_step_writing_the_cause(raw: dict[str, Any]) -> dict[str, Any]:
     return {**raw, "root_cause": SOME_CAUSE_A_STEP_WROTE}
+
+
+def _a_gap_in_the_logs() -> LogsInTheGap:
+    """What the logs showed where the metrics stopped, read and reaching into
+    the stretch - with figures nothing here reads."""
+    return LogsInTheGap(read=True,
+                        labels=["G1"],
+                        reach_until=DONT_CARE_MOMENT,
+                        read_until=DONT_CARE_MOMENT,
+                        read_until_the_alert=True,
+                        serving_as_before=True)
+
+
+def _recorded_as_the_first_shape_wrote_it(conn: psycopg.Connection,
+                                          incident_id: str,
+                                          document: PostmortemDocument) -> None:
+    """`document` recorded as a release writing the first shape recorded it -
+    its gap's log reads saying nothing of what they were narrowed to.
+
+    By hand after the repository wrote it, since the repository writes only the
+    shape this release writes: the row stands in for one an older release left.
+    """
+    postmortems.record(conn, incident_id, document, at=utc_now())
+    conn.execute(
+        "UPDATE postmortem SET shape = %s, impact = impact #- %s::text[] "
+        "WHERE incident_id = %s",
+        (FIRST_SHAPE, WHAT_THE_GAP_S_READS_WERE_NARROWED_TO, incident_id)
+    )
+
+
+def _its_gap_was_narrowed_to(expected: list[str]) -> Assertion[Postmortem | None]:
+    def assertion(stored: Postmortem | None) -> bool:
+        gap = (stored.impact.logs_in_the_gap
+               if stored is not None and stored.impact is not None else None)
+
+        if gap is None:
+            raise AssertionError("Expected the postmortem's impact to carry a gap in the "
+                                 f"logs, got [{stored}].")
+
+        if gap.narrowed_to != expected:
+            raise AssertionError(f"Expected the gap's log reads narrowed to {expected}, got "
+                                 f"{gap.narrowed_to}.")
+
+        return True
+
+    return assertion
+
+
+def _its_impact_is(expected: Impact | None) -> Assertion[Postmortem | None]:
+    def assertion(stored: Postmortem | None) -> bool:
+        if stored is None:
+            raise AssertionError("Expected a postmortem to have been written, none was.")
+
+        if stored.impact != expected:
+            raise AssertionError(f"Expected the impact [{expected}], got [{stored.impact}].")
+
+        return True
+
+    return assertion
 
 
 def _its_root_cause_is(expected: str) -> Assertion[Postmortem | None]:

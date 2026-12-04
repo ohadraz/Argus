@@ -343,6 +343,7 @@ def gather_evidence(conn: psycopg.Connection, incident_id: str) -> IncidentEvide
                                [hypothesis.id for hypothesis in considered]),
         log_lines=_what_was_read(account),
         log_reading_ended=_how_far_the_logs_were_read(account),
+        logs_narrowed_to=_what_the_logs_were_narrowed_to(account),
         changes=changed.every,
         changes_the_walk_alone_read=changed.by_the_walk_alone,
         change_reading_ended=_how_far_the_changes_were_read(account),
@@ -1084,12 +1085,19 @@ def _how_the_investigation_read(account: list[IncidentEvent],
     """What came of the investigation's reads of `channel`, whose answers are
     `answered`.
 
-    Read where any one was answered, however often it was asked. Asked with no
-    answer where it published a request and no reading followed - a source that
-    failed and a walk stopped mid-read leave the same account, so neither is
-    said. Otherwise never asked.
+    Read where any one was answered, however often it was asked - and only
+    narrowed where every answered read of the logs asked for the lines holding
+    a text, since none of those coming back says nothing of the rest. Asked with
+    no answer where it published a request and no reading followed - a source
+    that failed and a walk stopped mid-read leave the same account, so neither
+    is said. Otherwise never asked.
     """
-    if any(isinstance(event, answered) for event in account):
+    reads = [event for event in account if isinstance(event, answered)]
+    if reads and all(isinstance(read, LogsRetrieved) and read.containing is not None
+                     for read in reads):
+        return ChannelReading.ONLY_NARROWED
+
+    if reads:
         return ChannelReading.READ
 
     if any(isinstance(event, RetrievalRequested) and event.channel is channel
@@ -1263,15 +1271,30 @@ def _whether_it_was_put_back(taken_action: TakenAction) -> bool:
 
 
 def _how_far_the_logs_were_read(account: list[IncidentEvent]) -> datetime | None:
-    """Where the furthest read of the logs ended - nothing after it was read -
-    or `None` where none was.
+    """Where the furthest whole read of the logs ended - nothing after it was
+    read whole - or `None` where none was.
 
     What the lines cannot say of themselves: where they stop is as often where
-    the reading stopped as where the service did.
+    the reading stopped as where the service did. Whole reads alone, because
+    only a whole read says where lines are not: a read narrowed to a text
+    returns nothing of a service that logged right across its window.
     """
-    ends = [parse_iso(event.window_end) for event in account if isinstance(event, LogsRetrieved)]
+    ends = [parse_iso(event.window_end) for event in account
+            if isinstance(event, LogsRetrieved) and event.containing is None]
 
     return max(ends, default=None)
+
+
+def _what_the_logs_were_narrowed_to(account: list[IncidentEvent]) -> list[str]:
+    """Each text a read of the logs was narrowed to, once, in the order first
+    asked - none where every read was whole.
+
+    The lines those reads returned are among the lines read, and true; what
+    they cannot say is that a line holding something else was never logged."""
+    narrowed = [event.containing for event in account
+                if isinstance(event, LogsRetrieved) and event.containing is not None]
+
+    return list(dict.fromkeys(narrowed))
 
 
 def _how_far_the_changes_were_read(account: list[IncidentEvent]) -> datetime | None:

@@ -161,7 +161,7 @@ def _register_telemetry(mcp: TracedMCPServer,
     def get_log_lines(alert_time: str | None = None,
                       window_start: str | None = None,
                       window_end: str | None = None,
-                      filters: str | None = None) -> list[str]:
+                      containing: str | None = None) -> list[str]:
         """Returns the Target Service's log lines for one window of an incident.
 
         Phase two of the Two-phase retrieval:
@@ -177,15 +177,15 @@ def _register_telemetry(mcp: TracedMCPServer,
         All times are ISO-8601 strings, since an `@mcp.tool()` parameter must be
         JSON-schema-representable. Passing nothing returns the whole log, which
         is what `investigation_agent` still does.
-        `filters` matches the tool's eventual shape (§16 field-level filtering)
-        but isn't acted on yet. The behavior itself - and the `fetch` injection
+        `containing` keeps only the lines holding that text, matched without
+        regard to case. The behavior itself - and the `fetch` injection
         seam a `Callable` default cannot have on a decorated function - lives in
         `retrieval.get_log_lines`; this is registration only."""
         return retrieval.get_log_lines(
             alert_time,
             window_start,
             window_end,
-            filters,
+            containing,
             settings=retrieval_settings,
             fetch=logs
         )

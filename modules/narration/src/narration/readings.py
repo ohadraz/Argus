@@ -12,6 +12,8 @@ from core.models import ChangeKind, ChannelReading
 _NO_LOG_MESSAGES: Final[dict[ChannelReading, str]] = {
     ChannelReading.READ: "Read; none came back.",
     ChannelReading.ONLY_SINCE_ARGUS_ACTED: "Read; none came back.",
+    ChannelReading.ONLY_NARROWED: ("Read only for the lines holding a text; none came back, and "
+                                   "a line holding anything else may still have been logged."),
     ChannelReading.NOT_ASKED: "Not read.",
     ChannelReading.UNANSWERED: "Asked for; no answer came back."
 }

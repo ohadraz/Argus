@@ -284,11 +284,15 @@ class IncidentEvidence(BaseModel):
     candidates: list[CandidateRecord]
     actions: list[ActionRecord]
     log_lines: list[str]
-    # Where the furthest read of the logs ended - by default at the alert, though
-    # the investigation picks its own windows. What the lines cannot say of
-    # themselves: where they stop is where the reading stopped as often as
-    # where the service did. `None` where no read is recorded.
+    # Where the furthest whole read of the logs ended - by default at the alert,
+    # though the investigation picks its own windows. What the lines cannot say
+    # of themselves: where they stop is where the reading stopped as often as
+    # where the service did. `None` where no whole read is recorded.
     log_reading_ended: datetime | None = None
+    # Each text a read of the logs was narrowed to, once, in the order first
+    # asked. Those reads' lines are among `log_lines` and true; what they cannot
+    # say is that a line holding anything else was never logged.
+    logs_narrowed_to: list[str] = []
     # What changed on the service, as the investigation read it - what dates
     # the change the confirmed candidate blamed.
     changes: list[ChangeEvent] = []

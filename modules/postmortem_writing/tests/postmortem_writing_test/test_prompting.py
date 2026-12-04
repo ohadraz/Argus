@@ -185,6 +185,12 @@ WHAT_AN_UNREAD_METRIC_IS_CALLED = "could not be read"
 # What the alert's own words are introduced as, where its sender wrote any.
 WHAT_THE_ALERT_SAID = "What the alert said"
 
+# Texts a read of the logs was narrowed to, the lines containing them alone
+# returned. Any texts do.
+SOME_NARROWING = "fallback unavailable"
+ANOTHER_NARROWING = "checkout"
+A_THIRD_NARROWING = "monthly-spend-feature"
+
 # What a shop's integrity check reports, in its own words: two counts and an
 # amount.
 SOME_FINDING = ("240 of 240 shopper totals do not reconcile with the purchases behind "
@@ -4226,6 +4232,137 @@ def test_a_metrics_gap_with_no_reading_recorded_says_nothing_of_where_one_ended(
         .then(
             _does_not_say("were read up to")
         )
+
+
+@pytest.mark.unit
+def test_a_metrics_gap_of_a_walk_that_read_the_logs_only_narrowed_is_not_said_to_have_read_none(
+) -> None:
+    # A read narrowed to a text is a read, and what it returned is the
+    # service's own account: told no logs were read, a model sets aside lines
+    # Argus did see. It returned none that reach in, and no whole read ended
+    # anywhere.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(log_lines=[], log_reading_ended=None,
+                                           logs_narrowed_to=[SOME_NARROWING]),
+            measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET)
+        ) \
+        .when(
+            lambda: opening_ask(evidence, measured)
+        ) \
+        .then(all_of(
+            _says_on_one_line("No log line read reaches into it",
+                              f'Some reads asked only for lines containing "{SOME_NARROWING}"'),
+            _does_not_say("No logs were read"),
+            _does_not_say("were read up to"),
+            _does_not_say("were read whole up to")))
+
+
+@pytest.mark.unit
+def test_a_metrics_gap_of_a_walk_that_narrowed_a_read_says_where_the_whole_reading_ended(
+) -> None:
+    # Only a whole read speaks to what is absent: a line a narrowed read did
+    # not return may still have been logged, so the reading said to have ended
+    # is the whole reads'.
+    some_evidence = an_evidence_bundle(
+        log_lines=[f"{to_iso(ONSET + timedelta(minutes=5))} WARN io-shop: some warning"],
+        logs_narrowed_to=[SOME_NARROWING])
+
+    Scenario() \
+        .given(
+            evidence := some_evidence.model_copy(
+                update={"log_reading_ended": some_evidence.alerted_at + timedelta(minutes=2)}),
+            measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET)
+        ) \
+        .when(
+            lambda: opening_ask(evidence, measured)
+        ) \
+        .then(all_of(
+            _says_on_one_line("The logs were read whole up to",
+                              f"{{{LOG_READING_ENDED_FIGURE}}}",
+                              " - nothing after that was read whole."),
+            _does_not_say("The logs were read up to")))
+
+
+@pytest.mark.unit
+def test_a_line_a_narrowed_read_returned_past_the_whole_reading_is_said_beside_it() -> None:
+    # A narrowed read reaching past the last whole one returns lines past where
+    # the whole reading ended - which "nothing after that was read" would
+    # contradict, and a model told both believes one. Said of the whole reads,
+    # and the narrowing said beside it.
+    some_evidence = an_evidence_bundle(logs_narrowed_to=[SOME_NARROWING])
+    some_whole_reading_end = some_evidence.alerted_at + timedelta(minutes=2)
+    some_line_past_it = (f"{to_iso(some_whole_reading_end + timedelta(minutes=5))} "
+                         f"ERROR io-shop: {SOME_NARROWING}")
+
+    Scenario() \
+        .given(
+            evidence := some_evidence.model_copy(
+                update={"log_lines": [some_line_past_it],
+                        "log_reading_ended": some_whole_reading_end}),
+            measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET)
+        ) \
+        .when(
+            lambda: opening_ask(evidence, measured)
+        ) \
+        .then(
+            _says_on_one_line("reach into it until",
+                              "The logs were read whole up to",
+                              "nothing after that was read whole",
+                              f'Some reads asked only for lines containing "{SOME_NARROWING}"')
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("narrowed_to", "said"), [
+    ([SOME_NARROWING], f'"{SOME_NARROWING}"'),
+    ([SOME_NARROWING, ANOTHER_NARROWING], f'"{SOME_NARROWING}" or "{ANOTHER_NARROWING}"'),
+    ([SOME_NARROWING, ANOTHER_NARROWING, A_THIRD_NARROWING],
+     f'"{SOME_NARROWING}", "{ANOTHER_NARROWING}" or "{A_THIRD_NARROWING}"')
+], ids=["one-text", "two-texts", "three-texts"])
+def test_a_metrics_gap_of_a_walk_that_narrowed_reads_says_a_line_they_left_out_may_be_logged(
+        narrowed_to: list[str], said: str) -> None:
+    # A narrowed read's lines are true, and its silence is not: a line without
+    # the text was never asked for. Told only where the reading ended, a model
+    # reads the absence of a line as the service not having logged it.
+    some_evidence = an_evidence_bundle(
+        log_lines=[f"{to_iso(ONSET + timedelta(minutes=5))} WARN io-shop: some warning"],
+        logs_narrowed_to=narrowed_to)
+
+    Scenario() \
+        .given(
+            evidence := some_evidence.model_copy(
+                update={"log_reading_ended": some_evidence.alerted_at + timedelta(minutes=2)}),
+            measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET)
+        ) \
+        .when(
+            lambda: opening_ask(evidence, measured)
+        ) \
+        .then(
+            _says_on_one_line(f"Some reads asked only for lines containing {said}: a line "
+                              f"they did not return may still have been logged.")
+        )
+
+
+@pytest.mark.unit
+def test_a_metrics_gap_of_a_walk_that_narrowed_no_read_says_nothing_of_narrowing() -> None:
+    some_evidence = an_evidence_bundle(
+        log_lines=[f"{to_iso(ONSET + timedelta(minutes=5))} WARN io-shop: some warning"],
+        logs_narrowed_to=[])
+
+    Scenario() \
+        .given(
+            evidence := some_evidence.model_copy(
+                update={"log_reading_ended": some_evidence.alerted_at + timedelta(minutes=2)}),
+            measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET)
+        ) \
+        .when(
+            lambda: opening_ask(evidence, measured)
+        ) \
+        .then(all_of(
+            _says_on_one_line("The logs were read up to", " - nothing after that was read."),
+            _does_not_say("read whole"),
+            _does_not_say("Some reads asked only for lines containing")))
 
 
 @pytest.mark.unit

@@ -3494,12 +3494,22 @@ def _the_logs_of(incident: Incident) -> LogFetcher:
     A fetcher that returned everything would hand the model the cause however
     narrow its window, and every widening question this file asks would answer
     itself.
+
+    A read narrowed to a text keeps only the lines containing it, matched
+    without regard to case, as the read tier keeps them - so the eval measures
+    the tool a deployment runs, and a narrowing that hides the cause hides it
+    here too.
     """
-    def fetch(*, window_start: str, window_end: str) -> list[str]:
+    def fetch(*, window_start: str, window_end: str,
+              containing: str | None = None) -> list[str]:
         start = parse_iso(window_start)
         end = parse_iso(window_end)
 
-        return [line for line in incident.log_lines if start <= _when(line) <= end]
+        return [
+            line for line in incident.log_lines
+            if start <= _when(line) <= end
+            and (containing is None or containing.casefold() in line.casefold())
+        ]
 
     return fetch
 

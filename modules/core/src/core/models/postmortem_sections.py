@@ -662,6 +662,11 @@ class LogsInTheGap(BaseModel):
     model in prose: told to bound the claim, a write-up bounded it in one
     sentence and said it unbounded in the next. `None` where it was not asked,
     which is wherever no row reaches in.
+
+    `narrowed_to` is each text a read of the logs was narrowed to. Where there
+    is any, `read_until` is where the whole reads ended, and a line the
+    narrowed reads did not return may still have been logged - so the document
+    says both.
     """
 
     read: bool
@@ -670,6 +675,7 @@ class LogsInTheGap(BaseModel):
     read_until: datetime | None
     read_until_the_alert: bool
     serving_as_before: bool | None = None
+    narrowed_to: list[str] = []
 
 
 class Impact(BaseModel):

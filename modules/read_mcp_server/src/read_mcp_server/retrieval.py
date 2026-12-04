@@ -58,10 +58,16 @@ def _in_window(moment: datetime, window: ResolvedWindow) -> bool:
     return not (window.end is not None and moment > window.end)
 
 
+def _holds(line: str, containing: str | None) -> bool:
+    """Whether `line` holds `containing`, whatever the case of either - and
+    every line does where nothing narrows the read."""
+    return containing is None or containing.casefold() in line.casefold()
+
+
 def get_log_lines(alert_time: str | None = None,
                   window_start: str | None = None,
                   window_end: str | None = None,
-                  filters: str | None = None,
+                  containing: str | None = None,
                   *,
                   settings: RetrievalSettings,
                   fetch: LogSource) -> list[str]:
@@ -83,11 +89,12 @@ def get_log_lines(alert_time: str | None = None,
     a `Callable`-typed default parameter - the `fetch` injection point - breaks
     the MCP SDK's JSON-schema generation.
 
-    `filters` matches the tool's eventual shape (§16 field-level filtering)
-    but isn't acted on yet - no caller supplies one until the ReAct loop
-    exists to drive it.
+    `containing` narrows the window to the lines holding that text, matched
+    without regard to case - the narrowing a person does with grep. The clamp
+    notice is the tier's own line, not the service's, so it is never narrowed
+    away.
     """
-    lines = fetch()
+    lines = [line for line in fetch() if _holds(line, containing)]
     window = resolve_log_window(
         alert_time, window_start, window_end, settings=settings
     )
