@@ -110,15 +110,18 @@ class Settings(BaseSettings):
     # than a tight fit, and that is the right direction for a bound whose job
     # is to stop one.
     #
-    # In money: the walk this was measured from ran on Opus 5 and cost $1.11,
-    # and a walk that ran all the way to this bound at the same mix would have
-    # cost about $2.20. Opus 5.5 ($4/$20 per million, cache writes a quarter
-    # above input and reads a twentieth of it) bills every kind of token at
-    # four fifths of Opus 5's rate or less, so the same two walks cost at most
-    # $0.89 and $1.76. The number to hold in mind is $3.48, which is what it
-    # costs if the caching stops working - 870,000 tokens all billed as fresh
-    # input. That is the real exposure of widening this, and the reason the
-    # figure is written down rather than left to be rediscovered from a bill.
+    # In money, at the rates of the model `codefix_model` defaults to - Opus
+    # 5.5, $4/$20 per million, cache writes a quarter above input and reads a
+    # twentieth of it. A deployment that names another model pays that
+    # model's rates, and these figures move with them. The walk this was
+    # measured from ran on Opus 5 and cost $1.11, and a walk that ran all the
+    # way to this bound at the same mix would have cost about $2.20; Opus 5.5
+    # bills every kind of token at four fifths of Opus 5's rate or less, so the
+    # same two walks cost at most $0.89 and $1.76. The number to hold in mind
+    # is $3.48, which is what it costs at the default if the caching stops
+    # working - 870,000 tokens all billed as fresh input. That is the real
+    # exposure of widening this, and the reason the figure is written down
+    # rather than left to be rediscovered from a bill.
     codefix_max_tokens: int = Field(default=870_000, ge=1)
     # Longer than the investigation's, and for the opposite reason to the
     # bound above: nobody is waiting on this one. The incident is already
