@@ -366,6 +366,34 @@ def test_a_walk_with_no_action_left_to_try_ends_at_code_fix_and_a_human(
 
 
 @pytest.mark.component
+def test_a_last_candidate_on_a_platform_that_does_not_answer_is_escalated_and_written_up(
+    collaborators: Collaborators
+) -> None:
+    # The platform the only explanation acts through did not answer, so nothing
+    # is left that Argus can act on and the walk escalates. A person still needs
+    # the write-up, and the next incident what this one tried - so the walk
+    # goes on to be remembered and written up, as every other escalation does.
+    Scenario() \
+        .given(
+            a_platform_that_does_not_answer := replace(
+                collaborators, take=_an_action_that(Verdict.PLATFORM_UNREACHABLE)
+            )
+        ) \
+        .when(lambda: _the_walk_of(_an_incident_just_alerted(),
+                                   a_platform_that_does_not_answer)) \
+        .then(all_of(
+            _the_walk_went(INVESTIGATOR_NODE,
+                           MITIGATION_PROPOSAL_NODE,
+                           TIER_GATE_NODE,
+                           MITIGATION_NODE,
+                           NEXT_CANDIDATE_NODE,
+                           REMEMBERING_NODE,
+                           POSTMORTEM_NODE,
+                           SYNOPSIS_NODE),
+            _the_incident_ended(IncidentStatus.ESCALATED)))
+
+
+@pytest.mark.component
 def test_a_round_naming_only_what_was_refuted_ends_at_code_fix_and_a_human(
     collaborators: Collaborators
 ) -> None:

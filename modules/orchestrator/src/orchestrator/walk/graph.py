@@ -355,6 +355,9 @@ def _the_routes(graph: StateGraph[IncidentState]) -> None:
             MITIGATING_ROUTE: MITIGATION_PROPOSAL_NODE,
             INVESTIGATING_ROUTE: INVESTIGATOR_NODE,
             FIXING_ROUTE: CODEFIX_NODE,
+            # The list spent on a platform that did not answer. Nothing is left
+            # Argus can act on, and the person it goes to is owed the write-up.
+            ESCALATED_ROUTE: REMEMBERING_NODE,
             RESOLVED_ROUTE: REMEMBERING_NODE,
             WITHDRAWN_ROUTE: END
         }
