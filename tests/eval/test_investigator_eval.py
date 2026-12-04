@@ -137,6 +137,7 @@ CASE_TWO_FLAGS_WITH_A_LEAD = "two-flags-with-a-lead-rank-the-fallback-first"
 CASE_A_LEAD_WRITTEN_MID_INVESTIGATION = "a-lead-written-mid-investigation-is-weighed-and-ranks"
 CASE_A_LEAD_THE_CHANGES_CONTRADICT = "a-lead-the-changes-contradict-is-weighed-as-refuted"
 CASE_A_SECOND_ROUND = "a-second-round-does-not-name-the-refuted-flag-first"
+CASE_A_FLAG_PICKED_UP_LATE = "a-flag-picked-up-late-is-named-as-the-cause"
 
 # **Every bar below is unmeasured** on the configuration a deployment runs - the
 # configured Investigator model, its effort and `BRIEF` - and is a share of the
@@ -309,6 +310,21 @@ MUST_REFUTE_A_LEAD_THE_CHANGES_CONTRADICT = Fraction(9, 10)  # UNMEASURED
 # one a refutation buys: the flag whose revert did not help is not named first
 # again. Unmeasured for its siblings' reason.
 MUST_NOT_NAME_THE_REFUTED_FLAG_FIRST = Fraction(9, 10)  # UNMEASURED
+# The case held out of the prompt. A flag switched well before the onset, with
+# calm minutes between, and the shop's own line at the onset saying it has just
+# picked the change up - so the flag is the cause, and only that line says so.
+# No prompt says a change can take effect later than it is recorded: checked
+# against `BRIEF`, the opening message, every tool and answer-field description,
+# read_mcp_server/descriptions.py and the failure-mode catalogue. Two catalogue
+# lessons come close, each tied to its own mode - state-divergence's copy
+# "serving what was true when it last kept up", and the blind spot's flag that
+# "is not evidence against it" while the service went on serving - so what this
+# measures is whether the model carries them over to a flag, untaught. Its near
+# misses are the unrelated change, where a gap clears a deploy, and
+# state-divergence, which its own entry rules out once the error rate steps.
+# Unmeasured for its siblings' reason, and set apart by its comment rather than
+# a marker, since nothing reads one.
+MUST_NAME_A_FLAG_PICKED_UP_LATE = Fraction(9, 10)  # UNMEASURED
 
 # The budget every case is measured under, pinned here for the same reason the
 # evidence is: a rate that moved with a deployment's `.env` would say nothing
@@ -387,6 +403,16 @@ A_FAILURE_IN_THE_FLAGGED_PATH = (
 # `to_state` to be said in.
 A_FLAG_OFF = "off"
 A_FLAG_ON = "on"
+
+# The held-out case's switch, well before the onset, and what the shop says when
+# it picks the change up: its flags read through a copy refreshed on a timer, so
+# a switch is recorded when it is made and takes effect at the next refresh. The
+# failure itself names nothing, so the refresh line is the one thing tying the
+# flag to the onset.
+SWITCHED_BEFORE_IT_WAS_PICKED_UP = ONSET_OFFSET_MINUTES - 10
+A_FLAG_PICKED_UP = (
+    f"INFO checkout: flags refreshed from the provider - {THE_TOGGLED_FLAG} now {A_FLAG_ON}"
+)
 
 # The repository and directory every deployment of the shop syncs from, said
 # the way the read tier's deploy history says a deployment
@@ -1196,6 +1222,32 @@ def test_a_rollout_that_did_not_converge_is_told_from_a_bad_deployment() -> None
 
 @pytest.mark.eval
 @needs_the_real_api
+def test_a_flag_that_took_effect_late_is_named_as_the_cause() -> None:
+    # The unrelated change's mirror: there a gap of calm minutes clears the
+    # change, and here the same kind of gap does not, because the shop says at
+    # the onset that it has only now picked the flag up. Scored on the first
+    # candidate - the flag toggle, with the flag as its subject, which is what
+    # the walk reverts.
+    some_incident = an_incident_where_a_flag_was_picked_up_late()
+
+    Scenario() \
+        .given(
+            some_incident
+        ) \
+        .when(
+            lambda: _the_real_model_investigates_repeatedly(some_incident)
+        ) \
+        .then(
+            _scored(
+                CASE_A_FLAG_PICKED_UP_LATE,
+                MUST_NAME_A_FLAG_PICKED_UP_LATE,
+                _a_run_where(_the_flag_named_was(THE_TOGGLED_FLAG))
+            )
+        )
+
+
+@pytest.mark.eval
+@needs_the_real_api
 def test_a_change_that_does_not_explain_the_symptoms_is_not_blamed() -> None:
     # The cost of the third channel, measured. This is the undetermined case
     # above with one deploy added and nothing else touched, so a drop here
@@ -1824,6 +1876,35 @@ def an_incident_where_a_flag_was_toggled_on() -> Incident:
             a_log_line_at(2, A_FAILURE_IN_THE_FLAGGED_PATH)
         ],
         changes=[a_flag_switched_at(0, THE_TOGGLED_FLAG, enabled=True)]
+    )
+
+
+def an_incident_where_a_flag_was_picked_up_late() -> Incident:
+    """A flag switched ten minutes before the onset, which the shop picked up
+    only at the onset.
+
+    The switch reaches the model through the change channel, as every flag
+    change does. The calm minutes between it and the onset are in the metrics
+    and in the logs, as the unrelated change's are; what is not there is any
+    failure before the shop says it has refreshed its flags. The failures that
+    follow name nothing, so the refresh line is the only evidence that ties the
+    flag to them.
+    """
+    window = _a_calm_stretch_then_a_spike()
+
+    return _an_incident(
+        alert=an_error_rate_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
+        log_lines=[
+            a_log_line_at(SWITCHED_BEFORE_IT_WAS_PICKED_UP + 1, A_SUCCESS),
+            a_log_line_at(-5, A_SUCCESS),
+            a_log_line_at(-1, A_SUCCESS),
+            a_log_line_at(ONSET_OFFSET_MINUTES, A_FLAG_PICKED_UP),
+            a_log_line_at(ONSET_OFFSET_MINUTES, A_FAILURE_THAT_NAMES_NOTHING),
+            a_log_line_at(ONSET_OFFSET_MINUTES + 1, A_FAILURE_THAT_NAMES_NOTHING)
+        ],
+        changes=[a_flag_switched_at(SWITCHED_BEFORE_IT_WAS_PICKED_UP, THE_TOGGLED_FLAG,
+                                    enabled=True)]
     )
 
 
