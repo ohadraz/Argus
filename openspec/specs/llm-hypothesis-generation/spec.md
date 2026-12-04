@@ -5,18 +5,18 @@ Covers how Argus turns retrieved evidence into a hypothesis: the real Claude
 call behind a typed seam, the enforced response shape, and the domain rule that
 a cause and a confidence travel together or not at all.
 ## Requirements
-### Requirement: A real LLM produces the hypothesis from retrieved evidence
-The system SHALL call a real Claude model to produce a hypothesis from the
-metrics and log evidence an iteration retrieved. The call SHALL return a
-summary, a cause type (possibly undetermined), a confidence between 0 and 1,
-the evidence the verdict relied on, and - where the cause is about a specific
-named thing - the subject it is about.
+### Requirement: A real LLM produces the hypotheses from retrieved evidence
+The system SHALL have a real Claude model produce its hypotheses from the
+evidence the investigation retrieved. Its answer SHALL give, for each
+explanation, a summary, a cause type (possibly undetermined), a confidence
+between 0 and 1, the evidence it relied on, and - where the cause is about a
+specific named thing - the subject it is about.
 
-#### Scenario: A verdict is produced from evidence
-- **GIVEN** an iteration that retrieved metric buckets and log lines
-- **WHEN** the hypothesis is requested
-- **THEN** a summary, a cause type, a confidence in `[0, 1]`, and the
-  supporting evidence are returned
+#### Scenario: An answer is produced from evidence
+- **GIVEN** an investigation that retrieved metric buckets and log lines
+- **WHEN** the model answers
+- **THEN** each explanation carries a summary, a cause type, a confidence in
+  `[0, 1]`, and the supporting evidence
 
 #### Scenario: A flag-toggle verdict names the flag it blames
 - **GIVEN** evidence in which one feature flag's evaluation changed
@@ -26,22 +26,21 @@ named thing - the subject it is about.
   rather than only inside its prose
 
 ### Requirement: The model's response shape is enforced, not parsed by hand
-The system SHALL constrain the model's response to the hypothesis schema using
-the API's structured output support, rather than extracting fields from free
-text.
+The system SHALL constrain the model's answer to the hypothesis schema through
+a strict tool, rather than extracting fields from free text.
 
-#### Scenario: A response that does not match the schema is not accepted
-- **GIVEN** a hypothesis request
-- **WHEN** the model responds
-- **THEN** the result either conforms to the hypothesis schema or the call
-  fails, and no partially-parsed hypothesis is returned
+#### Scenario: An answer that cannot be read is not accepted
+- **GIVEN** an investigation asking for its answer
+- **WHEN** the model answers with an explanation the domain rules refuse
+- **THEN** no partially-read hypothesis is returned, and the answer is sent
+  back to the model saying what could not be read
 
 ### Requirement: A hypothesis carries a cause and a confidence together, or neither
 The system SHALL reject the construction of a hypothesis that has a cause type
 without a confidence, or a confidence without a cause type. A hypothesis with
-no determined cause SHALL never be treated as confident enough to act on, at
-any threshold, and this SHALL be enforced by the system rather than relied upon
-from the model.
+no determined cause SHALL never be acted on, and this SHALL be enforced by the
+system rather than relied upon from the model. Confidence SHALL decide nothing
+the system does: a hypothesis naming a cause is worth trying at any confidence.
 
 #### Scenario: A confident verdict naming no cause cannot be built
 - **WHEN** a hypothesis is constructed with no cause type but with a confidence
@@ -51,11 +50,16 @@ from the model.
 - **WHEN** a hypothesis is constructed with a cause type but no confidence
 - **THEN** construction fails
 
-#### Scenario: An undetermined hypothesis is never confident enough to act on
+#### Scenario: An undetermined hypothesis is never acted on
 - **GIVEN** a hypothesis with no determined cause
-- **WHEN** it is tested against any confidence threshold
-- **THEN** it is not confident enough, and the incident does not route to
-  `mitigating`
+- **WHEN** the walk looks for a candidate worth trying
+- **THEN** it is passed over, and the incident does not route to `mitigating`
+  on its account
+
+#### Scenario: A doubtful cause is still tried
+- **GIVEN** a hypothesis naming a cause at a low confidence
+- **WHEN** the walk looks for a candidate worth trying
+- **THEN** it is offered as the one to try
 
 ### Requirement: The LLM is reachable only through an injectable typed seam
 The system SHALL expose the model behind a typed client interface that callers
@@ -101,47 +105,49 @@ which the acting one is not the reasoning one.
   blamed and not merely that something was
 
 ### Requirement: A named subject is drawn from the evidence, not invented
-The system SHALL instruct the model to name a subject only using an identifier
-appearing verbatim in the evidence it was given, and SHALL NOT treat a subject
-as authorization on its own: a consumer acting on one SHALL confirm it against
-the system that owns it before acting.
+The system SHALL instruct the model to name a flag, a revision or a service
+only as it appears verbatim in the evidence it was given, a file by its path in
+the repository, and a key nested in a configuration file by its full dotted
+path, and SHALL NOT treat a subject as authorization on its own: a consumer
+acting on one SHALL confirm it against the system that owns it before acting.
 
 A name the model invents therefore fails confirmation rather than reaching a
 write. This keeps the model's role to selecting among facts the evidence
 already contains.
 
 #### Scenario: The prompt constrains where a subject may come from
-- **WHEN** the prompt is built for a hypothesis request
-- **THEN** it states that the subject must appear verbatim in the evidence
-  provided
+- **WHEN** the answer is asked for
+- **THEN** it says that a flag, a revision or a service is copied verbatim
+  from the evidence, a file is named by its path, and a nested key by its full
+  dotted path
 
-### Requirement: A verdict may carry the alternatives the model weighed
-The verdict schema SHALL allow the model to return, alongside its best explanation, the other explanations it considered for the same evidence - each with its own summary, cause type, confidence, supporting evidence, and subject. Alternatives SHALL be optional on the wire: a verdict that omits them is a verdict naming one explanation, not a malformed one.
+### Requirement: An answer is every explanation the evidence supports, ranked
+The answer tool SHALL ask for a list of explanations that is never empty, each
+with its own summary, cause type, confidence, supporting evidence and subject.
+The list SHALL be ranked by the model, most likely first, and that order, less
+any candidate long-term memory moves to the back, SHALL be the order the
+explanations are tried in; the system SHALL NOT re-sort it by confidence.
 
-The field is lenient for the same reason `subject` is. Every recording captured before it existed omits it, and refusing those would turn a replayed answer into a malformed verdict and cost the offline suites the evidence they exist to provide.
-
-#### Scenario: A verdict with alternatives becomes several candidates
-- **GIVEN** a verdict naming a primary cause and two alternatives
+#### Scenario: An answer of several explanations becomes several candidates, in order
+- **GIVEN** an answer listing three explanations
 - **WHEN** it is turned into hypotheses for the incident
-- **THEN** three hypotheses are produced, each carrying its own cause, confidence and subject
+- **THEN** three hypotheses are produced, each carrying its own cause,
+  confidence and subject, and ranked in the order the model listed them
 
-#### Scenario: A verdict without alternatives is still valid
-- **GIVEN** a recorded verdict that carries no alternatives field at all
-- **WHEN** it is replayed
-- **THEN** it yields a single hypothesis and no error
-
-#### Scenario: An alternative is held to the same coherence rules
-- **GIVEN** a verdict whose alternative names a subject but no cause type
+#### Scenario: Every explanation is held to the same coherence rules
+- **GIVEN** an answer in which one explanation names a subject but no cause type
 - **WHEN** it is turned into hypotheses
-- **THEN** the verdict is rejected as malformed, exactly as an incoherent primary answer is
+- **THEN** the answer is not accepted, whichever place that explanation holds
+  in the list
 
-### Requirement: The prompt asks for alternatives, and says what makes one
-The system prompt SHALL instruct the model to name the other explanations the same evidence supports, ranked by its own confidence, and SHALL state that an alternative is a competing explanation of the evidence in hand rather than a guess to fill the list. An empty list SHALL be described as a valid answer.
+### Requirement: The answer asks for competing explanations, not padding
+The answer tool SHALL describe each explanation as a competing account of the
+same evidence, and ask for every one the evidence supports, best first.
 
-#### Scenario: Evidence supporting one explanation yields no padding
+#### Scenario: Evidence supporting one explanation yields one
 - **GIVEN** evidence that supports exactly one explanation
 - **WHEN** the model answers
-- **THEN** it names that explanation and no alternatives
+- **THEN** it names that explanation alone
 
 ### Requirement: Evidence carries what was already tried and refuted
 The evidence given to the model SHALL be able to include the attempts already made for this incident - what was changed, to what state, and that the service did not return to baseline. It SHALL be stated as recorded fact rather than as an instruction about what not to say.

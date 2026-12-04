@@ -11,21 +11,20 @@ by asking a real LLM to judge the evidence it retrieved - metrics, logs and
 changes, whichever of them it chose to read. Deterministic keyword matching SHALL NOT be
 the mechanism, and the model SHALL NOT be the thing that parses a change source's
 response: a tool result SHALL reach the model already typed.
-An undetermined cause SHALL be reported at a confidence below the mitigate
-threshold.
+An undetermined cause SHALL be reported with no confidence, and SHALL never be
+acted on.
 
 #### Scenario: Feature-flag-toggle logs are recognized
 - **GIVEN** the Target Service's active scenario is `feature-flag-toggle`
 - **WHEN** the Investigator investigates the incident
-- **THEN** it determines `failure_mode = "feature-flag-toggle"` at a confidence
-  high enough to route to `mitigating`
+- **THEN** it determines `failure_mode = "feature-flag-toggle"`, and the incident routes to `mitigating`
 
 #### Scenario: No recognizable logs report an undetermined cause, not a confident one
 - **GIVEN** the Target Service has no active scenario (`get_log_lines`
   returns an empty list)
 - **WHEN** the Investigator investigates the incident
 - **THEN** it records a hypothesis with `failure_mode` left undetermined
-  (`NULL`), at a confidence below the mitigate threshold, and the incident
+  (`NULL`), with no confidence, and the incident
   routes to `escalated` rather than to `mitigating`
 
 #### Scenario: A cause is determinable without every channel being read
@@ -75,8 +74,7 @@ retrieved before the two are told apart.
 - **GIVEN** the Target Service's active scenario is `bad-deployment`, whose
   deploy precedes a p95 latency departure
 - **WHEN** the Investigator investigates the incident
-- **THEN** it determines the cause as a bad deployment, at a confidence high
-  enough to route to `mitigating`
+- **THEN** it determines the cause as a bad deployment, and the incident routes to `mitigating`
 
 #### Scenario: A flag-caused incident is not attributed to a deploy
 - **GIVEN** the Target Service's active scenario is `feature-flag-toggle`, for
@@ -143,8 +141,7 @@ owns it.
   whose logs attribute the request time to a dependency the catalogue marks as
   owned
 - **WHEN** the Investigator investigates the incident
-- **THEN** it determines the cause as an internal dependency's failure, at a
-  confidence high enough to route to `mitigating`
+- **THEN** it determines the cause as an internal dependency's failure, and the incident routes to `mitigating`
 
 #### Scenario: A third party's failure is not attributed to an internal dependency
 - **GIVEN** the Target Service's active scenario is
@@ -201,8 +198,7 @@ apply to evidence it already has.
 - **GIVEN** the Target Service's active scenario is `cache-misconfigured`, whose
   deployment changes one value in a configuration file and no source file
 - **WHEN** the Investigator investigates the incident
-- **THEN** it determines the cause as a configuration-induced failure, at a
-  confidence high enough to route to `mitigating`
+- **THEN** it determines the cause as a configuration-induced failure, and the incident routes to `mitigating`
 
 #### Scenario: Two deployments shipping from the same path reach different causes
 - **GIVEN** two incidents, each preceded by a deployment from the same source
@@ -241,8 +237,7 @@ in the service's own work rather than waiting on somebody else's.
 - **GIVEN** the Target Service's active scenario is `cpu-saturation`, whose
   reported volume climbs while its heap stays flat
 - **WHEN** the Investigator investigates the incident
-- **THEN** it determines the mode as demand saturation, at a confidence high
-  enough to route to `mitigating`
+- **THEN** it determines the mode as demand saturation, and the incident routes to `mitigating`
 
 #### Scenario: A leak is still determined where the traffic did not move
 - **GIVEN** the Target Service's active scenario is `resource-leak`
@@ -293,8 +288,7 @@ from the record.
 - **GIVEN** the Target Service's active scenario is `autoscaler-flapping`, whose
   `cpu_limit_cores` takes more than one value across the window
 - **WHEN** the Investigator investigates the incident
-- **THEN** it determines the mode as autoscaling pathology, at a confidence high
-  enough to route to `mitigating`
+- **THEN** it determines the mode as autoscaling pathology, and the incident routes to `mitigating`
 
 #### Scenario: Saturation is still determined where the capacity held still
 - **GIVEN** the Target Service's active scenario is `cpu-saturation`
@@ -345,8 +339,7 @@ left half-done.
 - **GIVEN** the Target Service's active scenario is `half-finished-rollout`, whose
   deployment landed at the onset and is still split across two revisions
 - **WHEN** the Investigator investigates the incident
-- **THEN** it determines the mode as an in-flight compatibility break, at a
-  confidence high enough to route to `mitigating`
+- **THEN** it determines the mode as an in-flight compatibility break, and the incident routes to `mitigating`
 
 #### Scenario: A bad deployment is still determined where the rollout converged
 - **GIVEN** the Target Service's active scenario is `bad-deployment`

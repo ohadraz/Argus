@@ -186,53 +186,6 @@ def test_neither_a_cause_nor_a_confidence_is_accepted() -> None:
 
 
 @pytest.mark.unit
-def test_an_undetermined_hypothesis_is_never_confident_enough() -> None:
-    Scenario() \
-        .given(
-            an_undetermined := an_investigated_hypothesis(failure_mode=None, confidence=None)
-        ) \
-        .when(
-            lambda: an_undetermined.is_confident_enough(0.0)
-        ) \
-        .then(
-            _the_threshold_was_not_cleared()
-        )
-
-
-@pytest.mark.unit
-def test_a_hypothesis_exactly_at_the_threshold_is_confident_enough() -> None:
-    Scenario() \
-        .given(
-            some_threshold := 0.75
-        ) \
-        .when(
-            lambda: an_investigated_hypothesis(
-                failure_mode=FailureMode.FEATURE_FLAG_TOGGLE, confidence=some_threshold
-            ).is_confident_enough(some_threshold)
-        ) \
-        .then(
-            _the_threshold_was_cleared()
-        )
-
-
-@pytest.mark.unit
-def test_a_hypothesis_just_below_the_threshold_is_not_confident_enough() -> None:
-    Scenario() \
-        .given(
-            some_threshold := 0.75
-        ) \
-        .when(
-            lambda: an_investigated_hypothesis(
-                failure_mode=FailureMode.FEATURE_FLAG_TOGGLE,
-                confidence=some_threshold - 0.01
-            ).is_confident_enough(some_threshold)
-        ) \
-        .then(
-            _the_threshold_was_not_cleared()
-        )
-
-
-@pytest.mark.unit
 def test_two_hypotheses_built_the_same_way_have_different_ids() -> None:
     Scenario() \
         .given(
@@ -595,28 +548,6 @@ def _the_transition_was(expected: tuple[str, str]) -> Assertion[Hypothesis]:
         moved_between = (hypothesis.from_state, hypothesis.to_state)
         if moved_between != expected:
             raise AssertionError(f"Expected a move {expected}, got {moved_between}.")
-
-        return True
-
-    return assertion
-
-
-def _the_threshold_was_cleared() -> Assertion[bool]:
-    def assertion(confident_enough: bool) -> bool:
-        if not confident_enough:
-            raise AssertionError("Expected the hypothesis to clear the threshold, and it did not.")
-
-        return True
-
-    return assertion
-
-
-def _the_threshold_was_not_cleared() -> Assertion[bool]:
-    def assertion(confident_enough: bool) -> bool:
-        if confident_enough:
-            raise AssertionError(
-                "Expected the hypothesis to fall short of the threshold, and it cleared it."
-            )
 
         return True
 

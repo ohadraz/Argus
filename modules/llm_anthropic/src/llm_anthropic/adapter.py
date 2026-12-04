@@ -130,7 +130,7 @@ _BETWEEN_WHAT_IT_SAID = "\n"
 # would have named.
 MODEL: Final = "claude-opus-5-5"
 
-# The investigator's, on price: Sonnet's four rates are 40% of Opus's.
+# The investigator's, on price: Sonnet's four rates are half of Opus's.
 INVESTIGATION_MODEL: Final = "claude-sonnet-5-5"
 
 # How many tokens each model Argus may be configured with reads in one request -
@@ -970,7 +970,7 @@ class AnthropicSettings(AdapterSettings):
     # differ by are sampling noise, and medium was never asked.
     #
     # Sonnet stays on price, as a choice rather than a finding: its four rates
-    # are 40% of Opus's. Whether it answers as well, and at which effort, is
+    # are half of Opus's. Whether it answers as well, and at which effort, is
     # what the eval can now say, since it asks the configured model, effort and
     # brief.
     investigation_model: str = Field(default=INVESTIGATION_MODEL)

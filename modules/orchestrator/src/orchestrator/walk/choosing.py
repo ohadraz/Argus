@@ -41,8 +41,8 @@ def next_candidate_node(state: IncidentState,
     recover after one - because "what now" has a single answer and splitting it
     across two nodes would be two chances to get it wrong.
 
-    Three outcomes, in the order they are worth having. Another candidate above
-    the mitigate threshold is tried, because the second explanation of a
+    Three outcomes, in the order they are worth having. Another candidate that
+    names a cause is tried, because the second explanation of a
     correlated change is usually still on the list. Failing that, another
     investigation is bought - and what buys it is a refutation since the latest
     round began, not a wider window: Argus changed production and the service

@@ -13,7 +13,7 @@ Production systems generate more alerts than humans can triage. Today an on-call
 
 ## What Argus is
 
-Argus receives an alert via webhook and runs that workflow autonomously: investigate, mitigate reversible causes, propose a code fix, report status live, and produce a postmortem once resolved - escalating to a human whenever it isn't confident enough to act. It's not "a chatbot with tools": it reasons under uncertainty, takes real (reversible) actions, tracks its own hypothesis history to avoid repeating failed attempts, and knows when to stop and hand off.
+Argus receives an alert via webhook and runs that workflow autonomously: investigate, mitigate reversible causes, propose a code fix, report status live, and produce a postmortem once resolved - escalating to a human when it can name no cause or has nothing left it may try. It's not "a chatbot with tools": it reasons under uncertainty, takes real (reversible) actions, tracks its own hypothesis history to avoid repeating failed attempts, and knows when to stop and hand off.
 
 Argus is a **multi-agent system**: an orchestrator delegates to specialized parts (the Investigator and Code-Fix agents, the Mitigator, the Communicator and the Postmortem Writer) that investigate alerts, take reversible mitigation actions, propose code fixes via PR, and write postmortems - against a self-contained Target Service and Target Environment it builds and controls, not real infrastructure.
 

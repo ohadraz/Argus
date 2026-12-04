@@ -199,25 +199,10 @@ class Hypothesis(BaseModel):
         named - not how sure the model was that it was the right one. Being wrong about a
         correlated change is the ordinary case, and the walk is what answers it.
 
-        Confidence still decides *order*, and still gates everything a human has
-        to approve or be woken for - see `is_confident_enough`.
+        Confidence decides nothing Argus does. The order candidates are tried
+        in is the model's own, most likely first, less any long-term memory
+        moves back (`incident_memory.ordering`), and the figure is kept for
+        whoever reads the incident: how sure the model was is part of the
+        account, and a confident cause that was refuted is a lesson.
         """
         return self.failure_mode is not None
-
-    def is_confident_enough(self, threshold: float) -> bool:
-        """Whether this hypothesis is confident enough to put in front of a
-        human - a pull request, a rollback, a page (spec §10, §13).
-
-        Not what admits a generic mitigation: that one asks only whether a
-        cause was named, and then whether the kind of action is in the declared
-        set (§13). This asks the question confidence is actually good for, which
-        is whether somebody's attention or approval is warranted.
-
-        An undetermined hypothesis never is. That is the honest answer - there
-        is no cause to act on - rather than a low score standing in for one.
-
-        The threshold is a parameter rather than read from `Settings`: a
-        hypothesis is a domain object and has no business knowing how Argus is
-        configured. Callers that need the configured value already hold it.
-        """
-        return self.confidence is not None and self.confidence >= threshold

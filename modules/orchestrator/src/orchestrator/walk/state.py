@@ -337,10 +337,9 @@ def status_after(state: IncidentState, max_rounds: int) -> IncidentStatus:
     second-guessing evidence with prose, and would make the one part of an
     incident that has to be reproducible depend on a sampled call.
 
-    `max_rounds` is a parameter rather than read from `Settings`, for the reason
-    `Hypothesis.is_confident_enough` takes its threshold: a domain rule has no
-    business knowing how Argus is configured, and the caller already holds the
-    value.
+    `max_rounds` is a parameter rather than read from `Settings`: a domain rule
+    has no business knowing how Argus is configured, and the caller already
+    holds the value.
 
     The order of the questions is the design, and the first of them asks whether
     there was an incident at all: an alarm the window contradicted is `disproven`,

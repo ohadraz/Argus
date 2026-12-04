@@ -27,7 +27,7 @@ inference would make the auditable part of an incident depend on a sampled call.
 #### Scenario: A refuted action with a candidate left yields mitigating
 
 - **GIVEN** a state whose action outcome is `refuted` and which has an untried
-  candidate above the mitigate threshold
+  candidate that names a cause
 - **WHEN** the status is derived
 - **THEN** it is `mitigating`
 

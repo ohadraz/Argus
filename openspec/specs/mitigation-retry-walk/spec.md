@@ -4,10 +4,10 @@
 TBD - created by archiving change ranked-hypotheses-retry. Update Purpose after archive.
 ## Requirements
 ### Requirement: A refuted candidate is followed by the next candidate
-When a mitigation is refuted and an untried candidate remains above the mitigate threshold, the system SHALL propose and take an action for that next candidate rather than ending the incident. Each candidate SHALL pass through the tier gate on its own.
+When a mitigation is refuted and an untried candidate that names a cause remains, the system SHALL propose and take an action for that next candidate rather than ending the incident. Each candidate SHALL pass through the tier gate on its own.
 
 #### Scenario: The second candidate is tried after the first is refuted
-- **GIVEN** an incident with two candidates above the threshold
+- **GIVEN** an incident with two candidates that each name a cause
 - **WHEN** the action for the first is taken and the service does not return to baseline
 - **THEN** an action is proposed and taken for the second candidate
 
@@ -78,8 +78,8 @@ attempt in progress.
 
 #### Scenario: Candidates left are not tried
 
-- **GIVEN** an incident mid-walk with two untried candidates above the mitigate
-  threshold
+- **GIVEN** an incident mid-walk with two untried candidates that each
+  name a cause
 - **WHEN** it is withdrawn
 - **THEN** no action is proposed or taken for either, and the walk ends
 

@@ -4,7 +4,7 @@
 TBD - created by archiving change ranked-hypotheses-retry. Update Purpose after archive.
 ## Requirements
 ### Requirement: A spent round buys a wider look, not a repeat
-When every candidate above the mitigate threshold has been tried and refuted, and the walk has not exhausted its configured rounds, the system SHALL investigate again. The next round SHALL be given what the previous rounds read and what their attempts did, so that it is asking a different question rather than paying again for the same one. The Investigator SHALL NOT be told which window to use: what makes the round new is the refutations it carries, not a scheduled position it resumes from.
+When every candidate that names a cause has been tried and refuted, and the walk has not exhausted its configured rounds, the system SHALL investigate again. The next round SHALL be given what the previous rounds read and what their attempts did, so that it is asking a different question rather than paying again for the same one. The Investigator SHALL NOT be told which window to use: what makes the round new is the refutations it carries, not a scheduled position it resumes from.
 
 #### Scenario: The second round is told what the first one read
 - **GIVEN** a first round that answered from a log window around the onset
@@ -13,7 +13,7 @@ When every candidate above the mitigate threshold has been tried and refuted, an
   attempts that failed
 
 #### Scenario: Candidates from the first round are all tried before investigating again
-- **GIVEN** a first round naming two candidates above the threshold
+- **GIVEN** a first round naming two candidates that each name a cause
 - **WHEN** the first is refuted
 - **THEN** the second is tried before any further investigation is run
 
@@ -31,7 +31,7 @@ A resumed investigation SHALL be given what was already tried and what it did, a
 - **THEN** no untried candidate remains for that round
 
 ### Requirement: The walk terminates when nothing new is available
-The walk SHALL end when a round produces no untried candidate above the mitigate threshold **and** the configured round budget is spent. Neither condition alone SHALL end it: a spent round with rounds remaining SHALL investigate again, and a spent round budget that still names something untried SHALL try it.
+The walk SHALL end when a round produces no untried candidate that names a cause **and** the configured round budget is spent. Neither condition alone SHALL end it: a spent round with rounds remaining SHALL investigate again, and a spent round budget that still names something untried SHALL try it.
 
 #### Scenario: Rounds remain, so the walk investigates again rather than ending
 - **GIVEN** a spent round and a round budget not yet exhausted

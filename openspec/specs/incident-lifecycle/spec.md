@@ -136,9 +136,9 @@ LLM verdict - for at least the `feature-flag-toggle` scenario. Mitigation
 performs a real reversible action and returns a verdict measured from re-queried
 metrics: `resolved` SHALL follow only from a `confirmed` verdict, so an incident
 is never marked resolved while the condition that caused it is still in effect.
-When no cause is determined, the Investigator reports a confidence below the
-mitigate threshold and the incident routes to `escalated` rather than continuing
-the happy path.
+When no cause is determined, the Investigator reports a candidate that names no
+cause, nothing is tried for it, and the incident routes to `escalated` rather
+than continuing the happy path.
 
 `mitigating` SHALL be re-enterable, and a refuted action SHALL self-loop on it.
 The incident stays in `mitigating` for the next candidate rather than passing
@@ -150,13 +150,13 @@ has run out of candidates and wider looks - in which last case it leaves for
 #### Scenario: No scenario seeded escalates rather than resolving
 - **GIVEN** a new `Incident` in `investigating` status, and no scenario active on the Target Service
 - **WHEN** the graph runs to completion
-- **THEN** the Investigator determines no cause at a confidence below the mitigate threshold, and the incident's final status is `escalated`
+- **THEN** the Investigator determines no cause, and the incident's final status is `escalated`
 
 #### Scenario: Happy path resolves an incident with a real diagnosed cause
 - **GIVEN** a new `Incident` in `investigating` status, and the `feature-flag-toggle` scenario active on the Target Service
 - **WHEN** the graph runs to completion
-- **THEN** the Investigator determines `failure_mode = "feature-flag-toggle"` at a
-  confidence >= 0.75, Mitigation turns the flag off and confirms recovery from
+- **THEN** the Investigator determines `failure_mode = "feature-flag-toggle"`,
+  Mitigation turns the flag off and confirms recovery from
   the metrics, and the incident's final status is `resolved`
 
 #### Scenario: A resolved incident leaves the condition ended
@@ -166,7 +166,7 @@ has run out of candidates and wider looks - in which last case it leaves for
 
 #### Scenario: An action that does not resolve the symptom is followed by the next candidate
 - **GIVEN** an incident whose mitigation was taken and whose metrics still depart
-  from baseline afterwards, and an untried candidate above the mitigate threshold
+  from baseline afterwards, and an untried candidate that names a cause
 - **WHEN** the graph runs
 - **THEN** the recorded outcome for that candidate is `refuted` and the incident
   remains in `mitigating` for the next candidate rather than leaving for `fixing`
@@ -195,7 +195,7 @@ passed through in name only is a claim about the incident that is not true.
 #### Scenario: A refuted action does not pass through a status it never occupies
 
 - **GIVEN** an incident whose mitigation was refuted and which has an untried
-  candidate above the mitigate threshold
+  candidate that names a cause
 - **WHEN** the graph runs
 - **THEN** the incident's timeline records no transition to `fixing`, and no
   `StatusChanged` event carrying `fixing` is published
@@ -220,7 +220,7 @@ once Argus has no move left at all, so that a human reading a status can tell
 #### Scenario: A mid-walk refutation is not recorded as fixing
 
 - **GIVEN** an incident whose mitigation was refuted and which has an untried
-  candidate above the mitigate threshold
+  candidate that names a cause
 - **WHEN** the graph runs
 - **THEN** the incident's status is `mitigating`, not `fixing`
 
@@ -300,7 +300,7 @@ determine the cause" from "Argus was confident and something else failed".
 
 #### Scenario: An exhausted investigation is recorded as insufficient evidence
 - **GIVEN** an incident whose investigation exhausted its iteration budget with no
-  hypothesis reaching the mitigate threshold
+  hypothesis naming a cause
 - **WHEN** the incident transitions to `escalated`
 - **THEN** the timeline records that the escalation was for insufficient evidence
 
