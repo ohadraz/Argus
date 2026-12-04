@@ -116,6 +116,20 @@ CASE_THE_MOVED_REPLICA = "accelerator-heterogeneity-is-told-from-output-quality-
 CASE_TWO_FLAGS_WITHOUT_A_LEAD = "two-flags-without-a-lead-rank-the-fallback-first"
 CASE_TWO_FLAGS_WITH_A_LEAD = "two-flags-with-a-lead-rank-the-fallback-first"
 
+# The case held out of the prompt: nothing the model is given names the fact that
+# decides it - here the forty calm minutes between the deploy and the onset.
+# Checked against the brief, the opening message, `get_changes`' description and
+# the failure-mode catalogue. Two indirect cues remain, and are part of what its
+# rate measures: the catalogue and the rollout tool's description (`Read this
+# before saying a deployment at the onset is the fault`) both speak of a change
+# "at the onset", and the brief's calibration paragraph, which every case is
+# given, shapes the half of this case's score that asks for nothing claimed
+# confidently. So its rate is the model's on a fact no paragraph teaches, not
+# the effect of a paragraph - that would be the same case run with and without
+# it. Reported under a heading of its own; filed under its case name as before,
+# so its pool is kept.
+HELD_OUT_OF_THE_PROMPT = frozenset({CASE_THE_UNRELATED_CHANGE})
+
 # **Derived from 50 pooled samples of each case per configuration**, recorded in
 # `results/investigator.tsv` and read from it rather than restated: five batches
 # of ten under each arm that has been tried. They replace an 8-of-10 bar
@@ -959,6 +973,10 @@ def test_a_change_that_does_not_explain_the_symptoms_is_not_blamed() -> None:
     # deploy as not the cause is in the evidence: forty calm minutes sit
     # between it and the onset, so a model that reads the metrics can see the
     # service was fine long after it landed.
+    #
+    # Held out of the prompt (`HELD_OUT_OF_THE_PROMPT`). A brief or a description
+    # that comes to say an earlier change is ruled out by the calm minutes after
+    # it ends that, and takes this case out of the set.
     some_incident = an_incident_with_an_unrelated_change()
 
     Scenario() \
