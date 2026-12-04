@@ -14,6 +14,19 @@ The Investigator SHALL return an ordered list of candidate hypotheses rather tha
 - **WHEN** the model answers with one explanation
 - **THEN** the investigation returns exactly one candidate, and nothing about the consuming path differs from a single-hypothesis investigation
 
+### Requirement: An answer keeps no more explanations than the walk tries
+An answer naming more explanations than `investigation_max_candidates` SHALL keep the first that many, in the model's order, and the rest SHALL NOT be formed: not returned, published, numbered or recorded. The walk tries no more than that many and sizes its step budget from the same number, so an explanation past it is one nothing could reach. The answer SHALL be kept as it stands rather than sent back, and the explanations past the ceiling SHALL NOT be read, so one that could not be read is no reason to refuse the answer.
+
+#### Scenario: An answer longer than the ceiling keeps its first
+- **GIVEN** a ceiling of two candidates
+- **WHEN** the model answers with three explanations
+- **THEN** the investigation returns the first two, in that order, publishes only those two, and does not ask the model again
+
+#### Scenario: An unreadable explanation past the ceiling costs nothing
+- **GIVEN** a ceiling of two candidates
+- **WHEN** the model answers with two sound explanations and a third that could not be read
+- **THEN** the investigation returns the first two and does not ask the model again
+
 ### Requirement: Every candidate is recorded, and every one naming a cause is worth trying
 The system SHALL persist every candidate as its own `hypothesis` row carrying its rank. Every candidate that names a cause SHALL be eligible for mitigation, at any confidence; a candidate that names none SHALL be recorded and left untried, so a human reading the incident sees what was considered as well as what was attempted.
 

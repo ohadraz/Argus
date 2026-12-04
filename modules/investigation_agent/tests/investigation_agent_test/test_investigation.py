@@ -2956,6 +2956,65 @@ def test_an_answer_naming_no_explanation_on_the_last_turn_ends_as_running_out() 
 
 
 @pytest.mark.unit
+def test_an_answer_naming_more_explanations_than_the_walk_tries_keeps_the_first() -> None:
+    # The walk tries at most so many candidates, and how many steps it may take
+    # is sized from that number: rounds offering more could run it out of steps
+    # mid-incident, with production already changed. The model ranks its
+    # explanations best first, so the ones kept are the first it named - and
+    # the rest are never formed, so nothing reports a candidate the walk
+    # cannot reach. Kept without asking the model again: the answer is a good
+    # one, only longer than the walk can use.
+    two_candidates = 2
+    the_best_explanation = "the payments flag was switched on at 11:10"
+    the_runner_up = "the 11:04 deploy changed the checkout path"
+    one_too_many = "the cache was flushed at 11:12"
+    published: list[IncidentEvent] = []
+    investigation = an_investigation(a_model_that_says(
+        a_turn_answering(an_explanation(summary=the_best_explanation),
+                         an_explanation(summary=the_runner_up),
+                         an_explanation(summary=one_too_many))
+    ))
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate(
+            publisher=published.append,
+            settings=some_investigation_settings(most_candidates=two_candidates)
+        )) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=1),
+            _the_candidates_say(the_best_explanation, the_runner_up),
+            _the_candidates_published_were(published, the_best_explanation, the_runner_up)
+        ))
+
+
+@pytest.mark.unit
+def test_an_unreadable_explanation_past_the_ones_kept_does_not_send_the_answer_back() -> None:
+    # Cut before the answer is read, not after: an explanation the walk will
+    # never try is no reason to ask the model again, and reading it first
+    # would refuse the whole answer for it.
+    two_candidates = 2
+    some_confidence = 0.8
+    the_best_explanation = "the payments flag was switched on at 11:10"
+    the_runner_up = "the 11:04 deploy changed the checkout path"
+    investigation = an_investigation(a_model_that_says(
+        a_turn_answering(an_explanation(summary=the_best_explanation),
+                         an_explanation(summary=the_runner_up),
+                         an_explanation(failure_mode=None, confidence=some_confidence))
+    ))
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate(
+            settings=some_investigation_settings(most_candidates=two_candidates)
+        )) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=1),
+            _the_candidates_say(the_best_explanation, the_runner_up)
+        ))
+
+
+@pytest.mark.unit
 def test_an_upstream_failure_naming_none_on_the_last_turn_does_not_cost_the_answer() -> None:
     # Sent back there, an investigation that read plenty ends with nothing for
     # a dependency it did not name. Taken as it stands, as a loosely worded

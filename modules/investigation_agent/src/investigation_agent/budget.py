@@ -45,6 +45,10 @@ class InvestigationSettings(SettingsSlice):
     # has not been reported yet, and how long before giving up on it.
     metrics_recheck_interval_seconds: float
     metrics_recheck_max_wait_seconds: float
+    # How many of one answer's explanations are kept, in the order the model
+    # ranked them. The walk tries no more than this many and sizes its step
+    # budget from it, so an explanation past it is one nothing could reach.
+    investigation_max_candidates: int
 
 
 def a_budget_for(settings: InvestigationSettings,

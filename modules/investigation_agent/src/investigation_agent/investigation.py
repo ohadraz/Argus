@@ -487,6 +487,7 @@ def investigate(
             alert=alert,
             incident_id=incident_id,
             earlier_candidates=earlier_candidates,
+            most_candidates=settings.investigation_max_candidates,
             metric_buckets=metric_buckets,
             dispatcher=dispatcher,
             narrator=narrator,
@@ -518,6 +519,7 @@ class _Investigating:
                  alert: Alert,
                  incident_id: str,
                  earlier_candidates: int,
+                 most_candidates: int,
                  metric_buckets: list[MetricBucket],
                  dispatcher: Dispatcher,
                  narrator: Narrator,
@@ -532,6 +534,7 @@ class _Investigating:
         self._alert = alert
         self._incident_id = incident_id
         self._earlier_candidates = earlier_candidates
+        self._most_candidates = most_candidates
         self._metric_buckets = metric_buckets
         self._dispatcher = dispatcher
         self._narrator = narrator
@@ -618,7 +621,8 @@ class _Investigating:
         # second after it.
         answered = (None if answering is None
                     else _given_more_than_once(answerings) if len(answerings) > 1 and not reached
-                    else _the_answer_in(answering, self._incident_id, self._earlier_candidates))
+                    else _the_answer_in(answering, self._incident_id, self._earlier_candidates,
+                                        self._most_candidates))
         # Every answer after the first is answered too, whatever the first comes
         # to: a call left without a result is a request the API refuses.
         also_answering = [_not_the_one_read(call) for call in answerings[1:]]
@@ -769,7 +773,8 @@ def _the_placement_recorded(service: str,
 
 def _the_answer_in(answering: ToolCall,
                    incident_id: str,
-                   earlier_candidates: int) -> list[Hypothesis] | ToolResult:
+                   earlier_candidates: int,
+                   most_candidates: int) -> list[Hypothesis] | ToolResult:
     """The investigation's answer, from the call the model made to give it.
 
     Two outcomes, because the answer tool can be called well or called badly;
@@ -784,9 +789,14 @@ def _the_answer_in(answering: ToolCall,
     tries the first candidate. Finding no cause has a form of its own, one
     explanation carrying no cause, and the refusal says so. On the last turn it
     ends the investigation as one that ran out, as any unreadable answer does.
+
+    An answer naming more than `most_candidates` keeps the first that many, as
+    it stands rather than sent back: the answer is sound, only longer than the
+    walk can use.
     """
     try:
-        hypotheses = _hypotheses_in(answering, incident_id, earlier_candidates)
+        hypotheses = _hypotheses_in(answering, incident_id, earlier_candidates,
+                                    most_candidates)
     except (ValidationError, TypeError, AttributeError) as malformed:
         logger.warning("answer could not be read", exc_info=True)
 
@@ -818,13 +828,19 @@ def _the_answer_in(answering: ToolCall,
 
 def _hypotheses_in(answering: ToolCall,
                    incident_id: str,
-                   earlier_candidates: int) -> list[Hypothesis]:
+                   earlier_candidates: int,
+                   most_candidates: int) -> list[Hypothesis]:
     """The model's ranked explanations, joined to the incident they explain.
 
     The order is the model's own, because it was asked for one: the first is
     what a mitigation tries first. `rank` is written down rather than left as
     list position, since rows come back from a table in no order at all. Each
     is numbered on from `earlier_candidates`, in that order.
+
+    Only the first `most_candidates` are read. The walk tries no more and sizes
+    its step budget from that number, so one past it is a candidate nothing
+    could reach - and cut before reading, so one that could not be read is no
+    reason to send back an answer whose kept explanations are sound.
 
     `incident_id` is supplied here rather than asked of the model. It is not
     something the model knows, and a schema offering the field would be
@@ -853,7 +869,9 @@ def _hypotheses_in(answering: ToolCall,
             rank=rank,
             number=earlier_candidates + rank
         )
-        for rank, explanation in enumerate(answering.arguments[HYPOTHESES_ARG], start=1)
+        for rank, explanation in enumerate(
+            answering.arguments[HYPOTHESES_ARG][:most_candidates], start=1
+        )
     ]
 
 

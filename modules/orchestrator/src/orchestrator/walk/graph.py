@@ -78,7 +78,7 @@ def recursion_limit(max_rounds: int, max_candidates: int) -> int:
 
     LangGraph stops a graph after a fixed number of super-steps, defaulting to
     25 - a number chosen to catch a runaway loop, and one this graph's walk
-    passes legitimately: three rounds of four candidates is fifty-four. Hitting
+    passes legitimately: three rounds of four candidates is fifty-five. Hitting
     it raises mid-incident, with production already changed and no postmortem
     written, which is the one failure a limit meant to protect the system would
     cause by itself.

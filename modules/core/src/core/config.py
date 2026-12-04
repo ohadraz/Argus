@@ -478,7 +478,7 @@ class Settings(BaseSettings):
 
     # How many of one verdict's explanations the walk will try, best first.
     # A ceiling rather than a quota: a verdict naming fewer is left alone, and
-    # a verdict naming more keeps its most confident. How long an answer the
+    # a verdict naming more keeps the first it ranks. How long an answer the
     # model gives is its own business, but what that answer costs is not - each
     # candidate is a real change to production and a wait for the service to
     # answer, and the graph's traversal budget is derived from this number.

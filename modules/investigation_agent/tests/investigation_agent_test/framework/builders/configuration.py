@@ -30,6 +30,7 @@ SOME_RECHECK_MAX_WAIT_IN_SECONDS = 60.0
 ROOM_TO_SPARE_IN_TOOL_CALLS = 99
 ROOM_TO_SPARE_IN_TOKENS = 1_000_000
 ROOM_TO_SPARE_IN_SECONDS = 3600.0
+ROOM_TO_SPARE_IN_CANDIDATES = 99
 
 # Where the algorithm draws its lines. The same numbers the environment carries
 # by default, stated here so that an assertion about an onset is arithmetic on
@@ -59,7 +60,8 @@ def some_investigation_settings(
     log_ceiling_characters: int = A_LOG_CEILING_IN_CHARACTERS,
     change_lookback_minutes: int = A_CHANGE_LOOKBACK_IN_MINUTES,
     recheck_interval_seconds: float = SOME_RECHECK_INTERVAL_IN_SECONDS,
-    recheck_max_wait_seconds: float = SOME_RECHECK_MAX_WAIT_IN_SECONDS
+    recheck_max_wait_seconds: float = SOME_RECHECK_MAX_WAIT_IN_SECONDS,
+    most_candidates: int = ROOM_TO_SPARE_IN_CANDIDATES
 ) -> InvestigationSettings:
     """What one investigation may spend, and how wide it may look.
 
@@ -79,7 +81,8 @@ def some_investigation_settings(
         log_most_characters=log_ceiling_characters,
         change_lookback_minutes=change_lookback_minutes,
         metrics_recheck_interval_seconds=recheck_interval_seconds,
-        metrics_recheck_max_wait_seconds=recheck_max_wait_seconds
+        metrics_recheck_max_wait_seconds=recheck_max_wait_seconds,
+        investigation_max_candidates=most_candidates
     )
 
 
