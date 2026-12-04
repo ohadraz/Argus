@@ -43,12 +43,15 @@ CONVERSATION: Final = "conversation"
 
 # What a run writes into a question differently every time it runs, masked out
 # of the conversation before it is compared: an id - a uuid, whose groups can be
-# all letters, or a run of hex long enough to be a commit - and any digit, which
-# takes an instant, a measured figure, a count and a port with it.
+# all letters, or a run of hex long enough to be a commit - and any number, which
+# takes an instant, a measured figure, a count and a port with it. A number with
+# decimals is one number: a figure said "12%" by one run and "12.5%" by the next
+# is the same figure measured twice, and masking its digits alone would leave
+# the point behind to tell them apart.
 _RUN_SPECIFIC: Final = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-    r"|\b[0-9a-f]{7,40}\b"
-    r"|\d+"
+    r"|\b[0-9a-f]{7,40}\b(?!\.\d)"
+    r"|\d+(?:\.\d+)?"
 )
 
 # A span of time, masked whole before its digits are: which units it names, and
@@ -79,7 +82,7 @@ _A_RUN_OF_ROWS: Final = re.compile(r"(?<=\\n)(?:[-.,:TZ ]*#[-#.,:TZ ]*\\n)+")
 # "{T1.2}" - once its digits are masked.
 _A_TAG: Final = r"\{[^{}\\]*\}"
 
-# A span whose figures carry their tags - "# {T#.#} minutes # {T#.#} seconds" -
+# A span whose figures carry their tags - "# {T#} minutes # {T#} seconds" -
 # masked whole, as `_A_SPAN` masks one without: the tag sits between a number
 # and its unit, where `_A_SPAN` cannot see past it. Only the tag inside a span
 # goes with it; every other tag is compared, so a figure renamed or offered in
