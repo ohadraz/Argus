@@ -56,7 +56,7 @@ from llm_anthropic import (
     TRUNCATED_STOP_REASON,
     TYPE_FIELD,
 )
-from model_provider_double import Answer, Pausing, Refusing, Rejecting, Truncating
+from model_provider_double import Given, Pausing, Refusing, Rejecting, Truncating
 
 # What a message carries that the adapter never reads.
 A_MESSAGE_ID: Final = "msg_dont_care"
@@ -116,8 +116,10 @@ def an_error_as_anthropic_writes(error_type: str, said: str) -> dict[str, Any]:
     return {TYPE_FIELD: AN_ERROR, ERROR_KEY: {TYPE_FIELD: error_type, MESSAGE_KEY: said}}
 
 
-def a_seed_for(answer: Answer) -> dict[str, Any]:
-    """What the stand-in is seeded with for the adapter to read as `answer`."""
+def a_seed_for(answer: Given) -> dict[str, Any]:
+    """What the stand-in is seeded with for the adapter to read as `answer`.
+    An answer slow to arrive is the stand-in's hold, not its seed, so only one
+    given at once is seeded here."""
     match answer:
         case Turn():
             return {BODY: _as_json(_a_message_saying(answer))}

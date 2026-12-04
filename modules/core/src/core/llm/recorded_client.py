@@ -69,7 +69,9 @@ class RecordedLLMClient:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None,
+                 *,
+                 within: float | None = None) -> Turn:
         """Takes one turn through the wrapped client, and writes down the turn.
 
         The transcript is recorded as it stood when the call was made, tools
@@ -90,6 +92,9 @@ class RecordedLLMClient:
         figure where the caller named one and the wrapped client's own where it
         did not. A null would read as a fact about the call rather than as the
         absence of an opinion about it.
+
+        `within` is handed on and not written down: how long the call was given
+        is not part of what the model was asked.
         """
         asked = {
             "transcript": [exchange.model_dump(mode="json") for exchange in transcript],
@@ -98,7 +103,7 @@ class RecordedLLMClient:
         }
 
         try:
-            turn = self._client.converse(transcript, tools, max_tokens)
+            turn = self._client.converse(transcript, tools, max_tokens, within=within)
         except Exception as error:
             self._record(request=asked, response=_what_went_wrong(error))
             raise

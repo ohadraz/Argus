@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from core.budget import StillWanted
-from core.llm.client import AnswerTruncated, Conversation, ModelRefused
+from core.llm.client import AnswerTruncated, Conversation, ModelRefused, OutOfTime
 from core.models.tool_definition import ToolDefinition
 from core.models.transcript import Exchange
 from core.models.turn import Turn
@@ -59,6 +59,18 @@ class TurnPolicy[T](Protocol):
         """The ending where the model declined to answer."""
         ...
 
+    def out_of_time(self, out_of_time: OutOfTime, /) -> T:
+        """The ending where the agent's time ran out during a call, or a retry
+        could not be waited for inside it - which can happen before its budget
+        has reached the bound, so the ending names the time itself."""
+        ...
+
+    def time_left(self) -> float | None:
+        """How long the next call may take, `None` for no bound - asked before
+        each call, once `goes_on` has said there is one, since only the policy
+        knows a call it grants past its bounds."""
+        ...
+
     def on_turn(self, turn: Turn, /) -> Ended[T] | Exchange:
         """The turn read: an ending, or what the model is told next."""
         ...
@@ -82,17 +94,22 @@ def converse_until[T](policy: TurnPolicy[T],
     the policy reads it. A turn that never arrived is charged nothing here:
     what a truncation was billed (`AnswerTruncated.billed`) is the policy's to
     charge, in its `cut_short`, or not.
+
+    Each call is given the time the policy says is left, so no call outlasts
+    the agent it is made for.
     """
     while policy.goes_on():
         if not still_wanted():
             return policy.stopped()
 
         try:
-            turn = converse(transcript, policy.tools())
+            turn = converse(transcript, policy.tools(), within=policy.time_left())
         except AnswerTruncated as cut_short:
             return policy.cut_short(cut_short)
         except ModelRefused as declined:
             return policy.declined(declined)
+        except OutOfTime as out_of_time:
+            return policy.out_of_time(out_of_time)
 
         record(turn)
         transcript.append(turn)

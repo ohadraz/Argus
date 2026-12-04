@@ -132,7 +132,8 @@ def _a_model_answering(*answers: Turn | Exception,
         def converse(self,
                      transcript: Transcript,
                      tools: list[ToolDefinition],
-                     max_tokens: int | None = None) -> Turn:
+                     max_tokens: int | None = None, *,
+                     within: float | None = None) -> Turn:
             if asked is not None:
                 asked.take(transcript)
             if offered is not None:

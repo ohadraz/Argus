@@ -217,6 +217,49 @@ def test_time_runs_out_even_when_nothing_has_been_spent() -> None:
 
 
 @pytest.mark.unit
+def test_the_time_left_is_the_time_bound_less_the_time_taken() -> None:
+    # What a call in flight may take: the rest of the bound, on the budget's
+    # own clock, so no call outlasts the agent it was made for.
+    some_time_bound_seconds = 60.0
+    some_seconds_taken = 25.0
+    a_clock = a_clock_that_reads(0.0)
+
+    Scenario() \
+        .given(
+            some_budget := _a_budget(max_seconds=some_time_bound_seconds, now=a_clock),
+            calling(lambda: a_clock.moves_to(some_seconds_taken))
+        ) \
+        .when(
+            lambda: some_budget.seconds_left()
+        ) \
+        .then(
+            the_answer_was(some_time_bound_seconds - some_seconds_taken)
+        )
+
+
+@pytest.mark.unit
+def test_the_time_left_goes_below_nothing_once_the_bound_has_passed() -> None:
+    # Said as it is rather than floored at nothing: a caller told "none left"
+    # and one told "five seconds over" make the same decision, and the figure
+    # is the honest one.
+    some_time_bound_seconds = 60.0
+    some_overrun_seconds = 5.0
+    a_clock = a_clock_that_reads(0.0)
+
+    Scenario() \
+        .given(
+            some_budget := _a_budget(max_seconds=some_time_bound_seconds, now=a_clock),
+            calling(lambda: a_clock.moves_to(some_time_bound_seconds + some_overrun_seconds))
+        ) \
+        .when(
+            lambda: some_budget.seconds_left()
+        ) \
+        .then(
+            the_answer_was(-some_overrun_seconds)
+        )
+
+
+@pytest.mark.unit
 def test_the_last_turn_is_known_before_the_bound_binds() -> None:
     # So the model can be told. A turn's warning is what lets it spend its
     # last one answering instead of reading - and the loop can only warn if it

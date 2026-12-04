@@ -24,6 +24,7 @@ from core.llm.client import (
     ModelProvider,
     ModelRefused,
     ModelUnavailable,
+    OutOfTime,
     RequestRejected,
     TurnPaused,
 )
@@ -50,6 +51,7 @@ __all__ = [
     "ModelProvider",
     "ModelRefused",
     "ModelUnavailable",
+    "OutOfTime",
     "RecordedLLMClient",
     "RequestRejected",
     "Sent",

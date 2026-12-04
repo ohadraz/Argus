@@ -2470,8 +2470,9 @@ def _the_real_model_investigates_repeatedly(incident: Incident) -> list[Run]:
             tally = Tally(build_llm_client(models, None, policy))
             tallies.append(tally)
 
-            def speak(transcript: Transcript, tools: list[ToolDefinition], /) -> Turn:
-                return tally.converse(transcript, tools)
+            def speak(transcript: Transcript, tools: list[ToolDefinition], /, *,
+                      within: float | None = None) -> Turn:
+                return tally.converse(transcript, tools, within=within)
 
             return speak
 

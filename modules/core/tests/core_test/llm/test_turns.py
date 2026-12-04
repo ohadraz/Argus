@@ -13,7 +13,7 @@ of room, which is the order Code-Fix has always asked them in.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 
 import pytest
 from argus_testkit import (
@@ -25,7 +25,15 @@ from argus_testkit import (
     the_answer_was,
     the_same_error_reached_the_caller,
 )
-from core.llm import AnswerTruncated, Ended, ModelRefused, ModelUnavailable, converse_until
+from core.llm import (
+    AnswerTruncated,
+    Conversation,
+    Ended,
+    ModelRefused,
+    ModelUnavailable,
+    OutOfTime,
+    converse_until,
+)
 from core.models import Ask, Exchange, ToolDefinition, Transcript, Turn
 
 SOME_OPENING = Ask(text="Investigate the alert.")
@@ -42,16 +50,21 @@ RAN_OUT = "ran out"
 STOPPED = "stopped"
 CUT_SHORT = "cut short"
 DECLINED = "declined"
+OUT_OF_TIME = "out of time"
 ANSWERED = "answered"
 # Turns enough that a policy given them never runs out within a test.
 TURNS_ENOUGH = 10
 NEVER = 0
+# No time left scripted at all, for a policy that must never be asked it.
+NOT_ASKED: tuple[float | None, ...] = ()
 
 
 @pytest.mark.unit
 def test_a_policy_that_does_not_go_on_has_run_out_and_the_model_is_never_asked() -> None:
+    # Nor is the policy asked its time left: Code-Fix's `goes_on` is what grants
+    # a call past its bounds, so the time is asked only after it.
     Scenario() \
-        .given(a_policy := _a_policy(going_on_for=0)) \
+        .given(a_policy := _a_policy(going_on_for=0, seconds_left=NOT_ASKED)) \
         .when(lambda: _run(a_policy, _a_model_that_must_not_be_asked())) \
         .then(the_answer_was(RAN_OUT))
 
@@ -77,8 +90,9 @@ def test_going_on_is_asked_again_before_every_turn() -> None:
 
 @pytest.mark.unit
 def test_an_incident_no_longer_wanted_is_stopped_and_the_model_is_never_asked() -> None:
+    # Nor is the policy asked its time left, for a call never made.
     Scenario() \
-        .given(a_policy := _a_policy()) \
+        .given(a_policy := _a_policy(seconds_left=NOT_ASKED)) \
         .when(lambda: _run(a_policy, _a_model_that_must_not_be_asked(), wanted=[False])) \
         .then(the_answer_was(STOPPED))
 
@@ -104,22 +118,50 @@ def test_the_model_is_asked_with_the_conversation_so_far_and_the_policy_s_tools(
 @pytest.mark.unit
 @pytest.mark.parametrize("failure, ending", [
     (AnswerTruncated(DONT_CARE_REASON), CUT_SHORT),
-    (ModelRefused(DONT_CARE_REASON), DECLINED)
-], ids=["truncated", "refused"])
+    (ModelRefused(DONT_CARE_REASON), DECLINED),
+    (OutOfTime(DONT_CARE_REASON), OUT_OF_TIME)
+], ids=["truncated", "refused", "out-of-time"])
 def test_a_turn_that_never_arrived_ends_as_the_policy_says_and_is_charged_nothing(
         failure: Exception, ending: str) -> None:
     # The failure itself is handed on: the Investigator charges what a
     # truncation was billed, and Code-Fix raises from it. Charging it is the
-    # policy's, so the loop charges nothing.
+    # policy's, so the loop charges nothing, and nothing arrived to keep.
+    #
+    # Out of time is an ending of its own rather than running out: the agent's
+    # bound ran out inside a call, or a retry could not be waited for inside it,
+    # and either can happen while the budget has reached no bound yet. Nor is it
+    # the model being unavailable, which puts the whole run back to be tried
+    # again minutes later.
     handed: Kept[object] = Kept()
     charged: Kept[Turn] = Kept()
+    transcript: list[Exchange] = [SOME_OPENING]
 
     Scenario() \
         .given(a_policy := _a_policy(keeping=handed)) \
-        .when(lambda: _run(a_policy, _a_model_answering(failure), charged=charged)) \
+        .when(lambda: _run(a_policy, _a_model_answering(failure), transcript=transcript,
+                           charged=charged)) \
         .then(all_of(the_answer_was(ending),
                      _handed_exactly(handed, [failure]),
-                     _kept(charged, [])))
+                     _kept(charged, []),
+                     _the_conversation_holds(transcript, [SOME_OPENING])))
+
+
+@pytest.mark.unit
+def test_the_time_left_is_asked_of_the_policy_before_each_turn_and_the_model_given_that_long(
+        ) -> None:
+    # Checked between turns alone, one call could outlast the whole bound by
+    # half an hour of the SDK's own retries. So each call is told how long the
+    # agent has left, asked afresh before it, and is given no longer. The
+    # policy's to say, since only it knows a call it grants past its bounds.
+    some_seconds_left = 120.0
+    fewer_seconds_left = 45.0
+    given: Kept[float | None] = Kept()
+
+    Scenario() \
+        .given(a_policy := _a_policy(ending_on_turn=2,
+                                     seconds_left=[some_seconds_left, fewer_seconds_left])) \
+        .when(lambda: _run(a_policy, _a_model_answering(_a_turn(), _a_turn(), given=given))) \
+        .then(_kept(given, list[float | None]([some_seconds_left, fewer_seconds_left])))
 
 
 @pytest.mark.unit
@@ -191,12 +233,14 @@ class _ScriptedPolicy:
     was charged and what was kept, notes what each held when it read a turn."""
 
     def __init__(self, *, going_on_for: int, ending_on_turn: int,
+                 seconds_left: Sequence[float | None],
                  looking_at: tuple[Kept[Turn], list[Exchange]] | None,
                  seeing_into: tuple[Kept[list[Turn]], Kept[list[Exchange]]] | None,
                  keeping: Kept[object],
                  raising_when_stopped: Exception | None) -> None:
         self._going_on_for = going_on_for
         self._ending_on_turn = ending_on_turn
+        self._seconds_left = list(seconds_left)
         self._looking_at = looking_at
         self._seeing_into = seeing_into
         self._keeping = keeping
@@ -222,6 +266,17 @@ class _ScriptedPolicy:
         self._keeping.take(declined)
         return DECLINED
 
+    def out_of_time(self, out_of_time: OutOfTime, /) -> str:
+        self._keeping.take(out_of_time)
+        return OUT_OF_TIME
+
+    def time_left(self) -> float | None:
+        if not self._seconds_left:
+            raise AssertionError(
+                "The policy was asked its time left more times than the test expected.")
+
+        return self._seconds_left.pop(0)
+
     def on_turn(self, turn: Turn, /) -> Ended[str] | Exchange:
         self._keeping.take(turn)
         self._turns += 1
@@ -238,20 +293,24 @@ class _ScriptedPolicy:
 
 
 def _a_policy(*, going_on_for: int = TURNS_ENOUGH, ending_on_turn: int = NEVER,
+              seconds_left: Sequence[float | None] = (None,) * TURNS_ENOUGH,
               looking_at: tuple[Kept[Turn], list[Exchange]] | None = None,
               seeing_into: tuple[Kept[list[Turn]], Kept[list[Exchange]]] | None = None,
               keeping: Kept[object] | None = None,
               raising_when_stopped: Exception | None = None) -> _ScriptedPolicy:
+    """A scripted policy, with as long left before each turn as `seconds_left`
+    says - no bound, unless a test names one."""
     dont_care_keeping: Kept[object] = Kept()
 
     return _ScriptedPolicy(going_on_for=going_on_for, ending_on_turn=ending_on_turn,
+                           seconds_left=seconds_left,
                            looking_at=looking_at, seeing_into=seeing_into,
                            keeping=keeping if keeping is not None else dont_care_keeping,
                            raising_when_stopped=raising_when_stopped)
 
 
 def _run(policy: _ScriptedPolicy,
-         converse: Callable[[Transcript, list[ToolDefinition]], Turn],
+         converse: Conversation,
          *,
          wanted: Sequence[bool] = (True,) * TURNS_ENOUGH,
          transcript: list[Exchange] | None = None,
@@ -267,16 +326,20 @@ def _run(policy: _ScriptedPolicy,
 
 
 def _a_model_answering(*answers: Turn | Exception,
-                       asked: Kept[tuple[Transcript, list[ToolDefinition]]] | None = None
-                       ) -> Callable[[Transcript, list[ToolDefinition]], Turn]:
+                       asked: Kept[tuple[Transcript, list[ToolDefinition]]] | None = None,
+                       given: Kept[float | None] | None = None) -> Conversation:
     """Answers each call from the list in turn - raising where the answer is an
-    error - and keeps a copy of what it was asked, as it stood then. Asked more
-    times than it has answers, it fails the test."""
+    error - and keeps a copy of what it was asked, as it stood then, and how
+    long it was given. Asked more times than it has answers, it fails the
+    test."""
     remaining = list(answers)
 
-    def converse(transcript: Transcript, tools: list[ToolDefinition], /) -> Turn:
+    def converse(transcript: Transcript, tools: list[ToolDefinition], /, *,
+                 within: float | None = None) -> Turn:
         if asked is not None:
             asked.take((list(transcript), tools))
+        if given is not None:
+            given.take(within)
         if not remaining:
             raise AssertionError("The model was called more times than the test expected.")
 
@@ -289,7 +352,7 @@ def _a_model_answering(*answers: Turn | Exception,
     return converse
 
 
-def _a_model_that_must_not_be_asked() -> Callable[[Transcript, list[ToolDefinition]], Turn]:
+def _a_model_that_must_not_be_asked() -> Conversation:
     return _a_model_answering()
 
 
@@ -337,6 +400,18 @@ def _handed_exactly(handed: Kept[object], expected: list[object]) -> Assertion[o
                 got is not wanted for got, wanted in zip(handed.taken, expected, strict=True)):
             raise AssertionError(f"Expected the policy handed {expected} itself, got "
                                  f"{handed.taken}.")
+
+        return True
+
+    return assertion
+
+
+def _the_conversation_holds(transcript: list[Exchange],
+                            expected: list[Exchange]) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        if transcript != expected:
+            raise AssertionError(f"Expected the conversation to hold {expected}, it held "
+                                 f"{transcript}.")
 
         return True
 

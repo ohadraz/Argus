@@ -185,6 +185,18 @@ class Budget:
 
         return reached
 
+    def seconds_left(self) -> float:
+        """How long the next call may take: the time bound less the time taken,
+        on this budget's own clock.
+
+        Checked between turns alone, the bound let one call outlast it by as
+        long as the transport would wait - so a call is told this, and given no
+        longer. Below nothing once the bound has passed rather than floored at
+        it: a caller told "none left" and one told "five seconds over" decide
+        the same, and the figure is the honest one.
+        """
+        return self._max_seconds - self._elapsed()
+
     def is_on_its_last_call(self) -> bool:
         """Whether one more call is all that is left - so the model can be told.
 

@@ -48,6 +48,7 @@ from core.llm import (
     Conversations,
     Ended,
     ModelRefused,
+    OutOfTime,
     converse_until,
     on_one_line,
     the_calls,
@@ -720,6 +721,30 @@ class _Investigating:
         self._dispatcher.settle(sent.withheld)
 
         return told_next(sent, nothing_asked=_A_TURN_THAT_ANSWERED_NOTHING)
+
+    def out_of_time(self, out_of_time: OutOfTime, /) -> Findings:
+        # Ended as running out of time ends it between turns, the time named
+        # whether or not the budget has reached it yet: the call was cut at the
+        # deadline, or a retry could not be waited for inside it. Nothing to
+        # settle - the last turn settled its reads as it was answered.
+        reached = self._spend.bounds_reached()
+        with_time = [bound for bound in Bound if bound in reached or bound is Bound.TIME]
+        logger.info("investigation ran out of time while the model was asked",
+                    extra={"bounds": [bound.value for bound in with_time]})
+
+        return replace(
+            _ran_out(
+                self._alert, self._incident_id, self._earlier_candidates,
+                self._metric_buckets, with_time, self._dispatcher, self._narrator
+            ),
+            readings_cover_the_incident=self._readings_cover_the_incident,
+            placement=self._placement,
+            leads_weighed=_the_leads_weighed(self._shown, self._weighed),
+            onset=self._onset
+        )
+
+    def time_left(self) -> float | None:
+        return self._spend.seconds_left()
 
     def ran_out(self) -> NoReturn:
         raise AssertionError("an investigation always goes on; its bounds end it in a turn")

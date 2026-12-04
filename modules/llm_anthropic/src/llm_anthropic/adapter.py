@@ -23,9 +23,13 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import re
-from collections.abc import Mapping, Sequence
+import threading
+import time
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Final, Literal, Self, cast
 
 import anthropic
@@ -51,6 +55,7 @@ from core.llm import (
     ModelDidNotAnswer,
     ModelRefused,
     ModelUnavailable,
+    OutOfTime,
     RequestRejected,
     TurnPaused,
     with_escapes_resolved,
@@ -69,6 +74,9 @@ from core.models import (
     Turn,
 )
 from pydantic import Field
+
+from llm_anthropic.bounding import within_the_time
+from llm_anthropic.retrying import ERROR_KEY, is_the_spend_cap, the_wait_before_retrying
 
 # Anthropic's own vocabulary for the parts of a message. Named here because
 # this is the module that reads and writes them - a loop above holds a
@@ -278,6 +286,15 @@ _logger = logging.getLogger(__name__)
 # minutes later rather than held in a longer silence here.
 TRANSPORT_RETRIES = 2
 
+# The SDK's own bound on making a connection (`DEFAULT_TIMEOUT`), kept for an
+# attempt given a time: the time left bounds the rest, and a hung connect still
+# fails in seconds and is retried, as it is without one.
+CONNECT_SECONDS: Final = 5.0
+
+# What waits for one attempt no longer than the time left (`within_the_time`),
+# a seam so a test decides an overrun without waiting one out.
+type Bounded = Callable[[Callable[[threading.Event], Message], float], Message]
+
 # What a turn offers the API to keep, so the next turn does not pay for it
 # again. Five minutes, which is the shorter of the two lifetimes and the right
 # one here: an investigation's turns follow each other in seconds, and each
@@ -361,28 +378,9 @@ TIMEOUT_ERROR_TYPE: Final = "timeout_error"
 _UNAVAILABLE_ERROR_TYPES: Final = frozenset({RATE_LIMIT_ERROR_TYPE, API_ERROR_TYPE,
                                              OVERLOADED_ERROR_TYPE, TIMEOUT_ERROR_TYPE})
 
-# How a rate limit that is really the account's spending cap is told apart from
-# one that will lift in a moment (Anthropic's rate-limits page, "Reaching your
-# spend cap"): the code in the error's details. A cap answers the same until
-# somebody raises it, so it is never the model being unavailable for now.
-SPEND_CAP_ERROR_CODE: Final = "enforced_spend_limit_reached"
-
-# Where an error's body says what went wrong (Anthropic's errors page): the
-# error under `error`, its words under `message`, and - for a rate limit - a
-# code under `details` that says whether it is the spending cap.
-ERROR_KEY: Final = "error"
+# Where an error's body says its words (Anthropic's errors page): under the
+# error (`ERROR_KEY`, with the spending cap's code, in `retrying`), `message`.
 MESSAGE_KEY: Final = "message"
-DETAILS_KEY: Final = "details"
-ERROR_CODE_KEY: Final = "error_code"
-
-
-def _is_the_spend_cap(failed: anthropic.APIStatusError) -> bool:
-    """Whether the error's details carry the spending cap's code."""
-    body = failed.body
-    error = body.get(ERROR_KEY) if isinstance(body, dict) else None
-    details = error.get(DETAILS_KEY) if isinstance(error, dict) else None
-
-    return isinstance(details, dict) and details.get(ERROR_CODE_KEY) == SPEND_CAP_ERROR_CODE
 
 
 def _in_the_apis_words(failed: anthropic.APIError) -> str:
@@ -411,6 +409,59 @@ def _rejected(failed: anthropic.APIStatusError) -> RequestRejected:
     """A request the API would not take, said in its words. Without the status:
     an error inside a stream arrives with the 200 the stream answered first."""
     return RequestRejected(f"the model's API rejected the request: {_in_the_apis_words(failed)}")
+
+
+def _said(failed: Exception) -> Exception:
+    """A failed attempt, said in Argus's terms where it is a failure to answer -
+    one of the SDK's or the transport's - and as it was raised otherwise."""
+    if isinstance(failed, _UNAVAILABLE_FOR_NOW):
+        if isinstance(failed, anthropic.APIStatusError) and is_the_spend_cap(failed):
+            return _rejected(failed)
+
+        return ModelUnavailable(f"the model could not be reached for now: "
+                                f"{_in_the_apis_words(failed)}")
+
+    if isinstance(failed, anthropic.APIStatusError):
+        if failed.type not in _UNAVAILABLE_ERROR_TYPES or is_the_spend_cap(failed):
+            return _rejected(failed)
+
+        return ModelUnavailable(f"the model could not be reached for now: "
+                                f"{_in_the_apis_words(failed)}")
+
+    if isinstance(failed, _A_STREAM_CUT_WHILE_READ):
+        return ModelUnavailable(f"the model could not be reached for now: "
+                                f"{_in_the_transports_words(failed)}")
+
+    return failed
+
+
+def _one_attempt(client: anthropic.Anthropic,
+                 asked: MessageCreateParamsBase,
+                 room: int,
+                 overrun: threading.Event | None = None) -> Message:
+    """One response, asked for whichever way this much room allows.
+
+    What comes back is a `Message` either way - the stream assembles a
+    `ParsedMessage`, which is one with nothing parsed into it here - and that
+    is the whole reason the rest of `converse` can be written once.
+
+    `overrun`, where given, is set when nobody waits for this attempt any
+    longer: a stream looks at it as it opens and between events, and is left -
+    closed, from its own thread - once it is set.
+    """
+    if room <= LARGEST_UNSTREAMED_ANSWER:
+        return client.messages.create(**asked)
+
+    with client.messages.stream(**asked) as streamed:
+        if overrun is not None:
+            if overrun.is_set():
+                raise OutOfTime("nobody waits for this answer any longer")
+
+            for _event in streamed:
+                if overrun.is_set():
+                    raise OutOfTime("nobody waits for this answer any longer")
+
+        return streamed.get_final_message()
 
 
 def to_messages(transcript: Transcript) -> list[MessageParam]:
@@ -1046,7 +1097,13 @@ class AnthropicLLMClient:
     def __init__(self,
                  settings: AnthropicSettings,
                  policy: ModelPolicy,
-                 client: anthropic.Anthropic | None = None) -> None:
+                 client: anthropic.Anthropic | None = None,
+                 *,
+                 now: Callable[[], float] = time.monotonic,
+                 wall_clock: Callable[[], float] = time.time,
+                 sleep: Callable[[float], None] = time.sleep,
+                 jitter: Callable[[], float] = random.random,
+                 bounded: Bounded = within_the_time) -> None:
         """Builds the SDK client this talks through, unless handed one.
 
         `policy` is which model answers and how hard it is asked to think, and
@@ -1061,14 +1118,27 @@ class AnthropicLLMClient:
         request rather than the answer - the same need `_api_key_for` already
         answers from the other side. Configuration still decides everything
         about a real one; passing a client only says that this one is not.
+
+        The rest are the seams of a call given a time: `now` the monotonic
+        clock its deadline is kept on - the agents' budgets' clock - and
+        `wall_clock` the one a `retry-after` date is read against, `sleep` the
+        wait between retries, `jitter` the draw that shortens it, and `bounded`
+        what waits for one attempt no longer than the time left.
         """
         self._policy = policy
         self._client = client if client is not None else an_sdk_for(settings)
+        self._now = now
+        self._wall_clock = wall_clock
+        self._sleep = sleep
+        self._jitter = jitter
+        self._bounded = bounded
 
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None,
+                 *,
+                 within: float | None = None) -> Turn:
         """Takes one turn of a conversation in which the model may ask for tools.
 
         The only way of asking. It hands the model a transcript and a set of
@@ -1097,11 +1167,14 @@ class AnthropicLLMClient:
         truncated answer, or a pause. The three differ in what to do next, so
         each is its own type, and none of them is a `Turn` a loop could
         mistake for progress.
+
+        `within` is how long the turn may take, retries and all: past it the
+        turn is `OutOfTime`, and given none at all it asks nothing.
         """
         offered = [to_tool(tool) for tool in tools]
         room = max_tokens if max_tokens is not None else self._policy.max_output_tokens
 
-        answer = self._answered(transcript, offered, room)
+        answer = self._answered(transcript, offered, room, within)
 
         error_type = _STOP_REASON_ERRORS.get(answer.stop_reason or "")
         if error_type is not None:
@@ -1120,41 +1193,95 @@ class AnthropicLLMClient:
     def _answered(self,
                   transcript: Transcript,
                   offered: list[ToolParam],
-                  room: int) -> Message:
-        """One response, asked for whichever way this much room allows.
+                  room: int,
+                  within: float | None) -> Message:
+        """One response, asked for whichever way this much room allows - and,
+        given a time, inside it.
 
         The two calls take the same arguments and mean the same thing; only
         the transport differs, and `get_final_message` assembles the streamed
         one back into exactly what the other returns. So everything after
         this - the stop reason, the counts, the translation - is written once
         and never learns which way the answer arrived.
+
+        Given no time, the SDK asks as it always has, its retries and timeout
+        and all. Given one, the SDK's retries are off and the adapter makes
+        them (`_inside_the_time`).
         """
         asked = self._request(transcript, offered, room)
 
-        # What comes back is a `Message` either way - the stream assembles a
-        # `ParsedMessage`, which is one with nothing parsed into it here - and
-        # that is the whole reason the rest of `converse` can be written once.
+        if within is not None:
+            return self._inside_the_time(asked, room, within)
+
         try:
-            if room <= LARGEST_UNSTREAMED_ANSWER:
-                return self._client.messages.create(**asked)
+            return _one_attempt(self._client, asked, room)
+        except Exception as failed:
+            said = _said(failed)
 
-            with self._client.messages.stream(**asked) as streamed:
-                return streamed.get_final_message()
-        except _UNAVAILABLE_FOR_NOW as unavailable:
-            if isinstance(unavailable, anthropic.APIStatusError) and _is_the_spend_cap(unavailable):
-                raise _rejected(unavailable) from unavailable
+            # Nothing translated: raised as it came, its own cause kept.
+            if said is failed:
+                raise
 
-            raise ModelUnavailable(f"the model could not be reached for now: "
-                                   f"{_in_the_apis_words(unavailable)}") from unavailable
-        except anthropic.APIStatusError as failed:
-            if failed.type not in _UNAVAILABLE_ERROR_TYPES or _is_the_spend_cap(failed):
-                raise _rejected(failed) from failed
+            raise said from failed
 
-            raise ModelUnavailable(f"the model could not be reached for now: "
-                                   f"{_in_the_apis_words(failed)}") from failed
-        except _A_STREAM_CUT_WHILE_READ as cut:
-            raise ModelUnavailable(f"the model could not be reached for now: "
-                                   f"{_in_the_transports_words(cut)}") from cut
+    def _inside_the_time(self,
+                         asked: MessageCreateParamsBase,
+                         room: int,
+                         within: float) -> Message:
+        """One response, in no more than `within` seconds, retries included.
+
+        Each attempt is asked with the time left and the SDK's retries off,
+        and waited for no longer than that (`bounded`). A failure is retried as
+        the SDK would retry it (`the_wait_before_retrying`), unless the wait
+        would end past the deadline. A failure to answer once the deadline has
+        passed is `OutOfTime`, but for a rejection, which asking again would only
+        repeat; anything else is raised as it came.
+        An answer is kept whenever it arrives: it was billed.
+        """
+        if within <= 0:
+            raise OutOfTime("the agent had no time left to ask the model")
+
+        deadline = self._now() + within
+        retries_made = 0
+
+        while True:
+            left = deadline - self._now()
+            client = self._client.with_options(
+                max_retries=0, timeout=httpx2.Timeout(left, connect=min(CONNECT_SECONDS, left))
+            )
+
+            try:
+                return self._bounded(partial(_one_attempt, client, asked, room), left)
+            except OutOfTime:
+                raise
+            except Exception as failed:
+                said = _said(failed)
+
+                # Nothing translated: no failure to answer, so neither retried
+                # nor out of time - raised as it came, its own cause kept.
+                if said is failed:
+                    raise
+
+                if isinstance(said, RequestRejected):
+                    raise said from failed
+
+                if self._now() >= deadline:
+                    raise OutOfTime("the agent's time ran out while the model was asked") \
+                        from failed
+
+                wait = (the_wait_before_retrying(failed, retries_made, self._jitter(),
+                                                 self._wall_clock())
+                        if retries_made < TRANSPORT_RETRIES else None)
+
+                if wait is None:
+                    raise said from failed
+
+                if self._now() + wait >= deadline:
+                    raise OutOfTime("the agent's time would run out before the model could be "
+                                    "asked again") from failed
+
+                self._sleep(wait)
+                retries_made += 1
 
     def _request(self,
                  transcript: Transcript,

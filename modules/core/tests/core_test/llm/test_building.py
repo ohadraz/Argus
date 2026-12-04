@@ -131,7 +131,8 @@ class _AClientThatSaid:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None, *,
+                 within: float | None = None) -> Turn:
         return self._turn
 
 

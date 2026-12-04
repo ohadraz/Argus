@@ -8,8 +8,10 @@ TBD - created by archiving change agentic-investigator. Update Purpose after arc
 The system SHALL bound every investigation by a configured maximum number of tool calls,
 a configured maximum cumulative token spend, and a configured maximum wall-clock
 duration. Each SHALL be checked by the loop between turns, and whichever binds first
-SHALL end the investigation. No single bound SHALL be relied on to imply the others: a
-wide window is cheap in calls and expensive in tokens, and a narrow one is the reverse.
+SHALL end the investigation. The wall-clock bound SHALL also hold inside a turn: each
+call to the model SHALL be given the time left, retries included, and SHALL end by it.
+No single bound SHALL be relied on to imply the others: a wide window is cheap in calls
+and expensive in tokens, and a narrow one is the reverse.
 
 #### Scenario: The tool-call bound ends the investigation
 - **GIVEN** a configured maximum of three tool calls
@@ -27,6 +29,14 @@ wide window is cheap in calls and expensive in tokens, and a narrow one is the r
 - **GIVEN** an investigation running past its configured maximum duration
 - **WHEN** the loop checks between turns
 - **THEN** the investigation ends, even though tool calls and tokens remain
+
+#### Scenario: The wall-clock bound ends a call still running
+- **GIVEN** a call to the model given the time left
+- **WHEN** the time runs out while the call is still running, or an attempt fails and its
+  retry could only be waited for past the time left
+- **THEN** the call ends - at the deadline, or at once rather than wait past it - and the
+  investigation ends as having run out of time, named once, whether or not the budget has
+  reached its bound by then
 
 ### Requirement: The budget is enforced by the loop and is not the model's to extend
 

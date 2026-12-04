@@ -3335,7 +3335,8 @@ class _AModelSubmitting:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None, *,
+                 within: float | None = None) -> Turn:
         return Turn(
             text="",
             tool_calls=[ToolCall(id=new_id(),
@@ -3377,7 +3378,8 @@ def _a_model_out_of_reach() -> Callable[[Replay], LLMClient]:
         def converse(self,
                      transcript: Transcript,
                      tools: list[ToolDefinition],
-                     max_tokens: int | None = None) -> Turn:
+                     max_tokens: int | None = None, *,
+                     within: float | None = None) -> Turn:
             raise ModelUnavailable("the model could not be reached for now")
 
     def client_for(dont_care_replay: Replay) -> LLMClient:
@@ -3458,7 +3460,8 @@ class _AModelSpending:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None, *,
+                 within: float | None = None) -> Turn:
         self._replay.record(call_type=CallType.LLM,
                             target="dont care",
                             request={},
@@ -4713,7 +4716,8 @@ class _AJudgeReading:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None, *,
+                 within: float | None = None) -> Turn:
         self._read.append(transcript)
 
         return Turn(text="",

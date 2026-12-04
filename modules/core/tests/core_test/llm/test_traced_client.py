@@ -405,19 +405,54 @@ def test_the_answer_reaches_the_caller_untouched() -> None:
         )
 
 
+@pytest.mark.unit
+def test_the_time_the_caller_gave_reaches_the_client() -> None:
+    # Dropped here, the call below would run as long as the transport lets it,
+    # whatever the agent has left.
+    some_seconds = 120.0
+    a_client = _AClientThatAnswers(a_turn_that_said("dont care what it said"))
+
+    Scenario() \
+        .given(
+            dont_care_observed := observing()
+        ) \
+        .when(
+            lambda: _a_traced_client(a_client, dont_care_observed)
+                .converse(DONT_CARE_TRANSCRIPT, [], within=some_seconds)
+        ) \
+        .then(
+            _the_client_was_given(a_client, some_seconds)
+        )
+
+
 class _AClientThatAnswers:
-    """An `LLMClient` returning a prepared turn - hand-written, as
-    `test_recorded_client.py`'s are, because `create_autospec` does not strip
-    `self` from a Protocol's signature."""
+    """An `LLMClient` returning a prepared turn, keeping how long it was given -
+    hand-written, as `test_recorded_client.py`'s are, because `create_autospec`
+    does not strip `self` from a Protocol's signature."""
 
     def __init__(self, turn: Turn) -> None:
         self._turn = turn
+        self.given: float | None = None
 
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None, *,
+                 within: float | None = None) -> Turn:
+        self.given = within
+
         return self._turn
+
+
+def _the_client_was_given(client: _AClientThatAnswers, seconds: float) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        if client.given != seconds:
+            raise AssertionError(f"Expected the client given [{seconds}] seconds, it was "
+                                 f"given [{client.given}].")
+
+        return True
+
+    return assertion
 
 
 class _AClientThatFails:
@@ -427,7 +462,8 @@ class _AClientThatFails:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None, *,
+                 within: float | None = None) -> Turn:
         raise self._failure
 
 

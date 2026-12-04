@@ -117,6 +117,20 @@ class RequestRejected(Exception):
     """
 
 
+class OutOfTime(Exception):
+    """The agent's time ran out while the model was being asked: an attempt
+    was still running at the deadline, a retry could not be waited for inside
+    it, or none was left to ask with.
+
+    Not `ModelUnavailable`: the model was not unavailable, and a caller told it
+    was puts the whole run back to be tried minutes later, when what happened
+    is the agent's own bound. Nor a `ModelDidNotAnswer`: nothing came back that
+    Argus can read a bill from. Its own type so the loop can end the agent as
+    running out of time ends it, naming the time whether or not its budget has
+    reached the bound yet.
+    """
+
+
 class LLMClient(Protocol):
     """What Argus needs from a reasoning model, stated in Argus's own terms.
 
@@ -145,12 +159,19 @@ class LLMClient(Protocol):
     implementation needs that distinction - a figure it cannot tell apart from
     silence is a policy it can never apply - so it is stated here rather than
     left to whichever implementation thought of it first.
+
+    `within` is how many seconds the call may take, retries and all, and `None`
+    is no bound beyond the implementation's own. Past it the call raises
+    `OutOfTime`; given none at all (`within <= 0`), it asks nothing. The figure
+    is what the agent has left of its own bound, on a monotonic clock.
     """
 
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = ...) -> Turn: ...
+                 max_tokens: int | None = ...,
+                 *,
+                 within: float | None = ...) -> Turn: ...
 
 
 class ModelProvider(Protocol):
@@ -193,11 +214,16 @@ class Conversation(Protocol):
     `create_autospec` needs a real class or function to read a signature off.
     The alternative was a module-level function existing to be that name, whose
     body nothing ever called.
+
+    `within` is how many seconds the turn may take, as `LLMClient.converse`
+    takes it.
     """
 
     def __call__(self,
                  transcript: Transcript,
-                 tools: list[ToolDefinition], /) -> Turn: ...
+                 tools: list[ToolDefinition], /,
+                 *,
+                 within: float | None = None) -> Turn: ...
 
 
 # Here, beside the interface it produces, rather than in `conversing`, the one

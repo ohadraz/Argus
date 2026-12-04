@@ -24,6 +24,7 @@ from core.llm import (
     Conversation,
     ModelDidNotAnswer,
     ModelRefused,
+    OutOfTime,
 )
 from core.models import Evidence, Standing, ToolCall, Turn
 
@@ -49,7 +50,7 @@ A_REASON = "what was read bears it out"
 NO_TOKENS = 0
 
 
-def a_model_that_says(*turns: Turn | ModelDidNotAnswer) -> Mock:
+def a_model_that_says(*turns: Turn | ModelDidNotAnswer | OutOfTime) -> Mock:
     """A model that answers with these turns, in order.
 
     A turn that is an exception is raised rather than returned, because that is

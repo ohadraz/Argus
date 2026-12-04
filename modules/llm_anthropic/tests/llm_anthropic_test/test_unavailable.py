@@ -308,6 +308,41 @@ def test_a_stream_cut_the_transport_gave_no_words_for_is_said_as_the_kind_of_cut
         )
 
 
+@pytest.mark.unit
+def test_a_failure_that_is_no_failure_to_answer_reaches_the_caller_as_raised() -> None:
+    # Not the model unavailable nor the request rejected - a response the SDK
+    # could not decode, say - so nothing to translate: it arrives as it was
+    # raised, and the cause under it is still there for whoever reads the log.
+    some_cause = ValueError("some cause")
+    some_failure = RuntimeError("some failure")
+    some_failure.__cause__ = some_cause
+
+    Scenario() \
+        .given(
+            client := AnthropicLLMClient(settings_that_reach_no_api(),
+                                         a_policy_naming_the_adapters_model(),
+                                         client=_an_api_failing_with(some_failure))
+        ) \
+        .when(
+            lambda: _what_was_raised_by(client)
+        ) \
+        .then(
+            _raised_as_it_came(some_failure, some_cause)
+        )
+
+
+def _raised_as_it_came(failure: Exception, cause: Exception) -> Assertion[Exception | None]:
+    def assertion(raised: Exception | None) -> bool:
+        if raised is not failure or raised.__cause__ is not cause:
+            raise AssertionError(
+                f"Expected [{failure!r}] raised with its cause [{cause!r}], got [{raised!r}] "
+                f"from [{getattr(raised, '__cause__', None)!r}].")
+
+        return True
+
+    return assertion
+
+
 def _an_error_event_in_a_stream(error_type: str,
                                 message: str = "dont care") -> anthropic.APIStatusError:
     """What the SDK raises for an error event in a stream that answered 200: a

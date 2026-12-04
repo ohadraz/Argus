@@ -77,6 +77,7 @@ from core.llm import (
     Conversations,
     ModelDidNotAnswer,
     ModelRefused,
+    OutOfTime,
 )
 from core.models import (
     REVERT_FEATURE_FLAG,
@@ -181,6 +182,15 @@ SOME_MAX_OUTPUT_TOKENS = 128_000
 # out of the way of the one it did.
 ROOM_TO_SPARE_IN_TOKENS = 1_000_000
 ROOM_TO_SPARE_IN_SECONDS = 3600.0
+
+DONT_CARE_REASON = "dont care"
+
+# How a fix that ran out says so, restated from what a reader is told: which
+# bound, and whether a submission was waiting on its answer.
+RAN_OUT_OF_TIME_BEFORE_SUBMITTING = (
+    "the agent read until it ran out of time without submitting a fix"
+)
+NEVER_ANSWERED_FOR = "never said whether it needs code outside the repository"
 
 # What a turn costs where the test is not about cost. Zero rather than a
 # plausible number, so a bound is only ever reached by a test that asked.
@@ -2032,6 +2042,116 @@ def test_a_fix_whose_question_is_never_answered_did_not_finish() -> None:
         .then(
             all_of(
                 an_error_was_raised(FixNotAnswered),
+                _no_branch_was_written(repository)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_each_turn_is_given_the_time_the_budget_has_left() -> None:
+    # Between turns alone, one call could outlast the whole bound.
+    some_seconds = 1_100.0
+    repository = a_repository()
+    model = a_model_that(reports_nothing_to_change())
+
+    Scenario() \
+        .when(
+            lambda: propose_fix(
+                DONT_CARE_HYPOTHESIS,
+                DONT_CARE_INCIDENT,
+                settings=some_settings(max_seconds=some_seconds),
+                conversations=model.conversations,
+                now=_Clock().now,
+                **repository.ports()
+            )
+        ) \
+        .then(_the_model_was_given(model, [some_seconds]))
+
+
+@pytest.mark.unit
+def test_a_fix_submitted_as_the_time_runs_out_is_asked_about_with_no_bound() -> None:
+    # The question's call is granted past every bound, so the budget's time,
+    # already spent, is no bound on it - and a deadline behind it would end a
+    # submitted fix unasked.
+    some_seconds = 1_100.0
+    clock = _Clock()
+    repository = a_repository()
+    model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own(),
+                         clock=clock, each_taking=some_seconds)
+
+    Scenario() \
+        .when(
+            lambda: propose_fix(
+                DONT_CARE_HYPOTHESIS,
+                DONT_CARE_INCIDENT,
+                settings=some_settings(max_seconds=some_seconds),
+                conversations=model.conversations,
+                now=clock.now,
+                **repository.ports()
+            )
+        ) \
+        .then(
+            all_of(
+                _a_pull_request_was_opened(repository),
+                _the_model_was_given(model, [some_seconds, None])
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("each_taking", [0.0, ROOM_TO_SPARE_IN_SECONDS],
+                         ids=["inside-the-bound", "past-it"])
+def test_a_fix_out_of_time_before_it_submitted_ran_out_of_time(each_taking: float) -> None:
+    # Named once whether or not the budget's clock is past its bound by then:
+    # the call is cut or a retry is not waited for, either of which can happen
+    # with no bound reached.
+    clock = _Clock()
+    repository = a_repository()
+    model = a_model_that(OutOfTime(DONT_CARE_REASON), clock=clock, each_taking=each_taking)
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: propose_fix(
+                    DONT_CARE_HYPOTHESIS,
+                    DONT_CARE_INCIDENT,
+                    settings=some_settings(),
+                    conversations=model.conversations,
+                    now=clock.now,
+                    **repository.ports()
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(FixNotAnswered),
+                the_error_mentioned(RAN_OUT_OF_TIME_BEFORE_SUBMITTING),
+                _no_branch_was_written(repository)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_fix_out_of_time_while_its_question_is_open_was_never_answered_for() -> None:
+    repository = a_repository()
+    model = a_model_that(submits_a_fix_touching(SOME_PATH), OutOfTime(DONT_CARE_REASON))
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: propose_fix(
+                    DONT_CARE_HYPOTHESIS,
+                    DONT_CARE_INCIDENT,
+                    settings=some_settings(),
+                    conversations=model.conversations,
+                    **repository.ports()
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(FixNotAnswered),
+                the_error_mentioned(NEVER_ANSWERED_FOR),
                 _no_branch_was_written(repository)
             )
         )
@@ -4503,6 +4623,18 @@ def _the_error_did_not_mention(unwanted: str) -> Assertion[Exception | None]:
     return assertion
 
 
+def _the_model_was_given(model: _Model, withins: list[float | None]) -> Assertion[Any]:
+    """How long each call to the model was given, in order."""
+    def assertion(_: Any) -> bool:
+        if model.given != withins:
+            raise AssertionError(f"Expected the turns given {withins} seconds, got "
+                                 f"{model.given}.")
+
+        return True
+
+    return assertion
+
+
 def _no_branch_was_written(repository: _Repository) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
         if repository.write_branch.call_args_list:
@@ -4860,25 +4992,42 @@ class _Model:
     repeated its last turn forever would hide that behind a hang.
     """
 
-    def __init__(self, turns: list[Turn | ModelDidNotAnswer]) -> None:
+    def __init__(self,
+                 turns: list[Turn | ModelDidNotAnswer | OutOfTime],
+                 clock: _Clock | None = None,
+                 each_taking: float = 0.0) -> None:
         self.turns = list(turns)
         self.transcripts: list[Transcript] = []
         self.tools_offered: list[list[ToolDefinition]] = []
+        # How long each call was given to answer in, in order.
+        self.given: list[float | None] = []
+        self._clock = clock
+        self._each_taking = each_taking
 
-    def converse(self, transcript: Transcript, tools: list[ToolDefinition]) -> Turn:
+    def converse(self,
+                 transcript: Transcript,
+                 tools: list[ToolDefinition],
+                 /,
+                 *,
+                 within: float | None = None) -> Turn:
         self.transcripts.append(list(transcript))
         self.tools_offered.append(list(tools))
+        self.given.append(within)
 
         if not self.turns:
             raise AssertionError("The loop asked for more turns than were scripted.")
 
         answered = self.turns.pop(0)
 
+        # Each turn takes its time before it arrives, or fails to.
+        if self._clock is not None:
+            self._clock.reading += self._each_taking
+
         # A turn that is an exception is raised rather than returned, because
         # that is what the seam does with it: a turn the model did not finish
         # carries nothing to hand back, and what the loop does about it is the
         # point of the tests that script one.
-        if isinstance(answered, ModelDidNotAnswer):
+        if isinstance(answered, ModelDidNotAnswer | OutOfTime):
             raise answered
 
         return answered
@@ -4945,8 +5094,22 @@ class _Model:
         return self.transcripts[-1] if self.transcripts else []
 
 
-def a_model_that(*turns: Turn) -> _Model:
-    return _Model(list(turns))
+def a_model_that(*turns: Turn | OutOfTime,
+                 clock: _Clock | None = None,
+                 each_taking: float = 0.0) -> _Model:
+    """A model answering with these turns, each taking `each_taking` seconds on
+    `clock` where one is given."""
+    return _Model(list(turns), clock=clock, each_taking=each_taking)
+
+
+class _Clock:
+    """The budget's clock, moved only by the model's turns taking their time."""
+
+    def __init__(self) -> None:
+        self.reading = 0.0
+
+    def now(self) -> float:
+        return self.reading
 
 
 def a_model_that_declines() -> _Model:

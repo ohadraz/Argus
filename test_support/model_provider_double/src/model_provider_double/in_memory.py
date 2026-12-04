@@ -6,8 +6,9 @@ hands out for different policies share it. Everything it says is what the port
 promises and the port's suite pins over both adapters - a turn as the model
 gave it, its reasoning apart from its words, a refusal, a truncation and a
 pause each raised as the port names it with what it was billed, a rejection in
-the provider's words, and every question of a provider nothing reaches
-unavailable.
+the provider's words, every question of a provider nothing reaches
+unavailable, and a question given no time, or less than its answer takes, out
+of time.
 
 What it cannot answer is the case's mistake rather than the port's, and is an
 `AssertionError` saying which: a question its seed holds no answer for, two
@@ -24,6 +25,7 @@ from core.llm import (
     LLMClient,
     ModelRefused,
     ModelUnavailable,
+    OutOfTime,
     RequestRejected,
     TurnPaused,
 )
@@ -36,6 +38,7 @@ from model_provider_double.state import (
     Pausing,
     Refusing,
     Rejecting,
+    Slow,
     Truncating,
 )
 
@@ -46,17 +49,27 @@ class InMemoryModel:
     `unreachable` builds a provider nothing reaches: every question is
     `ModelUnavailable`, and no answer is taken.
 
+    A question given no time at all (`within <= 0`) is `OutOfTime` whatever
+    the seed holds: nothing is asked, so no answer is taken and the question
+    is not kept - as the Anthropic adapter asks nothing then.
+
     `asked` is every question put to it, in order, for a suite to read back.
 
     Refuses, as it is built, a seed no model could answer with: two calls in
     one turn under one id, a call's id given again in a later turn, a failed
-    attempt billed for words or calls, and a token count below zero.
+    attempt billed for words or calls, a token count below zero, and a slow
+    answer that takes no time.
     """
 
     def __init__(self, state: ModelState, *, unreachable: bool = False) -> None:
         call_ids: list[str] = []
 
-        for answer in state.answers:
+        for seeded in state.answers:
+            if isinstance(seeded, Slow) and seeded.seconds <= 0:
+                raise ValueError(f"an answer that takes no time is not slow: {seeded!r}")
+
+            answer = seeded.answer if isinstance(seeded, Slow) else seeded
+
             match answer:
                 case Turn():
                     _refuse_a_count_below_zero(answer)
@@ -83,13 +96,17 @@ class InMemoryModel:
                 policy: ModelPolicy,
                 transcript: Transcript,
                 tools: list[ToolDefinition],
-                max_tokens: int | None) -> Turn:
+                max_tokens: int | None,
+                within: float | None) -> Turn:
         """The next answer, given or raised - the one place a question is
         answered, whichever client asked it.
 
         The question is kept as it was asked: a loop goes on appending to the
         list it asked with, and a question kept by reference would come to hold
         the whole conversation after it."""
+        if within is not None and within <= 0:
+            raise OutOfTime("the agent had no time left to ask the model")
+
         room = max_tokens if max_tokens is not None else policy.max_output_tokens
         self.asked.append(Asked(policy=policy, transcript=tuple(transcript), tools=tuple(tools),
                                 room=room))
@@ -103,7 +120,12 @@ class InMemoryModel:
                 f"question [{len(self.asked)}], ending {transcript[-1:]!r}."
             )
 
-        answer = self._answers.popleft()
+        seeded = self._answers.popleft()
+
+        if isinstance(seeded, Slow) and within is not None and within < seeded.seconds:
+            raise OutOfTime("the answer took longer than the time it was given")
+
+        answer = seeded.answer if isinstance(seeded, Slow) else seeded
 
         match answer:
             case Refusing(billed=billed):
@@ -134,8 +156,10 @@ class _Client:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
-        return self._provider._answer(self._policy, transcript, tools, max_tokens)
+                 max_tokens: int | None = None,
+                 *,
+                 within: float | None = None) -> Turn:
+        return self._provider._answer(self._policy, transcript, tools, max_tokens, within)
 
 
 def _refuse_more_calls_than_allowed(turn: Turn, policy: ModelPolicy) -> None:

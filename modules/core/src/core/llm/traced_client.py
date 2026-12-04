@@ -150,13 +150,15 @@ class TracedLLMClient:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None,
+                 *,
+                 within: float | None = None) -> Turn:
         """Takes one turn through the wrapped client, inside a span of its own.
 
         `max_tokens` is handed on exactly as it arrived, `None` included - the
         same reasoning as the recorder's: a figure invented here would be a
         policy nobody above could overrule. The span records the room the call
-        actually got.
+        actually got. `within` is handed on as it arrived, too.
         """
         measured = self._what_every_measurement_carries()
 
@@ -175,7 +177,7 @@ class TracedLLMClient:
             started_at = self._clock()
 
             try:
-                turn = self._client.converse(transcript, tools, max_tokens)
+                turn = self._client.converse(transcript, tools, max_tokens, within=within)
             except Exception as error:
                 failed = {**measured, ERROR_TYPE: type(error).__name__}
                 span.set_attributes({

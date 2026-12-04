@@ -100,6 +100,27 @@ def test_the_conversation_and_the_tools_reach_the_client_unchanged() -> None:
 
 
 @pytest.mark.unit
+def test_the_time_a_turn_is_given_reaches_the_client() -> None:
+    # Dropped here, the call below would run as long as the transport lets it,
+    # whatever the agent has left.
+    some_seconds = 120.0
+
+    Scenario() \
+        .given(
+            asked_for := _a_client_asked_for(
+                answering := _a_client_that_answers(a_turn_that_said(DONT_CARE_TURN))
+            )
+        ) \
+        .when(
+            lambda: _a_recorded_conversation(asked_for)(DONT_CARE_TRANSCRIPT, [_a_tool()],
+                                                        within=some_seconds)
+        ) \
+        .then(
+            _the_client_was_given(answering, some_seconds)
+        )
+
+
+@pytest.mark.unit
 def test_the_client_is_asked_for_one_recording_this_incident_to_this_recorder() -> None:
     # Both halves of the wiring, asserted through the only door the design
     # offers: what a `Replay` was bound to is private to it, so a call is
@@ -250,13 +271,16 @@ class _AClientThatAnswers:
         self._turn = turn
         self.asked_about: Transcript | None = None
         self.offered: list[ToolDefinition] | None = None
+        self.given: float | None = None
 
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None, *,
+                 within: float | None = None) -> Turn:
         self.asked_about = transcript
         self.offered = tools
+        self.given = within
 
         return self._turn
 
@@ -379,6 +403,17 @@ def _the_client_was_offered(client: _AClientThatAnswers,
             raise AssertionError(
                 f"Expected the client offered {tools!r}, got {client.offered!r}."
             )
+
+        return True
+
+    return assertion
+
+
+def _the_client_was_given(client: _AClientThatAnswers, seconds: float) -> Assertion[Any]:
+    def assertion(_result: Any) -> bool:
+        if client.given != seconds:
+            raise AssertionError(f"Expected the client given [{seconds}] seconds, it was "
+                                 f"given [{client.given}].")
 
         return True
 

@@ -41,7 +41,7 @@ from core.events import (
     RetrievalRequested,
     RetrievalUnanswered,
 )
-from core.llm import Conversations, ModelDidNotAnswer
+from core.llm import Conversations, ModelDidNotAnswer, OutOfTime
 from core.models import (
     DISCARD_CACHE_ENTRIES,
     PIN_AUTOSCALER,
@@ -178,6 +178,10 @@ THE_CHAT_PLATFORM = "Slack"
 THE_TOOL_CALL_BOUND = "tool calls"
 THE_TOKEN_BOUND = "tokens"
 THE_TIME_BOUND = "time"
+# Time named alone, as the summary says it - and so named once.
+THE_TIME_BOUND_ALONE = "ran out of time before"
+
+DONT_CARE_REASON = "dont care"
 
 # What the loop says when one turn is all that is left. Restated for the same
 # reason as the bounds above: the model has to be able to act on it.
@@ -588,6 +592,75 @@ def test_the_investigation_stops_when_the_clock_runs_out() -> None:
                 _no_cause_was_determined(),
                 _the_summary_mentions(THE_TIME_BOUND)
             )
+        )
+
+
+@pytest.mark.unit
+def test_each_turn_is_given_the_time_the_budget_has_left() -> None:
+    # Between turns alone, one call could outlast the whole bound.
+    some_seconds = 300.0
+    investigation = an_investigation(
+        a_model_that_says(a_turn_answering(an_explanation())),
+        budget=a_budget(seconds=some_seconds)
+    )
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed(a_window_that_starts_calm()))
+        ) \
+        .when(
+            lambda: investigation.investigate()
+        ) \
+        .then(
+            _each_turn_was_given(investigation.model, [some_seconds])
+        )
+
+
+@pytest.mark.unit
+def test_an_investigation_out_of_time_inside_a_call_ran_out_of_time() -> None:
+    # The call is cut or a retry is not waited for, and either can happen
+    # while the budget has reached no bound: the time is named all the same,
+    # and the investigation ends as running out of time ends it between turns.
+    investigation = an_investigation(
+        a_model_that_says(OutOfTime(DONT_CARE_REASON)),
+        budget=a_budget()
+    )
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed(a_window_that_starts_calm()))
+        ) \
+        .when(
+            lambda: investigation.investigate()
+        ) \
+        .then(
+            all_of(
+                _no_cause_was_determined(),
+                _the_summary_mentions(THE_TIME_BOUND_ALONE)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_an_investigation_out_of_time_with_its_clock_past_the_bound_names_time_once() -> None:
+    # The clock reads inside the bound once, as the budget starts, and past it
+    # after: the first call is still made, since the bounds end an
+    # investigation only once a turn has been read, and the time the budget
+    # has reached is the time the failure names.
+    investigation = an_investigation(
+        a_model_that_says(OutOfTime(DONT_CARE_REASON)),
+        budget=a_budget(now=a_clock_that_runs_out_after_one_look())
+    )
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed(a_window_that_starts_calm()))
+        ) \
+        .when(
+            lambda: investigation.investigate()
+        ) \
+        .then(
+            _the_summary_mentions(THE_TIME_BOUND_ALONE)
         )
 
 
@@ -3884,6 +3957,18 @@ def _the_summary_mentions(*expected: str) -> Assertion[Findings]:
         missing = [mention for mention in expected if mention.lower() not in summary]
         if missing:
             raise AssertionError(f"Expected the summary to mention {missing}, got [{summary}].")
+
+        return True
+
+    return assertion
+
+
+def _each_turn_was_given(model: Mock, withins: list[float | None]) -> Assertion[object]:
+    """How long each call to the model was given, in order."""
+    def assertion(_: object) -> bool:
+        given = [asked.kwargs.get("within") for asked in model.call_args_list]
+        if given != withins:
+            raise AssertionError(f"Expected the turns given {withins} seconds, got {given}.")
 
         return True
 

@@ -46,7 +46,8 @@ def a_model_never_asked() -> LLMClient:
         def converse(self,
                      transcript: Transcript,
                      tools: list[ToolDefinition],
-                     max_tokens: int | None = None) -> Turn:
+                     max_tokens: int | None = None, *,
+                     within: float | None = None) -> Turn:
             raise AssertionError("The model is asked through the asking, never directly.")
 
     return NeverAsked()

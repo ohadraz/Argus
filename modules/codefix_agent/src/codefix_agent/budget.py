@@ -9,6 +9,9 @@ of them.
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
+
 from core import SettingsSlice
 from core.budget import Budget
 from core.models import CodeSearch, Reasoning
@@ -56,16 +59,21 @@ class FixSettings(SettingsSlice):
     code_search: CodeSearch
 
 
-def a_budget_for(settings: FixSettings) -> Budget:
+def a_budget_for(settings: FixSettings,
+                 now: Callable[[], float] = time.monotonic) -> Budget:
     """What one attempt at a fix may spend, as this deployment configures it.
 
     Beside the settings it reads rather than on `Budget`, which is the
     kernel's and knows none of its callers by name. The investigator has one
     of these too, over fields of its own - what the two share is the
     arithmetic, not what their numbers are called.
+
+    `now` is the clock the time bound is kept on: monotonic, as the model's
+    adapter keeps the deadline it is handed.
     """
     return Budget(
         max_tool_calls=settings.codefix_max_tool_calls,
         max_tokens=settings.codefix_max_tokens,
-        max_seconds=settings.codefix_max_seconds
+        max_seconds=settings.codefix_max_seconds,
+        now=now
     )

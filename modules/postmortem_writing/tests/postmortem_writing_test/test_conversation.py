@@ -2637,7 +2637,8 @@ def _a_model_answering_then(*answers: dict[str, Any],
         def converse(self,
                      transcript: Transcript,
                      tools: list[ToolDefinition],
-                     max_tokens: int | None = None) -> Turn:
+                     max_tokens: int | None = None, *,
+                     within: float | None = None) -> Turn:
             if recording_into is not None:
                 recording_into.take(transcript)
 

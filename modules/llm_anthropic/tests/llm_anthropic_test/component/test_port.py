@@ -38,6 +38,7 @@ from core.llm import (
     ModelProvider,
     ModelRefused,
     ModelUnavailable,
+    OutOfTime,
     RequestRejected,
     TurnPaused,
 )
@@ -60,6 +61,7 @@ from model_provider_double import (
     Pausing,
     Refusing,
     Rejecting,
+    Slow,
     Truncating,
 )
 
@@ -110,6 +112,12 @@ A_PORT_NOTHING_LISTENS_ON: Final = "http://127.0.0.1:9"
 # them would be waited through here.
 NO_RETRIES: Final = 0
 
+# Time enough for no answer here to take, and too little for one held: the
+# adapter waits this long for a held call, the suite's one real wait.
+SOME_SECONDS: Final = 60.0
+TOO_LITTLE_TIME: Final = 0.05
+NO_TIME: Final = 0.0
+
 
 def _a_turn(text: str = "", *calls: ToolCall, reasoning: str = "",
             output_tokens: int = SOME_OUTPUT_TOKENS) -> Turn:
@@ -139,8 +147,14 @@ def _in_memory(answers: tuple[Answer, ...], stand_in: str, *,
 def _anthropic(answers: tuple[Answer, ...], stand_in: str, *,
                nowhere: anthropic.Anthropic | None = None) -> ModelProvider:
     """Anthropic over the stand-in, each answer seeded in the order it is to be
-    given - or, handed an SDK onto nowhere, over that."""
+    given - or, handed an SDK onto nowhere, over that. An answer slow to arrive
+    holds the next call, which outlasts any time given until the stand-in is
+    reset after the case."""
     for answer in answers:
+        if isinstance(answer, Slow):
+            httpx2.post(f"{stand_in}/double-control/hold").raise_for_status()
+            answer = answer.answer
+
         httpx2.post(f"{stand_in}/double-control/seed", json=a_seed_for(answer)).raise_for_status()
 
     return AnthropicProvider(
@@ -268,6 +282,46 @@ def test_a_provider_nothing_reaches_is_unavailable(stand_up: _StandsUp, stand_in
 
 
 @pytest.mark.component
+@EVERY_ADAPTER
+@pytest.mark.parametrize("within", [NO_TIME, -SOME_SECONDS], ids=["none-left", "overdrawn"])
+def test_a_question_given_no_time_is_out_of_time(stand_up: _StandsUp, stand_in: str,
+                                                 within: float) -> None:
+    Scenario() \
+        .given(provider := stand_up((_a_turn(SOME_WORDS),), stand_in)) \
+        .when(attempting(lambda: provider.client(A_POLICY).converse(SOME_QUESTION, [SOME_TOOL],
+                                                                    within=within))) \
+        .then(an_error_was_raised(OutOfTime))
+
+
+@pytest.mark.component
+@EVERY_ADAPTER
+@pytest.mark.parametrize("within", [NO_TIME, -SOME_SECONDS], ids=["none-left", "overdrawn"])
+def test_a_question_given_no_time_takes_no_answer(stand_up: _StandsUp, stand_in: str,
+                                                  within: float) -> None:
+    # The answer still there for the next question is the proof nothing was
+    # asked.
+    Scenario() \
+        .given(provider := stand_up((_a_turn(SOME_WORDS),), stand_in)) \
+        .given(client := provider.client(A_POLICY)) \
+        .given(attempting(
+            lambda: client.converse(SOME_QUESTION, [SOME_TOOL], within=within))()) \
+        .when(lambda: client.converse(SOME_QUESTION, [SOME_TOOL])) \
+        .then(the_answer_was(_a_turn(SOME_WORDS)))
+
+
+@pytest.mark.component
+@EVERY_ADAPTER
+def test_an_answer_slower_than_the_time_given_is_out_of_time(stand_up: _StandsUp,
+                                                             stand_in: str) -> None:
+    Scenario() \
+        .given(provider := stand_up((Slow(answer=_a_turn(SOME_WORDS), seconds=SOME_SECONDS),),
+                                    stand_in)) \
+        .when(attempting(lambda: provider.client(A_POLICY).converse(
+            SOME_QUESTION, [SOME_TOOL], within=TOO_LITTLE_TIME))) \
+        .then(an_error_was_raised(OutOfTime))
+
+
+@pytest.mark.component
 @pytest.mark.parametrize(("max_tokens", "room"), [
     pytest.param(SOME_ROOM, SOME_ROOM, id="the-callers"),
     pytest.param(None, THE_ROOM_IT_GIVES, id="the-policys")
@@ -338,6 +392,30 @@ def test_the_double_says_a_question_its_seed_could_not_answer_is_the_cases_mista
         .when(attempting(lambda: provider.client(policy).converse(SOME_QUESTION,
                                                                   [SOME_TOOL, SOME_OTHER_TOOL]))) \
         .then(an_error_was_raised(AssertionError))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("within", [SOME_SECONDS, None], ids=["time-enough", "no-bound"])
+def test_the_double_gives_a_slow_answer_to_a_question_with_time_for_it(
+        within: float | None) -> None:
+    # The double alone: the stand-in holds a call until it is reset, which no
+    # time given outlasts.
+    some_turn = _a_turn(SOME_WORDS)
+
+    Scenario() \
+        .given(provider := InMemoryModel(ModelState(
+            name=THE_NAME, answers=(Slow(answer=some_turn, seconds=SOME_SECONDS),)))) \
+        .when(lambda: provider.client(A_POLICY).converse(SOME_QUESTION, [SOME_TOOL],
+                                                         within=within)) \
+        .then(the_answer_was(some_turn))
+
+
+@pytest.mark.component
+def test_the_double_refuses_an_answer_that_takes_no_time_as_slow() -> None:
+    Scenario() \
+        .when(attempting(lambda: InMemoryModel(ModelState(
+            name=THE_NAME, answers=(Slow(answer=_a_turn(SOME_WORDS), seconds=NO_TIME),))))) \
+        .then(an_error_was_raised(ValueError))
 
 
 def _asked_after(provider: InMemoryModel, max_tokens: int | None) -> list[Asked]:

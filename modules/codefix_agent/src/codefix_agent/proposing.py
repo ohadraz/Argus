@@ -25,19 +25,21 @@ the proposal at the end of it.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import Final, NamedTuple, NoReturn, Protocol
 
 from core import was_lost
-from core.budget import Budget, StillWanted, wanted_throughout
+from core.budget import Bound, Budget, StillWanted, wanted_throughout
 from core.llm import (
     AnswerTruncated,
     Conversation,
     Conversations,
     Ended,
     ModelRefused,
+    OutOfTime,
     converse_until,
     the_call,
     told_next,
@@ -356,7 +358,8 @@ def propose_fix(hypothesis: Hypothesis | None,
                 done: Sequence[WhatArgusDid] = (),
                 deployed: str | None = None,
                 claimed: FixClaimed = nothing_claimed,
-                claim: ClaimFix = claimed_as_asked
+                claim: ClaimFix = claimed_as_asked,
+                now: Callable[[], float] = time.monotonic
                 ) -> ProposedFix:
     """Proposes a fix for `hypothesis` as a draft pull request, or nothing -
     with what the model said of the code either way.
@@ -421,6 +424,9 @@ def propose_fix(hypothesis: Hypothesis | None,
 
     `read_tier_tools` is the repository tools the model is offered, as the read
     tier declares them - asked once, before the conversation starts.
+
+    `now` is the clock the time bound is kept on, a seam so a test of it need
+    not wait the bound out.
 
     Every read of the repository leaves a receipt with `recorder`, whoever
     asked for it, and so does each of the two writes, on whichever path reached
@@ -494,7 +500,8 @@ def propose_fix(hypothesis: Hypothesis | None,
         ),
         still_wanted=still_wanted,
         leads=leads,
-        done=done
+        done=done,
+        now=now
     )
 
     # Read once the model has answered, and only read: no request it is sent
@@ -629,7 +636,8 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               converse: Conversation,
                               still_wanted: StillWanted,
                               leads: Leads,
-                              done: Sequence[WhatArgusDid]
+                              done: Sequence[WhatArgusDid],
+                              now: Callable[[], float]
                               ) -> tuple[SubmittedFix | AnswerToTheQuestion, list[CodeUse]]:
     """The conversation, until the model submits and answers for its patch, or
     runs out of budget - with how the code outside that patch uses what it
@@ -670,7 +678,7 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
             read_at=read_at, deployed=deployed, holds_what_ran=holds_what_ran
         ))
     ]
-    spend = a_budget_for(settings)
+    spend = a_budget_for(settings, now=now)
 
     return converse_until(
         _Writing(tools, shown, spend, read_at=read_at, search=search,
@@ -752,12 +760,22 @@ class _Writing:
         # written and never asked about.
         self._one_call_past_the_bounds = False
         self._answer_room_given = False
+        # Whether the call `goes_on` last let through is that stretch - which
+        # no bound of the budget's applies to, its time included.
+        self._stretching = False
 
     def goes_on(self) -> bool:
-        going_on = not self._spend.bounds_reached() or self._one_call_past_the_bounds
+        within_bounds = not self._spend.bounds_reached()
+        self._stretching = not within_bounds and self._one_call_past_the_bounds
         self._one_call_past_the_bounds = False
 
-        return going_on
+        return within_bounds or self._stretching
+
+    def time_left(self) -> float | None:
+        # The stretch is given no bound: it is a call granted past every bound,
+        # and a deadline already behind it would end a submitted fix unasked -
+        # or cut a rewrite of whole files that would have arrived.
+        return None if self._stretching else self._spend.seconds_left()
 
     def stopped(self) -> NoReturn:
         logger.info("fix stopped, incident no longer wanted")
@@ -921,8 +939,23 @@ class _Writing:
                                               else _A_TURN_THAT_ASKED_FOR_NOTHING))
 
     def ran_out(self) -> NoReturn:
+        raise self._not_answered(self._spend.bounds_reached())
+
+    def out_of_time(self, out_of_time: OutOfTime, /) -> NoReturn:
+        # The time named whether or not the budget has reached it yet: the call
+        # was cut at the deadline, or a retry could not be waited for inside it.
+        reached = self._spend.bounds_reached()
+        logger.warning("fix ran out of time while the model was asked")
+
+        raise self._not_answered(
+            [bound for bound in Bound if bound in reached or bound is Bound.TIME]
+        ) from out_of_time
+
+    def _not_answered(self, reached: list[Bound]) -> FixNotAnswered:
+        """Running out, said for where the conversation stood and which bounds
+        ended it."""
         if isinstance(self._phase, _Asked):
-            raise FixNotAnswered(
+            return FixNotAnswered(
                 "the agent submitted a fix and never said whether it needs code "
                 "outside the repository"
             )
@@ -931,17 +964,17 @@ class _Writing:
         # "turns" while the call count was the only way to run out; there are
         # three ways now, they are widened in three different places, and
         # widening the one that was never the problem is a wasted afternoon.
-        bounds = ", ".join(bound.value for bound in self._spend.bounds_reached())
+        bounds = ", ".join(bound.value for bound in reached)
 
         # A submission was made and sent back, which is not the same as none made:
         # told none was, a reader looks at an agent that never got as far as a fix.
         if isinstance(self._phase, _SentBack):
-            raise FixNotAnswered(
+            return FixNotAnswered(
                 f"the agent's last submission was sent back, and it ran out of {bounds} "
                 "before submitting again"
             )
 
-        raise FixNotAnswered(
+        return FixNotAnswered(
             f"the agent read until it ran out of {bounds} without submitting a fix"
         )
 

@@ -130,6 +130,26 @@ def test_what_the_caller_did_not_name_is_not_named_for_them() -> None:
 
 
 @pytest.mark.unit
+def test_the_time_the_caller_gave_reaches_the_client() -> None:
+    # Dropped here, the call below would run as long as the transport lets it,
+    # whatever the agent has left.
+    some_seconds = 120.0
+    a_client = _a_client_that_remembers_its_room()
+
+    Scenario() \
+        .given(
+            dont_care_recorder := a_recorder_that_keeps_what_it_is_given()
+        ) \
+        .when(
+            lambda: _a_recorded_client(a_client, dont_care_recorder)
+                .converse(DONT_CARE_TRANSCRIPT, [_a_tool()], within=some_seconds)
+        ) \
+        .then(
+            _the_client_was_given(a_client, some_seconds)
+        )
+
+
+@pytest.mark.unit
 def test_a_call_the_model_did_not_complete_is_recorded_too() -> None:
     # The calls most worth having a receipt for. A refusal is charged for and a
     # truncation spends the wall clock for nothing, and both are what an eval
@@ -218,7 +238,8 @@ class _AClientThatAnswers:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None, *,
+                 within: float | None = None) -> Turn:
         return self._turn
 
 
@@ -231,7 +252,8 @@ class _AClientThatFails:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None, *,
+                 within: float | None = None) -> Turn:
         raise self._failure
 
 
@@ -251,12 +273,15 @@ class _AClientThatRemembersItsRoom:
 
     def __init__(self) -> None:
         self.room: int | None = NOTHING_HAS_BEEN_ASKED
+        self.given: float | None = None
 
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None) -> Turn:
+                 max_tokens: int | None = None, *,
+                 within: float | None = None) -> Turn:
         self.room = max_tokens
+        self.given = within
 
         return a_turn_that_said("dont care what it said")
 
@@ -303,6 +328,18 @@ def _what_was_raised_by(client: RecordedLLMClient) -> Exception | None:
         return error
 
     return None
+
+
+def _the_client_was_given(client: _AClientThatRemembersItsRoom,
+                          seconds: float) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        if client.given != seconds:
+            raise AssertionError(f"Expected the client given [{seconds}] seconds, it was "
+                                 f"given [{client.given}].")
+
+        return True
+
+    return assertion
 
 
 def _no_room_was_asked_for(client: _AClientThatRemembersItsRoom) -> Assertion[Any]:

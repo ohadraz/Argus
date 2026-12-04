@@ -51,8 +51,25 @@ class Rejecting:
     said: str
 
 
-# One answer to one question: the turn the model gives, or the way it fails to.
-type Answer = Turn | Refusing | Truncating | Pausing | Rejecting
+# What the model gives once it answers: the turn, or the way it fails to.
+type Given = Turn | Refusing | Truncating | Pausing | Rejecting
+
+
+@dataclass(frozen=True)
+class Slow:
+    """An answer that takes `seconds` to arrive. Asked with less time than
+    that, the call is `OutOfTime` and the answer is spent, as an attempt
+    abandoned at its deadline is; asked with that long or more, or with no
+    bound, it is `answer`, given or raised as it would be alone. Decided from
+    the figures - nothing sleeps."""
+
+    answer: Given
+    seconds: float
+
+
+# One answer to one question: the turn the model gives, or the way it fails to,
+# arriving at once or after a while.
+type Answer = Given | Slow
 
 
 @dataclass(frozen=True)

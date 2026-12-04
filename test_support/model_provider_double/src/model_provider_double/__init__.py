@@ -8,8 +8,9 @@ and asks both the same questions.
 
 `ModelState` is the seed - the provider's name and the answers it gives, in
 order: a `Turn`, or the way it fails to give one (`Refusing`, `Truncating`,
-`Pausing`, `Rejecting`) - and `InMemoryModel` answers the port from it,
-keeping each question it was asked as `Asked`.
+`Pausing`, `Rejecting`), each `Given` at once or `Slow` to arrive - and
+`InMemoryModel` answers the port from it, keeping each question it was asked
+as `Asked`.
 """
 
 from __future__ import annotations
@@ -18,20 +19,24 @@ from model_provider_double.in_memory import InMemoryModel
 from model_provider_double.state import (
     Answer,
     Asked,
+    Given,
     ModelState,
     Pausing,
     Refusing,
     Rejecting,
+    Slow,
     Truncating,
 )
 
 __all__ = [
     "Answer",
     "Asked",
+    "Given",
     "InMemoryModel",
     "ModelState",
     "Pausing",
     "Refusing",
     "Rejecting",
+    "Slow",
     "Truncating"
 ]

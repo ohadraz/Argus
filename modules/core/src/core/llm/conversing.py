@@ -82,8 +82,10 @@ def a_conversation_recorded_for(
     client = client_for(Replay(incident_id, recorder), policy)
 
     def converse_and_record(transcript: Transcript,
-                            tools: list[ToolDefinition], /) -> Turn:
-        return client.converse(transcript, tools)
+                            tools: list[ToolDefinition], /,
+                            *,
+                            within: float | None = None) -> Turn:
+        return client.converse(transcript, tools, within=within)
 
     return converse_and_record
 
