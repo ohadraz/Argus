@@ -17,11 +17,11 @@ from __future__ import annotations
 import psycopg
 import pytest
 from argus_testkit import Scenario, all_of, calling
-from communication.relaying import CHAT_RELAY, relay_once
+from communication.relaying import relay_once
 from core import utc_now
 from core.events import IncidentEvent
 from core.models import Alert
-from incident_record.following import events_since, place_for
+from incident_record.following import CHAT_RELAY, events_since, place_for
 from incident_record.repository import events, incidents
 from postgres import connect_from_env
 

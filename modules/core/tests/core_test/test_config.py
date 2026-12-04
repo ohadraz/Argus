@@ -490,6 +490,45 @@ def test_a_non_positive_intent_reader_pause_is_rejected() -> None:
         )
 
 
+@pytest.mark.unit
+def test_a_negative_wait_for_the_relay_is_rejected() -> None:
+    # A wait that ends before it starts is no bound at all; nothing a
+    # deployment could mean by it is not said by a wait of nothing.
+    Scenario() \
+        .given(
+            a_wait_that_ends_before_it_starts := -1.0
+        ) \
+        .when(
+            attempting(
+                lambda: Settings(
+                    postmortem_waits_for_the_relay_seconds=a_wait_that_ends_before_it_starts
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(ValidationError),
+                the_error_mentioned("postmortem_waits_for_the_relay_seconds")
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_wait_of_nothing_for_the_relay_is_accepted() -> None:
+    # The boundary the rejection above is drawn at, and a deployment's own
+    # choice: where no relay runs, there is nobody for a write-up to wait for.
+    Scenario() \
+        .given(
+            no_wait_at_all := 0.0
+        ) \
+        .when(
+            lambda: Settings(postmortem_waits_for_the_relay_seconds=no_wait_at_all)
+        ) \
+        .then(
+            _it_kept("postmortem_waits_for_the_relay_seconds", no_wait_at_all)
+        )
+
+
 def _it_kept(field: str, expected: object) -> Assertion[Settings]:
     """That a setting came back as it was given.
 

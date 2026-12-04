@@ -36,10 +36,12 @@ from exchange_rate_source.frankfurter import FrankfurterSettings, rates_publishe
 from executive_synopsis import synopsis_policy
 from incident_memory.records import RememberedIncident
 from incident_record import (
+    CHAT_RELAY,
     calls_into,
     ended_by_a_person_via,
     events_into,
     events_into_connection,
+    has_passed,
     still_held_via,
     waiting_for_people_via,
 )
@@ -62,6 +64,7 @@ from mitigation import (
 )
 from oncall_source.pagerduty_adapter import pagerduty_from
 from oncall_source.pagerduty_settings import PagerDutySettings
+from orchestrator.first_told import waiting_to_have_told
 from orchestrator.gathering import write_postmortem_for, write_synopsis_for
 from orchestrator.records import Records
 from orchestrator.sources import the_real_sources
@@ -439,7 +442,13 @@ def against(connections: Connections,
             # Asked of the claim held, as `acting_for` is: on a run's last try
             # a model that cannot be reached ends the write-up rather than the
             # run, which no later try would write up.
-            last_try=holding.on_its_last_try),
+            last_try=holding.on_its_last_try,
+            # The relay is a process of its own: an incident over within
+            # seconds is read before it says the first line, unless this waits.
+            told_first=waiting_to_have_told(
+                partial(has_passed, connections, CHAT_RELAY),
+                settings.postmortem_waits_for_the_relay_seconds
+            )),
         record_postmortem=records.postmortem,
         # The postmortem's model and effort - one short paragraph, every figure
         # already worded - under no brief of the postmortem's.

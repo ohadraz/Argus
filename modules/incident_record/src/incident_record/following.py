@@ -2,9 +2,14 @@
 place itself, kept in the row that outlives the reader.
 
 Every process that follows the log reads it through these two seams - today
-the relay telling Slack. Here rather than in the relay, because the seams are a
-fact about the log rather than about what any one reader does with it, and a
-second reader would otherwise reimplement them.
+the relay telling the chat platform, whose place is kept as `CHAT_RELAY`. Here
+rather than in the relay, because the seams are a fact about the log rather
+than about what any one reader does with it, and a second reader would
+otherwise reimplement them.
+
+And whether a reader has passed an incident's first line (`has_passed`), which
+is asked without following the log at all: a write-up waits on it, so that an
+incident over within seconds is not written up before anybody was told of it.
 
 A connection per call rather than one held open. A reader spends almost all of
 its life asleep between looks, and a connection held across that is a
@@ -15,12 +20,20 @@ has committed since (`events.get_since`).
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Final, Protocol
 
 from core.events import RecordedEvent, UnreadableEvent
 from postgres import Connections
 
 from incident_record.repository import cursors, events
+
+# The relay telling the chat platform, as its place is kept in `event_cursor`.
+# Named for the destination rather than for the process, so a second relay to a
+# second destination is a second row keeping its own pace - not a second
+# deployment fighting over one place. Here rather than with the relay, because
+# a reader's name is a fact about the log: a write-up waits on this reader
+# (`has_passed`) from a process that must not install the chat platform.
+CHAT_RELAY: Final = "chat"
 
 
 class Backlog(Protocol):
@@ -66,6 +79,27 @@ def events_since(connections: Connections) -> Backlog:
 def place_for(connections: Connections, reader: str) -> Place:
     """Where this reader got to, kept in the row that outlives it."""
     return _AKeptPlace(connections, reader)
+
+
+def has_passed(connections: Connections, reader: str, incident_id: str) -> bool:
+    """Whether `reader` has dealt with the incident's first line.
+
+    A reader moves its place past a line only once it is done with it - said
+    it, or recorded that it never will be said - so a place at or past the
+    incident's first line means whatever the reader makes of that line is on
+    record. One that never kept a place is at the beginning of the log, as
+    `cursors.get` reads it, and has passed nothing yet.
+
+    An incident that published nothing has been passed: there is no line for
+    a reader to be behind.
+    """
+    with connections() as conn:
+        first = events.get_first_seq_of(conn, incident_id)
+
+        if first is None:
+            return True
+
+        return cursors.get(conn, reader) >= first
 
 
 class _AKeptPlace:

@@ -178,6 +178,42 @@ def test_only_one_incident_s_events_come_back() -> None:
 
 
 @pytest.mark.integration
+def test_an_incident_s_first_place_in_the_log_is_where_its_own_account_begins() -> None:
+    # What a reader is asked whether it has reached: this incident's first line,
+    # not the first of whatever another incident published before it.
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                an_earlier_incident_id := incidents.create(conn, some_alert, at=utc_now()),
+                incident_id := incidents.create(conn, some_alert, at=utc_now()),
+                calling(lambda: _record(
+                    conn,
+                    AgentInvoked(incident_id=an_earlier_incident_id,
+                                 agent=Actor.INVESTIGATOR),
+                    AgentInvoked(incident_id=incident_id, agent=Actor.INVESTIGATOR),
+                    AgentInvoked(incident_id=incident_id, agent=Actor.MITIGATION)
+                ))
+            ) \
+            .when(lambda: events.get_first_seq_of(conn, incident_id)) \
+            .then(_the_place_of_the_first_line_of(conn, incident_id))
+
+
+@pytest.mark.integration
+def test_an_incident_that_published_nothing_has_no_first_place_in_the_log() -> None:
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := incidents.create(conn, some_alert, at=utc_now())
+            ) \
+            .when(lambda: events.get_first_seq_of(conn, incident_id)) \
+            .then(the_answer_was(None))
+
+
+@pytest.mark.integration
 def test_recording_an_event_writes_nothing_else() -> None:
     # The single-writer rule (spec §7.1) survives this table's arrival: the
     # subscriber writes events, and the incident's own state keeps the one
@@ -720,6 +756,28 @@ def _rewritten(conn: psycopg.Connection, event: IncidentEvent, assignment: str) 
 
 def _a_step_adding_a_line(raw: dict[str, Any]) -> dict[str, Any]:
     return {**raw, "lines": [*raw["lines"], A_LINE_A_STEP_WROTE]}
+
+
+def _the_place_of_the_first_line_of(conn: psycopg.Connection,
+                                    incident_id: str) -> Assertion[int | None]:
+    """That the place answered is the incident's first line's, asked of the
+    database in SQL of its own, for `_the_end_of_the_log`'s reason."""
+    def assertion(answered: int | None) -> bool:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT min(seq) FROM incident_event WHERE incident_id = %s",
+                           (incident_id,))
+            row = cursor.fetchone()
+            assert row is not None
+
+        if answered != row[0]:
+            raise AssertionError(
+                f"Expected incident [{incident_id}]'s first line at place [{row[0]}], "
+                f"and it was answered at [{answered}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_end_of_the_log(conn: psycopg.Connection) -> int:

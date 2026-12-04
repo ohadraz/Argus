@@ -395,6 +395,13 @@ class Settings(BaseSettings):
     # for the fixes that turn out to be small.
     codefix_max_output_tokens: int = Field(default=128_000, gt=0)
     postmortem_effort: Reasoning = Field(default=DEFAULT_EFFORT)
+    # How long a write-up waits, at most, for the relay to have told people
+    # about its incident before it reads when they were first told. The relay
+    # looks at the log every couple of seconds, so an incident over within
+    # seconds is otherwise written up as one nobody heard of; the bound is what
+    # a relay that is down or behind costs a write-up. 0 is for a deployment
+    # with no relay, where there is nobody to wait for.
+    postmortem_waits_for_the_relay_seconds: float = Field(default=30.0, ge=0.0)
     # The grounding judge, which reads a write-up and an overview against what
     # they were written from, thinking: checking each claim against a record is
     # reasoning, and a judge at low effort, which did not think, flagged claims

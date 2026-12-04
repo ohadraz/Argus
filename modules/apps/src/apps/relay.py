@@ -11,7 +11,6 @@ import logging
 from typing import Final
 
 from chat_platform.slack import SlackSettings, slack_from
-from communication.relaying import CHAT_RELAY
 from communication.saying import (
     a_briefing,
     a_chat_destination,
@@ -19,7 +18,7 @@ from communication.saying import (
 )
 from communication.watching import watch_forever
 from core import DatabaseSettings, TelemetrySettings, get_settings, the_clock
-from incident_record import events_since, place_for
+from incident_record import CHAT_RELAY, events_since, place_for
 from postgres import Connections, open_pool
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse

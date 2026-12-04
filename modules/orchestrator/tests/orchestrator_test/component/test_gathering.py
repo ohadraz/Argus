@@ -202,6 +202,11 @@ DONT_CARE_MOMENT_IT_WAS_MADE = DONT_CARE_TAKEN_AT
 DONT_CARE_ROOT_CAUSE = "dont care"
 SOME_OTHER_FLAG = "legacy-checkout-fallback"
 
+# What a write-up is noted doing, in order: waiting for people to have been told
+# about an incident, and reading what it is written from.
+TOLD = "waited to have told"
+READ = "read"
+
 # A rollback that suspended the sync of an application that had been syncing
 # itself - the change a person can make their own while the suspension stands.
 A_ROLLBACK_THAT_SUSPENDED_SYNC = DeploymentRollbackUndo(
@@ -3148,6 +3153,38 @@ def test_a_postmortem_gathers_its_evidence_at_the_moment_it_is_handed(
 
 
 @pytest.mark.component
+def test_a_postmortem_waits_for_people_to_have_been_told_before_it_reads(
+    a_clean_database: None
+) -> None:
+    # Before, not after: when people were first told is read with the rest of
+    # the evidence, and a wait that came after the reading would wait for a
+    # thread the document had already been written without.
+    happened: list[str] = []
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_that_ended(conn)
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: write_postmortem_for(
+                incident_id,
+                connections=connect_from_env,
+                sources=_sources_recording_into([]),
+                client_for=_a_model_submitting(DONT_CARE_ROOT_CAUSE, []),
+                judge_for=_a_judge_reading_into([]),
+                told_first=lambda waited_for: happened.append(f"{TOLD} {waited_for}"),
+                reading_at=_a_moment_noting_into(happened)
+            )
+        ) \
+        .then(
+            _it_happened_in_order(happened, [f"{TOLD} {incident_id}", READ])
+        )
+
+
+@pytest.mark.component
 def test_a_synopsis_reads_what_it_is_written_from_at_the_moment_it_is_handed(
     a_clean_database: None
 ) -> None:
@@ -4770,6 +4807,31 @@ def _a_moment_noted_in(entered: list[Connections]) -> ReadingAt:
             yield conn
 
     return a_moment
+
+
+def _a_moment_noting_into(happened: list[str]) -> ReadingAt:
+    """A stand-in for the moment a write-up reads in, noting `READ` in
+    `happened` as it is entered, among whatever else is noted there."""
+    @contextmanager
+    def a_moment(connections: Connections) -> Iterator[psycopg.Connection]:
+        happened.append(READ)
+        with connections() as conn:
+            yield conn
+
+    return a_moment
+
+
+def _it_happened_in_order(happened: list[str], expected: list[str]) -> Assertion[object]:
+    def assertion(_written: object) -> bool:
+        if happened != expected:
+            raise AssertionError(
+                f"Expected the write-up to do {expected}, in that order, and it did "
+                f"{happened}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _read_at_a_moment_of(entered: list[Connections],

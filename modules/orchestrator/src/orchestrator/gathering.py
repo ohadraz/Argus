@@ -156,6 +156,7 @@ def write_postmortem_for(incident_id: str,
                          recorder: Recorder = records_nothing,
                          last_try: Callable[[], bool] = lambda: False,
                          *,
+                         told_first: Callable[[str], None] = lambda incident_id: None,
                          reading_at: ReadingAt = at_one_moment
                          ) -> PostmortemDocument:
     """The real postmortem for one incident: gather, then write.
@@ -194,7 +195,16 @@ def write_postmortem_for(incident_id: str,
     The evidence is gathered at one moment (`reading_at`), so that every part
     of it describes the same incident: a line published while it was read is
     in all of it or none.
+
+    `told_first` is waited on before that moment, with the incident: when
+    people were first told is read with the rest, and is on record only once
+    the relay - a process of its own - has said the incident's first line. An
+    incident over within seconds would otherwise be written up as one nobody
+    was told about (`orchestrator.first_told`). Nothing, unless whoever started
+    the process says.
     """
+    told_first(incident_id)
+
     with reading_at(connections) as conn:
         evidence = gather_evidence(conn, incident_id)
 

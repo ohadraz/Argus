@@ -6,7 +6,9 @@ incident of it, `withdrawal` stops one and answers whether anybody still wants
 it walked, `ingesting` records a person's words about one, once, `publishing` is
 the one subscriber the event stream has - where an event is written on the
 connection its decision is written on - `following` is how a reader of the
-event log finds what it has not yet read and keeps its place, `waiting` is how
+event log finds what it has not yet read and keeps its place - the relay's
+named `CHAT_RELAY` - and whether it `has_passed` an incident's first line, which
+a write-up asks before it reads the record, `waiting` is how
 a walk holds off its next step while a person is asked to confirm,
 `tracing` is how any later work on an incident continues the trace its alert
 arrived in, and `dating` is when an action was taken, as every reader says it.
@@ -66,7 +68,14 @@ from incident_record.ending import (
     still_held_via,
     wanted_until_a_person_ends_it,
 )
-from incident_record.following import Backlog, Place, events_since, place_for
+from incident_record.following import (
+    CHAT_RELAY,
+    Backlog,
+    Place,
+    events_since,
+    has_passed,
+    place_for,
+)
 from incident_record.incident_conversation import (
     IncidentConversation,
     incident_conversation_on,
@@ -108,6 +117,7 @@ from incident_record.walks_writes import TheWalksWrites, the_walks_writes_on
 from incident_record.withdrawal import withdraw_incident
 
 __all__ = [
+    "CHAT_RELAY",
     "Accepted",
     "AtAPersonsWord",
     "Backlog",
@@ -142,6 +152,7 @@ __all__ = [
     "events_into",
     "events_into_connection",
     "events_since",
+    "has_passed",
     "incident_conversation_on",
     "incident_conversation_over",
     "incident_names_on",

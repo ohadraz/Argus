@@ -14,8 +14,8 @@ from incident_record.walk_step import the_current_step
 # already has this module open. The relay that follows the log names them from
 # the kernel instead - it has no business holding a repository to hold a row.
 __all__ = [
-    "RecordedEvent", "UnreadableEvent", "delete_by_step", "get_by_incident", "get_since",
-    "record"
+    "RecordedEvent", "UnreadableEvent", "delete_by_step", "get_by_incident",
+    "get_first_seq_of", "get_since", "record"
 ]
 
 
@@ -167,6 +167,25 @@ def get_by_incident(conn: psycopg.Connection,
         )
         return [parse_stored_event(kind, shape, payload, shapes)
                 for kind, shape, payload in cursor.fetchall()]
+
+
+def get_first_seq_of(conn: psycopg.Connection, incident_id: str) -> int | None:
+    """Where one incident's account begins in the log, or `None` where it has
+    published nothing.
+
+    What a reader of the log is asked whether it has reached: this incident's
+    own first line - not the log's first, nor another incident's. Incidents
+    overlap in the log: an alert taken in while another incident is walked puts
+    its first line between that incident's lines.
+    """
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT min(seq) FROM incident_event WHERE incident_id = %s",
+            (incident_id,)
+        )
+        row = cursor.fetchone()
+
+    return int(row[0]) if row is not None and row[0] is not None else None
 
 
 def _recorded(seq: int,

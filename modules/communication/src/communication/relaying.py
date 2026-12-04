@@ -35,11 +35,6 @@ from narration import NarrationLine, a_narration_line
 from communication.offers import OfferFacts, the_offers_in
 from communication.policy import Register, how_it_is_said
 
-# Which reader this is, in `event_cursor`. Named for the destination rather
-# than for the process, so a second relay to a second destination is a second
-# row keeping its own pace - not a second deployment fighting over one place.
-CHAT_RELAY: Final = "chat"
-
 # How much one look at the log reads. Big enough that catching up after a
 # restart takes a few passes rather than hundreds, small enough that a relay an
 # hour behind does not read an hour of events into memory at once.
