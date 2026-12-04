@@ -778,9 +778,15 @@ def _the_answer_in(answering: ToolCall,
     answer tool with something that is not an answer - which is the model's to
     correct, like any other bad call, rather than the end of an investigation
     that may have read plenty.
+
+    An answer of no explanations is one of those: the tool asks for a list
+    that is never empty, and nothing after it can read an empty one - the walk
+    tries the first candidate. Finding no cause has a form of its own, one
+    explanation carrying no cause, and the refusal says so. On the last turn it
+    ends the investigation as one that ran out, as any unreadable answer does.
     """
     try:
-        return _hypotheses_in(answering, incident_id, earlier_candidates)
+        hypotheses = _hypotheses_in(answering, incident_id, earlier_candidates)
     except (ValidationError, TypeError, AttributeError) as malformed:
         logger.warning("answer could not be read", exc_info=True)
 
@@ -795,6 +801,19 @@ def _the_answer_in(answering: ToolCall,
             ),
             failed=True
         )
+
+    if not hypotheses:
+        return ToolResult(
+            call_id=answering.id,
+            content=(
+                f"that answer named no explanation. Call {ANSWER_TOOL} again with at "
+                f"least one; where the evidence identifies no cause, say so in one "
+                f"explanation carrying no cause and no confidence."
+            ),
+            failed=True
+        )
+
+    return hypotheses
 
 
 def _hypotheses_in(answering: ToolCall,

@@ -18,9 +18,10 @@ class Findings:
     Named for the product rather than the process: an investigation is the
     thing that runs, and this is what it hands back.
 
-    `candidates` is every explanation the model offered, best first. The model
-    is asked never to leave it empty - an investigation that identified no cause
-    says so in one candidate carrying the reason. Whether any of them is worth
+    `candidates` is every explanation the model offered, best first, and is
+    never empty - an investigation that identified no cause says so in one
+    candidate carrying the reason. An answer naming none is sent back, and on
+    the last turn the investigation ends as one that ran out. Whether any of them is worth
     acting on is the walk's business (`the_next_worth_trying`), not this
     type's.
 

@@ -2908,6 +2908,54 @@ def test_two_upstream_failures_naming_no_dependency_are_each_sent_back() -> None
 
 
 @pytest.mark.unit
+def test_an_answer_naming_no_explanation_is_sent_back() -> None:
+    # "Never empty" was asked of the model and enforced by nothing: an answer
+    # of no explanations ended the investigation with no candidate, and the
+    # walk read the first of none. Finding no cause has a form of its own - one
+    # explanation carrying no cause - so an empty answer goes back for it.
+    some_flag = "new-checkout-flow"
+    the_refusal_says = "named no explanation"
+    investigation = an_investigation(a_model_that_says(
+        a_turn_answering(),
+        a_turn_answering(an_explanation(subject=some_flag))
+    ))
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=2),
+            _what_the_model_saw_on_turn(investigation.model, turn=1,
+                                        mentions=the_refusal_says),
+            _the_subject_is(some_flag)
+        ))
+
+
+@pytest.mark.unit
+def test_an_answer_naming_no_explanation_on_the_last_turn_ends_as_running_out() -> None:
+    # Past the last turn there is no turn to send it back in, and an empty list
+    # is nothing the walk can read: the investigation ends as one that ran out,
+    # with the one candidate that says so.
+    two_calls = 2
+    the_candidate_says = "ran out of"
+    investigation = an_investigation(
+        a_model_that_says(
+            a_turn_calling(LOGS_TOOL, {WINDOW_START_ARG: "2026-08-20T10:30:00Z"}),
+            a_turn_answering()
+        ),
+        budget=a_budget(tool_calls=two_calls)
+    )
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=2),
+            _the_only_candidate_says(the_candidate_says)
+        ))
+
+
+@pytest.mark.unit
 def test_an_upstream_failure_naming_none_on_the_last_turn_does_not_cost_the_answer() -> None:
     # Sent back there, an investigation that read plenty ends with nothing for
     # a dependency it did not name. Taken as it stands, as a loosely worded
