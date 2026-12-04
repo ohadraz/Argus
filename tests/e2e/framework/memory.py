@@ -42,8 +42,10 @@ AN_EARLIER_INCIDENT = "9c1d4e7a-0000-4000-8000-00000000fee1"
 # What that earlier incident was described as. Close to what a flag incident on
 # this service looks like - the same service, the same kind of failure, different
 # words - because a search by similarity is exactly what has to bridge the
-# difference. Measured against the query a walk actually builds from its alert and
-# its first conclusion, this sits around 0.78 similarity against a floor of 0.5.
+# difference. Measured against the queries a walk builds from its alert and each
+# round's best answer, this sits at 0.77-0.78 against a floor of 0.75 - it is the
+# pair the floor is set by, so a re-record whose answers are worded further from
+# this can take it under.
 #
 # The service is interpolated rather than spelled, because a description naming a
 # service this module imports a constant for is a second place to change it - and

@@ -238,13 +238,21 @@ class Settings(BaseSettings):
     # How many past incidents inform one ordering decision, and how unlike this
     # one a record may be and still be consulted.
     #
-    # Both are starting guesses, stated as plainly as the anomaly thresholds
-    # were before any incident had been measured. The floor is the one that
-    # matters: a nearest-neighbour search always answers, so without it a corpus
-    # holding one unrelated incident hands it back as the nearest thing it has,
-    # and a candidate is demoted on the strength of it.
+    # The limit is a starting guess. The floor is the one that matters: a
+    # nearest-neighbour search always answers, so without it a corpus holding
+    # one unrelated incident hands it back as the nearest thing it has, and a
+    # candidate is demoted on the strength of it.
+    #
+    # The floor is measured (`scripts/measure_what_memory_recalls.py`, rows in
+    # `measurements/what_memory_recalls.tsv`): the highest of the sweep's
+    # floors, 0.05 apart, that keeps every pair of incidents planted with one
+    # cause - the e2e suite's record of one in other words among them, at about
+    # 0.77 - and it refuses about half the pairs planted with different
+    # causes. No floor refuses them all: two causes described alike score as
+    # one, up to 0.99, which is why what memory recalls demotes a candidate and
+    # never removes one.
     incident_memory_recall_limit: int = Field(default=5, gt=0)
-    incident_memory_similarity_floor: float = Field(default=0.5, ge=0.0, le=1.0)
+    incident_memory_similarity_floor: float = Field(default=0.75, ge=0.0, le=1.0)
     # How many times one search is asked in all when the store fails it for
     # itself (a 5xx), and how many seconds apart. Qdrant failed a search with
     # "Expected at least one response for one query" while the record was there.
