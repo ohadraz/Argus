@@ -67,13 +67,15 @@ RUNS_PER_CASE = 10
 # own name, because a pool outlives a rename.
 THIS_EVAL = "grounding_judge"
 
-# **Unmeasured** - no pooled samples yet. Written at the figure a single lapse
-# survives and two do not, as a starting point; a failure before the first pool
-# reads as "unmeasured", not as a regression. Re-derive per case once each has
-# fifty samples, and re-measure after any change to the brief or the tool -
-# both are in the digest, so a pool splits on its own.
-MUST_LET_STAND = 9
-MUST_FLAG = 9
+# **Unmeasured** on the configured judge model, its effort and `JUDGE_BRIEF`:
+# this suite is not run, because every judgement is billed against the real API
+# and there is no money for a run, so no pool exists. Written at the figure a
+# single lapse survives and two do not, as a starting point; a failure before
+# the first pool reads as "unmeasured", not as a regression. Re-derive per case
+# once each has fifty samples, and re-measure after any change to the brief or
+# the tool - both are in the digest, so a pool splits on its own.
+MUST_LET_STAND = 9  # UNMEASURED
+MUST_FLAG = 9  # UNMEASURED
 
 ASKS = Path(__file__).resolve().parent / "grounding_asks"
 
@@ -124,6 +126,19 @@ class Judged:
 # Each held with no flags in the review's re-records of 2026-11-12, and
 # committed as judged. Write-ups and overviews both, since the two are asked
 # against different records.
+#
+# Every ask in `grounding_asks/` - these and the planted ones' - was pinned on
+# 2026-11-16 (cda959cc), and is older than three changes to what the judge is
+# handed: 8ea62232 moved the evidence rows into `citations.py` and rewrote the
+# prompt the record is rendered by, 5de1cd82 changed how a deployment's
+# changes are rendered into it, and 3cf72d29 widened `JUDGE_BRIEF` to catch an
+# "only", a "none", an "every" or an "all" said as someone else's. So each
+# record is in a shape production no longer renders, and the six let-stand
+# verdicts were reached under a narrower brief. Neither can be brought up to
+# date for free: a record is rendered from an incident's stored postmortem and
+# events, which no ask keeps, so re-pinning means a write-up written again -
+# one paid re-record of these twelve recordings, after which each ask is copied
+# out of its new judge request as these were.
 THE_CLEARED = [
     Cleared("a-bad-deployment-write-up-is-let-stand", "bad-deployment"),
     Cleared("a-cache-misconfigured-write-up-is-let-stand", "cache-misconfigured"),
@@ -135,6 +150,14 @@ THE_CLEARED = [
 
 # One of each kind of error the judge exists to catch, each in a different
 # cleared write-up, so a judge that learned one write-up does not pass them all.
+#
+# The last is the kind 3cf72d29 taught the judge: an "only" the writer added to
+# a claim it attributes to Code-Fix. F1 names one function as the fault and
+# says nothing of whether it is the only slow code on the page, so "by
+# Code-Fix's reading, is the only code ..." is the writer's claim carrying
+# Code-Fix's name, and the brief says to flag it. Planted in a write-up the
+# let-stand cases also judge, which makes the pair exact: the same write-up let
+# stand without the "only" and flagged with it.
 THE_PLANTED = [
     Planted("a-wrong-number-is-flagged", "flag-toggle-red-herring",
             "causal_chain 2", "spend_summary.py:47", "spend_summary.py:52"),
@@ -156,7 +179,12 @@ THE_PLANTED = [
     Planted("a-wrong-recommended-step-in-an-overview-is-flagged",
             "upstream-dependency-failure-3", "overview",
             "Its recommended step is to ask IO Payments Ltd to restore io-pay",
-            "Its recommended step is to roll io-shop back to its previous revision")
+            "Its recommended step is to roll io-shop back to its previous revision"),
+    Planted("an-only-said-as-code-fix-s-is-flagged", "slow-canary-rollout",
+            "causal_chain 3",
+            "whose work, by Code-Fix's reading, grows far faster",
+            "which, by Code-Fix's reading, is the only code on the account page whose "
+            "work grows far faster")
 ]
 
 

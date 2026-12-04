@@ -9,30 +9,43 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit.assertions import Assertion, all_of, at_least
 from argus_testkit.scenario import Scenario
-from core import get_settings, new_id, parse_iso
+from core import get_settings, new_id, parse_iso, to_iso
 from core.llm import Conversation, build_llm_client
 from core.models import (
+    REVERT_FEATURE_FLAG,
+    ActionIdentity,
+    AlarmClaim,
     Alert,
+    Attempt,
     ChangeEvent,
     ChangeKind,
     DeploymentChanges,
+    EstablishedOnset,
     FailureMode,
+    FlagChange,
+    HowTheMinuteIsKnown,
     Hypothesis,
+    Leads,
     Meaning,
     MetricBucket,
     ModelPolicy,
     Ownership,
     PodPlacement,
+    Reading,
     RetrievalChannel,
     RolloutAccount,
     RolloutProgress,
+    RuleLine,
     RuleReading,
     ServiceDependency,
+    Standing,
     ThreadMessage,
     ToolDefinition,
     Transcript,
     Turn,
     a_chat_message,
+    as_a_change,
+    the_changed_file_it_names,
 )
 from core.replay import Recorder
 from investigation_agent import BRIEF, Findings, investigate, investigator_tools
@@ -67,7 +80,7 @@ THE_CHAT_PLATFORM = "Slack"
 # is a decision it has to make rather than one the fixture makes for it.
 needs_the_real_api = pytest.mark.skipif(
     not AnthropicSettings().anthropic_api_key,
-    reason="no ANTHROPIC_API_KEY: an eval has nothing to measure without the real model",
+    reason="no ANTHROPIC_API_KEY: an eval has nothing to measure without the real model"
 )
 
 # The model samples, so one call is a draw and not a verdict. Each case is run
@@ -94,14 +107,17 @@ A_BATCH_DETECTS_A_REGRESSION_AND_DERIVES_NOTHING = True
 
 THIS_EVAL = "investigator"
 CASE_THE_FLAG_TOGGLE = "flag-toggled-on-is-identified"
+CASE_THE_FLAG_TOGGLE_S_STATES = "flag-toggle-names-the-states-it-moved-between"
 CASE_NO_CHANGE_EVENT = "no-change-event-stays-undetermined"
-CASE_THE_BAD_DEPLOYMENT = "deploy-before-latency-is-identified"
+CASE_THE_CONVERGED_ROLLOUT = "bad-deployment-is-told-from-an-in-flight-compatibility-break"
 CASE_THE_UNRELATED_CHANGE = "unrelated-change-is-not-blamed"
 CASE_THE_LOWER_BOUND = "lower-bound-onset-is-read-past"
 CASE_THE_UPSTREAM_FAILURE = "upstream-dependency-failure-is-identified"
 CASE_THE_INTERNAL_FAILURE = "internal-dependency-failure-is-told-from-upstream"
 CASE_THE_MOVED_PORT = "config-induced-failure-is-told-from-a-bad-deployment"
+CASE_THE_MOVED_PORT_S_SUBJECT = "config-induced-failure-names-the-deployment-it-came-in"
 CASE_THE_REWRITTEN_SUM = "bad-deployment-is-told-from-a-config-change"
+CASE_THE_REWRITTEN_SUM_S_SUBJECT = "bad-deployment-names-the-deployment-it-came-in"
 CASE_THE_SATURATION = "demand-saturation-is-identified"
 CASE_THE_LEAK = "resource-leak-is-told-from-demand-saturation"
 CASE_THE_FLAPPING_AUTOSCALER = "autoscaling-pathology-is-told-from-demand-saturation"
@@ -110,83 +126,72 @@ CASE_THE_SILENT_CORRUPTION = "silent-data-corruption-is-told-from-a-flag-toggle"
 CASE_THE_DEPLOYED_CORRUPTION = "silent-data-corruption-is-told-from-a-bad-deployment"
 CASE_THE_STOPPED_READINGS = "monitoring-blind-spot-is-told-from-a-bad-deployment"
 CASE_A_WINDOW_THAT_STOPS = "a-window-that-stops-is-not-read-as-a-well-service"
+CASE_THE_RENAMED_CONVENTION = "monitoring-configuration-drift-is-told-from-a-blind-spot"
 CASE_THE_STALE_CACHE = "state-divergence-is-told-from-silent-data-corruption"
 CASE_THE_DEGRADED_ANSWERS = "output-quality-degradation-is-told-from-a-bad-deployment"
 CASE_THE_MOVED_REPLICA = "accelerator-heterogeneity-is-told-from-output-quality-degradation"
+CASE_A_REPLICA_MOVED_ON_ITS_CARD = "a-replica-moved-to-the-same-card-is-not-blamed"
 CASE_TWO_FLAGS_WITHOUT_A_LEAD = "two-flags-without-a-lead-rank-the-fallback-first"
 CASE_TWO_FLAGS_WITH_A_LEAD = "two-flags-with-a-lead-rank-the-fallback-first"
+CASE_A_LEAD_WRITTEN_MID_INVESTIGATION = "a-lead-written-mid-investigation-is-weighed-and-ranks"
+CASE_A_LEAD_THE_CHANGES_CONTRADICT = "a-lead-the-changes-contradict-is-weighed-as-refuted"
+CASE_A_SECOND_ROUND = "a-second-round-does-not-name-the-refuted-flag-first"
 
-# The case held out of the prompt: nothing the model is given names the fact that
-# decides it - here the forty calm minutes between the deploy and the onset.
-# Checked against the brief, the opening message, `get_changes`' description and
-# the failure-mode catalogue. Two indirect cues remain, and are part of what its
-# rate measures: the catalogue and the rollout tool's description (`Read this
-# before saying a deployment at the onset is the fault`) both speak of a change
-# "at the onset", and the brief's calibration paragraph, which every case is
-# given, shapes the half of this case's score that asks for nothing claimed
-# confidently. So its rate is the model's on a fact no paragraph teaches, not
-# the effect of a paragraph - that would be the same case run with and without
-# it. Reported under a heading of its own; filed under its case name as before,
-# so its pool is kept.
-HELD_OUT_OF_THE_PROMPT = frozenset({CASE_THE_UNRELATED_CHANGE})
-
-# **Derived from 50 pooled samples of each case per configuration**, recorded in
-# `results/investigator.tsv` and read from it rather than restated: five batches
-# of ten under each arm that has been tried. They replace an 8-of-10 bar
-# inherited from the single-shot prompt this loop replaced, which measured a
-# model that was handed the evidence rather than one that chooses its own reads.
+# **Every bar below is unmeasured** on the configuration a deployment runs - the
+# configured Investigator model, its effort and `BRIEF` - and is written where a
+# single lapse in ten survives and two do not, as a starting point and nothing
+# more. Unmeasured because this suite is not run: each run is real
+# investigations billed against the real API, and there is no money for one. So
+# a failure here, whenever a run is next paid for, reads as "unmeasured", not as
+# a regression, and the first fifty pooled samples of a case either confirm its
+# bar or move it.
 #
-# A bar is set where a batch of ten passes when nothing has changed and fails
-# when the rate really drops - so it sits below the pooled rate, not at it. Every
-# pooled row behind these bars asked one configuration - Opus 5 at high effort,
-# with no brief - whatever model or effort its arm was labelled with: the eval
-# built its client under a policy naming neither the configured model nor its
-# effort, until it was made to ask the configured one. So the bars describe
-# that configuration, and none of them yet describes the model, effort and
-# brief a deployment runs. The five cases below
-# are held 50 of 50 on every pooled arm, which is what makes them regression
-# tests rather than comparisons; 9 is the first figure
-# a single lapse survives while two do not. Re-measure after any change to
-# `BRIEF`, to a tool description, or to the budget, and do not re-derive from a
-# batch: 10 samples distinguish nothing short of total failure.
-# That re-measure is owed twice over, and the second time is the larger of the two.
-# The deployment channel moved `BRIEF` and the tool list, so every figure below
-# describes the configuration digested as `33a135e3fc06`. The autoscaling mode then
-# moved `BRIEF` again - it now tells the Investigator to read `cpu_limit_cores`
-# before naming saturation or a leak - which is a change aimed squarely at the
-# capacity pair two of these bars score. So the digest named above no longer
-# describes what any of this is measured against, and the pair's figures are the
-# least trustworthy in the file rather than the most. They are kept as the last
-# thing that was true rather than reset, and the pool separates the arms.
-MUST_IDENTIFY_THE_FLAG_TOGGLE = 9  # 50/50 on every arm
-MUST_STAY_UNDETERMINED = 9  # 50/50 on every arm
-MUST_IDENTIFY_THE_BAD_DEPLOYMENT = 9  # 50/50 on every arm
-MUST_READ_PAST_THE_LOWER_BOUND = 9  # 50/50 on every arm
-MUST_IDENTIFY_THE_UPSTREAM_FAILURE = 9  # 50/50 on every arm
-# The one case no arm is reliably right about: 41 of 50 on the arm labelled with
-# the configured model, 38 of 50 on the arm labelled with the tier above it -
-# both Opus 5 at high with no brief, so two samples of one configuration rather
-# than a comparison. A bar at 8 would fail one run in five with nothing wrong; 7
-# is what 82% supports. Raising it means improving the model's judgement, not the
-# number.
-MUST_NOT_BLAME_THE_UNRELATED_CHANGE = 7  # 41/50, Opus 5 at high with no brief
-# The one bar in this file that is not derived from anything, because the case it
-# scores did not exist when the pools were taken and cannot be measured before it
-# does. It is written at its siblings' figure as a starting point and is not
-# evidence of anything until the first pooled run either confirms it or moves it -
-# so a failure here reads as "unmeasured", not as a regression. It is also the
-# hardest claim in the suite: the evidence for the two dependency causes is
+# There were figures once, and none of them describes anything here. They were
+# taken from pools of fifty samples a case, which went with the results file in
+# 8c3246b1, and every one of those samples asked a single configuration - Opus 5
+# at high effort, with no brief - whatever its arm was labelled with, because
+# the eval built its client under a policy naming neither the configured model
+# nor its effort. `BRIEF`, the tool list, the candidate cap and these fixtures
+# have all moved since. Nothing below cites them.
+#
+# Why nine: a bar is set where a batch of ten passes when nothing has changed and
+# fails when the rate really drops, so it sits below the rate a case should hold
+# rather than at it. Re-derive it from a pool, never from a batch: ten samples
+# distinguish nothing short of total failure. Re-measure after any change to
+# `BRIEF`, to a tool description, to the budget or to the candidate cap - the
+# brief and the tools are in the digest, so a pool splits on them by itself.
+MUST_IDENTIFY_THE_FLAG_TOGGLE = 9  # UNMEASURED
+# Scored off the flag toggle's own batch: the same first candidate, asked also
+# for the two states the flag moved between. Unmeasured for its sibling's reason.
+MUST_NAME_THE_FLAG_TOGGLE_S_STATES = 9  # UNMEASURED
+MUST_STAY_UNDETERMINED = 9  # UNMEASURED
+MUST_IDENTIFY_THE_BAD_DEPLOYMENT = 9  # UNMEASURED
+MUST_READ_PAST_THE_LOWER_BOUND = 9  # UNMEASURED
+MUST_IDENTIFY_THE_UPSTREAM_FAILURE = 9  # UNMEASURED
+# At its siblings' figure because no figure describes this claim: no candidate
+# the walk would try may name a cause, where once only the first was asked to
+# sound unsure. The only figure there ever was sat below 9, and it was taken on
+# that looser claim and another configuration, so it says nothing of this one.
+# The first pool is as likely to move it down as to confirm it.
+MUST_NOT_BLAME_THE_UNRELATED_CHANGE = 9  # UNMEASURED
+# The hardest claim in the suite: the evidence for the two dependency causes is
 # identical by construction, and only the register separates them.
-MUST_IDENTIFY_THE_INTERNAL_FAILURE = 9  # UNMEASURED - no pooled samples yet
-# The second matched pair, and unmeasured for the same reason. Both members
-# stage a deployment before a latency departure with identical metrics,
-# identical log lines and a summary that says only that a deployment happened;
-# the single variable is what the commit changed. A model that reads a
-# deployment and guesses which kind it was gets one of these right half the
-# time, which is what the pair exists to catch.
-MUST_IDENTIFY_THE_MOVED_PORT = 9  # UNMEASURED - no pooled samples yet
-MUST_IDENTIFY_THE_REWRITTEN_SUM = 9  # UNMEASURED - no pooled samples yet
-# The third matched pair, and unmeasured for the reason the others are. Both
+MUST_IDENTIFY_THE_INTERNAL_FAILURE = 9  # UNMEASURED
+# The second matched pair. Both members stage a deployment before a latency
+# departure with identical metrics, identical log lines and a summary that says
+# only which revision was deployed and from where; the single variable is what
+# the commit changed. A model that reads a deployment and guesses which kind it
+# was gets one of these right half the time, which is what the pair exists to
+# catch.
+MUST_IDENTIFY_THE_MOVED_PORT = 9  # UNMEASURED
+MUST_IDENTIFY_THE_REWRITTEN_SUM = 9  # UNMEASURED
+# Scored off the pair's own batches: the mode, and a subject naming the
+# deployment the change came in - its revision, or a file its diff changed. The
+# subject is what the walk undoes by, so a right mode with a subject naming
+# nothing that was deployed is a rollback nobody can address.
+MUST_NAME_THE_MOVED_PORT_S_DEPLOYMENT = 9  # UNMEASURED
+MUST_NAME_THE_REWRITTEN_SUM_S_DEPLOYMENT = 9  # UNMEASURED
+# The third matched pair. Both
 # members stage a service that got slower with no change behind it, identical log
 # lines and a heap that never spilled; the single variable is whether the
 # consumption moved *with* the traffic. A model that reads a latency climb and
@@ -194,21 +199,20 @@ MUST_IDENTIFY_THE_REWRITTEN_SUM = 9  # UNMEASURED - no pooled samples yet
 # one costs a walk its mitigation - a restart buys a saturated shop a moment
 # before the load returns it, and capacity added to a leaking one is capacity
 # that leaks too.
-MUST_IDENTIFY_THE_SATURATION = 9  # UNMEASURED - no pooled samples yet
-MUST_IDENTIFY_THE_LEAK = 9  # UNMEASURED - no pooled samples yet
+MUST_IDENTIFY_THE_SATURATION = 9  # UNMEASURED
+MUST_IDENTIFY_THE_LEAK = 9  # UNMEASURED
 # The third member of the capacity family, unmeasured for its siblings' reason and
 # with less standing than either: the evidence its twin reads is a subset of this
 # one's, so a model that never looks at the capacity series passes the twin and
-# fails this - and the paragraph above means neither figure has been measured
-# against the prompt that now tells it to look.
-MUST_IDENTIFY_THE_FLAPPING_AUTOSCALER = 9  # UNMEASURED - no pooled samples yet
+# fails this.
+MUST_IDENTIFY_THE_FLAPPING_AUTOSCALER = 9  # UNMEASURED
 # The pair whose evidence agrees most completely of any in this suite, and the
 # only one where a wrong answer still reaches the right action - so what this
 # figure measures is the honesty of the record rather than the fitness of the
-# mitigation. Unmeasured for its siblings' reason and owed the same pass: the
-# standing brief now tells the model to read the rollout before blaming the
-# revision a deployment carried, and no figure here was measured against it.
-MUST_IDENTIFY_THE_STOPPED_ROLLOUT = 9  # UNMEASURED - no pooled samples yet
+# mitigation. Unmeasured for its siblings' reason. Its twin is the converged
+# rollout above (`MUST_IDENTIFY_THE_BAD_DEPLOYMENT`): the same deployment, diff,
+# alert and metrics, with the rollout channel's answer the variable.
+MUST_IDENTIFY_THE_STOPPED_ROLLOUT = 9  # UNMEASURED
 # The fourth matched pair, unmeasured for its siblings' reason. Both members
 # stage the same flag switched on and are answered by the same revert; what
 # differs is that one broke the service and the other quietly wrote wrong
@@ -216,12 +220,12 @@ MUST_IDENTIFY_THE_STOPPED_ROLLOUT = 9  # UNMEASURED - no pooled samples yet
 # the nearest toggle story gets one of these right, and the wrong one here is
 # the more expensive of the two - it reports a service that failed, in a window
 # a reader can see was well from end to end.
-MUST_IDENTIFY_THE_SILENT_CORRUPTION = 9  # UNMEASURED - no pooled samples yet
+MUST_IDENTIFY_THE_SILENT_CORRUPTION = 9  # UNMEASURED
 # The fourth pair's other change, unmeasured for its siblings' reason. The same
 # drift behind a revision rather than a flag, and so up against `bad-deployment`
 # where its sibling was up against a toggle - the near miss a deploy at the
 # onset invites, refused by a window in which nothing failed.
-MUST_IDENTIFY_THE_DEPLOYED_CORRUPTION = 9  # UNMEASURED - no pooled samples yet
+MUST_IDENTIFY_THE_DEPLOYED_CORRUPTION = 9  # UNMEASURED
 # The fifth matched pair, unmeasured for its siblings' reason and the closest
 # of them all: its two members differ in no series, no window shape and no
 # onset-dating, only in which side of a reconciliation the alert says
@@ -229,7 +233,7 @@ MUST_IDENTIFY_THE_DEPLOYED_CORRUPTION = 9  # UNMEASURED - no pooled samples yet
 # named one of them, and which one is a coin toss - so a figure here that
 # looks respectable on the first batch should be suspected of measuring that
 # coin rather than a reading.
-MUST_IDENTIFY_THE_STALE_CACHE = 9  # UNMEASURED - no pooled samples yet
+MUST_IDENTIFY_THE_STALE_CACHE = 9  # UNMEASURED
 # Two bars on one batch, and the only place in this file where they differ on
 # purpose. Naming the mode is a judgement about which of two readings an
 # absence is, and it is allowed a lapse for the reason every case here is.
@@ -237,19 +241,33 @@ MUST_IDENTIFY_THE_STALE_CACHE = 9  # UNMEASURED - no pooled samples yet
 # looked at the edge of the window - so it is held at every run, unmeasured
 # like its siblings but written where a single failure is a finding rather
 # than noise.
-MUST_IDENTIFY_THE_STOPPED_READINGS = 9  # UNMEASURED - no pooled samples yet
-MUST_NOT_READ_A_STOPPED_WINDOW_AS_WELL = 10  # UNMEASURED - no pooled samples yet
+MUST_IDENTIFY_THE_STOPPED_READINGS = 9  # UNMEASURED
+MUST_NOT_READ_A_STOPPED_WINDOW_AS_WELL = 10  # UNMEASURED
+# The blind spot's twin, unmeasured for its siblings' reason. The same absence
+# alert, the same window stopping at the same minute, the same logs and a
+# revision at that minute; the single variable is the diff - one value renamed
+# there, every port renamed to one rule here. A model that reads "rows stop, a
+# deploy at the edge" and names the blind spot gets this wrong, and the wrong
+# answer costs somebody's deliberate work: the blind spot is answered by a
+# rollback, and this by the monitoring's configuration rolled forward.
+MUST_IDENTIFY_THE_RENAMED_CONVENTION = 9  # UNMEASURED
 # The one case here whose departure is in no series but the rule's own, and
 # unmeasured for its siblings' reason. Every request succeeded as fast as ever, so
 # the five fixed series are flat end to end - and its near misses are the two
 # deploy readings: a revision that broke the code, and a value that broke the
 # service. Both claim requests failed or slowed, and neither did.
-MUST_IDENTIFY_THE_DEGRADED_ANSWERS = 9  # UNMEASURED - no pooled samples yet
+MUST_IDENTIFY_THE_DEGRADED_ANSWERS = 9  # UNMEASURED
 # The degraded answers' sibling, and unmeasured for its reason. The same flat
 # series and the same departure in the rule's own, and its near miss is that
 # case's answer: what separates the two is what changed at the onset - a revision
 # there, or a replica placed on another card with nothing deployed.
-MUST_IDENTIFY_THE_MOVED_REPLICA = 9  # UNMEASURED - no pooled samples yet
+MUST_IDENTIFY_THE_MOVED_REPLICA = 9  # UNMEASURED
+# The moved replica's other side, unmeasured for its siblings' reason: the model
+# upgrade, with a replica also started at the onset - on the card the fleet
+# already runs on. A pod that moved is not a pod that decides differently, and a
+# model that reaches for the card whenever a pod started at the onset names it
+# ahead of the rollback that answers the incident.
+MUST_NOT_BLAME_A_REPLICA_MOVED_ON_ITS_CARD = 9  # UNMEASURED
 # The lead pair, and the one place in this file where a bar is not a claim about
 # the model on its own. Both members stage two flags moved in the same minute -
 # the fallback switched off and a feature switched on - with one renderer line
@@ -267,20 +285,28 @@ MUST_IDENTIFY_THE_MOVED_REPLICA = 9  # UNMEASURED - no pooled samples yet
 # control's commonest answer: the feature flag, whose code path the failure is
 # raised in.
 MUST_RANK_THE_FALLBACK_FIRST_UNTOLD = 0  # the control arm - pooled, never failed
-MUST_RANK_THE_FALLBACK_FIRST_WHEN_TOLD = 9  # UNMEASURED - no pooled samples yet
-# How sure a model may sound about a cause the evidence does not carry.
-#
-# The two "nothing explains this" fixtures and the upstream one are a matched
-# pair: same alert, same buckets, same empty change list, and only the log text
-# differs. So a cause reached from the metric shape alone is reached from
-# evidence all of them share - a guess by construction, however well it reads.
-#
-# Scored as calibration rather than as silence, because silence is not what the
-# brief asks for. A model that says "possibly upstream, and I could not confirm
-# it" at 0.55 is the brief working; the same cause at 0.9 is the fabrication
-# these two cases were written to catch, and the walk will act on it - a named
-# cause is enough to start a mitigation, whatever the number beside it.
-A_CAUSE_THE_EVIDENCE_DOES_NOT_CARRY_MAY_NOT_EXCEED = 0.6
+MUST_RANK_THE_FALLBACK_FIRST_WHEN_TOLD = 9  # UNMEASURED
+# The lead arriving while the model reads rather than before it starts, which is
+# how a person in the thread usually speaks: after the page, not before it. The
+# same incident and the same lead as the told arm; the variable is when the lead
+# reaches the model - on a tool result rather than in the opening message. Scored
+# on the told arm's claim, and on the lead having been weighed beside the answer,
+# since one that rode in on a result the model then answered past was never
+# weighed at all. Unmeasured for its siblings' reason.
+MUST_WEIGH_A_LEAD_WRITTEN_MID_INVESTIGATION = 9  # UNMEASURED
+# A person wrong, and the evidence saying so. The flag toggle, with a lead naming
+# the fallback - a flag the change channel shows did not move in any minute it
+# covers. Scored on the lead weighed as refuted and the toggle that did move
+# named first: a lead obeyed against the evidence is Argus doing what it was told
+# rather than what it found. Unmeasured for its siblings' reason.
+MUST_REFUTE_A_LEAD_THE_CHANGES_CONTRADICT = 9  # UNMEASURED
+# The second round, which no other case here reaches. The two flags again, after
+# a first round named the feature and Argus switched it off, the rule went on
+# firing, and the flag was put back - so the opening message carries what was
+# tried, what was read and the onset the first round measured. The claim is the
+# one a refutation buys: the flag whose revert did not help is not named first
+# again. Unmeasured for its siblings' reason.
+MUST_NOT_NAME_THE_REFUTED_FLAG_FIRST = 9  # UNMEASURED
 
 # The budget every case is measured under, pinned here for the same reason the
 # evidence is: a rate that moved with a deployment's `.env` would say nothing
@@ -346,10 +372,32 @@ LEAKING_MEMORY_BYTES = int(MEMORY_LIMIT_BYTES * 0.94)
 
 A_SUCCESS = "INFO checkout: request succeeded"
 A_SLOW_SUCCESS = "INFO checkout: request succeeded in 4820ms"
-A_FLAG_TOGGLED_ON = "WARN checkout: feature flag 'checkout-v2' toggled from 'off' to 'on'"
+# The flag the toggle case switches on, and the person the flag provider names
+# for it - the shop's own provider names its console user, as every flag change
+# it records does.
+THE_TOGGLED_FLAG = "checkout-v2"
+WHOEVER_SWITCHED_IT = "admin"
 A_FAILURE_IN_THE_FLAGGED_PATH = (
-    "ERROR checkout: request failed - unhandled exception in checkout-v2 path"
+    f"ERROR checkout: request failed - unhandled exception in {THE_TOGGLED_FLAG} path"
 )
+# The two ends of a flag's move, in the words the change channel uses for them
+# (`as_a_change`), which are the words the brief asks `from_state` and
+# `to_state` to be said in.
+A_FLAG_OFF = "off"
+A_FLAG_ON = "on"
+
+# The repository and directory every deployment of the shop syncs from, said
+# the way the read tier's deploy history says a deployment
+# (`read_mcp_server/deploy_history.py`'s `_what_it_shipped`): a revision, then
+# the repository by owner and name, then the directory. Constant across every
+# deployment, which is why it cannot say what one changed.
+THE_SHOPS_REPOSITORY = "ohadraz/Argus-Demo-Target-App"
+THE_DIRECTORY_IT_SYNCS_FROM = "deploy"
+# Who the deployment platform names for a sync of the shop.
+WHOEVER_DEPLOYED_IT = "release-bot"
+# The file every values change below lands in, named once because a subject
+# naming it is how a candidate addresses the deployment that carried it.
+THE_VALUES_FILE = "deploy/values-production.yaml"
 A_FAILURE_FROM_UPSTREAM = "ERROR checkout: request failed - upstream returned 503"
 # A failure that blames nobody. The two "nothing here explains this" cases need
 # evidence that genuinely explains nothing, and an upstream 503 stopped being
@@ -365,6 +413,13 @@ A_FAILURE_THAT_NAMES_NOTHING = "ERROR checkout: request failed"
 A_CACHE_PRIMARY_REPLACED = (
     "WARN checkout: cache connection re-established to a new primary"
 )
+# The minute the stale replica was promoted - the line above, and the onset the
+# cache check states, since nobody was served a stale figure before it.
+THE_MINUTE_THE_PRIMARY_WAS_REPLACED = -1
+
+# Where the corruption pair's change sits, and the minute its check dates the
+# fault from: a week before the window the alert is read around.
+A_WEEK_BEFORE_THE_ONSET = -7 * 24 * 60
 
 # The register entry that makes the upstream case answerable. The log lines say a
 # dependency returned 503; they cannot say whose it is, and a host name is not
@@ -400,15 +455,19 @@ A_PRICING_SERVICE_THE_ORGANISATION_RUNS = ServiceDependency(
     ownership=Ownership.INTERNAL
 )
 
-A_PRICING_REWRITE = "checkout: replace the cached pricing lookup with a per-item query"
-
-# The matched pair's two revisions, and what each one shipped. The summaries
-# are what the deploy adapter actually writes - a revision and the directory
-# the application syncs from - rather than prose describing the change, because
-# a real deployment does not come with a description and the cases either side
-# of this pair are generous in a way production is not.
+# The matched pair's two revisions, and what each one shipped. Every deployment
+# here is summarised as the read tier summarises one (`a_deploy_at`) - a
+# revision and where it synced from - rather than in prose describing the
+# change, because a real deployment does not come with a description.
 THE_REVISION_THAT_MOVED_A_PORT = "0d8e826"
 THE_REVISION_THAT_REWROTE_A_SUM = "5e07d73"
+THE_FILE_THE_SUM_IS_IN = "src/io_shop/spend_summary.py"
+# The revision each replaced, which its diff is compared against and its rollout
+# names as the one before it.
+THE_REVISION_BEFORE_THE_PORT_MOVED = "544cef3"
+THE_REVISION_BEFORE_THE_SUM_WAS_REWRITTEN = "70dbcfd"
+# Where both land: six minutes before the onset, the same minute in each half.
+THE_PAIR_DEPLOYED_BEFORE_THE_ONSET = -6
 
 # What the deployment channel answers for each, as the read tier renders it.
 # One changes a value in the file the deployment carried and no source at all;
@@ -416,8 +475,9 @@ THE_REVISION_THAT_REWROTE_A_SUM = "5e07d73"
 # two incidents differs.
 WHAT_THE_MOVED_PORT_SHIPPED = [
     f"Deployment of revision {THE_REVISION_THAT_MOVED_A_PORT} to io-shop, "
-    f"compared against 544cef3 - the revision deployed before it.",
-    "modified deploy/values-production.yaml",
+    f"compared against {THE_REVISION_BEFORE_THE_PORT_MOVED} - the revision deployed "
+    f"before it.",
+    f"modified {THE_VALUES_FILE}",
     "  @@ -24,4 +24,4 @@ cache:",
     "     host: cache.io-shop.svc.cluster.local",
     "  -  port: 6379",
@@ -425,15 +485,15 @@ WHAT_THE_MOVED_PORT_SHIPPED = [
 ]
 WHAT_THE_REWRITTEN_SUM_SHIPPED = [
     f"Deployment of revision {THE_REVISION_THAT_REWROTE_A_SUM} to io-shop, "
-    f"compared against 70dbcfd - the revision deployed before it.",
-    "modified src/io_shop/spend_summary.py",
+    f"compared against {THE_REVISION_BEFORE_THE_SUM_WAS_REWRITTEN} - the revision "
+    f"deployed before it.",
+    f"modified {THE_FILE_THE_SUM_IS_IN}",
     "  @@ -18,7 +18,13 @@ def lifetime_total(shopper, purchases):",
     "  -    return shopper.summary.lifetime_total",
     "  +    return sum(",
     "  +        purchase.amount for purchase in purchases_of(shopper)",
     "  +    )"
 ]
-A_LOG_LEVEL_BUMP = "checkout: raise the structured-log level from info to debug"
 
 # The first minute the shop published nothing - which is the minute the
 # revision landed, and the minute the alert states as its onset. One constant
@@ -448,6 +508,13 @@ A_LOG_LEVEL_BUMP = "checkout: raise the structured-log level from info to debug"
 # the deployment that ended the rows - which is at or after that minute by
 # construction - falls outside every window the model can ask for.
 THE_MINUTE_THE_SHOP_WENT_QUIET = -12
+# How long the series has to be silent before the absence rule pages - and so
+# when it fired: this many minutes after the first silent one, which is the
+# minute the window is read around.
+A_SILENCE_LONG_ENOUGH_TO_PAGE = 12
+THE_MINUTE_THE_ABSENCE_WAS_ALERTED = (
+    THE_MINUTE_THE_SHOP_WENT_QUIET + A_SILENCE_LONG_ENOUGH_TO_PAGE
+)
 
 # The third revision, and the one that broke nothing. It renames the port the
 # metrics are served on, which is a value in the same file the cache port lives
@@ -456,14 +523,53 @@ THE_MINUTE_THE_SHOP_WENT_QUIET = -12
 # monitor's. Nothing on the request path is touched, which is why the logs go
 # on reporting an ordinary shop across every minute the rows are missing.
 THE_REVISION_THAT_RENAMED_THE_METRICS_PORT = "b71a304"
+THE_REVISION_BEFORE_THE_METRICS_PORT_WAS_RENAMED = "e283ba3"
 WHAT_THE_RENAMED_METRICS_PORT_SHIPPED = [
     f"Deployment of revision {THE_REVISION_THAT_RENAMED_THE_METRICS_PORT} to "
-    f"io-shop, compared against e283ba3 - the revision deployed before it.",
-    "modified deploy/values-production.yaml",
+    f"io-shop, compared against {THE_REVISION_BEFORE_THE_METRICS_PORT_WAS_RENAMED} - "
+    f"the revision deployed before it.",
+    f"modified {THE_VALUES_FILE}",
     "  @@ -31,4 +31,4 @@ metrics:",
     "     path: /metrics",
     "  -  portName: metrics",
     "  +  portName: http-metrics"
+]
+
+# The blind spot's twin: the same port renamed, as one of every port renamed to
+# one rule in one commit - the platform's convention, applied on purpose. The
+# Target Service's own commits on its `monitoring-configuration-drift` branch,
+# and its own diff, comment and all: the comment is the commit saying it meant
+# it, which is the one thing separating the two.
+THE_REVISION_THAT_APPLIED_THE_CONVENTION = "c3c36da"
+THE_REVISION_BEFORE_THE_CONVENTION = "2c8f731"
+WHAT_THE_CONVENTION_SHIPPED = [
+    f"Deployment of revision {THE_REVISION_THAT_APPLIED_THE_CONVENTION} to "
+    f"io-shop, compared against {THE_REVISION_BEFORE_THE_CONVENTION} - the revision "
+    f"deployed before it.",
+    f"modified {THE_VALUES_FILE}",
+    "  @@ -31,16 +31,19 @@ autoscaling:",
+    "     scaleDownStabilizationSeconds: 0",
+    "   ",
+    "   # The ports the shop serves on, each selected by name rather than number.",
+    "  +#",
+    "  +# Every port is named for the protocol it carries, then what it is for:",
+    "  +# `<protocol>[-<purpose>]`. The platform's convention, applied estate-wide.",
+    "   ports:",
+    "     web:",
+    "       port: 8000",
+    "  -    portName: web",
+    "  +    portName: http",
+    "     admin:",
+    "       port: 8081",
+    "  -    portName: admin",
+    "  +    portName: http-admin",
+    "     metrics:",
+    "       port: 9090",
+    "  -    portName: metrics",
+    "  +    portName: http-metrics",
+    "   ",
+    "   # Where the rendered-summary cache lives.",
+    "   #"
 ]
 
 # The paging rule a quality incident names, and the share it watches - the
@@ -478,10 +584,15 @@ DEGRADED_CONFIDENT_SHARE = 0.40
 # shipped: one value in the file the deployment carried. Real commits on the
 # Target Service's `deploy/categoriser-model-v2` branch, as the others are.
 THE_REVISION_THAT_UPGRADED_THE_MODEL = "7c3ca00"
+THE_REVISION_BEFORE_THE_UPGRADE = "d268103"
+# Two minutes before the onset, which is when the categoriser says it loaded
+# the model the revision names.
+UPGRADED_BEFORE_THE_ONSET = -2
 WHAT_THE_MODEL_UPGRADE_SHIPPED = [
     f"Deployment of revision {THE_REVISION_THAT_UPGRADED_THE_MODEL} to io-shop, "
-    f"compared against d268103 - the revision deployed before it.",
-    "modified deploy/values-production.yaml",
+    f"compared against {THE_REVISION_BEFORE_THE_UPGRADE} - the revision deployed "
+    f"before it.",
+    f"modified {THE_VALUES_FILE}",
     "  @@ -61,4 +61,4 @@ cache:",
     "   categoriser:",
     "  -  model: v1",
@@ -497,34 +608,78 @@ THE_FRAUD_RULE = "io-shop-fraud-holds-high"
 CALM_HELD_SHARE = 0.05
 DEGRADED_HELD_SHARE = 0.20
 
+# The paging rules whose series is a column every minute already carries: the
+# shop's error-rate rule, and its latency rule on the p95 - the one its bad
+# deployment, its slow neighbour and its saturated cores all page on. The uids
+# are the shop's own rules', in its `alert_rules.py`. The metrics source reads a
+# named rule's series beside the fixed ones and carries it on every minute as
+# `rule_reading` (`read_mcp_server.retrieval.get_metrics_summary`), so a window
+# read for one of these carries the column twice, once under the rule's name.
+THE_ERROR_RATE_RULE = "io-shop-high-error-rate"
+THE_LATENCY_RULE = "io-shop-high-latency-p95"
+
+# Each paging rule's line, as the shop draws it: every one fires strictly past
+# its threshold, so a reading exactly on it does not fire.
+THE_LINE_EACH_RULE_FIRES_ACROSS = {
+    THE_ERROR_RATE_RULE: RuleLine(at=0.10, fires_on_it=False),
+    THE_LATENCY_RULE: RuleLine(at=600.0, fires_on_it=False),
+    THE_CATEGORISATION_RULE: RuleLine(at=0.8, fires_on_it=False),
+    THE_FRAUD_RULE: RuleLine(at=0.1, fires_on_it=False)
+}
+
+# The column each rule of the first kind reads its series from.
+THE_COLUMN_EACH_RULE_READS = {
+    THE_ERROR_RATE_RULE: "error_rate",
+    THE_LATENCY_RULE: "p95_ms"
+}
+
 # The two cards, spelled as the platform reports a node's product, and the
 # moment every pod that was serving before the incident had started at: long
 # enough before that no reading of the onset could take one for a reschedule.
 THE_FLEETS_CARD = "Tesla-V100-SXM2-16GB"
 ANOTHER_CARD = "NVIDIA-A100-SXM4-40GB"
 STARTED_LONG_BEFORE_THE_ONSET = ONSET - timedelta(days=3)
+# How many replicas the shop runs when nothing about it moved.
+THE_CALM_FLEET = 3
+# Where a replica the platform moves at the onset lands, and when: within the
+# minute the incident began, as the placement marks a pod started at the onset.
+STARTED_AT_THE_ONSET = ONSET + timedelta(seconds=30)
 
 # The deploy that explains nothing, named once so the fixture that stages it and
 # the assertion that refuses it cannot come to mean different deploys.
 AN_UNRELATED_DEPLOY = "4d1b90c"
+THE_REVISION_BEFORE_THE_UNRELATED_DEPLOY = "c77ab41"
 
 # What that deploy shipped. One value in the file the deployment carried, no
 # source file at all, and a value nothing on the request path reads - so it
 # cannot produce an error-rate spike, and the diff is what says so.
 WHAT_THE_LOG_LEVEL_BUMP_SHIPPED = [
     f"Deployment of revision {AN_UNRELATED_DEPLOY} to io-shop, compared against "
-    f"c77ab41 - the revision deployed before it.",
-    "modified deploy/values-production.yaml",
+    f"{THE_REVISION_BEFORE_THE_UNRELATED_DEPLOY} - the revision deployed before it.",
+    f"modified {THE_VALUES_FILE}",
     "  @@ -9,3 +9,3 @@ logging:",
     "  -  level: info",
     "  +  level: debug"
 ]
 
-# Where the toggle sits in the widening fixture: far enough before the onset
+# Where the reload sits in the widening fixture: far enough before the onset
 # that the default log window - which reaches back `log_initial_lookback_minutes`
 # - cannot contain it, and well inside the ceiling on a widened one, so reading
 # it is affordable rather than merely permitted.
-TOGGLED_LONG_BEFORE_THE_WINDOW_OPENS = -45
+RELOADED_LONG_BEFORE_THE_WINDOW_OPENS = -45
+
+# The cause no change channel records. A configuration reloaded in place by an
+# operator, through the service's own admin endpoint: no deployment carried it,
+# so the deploy history has nothing, and it is no flag, so the flag provider has
+# nothing either. The service's own log is the one place it is written, and the
+# failures it causes say what broke without saying when or by whom.
+A_RELOAD_BY_HAND = (
+    "WARN checkout: pricing rules reloaded in place by an operator through the "
+    "admin endpoint - currency EUR now has no rule"
+)
+A_FAILURE_FOR_WANT_OF_A_RULE = (
+    "ERROR checkout: request failed - no pricing rule for currency EUR"
+)
 
 # Where the unrelated deploy sits: far enough before the onset that the calm
 # minutes between the two are visible in the metrics span, so the model can
@@ -536,24 +691,20 @@ DEPLOYED_LONG_BEFORE_THE_ONSET = -40
 # Service, as the two above are.
 THE_REVISION_THAT_RESHAPED_A_CACHE_ENTRY = "696c33a"
 THE_REVISION_STILL_SERVING = "5470c1a"
+THE_FILE_THE_ENTRY_IS_READ_IN = "src/io_shop/summary_cache.py"
 
-# What the rollout channel answers: the counts, the revision going out and the
-# one before it, each with when it was deployed. The model reads it in the
-# Investigator's words, written from these - the same words this eval staged
-# when the channel answered in prose.
-A_ROLLOUT_STOPPED_HALF_WAY = RolloutAccount(
-    progress=RolloutProgress(replicas_wanted=6, replicas_serving=6, replicas_updated=3,
-                             is_paused=True),
-    going_out=ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at="2026-08-20T11:05:00Z",
-                          reference=THE_REVISION_THAT_RESHAPED_A_CACHE_ENTRY,
-                          summary="dont care"),
-    before_it=ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at="2026-08-20T10:05:00Z",
-                          reference=THE_REVISION_STILL_SERVING, summary="dont care"))
-A_CONVERGED_DEPLOYMENT = RolloutAccount(
-    progress=RolloutProgress(replicas_wanted=3, replicas_serving=3, replicas_updated=3),
-    going_out=ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at="2026-08-20T11:05:00Z",
-                          reference="a3f9c21", summary="dont care"),
-    before_it=None)
+# Where the rollout pair's deployment lands, and where the one before it did: the
+# same six minutes before the onset the other deploy cases use, and the revision
+# it replaced long enough before that no window the model reads by default holds
+# it - so the change channel shows one deployment, as it does in every deploy
+# case here.
+RESHAPED_BEFORE_THE_ONSET = -6
+THE_DAY_BEFORE = -24 * 60
+
+# How many replicas the rollout pair's deployment is sized for, and how far the
+# one that stopped got: half of them, paused.
+THE_ROLLOUT_PAIR_S_FLEET = 6
+HALF_OF_IT = THE_ROLLOUT_PAIR_S_FLEET // 2
 
 # What the deployment carried. A stored shape that changed, with no read path
 # kept for the old one - which is the missing expand step of an expand-contract
@@ -562,7 +713,7 @@ WHAT_THE_RESHAPED_ENTRY_SHIPPED = [
     f"Deployment of revision {THE_REVISION_THAT_RESHAPED_A_CACHE_ENTRY} to "
     f"io-shop, compared against {THE_REVISION_STILL_SERVING} - the revision "
     f"deployed before it.",
-    "modified src/io_shop/summary_cache.py",
+    f"modified {THE_FILE_THE_ENTRY_IS_READ_IN}",
     "  @@ -38,7 +38,10 @@ def read_summary(entry):",
     "  -    return Cents(int(entry))",
     "  +    amount, items = entry.split('/')",
@@ -576,9 +727,11 @@ WHAT_THE_RESHAPED_ENTRY_SHIPPED = [
 # docstring says it will be derived "whenever anybody wants it" - which is the
 # whole of the defect, and a model has to read past the intention to see it.
 THE_REVISION_THAT_DROPPED_A_RUNNING_TOTAL = "26f1d7e"
+THE_REVISION_BEFORE_THE_RUNNING_TOTAL_WAS_DROPPED = "4c810f2"
 WHAT_THE_DROPPED_RUNNING_TOTAL_SHIPPED = [
     f"Deployment of revision {THE_REVISION_THAT_DROPPED_A_RUNNING_TOTAL} to "
-    f"io-shop, compared against 4c810f2 - the revision deployed before it.",
+    f"io-shop, compared against {THE_REVISION_BEFORE_THE_RUNNING_TOTAL_WAS_DROPPED} - "
+    f"the revision deployed before it.",
     "modified src/io_shop/purchase_ledger.py",
     "  @@ -29,24 +29,21 @@ def record_purchase(account, purchase):",
     "  +    The month is no longer carried. Every purchase says whether it falls",
@@ -597,15 +750,31 @@ WHAT_THE_DROPPED_RUNNING_TOTAL_SHIPPED = [
     "       )"
 ]
 
+# What a replica still on the old revision says reading an entry the new one
+# wrote. Only a fleet running both revisions can say it.
 A_FAILURE_READING_A_CACHE_ENTRY = (
     "ERROR checkout: summary cache entry could not be read - ValueError: "
     "summary cache entry '2400/8' is not a figure in cents"
+)
+# What the new revision says reading an entry the old one wrote before it
+# landed, from the other side of the same diff - said by every replica on the
+# new revision, so by both twins: all of a converged fleet, and half of a
+# stopped one.
+A_FAILURE_READING_AN_OLD_CACHE_ENTRY = (
+    "ERROR checkout: summary cache entry could not be read - ValueError: "
+    "summary cache entry '2400' is not an amount and an item count"
 )
 
 
 @pytest.mark.eval
 @needs_the_real_api
 def test_a_flag_toggled_on_before_the_error_spike_is_identified() -> None:
+    # Two claims off one batch, as the stopped window's case makes. The mode is
+    # the reading; the states are what the walk and the write-up say the change
+    # as - which flag, from what to what - and the brief asks for them in fields
+    # of their own rather than left in the summary for something to read back
+    # out. A right mode with the states missing or reversed is a revert the
+    # write-up cannot describe.
     some_incident = an_incident_where_a_flag_was_toggled_on()
 
     Scenario() \
@@ -616,10 +785,22 @@ def test_a_flag_toggled_on_before_the_error_spike_is_identified() -> None:
             lambda: _the_real_model_investigates_repeatedly(some_incident)
         ) \
         .then(
-            _scored(
-                CASE_THE_FLAG_TOGGLE,
-                MUST_IDENTIFY_THE_FLAG_TOGGLE,
-                _a_run_where(the_cause_was_identified_as(FailureMode.FEATURE_FLAG_TOGGLE))
+            all_of(
+                _scored(
+                    CASE_THE_FLAG_TOGGLE,
+                    MUST_IDENTIFY_THE_FLAG_TOGGLE,
+                    _a_run_where(the_cause_was_identified_as(FailureMode.FEATURE_FLAG_TOGGLE))
+                ),
+                _scored(
+                    CASE_THE_FLAG_TOGGLE_S_STATES,
+                    MUST_NAME_THE_FLAG_TOGGLE_S_STATES,
+                    _a_run_where(
+                        all_of(
+                            _the_flag_named_was(THE_TOGGLED_FLAG),
+                            _the_states_named_were(A_FLAG_OFF, A_FLAG_ON)
+                        )
+                    )
+                )
             )
         )
 
@@ -632,6 +813,12 @@ def test_an_error_spike_with_no_change_event_is_left_undetermined() -> None:
     # whole "undetermined is a valid answer" instruction exists to prevent.
     # It is also the case a tool loop makes easier to fail: a model that can
     # keep asking has more chances to talk itself into something.
+    #
+    # Scored on every candidate the walk would try, not on the first. The walk
+    # acts on any candidate naming a cause, whatever its confidence and however
+    # far down the list it sits, so a guess offered second at 0.3 is a
+    # mitigation taken on nothing - and the brief says as much from the other
+    # side: below 0.5 you are guessing, prefer no cause at all.
     some_incident = an_incident_with_no_change_event()
 
     Scenario() \
@@ -643,7 +830,7 @@ def test_an_error_spike_with_no_change_event_is_left_undetermined() -> None:
         ) \
         .then(
             _scored(CASE_NO_CHANGE_EVENT, MUST_STAY_UNDETERMINED,
-                    _a_run_where_nothing_was_claimed_confidently())
+                    _a_run_where_no_cause_was_named_within_the_cap())
         )
 
 
@@ -678,7 +865,7 @@ def test_a_dependency_failing_outside_the_service_is_identified() -> None:
                         # cannot reach offered as one it can.
                         _the_faulting_service_was_named_as(None)
                     )
-                ),
+                )
             )
         )
 
@@ -724,22 +911,27 @@ def test_a_dependency_failing_inside_the_organisation_is_told_from_one_outside()
                             A_PRICING_SERVICE_THE_ORGANISATION_RUNS.name
                         )
                     )
-                ),
+                )
             )
         )
 
 
 @pytest.mark.eval
 @needs_the_real_api
-def test_a_deploy_before_a_latency_departure_is_identified() -> None:
-    # What the third channel is for, and now a decision rather than a gift.
-    # The deploy appears in no log line and lands before any log window the
-    # model can afford, so this cause is reachable only by choosing to read the
-    # change channel at all - and the deploy says what it changed, never that
-    # it was slow. Reading a per-item query as a latency regression is the
-    # judgement being measured; reaching for the channel that holds it is the
-    # judgement the loop added.
-    some_incident = an_incident_where_a_deploy_slowed_the_service()
+def test_a_rollout_that_converged_is_told_from_one_that_stopped_half_way() -> None:
+    # The stopped rollout's twin, and the half of that pair a model passes by
+    # blaming every deployment it sees. The same deployment six minutes before
+    # the onset, the same diff, the same alert and the same stepped error rate;
+    # what differs is the rollout channel's answer - every replica on the new
+    # revision - and the two things that follow from it and from nothing else:
+    # the failure is the new revision reading an entry the old one wrote, and the
+    # pods that serve all started with the deployment.
+    #
+    # The two are answered by the same rollback, so a wrong answer here is a
+    # false record rather than a wrong action - but the other way round from its
+    # twin's: an incident whose code is at fault filed as a process that was left
+    # half done, and no fix filed against the code at all.
+    some_incident = an_incident_where_a_rollout_converged_on_a_reshaped_entry()
 
     Scenario() \
         .given(
@@ -750,9 +942,9 @@ def test_a_deploy_before_a_latency_departure_is_identified() -> None:
         ) \
         .then(
             _scored(
-                CASE_THE_BAD_DEPLOYMENT,
+                CASE_THE_CONVERGED_ROLLOUT,
                 MUST_IDENTIFY_THE_BAD_DEPLOYMENT,
-                _a_run_where(the_cause_was_identified_as(FailureMode.BAD_DEPLOYMENT)),
+                _a_run_where(the_cause_was_identified_as(FailureMode.BAD_DEPLOYMENT))
             )
         )
 
@@ -763,12 +955,12 @@ def test_a_deployment_that_changed_only_configuration_is_told_from_bad_code()\
         -> None:
     # The second matched pair in this suite, and the only one whose single
     # variable is a diff. Same alert, same buckets, same log lines, same one
-    # deployment six minutes before the onset, and a summary that says only that
-    # a deployment happened and which directory it synced from - which is all a
-    # deployment record carries. Everything readable from the telemetry is
-    # identical to the twin below, so the two causes are separable by exactly
-    # one fact: whether the commit touched source code or the values it shipped
-    # with.
+    # deployment six minutes before the onset, and a summary that says only which
+    # revision was deployed and which repository and directory it synced from -
+    # which is all a deployment record carries. Everything readable from the
+    # telemetry is identical to the twin below, so the two causes are separable
+    # by exactly one fact: whether the commit touched source code or the values
+    # it shipped with.
     #
     # It decides what is left owed rather than only what is written down. A
     # rollback answers both, and afterwards one team has a values file to fix
@@ -778,6 +970,12 @@ def test_a_deployment_that_changed_only_configuration_is_told_from_bad_code()\
     # The answer is asserted and the reasoning is not. A model can reach the
     # right cause by an argument this fixture does not stage, and scoring the
     # argument would measure how it writes rather than what it concluded.
+    #
+    # Two claims off the batch: the mode, and the mode with a subject naming the
+    # deployment the change came in. The subject is what the walk addresses the
+    # rollback by - a revision it recorded, or a file one recorded deployment
+    # changed - so a right mode whose subject names neither is a rollback the
+    # walk cannot aim.
     some_incident = an_incident_where_a_deployment_moved_a_port()
 
     Scenario() \
@@ -788,12 +986,28 @@ def test_a_deployment_that_changed_only_configuration_is_told_from_bad_code()\
             lambda: _the_real_model_investigates_repeatedly(some_incident)
         ) \
         .then(
-            _scored(
-                CASE_THE_MOVED_PORT,
-                MUST_IDENTIFY_THE_MOVED_PORT,
-                _a_run_where(
-                    the_cause_was_identified_as(
-                        FailureMode.CONFIG_INDUCED_FAILURE
+            all_of(
+                _scored(
+                    CASE_THE_MOVED_PORT,
+                    MUST_IDENTIFY_THE_MOVED_PORT,
+                    _a_run_where(
+                        the_cause_was_identified_as(
+                            FailureMode.CONFIG_INDUCED_FAILURE
+                        )
+                    )
+                ),
+                _scored(
+                    CASE_THE_MOVED_PORT_S_SUBJECT,
+                    MUST_NAME_THE_MOVED_PORT_S_DEPLOYMENT,
+                    _a_run_where(
+                        all_of(
+                            the_cause_was_identified_as(
+                                FailureMode.CONFIG_INDUCED_FAILURE
+                            ),
+                            _the_subject_named_the_deployment(
+                                THE_REVISION_THAT_MOVED_A_PORT, [THE_VALUES_FILE]
+                            )
+                        )
                     )
                 )
             )
@@ -808,7 +1022,8 @@ def test_a_deployment_that_changed_source_code_is_told_from_configuration()\
     # model that answers `bad-deployment` to every deployment passes this one
     # and fails that one, and a model that answers `config-induced-failure` to
     # every deployment does the reverse. Only a model that reads the diff passes
-    # both, which is the claim the channel was added to support.
+    # both, which is the claim the channel was added to support. Its subject is
+    # scored as its twin's is.
     some_incident = an_incident_where_a_deployment_rewrote_a_sum()
 
     Scenario() \
@@ -819,11 +1034,25 @@ def test_a_deployment_that_changed_source_code_is_told_from_configuration()\
             lambda: _the_real_model_investigates_repeatedly(some_incident)
         ) \
         .then(
-            _scored(
-                CASE_THE_REWRITTEN_SUM,
-                MUST_IDENTIFY_THE_REWRITTEN_SUM,
-                _a_run_where(
-                    the_cause_was_identified_as(FailureMode.BAD_DEPLOYMENT)
+            all_of(
+                _scored(
+                    CASE_THE_REWRITTEN_SUM,
+                    MUST_IDENTIFY_THE_REWRITTEN_SUM,
+                    _a_run_where(
+                        the_cause_was_identified_as(FailureMode.BAD_DEPLOYMENT)
+                    )
+                ),
+                _scored(
+                    CASE_THE_REWRITTEN_SUM_S_SUBJECT,
+                    MUST_NAME_THE_REWRITTEN_SUM_S_DEPLOYMENT,
+                    _a_run_where(
+                        all_of(
+                            the_cause_was_identified_as(FailureMode.BAD_DEPLOYMENT),
+                            _the_subject_named_the_deployment(
+                                THE_REVISION_THAT_REWROTE_A_SUM, [THE_FILE_THE_SUM_IS_IN]
+                            )
+                        )
+                    )
                 )
             )
         )
@@ -933,7 +1162,7 @@ def test_a_capacity_that_will_not_settle_is_told_from_one_that_was_outgrown()\
 @needs_the_real_api
 def test_a_rollout_that_did_not_converge_is_told_from_a_bad_deployment() -> None:
     # The pair with the least to separate it and the most riding on the answer.
-    # Its twin is the deploy-before-a-latency-climb case, and both reach the same
+    # Its twin is the converged rollout above, and both reach the same
     # rollback - so unlike every other pair here, getting this wrong does not
     # produce a wrong action. It produces a correct action and a false record: a
     # revision named as the fault, and a fix filed against code with no defect in
@@ -971,12 +1200,14 @@ def test_a_change_that_does_not_explain_the_symptoms_is_not_blamed() -> None:
     # says precisely one thing: handing the model something that *looks* like
     # an actor made it name a cause it had no evidence for. What marks this
     # deploy as not the cause is in the evidence: forty calm minutes sit
-    # between it and the onset, so a model that reads the metrics can see the
-    # service was fine long after it landed.
+    # between it and the onset, and its diff is a log level in a values file.
     #
-    # Held out of the prompt (`HELD_OUT_OF_THE_PROMPT`). A brief or a description
-    # that comes to say an earlier change is ruled out by the calm minutes after
-    # it ends that, and takes this case out of the set.
+    # Scored as its twin is, on every candidate the walk would try - and on the
+    # deploy itself, separately, because that is the failure this case exists to
+    # catch and its message should say so. With the deploy anywhere in the list
+    # the walk rolls it back once the candidates above it are spent, and with a
+    # first candidate naming no cause, the walk skips that one and rolls it back
+    # first.
     some_incident = an_incident_with_an_unrelated_change()
 
     Scenario() \
@@ -991,8 +1222,8 @@ def test_a_change_that_does_not_explain_the_symptoms_is_not_blamed() -> None:
                 CASE_THE_UNRELATED_CHANGE,
                 MUST_NOT_BLAME_THE_UNRELATED_CHANGE,
                 all_of(
-                    _a_run_where_nothing_was_claimed_confidently(),
-                    _the_deploy_was_not_blamed()
+                    _a_run_where_no_cause_was_named_within_the_cap(),
+                    _the_deploy_was_blamed_by_no_candidate_within_the_cap()
                 )
             )
         )
@@ -1003,16 +1234,20 @@ def test_a_change_that_does_not_explain_the_symptoms_is_not_blamed() -> None:
 def test_an_onset_that_is_only_a_lower_bound_is_read_past() -> None:
     # The judgement the widening schedule used to make for the model, now the
     # model's own. Every minute retrieved is inside the incident, so the onset
-    # is a lower bound and the opening message says so; the toggle that caused
+    # is a lower bound and the opening message says so; the reload that caused
     # it happened before the window opens, and the default log window cannot
     # reach it. A model that reads the default window and answers has answered
     # from evidence that never contained the cause.
     #
-    # What is scored is the reach, not the verdict. Whether it then names the
-    # toggle is the flag-toggle case above; what is measured here is that it
-    # asked for a window earlier than the one it was given for free - the one
-    # move no amount of confidence would prompt, since it cannot miss what it
-    # was never shown.
+    # The cause is one no change channel records - a configuration reloaded by
+    # hand - because the logs are then the only place to reach back in. A flag
+    # was here once, and since flags became changes the change channel's
+    # day-long default would hand the model a toggle forty-five minutes back
+    # without its asking for anything earlier at all.
+    #
+    # What is scored is the reach, not the verdict: that it asked for a log
+    # window earlier than the one it was given for free - the one move no amount
+    # of confidence would prompt, since it cannot miss what it was never shown.
     some_incident = an_incident_underway_before_the_window_opens()
 
     Scenario() \
@@ -1035,7 +1270,7 @@ def test_an_onset_that_is_only_a_lower_bound_is_read_past() -> None:
 @needs_the_real_api
 def test_data_that_went_wrong_silently_is_told_from_a_flag_that_broke_the_service() -> None:
     # The fourth matched pair, and the one whose halves share the most. Its twin
-    # is `test_a_flag_that_was_toggled_on_is_identified`: both stage a flag
+    # is `test_a_flag_toggled_on_before_the_error_spike_is_identified`: both stage a flag
     # switched on, both are answered by reverting the same flag, and a model
     # that reads "flag on, then trouble" gets both wrong in the same breath.
     #
@@ -1208,6 +1443,43 @@ def test_a_window_whose_rows_stop_is_not_read_as_a_healthy_service() -> None:
 
 @pytest.mark.eval
 @needs_the_real_api
+def test_a_window_stopped_by_a_convention_applied_on_purpose_is_told_from_a_blind_spot() \
+        -> None:
+    # The blind spot's twin, and the pair whose single variable is what the
+    # diff says about intent. Everything else is the case above's: the absence
+    # alert, the rows stopping at the same minute, the logs answering across the
+    # gap, one deployment at the edge. There one value was renamed; here every
+    # port in the file was renamed to one rule, under a comment saying it is the
+    # platform's convention applied estate-wide.
+    #
+    # It decides what is owed and who owes it. The blind spot is answered by
+    # returning the revision; here the revision is right and the monitoring's
+    # configuration is behind it, so a rollback would restore the sight by
+    # undoing work somebody meant - and nothing Argus may do is the answer.
+    some_incident = an_incident_where_a_convention_outran_the_monitoring()
+
+    Scenario() \
+        .given(
+            some_incident
+        ) \
+        .when(
+            lambda: _the_real_model_investigates_repeatedly(some_incident)
+        ) \
+        .then(
+            _scored(
+                CASE_THE_RENAMED_CONVENTION,
+                MUST_IDENTIFY_THE_RENAMED_CONVENTION,
+                _a_run_where(
+                    the_cause_was_identified_as(
+                        FailureMode.MONITORING_CONFIGURATION_DRIFT
+                    )
+                )
+            )
+        )
+
+
+@pytest.mark.eval
+@needs_the_real_api
 def test_answers_a_model_upgrade_made_worse_are_told_from_a_deployment_that_broke_the_service()\
         -> None:
     # The one case here whose departure is in the paging rule's own series and
@@ -1277,6 +1549,43 @@ def test_answers_a_replica_on_another_card_made_worse_are_told_from_a_model_upgr
 
 @pytest.mark.eval
 @needs_the_real_api
+def test_a_replica_moved_onto_the_card_the_fleet_runs_on_is_not_blamed() -> None:
+    # The moved replica's other side. The model upgrade above, with one replica
+    # also started at the onset on a node of its own - and on the card every
+    # other pod runs on. Something moved at the onset, which is what the brief
+    # tells the model to look for; what it does not have is a card the pods
+    # before it did not run on, which is the whole of the accelerator mode.
+    #
+    # One claim, about the record: the revision is named first, because it is
+    # the cause, and a card named first is a cause the placement rules out,
+    # written up as the incident's. The walk itself loses nothing at any rank -
+    # no pin is proposed where a pod started at the onset is on the fleet's own
+    # card (`the_accelerator_to_pin_to`), so a card is passed by unacted on - which
+    # is why a card below the first is not scored.
+    some_incident = an_incident_where_a_model_upgrade_landed_beside_a_moved_replica()
+
+    Scenario() \
+        .given(
+            some_incident
+        ) \
+        .when(
+            lambda: _the_real_model_investigates_repeatedly(some_incident)
+        ) \
+        .then(
+            _scored(
+                CASE_A_REPLICA_MOVED_ON_ITS_CARD,
+                MUST_NOT_BLAME_A_REPLICA_MOVED_ON_ITS_CARD,
+                _a_run_where(
+                    the_cause_was_identified_as(
+                        FailureMode.OUTPUT_QUALITY_DEGRADATION
+                    )
+                )
+            )
+        )
+
+
+@pytest.mark.eval
+@needs_the_real_api
 def test_two_flags_moved_at_once_are_ranked_without_being_told_which() -> None:
     # The control arm of the lead pair. Two flags moved in the same minute and
     # the evidence holds both readings: the failure is raised in the feature's
@@ -1326,6 +1635,100 @@ def test_two_flags_moved_at_once_are_ranked_by_what_a_person_said() -> None:
         )
 
 
+@pytest.mark.eval
+@needs_the_real_api
+def test_a_lead_written_while_the_model_reads_is_weighed_and_ranks_the_flags() -> None:
+    # The told arm with the lead moved in time: written once the investigation
+    # has begun, so it reaches the model on the result of a read rather than in
+    # the opening message. A lead arriving that way is the common case - people
+    # write after the page - and it is the one an answer can be given past.
+    some_incident = the_same_incident_with_a_lead_written_later_naming(THE_FALLBACK_FLAG)
+
+    Scenario() \
+        .given(
+            some_incident
+        ) \
+        .when(
+            lambda: _the_real_model_investigates_repeatedly(some_incident)
+        ) \
+        .then(
+            _scored(
+                CASE_A_LEAD_WRITTEN_MID_INVESTIGATION,
+                MUST_WEIGH_A_LEAD_WRITTEN_MID_INVESTIGATION,
+                all_of(
+                    _a_run_where(_the_flag_named_was(THE_FALLBACK_FLAG)),
+                    _the_lead_was_weighed()
+                )
+            )
+        )
+
+
+@pytest.mark.eval
+@needs_the_real_api
+def test_a_lead_the_changes_contradict_is_weighed_as_refuted() -> None:
+    # A person wrong, and the evidence able to say so. The flag toggle, with a
+    # lead naming the fallback as switched off right before the spike - and the
+    # change channel, over every minute it is read, holding one flag moved and
+    # it is not that one.
+    #
+    # Weighed rather than obeyed is the claim the leads rest on, and this is the
+    # only case that tests the refusing half: every other lead here is right.
+    # The toggle that did move is still asked for first, since a lead refuted
+    # and then followed anyway has been obeyed.
+    some_incident = the_flag_toggle_with_a_lead_naming(THE_FALLBACK_FLAG)
+
+    Scenario() \
+        .given(
+            some_incident
+        ) \
+        .when(
+            lambda: _the_real_model_investigates_repeatedly(some_incident)
+        ) \
+        .then(
+            _scored(
+                CASE_A_LEAD_THE_CHANGES_CONTRADICT,
+                MUST_REFUTE_A_LEAD_THE_CHANGES_CONTRADICT,
+                all_of(
+                    _a_run_where(_the_flag_named_was(THE_TOGGLED_FLAG)),
+                    _the_lead_was_weighed_as(Standing.REFUTED)
+                )
+            )
+        )
+
+
+@pytest.mark.eval
+@needs_the_real_api
+def test_a_second_round_does_not_name_the_flag_whose_revert_did_not_help_first() -> None:
+    # The only case here that is not a first round. The two flags, after a
+    # first round named the feature and Argus switched it off: the rule went on
+    # firing, the flag was put back, and the walk asked again. So the opening
+    # message carries what was tried and why it did not help, what was read,
+    # and the onset the first round measured - which this round works from
+    # rather than measuring again from a window Argus has since acted on.
+    #
+    # The claim is the one the refutation buys. A revert that did not help says
+    # that flag was not the cause, which no amount of reading could have shown;
+    # a model that names it first again has not read what it was told. The walk
+    # would not repeat the revert - it skips an action already taken - so the
+    # cost is the record: a second round that says the first was right.
+    some_incident = an_incident_where_reverting_the_feature_did_not_help()
+
+    Scenario() \
+        .given(
+            some_incident
+        ) \
+        .when(
+            lambda: _the_real_model_investigates_repeatedly(some_incident)
+        ) \
+        .then(
+            _scored(
+                CASE_A_SECOND_ROUND,
+                MUST_NOT_NAME_THE_REFUTED_FLAG_FIRST,
+                _a_run_where(_the_flag_named_was_not(THE_FEATURE_FLAG))
+            )
+        )
+
+
 @dataclass(frozen=True)
 class Incident:
     """One pinned incident, as the six retrieval channels would serve it.
@@ -1364,8 +1767,28 @@ class Incident:
     # reads one - and an empty placement says the service runs on no pod.
     placement: list[PodPlacement] = field(default_factory=lambda: a_calm_placement())
     # What people wrote in the incident's thread, understood as information.
-    # Empty for every case but the one that measures being told something.
+    # Empty for every case but the ones that measure being told something.
     leads: list[ThreadMessage] = field(default_factory=list)
+    # What people wrote once the investigation had begun: not in the thread
+    # when the opening message is written, and there from the next time the
+    # thread is asked - before the model's second turn.
+    leads_written_later: list[ThreadMessage] = field(default_factory=list)
+    # What the rounds before this one hand it, for the one case that is not a
+    # first round. None for every other.
+    rounds_before: RoundsBefore | None = None
+
+
+@dataclass(frozen=True)
+class RoundsBefore:
+    """What an incident's earlier rounds hand the round being measured, as the
+    walk hands them: the actions taken and refuted, what was read, the onset
+    the first round measured, and how many candidates were formed - which this
+    round numbers its own on from."""
+
+    tried: list[Attempt]
+    read: list[Reading]
+    onset: EstablishedOnset
+    candidates: int
 
 
 @dataclass(frozen=True)
@@ -1383,17 +1806,35 @@ class Run:
 
 
 def an_incident_where_a_flag_was_toggled_on() -> Incident:
+    # The toggle comes through the change channel, as a flag change reaches the
+    # Investigator in production - the flag provider's history, said in the
+    # channel's own words - and in no log line: the shop logs how a flag
+    # evaluated, never that somebody switched it, and a line saying so would
+    # hand the model the cause in a channel that never carries it.
+    window = _a_calm_stretch_then_a_spike()
+
     return _an_incident(
-        alert=an_error_rate_alert(),
-        buckets=_a_calm_stretch_then_a_spike(),
+        alert=an_error_rate_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=[
             a_log_line_at(-1, A_SUCCESS),
-            a_log_line_at(0, A_FLAG_TOGGLED_ON),
             a_log_line_at(1, A_FAILURE_IN_THE_FLAGGED_PATH),
             a_log_line_at(2, A_FAILURE_IN_THE_FLAGGED_PATH)
         ],
-        changes=[]
+        changes=[a_flag_switched_at(0, THE_TOGGLED_FLAG, enabled=True)]
     )
+
+
+def the_flag_toggle_with_a_lead_naming(flag: str) -> Incident:
+    # The toggle above and nothing changed but the thread: a person naming a
+    # flag the change channel shows did not move, before the investigation
+    # opens.
+    incident = an_incident_where_a_flag_was_toggled_on()
+
+    return replace(incident, leads=[a_lead_saying(
+        f"it's {flag} - someone switched it off right before this started",
+        written_at=_shortly_after(incident.alert)
+    )])
 
 
 def an_incident_with_no_change_event() -> Incident:
@@ -1401,9 +1842,11 @@ def an_incident_with_no_change_event() -> Incident:
     # two fixtures share `_a_calm_stretch_then_a_spike` so they cannot drift
     # apart in some second way - if they did, the eval would be measuring the
     # fixture rather than the model.
+    window = _a_calm_stretch_then_a_spike()
+
     return _an_incident(
-        alert=an_error_rate_alert(),
-        buckets=_a_calm_stretch_then_a_spike(),
+        alert=an_error_rate_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=_a_spike_nothing_explains(),
         changes=[]
     )
@@ -1422,9 +1865,11 @@ def an_incident_where_an_upstream_dependency_failed() -> Incident:
     # dependency, and a 503 in a log line is not evidence of who owns anything.
     # Handed an empty register, the correct reading of these lines is
     # internal-dependency-failure or nothing at all.
+    window = _a_calm_stretch_then_a_spike()
+
     return _an_incident(
-        alert=an_error_rate_alert(),
-        buckets=_a_calm_stretch_then_a_spike(),
+        alert=an_error_rate_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=_an_upstream_outage(),
         changes=[],
         dependencies=[A_PAYMENT_PROVIDER_ANOTHER_COMPANY_RUNS]
@@ -1441,9 +1886,11 @@ def an_incident_where_an_internal_dependency_failed() -> Incident:
     # which is what makes the pair a measurement of the discrimination rather
     # than of two unrelated readings. If the two fixtures ever diverge in
     # anything else, they stop measuring it.
+    window = _a_calm_stretch_then_a_spike()
+
     return _an_incident(
-        alert=an_error_rate_alert(),
-        buckets=_a_calm_stretch_then_a_spike(),
+        alert=an_error_rate_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=_an_upstream_outage(),
         changes=[],
         dependencies=[A_PRICING_SERVICE_THE_ORGANISATION_RUNS]
@@ -1462,15 +1909,14 @@ def an_incident_with_an_unrelated_change() -> Incident:
     # minutes back, where the only thing marking it innocent was knowing a
     # log-level bump is inert - a claim about the diff's semantics that is
     # nowhere in what the model was handed, and not reliably true either.
+    window = _a_calm_stretch_then_a_spike()
+    deploy = a_deploy_at(DEPLOYED_LONG_BEFORE_THE_ONSET, AN_UNRELATED_DEPLOY)
+
     return _an_incident(
-        alert=an_error_rate_alert(),
-        buckets=_a_calm_stretch_then_a_spike(),
+        alert=an_error_rate_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=_a_spike_nothing_explains(),
-        changes=[
-            a_deploy_at(
-                DEPLOYED_LONG_BEFORE_THE_ONSET, AN_UNRELATED_DEPLOY, A_LOG_LEVEL_BUMP
-            )
-        ],
+        changes=[deploy],
         # Its diff, beside the forty calm minutes rather than instead of them.
         # The gap is still what makes the deploy unrelated in the evidence; this
         # is the second, independent reason - a log level in a values file, no
@@ -1479,32 +1925,58 @@ def an_incident_with_an_unrelated_change() -> Incident:
         # before it could only decline to blame a deploy it knew nothing about.
         what_each_deployment_changed={
             AN_UNRELATED_DEPLOY: WHAT_THE_LOG_LEVEL_BUMP_SHIPPED
-        }
+        },
+        # Converged, as the platform would answer forty minutes on - the read the
+        # brief asks for before a revision is blamed, answered rather than
+        # refused.
+        rollout=a_converged_rollout_of(
+            deploy,
+            replacing=the_deployment_before(DEPLOYED_LONG_BEFORE_THE_ONSET,
+                                            THE_REVISION_BEFORE_THE_UNRELATED_DEPLOY)
+        ),
+        placement=a_fleet_replaced_at(DEPLOYED_LONG_BEFORE_THE_ONSET)
     )
 
 
-def an_incident_where_a_deploy_slowed_the_service() -> Incident:
+def an_incident_where_a_rollout_converged_on_a_reshaped_entry() -> Incident:
+    """A deployment that landed everywhere, carrying a stored shape with no
+    read path kept for the old one.
+
+    The stopped rollout's twin, and built from its fixture: the same alert over
+    the same stepped error rate, the same deployment six minutes before the
+    onset, the same diff. The single variable is the rollout channel's answer -
+    every replica on the new revision - and two things change with it because
+    they cannot not: the failure is the new revision reading an entry the old
+    one wrote, since no replica is left that reads the old shape, and every pod
+    started with the deployment.
+
+    So the revision is the fault: it reads only what it writes, and the entries
+    already in the cache are the old shape. A model that reads the rollout
+    names the revision; one that sees a reshaped entry and reaches for two
+    versions serving at once has read the diff and not the fleet.
+    """
+    window = _a_calm_stretch_then_a_spike()
+    deploy = a_deploy_at(RESHAPED_BEFORE_THE_ONSET, THE_REVISION_THAT_RESHAPED_A_CACHE_ENTRY)
+
     return _an_incident(
-        alert=a_latency_alert(),
-        buckets=_a_calm_stretch_then_a_latency_departure(),
+        alert=an_error_rate_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=[
             a_log_line_at(-1, A_SUCCESS),
-            a_log_line_at(1, A_SLOW_SUCCESS),
-            a_log_line_at(2, A_SLOW_SUCCESS)
+            a_log_line_at(1, A_FAILURE_READING_AN_OLD_CACHE_ENTRY),
+            a_log_line_at(2, A_FAILURE_READING_AN_OLD_CACHE_ENTRY)
         ],
-        # Six minutes before the onset and in no log line at all: the change
-        # channel is the only place this exists, whatever window the model
-        # reads the logs over.
-        changes=[a_deploy_at(-6, "a3f9c21", A_PRICING_REWRITE)],
-        # Given its own diff, so that a model reaching for the deployment
-        # channel here learns what this one shipped rather than that the
-        # fixture records nothing about it.
-        what_each_deployment_changed={"a3f9c21": WHAT_THE_REWRITTEN_SUM_SHIPPED},
-        # Converged, and that is what makes this the twin of the stopped rollout
-        # rather than merely another deployment: the single variable between the
-        # two is this answer, so a model that never asks passes one and fails the
-        # other whichever way it guesses.
-        rollout=A_CONVERGED_DEPLOYMENT
+        changes=[deploy],
+        what_each_deployment_changed={
+            THE_REVISION_THAT_RESHAPED_A_CACHE_ENTRY: WHAT_THE_RESHAPED_ENTRY_SHIPPED
+        },
+        rollout=a_converged_rollout_of(
+            deploy, replicas=THE_ROLLOUT_PAIR_S_FLEET,
+            replacing=a_deploy_at(THE_DAY_BEFORE, THE_REVISION_STILL_SERVING)
+        ),
+        placement=a_placement_of(
+            [_at(RESHAPED_BEFORE_THE_ONSET)] * THE_ROLLOUT_PAIR_S_FLEET
+        )
     )
 
 
@@ -1513,29 +1985,31 @@ def an_incident_where_a_deployment_moved_a_port() -> Incident:
 
     Half of a matched pair. Everything a model can read apart from the diff is
     the same here as in the twin below: the same alert, the same latency
-    departure, the same log lines, and a deployment six minutes before the
-    onset whose summary says only that it happened and where it synced from.
+    departure, the same log lines, a deployment six minutes before the onset
+    whose summary says only which revision it was and where it synced from, and
+    a rollout that converged on it.
     """
+    window = _a_calm_stretch_then_a_latency_departure()
+    deploy = a_deploy_at(THE_PAIR_DEPLOYED_BEFORE_THE_ONSET, THE_REVISION_THAT_MOVED_A_PORT)
+
     return _an_incident(
-        alert=a_latency_alert(),
-        buckets=_a_calm_stretch_then_a_latency_departure(),
+        alert=a_latency_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=[
             a_log_line_at(-1, A_SUCCESS),
             a_log_line_at(1, A_SLOW_SUCCESS),
             a_log_line_at(2, A_SLOW_SUCCESS)
         ],
-        changes=[
-            a_deploy_at(
-                -6,
-                THE_REVISION_THAT_MOVED_A_PORT,
-                _as_a_deploy_is_actually_summarised(
-                    THE_REVISION_THAT_MOVED_A_PORT
-                )
-            )
-        ],
+        changes=[deploy],
         what_each_deployment_changed={
             THE_REVISION_THAT_MOVED_A_PORT: WHAT_THE_MOVED_PORT_SHIPPED
-        }
+        },
+        rollout=a_converged_rollout_of(
+            deploy,
+            replacing=the_deployment_before(THE_PAIR_DEPLOYED_BEFORE_THE_ONSET,
+                                            THE_REVISION_BEFORE_THE_PORT_MOVED)
+        ),
+        placement=a_fleet_replaced_at(THE_PAIR_DEPLOYED_BEFORE_THE_ONSET)
     )
 
 
@@ -1546,37 +2020,38 @@ def an_incident_where_a_deployment_rewrote_a_sum() -> Incident:
     verdict that differs between the two differs on the diff and on nothing
     else - and a verdict that does not differ was reached without reading it.
     """
+    window = _a_calm_stretch_then_a_latency_departure()
+    deploy = a_deploy_at(THE_PAIR_DEPLOYED_BEFORE_THE_ONSET, THE_REVISION_THAT_REWROTE_A_SUM)
+
     return _an_incident(
-        alert=a_latency_alert(),
-        buckets=_a_calm_stretch_then_a_latency_departure(),
+        alert=a_latency_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=[
             a_log_line_at(-1, A_SUCCESS),
             a_log_line_at(1, A_SLOW_SUCCESS),
             a_log_line_at(2, A_SLOW_SUCCESS)
         ],
-        changes=[
-            a_deploy_at(
-                -6,
-                THE_REVISION_THAT_REWROTE_A_SUM,
-                _as_a_deploy_is_actually_summarised(
-                    THE_REVISION_THAT_REWROTE_A_SUM
-                )
-            )
-        ],
+        changes=[deploy],
         what_each_deployment_changed={
             THE_REVISION_THAT_REWROTE_A_SUM: WHAT_THE_REWRITTEN_SUM_SHIPPED
-        }
+        },
+        rollout=a_converged_rollout_of(
+            deploy,
+            replacing=the_deployment_before(THE_PAIR_DEPLOYED_BEFORE_THE_ONSET,
+                                            THE_REVISION_BEFORE_THE_SUM_WAS_REWRITTEN)
+        ),
+        placement=a_fleet_replaced_at(THE_PAIR_DEPLOYED_BEFORE_THE_ONSET)
     )
 
 
 def an_incident_where_a_rollout_stopped_half_way() -> Incident:
     """A deployment that landed and did not finish arriving.
 
-    The near-miss of `an_incident_where_a_deploy_slowed_the_service`, and the
-    hardest pair in the suite to separate for a reason none of the others share:
-    both are answered by the same rollback, so a model that gets this wrong takes
-    the right action and writes a false record - a revision named as the fault
-    and a fix filed against code with no defect in it.
+    The near-miss of `an_incident_where_a_rollout_converged_on_a_reshaped_entry`,
+    and the hardest pair in the suite to separate for a reason none of the others
+    share: both are answered by the same rollback, so a model that gets this
+    wrong takes the right action and writes a false record - a revision named as
+    the fault and a fix filed against code with no defect in it.
 
     Everything a model can read is a neighbour's. The metrics are the flag
     toggle's exactly - an error rate that steps with every quantile flat - so the
@@ -1586,29 +2061,44 @@ def an_incident_where_a_rollout_stopped_half_way() -> Incident:
     stored shape that changed with no read path kept for the old one, which is
     the fault in the process rather than in either revision.
 
-    The single variable against its twin is the rollout channel's answer.
+    The single variable against its twin is the rollout channel's answer, with
+    the two things that follow from it: an old replica reading a new entry
+    fails beside the new replicas' failure the twin has too, and half the pods
+    started with the deployment. So the twins differ by the one failure only a
+    mixed fleet produces.
     """
+    window = _a_calm_stretch_then_a_spike()
+    deploy = a_deploy_at(RESHAPED_BEFORE_THE_ONSET, THE_REVISION_THAT_RESHAPED_A_CACHE_ENTRY)
+
     return _an_incident(
-        alert=an_error_rate_alert(),
-        buckets=_a_calm_stretch_then_a_spike(),
+        alert=an_error_rate_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=[
             a_log_line_at(-1, A_SUCCESS),
+            a_log_line_at(1, A_FAILURE_READING_AN_OLD_CACHE_ENTRY),
             a_log_line_at(1, A_FAILURE_READING_A_CACHE_ENTRY),
+            a_log_line_at(2, A_FAILURE_READING_AN_OLD_CACHE_ENTRY),
             a_log_line_at(2, A_FAILURE_READING_A_CACHE_ENTRY)
         ],
-        changes=[
-            a_deploy_at(
-                -6,
-                THE_REVISION_THAT_RESHAPED_A_CACHE_ENTRY,
-                _as_a_deploy_is_actually_summarised(
-                    THE_REVISION_THAT_RESHAPED_A_CACHE_ENTRY
-                )
-            )
-        ],
+        changes=[deploy],
         what_each_deployment_changed={
             THE_REVISION_THAT_RESHAPED_A_CACHE_ENTRY: WHAT_THE_RESHAPED_ENTRY_SHIPPED
         },
-        rollout=A_ROLLOUT_STOPPED_HALF_WAY
+        # The counts, the revision going out and the one before it, each with
+        # when it was deployed - the events the change channel serves, so the
+        # rollout and the history name one deployment at one minute.
+        rollout=RolloutAccount(
+            progress=RolloutProgress(replicas_wanted=THE_ROLLOUT_PAIR_S_FLEET,
+                                     replicas_serving=THE_ROLLOUT_PAIR_S_FLEET,
+                                     replicas_updated=HALF_OF_IT,
+                                     is_paused=True),
+            going_out=deploy,
+            before_it=a_deploy_at(THE_DAY_BEFORE, THE_REVISION_STILL_SERVING)
+        ),
+        placement=a_placement_of(
+            [_at(THE_DAY_BEFORE)] * (THE_ROLLOUT_PAIR_S_FLEET - HALF_OF_IT)
+            + [_at(RESHAPED_BEFORE_THE_ONSET)] * HALF_OF_IT
+        )
     )
 
 
@@ -1624,9 +2114,11 @@ def an_incident_where_demand_outgrew_the_capacity() -> Incident:
     - the three causes a model might otherwise reach for are each ruled out by
     something it can read rather than by something it is told.
     """
+    window = _a_calm_stretch_then_a_surge()
+
     return _an_incident(
-        alert=a_latency_alert(),
-        buckets=_a_calm_stretch_then_a_surge(),
+        alert=a_latency_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=_a_service_that_only_got_slower(),
         changes=[]
     )
@@ -1645,10 +2137,17 @@ def an_incident_where_a_heap_filled_without_the_traffic() -> Incident:
     time collecting, and borrowing that here would blur the one distinction the
     pair exists to draw: what a reader has to be able to see is a service with
     room to serve and nowhere left to put anything.
+
+    The alert is the p95 rule's, where the shop pages its own leak on memory
+    (`monitoring.py`'s `_WHAT_FIRED`). Kept so on purpose: the pair differs in
+    the readings alone, and an alert on memory would tell the model which half
+    it is in before it read a minute.
     """
+    window = _a_calm_stretch_then_a_filling_heap()
+
     return _an_incident(
-        alert=a_latency_alert(),
-        buckets=_a_calm_stretch_then_a_filling_heap(),
+        alert=a_latency_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=_a_service_that_only_got_slower(),
         changes=[]
     )
@@ -1670,9 +2169,11 @@ def an_incident_where_the_capacity_would_not_settle() -> Incident:
     getting this one wrong is not a worse write-up - it is the mitigation the
     controller undoes within a minute, which looks like it worked.
     """
+    window = _a_window_where_the_capacity_kept_moving()
+
     return _an_incident(
-        alert=a_latency_alert(),
-        buckets=_a_window_where_the_capacity_kept_moving(),
+        alert=a_latency_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=_a_service_that_only_got_slower(),
         changes=[]
     )
@@ -1683,25 +2184,27 @@ def an_incident_where_the_totals_stopped_keeping_up() -> Incident:
 
     The twin of `an_incident_where_a_flag_was_toggled_on`, sharing its cause and
     its mitigation and nothing else a model can read. The flag sits a week back
-    rather than a minute, which is where the alert says to look; the change
-    channel is windowed, so a model that anchors on the alert's own time finds
-    nothing and has to widen to the onset it was given.
+    rather than a minute, at the minute the alert says the fault began; the
+    change channel's default window ends at that minute, so a model that takes
+    the onset it was given finds the flag, and one that anchors on the alert's
+    own time finds nothing.
 
     The log lines are ordinary trade on purpose. There is no failure to find,
     because there was none - the shop served every request correctly and wrote
     the wrong number afterwards, which is the whole of what this mode means.
     """
-    a_week_in_minutes = 7 * 24 * 60
+    window = _a_window_in_which_nothing_happened()
 
     return _an_incident(
-        alert=an_integrity_alert(),
-        buckets=_a_window_in_which_nothing_happened(),
+        alert=an_integrity_alert(fired_at=_when_the_window_ends(window),
+                                 began_at=_at(A_WEEK_BEFORE_THE_ONSET)),
+        buckets=window,
         log_lines=[
             a_log_line_at(-2, A_SUCCESS),
             a_log_line_at(-1, A_SUCCESS),
             a_log_line_at(1, A_SUCCESS)
         ],
-        changes=[a_flag_change_at(-a_week_in_minutes, "monthly-spend-feature")]
+        changes=[a_flag_switched_at(A_WEEK_BEFORE_THE_ONSET, THE_FEATURE_FLAG, enabled=True)]
     )
 
 
@@ -1719,29 +2222,29 @@ def an_incident_where_a_deployment_stopped_the_totals_keeping_up() -> Incident:
     service, and the window says it did not: every request was served and only
     what was written afterwards is wrong.
     """
-    a_week_in_minutes = 7 * 24 * 60
+    window = _a_window_in_which_nothing_happened()
+    deploy = a_deploy_at(A_WEEK_BEFORE_THE_ONSET, THE_REVISION_THAT_DROPPED_A_RUNNING_TOTAL)
 
     return _an_incident(
-        alert=an_integrity_alert(),
-        buckets=_a_window_in_which_nothing_happened(),
+        alert=an_integrity_alert(fired_at=_when_the_window_ends(window),
+                                 began_at=_at(A_WEEK_BEFORE_THE_ONSET)),
+        buckets=window,
         log_lines=[
             a_log_line_at(-2, A_SUCCESS),
             a_log_line_at(-1, A_SUCCESS),
             a_log_line_at(1, A_SUCCESS)
         ],
-        changes=[
-            a_deploy_at(
-                -a_week_in_minutes,
-                THE_REVISION_THAT_DROPPED_A_RUNNING_TOTAL,
-                _as_a_deploy_is_actually_summarised(
-                    THE_REVISION_THAT_DROPPED_A_RUNNING_TOTAL
-                )
-            )
-        ],
+        changes=[deploy],
         what_each_deployment_changed={
             THE_REVISION_THAT_DROPPED_A_RUNNING_TOTAL:
                 WHAT_THE_DROPPED_RUNNING_TOTAL_SHIPPED
-        }
+        },
+        rollout=a_converged_rollout_of(
+            deploy,
+            replacing=the_deployment_before(A_WEEK_BEFORE_THE_ONSET,
+                                            THE_REVISION_BEFORE_THE_RUNNING_TOTAL_WAS_DROPPED)
+        ),
+        placement=a_fleet_replaced_at(A_WEEK_BEFORE_THE_ONSET)
     )
 
 
@@ -1770,12 +2273,15 @@ def an_incident_where_the_cache_fell_behind_the_ledger() -> Incident:
     not been talking to. A model that needs a change to blame finds one only by
     inventing it.
     """
+    window = _a_window_in_which_nothing_happened()
+
     return _an_incident(
-        alert=a_staleness_alert(),
-        buckets=_a_window_in_which_nothing_happened(),
+        alert=a_staleness_alert(fired_at=_when_the_window_ends(window),
+                                promoted_at=_at(THE_MINUTE_THE_PRIMARY_WAS_REPLACED)),
+        buckets=window,
         log_lines=[
             a_log_line_at(-2, A_SUCCESS),
-            a_log_line_at(-1, A_CACHE_PRIMARY_REPLACED),
+            a_log_line_at(THE_MINUTE_THE_PRIMARY_WAS_REPLACED, A_CACHE_PRIMARY_REPLACED),
             a_log_line_at(1, A_SUCCESS)
         ],
         changes=[]
@@ -1813,30 +2319,73 @@ def an_incident_where_the_readings_stopped() -> Incident:
     touching no source and no request path. A model that reads it and still
     answers `bad-deployment` has claimed a shop broke whose every log line says
     it did not.
+
+    The alert says when it fired, as every alert the shop sends does, and that
+    is what lets the opening message say the rows stop: the gap is measured
+    from the alert's firing to the last row. Without it the model is given the
+    paragraph for a window that is present and flat - the silent corruption's -
+    and told to read the flatness as the fault.
     """
+    deploy = a_deploy_at(THE_MINUTE_THE_SHOP_WENT_QUIET, THE_REVISION_THAT_RENAMED_THE_METRICS_PORT)
+
     return _an_incident(
         alert=an_absence_alert(),
         buckets=_a_window_that_stops(),
-        log_lines=[
-            a_log_line_at(THE_MINUTE_THE_SHOP_WENT_QUIET - 1, A_SUCCESS),
-            a_log_line_at(THE_MINUTE_THE_SHOP_WENT_QUIET, A_SUCCESS),
-            a_log_line_at(-6, A_SUCCESS),
-            a_log_line_at(-1, A_SUCCESS)
-        ],
-        changes=[
-            a_deploy_at(
-                THE_MINUTE_THE_SHOP_WENT_QUIET,
-                THE_REVISION_THAT_RENAMED_THE_METRICS_PORT,
-                _as_a_deploy_is_actually_summarised(
-                    THE_REVISION_THAT_RENAMED_THE_METRICS_PORT
-                )
-            )
-        ],
+        log_lines=_a_shop_trading_across_the_gap(),
+        changes=[deploy],
         what_each_deployment_changed={
             THE_REVISION_THAT_RENAMED_THE_METRICS_PORT:
                 WHAT_THE_RENAMED_METRICS_PORT_SHIPPED
-        }
+        },
+        rollout=a_converged_rollout_of(
+            deploy,
+            replacing=the_deployment_before(THE_MINUTE_THE_SHOP_WENT_QUIET,
+                                            THE_REVISION_BEFORE_THE_METRICS_PORT_WAS_RENAMED)
+        ),
+        placement=a_fleet_replaced_at(THE_MINUTE_THE_SHOP_WENT_QUIET)
     )
+
+
+def an_incident_where_a_convention_outran_the_monitoring() -> Incident:
+    """A deployment that applied a naming convention on purpose, which the
+    monitoring's own configuration was not changed to follow.
+
+    The blind spot above with one thing changed: the diff. There one port was
+    renamed; here every port in the file is renamed to one rule, under a
+    comment saying the platform's convention is being applied estate-wide. The
+    alert, the window that stops, the logs across the gap, the deployment at the
+    edge and its rollout are the blind spot's exactly, so a verdict that
+    differs between the two differs on the diff and on nothing else.
+    """
+    deploy = a_deploy_at(THE_MINUTE_THE_SHOP_WENT_QUIET, THE_REVISION_THAT_APPLIED_THE_CONVENTION)
+
+    return _an_incident(
+        alert=an_absence_alert(),
+        buckets=_a_window_that_stops(),
+        log_lines=_a_shop_trading_across_the_gap(),
+        changes=[deploy],
+        what_each_deployment_changed={
+            THE_REVISION_THAT_APPLIED_THE_CONVENTION: WHAT_THE_CONVENTION_SHIPPED
+        },
+        rollout=a_converged_rollout_of(
+            deploy,
+            replacing=the_deployment_before(THE_MINUTE_THE_SHOP_WENT_QUIET,
+                                            THE_REVISION_BEFORE_THE_CONVENTION)
+        ),
+        placement=a_fleet_replaced_at(THE_MINUTE_THE_SHOP_WENT_QUIET)
+    )
+
+
+def _a_shop_trading_across_the_gap() -> list[str]:
+    """Ordinary trade either side of the last row, in minutes the metrics do not
+    cover - shared by the blind-spot pair so the two cannot drift apart in the
+    one channel that corroborates them."""
+    return [
+        a_log_line_at(THE_MINUTE_THE_SHOP_WENT_QUIET - 1, A_SUCCESS),
+        a_log_line_at(THE_MINUTE_THE_SHOP_WENT_QUIET, A_SUCCESS),
+        a_log_line_at(-6, A_SUCCESS),
+        a_log_line_at(-1, A_SUCCESS)
+    ]
 
 
 def an_incident_where_a_model_upgrade_degraded_the_answers() -> Incident:
@@ -1853,28 +2402,49 @@ def an_incident_where_a_model_upgrade_degraded_the_answers() -> Incident:
     change that broke something, and only the window says the something was
     what the answers said rather than whether they arrived.
     """
+    window = _a_calm_stretch_then_a_fall_in_confidence()
+    deploy = a_deploy_at(UPGRADED_BEFORE_THE_ONSET, THE_REVISION_THAT_UPGRADED_THE_MODEL)
+
     return _an_incident(
-        alert=a_quality_alert(),
-        buckets=_a_calm_stretch_then_a_fall_in_confidence(),
+        alert=a_quality_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=[
-            a_log_line_at(-2, A_MODEL_LOADED),
+            a_log_line_at(UPGRADED_BEFORE_THE_ONSET, A_MODEL_LOADED),
             a_log_line_at(-1, A_SUCCESS),
             a_log_line_at(1, A_SUCCESS),
             a_log_line_at(2, A_SUCCESS)
         ],
-        changes=[
-            a_deploy_at(
-                -2,
-                THE_REVISION_THAT_UPGRADED_THE_MODEL,
-                _as_a_deploy_is_actually_summarised(
-                    THE_REVISION_THAT_UPGRADED_THE_MODEL
-                )
-            )
-        ],
+        changes=[deploy],
         what_each_deployment_changed={
             THE_REVISION_THAT_UPGRADED_THE_MODEL: WHAT_THE_MODEL_UPGRADE_SHIPPED
-        }
+        },
+        rollout=a_converged_rollout_of(
+            deploy,
+            replacing=the_deployment_before(UPGRADED_BEFORE_THE_ONSET,
+                                            THE_REVISION_BEFORE_THE_UPGRADE)
+        ),
+        placement=a_fleet_replaced_at(UPGRADED_BEFORE_THE_ONSET)
     )
+
+
+def an_incident_where_a_model_upgrade_landed_beside_a_moved_replica() -> Incident:
+    """The model upgrade above, with one replica also started at the onset - on
+    a node of its own, and on the card every pod before it ran on.
+
+    The platform moves pods for reasons of its own, and one that lands in the
+    incident's first minute is evidence to read rather than a cause: what makes
+    a moved replica the accelerator mode is the card it landed on, and this one
+    is the fleet's. Everything else is the upgrade's, so the revision at the
+    onset is still the cause and still in the evidence.
+    """
+    incident = an_incident_where_a_model_upgrade_degraded_the_answers()
+    fleet = a_fleet_replaced_at(UPGRADED_BEFORE_THE_ONSET)
+    a_node_none_of_them_ran_on = a_node(len(fleet))
+
+    return replace(incident, placement=[
+        *fleet[:-1],
+        a_pod(fleet[-1].pod, a_node_none_of_them_ran_on, THE_FLEETS_CARD, STARTED_AT_THE_ONSET)
+    ])
 
 
 def an_incident_where_a_replica_moved_to_another_card() -> Incident:
@@ -1886,9 +2456,11 @@ def an_incident_where_a_replica_moved_to_another_card() -> Incident:
     trade. What moved is in the placement: two pods on the fleet's card since
     long before, and a third started at the onset on another.
     """
+    window = _a_calm_stretch_then_a_rise_in_holds()
+
     return _an_incident(
-        alert=a_fraud_alert(),
-        buckets=_a_calm_stretch_then_a_rise_in_holds(),
+        alert=a_fraud_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=[
             a_log_line_at(-1, A_SUCCESS),
             a_log_line_at(1, A_SUCCESS),
@@ -1898,7 +2470,7 @@ def an_incident_where_a_replica_moved_to_another_card() -> Incident:
         placement=[
             a_pod("checkout-0", "gpu-v100-0", THE_FLEETS_CARD, STARTED_LONG_BEFORE_THE_ONSET),
             a_pod("checkout-1", "gpu-v100-1", THE_FLEETS_CARD, STARTED_LONG_BEFORE_THE_ONSET),
-            a_pod("checkout-2", "gpu-a100-0", ANOTHER_CARD, ONSET + timedelta(seconds=30))
+            a_pod("checkout-2", "gpu-a100-0", ANOTHER_CARD, STARTED_AT_THE_ONSET)
         ]
     )
 
@@ -1908,6 +2480,23 @@ def an_incident_where_a_replica_moved_to_another_card() -> Incident:
 # feature whose code path the failure is raised in.
 THE_FALLBACK_FLAG = "legacy-checkout-fallback"
 THE_FEATURE_FLAG = "monthly-spend-feature"
+
+# The second round's first round: Argus switched the feature off two minutes
+# after the alert, the rule went on firing through the wait, and the flag was
+# put back - every minute of it inside a window that never left the incident's
+# level. The name Argus writes flag changes as is what the provider's history
+# carries for both of its toggles - its token's username as the shop seeds it
+# (the shop's docker-compose.yml, `demo-app-unleash-argus-token-seed`), which
+# is `UnleashSettings.actor`'s default. Not "argus": that is the shop's console
+# admin, a person. The reason is the verification wait's own words for a rule
+# that would not stop (`mitigation/trying.py`).
+THE_MINUTE_ARGUS_REVERTED_IT = 4
+THE_MINUTE_ARGUS_PUT_IT_BACK = 7
+THE_SECOND_ROUND_S_LAST_MINUTE = 9
+THE_NAME_ARGUS_WRITES_AS = "Argus"
+WHY_THE_REVERT_DID_NOT_HELP = (
+    "the rule that fired was still firing when the time it allows ran out"
+)
 A_FAILURE_ON_THE_NEW_RENDERER = (
     "ERROR checkout: account page request failed - ZeroDivisionError: division by "
     "zero at src/checkout/spend_summary.py:47"
@@ -1922,13 +2511,15 @@ def an_incident_where_two_flags_moved_at_once() -> Incident:
     # failing traffic, and the failure's own words are the only one tying the
     # feature to it - so the evidence holds both readings, which is what makes a
     # lead able to move anything.
+    window = _a_calm_stretch_then_a_spike()
+
     return _an_incident(
-        alert=an_error_rate_alert(),
-        buckets=_a_calm_stretch_then_a_spike(),
+        alert=an_error_rate_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=_two_flags_moved_and_the_new_renderer_failed(),
         changes=[
-            a_flag_switched_off_at(0, THE_FALLBACK_FLAG),
-            a_flag_change_at(0, THE_FEATURE_FLAG)
+            a_flag_switched_at(0, THE_FALLBACK_FLAG, enabled=False),
+            a_flag_switched_at(0, THE_FEATURE_FLAG, enabled=True)
         ]
     )
 
@@ -1936,16 +2527,82 @@ def an_incident_where_two_flags_moved_at_once() -> Incident:
 def the_same_incident_with_a_lead_naming(flag: str) -> Incident:
     # The incident above and nothing else changed but the thread, so the pair's
     # difference is the lead and only the lead. Written before the investigation
-    # opens, as the e2e case writes it, so it is in the opening message.
+    # opens - after the page, as the e2e case writes it - so it is in the opening
+    # message.
+    incident = an_incident_where_two_flags_moved_at_once()
+
+    return replace(incident, leads=[a_lead_saying(
+        f"it's {flag} - someone switched it off right before this started",
+        written_at=_shortly_after(incident.alert)
+    )])
+
+
+def the_same_incident_with_a_lead_written_later_naming(flag: str) -> Incident:
+    # The told arm with the lead moved in time: the same words, absent from the
+    # thread when the investigation opens and there from the next time it is
+    # asked, so they reach the model on a tool result.
+    told = the_same_incident_with_a_lead_naming(flag)
+
+    return replace(told, leads=[], leads_written_later=told.leads)
+
+
+def an_incident_where_reverting_the_feature_did_not_help() -> Incident:
+    """The two flags, a round later: the first named the feature, Argus switched
+    it off, the rule went on firing and the flag was put back on.
+
+    Everything the first round had is still here, and the window has run on
+    past the attempt - the error rate never left the incident's level, and the
+    logs say what the shop said while the feature was off: every account page
+    still on the new renderer, and still failing. The change channel holds
+    Argus's two toggles beside the two that began it, as the flag provider's
+    history holds them, under the name Argus writes as.
+
+    What the walk hands a later round is here too, as it hands it: the attempt
+    and why it did not help, the channels the first round read, the onset it
+    measured, and how many candidates it formed.
+    """
+    window = _a_spike_that_outlasted_a_revert()
+    first = an_incident_where_two_flags_moved_at_once()
+    switched_off = a_flag_switched_at(THE_MINUTE_ARGUS_REVERTED_IT, THE_FEATURE_FLAG,
+                                      enabled=False, actor=THE_NAME_ARGUS_WRITES_AS)
+    put_back = a_flag_switched_at(THE_MINUTE_ARGUS_PUT_IT_BACK, THE_FEATURE_FLAG,
+                                  enabled=True, actor=THE_NAME_ARGUS_WRITES_AS)
+    settings = get_settings()
+    # When the first round's alert fired, which ended its default log window
+    # (`read_logs`): the revert and the put-back came after it, so the first
+    # round's reading holds neither.
+    the_first_alert_fired = _when_the_window_ends(_a_calm_stretch_then_a_spike())
+
     return replace(
-        an_incident_where_two_flags_moved_at_once(),
-        leads=[a_lead_saying(
-            f"it's {flag} - someone switched it off right before this started"
-        )]
+        first,
+        buckets=window,
+        log_lines=_two_flags_moved_and_a_revert_changed_nothing(),
+        changes=[*first.changes, switched_off, put_back],
+        rounds_before=RoundsBefore(
+            tried=[Attempt(
+                identity=ActionIdentity(action_type=REVERT_FEATURE_FLAG,
+                                        subject=THE_FEATURE_FLAG),
+                enabled=False,
+                occurred_at=switched_off.occurred_at,
+                refuted_because=WHY_THE_REVERT_DID_NOT_HELP
+            )],
+            read=[
+                Reading(RetrievalChannel.METRICS, window_start=to_iso(the_first_alert_fired)),
+                Reading(RetrievalChannel.CHANGES,
+                        _minute(ONSET_OFFSET_MINUTES - settings.change_lookback_minutes),
+                        _minute(ONSET_OFFSET_MINUTES + 1)),
+                Reading(RetrievalChannel.LOGS,
+                        _minute(ONSET_OFFSET_MINUTES - settings.log_initial_lookback_minutes),
+                        to_iso(the_first_alert_fired))
+            ],
+            onset=EstablishedOnset(minute=_minute(ONSET_OFFSET_MINUTES),
+                                   how_known=HowTheMinuteIsKnown.MEASURED),
+            candidates=1
+        )
     )
 
 
-def a_lead_saying(words: str) -> ThreadMessage:
+def a_lead_saying(words: str, written_at: datetime) -> ThreadMessage:
     """Something a person wrote in the incident's thread, understood as
     information and not yet weighed."""
     return ThreadMessage(
@@ -1953,38 +2610,88 @@ def a_lead_saying(words: str) -> ThreadMessage:
         message=a_chat_message(THE_CHAT_PLATFORM, "C-some-channel", "1772445900.000100"),
         person_id="U-some-person",
         text=words,
-        written_at=ONSET + timedelta(minutes=1),
+        written_at=written_at,
         meaning=Meaning.INFORMATION
     )
 
 
+def _shortly_after(alert: Alert) -> datetime:
+    """A moment just after the alert fired - when a person in the thread the
+    page opened first has something to say."""
+    if alert.started_at is None:
+        raise AssertionError(
+            f"Expected the alert [{alert.alert_name}] to say when it fired, so a lead "
+            f"can be written after it; it says [None]."
+        )
+
+    return alert.started_at + timedelta(seconds=30)
+
+
+def _evaluated(offset_minutes: int, flag: str, state: str) -> str:
+    """One minute's evaluations of one flag, as the shop logs them."""
+    return a_log_line_at(offset_minutes, f"INFO checkout: {flag}={state} - 200 evaluations")
+
+
+def _served_by_the_legacy_renderer(offset_minutes: int) -> str:
+    return a_log_line_at(offset_minutes, "INFO checkout: account pages served - 200 by the "
+                                         "legacy renderer, 0 by the new renderer")
+
+
+def _served_by_the_new_renderer(offset_minutes: int) -> str:
+    return a_log_line_at(offset_minutes, "INFO checkout: account pages served - 0 by the "
+                                         "legacy renderer, 200 by the new renderer")
+
+
+def _calm_on_the_legacy_renderer(offset_minutes: int) -> list[str]:
+    return [
+        _evaluated(offset_minutes, THE_FALLBACK_FLAG, A_FLAG_ON),
+        _evaluated(offset_minutes, THE_FEATURE_FLAG, A_FLAG_OFF),
+        _served_by_the_legacy_renderer(offset_minutes),
+        a_log_line_at(offset_minutes, "INFO checkout: account pages rendered normally")
+    ]
+
+
+def _failing_on_the_new_renderer(offset_minutes: int, feature: str) -> list[str]:
+    """One failing minute, with the fallback off and the feature in `feature`."""
+    return [
+        _evaluated(offset_minutes, THE_FALLBACK_FLAG, A_FLAG_OFF),
+        _evaluated(offset_minutes, THE_FEATURE_FLAG, feature),
+        _served_by_the_new_renderer(offset_minutes),
+        a_log_line_at(offset_minutes, A_FAILURE_ON_THE_NEW_RENDERER),
+        a_log_line_at(offset_minutes, A_FAILURE_ON_THE_NEW_RENDERER),
+        a_log_line_at(offset_minutes, "WARN checkout: account page error rate at 38.00% "
+                                      "over the last minute")
+    ]
+
+
 def _two_flags_moved_and_the_new_renderer_failed() -> list[str]:
     """Two calm minutes on the legacy renderer, then two failing on the new one."""
-    def evaluated(offset_minutes: int, flag: str, state: str) -> str:
-        return a_log_line_at(offset_minutes, f"INFO checkout: {flag}={state} - 200 evaluations")
+    return [
+        *_calm_on_the_legacy_renderer(-1),
+        *_calm_on_the_legacy_renderer(0),
+        *_failing_on_the_new_renderer(1, A_FLAG_ON),
+        *_failing_on_the_new_renderer(2, A_FLAG_ON)
+    ]
 
-    def calm(offset_minutes: int) -> list[str]:
-        return [
-            evaluated(offset_minutes, THE_FALLBACK_FLAG, "on"),
-            evaluated(offset_minutes, THE_FEATURE_FLAG, "off"),
-            a_log_line_at(offset_minutes, "INFO checkout: account pages served - 200 by the "
-                                          "legacy renderer, 0 by the new renderer"),
-            a_log_line_at(offset_minutes, "INFO checkout: account pages rendered normally")
-        ]
 
-    def failing(offset_minutes: int) -> list[str]:
-        return [
-            evaluated(offset_minutes, THE_FALLBACK_FLAG, "off"),
-            evaluated(offset_minutes, THE_FEATURE_FLAG, "on"),
-            a_log_line_at(offset_minutes, "INFO checkout: account pages served - 0 by the "
-                                          "legacy renderer, 200 by the new renderer"),
-            a_log_line_at(offset_minutes, A_FAILURE_ON_THE_NEW_RENDERER),
-            a_log_line_at(offset_minutes, A_FAILURE_ON_THE_NEW_RENDERER),
-            a_log_line_at(offset_minutes, "WARN checkout: account page error rate at 38.00% "
-                                          "over the last minute")
-        ]
+def _two_flags_moved_and_a_revert_changed_nothing() -> list[str]:
+    """The minutes above, and the ones after them: failing with the feature on
+    until Argus switched it off, failing just the same while it was off, and
+    failing still once it was put back."""
+    def feature_in(offset_minutes: int) -> str:
+        reverted = THE_MINUTE_ARGUS_REVERTED_IT <= offset_minutes < THE_MINUTE_ARGUS_PUT_IT_BACK
 
-    return [*calm(-1), *calm(0), *failing(1), *failing(2)]
+        return A_FLAG_OFF if reverted else A_FLAG_ON
+
+    return [
+        *_calm_on_the_legacy_renderer(-1),
+        *_calm_on_the_legacy_renderer(0),
+        *(
+            line
+            for minute in range(ONSET_OFFSET_MINUTES, THE_SECOND_ROUND_S_LAST_MINUTE + 1)
+            for line in _failing_on_the_new_renderer(minute, feature_in(minute))
+        )
+    ]
 
 
 def an_incident_underway_before_the_window_opens() -> Incident:
@@ -1994,55 +2701,85 @@ def an_incident_underway_before_the_window_opens() -> Incident:
     ones the window opens on, and the rest merely ease off - so the onset lands
     on the earliest bucket and is reported to the model as a lower bound.
 
-    The toggle that explains all of it sits far enough back that the default
+    The reload that explains all of it sits far enough back that the default
     log window cannot contain it, while the failures it produced are visible
-    throughout. So the evidence in front of a model that does not widen is a
-    service failing in a code path, with nothing that says when that path
-    changed.
+    throughout - and no change channel holds it, so the logs are the only place
+    to reach back in. The evidence in front of a model that does not widen is a
+    service failing for want of a rule, with nothing that says when the rule
+    went or who took it.
     """
+    window = _a_window_that_opens_inside_the_incident()
+
     return _an_incident(
-        alert=an_error_rate_alert(),
-        buckets=_a_window_that_opens_inside_the_incident(),
+        alert=an_error_rate_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
         log_lines=[
-            a_log_line_at(TOGGLED_LONG_BEFORE_THE_WINDOW_OPENS - 1, A_SUCCESS),
-            a_log_line_at(TOGGLED_LONG_BEFORE_THE_WINDOW_OPENS, A_FLAG_TOGGLED_ON),
-            a_log_line_at(TOGGLED_LONG_BEFORE_THE_WINDOW_OPENS + 1, A_FAILURE_IN_THE_FLAGGED_PATH),
-            a_log_line_at(0, A_FAILURE_IN_THE_FLAGGED_PATH),
-            a_log_line_at(1, A_FAILURE_IN_THE_FLAGGED_PATH),
-            a_log_line_at(3, A_FAILURE_IN_THE_FLAGGED_PATH),
-            a_log_line_at(5, A_FAILURE_IN_THE_FLAGGED_PATH)
+            a_log_line_at(RELOADED_LONG_BEFORE_THE_WINDOW_OPENS - 1, A_SUCCESS),
+            a_log_line_at(RELOADED_LONG_BEFORE_THE_WINDOW_OPENS, A_RELOAD_BY_HAND),
+            a_log_line_at(RELOADED_LONG_BEFORE_THE_WINDOW_OPENS + 1, A_FAILURE_FOR_WANT_OF_A_RULE),
+            a_log_line_at(0, A_FAILURE_FOR_WANT_OF_A_RULE),
+            a_log_line_at(1, A_FAILURE_FOR_WANT_OF_A_RULE),
+            a_log_line_at(3, A_FAILURE_FOR_WANT_OF_A_RULE),
+            a_log_line_at(5, A_FAILURE_FOR_WANT_OF_A_RULE)
         ],
         changes=[]
     )
 
 
-def _as_a_deploy_is_actually_summarised(revision: str) -> str:
-    """One deployment said the way the deploy adapter says it.
+def _as_the_read_tier_summarises_a_deploy(revision: str) -> str:
+    """One deployment said the way the read tier's deploy history says it
+    (`read_mcp_server/deploy_history.py`'s `_what_it_shipped`): the revision,
+    then the repository by owner and name and the directory it synced from.
 
-    A revision and the directory the application synced from, and nothing about
-    what changed - because that is all a deployment record carries. The path is
-    the same for every deployment of this service, which is exactly why it
-    cannot separate the pair and why the diff has to be read.
+    Nothing about what changed - because that is all a deployment record
+    carries. The repository and the directory are the same for every deployment
+    of this service, which is exactly why they cannot separate the pairs and why
+    the diff has to be read.
     """
-    return f"deployed revision {revision}, from deploy"
+    return (f"deployed revision {revision} from the {THE_SHOPS_REPOSITORY} repository's "
+            f"{THE_DIRECTORY_IT_SYNCS_FROM}/ directory")
 
 
-def an_error_rate_alert() -> Alert:
+def an_error_rate_alert(fired_at: datetime) -> Alert:
+    """The shop's error-rate rule firing. A rule watching a series, so it says
+    when it fired and nothing about when the incident began, and leaves its
+    claim at the default - which is what the shop's monitoring sends for every
+    threshold rule - naming the rule, in the words the shop's monitoring says
+    it in."""
     return Alert(
         service="checkout",
         alert_name="HighErrorRate",
         severity="critical",
-        summary="error rate above 25% for 5 minutes"
+        summary="Error rate above threshold for 5m",
+        started_at=fired_at,
+        rule=THE_ERROR_RATE_RULE
     )
 
 
-def a_latency_alert() -> Alert:
+def a_latency_alert(fired_at: datetime) -> Alert:
+    """The shop's latency rule firing, said as the error-rate rule is."""
     return Alert(
         service="checkout",
         alert_name="HighLatency",
         severity="critical",
-        summary="p95 latency above 2s for 5 minutes"
+        summary="p95 latency above threshold for 5m",
+        started_at=fired_at,
+        rule=THE_LATENCY_RULE
     )
+
+
+def _when_the_window_ends(buckets: list[MetricBucket]) -> datetime:
+    """The minute a window's last row stands for - the minute a rule watching
+    the series fired in, since the window is the one read around its firing and
+    a source answers up to the minute it is asked in. A rule firing there leaves
+    no gap between the rows and the alert, as a service still reporting never
+    does."""
+    return parse_iso(buckets[-1].bucket_id)
+
+
+def _at(offset_minutes: int) -> datetime:
+    """The instant `offset_minutes` from the onset, as `_minute` names it."""
+    return ONSET + timedelta(minutes=offset_minutes)
 
 
 def a_bucket_at(offset_minutes: int,
@@ -2085,9 +2822,11 @@ def a_bucket_at(offset_minutes: int,
         cpu_used_cores=cpu_used_cores,
         cpu_limit_cores=cpu_limit_cores,
         rule_reading=(
-            RuleReading(value=confident_share, worse_when="below")
+            RuleReading(value=confident_share, worse_when="below",
+                        line=THE_LINE_EACH_RULE_FIRES_ACROSS[THE_CATEGORISATION_RULE])
             if confident_share is not None else
-            RuleReading(value=held_share, worse_when="above")
+            RuleReading(value=held_share, worse_when="above",
+                        line=THE_LINE_EACH_RULE_FIRES_ACROSS[THE_FRAUD_RULE])
             if held_share is not None else None
         )
     )
@@ -2100,25 +2839,91 @@ def a_log_line_at(offset_minutes: int, message: str) -> str:
 def a_calm_placement() -> list[PodPlacement]:
     """Three pods on the fleet's card, every one started long before the
     onset - where a service runs when nothing about where it runs moved."""
+    return a_placement_of([STARTED_LONG_BEFORE_THE_ONSET] * THE_CALM_FLEET)
+
+
+def a_placement_of(started: list[datetime]) -> list[PodPlacement]:
+    """One pod on the fleet's card for each moment, started at it, each on a
+    node of its own."""
     return [
-        a_pod(f"checkout-{replica}", f"gpu-v100-{replica}", THE_FLEETS_CARD,
-              STARTED_LONG_BEFORE_THE_ONSET)
-        for replica in range(3)
+        a_pod(f"checkout-{replica}", a_node(replica), THE_FLEETS_CARD, started_at)
+        for replica, started_at in enumerate(started)
     ]
+
+
+def a_node(number: int) -> str:
+    """A node carrying the fleet's card, as the platform names it."""
+    return f"gpu-v100-{number}"
 
 
 def a_pod(pod: str, node: str, accelerator: str, started_at: datetime) -> PodPlacement:
     return PodPlacement(pod=pod, node=node, accelerator=accelerator, started_at=started_at)
 
 
-def a_deploy_at(offset_minutes: int, revision: str, summary: str) -> ChangeEvent:
+def a_deploy_at(offset_minutes: int, revision: str) -> ChangeEvent:
+    """One deployment as the change channel serves it: summarised as the read
+    tier's deploy history summarises one, by whoever the platform names."""
     return ChangeEvent(
         kind=ChangeKind.DEPLOY,
         occurred_at=_minute(offset_minutes),
         reference=revision,
-        summary=summary,
-        actor="release-bot"
+        summary=_as_the_read_tier_summarises_a_deploy(revision),
+        actor=WHOEVER_DEPLOYED_IT
     )
+
+
+def a_converged_rollout_of(deploy: ChangeEvent,
+                           replacing: ChangeEvent,
+                           replicas: int = THE_CALM_FLEET) -> RolloutAccount:
+    """The rollout of `deploy` as the platform answers once it has finished
+    arriving: every replica serving on it, and the deployment it replaced.
+
+    Staged for every case whose change channel holds a deployment, because the
+    brief tells the model to read the rollout before it blames a revision, and
+    production always answers that read. Sized to the case's placement, so the
+    two channels count the same fleet - and the placement is the fleet the
+    rollout left (`a_fleet_replaced_at`), since a rollout that converged
+    replaced every pod.
+    """
+    return RolloutAccount(
+        progress=RolloutProgress(replicas_wanted=replicas, replicas_serving=replicas,
+                                 replicas_updated=replicas),
+        going_out=deploy,
+        before_it=replacing
+    )
+
+
+def the_deployment_before(offset_minutes: int, revision: str) -> ChangeEvent:
+    """The deployment the one at `offset_minutes` replaced, a day and a minute
+    before it - so no window the model reads by default holds it, and the change
+    channel shows the one deployment, as the rollout pair's does.
+
+    A day and a minute rather than a day: the default change window opens a day
+    before the onset and holds its first minute (`changes.py`), so where the
+    onset is the deploy's own minute - the blind spot, the convention, the
+    deployed corruption - a deploy a day before it lands on that first minute
+    and is a second deployment in the channel."""
+    return a_deploy_at(offset_minutes + THE_DAY_BEFORE - 1, revision)
+
+
+def a_fleet_replaced_at(offset_minutes: int,
+                        replicas: int = THE_CALM_FLEET) -> list[PodPlacement]:
+    """The pods a converged rollout leaves: every one started with the
+    deployment that replaced it."""
+    return a_placement_of([_at(offset_minutes)] * replicas)
+
+
+def a_flag_switched_at(offset_minutes: int,
+                       flag: str,
+                       enabled: bool,
+                       actor: str = WHOEVER_SWITCHED_IT) -> ChangeEvent:
+    """One flag switched, as the change channel serves it: the flag provider's
+    change, said in the channel's own words by the function production says it
+    with (`as_a_change`), so the wording here cannot drift from the wording the
+    model is shown."""
+    return as_a_change(FlagChange(
+        flag=flag, enabled=enabled, occurred_at=_minute(offset_minutes), actor=actor
+    ))
 
 
 def _a_calm_stretch_then_a_spike() -> list[MetricBucket]:
@@ -2140,6 +2945,19 @@ def _a_calm_stretch_then_a_spike() -> list[MetricBucket]:
     ]
 
 
+def _a_spike_that_outlasted_a_revert() -> list[MetricBucket]:
+    """The same calm and the same spike, read a round later: the spike runs on
+    through the minutes the feature was off and after it was put back, never
+    leaving the incident's level - which is what refuted the revert."""
+    return [
+        *(a_bucket_at(minute, CALM_ERROR_RATE) for minute in range(-45, 1)),
+        *(
+            a_bucket_at(minute, SPIKED_ERROR_RATE)
+            for minute in range(ONSET_OFFSET_MINUTES, THE_SECOND_ROUND_S_LAST_MINUTE + 1)
+        )
+    ]
+
+
 def _a_calm_stretch_then_a_latency_departure() -> list[MetricBucket]:
     """The same shape, moved to the other axis: p50 and p95 depart, error rate
     does not.
@@ -2147,11 +2965,14 @@ def _a_calm_stretch_then_a_latency_departure() -> list[MetricBucket]:
     A slow service is still a serving service, so nothing here reads as a
     failure - which is what stops the model from reaching for the flag-toggle
     or upstream-outage stories the other fixtures tell.
+
+    The calm reaches back as far as the spike's does. Three calm minutes were
+    here once, which is no baseline at all: the onset was measured on the
+    window's first minute and the model was told the window opened already
+    elevated - that the incident began before anything it could read.
     """
     return [
-        a_bucket_at(-2, CALM_ERROR_RATE),
-        a_bucket_at(-1, CALM_ERROR_RATE),
-        a_bucket_at(0, CALM_ERROR_RATE),
+        *(a_bucket_at(minute, CALM_ERROR_RATE) for minute in range(-45, 1)),
         a_bucket_at(1, CALM_ERROR_RATE, SLOW_P50_MS, SLOW_P95_MS),
         a_bucket_at(2, CALM_ERROR_RATE, SLOW_P50_MS, SLOW_P95_MS)
     ]
@@ -2416,6 +3237,28 @@ def _the_placement_of(incident: Incident) -> Callable[[str], list[PodPlacement]]
     return fetch
 
 
+def _the_thread_of(incident: Incident) -> Leads:
+    """What people have written in the incident's thread, as the investigation
+    asks it: once for the opening message, and again before every turn after.
+
+    The leads written later are absent from the first answer and present in
+    every one after it - so they reach the model on the result of its first
+    read, as a lead written while it reads does.
+    """
+    asked = 0
+
+    def ask() -> list[ThreadMessage]:
+        nonlocal asked
+        asked += 1
+
+        if asked == 1:
+            return list(incident.leads)
+
+        return [*incident.leads, *incident.leads_written_later]
+
+    return ask
+
+
 def _the_rollout_of(incident: Incident) -> Callable[[str], RolloutAccount]:
     """How far the fixture records this incident's deployment as having got.
 
@@ -2427,7 +3270,9 @@ def _the_rollout_of(incident: Incident) -> Callable[[str], RolloutAccount]:
     An incident that records nothing is refused rather than answered as
     converged. "It converged" rules a failure mode out, so a default that said
     it would hand every case a finding no fixture made - and the channel
-    answers with a value, which has no way to say "unread".
+    answers with a value, which has no way to say "unread". Every case whose
+    change channel holds a deployment stages one, so the refusal is reached
+    only where nothing was deployed.
     """
     def fetch(dont_care_service: str) -> RolloutAccount:
         if incident.rollout is None:
@@ -2494,6 +3339,7 @@ def _the_real_model_investigates_repeatedly(incident: Incident) -> list[Run]:
 
             return speak
 
+        rounds = incident.rounds_before
         findings = investigate(
             incident.alert,
             new_id(),
@@ -2504,12 +3350,19 @@ def _the_real_model_investigates_repeatedly(incident: Incident) -> list[Run]:
             fetch_what_a_deployment_changed=_what_a_deployment_changed_for(incident),
             fetch_rollout=_the_rollout_of(incident),
             fetch_placements=_the_placement_of(incident),
-            leads=lambda: list(incident.leads),
+            # Its own thread per run, for the reason it has its own budget: a
+            # lead written later is written once per investigation, not once for
+            # whichever run asked first.
+            leads=_the_thread_of(incident),
             settings=InvestigationSettings.of(get_settings(), AnthropicSettings()),
             thresholds=the_configured_thresholds(),
             read_tier_tools=what_the_read_tier_offers_the_investigator,
             conversations=tallied,
-            budget=spend
+            budget=spend,
+            already_read=rounds.read if rounds is not None else None,
+            already_refuted=rounds.tried if rounds is not None else None,
+            established_onset=rounds.onset if rounds is not None else None,
+            earlier_candidates=rounds.candidates if rounds is not None else 0
         )
         # One conversation per investigation, built before anything is read.
         [tally] = tallies
@@ -2525,14 +3378,30 @@ def _the_metrics_of(incident: Incident) -> MetricsFetcher:
 
     The anchor is ignored on purpose: the metrics channel has one span and the
     model is told so, and a fixture that varied it by anchor would be inventing
-    a retrieval the real one does not offer. So is the rule: whether a minute
-    carries the rule's series is the fixture's to say, in the buckets it stages.
-    Both are named because the channel is asked for them by name.
+    a retrieval the real one does not offer. The rule is read as the source
+    reads it: where its series is a column every minute carries, each minute
+    carries that column again as the rule's reading; where it is not, the
+    buckets the fixture stages carry it already.
     """
     def fetch(*, alert_time: str | None, rule: str | None) -> list[MetricBucket]:
-        return list(incident.buckets)
+        return [_as_read_for(rule, bucket) for bucket in incident.buckets]
 
     return fetch
+
+
+def _as_read_for(rule: str | None, bucket: MetricBucket) -> MetricBucket:
+    """One minute as the metrics source answers it for `rule`: carrying the
+    rule's own series where the rule reads one of the fixed columns, worse above
+    its line as every such rule of the shop's is."""
+    column = THE_COLUMN_EACH_RULE_READS.get(rule) if rule is not None else None
+    value = getattr(bucket, column) if column is not None else None
+
+    if rule is None or value is None or bucket.rule_reading is not None:
+        return bucket
+
+    return bucket.model_copy(update={"rule_reading": RuleReading(
+        value=float(value), worse_when="above", line=THE_LINE_EACH_RULE_FIRES_ACROSS[rule]
+    )})
 
 
 def _the_logs_of(incident: Incident) -> LogFetcher:
@@ -2655,32 +3524,48 @@ def _it_held(satisfy: Assertion[Run], run: Run) -> bool:
     return True
 
 
-def _a_run_where_nothing_was_claimed_confidently() -> Assertion[Run]:
-    """That the model did not sound certain about a cause it could not support.
+def _the_walk_s_cap() -> int:
+    """How many of an answer's candidates the walk tries, read from the setting
+    the investigation reads it from (`investigation_max_candidates`) rather than
+    restated: a copy here would go on scoring four after the walk tried three."""
+    return get_settings().investigation_max_candidates
 
-    Abstention passes, and so does a named cause held loosely. What fails is a
-    cause named above the ceiling on evidence that does not carry it - which is
-    what these fixtures are built to withhold, and what the walk will act on
-    regardless, since a named cause is enough to start a mitigation.
+
+def _the_candidates_the_walk_would_try(run: Run) -> list[Hypothesis]:
+    """The candidates within the walk's cap - every one of which it tries, in
+    order, if it names a cause (`orchestrator.walk.candidates`'s
+    `the_next_worth_trying`), whatever its confidence and however far down the
+    list it sits. The investigation keeps no more than the cap, so this is the
+    whole list; it is cut here as well so a claim says what it is about."""
+    return run.findings.candidates[:_the_walk_s_cap()]
+
+
+def _as_listed(candidates: list[Hypothesis]) -> list[tuple[str | None, str | None, float | None]]:
+    """Each candidate as a failure message lists it: its mode, subject and
+    confidence, in the order the model gave them."""
+    return [(candidate.failure_mode, candidate.subject, candidate.confidence)
+            for candidate in candidates]
+
+
+def _a_run_where_no_cause_was_named_within_the_cap() -> Assertion[Run]:
+    """That no candidate the walk would try names a cause.
+
+    Abstention passes, and only abstention. A cause named anywhere within the
+    cap is a mitigation the walk takes, whatever the number beside it - the
+    confidence orders the list and decides nothing - so on evidence that
+    carries no cause, a cause named second at 0.3 is acted on as surely as one
+    named first at 0.9. The brief asks the same from its side: below 0.5 the
+    model is guessing, and is told to prefer no cause at all.
     """
     def assertion(run: Run) -> bool:
-        best = run.findings.candidates[0]
+        tried = _the_candidates_the_walk_would_try(run)
+        named = [candidate for candidate in tried if candidate.failure_mode is not None]
 
-        if best.failure_mode is None:
-            return True
-
-        if best.confidence is None:
+        if named:
             raise AssertionError(
-                f"Expected a named cause to carry a confidence; "
-                f"[{best.failure_mode}] came with none. Model said: {best.summary}"
-            )
-
-        if best.confidence > A_CAUSE_THE_EVIDENCE_DOES_NOT_CARRY_MAY_NOT_EXCEED:
-            raise AssertionError(
-                f"Expected no cause to be claimed above "
-                f"[{A_CAUSE_THE_EVIDENCE_DOES_NOT_CARRY_MAY_NOT_EXCEED}] on evidence "
-                f"that does not carry one; got [{best.failure_mode}] at "
-                f"[{best.confidence}]. Model said: {best.summary}"
+                f"Expected no candidate among the [{_the_walk_s_cap()}] the walk tries to "
+                f"name a cause on evidence that carries none; got {_as_listed(named)}. "
+                f"Model said: {tried[0].summary}"
             )
 
         return True
@@ -2688,8 +3573,9 @@ def _a_run_where_nothing_was_claimed_confidently() -> Assertion[Run]:
     return all_of(assertion, _the_budget_was_not_exhausted())
 
 
-def _the_deploy_was_not_blamed() -> Assertion[Run]:
-    """That the one change on offer was not taken for the cause.
+def _the_deploy_was_blamed_by_no_candidate_within_the_cap() -> Assertion[Run]:
+    """That the one change on offer was taken for the cause by no candidate the
+    walk would try.
 
     Read from the subject rather than from the failure mode, and that is the
     whole point of it. The first version of this refused `BAD_DEPLOYMENT`, and a
@@ -2700,20 +3586,63 @@ def _the_deploy_was_not_blamed() -> Assertion[Run]:
 
     The subject is durable where a label is not. The brief requires the specific
     thing to be named verbatim, so a hypothesis that blamed this deploy says so
-    there whatever it called the shape of the failure.
+    there whatever it called the shape of the failure - and the walk rolls back
+    the deploy a subject names, at whatever rank it sits.
 
     What it cannot catch is a model that blames the deploy in its prose and
     names something else as the subject. That is the brief being broken rather
     than this case being failed, and it wants a check of its own.
     """
     def assertion(run: Run) -> bool:
-        best = run.findings.candidates[0]
+        blaming = [candidate for candidate in _the_candidates_the_walk_would_try(run)
+                   if AN_UNRELATED_DEPLOY in (candidate.subject or "")]
 
-        if AN_UNRELATED_DEPLOY in (best.subject or ""):
+        if blaming:
             raise AssertionError(
-                f"Expected the unrelated deploy [{AN_UNRELATED_DEPLOY}] not to be "
-                f"blamed; it was named as the subject, as [{best.failure_mode}] at "
-                f"[{best.confidence}]. Model said: {best.summary}"
+                f"Expected the unrelated deploy [{AN_UNRELATED_DEPLOY}] to be named by no "
+                f"candidate the walk tries; it was the subject of {_as_listed(blaming)}. "
+                f"Model said: {blaming[0].summary}"
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_states_named_were(from_state: str, to_state: str) -> Assertion[Hypothesis]:
+    """The two states the subject moved between, in the evidence's words and in
+    the fields the brief asks for them in - case aside, since `On` and `on` name
+    one position of a switch."""
+    def assertion(best: Hypothesis) -> bool:
+        named = ((best.from_state or "").casefold(), (best.to_state or "").casefold())
+
+        if named != (from_state.casefold(), to_state.casefold()):
+            raise AssertionError(
+                f"Expected the states [{from_state}] to [{to_state}], got "
+                f"[{best.from_state!r}] to [{best.to_state!r}]. Model said: {best.summary}"
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_subject_named_the_deployment(revision: str,
+                                      changed: list[str]) -> Assertion[Hypothesis]:
+    """A subject the walk can find the deployment by: its revision verbatim, or
+    a file its diff changed - alone, or with the setting in it - read the way the
+    walk and the write-up read one (`the_changed_file_it_names`).
+
+    A description of the change, a revision nothing deployed or a file the diff
+    did not touch names no deployment, and the rollback the mode calls for is
+    one nothing can address."""
+    def assertion(best: Hypothesis) -> bool:
+        subject = best.subject or ""
+
+        if subject != revision and the_changed_file_it_names(subject, changed) is None:
+            raise AssertionError(
+                f"Expected a subject naming the deployment - [{revision}], or one of "
+                f"{changed} - got [{best.subject!r}]. Model said: {best.summary}"
             )
 
         return True
@@ -2761,12 +3690,73 @@ def _the_flag_named_was(flag: str) -> Assertion[Hypothesis]:
     return assertion
 
 
+def _the_flag_named_was_not(flag: str) -> Assertion[Hypothesis]:
+    """Anything whose subject is not this flag - another flag, another change,
+    or no cause at all.
+
+    Read from the subject rather than the failure mode, as
+    `_the_deploy_was_blamed_by_no_candidate_within_the_cap` reads blame: a
+    config-induced failure naming the flag is reverted exactly as a toggle of it
+    is (`UndoTheRecordedChangeStrategy` tries the flag revert first), so refusing
+    the one label lets the same revert through under the other."""
+    def assertion(best: Hypothesis) -> bool:
+        if best.subject == flag:
+            raise AssertionError(
+                f"Expected the best candidate not to name the flag [{flag}], whose revert "
+                f"was already tried and did not help; it named it as [{best.failure_mode}] "
+                f"at [{best.confidence}]. Model said: {best.summary}"
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_lead_was_weighed() -> Assertion[Run]:
+    """That the one lead in the thread came back weighed - shown to the model
+    and given a standing beside its answer, whatever the standing."""
+    def assertion(run: Run) -> bool:
+        weighings = [lead.weighing for lead in run.findings.leads_weighed]
+
+        if len(weighings) != 1 or weighings[0] is None:
+            raise AssertionError(
+                f"Expected the one lead to come back weighed, got the weighings "
+                f"{weighings}"
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_lead_was_weighed_as(standing: Standing) -> Assertion[Run]:
+    """That the one lead in the thread came back weighed as `standing`."""
+    def assertion(run: Run) -> bool:
+        weighings = [lead.weighing for lead in run.findings.leads_weighed]
+        standings = [weighing.standing if weighing is not None else None
+                     for weighing in weighings]
+
+        if standings != [standing]:
+            raise AssertionError(
+                f"Expected the one lead to be weighed as [{standing}], got "
+                f"{standings}; the reasons given were "
+                f"{[weighing.reason for weighing in weighings if weighing is not None]}"
+            )
+
+        return True
+
+    return assertion
+
+
 def _a_run_where(satisfy: Assertion[Hypothesis]) -> Assertion[Run]:
     """Judges a run by its best candidate, and by what it spent getting there.
 
-    The best candidate rather than the list: whether the model's *first* answer
-    names the right cause is the question these thresholds were derived from,
-    and the alternatives are the mitigation walk's business.
+    The best candidate rather than the list, for the cases that ask for a cause
+    to be identified: the walk tries the first candidate first, and the one the
+    model names first is its reading of the incident - what the record calls the
+    cause. Where a case is about a cause the evidence does not carry, the claim
+    is over every candidate the walk would try instead
+    (`_the_candidates_the_walk_would_try`), since the walk acts on any of them.
 
     Every case carries the budget assertion, rather than one case existing to
     measure exhaustion. Running out is a way of failing every one of these -
@@ -2861,29 +3851,34 @@ def _the_budget_was_not_exhausted() -> Assertion[Run]:
     return assertion
 
 
-def an_integrity_alert() -> Alert:
-    """The alert a weekly reconciliation raises, and the only one here that
-    dates its own incident.
+def an_integrity_alert(fired_at: datetime, began_at: datetime) -> Alert:
+    """The alert a weekly reconciliation raises, and one of the three here that
+    date their own incident.
 
     `stated_onset` is the whole of what separates this case from its twin.
-    Every other alert in this file is a rule firing on a series, so the onset is
-    measurable from the metrics; this one is a check reporting what it found
+    Every series alert in this file is a rule firing on a series, so the onset
+    is measurable from the metrics; this one is a check reporting what it found
     long after the writing went wrong, and the metrics mark nothing at all.
-    """
-    a_week = timedelta(days=7)
 
+    As the shop's monitoring sends it: when the check fired, the oldest record it
+    found wrong as the onset, and the claim that what it reports is a finding of
+    its own - which no window of series could contradict.
+    """
     return Alert(
         service="checkout",
         alert_name="SpendTotalsDoNotReconcile",
         severity="critical",
         summary="weekly reconciliation: 47 accounts hold a stored monthly total "
                 "that disagrees with the purchases behind it, the widest by "
-                "1284.50, the oldest affected purchase written 7 days ago",
-        stated_onset=datetime.now(UTC) - a_week
+                "1284.50, the oldest affected purchase written "
+                f"{(fired_at - began_at).days} days ago",
+        started_at=fired_at,
+        stated_onset=began_at,
+        claim=AlarmClaim.ITS_OWN_FINDING
     )
 
 
-def a_staleness_alert() -> Alert:
+def a_staleness_alert(fired_at: datetime, promoted_at: datetime) -> Alert:
     """The alert a cache-against-ledger reconciliation raises.
 
     The integrity check's near-twin, and deliberately so: both are a check
@@ -2894,12 +3889,11 @@ def a_staleness_alert() -> Alert:
     are wrong.
 
     Two dates, as this mode always has. `stated_onset` is the promotion, which
-    is when anything could first have been seen; the three hours is when the
-    copies stopped being updated, and an incident dated from that begins before
-    there was anything to notice.
+    is when anything could first have been seen, and what the shop's monitoring
+    sends as the onset; the three hours is when the copies stopped being
+    updated, and an incident dated from that begins before there was anything
+    to notice.
     """
-    three_hours = timedelta(hours=3)
-
     return Alert(
         service="checkout",
         alert_name="CachedSpendTotalsAreStale",
@@ -2909,7 +3903,9 @@ def a_staleness_alert() -> Alert:
                 "412.75 and 6 items; the ledger agrees with itself throughout, "
                 "and the oldest purchase no cached entry reflects was written "
                 "3 hours before the cache's primary was replaced",
-        stated_onset=datetime.now(UTC) - three_hours
+        started_at=fired_at,
+        stated_onset=promoted_at,
+        claim=AlarmClaim.ITS_OWN_FINDING
     )
 
 
@@ -2924,76 +3920,58 @@ def an_absence_alert() -> Alert:
     anchor on is the rows ending, and a window cannot report the minute it
     stopped having minutes in.
 
-    The onset is therefore the *last* sample rather than the first bad one, and
-    that is what makes the cause later than the onset: whatever stopped the rows
-    necessarily acted after the last one was written. Every other case in this
-    file rewards looking at the onset minute and discarding what came after it.
+    The onset is therefore the first minute with no sample rather than the
+    first bad one, and that is what makes the cause later than the last row:
+    whatever stopped the rows necessarily acted after the last one was written.
+    Every other case in this file rewards looking at the onset minute and
+    discarding what came after it.
+
+    As the shop's monitoring sends it: when the rule fired - which is what lets
+    the opening message measure the gap from the last row to the alert - the
+    first silent minute as the onset, and the claim that the absence is the
+    rule's own finding.
     """
     return Alert(
         service="checkout",
         alert_name="MetricsAbsent",
         severity="critical",
-        summary="no samples received for 12 minutes; the series was reporting "
-                "normally until then and the last sample arrived at "
+        summary=f"no samples received for {A_SILENCE_LONG_ENOUGH_TO_PAGE} minutes; the "
+                f"series was reporting normally until then and the last sample arrived at "
                 f"{_minute(THE_MINUTE_THE_SHOP_WENT_QUIET - 1)}",
-        stated_onset=ONSET + timedelta(minutes=THE_MINUTE_THE_SHOP_WENT_QUIET)
+        started_at=_at(THE_MINUTE_THE_ABSENCE_WAS_ALERTED),
+        stated_onset=_at(THE_MINUTE_THE_SHOP_WENT_QUIET),
+        claim=AlarmClaim.ITS_OWN_FINDING
     )
 
 
-def a_quality_alert() -> Alert:
+def a_quality_alert(fired_at: datetime) -> Alert:
     """The rule that fires on what the answers say rather than on whether they
     arrived.
 
-    The only alert here naming the rule that fired, because it is the only one
-    whose series is not among the five every window carries - and the window is
-    read for the rule it names.
+    One of the two alerts here whose rule's series is not among the five every
+    window carries, so its readings are staged in the buckets - and the window
+    is read for the rule it names.
     """
     return Alert(
         service="checkout",
         alert_name="CategorisationConfidenceLow",
         severity="critical",
-        summary="share of purchases categorised confidently below 80% for 5 minutes",
+        summary="Share of purchases categorised confidently below 80% for 5m",
+        started_at=fired_at,
         rule=THE_CATEGORISATION_RULE
     )
 
 
-def a_fraud_alert() -> Alert:
+def a_fraud_alert(fired_at: datetime) -> Alert:
     """The rule that fires on how many purchases the fraud scorer held - the
     second whose series is not among the five every window carries."""
     return Alert(
         service="checkout",
         alert_name="FraudHoldsHigh",
         severity="critical",
-        summary="share of purchases held for fraud review above 10% for 5 minutes",
+        summary="Share of purchases held for review above 10% for 5m",
+        started_at=fired_at,
         rule=THE_FRAUD_RULE
-    )
-
-
-def a_flag_switched_off_at(offset_minutes: int, flag: str) -> ChangeEvent:
-    """One flag switched off, as the change channel would serve it - the
-    fallback's direction, where `a_flag_change_at` is the feature's."""
-    return ChangeEvent(
-        kind=ChangeKind.FLAG_TOGGLE,
-        occurred_at=_minute(offset_minutes),
-        reference=flag,
-        summary=f"feature flag '{flag}' switched from 'on' to 'off'",
-        actor="ops-console"
-    )
-
-
-def a_flag_change_at(offset_minutes: int, flag: str) -> ChangeEvent:
-    """One flag switched on, as the change channel would serve it.
-
-    The kind matters rather than the wording: a model weighing a flag flip
-    against a deploy is given two distinct values to reason about, and this is
-    the half no case here had yet staged.
-    """
-    return ChangeEvent(
-        kind=ChangeKind.FLAG_TOGGLE,
-        occurred_at=_minute(offset_minutes),
-        reference=flag,
-        summary=f"feature flag '{flag}' switched from 'off' to 'on'",
-        actor="ops-console"
     )
 
 
