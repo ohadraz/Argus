@@ -943,7 +943,15 @@ def _the_tools_for(tools: list[ToolDefinition],
                    shown: Sequence[ThreadMessage]) -> list[ToolDefinition]:
     """What the model is offered this turn: a way to weigh a lead once it has
     been shown one, and never before - a tool for weighing nothing is a request
-    that changed for an incident nobody wrote about."""
+    that changed for an incident nobody wrote about.
+
+    The price is one cache write, and only where the first lead arrives in the
+    middle of an investigation. Tools come first in what the provider caches,
+    so the turn that adds this one writes the whole conversation afresh. Leads
+    written before the walk are shown from the opening message, and the tool
+    is offered from the first turn with them; an incident with no lead never
+    pays at all. Offered from the first turn everywhere, it would ask every
+    incident nobody wrote about to weigh what nobody said."""
     return [*tools, weigh_lead_tool()] if shown else tools
 
 
