@@ -39,6 +39,7 @@ half of.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import threading
@@ -55,8 +56,8 @@ from core.events import PersonWrote
 from core.llm import build_llm_client
 from core.models import Meaning, ModelPolicy, a_chat_message
 from incident_record.repository import events
-from llm_anthropic import AnthropicProvider, AnthropicSettings
-from message_intent.answering import answer
+from llm_anthropic import TOOL_USE_TYPE, AnthropicProvider, AnthropicSettings
+from message_intent.answering import answer, answering_policy
 from message_intent.classifying import classify
 from narration import NarrationLine, build_narration
 from postgres import open_pool
@@ -111,8 +112,8 @@ def main() -> None:
                                        ModelPolicy(model=model_settings.classifying_model,
                                                    effort=settings.classifying_effort))
         answering = build_llm_client(provider, None,
-                                     ModelPolicy(model=model_settings.answering_model,
-                                                 effort=settings.answering_effort))
+                                     answering_policy(model_settings.answering_model,
+                                                      settings.answering_effort))
         meaning = classify(asked.message, llm=classifying, platform=SLACK)
         answered = (answer(asked.message, story, answering, platform=SLACK)
                     if story is not None and meaning is Meaning.QUESTION else None)
@@ -179,9 +180,20 @@ def _the_double_holds() -> dict[str, Any]:
 
 def _throw_away(name: str, answers: int) -> None:
     """Removes every answer the run stored, so a refused run leaves nothing that
-    reads as a recording."""
+    reads as a recording - saying first what each tool call submitted, since a
+    refusal nobody can read is a run nobody can learn from."""
     for count in range(1, answers + 1):
-        stored = RECORDINGS_DIR / (f"{name}.json" if count == 1 else f"{name}-{count}.json")
+        stem = name if count == 1 else f"{name}-{count}"
+        stored = RECORDINGS_DIR / f"{stem}.json"
+        # And what it was asked: a request with no answer beside it is one a
+        # later run of fewer calls leaves standing.
+        (RECORDINGS_DIR / f"{stem}.request.json").unlink(missing_ok=True)
+        if stored.exists():
+            for block in json.loads(stored.read_text(encoding="utf-8")).get("content", []):
+                if block.get("type") == TOOL_USE_TYPE:
+                    print(f"discarded [{stored.stem}] {block.get('name')}: "
+                          f"{json.dumps(block.get('input'), ensure_ascii=False)}")
+
         stored.unlink(missing_ok=True)
 
 

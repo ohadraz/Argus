@@ -59,8 +59,8 @@ type AccountOf = Callable[[str], Sequence[IncidentEvent]]
 # What a person whose question could not be answered is told, so they learn it
 # was read.
 COULD_NOT_ANSWER: Final = (
-    "I could not answer that from what Argus has recorded. The incident's page "
-    "has the whole timeline."
+    "I could not work out an answer to that. The incident's page has the whole "
+    "timeline."
 )
 # Where an incident, by id, stands now, or `None` where it cannot be found.
 type StatusOf = Callable[[str], IncidentStatus | None]

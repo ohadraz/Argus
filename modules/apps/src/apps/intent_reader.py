@@ -17,6 +17,7 @@ from core import DatabaseSettings, Settings, TelemetrySettings, get_settings, th
 from core.llm import build_llm_client
 from core.models import ModelPolicy
 from llm_anthropic import AnthropicProvider, AnthropicSettings
+from message_intent.answering import answering_policy
 from message_intent.watching import ModelFor, watch
 from postgres import Connections, open_pool
 from telemetry import start_telemetry
@@ -50,8 +51,8 @@ def the_models_for(settings: Settings,
                     policy=ModelPolicy(model=model_settings.classifying_model,
                                        effort=settings.classifying_effort)),
             partial(build_llm_client, provider,
-                    policy=ModelPolicy(model=model_settings.answering_model,
-                                       effort=settings.answering_effort)))
+                    policy=answering_policy(model_settings.answering_model,
+                                            settings.answering_effort)))
 
 
 def main() -> None:

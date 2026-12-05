@@ -14,6 +14,7 @@ from argus_testkit import Assertion, Scenario, all_of
 from core import Settings, get_settings
 from core.models import ModelPolicy, Reasoning
 from llm_anthropic import AnthropicProvider, AnthropicSettings
+from message_intent.answering import answering_policy
 
 # Where this process's model is reached, and which model and effort each of the
 # Intent Reader's two calls asks - none of them the defaults, and no two alike,
@@ -49,7 +50,7 @@ def test_each_call_is_reached_where_the_settings_say_under_its_own_policy() -> N
                 ModelPolicy(model=SOME_CLASSIFYING_MODEL, effort=SOME_CLASSIFYING_EFFORT))),
             _the_answering_one(_built_over(
                 the_provider,
-                ModelPolicy(model=SOME_ANSWERING_MODEL, effort=SOME_ANSWERING_EFFORT)))
+                answering_policy(SOME_ANSWERING_MODEL, SOME_ANSWERING_EFFORT)))
         ))
 
 

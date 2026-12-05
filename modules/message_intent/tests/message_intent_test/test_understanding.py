@@ -22,8 +22,8 @@ It is answered from the account as it stood when it was understood.
 A message nobody could classify - the model gave no usable answer, or the
 reader gave up on it - is kept as asking for nothing, so it holds nothing up,
 and told as unclassified rather than as read as nothing to act on. A question
-given up on is answered as one the record could not answer, so the person
-learns it was read.
+given up on is answered as one Argus could not work out an answer to, so the
+person learns it was read.
 
 It never ends anything. The offer is the whole of what a classification can
 do, because a model's classification of a sentence is not a person's decision -
