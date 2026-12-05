@@ -1444,7 +1444,14 @@ history Argus changed in a way nothing here knows of, and the drops are counted
 on the turn. Sent back, each turn's thinking joins the cached prefix, but the
 run's token bound charges every token read, cached or not, so it is reached
 sooner: both arms of the eval run under the same bound, and a sample the bound
-cut, or whose thoughts were dropped, is filed as that rather than as a miss.
+cut before it answered, or whose thoughts were dropped, is filed as that rather
+than as a miss. The eval asks three cases whose answers rest on reasoning
+carried across turns, five runs an arm. A case points one way when one arm held
+more of its five than the other; a tie is a split, and so is a case with a
+sample whose thoughts were dropped. Sending thinking back is adopted only if all
+three cases point to it, and its code removed only if all three point away;
+anything else keeps today's default. Five runs is below the twenty a pool needs
+before a difference is acted on (§21), so only a large effect can decide it.
 
 ## 18. Engineering Practices
 

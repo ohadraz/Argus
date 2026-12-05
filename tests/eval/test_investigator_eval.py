@@ -1816,22 +1816,26 @@ def test_a_second_round_does_not_name_the_flag_whose_revert_did_not_help_first()
 
 # Whether the Investigator decides better when its own thinking is sent back to
 # it on every later turn (L3): 3 cases x 2 arms x 5 runs = 30 whole
-# investigations, about $4-5 at the e2e recordings' median of $0.11 each, the
-# sent-back arm a little dearer. The cases are those whose answer rests on
-# reasoning carried across turns: a lead arriving mid-investigation (which also
-# adds a tool partway, so the thoughts made before it are left out), a second
-# round that must keep what was ruled out, and the leak told from saturation.
-# Each case's own claim and bar, under the same budget on both arms.
+# investigations. At the e2e recordings' median of $0.11 a run that is $3.30 if
+# both arms cost alike; the sent-back arm resends its earlier thinking on every
+# turn, so at 1.5-2x a run it is about $4-5. The cases are those whose answer
+# rests on reasoning carried across turns: a lead arriving mid-investigation
+# (which also adds a tool partway, so the thoughts made before it are left out),
+# a second round that must keep what was ruled out, and the leak told from
+# saturation. Each case's own claim and bar, under the same budget on both arms.
 #
 # The rule, fixed before the run: a case points one way when one arm held more
-# of its five than the other, and a tie is a split. Sending thinking back is
-# adopted only if all three cases point to it, and its code removed only if all
-# three point away; anything else keeps today's default, the difference being
-# too small to pay for. At five samples a case ties about 46% of the time, so
-# the rule calls a difference that is not there about 4% of the time. Five is
-# below pooling's floor for acting on a difference
-# (`SAMPLES_BEFORE_ACTING_ON_A_DIFFERENCE`, 20): only a large effect shows, which
-# is what was paid for. Run at `EVAL_RUNS_PER_CASE=5`.
+# of its five than the other. A tie is a split, and so is a case with any
+# sample whose thoughts were dropped, since that sample measured no sending
+# back. Sending thinking back is adopted only if all three cases point to it,
+# and its code removed only if all three point away; anything else keeps
+# today's default, the difference being too small to pay for. How often the
+# rule calls a difference that is not there depends on how often each arm
+# holds: near 9 in 10, a case ties about 46% of the time and the false call is
+# about 4%; near 7 in 10, about 10%; near 5 in 10, a case ties about 25% of the
+# time and the false call is about 11%. Five is below pooling's floor for
+# acting on a difference (`SAMPLES_BEFORE_ACTING_ON_A_DIFFERENCE`, 20): only a
+# large effect shows, which is what was paid for. Run at `EVAL_RUNS_PER_CASE=5`.
 THE_THINKING_ARMS = [False, True]
 THE_THINKING_ARM_IDS = ["thinking-not-sent-back", "thinking-sent-back"]
 
