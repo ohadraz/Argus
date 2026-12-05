@@ -15,38 +15,30 @@ from typing import Any, Final
 import httpx2
 import pytest
 from anthropic_double.server import DEFAULT_BASE_URL as ANTHROPIC_DOUBLE_BASE_URL
-from code_host.github import GitHubReads, GitHubReadSettings
 from core import get_settings
-from core.embedding import collection_for
-from core.models import CodeSearch
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
-from incident_memory.filing import UnreadableRecord, get_undelivered
 from incident_record.repository import incidents
 from incident_record.repository.runs import RunState
 from postgres import connect_from_env
-from psycopg import sql
-from qdrant_client import QdrantClient
-from repository_index.building import IndexSettings
-from repository_index.records import get as the_index_recorded_for
 from slack_double.server import DEFAULT_BASE_URL as SLACK_DOUBLE_BASE_URL
-from vector_store_qdrant.settings import QdrantSettings
 
 from tests.e2e.framework.argus import (
     ARGUS_WEB_BASE_URL,
-    INVESTIGATION_TIMEOUT_SECONDS,
     JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
     REQUEST_TIMEOUT_SECONDS,
-    THE_INDEX_CATCHES_UP_SECONDS,
 )
 from tests.e2e.framework.chat import INTENT_ANTHROPIC_DOUBLE_BASE_URL
+from tests.e2e.framework.emptying import (
+    SETTLING_POLL_SECONDS,
+    SETTLING_TIMEOUT_SECONDS,
+    every_reader_caught_up,
+    every_record_was_delivered,
+    every_table_was_emptied,
+    long_term_memory_was_forgotten,
+    the_index_describes_what_is_deployed,
+)
 from tests.e2e.framework.worker import the_worker_resumes
 from tests.e2e.framework.world import the_target_environment_was_put_back
-
-# The one table that is not the suite's to empty. The rates are fetched from
-# outside and cached here, and they do not change between cases - a teardown
-# that dropped them would send the next case back out to the source for the
-# same figures.
-_KEPT_TABLES = ("exchange_rate",)
 
 # Every double this suite stands up in place of somebody else's service, at its
 # own address. The on-call double and the shop's stand-in are not here: they
@@ -58,33 +50,6 @@ _THE_DOUBLES: Final = (
     SLACK_DOUBLE_BASE_URL,
     GITHUB_DOUBLE_BASE_URL
 )
-
-# How long a withdrawn walk may still take to stop.
-#
-# Withdrawal is asked before a node runs, so the wait is one node's worth: the
-# node already in flight when the button was pressed runs to its own end.
-# Mitigation's verification is the longest of those by the clock, but it asks
-# the question inside its own wait and stops within a poll of it - which leaves
-# an investigation as the longest thing that cannot be interrupted, and the
-# framework already derives that bound from the settings.
-#
-# Derived rather than chosen, so the day a setting moves this moves with it.
-# Nothing is expected to come near it: under replay a withdrawn walk stops in
-# under a second, and reaching this bound is what a wedged stack looks like.
-_SETTLING_TIMEOUT_SECONDS = max(
-    INVESTIGATION_TIMEOUT_SECONDS,
-    get_settings().mitigation_verification_timeout_seconds
-)
-_SETTLING_POLL_SECONDS = 0.5
-
-# More records than one case's walks ever file, which is one per incident. Only
-# whether any are waiting is asked, and which ones is what a failure names.
-_AS_MANY_AS_A_CASE_FILES = 100
-
-# Who the teardown reads what waits as: a reader that parks nothing, so a record
-# the stack's deliverer parked is waiting still to it - and a case that left one
-# fails loudly here rather than passing for delivered.
-_A_READER_THAT_PARKS_NOTHING = "the e2e teardown"
 
 # Set by `-- --hold`, which holds each case's world open once the case is done
 # and before it is put back, so what the case left - the database, the page -
@@ -259,21 +224,21 @@ def a_world_each_case_leaves_as_it_found_it(
     _every_run_came_to_a_stop()
     failed = _the_runs_that_failed()
     given_up = _the_synopses_given_up()
-    _every_reader_caught_up()
-    _every_record_was_delivered()
+    every_reader_caught_up()
+    every_record_was_delivered()
     # Held here, where `--hold` asks: after every run has stopped and every
     # reader has caught up, so what is held is the case finished, and before
     # the tables are emptied, which is what destroys it.
     if os.environ.get(_HOLD_VARIABLE):
         subprocess.run([sys.executable, str(_THE_HOLDER)], check=False)
-    _every_table_was_emptied()
-    _long_term_memory_was_forgotten()
+    every_table_was_emptied()
+    long_term_memory_was_forgotten()
     the_target_environment_was_put_back()
     _what_was_asked_was_reported(the_divergence_report, request.node.nodeid)
     _every_double_was_emptied()
     # Before either raise, so a case whose walk failed still hands the next one
     # an index that is current.
-    _the_index_describes_what_is_deployed()
+    the_index_describes_what_is_deployed()
 
     if failed:
         raise AssertionError(
@@ -319,7 +284,7 @@ def _every_run_came_to_a_stop() -> None:
     under a running walk is a table the walk fills back in, and the case that
     then fails is the next one, on evidence it never arranged.
     """
-    deadline = time.monotonic() + _SETTLING_TIMEOUT_SECONDS
+    deadline = time.monotonic() + SETTLING_TIMEOUT_SECONDS
 
     while True:
         still_going = _the_runs_still_going()
@@ -330,12 +295,12 @@ def _every_run_came_to_a_stop() -> None:
         if time.monotonic() >= deadline:
             raise AssertionError(
                 f"Every incident was withdrawn, and [{len(still_going)}] run(s) "
-                f"were still going [{_SETTLING_TIMEOUT_SECONDS}s] later: "
+                f"were still going [{SETTLING_TIMEOUT_SECONDS}s] later: "
                 f"{still_going}. The next case would have run against a walk "
                 f"that is still writing."
             )
 
-        time.sleep(_SETTLING_POLL_SECONDS)
+        time.sleep(SETTLING_POLL_SECONDS)
 
 
 def _the_runs_still_going() -> list[str]:
@@ -386,191 +351,6 @@ def _the_synopses_given_up() -> list[str]:
 
         return [f"incident [{incident_id}]: {reason}"
                 for incident_id, reason in cursor.fetchall()]
-
-
-def _every_reader_caught_up() -> None:
-    """Waits until every reader of the event log - the relay and the
-    intent reader - has nothing left to do about this case.
-
-    The wait above covers the worker, which is not the only long-lived process
-    writing here. The relay and the intent reader each read the same incident on
-    a poll loop of their own: a line the relay has read but not yet said is an
-    `incident_reference` insert, and a message the intent reader has read but not
-    yet understood is an event, that lands after the tables are emptied,
-    against an incident that no longer exists. That is a foreign key violation.
-    `watch_forever` is designed to fail the relay on one - so it does not merely
-    lose a message, it takes the relay down for the rest of the run, and every
-    later case waits for messages nobody is left to post - and the intent reader
-    keeps its place in front of one and tries it again on every look, so every
-    later case waits behind a message that can never be understood.
-
-    Loudly, for the reason the runs are waited for loudly: the case that pays
-    for this is a later one, on evidence it never arranged.
-    """
-    deadline = time.monotonic() + _SETTLING_TIMEOUT_SECONDS
-
-    while True:
-        behind = _the_lines_the_slowest_reader_has_not_reached()
-
-        if behind == 0:
-            return
-
-        if time.monotonic() >= deadline:
-            raise AssertionError(
-                f"A reader was still [{behind}] line(s) behind the event log "
-                f"[{_SETTLING_TIMEOUT_SECONDS}s] after every run stopped. "
-                f"Emptying the tables now would kill it on a foreign key to an "
-                f"incident this teardown is about to remove."
-            )
-
-        time.sleep(_SETTLING_POLL_SECONDS)
-
-
-def _every_record_was_delivered() -> None:
-    """Waits until every record a walk filed is in long-term memory.
-
-    The deliverer is the last long-lived process writing about a case: it reads
-    a filed record and then puts it in the store. One still on its way when the
-    collection is dropped below puts it back, holding the record of a case that
-    is over - and the next case's walk recalls it, from a store neither case
-    mentions. Before the tables are emptied rather than before the drop: the
-    rows are what this reads, and emptying them first would make a record in
-    flight look delivered.
-
-    A record is marked delivered only once the store holds it, so nothing left
-    waiting means nothing left in flight. Loudly, for the reason the readers
-    are waited for loudly.
-    """
-    model = get_settings().incident_memory_embedding_model
-    deadline = time.monotonic() + _SETTLING_TIMEOUT_SECONDS
-
-    while True:
-        with connect_from_env() as conn:
-            # One that cannot be read is waiting too, as its incident. Waiting
-            # for the collection the stack's deliverer fills, which is the one
-            # dropped below.
-            waiting = [filed.incident_id if isinstance(filed, UnreadableRecord)
-                       else filed.record.incident_id
-                       for filed in get_undelivered(conn, limit=_AS_MANY_AS_A_CASE_FILES,
-                                                    deliverer=_A_READER_THAT_PARKS_NOTHING,
-                                                    embedded_with=model)]
-
-        if not waiting:
-            return
-
-        if time.monotonic() >= deadline:
-            raise AssertionError(
-                f"The records of {waiting} were still waiting to be delivered "
-                f"[{_SETTLING_TIMEOUT_SECONDS}s] after every run stopped. Dropping "
-                f"the collection now would leave the deliverer to put them back, "
-                f"for the next case to recall."
-            )
-
-        time.sleep(_SETTLING_POLL_SECONDS)
-
-
-def _the_lines_the_slowest_reader_has_not_reached() -> int:
-    """How far the slowest reader of the event log still is from its end.
-
-    Counted against every cursor rather than the relay's own name, so a second
-    reader added tomorrow is waited for without this being edited. A log with
-    events and no cursor at all is fully behind: no reader has looked yet,
-    which is not the same as having nothing to do.
-    """
-    with connect_from_env() as conn, conn.cursor() as cursor:
-        cursor.execute("SELECT COALESCE(MAX(seq), 0) FROM incident_event")
-        (published,) = cursor.fetchone() or (0,)
-
-        cursor.execute("SELECT COALESCE(MIN(seq), 0) FROM event_cursor")
-        (read,) = cursor.fetchone() or (0,)
-
-    return max(int(published) - int(read), 0)
-
-
-def _every_table_was_emptied() -> None:
-    with connect_from_env() as conn, conn.cursor() as cursor:
-        cursor.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
-        tables = [
-            name for (name,) in cursor.fetchall() if name not in _KEPT_TABLES
-        ]
-
-        if tables:
-            cursor.execute(
-                sql.SQL("TRUNCATE {} RESTART IDENTITY CASCADE").format(
-                    sql.SQL(", ").join(sql.Identifier(table) for table in tables)
-                )
-            )
-
-        conn.commit()
-
-
-def _long_term_memory_was_forgotten() -> None:
-    """Drops the collection this stack remembers incidents in.
-
-    The one piece of a case's state that outlives Postgres. A record written by
-    one case is a record the next case's walk recalls, which would couple two
-    cases through a store neither of them mentions - and the corpus a case wants
-    is the one its own `given` put there.
-
-    Dropped rather than emptied: an absent collection reads as an empty corpus
-    everywhere above the store, and the first write makes it again. Its marks
-    went with the tables, emptied just before it - so no mark outlives the
-    collection it says something about.
-    """
-    settings = get_settings()
-
-    store = QdrantClient(url=QdrantSettings().qdrant_url)
-
-    try:
-        store.delete_collection(collection_for(settings.incident_memory_collection,
-                                               settings.incident_memory_embedding_model))
-    finally:
-        store.close()
-
-
-def _the_index_describes_what_is_deployed() -> None:
-    """Waits until the index's row says its passages describe the commit the
-    deployed branch points at, and says so loudly if it never does.
-
-    The row is written only once a pass has finished (`index_repository`), so a
-    row at that commit is an index that is whole. The commit is asked of the
-    repository through the adapter the index reads it with, so a stack pointed
-    at the real repository is waited for as one pointed at the double is.
-
-    Not where the deployment keeps no index: under `CODE_SEARCH=grep` the loop
-    records no row, and waiting for one would fail every case on a mechanism
-    that stack does not have - as Code-Fix asks nothing of it there either.
-    """
-    settings = get_settings()
-
-    if settings.code_search is CodeSearch.GREP:
-        return
-
-    repository = GitHubReads(GitHubReadSettings())
-    deployed = repository.head_of(settings.deployed_branch)
-    recipe = IndexSettings.of(settings).recipe
-    deadline = time.monotonic() + THE_INDEX_CATCHES_UP_SECONDS
-
-    while True:
-        with connect_from_env() as conn:
-            recorded = the_index_recorded_for(conn, repository.repository, recipe)
-
-        indexed = recorded.indexed_sha if recorded is not None else None
-
-        if indexed == deployed:
-            return
-
-        if time.monotonic() >= deadline:
-            raise AssertionError(
-                f"Expected the index to describe [{deployed}], where "
-                f"[{settings.deployed_branch}] points, within "
-                f"[{THE_INDEX_CATCHES_UP_SECONDS}s] of its row being emptied, and "
-                f"it describes [{indexed!r}]. The next case's Code-Fix would be "
-                f"told the index is not current, and answered differently from "
-                f"its recording."
-            )
-
-        time.sleep(_SETTLING_POLL_SECONDS)
 
 
 def _what_was_asked_was_reported(report: _DivergenceReport, case: str) -> None:

@@ -76,7 +76,6 @@ from anthropic_double.recordings import (
     save_arrival,
 )
 from core import get_settings, to_iso, utc_now
-from core.embedding import collection_for
 from core.events import (
     ActionRecommended,
     ActionRefused,
@@ -90,7 +89,6 @@ from core.events import (
 )
 from core.models import ROLL_BACK_DEPLOYMENT, FixOutcome, IncidentStatus, Verdict
 from executive_synopsis import OVERVIEW_TOOL_NAME
-from incident_memory.filing import UnreadableRecord, get_undelivered
 from incident_record.repository import runs, synopses
 from incident_record.repository.runs import RunState
 from investigation_agent.tools.answer import ANSWER_TOOL
@@ -105,8 +103,6 @@ from postmortem_writing.grounding import (
     WHY_FIELD,
 )
 from pydantic import BaseModel
-from qdrant_client import QdrantClient
-from vector_store_qdrant.settings import QdrantSettings
 
 import tests.e2e.framework.argus as the_e2e_suites_names
 from scripts.hold_the_stack import wait_until_told_to_stop
@@ -177,6 +173,13 @@ from tests.e2e.framework.chat import (
     the_person_presses,
     the_thread_of,
 )
+from tests.e2e.framework.emptying import (
+    every_reader_caught_up,
+    every_record_was_delivered,
+    every_table_was_emptied,
+    long_term_memory_was_forgotten,
+    the_index_describes_what_is_deployed,
+)
 from tests.e2e.framework.flags import (
     THE_DEMO_FLAG,
     THE_UNRELATED_FLAG,
@@ -230,20 +233,6 @@ A_WHOLE_INVESTIGATION_SECONDS = 1800.0
 # a walk - the walk is waited out by polling below.
 REQUEST_TIMEOUT_SECONDS = 30.0
 A_POLL_SECONDS = 5.0
-
-# How long the deliverer may take to carry the last recording's record into the
-# store. Generous against its interval: a pass that finds the store briefly down
-# is retried on the next, and a minute is many of them.
-_A_DELIVERY_SECONDS: Final = 60.0
-
-# More records than one run ever leaves waiting, which is one per incident it
-# walked. Only whether any are waiting is asked; which ones is what a failure
-# names.
-_AS_MANY_AS_A_RUN_FILES: Final = 100
-
-# Who this script reads what waits as: a reader that parks nothing, so a record
-# the stack's deliverer parked is still waiting to it, and the wait says so.
-_A_READER_THAT_PARKS_NOTHING: Final = "the recording script"
 
 
 class _Published(NamedTuple):
@@ -1324,12 +1313,6 @@ class _AWalkIsStillLive(Exception):
     every capture after it would be recorded into a world nobody controls."""
 
 
-class _ARecordIsStillOnItsWay(Exception):
-    """A filed record the deliverer never delivered, which ends the run for the
-    walk's reason: dropping the store under it would leave the next capture a
-    memory nobody staged."""
-
-
 def _no_walk_is_live() -> None:
     """Ends whatever walk is still live, and waits until none is.
 
@@ -1370,89 +1353,48 @@ def _no_walk_is_live() -> None:
 
 
 def _a_world_this_recording_can_be_captured_in() -> None:
-    """Puts the Target Environment back before each incident is driven.
+    """Puts Argus and the Target Environment back before each incident is driven.
 
-    The e2e suite's own teardown: the worker resumed, in case the last
-    recording paused it and failed before letting it go, the Target
-    Environment put back by the very function the suite calls, and what Argus
-    remembers of earlier incidents dropped. Called rather than restated,
-    because a recording captured in a world the replaying case never arranges
-    is a recording of a different incident - and a restated copy here once
-    missed the on-call double, so a page staged for one recording linked
-    itself to the next.
+    The e2e suite's own teardown, in its order and by its own functions: the
+    worker resumed, in case the last recording paused it and failed before
+    letting it go; the readers and the deliverer waited out; every table but
+    the rates emptied; what Argus remembers of earlier incidents dropped; the
+    Target Environment put back; and the index waited for until it describes
+    the deployed commit again, since emptying the tables took its row. Called
+    rather than restated, because a recording captured in a world the
+    replaying case never arranges is a recording of a different incident - and
+    a restated copy here once missed the on-call double, so a page staged for
+    one recording linked itself to the next. The walks themselves were waited
+    out already, by `_no_walk_is_live`.
 
     This is what one shared stack costs. Running the session per recording got
     a virgin world from `compose down -v`; here the previous recording's
-    mitigations are still on the flags, and its toggles are still in the
-    history the next investigation reads as evidence.
+    mitigations are still on the flags, its toggles still in the history the
+    next investigation reads as evidence, and its rows still in Argus's tables.
 
-    Memory is the step that outlives Postgres, and leaving it out cost a
-    recording. Every walk files what it tried, and a later walk demotes any
-    candidate whose action a similar incident already refuted - so the red
-    herring's refuted flag revert, eleven walks earlier in the same run,
-    demoted the *correct* leading candidate of a flag incident recorded after
-    it. That walk then acted on a runner-up naming a deployment, asked the
-    platform to roll back a scenario that stages no deploy, and escalated. The
-    model had ranked it right; what changed the answer was a store neither
-    recording mentions.
+    The tables are the step left out longest. A change a walk made and left in
+    place stays open on its subject until a person resolves the incident, and
+    Argus never opens a second change on a subject with one open - so the
+    feature flag toggle's mitigation, left in its rows, had every later capture
+    acting on the same flag refused, escalated, and recorded as a different
+    walk from the one its case replays.
+
+    Memory was the one before it, and leaving it out cost a recording. Every
+    walk files what it tried, and a later walk demotes any candidate whose
+    action a similar incident already refuted - so the red herring's refuted
+    flag revert, eleven walks earlier in the same run, demoted the *correct*
+    leading candidate of a flag incident recorded after it. That walk then
+    acted on a runner-up naming a deployment, asked the platform to roll back
+    a scenario that stages no deploy, and escalated. The model had ranked it
+    right; what changed the answer was a store neither recording mentions.
     """
     the_worker_resumes()
+    every_reader_caught_up()
+    every_record_was_delivered()
+    every_table_was_emptied()
+    long_term_memory_was_forgotten()
     the_target_environment_was_put_back()
-    _long_term_memory_was_forgotten()
-
-
-def _long_term_memory_was_forgotten() -> None:
-    """Drops the collection this stack remembers incidents in, once nothing is
-    on its way to it.
-
-    Dropped rather than emptied, as the suite that replays these does it: an
-    absent collection reads as an empty corpus everywhere above the store, and
-    the first write makes it again - which is why the deliverer is waited out
-    first. A record it read before the drop and keeps after it makes the
-    collection again holding the last recording's incident, for the next walk
-    to recall. A record is marked delivered only once the store holds it, so
-    nothing waiting means nothing in flight.
-
-    The marks are left where they are, which is the one place a collection is
-    dropped with its marks on purpose. The rows outlive a recording here - this
-    script empties no table - and they are what keep every earlier recording's
-    records out of the collection the next write makes: deleted, the deliverer
-    would carry them all into it, for the next walk to recall.
-    """
-    settings = get_settings()
-    deadline = time.monotonic() + _A_DELIVERY_SECONDS
-
-    while True:
-        with psycopg.connect(DATABASE_URL) as connection:
-            # One that cannot be read is waiting too, as its incident.
-            waiting = [
-                filed.incident_id if isinstance(filed, UnreadableRecord)
-                else filed.record.incident_id
-                for filed in get_undelivered(
-                    connection, _AS_MANY_AS_A_RUN_FILES,
-                    deliverer=_A_READER_THAT_PARKS_NOTHING,
-                    embedded_with=settings.incident_memory_embedding_model
-                )
-            ]
-
-        if not waiting:
-            break
-
-        if time.monotonic() >= deadline:
-            raise _ARecordIsStillOnItsWay(
-                f"the records of {waiting} were still waiting to be delivered after "
-                f"[{_A_DELIVERY_SECONDS:.0f}s]"
-            )
-
-        time.sleep(A_POLL_SECONDS)
-
-    store = QdrantClient(url=QdrantSettings().qdrant_url)
-
-    try:
-        store.delete_collection(collection_for(settings.incident_memory_collection,
-                                               settings.incident_memory_embedding_model))
-    finally:
-        store.close()
+    the_index_describes_what_is_deployed()
 
 
 class _Staged(NamedTuple):
