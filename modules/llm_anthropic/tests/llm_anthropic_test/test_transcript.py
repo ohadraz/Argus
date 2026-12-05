@@ -23,6 +23,7 @@ from core.models import Ask, ToolCall, ToolResult, ToolResults, Transcript, Turn
 from llm_anthropic import (
     ASSISTANT_ROLE,
     CONTENT_KEY,
+    EPHEMERAL_CACHE,
     IS_ERROR_KEY,
     ROLE_KEY,
     TEXT_KEY,
@@ -33,6 +34,8 @@ from llm_anthropic import (
     USER_ROLE,
     to_messages,
 )
+
+from llm_anthropic_test.framework.anthropic_world import CACHE_CONTROL_KEY
 
 
 @pytest.mark.unit
@@ -53,6 +56,54 @@ def test_what_argus_asked_is_a_message_from_the_user() -> None:
             all_of(
                 _the_messages_are_from([USER_ROLE]),
                 _the_message_at(0, carries=some_question)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_what_argus_asked_to_be_cached_goes_as_a_block_marked_for_the_cache() -> None:
+    # A long text asked again and again with something different after it -
+    # the record a write-up's judge reads on every read. Only a block can carry
+    # the mark, and the mark is what lets the next request be served the text
+    # from the cache rather than paying for it in full.
+    some_record = "[T8] Read the flag provider's history - 0 flag changes."
+
+    Scenario() \
+        .given(
+            some_transcript := [Ask(text=some_record, cached=True)]
+        ) \
+        .when(
+            lambda: to_messages(some_transcript)
+        ) \
+        .then(
+            all_of(
+                _the_messages_are_from([USER_ROLE]),
+                _the_message_at_is_one_block_marked_for_the_cache(0, carrying=some_record)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_only_what_argus_asked_to_be_cached_is_marked_for_the_cache() -> None:
+    # The mark goes where the text stops being the same from one request to
+    # the next: on the record, never on the answer read after it. Marked too,
+    # the answer would spend a cache write on every read that nothing reads
+    # back - and the API allows a request four marks.
+    some_record = "[T8] Read the flag provider's history - 0 flag changes."
+    some_answer = "root_cause: older flag changes were not read"
+
+    Scenario() \
+        .given(
+            some_transcript := [Ask(text=some_record, cached=True), Ask(text=some_answer)]
+        ) \
+        .when(
+            lambda: to_messages(some_transcript)
+        ) \
+        .then(
+            all_of(
+                _the_messages_are_from([USER_ROLE, USER_ROLE]),
+                _the_message_at_is_one_block_marked_for_the_cache(0, carrying=some_record),
+                _the_message_at(1, carries=some_answer)
             )
         )
 
@@ -224,6 +275,26 @@ def _the_message_at(position: int, carries: str) -> Assertion[list[dict[str, Any
         if content != carries:
             raise AssertionError(
                 f"Expected message {position} to carry [{carries}], got [{content}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_message_at_is_one_block_marked_for_the_cache(
+        position: int, carrying: str) -> Assertion[list[dict[str, Any]]]:
+    """One message carrying one text block, saying `carrying`, marked for the
+    cache as the standing brief is."""
+    def assertion(messages: list[dict[str, Any]]) -> bool:
+        content = messages[position].get(CONTENT_KEY)
+        blocks = _the_text_blocks_of(messages[position])
+        if (not isinstance(content, list) or len(content) != 1 or len(blocks) != 1
+                or blocks[0].get(TEXT_KEY) != carrying
+                or blocks[0].get(CACHE_CONTROL_KEY) != EPHEMERAL_CACHE):
+            raise AssertionError(
+                f"Expected message {position} to be one text block saying [{carrying}] "
+                f"marked {EPHEMERAL_CACHE}, got [{content}]."
             )
 
         return True

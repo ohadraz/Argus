@@ -707,23 +707,75 @@ def test_a_grounding_keeps_the_flags_its_judge_raised() -> None:
 
 
 @pytest.mark.unit
-def test_a_grounding_says_each_flag_in_its_caller_s_log_in_its_caller_s_words(
+def test_a_grounding_says_each_doubt_in_its_caller_s_log_in_its_caller_s_words(
     caplog: pytest.LogCaptureFixture
 ) -> None:
-    # Each write-up's flags in its own log: a reader of the postmortem's log
-    # looks there, not in the judge's.
+    # Each write-up's doubts in its own log, with the judge's reason: a reader
+    # of the postmortem's log looks there, not in the judge's, and the review
+    # names only the claim.
     caplog.set_level(logging.WARNING, logger=SOME_LOGGER)
 
     Scenario() \
         .given(a_grounding := _a_grounding(
             judge=_a_judge_flagging(_a_flag(SOME_CLAIM, [SOME_ROW])))) \
-        .when(lambda: a_grounding.logged(SOME_ANSWER)) \
+        .when(lambda: a_grounding.doubts_on(SOME_ANSWER)) \
         .then(one_record_was_logged(caplog, SOME_LOGGER, logging.WARNING, SOME_LOG_MESSAGE,
                                     values={"incident_id": SOME_INCIDENT_ID,
                                             "fields": [SOME_FIELD],
                                             "quote": SOME_CLAIM,
                                             "rows": [SOME_ROW],
                                             "why": SOME_REASON}))
+
+
+@pytest.mark.unit
+def test_a_grounding_hands_back_the_doubts_its_judge_raised_on_the_answer_kept() -> None:
+    # Logged and handed back both: the write-up carries them to the review,
+    # where a person settles them.
+    Scenario() \
+        .given(a_grounding := _a_grounding(
+            judge=_a_judge_flagging(_a_flag(SOME_CLAIM, [SOME_ROW])))) \
+        .when(lambda: a_grounding.doubts_on(SOME_ANSWER)) \
+        .then(_flagged([Flag(quote=SOME_CLAIM, rows=(SOME_ROW,), why=SOME_REASON,
+                             fields=(SOME_FIELD,))]))
+
+
+@pytest.mark.unit
+def test_a_grounding_with_no_judge_doubts_nothing_and_logs_nothing(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.WARNING)
+
+    Scenario() \
+        .given(a_grounding := _a_grounding(judge=None)) \
+        .when(lambda: a_grounding.doubts_on(SOME_ANSWER)) \
+        .then(all_of(_flagged([]), _nothing_was_logged(caplog)))
+
+
+@pytest.mark.unit
+def test_the_judge_is_asked_the_record_first_in_a_block_of_its_own_marked_to_be_cached() -> None:
+    # The record is the same on every read of a write-up and the answer is
+    # not: in one block with the answer, the record was written to the cache at
+    # a premium on every read and never read back. On its own and marked, a
+    # second read of the same write-up is served it from the cache.
+    asked: Kept[Transcript] = Kept()
+
+    Scenario() \
+        .given(a_judge := a_model_answering_in_turn(_judged(), recording_into=asked)) \
+        .when(lambda: _flags_from(a_judge)) \
+        .then(_the_first_ask_was_the_record_alone_marked_cached(asked))
+
+
+@pytest.mark.unit
+def test_the_judge_is_asked_the_answer_and_what_is_not_judged_after_the_record_unmarked() -> None:
+    # What changes between reads comes after the mark, so the mark covers the
+    # record and nothing that differs from one read to the next.
+    asked: Kept[Transcript] = Kept()
+
+    Scenario() \
+        .given(a_judge := a_model_answering_in_turn(_judged(), recording_into=asked)) \
+        .when(lambda: _flags_from(a_judge)) \
+        .then(_the_second_ask_held_unmarked(asked, [*SOME_ANSWER.values(), *SOME_SCOPE],
+                                            not_holding=SOME_RECORD))
 
 
 def _flags_from(judge: LLMClient, answer: dict[str, str] = SOME_ANSWER) -> list[Flag]:
@@ -805,6 +857,64 @@ def _asked_with(asked: Kept[Transcript], expected: list[str]) -> Assertion[list[
             raise AssertionError(
                 f"Expected the judge asked with each of {expected}, and {missing} "
                 f"were not in [{said}].")
+
+        return True
+
+    return assertion
+
+
+def _the_asks_of(asked: Kept[Transcript]) -> list[Ask]:
+    return [exchange for exchange in asked.taken[0] if isinstance(exchange, Ask)]
+
+
+def _the_first_ask_was_the_record_alone_marked_cached(
+        asked: Kept[Transcript]) -> Assertion[list[Flag]]:
+    def assertion(_: list[Flag]) -> bool:
+        asks = _the_asks_of(asked)
+
+        if len(asks) != 2:
+            raise AssertionError(
+                f"Expected the judge asked in two blocks, the record then the answer, and it "
+                f"was asked in {len(asks)}: {[ask.text for ask in asks]}.")
+
+        first = asks[0]
+
+        if SOME_RECORD not in first.text or any(text in first.text
+                                                for text in SOME_ANSWER.values()):
+            raise AssertionError(
+                f"Expected the first block to hold the record and none of the answer, and it "
+                f"held [{first.text}].")
+
+        if not first.cached:
+            raise AssertionError("Expected the record's block marked to be cached, and it was "
+                                 "not.")
+
+        return True
+
+    return assertion
+
+
+def _the_second_ask_held_unmarked(asked: Kept[Transcript], holding: list[str], *,
+                                  not_holding: str) -> Assertion[list[Flag]]:
+    def assertion(_: list[Flag]) -> bool:
+        asks = _the_asks_of(asked)
+
+        if len(asks) != 2:
+            raise AssertionError(
+                f"Expected the judge asked in two blocks, the record then the answer, and it "
+                f"was asked in {len(asks)}: {[ask.text for ask in asks]}.")
+
+        second = asks[1]
+        missing = [text for text in holding if text not in second.text]
+
+        if missing or not_holding in second.text:
+            raise AssertionError(
+                f"Expected the second block to hold each of {holding} and not the record; "
+                f"{missing} were missing from [{second.text}].")
+
+        if second.cached:
+            raise AssertionError("Expected the answer's block left unmarked, and it was marked "
+                                 "to be cached.")
 
         return True
 

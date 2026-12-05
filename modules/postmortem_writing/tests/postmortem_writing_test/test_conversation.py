@@ -2192,15 +2192,18 @@ def test_the_grounding_reads_no_answer_the_checks_sent_back() -> None:
 
 
 @pytest.mark.unit
-def test_a_claim_flagged_again_after_it_was_sent_back_is_kept_and_logged() -> None:
+def test_a_claim_flagged_again_after_it_was_sent_back_is_kept_and_doubted_apart_from_faults(
+) -> None:
     # Told once, written again: the answer is kept, as one twice wrong in a way
-    # it was told of is. The page has no line for meaning, so the flags on it
-    # are said in the log rather than sent back.
+    # it was told of is. The judge's doubt on it goes to the review for a person
+    # to settle - never as a fault the checks found, which it is not.
+    the_doubt = _a_flag_on(SOME_UNGROUNDED_CLAIM)
+
     Scenario() \
         .given(
             a_model := a_model_answering_in_turn(an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
                                                  an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT)),
-            a_grounding := a_grounding_flagging([_a_flag_on(SOME_UNGROUNDED_CLAIM)])
+            a_grounding := a_grounding_flagging([the_doubt], doubting=[the_doubt])
         ) \
         .when(
             lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
@@ -2210,17 +2213,46 @@ def test_a_claim_flagged_again_after_it_was_sent_back_is_kept_and_logged() -> No
             all_of(
                 _answered_with(ROOT_CAUSE_FIELD, A_ROOT_CAUSE_CLAIMING_IT),
                 _found_no_fault(),
-                _logged_once_saying(a_grounding, [A_ROOT_CAUSE_CLAIMING_IT])
+                _doubted_once_saying(a_grounding, [A_ROOT_CAUSE_CLAIMING_IT]),
+                _doubting_exactly([the_doubt])
             )
         )
 
 
 @pytest.mark.unit
-def test_a_third_answer_flagged_again_is_kept_and_logged() -> None:
+def test_a_doubt_quoting_a_figure_by_its_name_is_kept_with_the_figure_written_in() -> None:
+    # The judge reads the answer with its placeholders kept, so it quotes a
+    # figure by its name - and a reader of the review shown "{A1}" cannot find
+    # the sentence on the page, which says the figure. Kept in the document's
+    # words: A1 as the evidence gives it, 1,297.31.
+    a_root_cause_naming_a_figure = "The widest was short by {A1}."
+    the_doubt_as_quoted = _a_flag_on(a_root_cause_naming_a_figure)
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(
+                an_answer(root_cause=a_root_cause_naming_a_figure),
+                an_answer(root_cause=a_root_cause_naming_a_figure)),
+            a_grounding := a_grounding_flagging([the_doubt_as_quoted],
+                                                doubting=[the_doubt_as_quoted])
+        ) \
+        .when(
+            lambda: answer_worth_writing(
+                a_model, an_evidence_bundle().model_copy(update={"alert_finding": SOME_FINDING}),
+                a_measured_incident(), grounding_for=a_grounding)
+        ) \
+        .then(
+            _doubting_exactly([_a_flag_on("The widest was short by 1,297.31.")])
+        )
+
+
+@pytest.mark.unit
+def test_a_third_answer_flagged_again_is_kept_and_doubted_apart_from_faults() -> None:
     # The checks refused the first answer, the judge the second: each told
-    # once, the third is the last, and the flags on it are logged rather than
-    # sent.
+    # once, the third is the last, and the judge's doubts on it go to the
+    # review rather than back to the writer.
     asks: Kept[Transcript] = Kept()
+    the_doubt = _a_flag_on(SOME_UNGROUNDED_CLAIM)
 
     Scenario() \
         .given(
@@ -2228,7 +2260,7 @@ def test_a_third_answer_flagged_again_is_kept_and_logged() -> None:
                                                  an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
                                                  an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
                                                  recording_into=asks),
-            a_grounding := a_grounding_flagging([_a_flag_on(SOME_UNGROUNDED_CLAIM)])
+            a_grounding := a_grounding_flagging([the_doubt], doubting=[the_doubt])
         ) \
         .when(
             lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
@@ -2240,7 +2272,30 @@ def test_a_third_answer_flagged_again_is_kept_and_logged() -> None:
                 _the_correction_on_ask_named(asks, 3, SOME_UNGROUNDED_CLAIM),
                 _answered_with(ROOT_CAUSE_FIELD, A_ROOT_CAUSE_CLAIMING_IT),
                 _found_no_fault(),
-                _logged_once_saying(a_grounding, [A_ROOT_CAUSE_CLAIMING_IT])
+                _doubted_once_saying(a_grounding, [A_ROOT_CAUSE_CLAIMING_IT]),
+                _doubting_exactly([the_doubt])
+            )
+        )
+
+
+@pytest.mark.unit
+def test_an_answer_kept_on_its_first_reading_is_doubted_by_nobody() -> None:
+    # Judged once, nothing flagged, kept: the judge has read it already, and a
+    # second read of the same answer would find what the first did.
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(an_answer(root_cause=A_GROUNDED_ROOT_CAUSE)),
+            a_grounding := a_grounding_flagging([], doubting=[_a_flag_on(SOME_UNGROUNDED_CLAIM)])
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model, an_evidence_bundle(), a_measured_incident(),
+                                         grounding_for=a_grounding)
+        ) \
+        .then(
+            all_of(
+                _found_no_fault(),
+                _doubting_exactly([]),
+                _not_asked_for_doubts(a_grounding)
             )
         )
 
@@ -2551,15 +2606,40 @@ def _judged_once_saying(grounding: AGrounding, expected: list[str]) -> Assertion
     return assertion
 
 
-def _logged_once_saying(grounding: AGrounding, expected: list[str]) -> Assertion[Reading]:
-    """That the flags on one answer were said in the log, and that answer said
-    each of these."""
+def _doubted_once_saying(grounding: AGrounding, expected: list[str]) -> Assertion[Reading]:
+    """That the judge was asked for its doubts on one answer, and that answer
+    said each of these."""
     def assertion(dont_care_reading: Reading) -> bool:
-        said = [_as_the_judge_reads(answer) for answer in grounding.logged_answers.taken]
+        said = [_as_the_judge_reads(answer) for answer in grounding.doubted.taken]
         if len(said) != 1 or any(text not in said[0] for text in expected):
             raise AssertionError(
-                f"Expected one answer's flags logged, the answer saying {expected}; "
-                f"{len(said)} were: {said}.")
+                f"Expected the judge asked for its doubts on one answer, saying {expected}; "
+                f"it was asked on {len(said)}: {said}.")
+
+        return True
+
+    return assertion
+
+
+def _not_asked_for_doubts(grounding: AGrounding) -> Assertion[Reading]:
+    def assertion(dont_care_reading: Reading) -> bool:
+        if grounding.doubted.taken:
+            raise AssertionError(
+                f"Expected the judge never asked for its doubts, and it was asked on "
+                f"{grounding.doubted.taken}.")
+
+        return True
+
+    return assertion
+
+
+def _doubting_exactly(expected: list[Flag]) -> Assertion[Reading]:
+    """That the answer kept carries exactly these doubts, apart from its faults."""
+    def assertion(reading: Reading) -> bool:
+        if list(reading.doubts) != expected:
+            raise AssertionError(
+                f"Expected the answer kept to carry the doubts {expected}, got "
+                f"{reading.doubts}.")
 
         return True
 
@@ -2568,17 +2648,18 @@ def _logged_once_saying(grounding: AGrounding, expected: list[str]) -> Assertion
 
 def _the_grounding_was_shown(grounding: AGrounding, *, shown: list[str],
                              not_shown: list[str]) -> Assertion[Reading]:
-    """That what the judge reads - every answer it judged or logged, and what it
-    is not to judge - says each of `shown` and none of `not_shown`."""
+    """That what the judge reads - every answer it judged or was asked for its
+    doubts on, and what it is not to judge - says each of `shown` and none of
+    `not_shown`."""
     def assertion(dont_care_reading: Reading) -> bool:
         said = "\n".join([
             *(_as_the_judge_reads(answer)
-              for answer in [*grounding.judged.taken, *grounding.logged_answers.taken]),
+              for answer in [*grounding.judged.taken, *grounding.doubted.taken]),
             *(note for built in grounding.built.taken for note in built.scope)
         ])
         missing = [text for text in shown if text not in said]
         present = [text for text in not_shown if text in said]
-        if not (grounding.judged.taken or grounding.logged_answers.taken) or missing or present:
+        if not (grounding.judged.taken or grounding.doubted.taken) or missing or present:
             raise AssertionError(
                 f"Expected the grounding shown {shown} and not {not_shown}; {missing} were "
                 f"missing and {present} were shown, in [{said}].")

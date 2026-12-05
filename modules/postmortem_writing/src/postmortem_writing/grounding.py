@@ -284,11 +284,11 @@ def flags_on(judge: LLMClient,
 
 class Flagging(Protocol):
     """What a write-up's attempts call on: the flags on an answer, and the
-    flags on the answer kept said in its log."""
+    doubts on the answer kept."""
 
     def flags_on(self, answer: Mapping[str, str]) -> list[Flag]: ...
 
-    def logged(self, answer: Mapping[str, str]) -> None: ...
+    def doubts_on(self, answer: Mapping[str, str]) -> list[Flag]: ...
 
 
 class GroundingFor(Protocol):
@@ -308,8 +308,9 @@ class GroundingFor(Protocol):
 
 class Grounding:
     """The grounding judge as a write-up's attempts call on it: its flags on an
-    answer, to send back - or, on the answer kept, said in the writer's log.
-    Nothing where there is no judge.
+    answer, to send back - or, on the answer kept, its doubts, said in the
+    writer's log and handed back for the review. Nothing where there is no
+    judge.
 
     Built once per write-up with what does not change between its attempts:
     the record the answer is judged against, the rows a flag may cite, what is
@@ -341,12 +342,18 @@ class Grounding:
         return flags_on(self._judge, record=self._record, answer=answer, rows=self._rows,
                         scope=self._scope)
 
-    def logged(self, answer: Mapping[str, str]) -> None:
-        """Each of the judge's flags on `answer` said in the writer's log."""
-        for flag in self.flags_on(answer):
+    def doubts_on(self, answer: Mapping[str, str]) -> list[Flag]:
+        """The judge's flags on `answer`, the answer kept: each said in the
+        writer's log with the judge's reason, and handed back for the review,
+        where a person settles it."""
+        doubts = self.flags_on(answer)
+
+        for flag in doubts:
             self._logger.warning(self._logged_as, extra={
                 "incident_id": self._incident_id, "fields": list(flag.fields),
                 "quote": flag.quote, "rows": list(flag.rows), "why": flag.why})
+
+        return doubts
 
 
 def faults_of(flags: Sequence[Flag]) -> list[str]:
@@ -422,12 +429,14 @@ def _as_compared(text: str) -> str:
 
 
 def _asked(record: str, answer: Mapping[str, str], scope: Sequence[str]) -> Transcript:
-    """The one message the judge gets: the record whole, the answer by field,
-    and what it is not to judge."""
-    return [Ask(text="\n".join([
-        "The record:",
-        record,
-        "",
+    """What the judge gets: the record whole, then the answer by field and what
+    it is not to judge.
+
+    The record in a block of its own, marked to be cached: it is the same on
+    every read of one write-up and the answer is not. Sent in one block with
+    the answer, it was written to the cache at a premium on every read and
+    never read back; on its own, a second read is served it from the cache."""
+    return [Ask(text="\n".join(["The record:", record]), cached=True), Ask(text="\n".join([
         "The document, by field:",
         *(f"{field}: {text}" for field, text in answer.items()),
         "",

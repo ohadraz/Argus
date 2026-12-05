@@ -1090,14 +1090,16 @@ class Built(NamedTuple):
 
 class AGrounding:
     """A grounding that keeps what it was built with, every answer it is asked to
-    judge and every answer it is asked to log, and flags each answer it judges
-    as the next of `flags` says."""
+    judge and every answer kept it is asked for its doubts on, flags each answer
+    it judges as the next of `flags` says, and doubts every answer kept with
+    `doubting`."""
 
-    def __init__(self, flags: Sequence[list[Flag]]) -> None:
+    def __init__(self, flags: Sequence[list[Flag]], doubting: Sequence[Flag] = ()) -> None:
         self._flags = list(flags)
+        self._doubts = list(doubting)
         self.built: Kept[Built] = Kept()
         self.judged: Kept[dict[str, str]] = Kept()
-        self.logged_answers: Kept[dict[str, str]] = Kept()
+        self.doubted: Kept[dict[str, str]] = Kept()
 
     def __call__(self, judge: LLMClient | None, record: str, rows: frozenset[str],
                  scope: Sequence[str], incident_id: str, *, logger: logging.Logger,
@@ -1112,14 +1114,16 @@ class AGrounding:
                                  "expected.")
         return self._flags.pop(0)
 
-    def logged(self, answer: Mapping[str, str]) -> None:
-        self.logged_answers.take(dict(answer))
+    def doubts_on(self, answer: Mapping[str, str]) -> list[Flag]:
+        self.doubted.take(dict(answer))
+        return list(self._doubts)
 
 
-def a_grounding_flagging(*flags: list[Flag]) -> AGrounding:
+def a_grounding_flagging(*flags: list[Flag], doubting: Sequence[Flag] = ()) -> AGrounding:
     """A grounding flagging the first answer it judges with the first of
-    `flags`, the second with the second, and so on."""
-    return AGrounding(flags)
+    `flags`, the second with the second, and so on - and doubting the answer
+    kept with `doubting`, none unless said."""
+    return AGrounding(flags, doubting)
 
 
 def hours_between(start: datetime, end: datetime) -> float:

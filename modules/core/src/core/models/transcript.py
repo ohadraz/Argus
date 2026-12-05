@@ -14,9 +14,16 @@ class Ask(BaseModel):
     and what earlier rounds already learned. Everything after it in a
     transcript is a record of what the model did and what it got back, so this
     is the one entry Argus writes as prose.
+
+    `cached` marks text asked again and again with something different after
+    it - a write-up's record, which its judge reads on every read - so the
+    next request is served it from the provider's cache rather than paying for
+    it in full. Only where the text stops being the same from one request to
+    the next: a mark on what differs is a cache write nothing reads back.
     """
 
     text: str
+    cached: bool = False
 
 
 class ToolResult(BaseModel):

@@ -38,9 +38,11 @@ from narration import A_REVISION, the_short_forms
 
 from postmortem_writing.answer import (
     CAUSAL_CHAIN_FIELD,
+    CAUSE_IN_PLAIN_WORDS_FIELD,
     LOGS_SHOW_SERVING_AS_BEFORE_FIELD,
     ROOT_CAUSE_FIELD,
     RULED_OUT_FIELD,
+    STILL_AT_RISK_FIELD,
     STOPS_THE_HARM_FIELD,
     SUBMIT_TOOL_NAME,
     WENT_WELL_FIELD,
@@ -69,8 +71,10 @@ from postmortem_writing.figures import (
     the_day_said_off_the_page,
     with_figures_written,
     with_figures_written_with_every_day,
+    written_in,
+    written_in_with_every_day,
 )
-from postmortem_writing.grounding import Flagging, Grounding, GroundingFor, faults_of
+from postmortem_writing.grounding import Flag, Flagging, Grounding, GroundingFor, faults_of
 from postmortem_writing.labels import (
     ACTION_PREFIX,
     AS_IT_RAN_PREFIX,
@@ -143,13 +147,16 @@ class AskingStopped(StrEnum):
 
 
 class Answered(NamedTuple):
-    """The answer kept, what the checks still found wrong with it, and why the
-    asking stopped where it stopped short - apart from the faults, since the
-    review says each in words of its own."""
+    """The answer kept, what the checks still found wrong with it, why the
+    asking stopped where it stopped short, and what the grounding judge still
+    doubts in it - each apart from the faults, since the review says each in
+    words of its own, and a doubt is for a person to settle, never a fault the
+    checks found."""
 
     answer: SubmittedPostmortem
     faults: list[str]
     stopped: AskingStopped | None = None
+    doubts: Sequence[Flag] = ()
 
 
 def answer_worth_writing(llm: LLMClient,
@@ -178,8 +185,9 @@ def answer_worth_writing(llm: LLMClient,
     An answer the checks pass is read by `judge`, where there is one, against
     the brief it was written from (`grounding`): a claim the record does not
     support is sent back as a fault like any other, once. On the answer kept
-    a flag withholds nothing - the document has no review line for meaning -
-    and is said in the log instead, flag by flag.
+    a flag withholds nothing: it is a doubt, said in the log with the judge's
+    reason and returned apart from the faults, for the review to leave to a
+    person - nothing has measured how often the judge is right.
 
     `grounding_for` is how the judge is called on: a seam, so this module's suite
     holds what the judge is handed and when, and leaves the grounding to its own.
@@ -242,13 +250,14 @@ def answer_worth_writing(llm: LLMClient,
         so_far = (second.answer, _every_one_of(second.faults))
         # Judged only where the checks passed, and its flags sent back only
         # where they never were: a claim told once and written again is kept,
-        # and said in the log.
+        # and doubted for the review.
+        doubts: list[Flag] = []
         if second.faults:
             found = second.faults
         elif _GROUNDING not in told:
             found = _the_faults_in(grounding, second.shown)
         else:
-            grounding.logged(second.shown)
+            doubts = _as_the_page_says(grounding.doubts_on(second.shown), figures, off_the_page)
             found = {}
         # Untold is what a check found that found nothing in the first answer:
         # a fault quotes the answer, so one it was told of in other words is
@@ -256,7 +265,7 @@ def answer_worth_writing(llm: LLMClient,
         untold = _every_one_of({check: said for check, said in found.items()
                                 if check not in told})
         if not untold:
-            return _finished(llm, so_far, cause_asked=cause_asked)
+            return _finished(llm, so_far, cause_asked=cause_asked, doubts=doubts)
 
         logger.warning("postmortem answer rejected", extra={"faults": untold})
 
@@ -277,10 +286,27 @@ def answer_worth_writing(llm: LLMClient,
 
         return _stopped(so_far, unreachable, cause_asked=cause_asked)
 
-    if not third.faults:
-        grounding.logged(third.shown)
+    return _finished(llm, (third.answer, _every_one_of(third.faults)), cause_asked=cause_asked,
+                     doubts=[] if third.faults else _as_the_page_says(
+                         grounding.doubts_on(third.shown), figures, off_the_page))
 
-    return _finished(llm, (third.answer, _every_one_of(third.faults)), cause_asked=cause_asked)
+
+def _as_the_page_says(doubts: list[Flag],
+                      figures: dict[str, Figure],
+                      off_the_page: date | None) -> list[Flag]:
+    """Each doubt's quote with the figures it names written in, as the page
+    says its sentence: the judge quotes the answer as it reads it, placeholders
+    kept, and a reader of the review shown `{Gbac1.7}` cannot find the sentence
+    on the page. A quote from the two sentences the summary carries is written
+    as the summary says them, each instant dated against `off_the_page`, where
+    it needs one."""
+    in_the_summary = {CAUSE_IN_PLAIN_WORDS_FIELD, STILL_AT_RISK_FIELD}
+
+    return [doubt.model_copy(update={"quote": (
+                written_in_with_every_day(doubt.quote, figures, off_the_page)
+                if off_the_page is not None and in_the_summary.intersection(doubt.fields)
+                else written_in(doubt.quote, figures))})
+            for doubt in doubts]
 
 
 def _stopped(so_far: tuple[SubmittedPostmortem, list[str]],
@@ -323,7 +349,7 @@ def _the_grounding(grounding_for: GroundingFor, judge: LLMClient | None, asked: 
                    given: Given, incident_id: str) -> Flagging:
     """The grounding judge as the write-up's attempts call on it: once an
     answer the checks passed, with its flags as faults - or, on the answer
-    kept, its flags said in the log."""
+    kept, its doubts, for the review."""
     record = "\n".join(exchange.text for exchange in asked if isinstance(exchange, Ask))
 
     return grounding_for(judge, record, given.labels | given.timeline_rows, WRITE_UP_SCOPE,
@@ -340,12 +366,15 @@ def _the_faults_in(grounding: Flagging, shown: dict[str, str]) -> dict[str, list
 def _finished(llm: LLMClient,
               reading: tuple[SubmittedPostmortem, list[str]],
               *,
-              cause_asked: bool) -> Answered:
+              cause_asked: bool,
+              doubts: Sequence[Flag] = ()) -> Answered:
     """The answer kept: its chain in order, and - where the model was not asked
-    what the cause was - the cause fields as the document writes them."""
+    what the cause was - the cause fields as the document writes them, with
+    the judge's doubts on it."""
     answer, faults = _with_its_chain_in_order(llm, reading)
 
-    return Answered(answer if cause_asked else _with_no_cause_named(answer), faults)
+    return Answered(answer if cause_asked else _with_no_cause_named(answer), faults,
+                    doubts=doubts)
 
 
 def _with_no_cause_named(answer: SubmittedPostmortem) -> SubmittedPostmortem:

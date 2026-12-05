@@ -18,6 +18,7 @@ is.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from typing import Final, Protocol
 
 from core.llm import LLMClient
@@ -121,7 +122,8 @@ class Review(Protocol):
                  *,
                  reaches_a_cause: bool,
                  rests_on_an_unrun_reading: bool | None = None,
-                 stopped: AskingStopped | None = None) -> list[ReviewCriterion]: ...
+                 stopped: AskingStopped | None = None,
+                 doubts: Sequence[str] = ()) -> list[ReviewCriterion]: ...
 
 
 def write_postmortem(evidence: IncidentEvidence,
@@ -147,8 +149,8 @@ def write_postmortem(evidence: IncidentEvidence,
     ends the asking, as on a run's last try, rather than the run.
     """
     measured = measure(evidence, sources)
-    answer, faults, stopped = ask(llm, evidence, measured, judge=judge,
-                                  outage_ends_it=outage_ends_it)
+    answer, faults, stopped, doubts = ask(llm, evidence, measured, judge=judge,
+                                          outage_ends_it=outage_ends_it)
     shown = the_evidence_labelled(evidence, measured)
 
     if faults:
@@ -259,7 +261,7 @@ def write_postmortem(evidence: IncidentEvidence,
     return document.model_copy(update={
         "review": review(document, faults, reaches_a_cause=answer.reaches_a_cause,
                          rests_on_an_unrun_reading=answer.cause_rests_on_an_unrun_reading,
-                         stopped=stopped)
+                         stopped=stopped, doubts=[doubt.quote for doubt in doubts])
     })
 
 

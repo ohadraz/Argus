@@ -851,6 +851,16 @@ def _a_message_for(exchange: Exchange) -> MessageParam:
     rather than reconstructed here.
     """
     if isinstance(exchange, Ask):
+        if exchange.cached:
+            # Only a block can carry the mark; an Ask that is not marked stays
+            # the plain string it always was, so no request already recorded
+            # changes by a byte.
+            return {
+                ROLE_KEY: USER_ROLE,
+                CONTENT_KEY: [TextBlockParam(type=TEXT_TYPE, text=exchange.text,
+                                             cache_control=EPHEMERAL_CACHE)],
+            }
+
         return {ROLE_KEY: USER_ROLE, CONTENT_KEY: exchange.text}
 
     if isinstance(exchange, ToolResults):

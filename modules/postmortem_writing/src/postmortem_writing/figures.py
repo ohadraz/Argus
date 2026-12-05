@@ -958,9 +958,16 @@ def with_figures_written_with_every_day(answer: SubmittedPostmortem,
     instant it names dated against `day` (`with_every_day_said`) - a working's
     too: worked out from the figures as the model was shown them, an instant
     after the onset came out bare beside figures that said their day."""
-    return _with_figures_written_in(answer, with_every_day_said(figures, day),
-                                    lambda result: _with_the_day_said(
-                                        Figure(given=result, written=result), day))
+    return answer.with_each_sentence(lambda prose: written_in_with_every_day(prose, figures, day))
+
+
+def written_in_with_every_day(prose: str, figures: Mapping[str, Figure], day: date) -> str:
+    """`prose` written in as `written_in` writes it, with every instant it names
+    dated against `day` - one sentence as `with_figures_written_with_every_day`
+    writes each of an answer's."""
+    return written_in(prose, with_every_day_said(figures, day),
+                      dated=lambda result: _with_the_day_said(Figure(given=result, written=result),
+                                                              day))
 
 
 def _with_figures_written_in(answer: SubmittedPostmortem, figures: dict[str, Figure],

@@ -151,14 +151,14 @@ class Built(NamedTuple):
 
 class AGrounding:
     """A grounding that keeps what it was built with, every answer it is asked to
-    judge and every answer it is asked to log, and flags each answer it judges
-    as the next of `flags` says."""
+    judge and every answer it is asked for its doubts on, and flags each answer
+    it judges as the next of `flags` says."""
 
     def __init__(self, flags: Sequence[list[Flag]]) -> None:
         self._flags = list(flags)
         self.built: Kept[Built] = Kept()
         self.judged: Kept[dict[str, str]] = Kept()
-        self.logged_answers: Kept[dict[str, str]] = Kept()
+        self.doubted: Kept[dict[str, str]] = Kept()
 
     def __call__(self, judge: LLMClient | None, record: str, rows: frozenset[str],
                  scope: Sequence[str], incident_id: str, *, logger: logging.Logger,
@@ -173,8 +173,9 @@ class AGrounding:
                                  "expected.")
         return self._flags.pop(0)
 
-    def logged(self, answer: Mapping[str, str]) -> None:
-        self.logged_answers.take(dict(answer))
+    def doubts_on(self, answer: Mapping[str, str]) -> list[Flag]:
+        self.doubted.take(dict(answer))
+        return []
 
 
 def a_grounding_flagging(*flags: list[Flag]) -> AGrounding:

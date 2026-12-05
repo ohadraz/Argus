@@ -397,6 +397,119 @@ def test_an_analysis_with_faults_left_when_the_asking_stopped_says_both() -> Non
 
 
 @pytest.mark.unit
+def test_an_analysis_the_judge_doubts_a_claim_of_is_left_for_a_person_naming_it() -> None:
+    # The grounding judge's doubt on the answer kept: nothing measured how
+    # often it is right, so it is for a person to settle, and a cross would
+    # call it a fault the checks found. Named by the answer's own words, so the
+    # reader knows which sentence to check - competing-flag-changes-lead-mid-
+    # investigation's review said only that something somewhere was wrong.
+    some_claim = "the fallback went from on to off for all account page traffic"
+
+    Scenario() \
+        .given(
+            a_complete_document := _a_document()
+        ) \
+        .when(
+            lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
+                              doubts=[some_claim])
+        ) \
+        .then(
+            _says_because(ANALYSIS_COMPLETE, met=None,
+                          because=f'a claim the record may not hold: "{some_claim}"')
+        )
+
+
+@pytest.mark.unit
+def test_an_analysis_the_judge_doubts_two_claims_of_names_each_in_order() -> None:
+    some_claim = "the fallback went off for everyone"
+    another_claim = "nobody else changed a flag"
+
+    Scenario() \
+        .given(
+            a_complete_document := _a_document()
+        ) \
+        .when(
+            lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
+                              doubts=[some_claim, another_claim])
+        ) \
+        .then(
+            _says_because(ANALYSIS_COMPLETE, met=None,
+                          because=f'a claim the record may not hold: "{some_claim}"; '
+                                  f'a claim the record may not hold: "{another_claim}"')
+        )
+
+
+@pytest.mark.unit
+def test_an_analysis_with_faults_the_judge_also_doubts_a_claim_of_is_not_complete_saying_both(
+) -> None:
+    # The doubt changes no cross: the faults fail the analysis as they would
+    # alone, and the doubt is said after them.
+    some_claim = "the fallback went off for everyone"
+
+    Scenario() \
+        .given(
+            a_complete_document := _a_document()
+        ) \
+        .when(
+            lambda: review_of(a_complete_document, faults=[SOME_FAULT], reaches_a_cause=True,
+                              doubts=[some_claim])
+        ) \
+        .then(
+            _says_because(ANALYSIS_COMPLETE, met=False,
+                          because="the answer still had faults the checks found; "
+                                  f'a claim the record may not hold: "{some_claim}"')
+        )
+
+
+@pytest.mark.unit
+def test_an_analysis_resting_on_a_reading_the_judge_also_doubts_is_left_for_a_person_saying_both(
+) -> None:
+    # Open for the reading as it would be alone, and the doubt said after what
+    # would confirm the reading.
+    some_claim = "the divisor was zero every time"
+
+    Scenario() \
+        .given(
+            a_document_resting_on_a_reading := _a_document(causal_chain=[
+                _a_step("account pages failed"),
+                ChainStep(text="the divisor was zero",
+                          cites=[CitedEvidence(label="F1", text="dont care")])
+            ])
+        ) \
+        .when(
+            lambda: review_of(a_document_resting_on_a_reading, faults=[], reaches_a_cause=True,
+                              doubts=[some_claim])
+        ) \
+        .then(
+            _says_because(ANALYSIS_COMPLETE, met=None,
+                          because="the cause rests on F1, a reading of the source nothing ran; "
+                                  f'a claim the record may not hold: "{some_claim}"')
+        )
+
+
+@pytest.mark.unit
+def test_a_doubt_on_the_analysis_leaves_the_other_criteria_as_they_were() -> None:
+    # A claim of the model's is the analysis's; the timeline and the figures
+    # are written by code, and are no less collected for a sentence beside them.
+    dont_care_claim = "the fallback went off for everyone"
+
+    Scenario() \
+        .given(
+            a_complete_document := _a_document()
+        ) \
+        .when(
+            lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
+                              doubts=[dont_care_claim])
+        ) \
+        .then(
+            all_of(
+                _says_because(KEY_DATA_COLLECTED, met=True, because=None),
+                _says_because(IMPACT_ASSESSED, met=True, because=None)
+            )
+        )
+
+
+@pytest.mark.unit
 def test_an_analysis_that_tried_no_candidate_is_not_complete() -> None:
     # A chain of steps can end on a cause nothing confirmed. The document then
     # says, rightly, that it is not a confirmed cause - and a ticked box beside

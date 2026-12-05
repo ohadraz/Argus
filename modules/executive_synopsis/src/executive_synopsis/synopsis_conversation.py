@@ -95,9 +95,10 @@ def the_overview(llm: LLMClient,
     An overview the checks pass is read by `judge`, where there is one, against
     the postmortem it was written from (`document`, whose rows go by `labels`)
     and the ask that defines each figure it names. A claim neither supports is
-    sent back once, like any fault; on the last attempt a flag withholds
-    nothing - the overview the checks passed is sent - and is said in the log
-    instead, flag by flag.
+    sent back once, like any fault. The last attempt is not judged: a flag on
+    it would withhold nothing - the overview the checks passed is sent - and
+    the synopsis has no review for a doubt to be read on, so a read of it
+    would change nothing anyone reads.
 
     `grounding_for` is how the judge is called on: a seam, so this module's suite
     holds what the judge is handed and when, and leaves the grounding to its own.
@@ -135,7 +136,6 @@ def the_overview(llm: LLMClient,
 
     second, still = _reading_of(resubmitted, figures, said)
     if not still:
-        grounding.logged({OVERVIEW_FIELD: _overview_from(resubmitted) or ""})
         return Overview(text=second)
 
     logger.warning("executive overview given up", extra={"faults": still})
@@ -147,8 +147,8 @@ def the_overview(llm: LLMClient,
 def _the_grounding(grounding_for: GroundingFor, judge: LLMClient | None, asked: Transcript,
                    document: str, labels: frozenset[str], incident_id: str) -> Flagging:
     """The grounding judge as the overview's attempts call on it: on the first
-    the checks passed, with its flags to send back - or, on the last, its flags
-    said in the log.
+    the checks passed, with its flags to send back. The last attempt is not
+    judged.
 
     It reads the overview as the model wrote it, each figure still a name in
     braces, against the postmortem and the ask whose list says what each name

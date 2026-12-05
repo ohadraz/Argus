@@ -12,6 +12,7 @@ page shows them as written here.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Final
 
 from core.models import (
@@ -51,7 +52,8 @@ def review_of(document: PostmortemDocument,
               *,
               reaches_a_cause: bool,
               rests_on_an_unrun_reading: bool | None = None,
-              stopped: AskingStopped | None = None) -> list[ReviewCriterion]:
+              stopped: AskingStopped | None = None,
+              doubts: Sequence[str] = ()) -> list[ReviewCriterion]:
     """The five criteria, in Google's order, judged against `document`.
 
     `faults` are what the checks still found in the model's answer, and
@@ -82,6 +84,13 @@ def review_of(document: PostmortemDocument,
     loss was measured but whose end nothing could measure: a cross means the
     document fell short where Argus could have done more, and here the next
     step is a person's - which is what each says.
+
+    `doubts` are the claims of the answer kept that the grounding judge says
+    the record may not hold, each in the answer's own words. Nothing has
+    measured how often the judge is right, so a doubt is for a person to
+    settle: an analysis complete but for its doubts is left to one, naming
+    each, and one short already stays as it is, with the doubts said after its
+    own reasons. Never a fault the checks found, which a cross would say.
     """
     short = _what_the_analysis_lacks(document, faults, stopped, reaches_a_cause=reaches_a_cause)
     unrun = (_the_readings_it_rests_on(document, rests_on_an_unrun_reading)
@@ -103,6 +112,9 @@ def review_of(document: PostmortemDocument,
                                        for lack in short]))
     else:
         analysis = _a_criterion(ANALYSIS_COMPLETE, short)
+
+    if doubts:
+        analysis = _with_the_doubts(analysis, doubts)
 
     return [
         _the_key_data_collected(document),
@@ -203,6 +215,17 @@ def _the_impact_assessed(document: PostmortemDocument) -> ReviewCriterion:
 
     return ReviewCriterion(criterion=IMPACT_ASSESSED, met=None,
                            because=f"the loss is measured to {measured_to}; {end}")
+
+
+def _with_the_doubts(analysis: ReviewCriterion, doubts: Sequence[str]) -> ReviewCriterion:
+    """The analysis with the judge's doubts said after its own reasons, joined
+    as `_a_criterion` joins them - and, where it was met, left to a person."""
+    said = [f'a claim the record may not hold: "{quote}"' for quote in doubts]
+
+    return ReviewCriterion(criterion=analysis.criterion,
+                           met=None if analysis.met else analysis.met,
+                           because="; ".join([*([analysis.because] if analysis.because else []),
+                                              *said]))
 
 
 def _a_criterion(criterion: str, lacks: list[str]) -> ReviewCriterion:

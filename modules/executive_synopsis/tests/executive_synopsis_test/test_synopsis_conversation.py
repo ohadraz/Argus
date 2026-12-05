@@ -455,11 +455,11 @@ def test_an_overview_claim_the_grounding_flags_is_sent_back_naming_it() -> None:
 
 
 @pytest.mark.unit
-def test_an_overview_flagged_on_its_first_attempt_is_judged_on_its_second_only_in_the_log(
-) -> None:
+def test_an_overview_flagged_on_its_first_attempt_is_sent_on_its_second_unjudged() -> None:
     # The second attempt is the last, and a flag withholds nothing: an
-    # overview the checks pass is sent, and its flags said in the log rather
-    # than sent back.
+    # overview the checks pass is sent. The synopsis has no review for a doubt
+    # to be read on, so a judge's read of it would change nothing anyone reads
+    # - and it is not asked for.
     Scenario() \
         .given(
             a_model := a_model_answering_in_turn({OVERVIEW_FIELD: AN_OVERVIEW_CLAIMING_IT},
@@ -473,7 +473,7 @@ def test_an_overview_flagged_on_its_first_attempt_is_judged_on_its_second_only_i
             all_of(
                 _kept(AN_OVERVIEW_CLAIMING_IT_WRITTEN),
                 _judged(a_grounding, [{OVERVIEW_FIELD: AN_OVERVIEW_CLAIMING_IT}]),
-                _logged(a_grounding, [{OVERVIEW_FIELD: AN_OVERVIEW_CLAIMING_IT}])
+                _doubted(a_grounding, [])
             )
         )
 
@@ -506,7 +506,8 @@ def test_the_grounding_is_built_against_the_postmortem_s_rows_in_the_overview_s_
 @pytest.mark.unit
 def test_the_grounding_reads_no_overview_the_checks_sent_back() -> None:
     # The checks' faults are cheaper and certain; an overview they refuse is
-    # rewritten before anyone reads its meaning.
+    # rewritten before anyone reads its meaning - and the rewrite, the last
+    # attempt, is sent unjudged.
     Scenario() \
         .given(
             a_model := a_model_answering_in_turn({OVERVIEW_FIELD: AN_OVERVIEW_IN_DIGITS},
@@ -520,7 +521,7 @@ def test_the_grounding_reads_no_overview_the_checks_sent_back() -> None:
             all_of(
                 _kept(A_GOOD_OVERVIEW_WRITTEN),
                 _judged(a_grounding, []),
-                _logged(a_grounding, [{OVERVIEW_FIELD: A_GOOD_OVERVIEW}])
+                _doubted(a_grounding, [])
             )
         )
 
@@ -561,11 +562,11 @@ def _judged(grounding: AGrounding, expected: list[dict[str, str]]) -> Assertion[
     return assertion
 
 
-def _logged(grounding: AGrounding, expected: list[dict[str, str]]) -> Assertion[Overview]:
+def _doubted(grounding: AGrounding, expected: list[dict[str, str]]) -> Assertion[Overview]:
     def assertion(_: Overview) -> bool:
-        if grounding.logged_answers.taken != expected:
-            raise AssertionError(f"Expected the grounding asked to log {expected}, got "
-                                 f"{grounding.logged_answers.taken}.")
+        if grounding.doubted.taken != expected:
+            raise AssertionError(f"Expected the grounding asked for its doubts on {expected}, "
+                                 f"got {grounding.doubted.taken}.")
 
         return True
 

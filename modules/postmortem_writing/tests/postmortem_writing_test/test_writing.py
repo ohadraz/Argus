@@ -63,6 +63,7 @@ from core.models import (
 )
 from postmortem_writing import DeploymentChangesRecord, EngagedResponder, write_postmortem
 from postmortem_writing.answer import (
+    ROOT_CAUSE_FIELD,
     SubmittedFactor,
     SubmittedItem,
     SubmittedPostmortem,
@@ -78,6 +79,7 @@ from postmortem_writing.citations import (
 from postmortem_writing.conversation import Answered, AskingStopped, answer_worth_writing
 from postmortem_writing.detection_lesson import the_detection_lesson
 from postmortem_writing.estimate import DemandLevels, LatencyLevels, LoadLevels
+from postmortem_writing.grounding import Flag
 from postmortem_writing.log_groups import grouped
 from postmortem_writing.measuring import Measurements, measure
 from postmortem_writing.reviewing import review_of
@@ -508,6 +510,44 @@ def test_why_the_asking_stopped_goes_to_the_review_apart_from_the_faults(
         ) \
         .then(
             _reviewed_as_written(a_reviewer, [], stopped)
+        )
+
+
+@pytest.mark.unit
+def test_the_review_is_handed_what_the_judge_doubts_by_the_answer_s_words_apart_from_the_faults(
+) -> None:
+    # A doubt is for a person to settle, never a fault the checks found: the
+    # faults reach the review as they were, and each doubt as the quote the
+    # judge took from the answer - its reason stays in the log.
+    some_claim = "the fallback went off for everyone"
+    another_claim = "nobody else changed a flag"
+    dont_care_reason = "the record shows otherwise"
+    a_reviewer = _reviewing_that_returns([])
+
+    Scenario() \
+        .given(
+            an_answer_the_judge_doubts := _asking_that_answers(
+                a_submitted_answer(),
+                doubts=[Flag(quote=some_claim, rows=(), why=dont_care_reason,
+                             fields=(ROOT_CAUSE_FIELD,)),
+                        Flag(quote=another_claim, rows=(), why=dont_care_reason,
+                             fields=(ROOT_CAUSE_FIELD,))])
+        ) \
+        .when(
+            lambda: write_postmortem(an_evidence_bundle(),
+                                     some_sources(),
+                                     _dont_care_llm(),
+                                     measure=_measuring_that_returns(
+                                         a_measured_incident()),
+                                     ask=an_answer_the_judge_doubts,
+                                     disclose=_disclosing_that_returns([]),
+                                     review=a_reviewer)
+        ) \
+        .then(
+            all_of(
+                _reviewed_as_written(a_reviewer, []),
+                _reviewed_doubting(a_reviewer, [some_claim, another_claim])
+            )
         )
 
 
@@ -2098,9 +2138,11 @@ def _reports_the_readings(deploys: ChannelReading, flags: ChannelReading,
 
 def _asking_that_answers(answer: SubmittedPostmortem,
                          faults: list[str] | None = None,
-                         stopped: AskingStopped | None = None) -> MagicMock:
+                         stopped: AskingStopped | None = None,
+                         doubts: list[Flag] | None = None) -> MagicMock:
     asking = create_autospec(answer_worth_writing)
-    asking.return_value = Answered(answer, faults if faults is not None else [], stopped)
+    asking.return_value = Answered(answer, faults if faults is not None else [], stopped,
+                                   doubts if doubts is not None else [])
 
     return cast(MagicMock, asking)
 
@@ -2209,6 +2251,21 @@ def _reviewed_as_written(reviewing: MagicMock,
             raise AssertionError(
                 f"Expected the review to be told the asking stopped as [{stopped}], got "
                 f"[{stopped_as_reviewed}].")
+
+        return True
+
+    return assertion
+
+
+def _reviewed_doubting(reviewing: MagicMock,
+                       quotes: list[str]) -> Assertion[PostmortemDocument]:
+    """The review was handed exactly these quotes as the judge's doubts."""
+    def assertion(dont_care_document: PostmortemDocument) -> bool:
+        told = list(reviewing.call_args.kwargs.get("doubts", ()))
+
+        if told != quotes:
+            raise AssertionError(
+                f"Expected the review to be handed the doubts {quotes}, got {told}.")
 
         return True
 
