@@ -736,7 +736,14 @@ def test_a_window_always_holds_a_line_the_one_before_did_not() -> None:
     an_overlap_longer_than_half_a_window = 5
     some_window_in_lines = 5
     the_room_the_long_line_takes = 3
-    the_windows = [(1, 4), (4, 5), (5, 6), (6, 8)]
+    the_long_lines_number = some_lines.index(a_long_line) + 1
+    the_room_beside_it = some_window_in_lines - THE_HEADING_LINES - the_room_the_long_line_takes
+    the_windows = [
+        (1, the_long_lines_number - 1),
+        (the_long_lines_number - the_room_beside_it, the_long_lines_number),
+        (the_long_lines_number, the_long_lines_number + the_room_beside_it),
+        (the_long_lines_number + the_room_beside_it, len(some_lines))
+    ]
 
     Scenario() \
         .given(

@@ -2247,6 +2247,37 @@ def test_a_doubt_quoting_a_figure_by_its_name_is_kept_with_the_figure_written_in
 
 
 @pytest.mark.unit
+def test_a_doubt_on_the_summary_s_instant_is_kept_with_the_day_said_off_the_page() -> None:
+    # What is still at risk is carried by the summary, which is said off the
+    # page, where a time bare on its row reads as a time of the day it is read.
+    # A doubt quoting it is kept as the summary says it: in an incident Argus
+    # stopped the day after, with its line's day.
+    some_still_at_risk = "The fault anchored at {T1.2} is still in place."
+    the_doubt_as_quoted = Flag(quote=some_still_at_risk, rows=(), why=SOME_REASON_IT_IS_NOT,
+                               fields=(STILL_AT_RISK_FIELD,))
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(an_answer(still_at_risk=some_still_at_risk),
+                                                 an_answer(still_at_risk=some_still_at_risk)),
+            a_grounding := a_grounding_flagging([the_doubt_as_quoted],
+                                                doubting=[the_doubt_as_quoted])
+        ) \
+        .when(
+            lambda: answer_worth_writing(
+                a_model,
+                an_evidence_bundle(ended_at=ONSET + timedelta(days=1),
+                                   timeline=[a_timeline_entry("anchored on 07:44:29",
+                                                              at=ONSET)]),
+                a_measured_incident(), grounding_for=a_grounding)
+        ) \
+        .then(
+            _doubting_exactly([the_doubt_as_quoted.model_copy(update={
+                "quote": "The fault anchored at Sep 02, 07:44:29 UTC is still in place."})])
+        )
+
+
+@pytest.mark.unit
 def test_a_third_answer_flagged_again_is_kept_and_doubted_apart_from_faults() -> None:
     # The checks refused the first answer, the judge the second: each told
     # once, the third is the last, and the judge's doubts on it go to the

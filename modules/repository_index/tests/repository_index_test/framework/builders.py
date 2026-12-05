@@ -11,8 +11,8 @@ from core.embedding import Fits
 
 
 def everything_fits() -> Fits:
-    """An embedder's window nothing here reaches: the cases using it are about
-    where a file is cut, not about what the embedder reads."""
+    """An embedder's window nothing here reaches, for the cases not about what
+    the embedder reads."""
     fits: Mock = create_autospec(Fits, instance=True)
     fits.side_effect = lambda texts: [True for _ in texts]
 
