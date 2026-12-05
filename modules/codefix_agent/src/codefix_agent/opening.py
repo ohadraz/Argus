@@ -20,6 +20,7 @@ from collections.abc import Sequence
 from typing import Final
 
 from core import to_iso
+from core.llm import fenced
 from core.models import CodeSearch, FailureMode, Hypothesis, ThreadMessage, WhatArgusDid
 from narration import what_was_done
 
@@ -182,15 +183,19 @@ def _an_action_as_a_line(action: WhatArgusDid) -> str:
 
 
 def _a_lead_as_a_line(lead: ThreadMessage) -> str:
-    """One lead, its words quoted, and what the investigation made of it - or
-    that it never weighed it, where no investigation got to."""
-    line = f"- written at {to_iso(lead.written_at)}: \"{lead.text}\""
+    """One lead: when it was written and what the investigation made of it - or
+    that it never weighed it, where no investigation got to - then its words,
+    fenced, after what Argus says of it, so nothing the person wrote can pass
+    for that."""
+    line = f"- written at {to_iso(lead.written_at)}"
 
     if lead.weighing is None:
-        return f"{line} - {_UNWEIGHED}"
+        line = f"{line} - {_UNWEIGHED}"
+    else:
+        line = (f"{line} - the investigation found it {lead.weighing.standing.value}: "
+                f"{lead.weighing.reason}")
 
-    return (f"{line} - the investigation found it {lead.weighing.standing.value}: "
-            f"{lead.weighing.reason}")
+    return f"{line}\n{fenced(lead.text)}"
 
 
 def _and_what_it_already_wrote(hypothesis: Hypothesis | None) -> list[str]:

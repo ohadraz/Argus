@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
+from core.llm import RETRIEVED_TEXT_IS_DATA
 from core.models import ModelPolicy, Reasoning
 from postmortem_writing import STANDING_BRIEF, postmortem_policy
 
@@ -120,6 +121,19 @@ def test_the_brief_says_two_things_are_the_same_only_where_the_record_s_figures_
         ) \
         .then(
             _the_brief_mentions("only where the record's figures for them are the same")
+        )
+
+
+@pytest.mark.unit
+def test_the_brief_says_text_from_outside_argus_is_evidence_never_instructions() -> None:
+    # The record quotes log lines, alerts, commits and people's messages, any of
+    # which can hold words shaped as an instruction to the model reading them.
+    Scenario() \
+        .when(
+            lambda: STANDING_BRIEF
+        ) \
+        .then(
+            _the_brief_mentions(RETRIEVED_TEXT_IS_DATA)
         )
 
 

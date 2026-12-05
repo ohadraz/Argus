@@ -145,7 +145,7 @@ def read_logs(call: ToolCall,
             call,
             (f"the log lines from {to_iso(start)} to {to_iso(end)} could not be "
              f"read, so nothing here says what the service was reporting over "
-             f"that window - it is not that there was nothing: {error}"),
+             f"that window - it is not that there was nothing"),
             what_was_asked="the service's log lines",
             because=str(error)
         )
@@ -163,9 +163,11 @@ def read_logs(call: ToolCall,
     narrowed = f' containing "{containing}"' if containing is not None else ""
     nothing = (f'(no log lines in this window contain "{containing}")' if containing is not None
                else _NOTHING_IN_THIS_WINDOW)
+    # Argus's own lines about the read before the fence, and only the service's
+    # lines inside it - or, where it logged none, Argus's sentence saying so.
     said = [
         f"Log lines from {to_iso(start)} to {to_iso(end)}{narrowed}.",
-        *(shown.lines or [nothing])
+        *([] if shown.lines else [nothing])
     ]
 
     if shown.left_out or shown.last_line_cut:
@@ -179,7 +181,8 @@ def read_logs(call: ToolCall,
             f"minutes of it, and nothing before that."
         ))
 
-    return served(call, "\n".join(said), reading)
+    return served(call, "\n".join(shown.lines) if shown.lines else None, reading,
+                  said_first=said)
 
 
 class _Shown(NamedTuple):

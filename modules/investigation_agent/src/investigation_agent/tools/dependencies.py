@@ -59,8 +59,8 @@ def read_dependencies(call: ToolCall,
     except Exception as error:
         return could_not_be_read(
             call,
-            (f"the service register could not be read, so nothing here says "
-             f"whether a failing dependency belongs to this organisation: {error}"),
+            ("the service register could not be read, so nothing here says "
+             "whether a failing dependency belongs to this organisation"),
             what_was_asked="the service register",
             because=str(error)
         )
@@ -68,13 +68,12 @@ def read_dependencies(call: ToolCall,
     narrator.say(ServiceRegisterRead, dependencies=list(dependencies))
 
     if not dependencies:
-        return answered(call, _NOTHING_REGISTERED)
+        return answered(call, None, said_first=[_NOTHING_REGISTERED])
 
-    return answered(call, "\n".join([
-        f"What {service} depends on, as the organisation's service register "
-        f"records it:",
-        *(_one_line_about(dependency) for dependency in dependencies)
-    ]))
+    return answered(call,
+                    "\n".join(_one_line_about(dependency) for dependency in dependencies),
+                    said_first=[f"What {service} depends on, as the organisation's "
+                                f"service register records it:"])
 
 
 def _one_line_about(dependency: ServiceDependency) -> str:

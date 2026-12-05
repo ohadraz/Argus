@@ -89,9 +89,9 @@ def read_metrics(call: ToolCall,
         # arrive identically.
         return could_not_be_read(
             call,
-            (f"the metrics could not be read, so nothing here says what the "
-             f"service's per-minute figures were - it is not that the window was "
-             f"empty: {error}"),
+            ("the metrics could not be read, so nothing here says what the "
+             "service's per-minute figures were - it is not that the window was "
+             "empty"),
             what_was_asked="the service's metrics",
             because=str(error)
         )

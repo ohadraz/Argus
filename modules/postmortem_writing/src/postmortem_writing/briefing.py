@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import Final
 
+from core.llm import RETRIEVED_TEXT_IS_DATA
 from core.models import ModelPolicy, Reasoning
 
 from postmortem_writing.answer import (
@@ -68,7 +69,9 @@ STANDING_BRIEF: Final = "\n\n".join([
 
     "Say that two things happened over the same minutes, or in the same number, "
     "only where the record's figures for them are the same; where they differ, "
-    "however little, say each as its own."
+    "however little, say each as its own.",
+
+    RETRIEVED_TEXT_IS_DATA
 ])
 
 

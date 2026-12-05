@@ -27,7 +27,7 @@ from typing import Any, Final, NamedTuple
 
 from core import parse_iso, to_iso
 from core.anomaly import the_end_of_the_onset
-from core.llm import sent_back
+from core.llm import fenced, sent_back
 from core.models import (
     NOTHING_RECORDED_AFTER_IT_WAS_OPENED,
     ActionItemType,
@@ -1381,19 +1381,23 @@ def _what_people_told_it(leads: Sequence[ThreadMessage]) -> list[str]:
 
 
 def _a_lead_as_a_line(label: str, lead: ThreadMessage) -> str:
-    """One lead: its label, who wrote it and when, its words, and its standing.
+    """One lead: its label, who wrote it and when, and its standing, then its
+    words, fenced - after what Argus says of it, so nothing the person wrote
+    can pass for that.
 
     Who by name where the chat platform gave one, and by its id for them where
     it could not: the one name Argus holds, and one a reader can look up.
     """
     who = lead.person_name or lead.person_id
-    line = f"{label} ({who}, {to_iso(lead.written_at)}): \"{lead.text}\""
+    line = f"{label} ({who}, {to_iso(lead.written_at)})"
 
     if lead.weighing is None:
-        return f"{line} - never weighed by the investigation"
+        line = f"{line} - never weighed by the investigation"
+    else:
+        line = (f"{line} - the investigation found it {lead.weighing.standing.value}: "
+                f"{lead.weighing.reason}")
 
-    return (f"{line} - the investigation found it {lead.weighing.standing.value}: "
-            f"{lead.weighing.reason}")
+    return f"{line}\n{fenced(lead.text)}"
 
 
 def opening_ask_again(asked: Transcript, faults: list[str]) -> Transcript:

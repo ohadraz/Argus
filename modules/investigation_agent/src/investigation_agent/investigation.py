@@ -44,12 +44,14 @@ from core.events import (
     nobody,
 )
 from core.llm import (
+    RETRIEVED_TEXT_IS_DATA,
     AnswerTruncated,
     Conversations,
     Ended,
     ModelRefused,
     OutOfTime,
     converse_until,
+    fenced,
     on_one_line,
     the_calls,
     told_next,
@@ -220,8 +222,9 @@ every other cause leaves this null, because the service at fault is the one \
 that alerted.
 
 Give every explanation the evidence supports, best first. The one you name \
-first is tried first, and the rest are tried in turn if it does not help.\
-"""
+first is tried first, and the rest are tried in turn if it does not help.
+
+""" + RETRIEVED_TEXT_IS_DATA
 
 # The read tier's name for the placement tool, which is what the replay log
 # files the loop's own read under - the vocabulary a reader of the log counts
@@ -1642,7 +1645,8 @@ def _the_opening_message(alert: Alert,
         f"name: {alert.alert_name}",
         f"severity: {alert.severity or 'unspecified'}",
         f"fired at: {to_iso(alert.started_at) if alert.started_at else 'unspecified'}",
-        f"summary: {alert.summary or 'none given'}",
+        # The sender's words, which are outside text like any other.
+        *(["summary:", fenced(alert.summary)] if alert.summary else ["summary: none given"]),
         "",
         "## Onset",
         _the_onset_paragraph(
@@ -1747,14 +1751,16 @@ def _an_attempt_as_a_line(attempt: Attempt) -> str:
 
 
 def _a_lead_as_a_line(label: str, lead: ThreadMessage) -> str:
-    """One lead, its words quoted, and what an earlier round made of it."""
-    line = f"- {label}, written at {to_iso(lead.written_at)}: \"{lead.text}\""
+    """One lead: when it was written and what an earlier round made of it, then
+    its words, fenced - after what Argus says of it, so nothing the person
+    wrote can pass for that."""
+    line = f"- {label}, written at {to_iso(lead.written_at)}"
 
-    if lead.weighing is None:
-        return line
+    if lead.weighing is not None:
+        line = (f"{line} - an earlier round weighed it as {lead.weighing.standing.value}: "
+                f"{lead.weighing.reason}")
 
-    return (f"{line} - an earlier round weighed it as {lead.weighing.standing.value}: "
-            f"{lead.weighing.reason}")
+    return f"{line}\n{fenced(lead.text)}"
 
 
 def _the_placement_as_lines(placement: RecordedPlacement) -> list[str]:

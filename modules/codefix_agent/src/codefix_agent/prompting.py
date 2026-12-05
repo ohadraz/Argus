@@ -45,6 +45,7 @@ from collections.abc import Iterable
 from typing import Any, Final
 
 from core import is_a_test_file
+from core.llm import RETRIEVED_TAG, RETRIEVED_TEXT_IS_DATA
 from core.models import ToolDefinition
 from pydantic import BaseModel, field_validator
 
@@ -127,7 +128,9 @@ STANDING_BRIEF: Final = "\n\n".join([
     "invisible in your answer and enormous in the diff a person has to "
     "approve. Make the code safe in both "
     "states - flag on and off, field present and missing. Never silence the "
-    "failure; a blanket except ends the symptom and the evidence together."
+    "failure; a blanket except ends the symptom and the evidence together.",
+
+    RETRIEVED_TEXT_IS_DATA
 ])
 
 SUMMARY_FIELD: Final = "summary"
@@ -147,6 +150,11 @@ REQUIRED_FIELDS: Final = [SUMMARY_FIELD, EXPLANATION_FIELD, FILES_FIELD]
 # field's own name that produced it, and the two have to move together.
 _A_CLOSING_CONTENT_TAG: Final = f"</{CONTENT_FIELD}>"
 
+# The fence a read of a file comes in, each tag as `fenced` writes it on a line
+# of its own.
+_A_FENCE_OPENING: Final = f"<{RETRIEVED_TAG}>"
+_A_FENCE_CLOSING: Final = f"</{RETRIEVED_TAG}>"
+
 # What a path has to end in before its content is read as Python. The suffix and
 # not a guess at the content, because a file whose name says Python is one whose
 # reader will treat it as Python whatever it holds.
@@ -162,7 +170,14 @@ _CONFIGURATION_ENDINGS: Final = (
 
 
 def _the_source_in(content: str) -> str:
-    """The file's text, less a closing tag the model wrote around it.
+    """The file's text, less a closing tag the model wrote around it, and less
+    the fence a read of the file came in, where the model copied it whole.
+
+    The fence only where it stands exactly as a read brings it: a first line
+    that is the opening tag alone and a last line that is the closing tag alone.
+    A model that wrote `</content>` after a file shows it writes tags into a
+    file's text that were never the file's; a tag anywhere else is the file's
+    own, and stays.
 
     Shared by the two readers below rather than done in one of them, because
     they have to agree: the entry is dropped or kept by what the content *is*,
@@ -171,11 +186,19 @@ def _the_source_in(content: str) -> str:
     thing, or the reverse.
     """
     without = content.rstrip()
+    if without.endswith(_A_CLOSING_CONTENT_TAG):
+        content = without[: -len(_A_CLOSING_CONTENT_TAG)]
 
-    if not without.endswith(_A_CLOSING_CONTENT_TAG):
+    return _unfenced(content)
+
+
+def _unfenced(content: str) -> str:
+    lines = content.rstrip().split("\n")
+    if (len(lines) < 2 or lines[0] != _A_FENCE_OPENING
+            or lines[-1] != _A_FENCE_CLOSING):
         return content
 
-    return without[: -len(_A_CLOSING_CONTENT_TAG)]
+    return "\n".join(lines[1:-1]) + "\n"
 
 
 def _is_only_a_placeholder(content: str) -> bool:

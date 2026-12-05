@@ -89,13 +89,13 @@ def read_what_a_deployment_changed(
             call,
             (f"what the deployment of [{revision}] changed could not be read, so "
              f"nothing here says whether it shipped source code or a configuration "
-             f"value: {error}"),
+             f"value"),
             what_was_asked=f"what the deployment of [{revision}] changed",
             because=str(error)
         )
 
     if not changes.said:
-        return answered(call, _NOTHING_CAME_BACK)
+        return answered(call, None, said_first=[_NOTHING_CAME_BACK])
 
     narrator.say(DeploymentChangesRead, revision=revision, said=list(changes.said),
                  lists_every_file=changes.lists_every_file, comparison=changes.comparison,

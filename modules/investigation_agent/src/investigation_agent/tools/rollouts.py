@@ -58,14 +58,16 @@ def read_the_rollout(call: ToolCall,
         return could_not_be_read(
             call,
             (f"the rollout of [{service}] could not be read, so nothing here says "
-             f"whether the deployment that landed reached every replica: {error}"),
+             f"whether the deployment that landed reached every replica"),
             what_was_asked="how far the deployment had rolled out",
             because=str(error)
         )
 
     narrator.say(RolloutRead, account=account)
 
-    return answered(call, "\n".join(_as_the_model_reads_it(service, account)))
+    # Argus's sentences alone, quoting the platform's revision as the brief's
+    # sentence covers it - so no fence.
+    return answered(call, None, said_first=_as_the_model_reads_it(service, account))
 
 
 def _as_the_model_reads_it(service: str, account: RolloutAccount) -> list[str]:

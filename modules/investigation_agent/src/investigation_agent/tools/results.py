@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from core.llm import fenced
 from core.models import DeploymentChanges, Reading, ToolCall, ToolResult
 
 
@@ -70,12 +71,25 @@ class Served(NamedTuple):
     deployment_read: DeploymentRead | None = None
 
 
-def served(call: ToolCall, content: str, reading: Reading) -> Served:
-    """What the call asked for, as evidence about the incident."""
-    return Served(ToolResult(call_id=call.id, content=content), reading)
+def served(call: ToolCall,
+           read: str | None,
+           reading: Reading,
+           *,
+           said_first: Sequence[str] = ()) -> Served:
+    """What the call asked for, as evidence about the incident: Argus's own
+    lines about the read (`said_first`), then what the channel returned
+    (`read`), fenced - or Argus's lines alone, where it returned nothing.
+
+    Taken apart rather than handed in as one text, so a channel cannot put its
+    own sentences inside the fence, where outside text could pass for them and
+    the brief says nothing is to be followed, nor put outside text outside it."""
+    return Served(ToolResult(call_id=call.id, content=_told(read, said_first)), reading)
 
 
-def answered(call: ToolCall, content: str) -> Served:
+def answered(call: ToolCall,
+             read: str | None,
+             *,
+             said_first: Sequence[str] = ()) -> Served:
     """What the call asked for, where what it asked for has no window.
 
     Beside `served` rather than folded into it with an optional reading, because
@@ -87,8 +101,14 @@ def answered(call: ToolCall, content: str) -> Served:
     An optional `reading` on `served` would make the windowless case look like a
     windowed one somebody forgot to fill in, and a channel that genuinely forgot
     would then be indistinguishable from this.
+
+    Told as `served` tells it: Argus's lines first, what was returned fenced.
     """
-    return Served(ToolResult(call_id=call.id, content=content), reading=None)
+    return Served(ToolResult(call_id=call.id, content=_told(read, said_first)), reading=None)
+
+
+def _told(read: str | None, said_first: Sequence[str]) -> str:
+    return "\n".join([*said_first, *([fenced(read)] if read is not None else [])])
 
 
 def could_not_serve(call: ToolCall, why: str) -> Served:
@@ -127,12 +147,14 @@ def could_not_be_read(call: ToolCall,
     model's own mistakes as gaps in the evidence.
 
     `why` is the model's text and says what it now does not know, at whatever
-    length that takes. `what_was_asked` and `because` are the page's, and stay
-    apart for the reason `RememberingFailed` keeps its refusal apart: a read that
-    timed out and one that was refused are fixed by different people.
+    length that takes; the model is told `because` after it, fenced, since a
+    channel's failure can carry the words of whatever answered it - a server's
+    response body among them. `what_was_asked` and `because` are the page's, and
+    stay apart for the reason `RememberingFailed` keeps its refusal apart: a read
+    that timed out and one that was refused are fixed by different people.
     """
     return Served(
-        ToolResult(call_id=call.id, content=why, failed=True),
+        ToolResult(call_id=call.id, content=f"{why}:\n{fenced(because)}", failed=True),
         reading=None,
         unanswered=Unanswered(what_was_asked, because)
     )

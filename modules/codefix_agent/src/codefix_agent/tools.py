@@ -19,7 +19,7 @@ import logging
 from collections.abc import Collection, Mapping, Sequence
 from typing import Final
 
-from core.llm import served_by_name
+from core.llm import fenced, served_by_name
 from core.models import CodeSearch, ToolCall, ToolDefinition, ToolResult
 
 from codefix_agent.prompting import ANSWER_QUESTION, REPORT_NOTHING_TO_CHANGE, SUBMIT_FIX
@@ -100,16 +100,16 @@ def the_answer_to(call: ToolCall,
     try:
         return ToolResult(
             call_id=call.id,
-            content=_ran(
-                call, read_at, search, search_by_meaning, list_files, read_file
-            )
+            content=_ran(call, read_at, search, search_by_meaning, list_files, read_file)
         )
     except Exception as error:
         logger.warning("tool call failed", exc_info=True, extra={"tool": call.name})
 
+        # The error's own words fenced too: a failure can carry the body of
+        # whatever answered it.
         return ToolResult(
             call_id=call.id,
-            content=f"{type(error).__name__}: {error}",
+            content=f"{type(error).__name__}:\n{fenced(str(error))}",
             failed=True
         )
 
@@ -120,15 +120,18 @@ def _ran(call: ToolCall,
          search_by_meaning: MeaningSearcher,
          list_files: FileLister,
          read_file: FileReader) -> str:
+    """What the call came to, as the model reads it: what the repository
+    returned fenced, as text written outside Argus, and Argus's own sentences -
+    nothing found, no such tool - plain, so neither can pass for the other."""
     return served_by_name(call, {
         SEARCH_BY_MEANING_TOOL: lambda call: _searched_by_meaning(
             call, read_at, search_by_meaning
         ),
         SEARCH_TOOL: lambda call: _searched(call, read_at, search),
-        LIST_FILES_TOOL: lambda call: "\n".join(list_files(read_at)),
-        READ_FILE_TOOL: lambda call: read_file(
+        LIST_FILES_TOOL: lambda call: fenced("\n".join(list_files(read_at))),
+        READ_FILE_TOOL: lambda call: fenced(read_file(
             str(call.arguments.get(PATH_ARGUMENT, "")), read_at
-        )
+        ))
     }, unknown=lambda call: f"there is no tool called {call.name}")
 
 
@@ -144,7 +147,7 @@ def _searched_by_meaning(call: ToolCall,
     # more at stake: an empty answer here is ambiguous between an index
     # that holds nothing like this and an index that holds nothing at all,
     # and a model left to guess picks the reading that ends the work.
-    return "\n\n".join(near) if near else (
+    return fenced("\n\n".join(near)) if near else (
         "no passage in the repository reads like that - try describing the "
         "behaviour differently, or search for an exact string instead"
     )
@@ -159,4 +162,4 @@ def _searched(call: ToolCall, read_at: str, search: SourceSearcher) -> str:
     # reads it as a tool that failed and tries again with the same query;
     # told the repository does not contain the string, it searches for
     # something else, which is the move that finds the file.
-    return "\n".join(found) if found else "no line in the repository matches that"
+    return fenced("\n".join(found)) if found else "no line in the repository matches that"

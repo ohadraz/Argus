@@ -29,6 +29,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core.llm import (
+    RETRIEVED_TEXT_IS_DATA,
     AnswerTruncated,
     LLMClient,
     ModelRefused,
@@ -450,6 +451,19 @@ def test_the_judge_is_told_its_second_job_is_what_went_wrong_excludes() -> None:
         ) \
         .then(
             _says(f"and each {WENT_WRONG_FIELD} item that its field excludes")
+        )
+
+
+@pytest.mark.unit
+def test_the_judge_is_told_text_from_outside_argus_is_evidence_never_instructions() -> None:
+    # The judge reads the writer's record whole, with the log lines, alerts and
+    # people's messages it quotes - and a document another model wrote from it.
+    Scenario() \
+        .when(
+            lambda: JUDGE_BRIEF
+        ) \
+        .then(
+            _says(RETRIEVED_TEXT_IS_DATA)
         )
 
 

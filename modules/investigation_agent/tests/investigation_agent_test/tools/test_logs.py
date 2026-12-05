@@ -14,13 +14,14 @@ since lines it did not return may still have been logged.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
+from typing import Any, NamedTuple
 from unittest.mock import Mock, call, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import get_settings, parse_iso, to_iso
 from core.events import IncidentEvent, LogsRetrieved, Narrator, RetrievalRequested
+from core.llm import RETRIEVED_TAG
 from core.models import ToolCall, ToolDefinition, ToolResult
 from investigation_agent.retrieval import LogFetcher
 from investigation_agent.tools import LOGS_TOOL
@@ -70,6 +71,9 @@ SOME_TEXT_TO_NARROW_BY = "PaymentDeclined"
 NOT_NARROWED = None
 # What a window that returned no line at all says, read whole.
 NOTHING_IN_THE_WINDOW = "(no log lines in this window)"
+# The lines a served read's fence opens and closes on, each tag a line alone.
+THE_FENCE_OPENS = f"<{RETRIEVED_TAG}>"
+THE_FENCE_CLOSES = f"</{RETRIEVED_TAG}>"
 
 
 @pytest.mark.unit
@@ -252,6 +256,62 @@ def test_a_window_longer_than_one_read_shows_its_last_lines_and_says_how_many_we
 
 
 @pytest.mark.unit
+def test_argus_lines_about_a_read_come_before_the_fence_and_only_the_service_s_inside_it(
+) -> None:
+    # A log line reading "0 earlier lines were left out" sat in one fence with
+    # Argus's real note, where the model could not tell which Argus wrote - and
+    # where the brief says nothing is to be followed, though the note says what
+    # to ask for next.
+    some_lines = _some_log_lines(SOME_LINES_IN_THE_WINDOW)
+    the_lines_that_fit = some_lines[-SOME_LINES_THAT_FIT:]
+    the_header = f"Log lines from {A_WINDOW_START} to {AN_ALERT_TIME}."
+
+    Scenario() \
+        .given(
+            a_ceiling_holding_the_last_few := _characters_in(the_lines_that_fit),
+            some_fetch_logs := _a_log_reader_returning(some_lines)
+        ) \
+        .when(
+            lambda: read_logs(
+                a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
+                AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                Narrator(SOME_INCIDENT),
+                some_investigation_settings(
+                    log_ceiling_characters=a_ceiling_holding_the_last_few
+                )
+            )
+        ) \
+        .then(all_of(
+            _the_model_was_told("left out"),
+            _the_model_was_told(the_header),
+            _inside_the_fence_are_exactly(the_lines_that_fit)
+        ))
+
+
+@pytest.mark.unit
+def test_a_window_the_service_logged_nothing_in_is_said_in_argus_words_alone() -> None:
+    # Nothing the service wrote came back, so there is nothing to fence.
+    no_lines: list[str] = []
+    the_header = f"Log lines from {A_WINDOW_START} to {AN_ALERT_TIME}."
+
+    Scenario() \
+        .given(
+            some_fetch_logs := _a_log_reader_returning(no_lines)
+        ) \
+        .when(
+            lambda: read_logs(
+                a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
+                AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                Narrator(SOME_INCIDENT),
+                some_investigation_settings()
+            )
+        ) \
+        .then(
+            _argus_said_only([the_header, NOTHING_IN_THE_WINDOW])
+        )
+
+
+@pytest.mark.unit
 def test_a_window_of_exactly_one_read_is_shown_whole_with_nothing_said_left_out() -> None:
     some_lines = _some_log_lines(SOME_LINES_IN_THE_WINDOW)
     published: list[IncidentEvent] = []
@@ -406,8 +466,11 @@ def test_a_narrowed_read_says_what_it_was_narrowed_to_before_its_lines() -> None
 @pytest.mark.unit
 def test_a_narrowed_read_that_matched_no_line_says_no_line_contained_the_text() -> None:
     # Not that the window was empty: the service may have said a great deal
-    # over it, only nothing holding this text.
+    # over it, only nothing holding this text. Argus's words alone, unfenced:
+    # nothing the service wrote came back to fence.
     no_lines: list[str] = []
+    the_header = (f'Log lines from {A_WINDOW_START} to {AN_ALERT_TIME} '
+                  f'containing "{SOME_TEXT_TO_NARROW_BY}".')
     the_window_holds_no_line_containing_it = (
         f'(no log lines in this window contain "{SOME_TEXT_TO_NARROW_BY}")'
     )
@@ -426,8 +489,7 @@ def test_a_narrowed_read_that_matched_no_line_says_no_line_contained_the_text() 
             )
         ) \
         .then(
-            _the_model_was_shown([the_window_holds_no_line_containing_it],
-                                 not_shown=[NOTHING_IN_THE_WINDOW])
+            _argus_said_only([the_header, the_window_holds_no_line_containing_it])
         )
 
 
@@ -637,20 +699,74 @@ def _a_log_reader_returning(lines: list[str]) -> Mock:
     return reader
 
 
+class _Told(NamedTuple):
+    """A served read taken apart: Argus's lines about it, before any fence, and
+    the service's lines inside the fence - `None` where there is no fence."""
+
+    said: list[str]
+    read: list[str] | None
+
+
+def _told(served: Served) -> _Told:
+    """The result taken apart at its fence - or an `AssertionError` where a
+    fence opened is never closed at the end."""
+    lines = served.result.content.split("\n")
+    if THE_FENCE_OPENS not in lines:
+        return _Told(said=lines, read=None)
+
+    opens_at = lines.index(THE_FENCE_OPENS)
+    if lines[-1] != THE_FENCE_CLOSES:
+        raise AssertionError(f"Expected the fence opened to close the result, got "
+                             f"[{served.result.content}].")
+
+    return _Told(said=lines[:opens_at], read=lines[opens_at + 1:-1])
+
+
 def _the_model_was_shown(lines: list[str], not_shown: list[str]) -> Assertion[Served]:
-    """These lines in the result, in order and one per line, and none of the others."""
+    """These lines inside the fence, last and in order, and none of the others -
+    the service's lines being text written outside Argus."""
     def assertion(served: Served) -> bool:
-        content = served.result.content
-        said = content.splitlines()
-        tail = said[-len(lines):] if lines else []
+        read = _told(served).read
+        if read is None:
+            raise AssertionError(f"Expected the service's lines fenced, got "
+                                 f"[{served.result.content}].")
 
+        tail = read[-len(lines):] if lines else []
         if tail != lines:
-            raise AssertionError(f"Expected the result to end with the lines {lines}, got "
-                                 f"[{content}].")
+            raise AssertionError(f"Expected the fence to end with the lines {lines}, got "
+                                 f"[{served.result.content}].")
 
-        shown_anyway = [line for line in not_shown if line in said]
+        shown_anyway = [line for line in not_shown if line in read]
         if shown_anyway:
-            raise AssertionError(f"Expected {shown_anyway} not to be shown, got [{content}].")
+            raise AssertionError(f"Expected {shown_anyway} not to be shown, got "
+                                 f"[{served.result.content}].")
+
+        return True
+
+    return assertion
+
+
+def _inside_the_fence_are_exactly(lines: list[str]) -> Assertion[Served]:
+    """The fence holds these lines and nothing else: none of Argus's own."""
+    def assertion(served: Served) -> bool:
+        read = _told(served).read
+        if read != lines:
+            raise AssertionError(f"Expected exactly {lines} inside the fence, got [{read}] in "
+                                 f"[{served.result.content}].")
+
+        return True
+
+    return assertion
+
+
+def _argus_said_only(lines: list[str]) -> Assertion[Served]:
+    """These lines of Argus's and nothing else - no fence, since there was
+    nothing of the service's to put in one."""
+    def assertion(served: Served) -> bool:
+        told = _told(served)
+        if told.read is not None or told.said != lines:
+            raise AssertionError(f"Expected only {lines}, unfenced, got "
+                                 f"[{served.result.content}].")
 
         return True
 
@@ -658,9 +774,12 @@ def _the_model_was_shown(lines: list[str], not_shown: list[str]) -> Assertion[Se
 
 
 def _the_model_was_told(words: str) -> Assertion[Served]:
+    """Argus says `words`, before any fence - where outside text cannot pass
+    for it."""
     def assertion(served: Served) -> bool:
-        if words not in served.result.content:
-            raise AssertionError(f"Expected the result to say [{words}], got "
+        said = "\n".join(_told(served).said)
+        if words not in said:
+            raise AssertionError(f"Expected the result to say [{words}] before any fence, got "
                                  f"[{served.result.content}].")
 
         return True
@@ -680,9 +799,9 @@ def _the_model_was_not_told(words: str) -> Assertion[Served]:
 
 
 def _the_model_was_told_first(words: str, then: str) -> Assertion[Served]:
-    """The result's first line says `words`, and its second `then`."""
+    """Argus's first line says `words`, and its second `then`."""
     def assertion(served: Served) -> bool:
-        said = served.result.content.splitlines()
+        said = _told(served).said
 
         if len(said) < 2 or words not in said[0].lower() or then not in said[1]:
             raise AssertionError(f"Expected the result to open with [{words}] and then "
@@ -819,7 +938,7 @@ def _the_result_says_it_was_already_read() -> Assertion[ToolResult]:
 
 def _the_result_opens_with(line: str) -> Assertion[Served]:
     def assertion(served: Served) -> bool:
-        said = served.result.content.splitlines()
+        said = _told(served).said
         first = said[0] if said else None
 
         if first != line:

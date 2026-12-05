@@ -34,6 +34,7 @@ from core.llm.escapes import with_escapes_resolved
 from core.llm.line_breaks import on_one_line
 from core.llm.recorded_client import RecordedLLMClient
 from core.llm.replying import told_next
+from core.llm.retrieved import RETRIEVED_TAG, RETRIEVED_TEXT_IS_DATA, fenced
 from core.llm.sending_back import sent_back
 from core.llm.traced_client import TracedLLMClient
 from core.llm.turns import Ended, TurnPolicy, converse_until
@@ -52,6 +53,8 @@ __all__ = [
     "ModelRefused",
     "ModelUnavailable",
     "OutOfTime",
+    "RETRIEVED_TAG",
+    "RETRIEVED_TEXT_IS_DATA",
     "RecordedLLMClient",
     "RequestRejected",
     "Sent",
@@ -63,6 +66,7 @@ __all__ = [
     "build_llm_client",
     "conversations_through",
     "converse_until",
+    "fenced",
     "on_one_line",
     "sent_back",
     "served_by_name",

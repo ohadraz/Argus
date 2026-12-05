@@ -149,7 +149,7 @@ def read_changes(call: ToolCall,
             call,
             (f"the changes to {service} from {to_iso(start)} to {to_iso(end)} "
              f"could not be read, so nothing here says what changed over that "
-             f"window - it is not that nothing did: {error}"),
+             f"window - it is not that nothing did"),
             what_was_asked=f"what changed on {service}",
             because=str(error)
         )
@@ -161,12 +161,14 @@ def read_changes(call: ToolCall,
         changes=list(changes)
     )
 
-    return served(call, "\n".join([
-        f"Every recorded change to {service} from {to_iso(start)} to {to_iso(end)}.",
-        # Less where a person opens each change: that is for a reader of the
-        # document, and bears on no cause.
-        json.dumps([change.model_dump(exclude={"revision_source"}) for change in changes],
-                   indent=2)
-        if changes
-        else _NOTHING_IN_THIS_WINDOW
-    ]), reading)
+    header = f"Every recorded change to {service} from {to_iso(start)} to {to_iso(end)}."
+    if not changes:
+        return served(call, None, reading, said_first=[header, _NOTHING_IN_THIS_WINDOW])
+
+    # Less where a person opens each change: that is for a reader of the
+    # document, and bears on no cause.
+    return served(call,
+                  json.dumps([change.model_dump(exclude={"revision_source"})
+                              for change in changes], indent=2),
+                  reading,
+                  said_first=[header])

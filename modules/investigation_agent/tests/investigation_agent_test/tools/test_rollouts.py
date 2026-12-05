@@ -139,7 +139,8 @@ def test_a_converged_deployment_is_said_as_the_model_has_always_read_it() -> Non
     # deploy at the onset has been told it is not half-applied, which rules the
     # mode out and leaves the revision itself as the subject. Pinned whole,
     # because these are the words every recorded walk was answered in, and a
-    # rewording is a re-record.
+    # rewording is a re-record. Unfenced: the whole answer is Argus's sentence,
+    # and the platform's revision it quotes is covered by the brief.
     Scenario() \
         .given(platform := a_platform_reporting(a_converged_fleet())) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \

@@ -28,10 +28,18 @@ from codefix_agent.prompting import (
     SUMMARY_FIELD,
     SubmittedFix,
 )
+from core.llm import RETRIEVED_TAG, fenced
 from core.models import ToolDefinition
 
 SOME_PATH = "src/io_shop/spend_summary.py"
 SOME_CONTENT = "def average_spend_per_item_this_month(account):\n    return 0\n"
+# A file read as data rather than run, so a tag in it is not judged as Python.
+SOME_CONFIGURATION_PATH = "deploy/values-production.yaml"
+# The tag a model closed around a file, named for the field it wrote it into.
+A_CLOSING_CONTENT_TAG = "</content>"
+# The lines a read's fence opens and closes on.
+THE_FENCE_OPENS = f"<{RETRIEVED_TAG}>"
+THE_FENCE_CLOSES = f"</{RETRIEVED_TAG}>"
 
 
 @pytest.mark.unit
@@ -307,6 +315,48 @@ def test_a_file_wrapped_in_a_stray_closing_tag_is_read_without_it() -> None:
             })
         ) \
         .then(_the_patch_is({SOME_PATH: SOME_CONTENT}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("copied", [
+    fenced(SOME_CONTENT.rstrip("\n")),
+    fenced(SOME_CONTENT.rstrip("\n")) + "\n",
+    fenced(SOME_CONTENT.rstrip("\n")) + A_CLOSING_CONTENT_TAG
+], ids=["the-fence", "the-fence-and-a-line-break", "the-fence-and-a-closing-content-tag"])
+def test_a_file_copied_with_the_fence_its_read_came_in_is_read_without_it(copied: str) -> None:
+    # A file is read to the model fenced, and a model that writes `</content>`
+    # after a file writes tags that were never the file's. The fence copied
+    # whole would be written to the branch as the file's first and last lines.
+    Scenario() \
+        .when(
+            lambda: SubmittedFix.model_validate({
+                "summary": "dont care",
+                "files": [{"path": SOME_PATH, "content": copied}]
+            })
+        ) \
+        .then(_the_patch_is({SOME_PATH: SOME_CONTENT}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("own", [
+    f"{THE_FENCE_OPENS}\n{SOME_CONTENT}",
+    f"{SOME_CONTENT}{THE_FENCE_CLOSES}\n",
+    f"# {THE_FENCE_OPENS}\n{SOME_CONTENT}# {THE_FENCE_CLOSES}\n",
+    f"{SOME_CONTENT}x = \"{THE_FENCE_OPENS}\"\ny = \"{THE_FENCE_CLOSES}\"\n"
+], ids=["opened-and-never-closed", "closed-and-never-opened", "not-a-line-alone",
+        "inside-the-file"])
+def test_a_tag_that_is_not_the_whole_fence_is_the_file_s_own(own: str) -> None:
+    # Only a first line that is the opening tag alone and a last line that is
+    # the closing tag alone are the fence a read came in; any other is the
+    # file's, and is written as it is.
+    Scenario() \
+        .when(
+            lambda: SubmittedFix.model_validate({
+                "summary": "dont care",
+                "files": [{"path": SOME_CONFIGURATION_PATH, "content": own}]
+            })
+        ) \
+        .then(_the_patch_is({SOME_CONFIGURATION_PATH: own}))
 
 
 @pytest.mark.unit

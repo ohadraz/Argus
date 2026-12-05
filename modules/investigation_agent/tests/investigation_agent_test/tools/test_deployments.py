@@ -33,6 +33,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import new_id
 from core.events import DeploymentChangesRead, IncidentEvent, Narrator
+from core.llm import RETRIEVED_TAG, fenced
 from core.models import DeploymentChanges, DeploymentComparison, FileRead, Side, ToolCall
 from investigation_agent.retrieval import DeploymentDiffFetcher
 from investigation_agent.tools.deployments import (
@@ -111,7 +112,8 @@ def test_the_deployment_asked_about_is_the_one_the_model_named() -> None:
 @pytest.mark.unit
 def test_the_model_is_shown_the_lines_and_nothing_else() -> None:
     # Whether they list every file is the write-up's to use, never a line the
-    # model reads: what it is shown of a deploy is what it always was.
+    # model reads: what it is shown of a deploy is what it always was, fenced
+    # as text written outside Argus.
     the_read_tier = a_deployment_that_changed(WHAT_THE_READ_TIER_READ)
 
     Scenario() \
@@ -122,7 +124,7 @@ def test_the_model_is_shown_the_lines_and_nothing_else() -> None:
                 DONT_CARE_NARRATOR
             ).result.content
         ) \
-        .then(the_answer_was("\n".join(WHAT_THE_READ_TIER_SAID)))
+        .then(the_answer_was(fenced("\n".join(WHAT_THE_READ_TIER_SAID))))
 
 
 @pytest.mark.unit
@@ -229,6 +231,24 @@ def test_a_deployment_the_read_tier_had_nothing_to_say_about_is_still_answered()
             )
         ) \
         .then(_the_answer_is_not_empty())
+
+
+@pytest.mark.unit
+def test_a_deployment_the_read_tier_had_nothing_to_say_about_is_answered_in_argus_words_alone(
+) -> None:
+    # Nothing came back to fence, so what the model reads is Argus's sentence -
+    # which says what to do, and so must stand where it can be followed.
+    the_read_tier = a_deployment_that_changed(DeploymentChanges())
+
+    Scenario() \
+        .given(the_read_tier) \
+        .when(
+            lambda: read_what_a_deployment_changed(
+                a_call_about(THE_REVISION_DEPLOYED), SOME_SERVICE, the_read_tier,
+                DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(_nothing_was_fenced())
 
 
 @pytest.mark.unit
@@ -389,6 +409,17 @@ def _the_answer_mentions(expected: str) -> Assertion[Any]:
                 f"Expected the answer to mention [{expected}], and what the "
                 f"model is shown is: {answer.result.content}"
             )
+
+        return True
+
+    return assertion
+
+
+def _nothing_was_fenced() -> Assertion[Any]:
+    def assertion(answer: Any) -> bool:
+        if f"<{RETRIEVED_TAG}>" in answer.result.content:
+            raise AssertionError(f"Expected Argus's words alone, with no fence, and the model "
+                                 f"is shown [{answer.result.content}].")
 
         return True
 

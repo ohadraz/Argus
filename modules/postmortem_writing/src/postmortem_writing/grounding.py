@@ -38,6 +38,7 @@ from collections.abc import Mapping, Sequence
 from typing import Final, Protocol
 
 from core.llm import (
+    RETRIEVED_TEXT_IS_DATA,
     LLMClient,
     ModelDidNotAnswer,
     ModelUnavailable,
@@ -169,6 +170,8 @@ JUDGE_BRIEF: Final = "\n".join([
     "point again, not drawing a different lesson from the same facts. In why, say which "
     "part it breaks and where the document or the record already says it; in rows, name "
     "that line or field.",
+    "",
+    RETRIEVED_TEXT_IS_DATA,
     "",
     f"Answer by calling {JUDGE_TOOL_NAME} once, with every claim you judged."
 ])
