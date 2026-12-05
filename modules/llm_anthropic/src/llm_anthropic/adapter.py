@@ -21,6 +21,7 @@ Anthropic's catalogue answers each agent.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import random
@@ -37,6 +38,7 @@ import anthropic
 import httpx2
 from anthropic.types import (
     CacheControlEphemeralParam,
+    ContentBlockParam,
     Message,
     MessageParam,
     OutputConfigParam,
@@ -73,6 +75,7 @@ from core.models import (
     ToolResults,
     Transcript,
     Turn,
+    Verbatim,
 )
 from pydantic import Field
 
@@ -105,6 +108,7 @@ TEXT_TYPE: Final = "text"
 TOOL_RESULT_TYPE: Final = "tool_result"
 TOOL_USE_TYPE: Final = "tool_use"
 THINKING_TYPE: Final = "thinking"
+REDACTED_THINKING_TYPE: Final = "redacted_thinking"
 MESSAGE_TYPE: Final = "message"
 
 END_TURN_STOP_REASON: Final = "end_turn"
@@ -380,6 +384,25 @@ SUMMARISED_THINKING: Final = ThinkingConfigAdaptiveParam(
 # text.
 _A_TURN_THAT_SAID_NOTHING: Final = "(This turn said nothing.)"
 
+# The blocks that hold a turn's reasoning, sent back only beside the history
+# they were made in.
+_THOUGHTS: Final = frozenset({THINKING_TYPE, REDACTED_THINKING_TYPE})
+
+# How a request asks for a thought whose history changed to be dropped rather
+# than refused, and the beta that lets it ask: sent only by a client that sends
+# thinking back. Anthropic's spellings, from its reference.
+BLOCK_BINDING_KEY: Final = "block_binding"
+PREFIX_MISMATCH_BEHAVIOR_KEY: Final = "prefix_mismatch_behavior"
+DROP_BLOCK: Final = "drop_block"
+THINKING_BINDING_BETA: Final = "thinking-binding-controls-2026-08-01"
+BETA_HEADER: Final = "anthropic-beta"
+EXTRA_HEADERS_KEY: Final = "extra_headers"
+THINKING_KEY: Final = "thinking"
+# Where a response under that beta lists what the API did to the request, and
+# the entry it writes for a thought it dropped.
+INPUT_TRANSFORMATIONS_KEY: Final = "input_transformations"
+THINKING_DROPPED_TYPE: Final = "thinking_dropped"
+
 # Named for the field rather than left as bare keys, like the vocabulary
 # above: these are Anthropic's spellings of how a turn ended, and a test
 # restating one would be a second opinion about a third party. `Final` for the
@@ -515,7 +538,8 @@ def _one_attempt(client: anthropic.Anthropic,
 
 def to_messages(transcript: Transcript,
                 *,
-                notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT
+                notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT,
+                echo_under: str | None = None
                 ) -> list[MessageParam]:
     """Renders a conversation Argus is holding as the messages the API expects.
 
@@ -529,7 +553,11 @@ def to_messages(transcript: Transcript,
     the same request up to its last turn, and its cached prefix holds.
 
     A `Turn`'s `reasoning` is not rendered here, deliberately; `to_turn` records
-    why, since that is where it was read out of the response.
+    why, since that is where it was read out of the response. Given
+    `echo_under` - what this request's system prompt and tools are, as the
+    client names them - a turn that kept its blocks goes back as the model sent
+    it instead (`_as_the_model_sent_it`), its thoughts with it where they are
+    still valid.
 
     Public rather than private because it is a pure function with real rules in
     it - which side each entry is attributed to, and that one turn's results
@@ -539,16 +567,26 @@ def to_messages(transcript: Transcript,
     messages: list[MessageParam] = []
 
     if notice_as is NoticeChannel.IN_THE_LAST_RESULT:
-        return [_a_message_for(exchange)
+        return [_a_message_sent_for(exchange, echo_under)
                 for exchange in _each_notice_in_what_it_follows(transcript)]
 
     for exchange in transcript:
         if isinstance(exchange, Notice):
             _say_the_notice(messages, exchange.text, notice_as)
         else:
-            messages.append(_a_message_for(exchange))
+            messages.append(_a_message_sent_for(exchange, echo_under))
 
     return messages
+
+
+def _a_message_sent_for(exchange: Ask | Turn | ToolResults, echo_under: str | None) -> MessageParam:
+    """One entry as the message it becomes: a turn that kept its blocks, as
+    the model sent it, where its thinking is sent back; everything else as
+    Argus reads it."""
+    if isinstance(exchange, Turn) and echo_under is not None and exchange.verbatim is not None:
+        return _as_the_model_sent_it(exchange.verbatim, echo_under)
+
+    return _a_message_for(exchange)
 
 
 def _each_notice_in_what_it_follows(transcript: Transcript) -> list[Ask | Turn | ToolResults]:
@@ -570,9 +608,9 @@ def _each_notice_in_what_it_follows(transcript: Transcript) -> list[Ask | Turn |
 
         if isinstance(last, ToolResults):
             *before, final = last.results
-            folded[-1] = ToolResults(results=[
+            folded[-1] = last.model_copy(update={"results": [
                 *before, final.model_copy(update={"content": final.content + said})
-            ])
+            ]})
         elif isinstance(last, Ask):
             folded[-1] = last.model_copy(update={"text": last.text + said})
         else:
@@ -580,6 +618,31 @@ def _each_notice_in_what_it_follows(transcript: Transcript) -> list[Ask | Turn |
                              "turn or nothing at all")
 
     return folded
+
+
+def _as_the_model_sent_it(kept: Verbatim, bound_to: str) -> MessageParam:
+    """A turn sent back as its own blocks, for a request bound to `bound_to`.
+
+    Its thoughts go only where it was made beside the same system prompt and
+    tools. Argus adds a tool once, mid-conversation, so the turns made before
+    are a leading run, and leaving their thoughts out - every other block of
+    them as sent - keeps every later thought valid, where sending them would
+    have each request drop the first and every one after it.
+
+    A turn left with nothing but thoughts is followed by the words a turn that
+    said nothing is sent as: a thought's history ends before its own message,
+    so words after it leave it valid, and written the same way on every request
+    they leave every later history unchanged too.
+    """
+    blocks = [block for block in kept.blocks
+              if kept.bound_to == bound_to or block[TYPE_FIELD] not in _THOUGHTS]
+
+    if all(block[TYPE_FIELD] in _THOUGHTS for block in blocks):
+        blocks.append({TYPE_FIELD: TEXT_TYPE, TEXT_KEY: _A_TURN_THAT_SAID_NOTHING})
+
+    # The blocks as the API wrote them, which are what it reads back: typed as
+    # its content blocks here, where they go back to it unchanged.
+    return {ROLE_KEY: ASSISTANT_ROLE, CONTENT_KEY: cast(list[ContentBlockParam], blocks)}
 
 
 def _say_the_notice(messages: list[MessageParam], notice: str, channel: NoticeChannel) -> None:
@@ -657,7 +720,9 @@ def _strictly(schema: Any) -> Any:
     return schema
 
 
-def to_turn(message: Message, offered: Sequence[ToolDefinition] = ()) -> Turn:
+def to_turn(message: Message,
+            offered: Sequence[ToolDefinition] = (),
+            bound_to: str | None = None) -> Turn:
     """Reads one API response into the shape the loop works in.
 
     The other direction of `to_messages`, and here for the same reason: turning
@@ -678,22 +743,24 @@ def to_turn(message: Message, offered: Sequence[ToolDefinition] = ()) -> Turn:
     the only place it ever exists; what is not read out of it here is gone.
     Nothing that narrates goes near it.
 
-    It is not sent back either, and that is a decision rather than a rule.
-    Anthropic's guidance is to echo thinking blocks unchanged while a
-    conversation continues on the same model, and `SUMMARISED_THINKING` means
-    the blocks hold real reasoning text rather than empty shells - so something
-    is genuinely being dropped. Against that: on Sonnet 5 they were not
-    load-bearing, so dropping them was neither an error nor a repriced turn -
-    and whether that holds on Sonnet 5.5 and Opus 5.5, which the agents now run
-    on, is unmeasured; nothing is replayed, so the history-editing check has
-    nothing to refuse. The benefit is below the investigator eval's resolution,
-    where five of six cases already sit at 50/50 - on rows that all asked
-    Opus 5 at high with no brief, not the configured model - and the cost is
-    not linear, since every turn's reasoning would be resent by every turn
-    after it - quadratic across a walk of up to twelve rounds per
-    investigation. The eval's own rows price that side exactly, each carrying
-    what its run was billed, which is the measurement to take when the eval
-    grows a case sharp enough to make the other side worth paying for.
+    It is not sent back either, unless a client is told to send it (`bound_to`,
+    below), and that is a decision rather than a rule. Anthropic's guidance is
+    to send thinking blocks back unchanged while a conversation continues on
+    the same model, and `SUMMARISED_THINKING` means the blocks hold real
+    reasoning text rather than empty shells - so something is genuinely being
+    dropped. Against that: on Sonnet 5 they were not load-bearing, and whether
+    that holds on Sonnet 5.5 and Opus 5.5 is the investigator eval's to
+    measure. Sent back, each turn's reasoning joins the cached prefix: written
+    to the cache once and read on every later turn at the cache's price - but
+    the run's token bound charges every token read, cached or not, so it is
+    reached sooner, and an arm that loses may only have been cut off.
+
+    Given `bound_to` - what the request's system prompt and tools were, as the
+    client names them - the turn also keeps its blocks as they arrived
+    (`Verbatim`), to be sent back as the model sent them rather than as it is
+    read here: each block is valid only beside the history it was made in,
+    byte for byte, and Argus's reading of a turn is not that history. Without
+    it nothing is kept, and the turn is what it always was.
 
     Text is joined rather than taken first, because one turn's words arrive as
     however many blocks the API chose to break them into and they are one
@@ -748,8 +815,26 @@ def to_turn(message: Message, offered: Sequence[ToolDefinition] = ()) -> Turn:
         # measured zero rather than an absence a caller should have to decide
         # about.
         cache_read_tokens=message.usage.cache_read_input_tokens or 0,
-        cache_write_tokens=message.usage.cache_creation_input_tokens or 0
+        cache_write_tokens=message.usage.cache_creation_input_tokens or 0,
+        verbatim=None if bound_to is None else Verbatim(
+            blocks=tuple(block.model_dump(mode="json", exclude_none=True)
+                         for block in message.content),
+            bound_to=bound_to,
+            dropped=_thoughts_dropped_from(message)
+        )
     )
+
+
+def _thoughts_dropped_from(message: Message) -> int:
+    """How many thoughts the API left out of the request this answers, as its
+    `input_transformations` lists them - a field the SDK does not type, so read
+    from what it keeps beside the typed ones. Every kind of drop is counted,
+    whatever its reason: a sample whose thoughts were dropped measured less
+    than it was sent."""
+    listed = (message.model_extra or {}).get(INPUT_TRANSFORMATIONS_KEY) or []
+
+    return sum(1 for entry in listed
+               if isinstance(entry, dict) and entry.get(TYPE_FIELD) == THINKING_DROPPED_TYPE)
 
 
 def _every_input_token(usage: Usage) -> int:
@@ -1207,6 +1292,9 @@ class AnthropicProvider:
     # Where every client built sends a notice: the eval's arm, never a
     # deployment's setting.
     notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT
+    # Whether every client built sends each turn's thinking back: the eval's
+    # arm, never a deployment's setting.
+    echo_thinking: bool = False
 
     @property
     def name(self) -> str:
@@ -1214,7 +1302,7 @@ class AnthropicProvider:
 
     def client(self, policy: ModelPolicy, /) -> LLMClient:
         return AnthropicLLMClient(self.settings, policy=policy, client=self.sdk,
-                                  notice_as=self.notice_as)
+                                  notice_as=self.notice_as, echo_thinking=self.echo_thinking)
 
 
 class AnthropicLLMClient:
@@ -1234,7 +1322,8 @@ class AnthropicLLMClient:
                  sleep: Callable[[float], None] = time.sleep,
                  jitter: Callable[[], float] = random.random,
                  bounded: Bounded = within_the_time,
-                 notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT) -> None:
+                 notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT,
+                 echo_thinking: bool = False) -> None:
         """Builds the SDK client this talks through, unless handed one.
 
         `policy` is which model answers and how hard it is asked to think, and
@@ -1257,10 +1346,14 @@ class AnthropicLLMClient:
         what waits for one attempt no longer than the time left.
 
         `notice_as` is where a notice goes on the wire (`NoticeChannel`): the
-        eval's arm, and where it always went for everyone else.
+        eval's arm, and where it always went for everyone else. `echo_thinking`
+        is the other eval's arm: each turn kept as the model sent it and sent
+        back that way, its thoughts with it, and a thought whose history
+        changed dropped by the API rather than the request refused.
         """
         self._policy = policy
         self._notice_as = notice_as
+        self._echo_thinking = echo_thinking
         self._client = client if client is not None else an_sdk_for(settings)
         self._now = now
         self._wall_clock = wall_clock
@@ -1308,8 +1401,9 @@ class AnthropicLLMClient:
         """
         offered = [to_tool(tool) for tool in tools]
         room = max_tokens if max_tokens is not None else self._policy.max_output_tokens
+        bound_to = self._binding_of(offered) if self._echo_thinking else None
 
-        answer = self._answered(transcript, offered, room, within)
+        answer = self._answered(transcript, offered, room, within, bound_to)
 
         error_type = _STOP_REASON_ERRORS.get(answer.stop_reason or "")
         if error_type is not None:
@@ -1323,13 +1417,25 @@ class AnthropicLLMClient:
                 billed=_what_it_cost(answer)
             )
 
-        return to_turn(answer, tools)
+        return to_turn(answer, tools, bound_to=bound_to)
+
+    def _binding_of(self, offered: list[ToolParam]) -> str:
+        """What a thought made under this request is bound to besides the
+        messages before it: the system prompt and the tools, the tools as a
+        set by name, as the API binds them. A digest, since only whether two
+        are the same is ever asked of it."""
+        system = _the_standing_brief(self._policy.brief) if self._policy.brief else None
+        bound = {SYSTEM_KEY: system,
+                 TOOLS_KEY: sorted(offered, key=lambda tool: str(tool[NAME_KEY]))}
+
+        return hashlib.sha256(json.dumps(bound, sort_keys=True).encode("utf-8")).hexdigest()
 
     def _answered(self,
                   transcript: Transcript,
                   offered: list[ToolParam],
                   room: int,
-                  within: float | None) -> Message:
+                  within: float | None,
+                  bound_to: str | None = None) -> Message:
         """One response, asked for whichever way this much room allows - and,
         given a time, inside it.
 
@@ -1343,7 +1449,7 @@ class AnthropicLLMClient:
         and all. Given one, the SDK's retries are off and the adapter makes
         them (`_inside_the_time`).
         """
-        asked = self._request(transcript, offered, room)
+        asked = self._request(transcript, offered, room, bound_to)
 
         if within is not None:
             return self._inside_the_time(asked, room, within)
@@ -1421,7 +1527,8 @@ class AnthropicLLMClient:
     def _request(self,
                  transcript: Transcript,
                  offered: list[ToolParam],
-                 room: int) -> MessageCreateParamsBase:
+                 room: int,
+                 bound_to: str | None = None) -> MessageCreateParamsBase:
         """Everything one turn asks for, as the arguments both ways take.
 
         Built once rather than at each call so the two cannot drift: a
@@ -1454,11 +1561,19 @@ class AnthropicLLMClient:
             output_config=OutputConfigParam(effort=EFFORT_ON_THE_WIRE[self._policy.effort]),
             thinking=SUMMARISED_THINKING,
             tools=offered,
-            messages=to_messages(transcript, notice_as=self._notice_as),
+            messages=to_messages(transcript, notice_as=self._notice_as, echo_under=bound_to),
         )
 
         if self._policy.brief:
             asked[SYSTEM_KEY] = _the_standing_brief(self._policy.brief)
+
+        # Only where thoughts are sent back: with none sent, nothing is bound,
+        # and the field would carry a beta header on every request for nothing.
+        if bound_to is not None:
+            sent = cast(dict[str, object], asked)
+            sent[THINKING_KEY] = {**SUMMARISED_THINKING,
+                                  BLOCK_BINDING_KEY: {PREFIX_MISMATCH_BEHAVIOR_KEY: DROP_BLOCK}}
+            sent[EXTRA_HEADERS_KEY] = {BETA_HEADER: THINKING_BINDING_BETA}
 
         # Absent rather than set to the API's default for every other agent:
         # the same meaning, but a different request, and every cached prefix

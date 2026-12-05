@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, model_validator
+from pydantic import (
+    BaseModel,
+    JsonValue,
+    SerializationInfo,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 
 class ToolCall(BaseModel):
@@ -21,6 +28,26 @@ class ToolCall(BaseModel):
     id: str
     name: str
     arguments: dict[str, Any]
+
+
+class Verbatim(BaseModel):
+    """A turn as its provider sent it, kept to be sent back unchanged.
+
+    The provider's own content blocks, in their order and to the byte, and what
+    the adapter says they are bound to besides the messages before them - for
+    a provider whose reasoning is valid only beside the history it was made in.
+    Argus's reading of the turn is the rest of `Turn`; this is never read here,
+    only carried, so the kernel knows nothing of what a block is.
+    """
+
+    blocks: tuple[dict[str, JsonValue], ...]
+    bound_to: str
+    # How many earlier thoughts the provider left out of the request that
+    # answered with this turn, because the history they were made beside had
+    # changed. Kept here, where a turn sent back exists at all, so a turn read
+    # the usual way is written as it always was; a turn whose request dropped
+    # thoughts was answered without some of the reasoning it was sent.
+    dropped: int = 0
 
 
 class Turn(BaseModel):
@@ -80,6 +107,22 @@ class Turn(BaseModel):
     # a double that does not cache reports.
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    # The turn as the provider sent it, where a client sends it back that way
+    # (`Verbatim`); none otherwise. Left out of what a turn is written as when
+    # there is none, so every record and recording of a turn read the usual way
+    # stays as it was, to the byte.
+    verbatim: Verbatim | None = None
+
+    @model_serializer(mode="wrap")
+    def _written_without_an_absent_verbatim(self,
+                                            handler: SerializerFunctionWrapHandler,
+                                            info: SerializationInfo) -> dict[str, JsonValue]:
+        written: dict[str, JsonValue] = handler(self)
+
+        if self.verbatim is None:
+            written.pop("verbatim", None)
+
+        return written
 
     @model_validator(mode="after")
     def _the_cache_counts_are_parts_of_the_input(self) -> Turn:

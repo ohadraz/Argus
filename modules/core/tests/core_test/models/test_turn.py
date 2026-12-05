@@ -17,10 +17,11 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
+    the_answer_was,
     the_error_mentioned,
 )
-from core.models.turn import Turn
-from pydantic import ValidationError
+from core.models.turn import Turn, Verbatim
+from pydantic import JsonValue, ValidationError
 
 DONT_CARE_TEXT = "dont care what it said"
 DONT_CARE_OUTPUT_TOKENS = 308
@@ -121,6 +122,68 @@ def test_a_turn_that_used_no_cache_is_accepted() -> None:
         .then(
             _its_input_was(some_input_tokens)
         )
+
+
+@pytest.mark.unit
+def test_a_turn_holding_nothing_verbatim_is_written_as_turns_always_were() -> None:
+    # Every turn a client that sends no thinking back reads, and every stored
+    # record and recording of one: a key written for nothing would change them
+    # all.
+    some_input_tokens = 1_200
+    every_key_a_turn_was_written_with = {"text", "reasoning", "tool_calls", "input_tokens",
+                                         "output_tokens", "cache_read_tokens",
+                                         "cache_write_tokens"}
+
+    Scenario() \
+        .given(
+            some_turn := Turn(text=DONT_CARE_TEXT, tool_calls=[], input_tokens=some_input_tokens,
+                              output_tokens=DONT_CARE_OUTPUT_TOKENS)
+        ) \
+        .when(
+            lambda: set(some_turn.model_dump(mode="json"))
+        ) \
+        .then(
+            _written_with_exactly(every_key_a_turn_was_written_with)
+        )
+
+
+@pytest.mark.unit
+def test_a_turn_holding_its_blocks_verbatim_reads_back_as_it_was_written() -> None:
+    # Stored and restored as any field is: a resumed walk sends back what the
+    # model sent, not a copy that lost a block or reordered one.
+    some_input_tokens = 1_200
+    some_blocks: tuple[dict[str, JsonValue], ...] = (
+        {"type": "thinking", "thinking": "the flag first", "signature": "sig"},
+        {"type": "text", "text": "the flag switched"})
+    some_binding = "some-binding"
+    some_thoughts_dropped = 1
+
+    Scenario() \
+        .given(
+            some_turn := Turn(text=DONT_CARE_TEXT, tool_calls=[], input_tokens=some_input_tokens,
+                              output_tokens=DONT_CARE_OUTPUT_TOKENS,
+                              verbatim=Verbatim(blocks=some_blocks, bound_to=some_binding,
+                                                dropped=some_thoughts_dropped))
+        ) \
+        .when(
+            lambda: Turn.model_validate(some_turn.model_dump(mode="json"))
+        ) \
+        .then(
+            the_answer_was(some_turn)
+        )
+
+
+def _written_with_exactly(expected: set[str]) -> Assertion[set[str]]:
+    def assertion(written: set[str]) -> bool:
+        if written != expected:
+            raise AssertionError(
+                f"Expected a turn written with the keys {sorted(expected)}, got "
+                f"{sorted(written)}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _its_input_was(expected: int) -> Assertion[Turn]:

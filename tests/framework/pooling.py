@@ -62,6 +62,8 @@ SETTINGS_COLUMNS = ("settings", "name", "value")
 HELD = "held"
 MISSED = "missed"
 UNANSWERED = "unanswered"
+CUT = "cut"
+DROPPED = "dropped"
 
 # Long enough that two different configurations will not collide in practice,
 # short enough to read a row without scrolling. It is an identity, not a
@@ -112,11 +114,34 @@ class Setup:
 class Outcome:
     """One sample as an eval scored it: whether it held, what it cost, and
     whether the model answered at all - a sample that did not held nothing,
-    and is filed apart from one that answered wrongly."""
+    and is filed apart from one that answered wrongly.
+
+    Two more are filed apart, for the samples that did not measure what their
+    arm is: one the token bound cut, which lost through the budget rather than
+    the reasoning, and one whose request had thoughts dropped, which measured
+    less than it was sent."""
 
     held: bool
     spent: Spend
     answered: bool = True
+    cut: bool = False
+    dropped: bool = False
+
+
+def _the_state_of(outcome: Outcome) -> str:
+    """What a sample's `held` column says: a dropped sample first, since it
+    measured less than its arm whatever it answered; then held, cut, missed or
+    unanswered."""
+    if outcome.dropped:
+        return DROPPED
+
+    if outcome.held:
+        return HELD
+
+    if outcome.cut:
+        return CUT
+
+    return MISSED if outcome.answered else UNANSWERED
 
 
 @dataclass(frozen=True)
@@ -219,7 +244,7 @@ def the_samples_taken(eval_name: str,
                     taken_at,
                     commit,
                     case,
-                    HELD if outcome.held else MISSED if outcome.answered else UNANSWERED,
+                    _the_state_of(outcome),
                     configuration.model,
                     configuration.effort,
                     configuration.settings,

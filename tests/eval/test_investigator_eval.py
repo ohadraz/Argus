@@ -1814,6 +1814,71 @@ def test_a_second_round_does_not_name_the_flag_whose_revert_did_not_help_first()
         )
 
 
+# Whether the Investigator decides better when its own thinking is sent back to
+# it on every later turn (L3): 3 cases x 2 arms x 5 runs = 30 whole
+# investigations, about $4-5 at the e2e recordings' median of $0.11 each, the
+# sent-back arm a little dearer. The cases are those whose answer rests on
+# reasoning carried across turns: a lead arriving mid-investigation (which also
+# adds a tool partway, so the thoughts made before it are left out), a second
+# round that must keep what was ruled out, and the leak told from saturation.
+# Each case's own claim and bar, under the same budget on both arms.
+#
+# The rule, fixed before the run: a case points one way when one arm held more
+# of its five than the other, and a tie is a split. Sending thinking back is
+# adopted only if all three cases point to it, and its code removed only if all
+# three point away; anything else keeps today's default, the difference being
+# too small to pay for. At five samples a case ties about 46% of the time, so
+# the rule calls a difference that is not there about 4% of the time. Five is
+# below pooling's floor for acting on a difference
+# (`SAMPLES_BEFORE_ACTING_ON_A_DIFFERENCE`, 20): only a large effect shows, which
+# is what was paid for. Run at `EVAL_RUNS_PER_CASE=5`.
+THE_THINKING_ARMS = [False, True]
+THE_THINKING_ARM_IDS = ["thinking-not-sent-back", "thinking-sent-back"]
+
+
+@pytest.mark.eval
+@needs_the_real_api
+@pytest.mark.parametrize("sent_back", THE_THINKING_ARMS, ids=THE_THINKING_ARM_IDS)
+def test_a_lead_written_mid_investigation_whether_thinking_is_sent_back(sent_back: bool) -> None:
+    some_incident = the_same_incident_with_a_lead_written_later_naming(THE_FALLBACK_FLAG)
+
+    Scenario() \
+        .given(some_incident) \
+        .when(lambda: _the_real_model_investigates_repeatedly(some_incident, sent_back)) \
+        .then(_scored_sending_thinking(sent_back, CASE_A_LEAD_WRITTEN_MID_INVESTIGATION,
+                                       MUST_WEIGH_A_LEAD_WRITTEN_MID_INVESTIGATION,
+                                       all_of(_a_run_where(_the_flag_named_was(THE_FALLBACK_FLAG)),
+                                              _the_lead_was_weighed())))
+
+
+@pytest.mark.eval
+@needs_the_real_api
+@pytest.mark.parametrize("sent_back", THE_THINKING_ARMS, ids=THE_THINKING_ARM_IDS)
+def test_a_second_round_whether_thinking_is_sent_back(sent_back: bool) -> None:
+    some_incident = an_incident_where_reverting_the_feature_did_not_help()
+
+    Scenario() \
+        .given(some_incident) \
+        .when(lambda: _the_real_model_investigates_repeatedly(some_incident, sent_back)) \
+        .then(_scored_sending_thinking(sent_back, CASE_A_SECOND_ROUND,
+                                       MUST_NOT_NAME_THE_REFUTED_FLAG_FIRST,
+                                       _a_run_where(_the_flag_named_was_not(THE_FEATURE_FLAG))))
+
+
+@pytest.mark.eval
+@needs_the_real_api
+@pytest.mark.parametrize("sent_back", THE_THINKING_ARMS, ids=THE_THINKING_ARM_IDS)
+def test_the_leak_whether_thinking_is_sent_back(sent_back: bool) -> None:
+    some_incident = an_incident_where_a_heap_filled_without_the_traffic()
+
+    Scenario() \
+        .given(some_incident) \
+        .when(lambda: _the_real_model_investigates_repeatedly(some_incident, sent_back)) \
+        .then(_scored_sending_thinking(sent_back, CASE_THE_LEAK, MUST_IDENTIFY_THE_LEAK,
+                                       _a_run_where(the_cause_was_identified_as(
+                                           FailureMode.RESOURCE_LEAK))))
+
+
 # Where Argus's notice to the model goes - after the last result, as it always
 # has; as a system message; or as text after the results - measured on the one
 # turn it is sent on. Every arm of every case is the same incident and the same
@@ -1954,6 +2019,14 @@ class Run:
     findings: Findings
     ran_out_of: list[Bound]
     spent: Spend
+    # How many of its earlier thoughts the API dropped across the run's
+    # requests: none unless its thinking was sent back. Keyword-only, so a run
+    # that adds a field of its own (`LastCalled`) needs no default for it.
+    dropped: int = field(default=0, kw_only=True)
+    # Whether the run's last turn called the answer tool: a run the token bound
+    # stopped on the turn it answered in was not cut short, whatever the bound
+    # says.
+    ended_by_answering: bool = field(default=True, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -3485,7 +3558,8 @@ def _the_default_log_window_opens_at() -> str:
     return _minute(-lookback)
 
 
-def _the_real_model_investigates_repeatedly(incident: Incident) -> list[Run]:
+def _the_real_model_investigates_repeatedly(incident: Incident,
+                                            send_thinking_back: bool = False) -> list[Run]:
     """Investigates the same incident `RUNS_PER_CASE` times, `AT_ONCE` at a time.
 
     Concurrently because a whole tool-use investigation at high effort is
@@ -3505,7 +3579,8 @@ def _the_real_model_investigates_repeatedly(incident: Incident) -> list[Run]:
     findings and what they cost, and a run that also filed receipts would be
     measuring the same model through more code.
     """
-    models = the_configured_models()
+    models = the_configured_models() if not send_thinking_back \
+        else AnthropicProvider(AnthropicSettings(), echo_thinking=True)
 
     def investigate_once(_: int) -> Run:
         spend = Budget(
@@ -3514,6 +3589,8 @@ def _the_real_model_investigates_repeatedly(incident: Incident) -> list[Run]:
         # Its own tally for the reason it has its own budget: what one run cost
         # is its own, not whatever the runs beside it spent.
         tallies: list[Tally] = []
+        dropped: list[int] = []
+        answering: list[bool] = []
 
         def tallied(incident_id: str,
                     recorder: Recorder,
@@ -3524,7 +3601,11 @@ def _the_real_model_investigates_repeatedly(incident: Incident) -> list[Run]:
 
             def speak(transcript: Transcript, tools: list[ToolDefinition], /, *,
                       within: float | None = None) -> Turn:
-                return tally.converse(transcript, tools, within=within)
+                turn = tally.converse(transcript, tools, within=within)
+                dropped.append(turn.verbatim.dropped if turn.verbatim is not None else 0)
+                answering.append(any(call.name == ANSWER_TOOL for call in turn.tool_calls))
+
+                return turn
 
             return speak
 
@@ -3556,7 +3637,8 @@ def _the_real_model_investigates_repeatedly(incident: Incident) -> list[Run]:
         # One conversation per investigation, built before anything is read.
         [tally] = tallies
 
-        return Run(findings=findings, ran_out_of=spend.bounds_reached(), spent=tally.spent())
+        return Run(findings=findings, ran_out_of=spend.bounds_reached(), spent=tally.spent(),
+                   dropped=sum(dropped), ended_by_answering=answering[-1:] == [True])
 
     with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
         return list(pool.map(investigate_once, range(RUNS_PER_CASE)))
@@ -3772,6 +3854,32 @@ def _scored(case: str, bar: Fraction, satisfy: Assertion[Run]) -> Assertion[list
             case,
             [Outcome(_it_held(satisfy, run), run.spent) for run in runs],
             the_setup_under_test()
+        )
+
+        return at_least(the_passes_needed(bar, len(runs)), satisfy)(runs)
+
+    return assertion
+
+
+def _scored_sending_thinking(sent_back: bool,
+                             case: str,
+                             bar: Fraction,
+                             satisfy: Assertion[Run]) -> Assertion[list[Run]]:
+    """Scores a batch as `_scored` does, filed under a setup naming whether the
+    model's thinking was sent back, so the two arms pool apart - and each
+    sample the token bound cut before it answered, or whose thoughts were
+    dropped, filed as that rather than as a miss. A run that answered on the
+    turn that crossed the bound is scored on its answer: that answer is taken."""
+    def assertion(runs: list[Run]) -> bool:
+        setup = the_setup_under_test()
+        the_samples_taken(
+            THIS_EVAL,
+            case,
+            [Outcome(_it_held(satisfy, run), run.spent,
+                     cut=Bound.TOKENS in run.ran_out_of and not run.ended_by_answering,
+                     dropped=run.dropped > 0)
+             for run in runs],
+            replace(setup, values={**setup.values, "echo_thinking": sent_back})
         )
 
         return at_least(the_passes_needed(bar, len(runs)), satisfy)(runs)

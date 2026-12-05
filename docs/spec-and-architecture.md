@@ -1430,6 +1430,22 @@ holds a conversation and nothing else: it has no business choosing a model, a
 token bound or an effort level, and the composition root that assembles the
 agent already knows which agent it is assembling.
 
+Each turn's thinking is read and kept on the turn, and is not sent back to the
+model on later turns. The adapter can send it back - a client's argument the
+investigator eval sets, never a deployment's - and then a turn goes back as the
+model sent it, its blocks in their order and bytes, rather than as Argus read it:
+a thought is valid only beside the system prompt, tools and messages it was made
+beside, byte for byte, and Argus's reading of a turn (text joined, arguments
+repaired) is not that history. Where the tools change mid-conversation - the
+Investigator offers `weigh_lead` once a lead has been shown - the thoughts made
+before the change are left out, oldest first, which keeps every later one
+valid; the request asks the API to drop, rather than refuse, any thought whose
+history Argus changed in a way nothing here knows of, and the drops are counted
+on the turn. Sent back, each turn's thinking joins the cached prefix, but the
+run's token bound charges every token read, cached or not, so it is reached
+sooner: both arms of the eval run under the same bound, and a sample the bound
+cut, or whose thoughts were dropped, is filed as that rather than as a miss.
+
 ## 18. Engineering Practices
 
 ### 18.1 Language and typing

@@ -223,7 +223,7 @@ from core.models.transcript import (
     ToolResults,
     Transcript,
 )
-from core.models.turn import ToolCall, Turn
+from core.models.turn import ToolCall, Turn, Verbatim
 from core.models.undo_descriptor import (
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -447,6 +447,7 @@ __all__ = [
     "UndoDescriptor",
     "Undone",
     "Unit",
+    "Verbatim",
     "Weighing",
     "WhatArgusDid",
     "WhatWasTried",

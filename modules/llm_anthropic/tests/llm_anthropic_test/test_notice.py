@@ -19,7 +19,15 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from argus_testkit import Assertion, Scenario, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+    the_error_mentioned,
+)
 from core.models import Ask, ModelPolicy, Notice, ToolResult, ToolResults, Transcript, Turn
 from llm_anthropic import (
     ASSISTANT_ROLE,
@@ -222,10 +230,34 @@ def test_a_client_told_where_to_send_the_notice_sends_it_there(
         .then(_the_request_sent(some_api, sent))
 
 
+@pytest.mark.unit
+def test_a_notice_after_the_model_s_own_turn_is_refused_rather_than_written_into_it() -> None:
+    # A notice follows what the model is told. Written into a turn of the
+    # model's own, Argus's words would be sent back as the model's.
+    Scenario() \
+        .given(
+            some_transcript := _a_turn_then_the_notice()
+        ) \
+        .when(
+            attempting(lambda: to_messages(some_transcript,
+                                           notice_as=NoticeChannel.IN_THE_LAST_RESULT))
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(ValueError),
+                the_error_mentioned("notice")
+            )
+        )
+
+
 def _results_then_the_notice(failed: bool = False) -> Transcript:
     return [ToolResults(results=[ToolResult(call_id=SOME_CALL_ID, content=SOME_CONTENT,
                                             failed=failed)]),
             Notice(text=SOME_NOTICE)]
+
+
+def _a_turn_then_the_notice() -> Transcript:
+    return [_a_turn_that_said(SOME_CONTENT), Notice(text=SOME_NOTICE)]
 
 
 def _a_remark_then_the_notice() -> Transcript:
