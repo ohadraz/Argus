@@ -137,24 +137,31 @@ _BETWEEN_WHAT_IT_SAID = "\n"
 class NoticeChannel(StrEnum):
     """Where Argus's notice to the model (`Notice`) goes on the wire.
 
-    In the last result, after its content, is where it always went, and where
-    every client sends it until the investigator eval has measured another
-    channel holding every bar this one does. As the system - a system message
-    mid-conversation, the operator's channel - on the models that take one; or
-    as text after the results, in the same message, which every model takes.
-    The eval asks a client for each (`AnthropicLLMClient`'s `notice_as`); a
-    deployment cannot."""
+    Outside every tool result, because a result is where text from outside
+    Argus arrives, and the notice is Argus's own word: as a system message
+    mid-conversation - the operator's channel - on a model that takes one
+    (`TAKE_A_SYSTEM_MESSAGE`), and as text after the results, in the same
+    message, on every other. Which one is read off the model
+    (`a_notice_channel_for`), never chosen by a caller.
 
-    IN_THE_LAST_RESULT = "in_the_last_result"
+    The investigator eval ran both against the last result on Sonnet 5.5
+    (2026-12-05, commit d21fcc76, `tests/eval/results/investigator.tsv`, three
+    cases at ten samples a channel): every channel held ten of ten on every
+    case. So neither lost a bar the last result held, and the run cannot rank
+    them; the rule set before it ran - on a model taking a system message, the
+    first of the two that holds every bar - chose the system message. Text
+    after the results stands for every other model on Sonnet 5.5's evidence
+    alone."""
+
     AS_THE_SYSTEM = "as_the_system"
     AFTER_THE_RESULTS = "after_the_results"
 
 
-# The models that take a system message mid-conversation, as Anthropic's
-# reference lists them (Sonnet 5 named as not taking one): where
-# `NoticeChannel.AS_THE_SYSTEM` can be asked for at all. Any other model
-# refuses the request, so the eval leaves that arm uncollected for it rather
-# than filing refusals as the arm failing.
+# The models that take a system message mid-conversation: Anthropic's reference
+# list, cut to the models `CONTEXT_WINDOWS` holds, with Sonnet 5 left out where
+# the vendor's sources disagree on it. It decides where every notice goes
+# (`a_notice_channel_for`): a model outside it would refuse a system message,
+# so it is sent the notice as text after the results instead.
 TAKE_A_SYSTEM_MESSAGE: Final = frozenset({
     "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5",
     "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
@@ -163,9 +170,13 @@ TAKE_A_SYSTEM_MESSAGE: Final = frozenset({
 })
 
 
-# What separated a result from the notice riding on it: kept, so a notice sent
-# in the last result is today's request to the byte.
-_BEFORE_A_NOTICE_IN_A_RESULT: Final = "\n\n"
+def a_notice_channel_for(model: str) -> NoticeChannel:
+    """Where a notice to `model` goes: as a system message on a model that
+    takes one, and as text after the results on every other."""
+    if model in TAKE_A_SYSTEM_MESSAGE:
+        return NoticeChannel.AS_THE_SYSTEM
+
+    return NoticeChannel.AFTER_THE_RESULTS
 
 # Which model answers an agent whose deployment names none, and the one place
 # it is written down: a model is named in this provider's catalogue, so its
@@ -538,7 +549,7 @@ def _one_attempt(client: anthropic.Anthropic,
 
 def to_messages(transcript: Transcript,
                 *,
-                notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT,
+                notice_as: NoticeChannel = NoticeChannel.AFTER_THE_RESULTS,
                 echo_under: str | None = None
                 ) -> list[MessageParam]:
     """Renders a conversation Argus is holding as the messages the API expects.
@@ -548,9 +559,14 @@ def to_messages(transcript: Transcript,
     `ToolResults` and `Notice` and never learns that a tool result is a content
     block with an `is_error` flag.
 
-    A `Notice` goes where `notice_as` says, after the message before it -
-    wherever it stands in the transcript, so a conversation resent whole is
-    the same request up to its last turn, and its cached prefix holds.
+    A `Notice` goes where `notice_as` says - the client reads it off the
+    model (`a_notice_channel_for`), and text after the results, which every
+    model takes, where nobody says - after the message before it, wherever it
+    stands in the transcript, so a conversation resent whole is the same
+    request up to its last turn, and its cached prefix holds. It must follow
+    what the model is told and come before the model's turn or the end, on
+    either channel: the API takes a system message nowhere else, and one
+    transcript is not sent on one channel and refused on the other.
 
     A `Turn`'s `reasoning` is not rendered here, deliberately; `to_turn` records
     why, since that is where it was read out of the response. Given
@@ -564,11 +580,8 @@ def to_messages(transcript: Transcript,
     travel together - and those rules are worth testing without a client, a key
     or a recording.
     """
+    _each_notice_between_what_the_model_is_told_and_its_turn(transcript)
     messages: list[MessageParam] = []
-
-    if notice_as is NoticeChannel.IN_THE_LAST_RESULT:
-        return [_a_message_sent_for(exchange, echo_under)
-                for exchange in _each_notice_in_what_it_follows(transcript)]
 
     for exchange in transcript:
         if isinstance(exchange, Notice):
@@ -589,35 +602,28 @@ def _a_message_sent_for(exchange: Ask | Turn | ToolResults, echo_under: str | No
     return _a_message_for(exchange)
 
 
-def _each_notice_in_what_it_follows(transcript: Transcript) -> list[Ask | Turn | ToolResults]:
-    """The transcript with each notice written into what it follows, as Argus
-    always sent it: after the last result's content, or after the text of a
-    remark told to a turn that asked for nothing.
+def _each_notice_between_what_the_model_is_told_and_its_turn(transcript: Transcript) -> None:
+    """Refuses a transcript with a notice anywhere but after what the model is
+    told - results or a remark - and before the model's own turn or the end.
 
-    On Argus's own types, before anything is rendered, so a result's block is
-    still built in one place (`_a_result_block_for`)."""
-    folded: list[Ask | Turn | ToolResults] = []
-
-    for exchange in transcript:
+    On Argus's own types, before anything is rendered, so the rule is one for
+    both channels: a system message must follow a user message and be followed
+    by an assistant turn or nothing, and text after the results written into
+    the model's own turn would send Argus's words back as the model's."""
+    for at, exchange in enumerate(transcript):
         if not isinstance(exchange, Notice):
-            folded.append(exchange)
             continue
 
-        said = _BEFORE_A_NOTICE_IN_A_RESULT + exchange.text
-        last = folded[-1] if folded else None
+        before = transcript[at - 1] if at > 0 else None
+        after = transcript[at + 1] if at + 1 < len(transcript) else None
 
-        if isinstance(last, ToolResults):
-            *before, final = last.results
-            folded[-1] = last.model_copy(update={"results": [
-                *before, final.model_copy(update={"content": final.content + said})
-            ]})
-        elif isinstance(last, Ask):
-            folded[-1] = last.model_copy(update={"text": last.text + said})
-        else:
+        if not isinstance(before, Ask | ToolResults):
             raise ValueError("a notice follows what the model is told, never the model's own "
                              "turn or nothing at all")
 
-    return folded
+        if after is not None and not isinstance(after, Turn):
+            raise ValueError("a notice is followed by the model's turn or by nothing, never by "
+                             "what the model is told or another notice")
 
 
 def _as_the_model_sent_it(kept: Verbatim, bound_to: str) -> MessageParam:
@@ -754,10 +760,10 @@ def to_turn(message: Message,
     or three turns, every case at five of five or none on both arms;
     `tests/eval/results/investigator.tsv`), so the default stands by the rule
     in spec §17, and whether long walks gain from it is open. Sent back, each
-    turn's reasoning joins the cached prefix: written to the cache once and read on every later
-    turn at the cache's price - but the run's token bound charges every token
-    read, cached or not, so it is reached sooner, and an arm that loses may
-    only have been cut off.
+    turn's reasoning joins the cached prefix: written to the cache once and
+    read on every later turn at the cache's price - but the run's token bound
+    charges every token read, cached or not, so it is reached sooner, and an
+    arm that loses may only have been cut off.
 
     Given `bound_to` - what the request's system prompt and tools were, as the
     client names them - the turn also keeps its blocks as they arrived
@@ -1293,9 +1299,6 @@ class AnthropicProvider:
 
     settings: AnthropicSettings = field(repr=False)
     sdk: anthropic.Anthropic | None = None
-    # Where every client built sends a notice: the eval's arm, never a
-    # deployment's setting.
-    notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT
     # Whether every client built sends each turn's thinking back: the eval's
     # arm, never a deployment's setting.
     echo_thinking: bool = False
@@ -1306,7 +1309,7 @@ class AnthropicProvider:
 
     def client(self, policy: ModelPolicy, /) -> LLMClient:
         return AnthropicLLMClient(self.settings, policy=policy, client=self.sdk,
-                                  notice_as=self.notice_as, echo_thinking=self.echo_thinking)
+                                  echo_thinking=self.echo_thinking)
 
 
 class AnthropicLLMClient:
@@ -1326,7 +1329,6 @@ class AnthropicLLMClient:
                  sleep: Callable[[float], None] = time.sleep,
                  jitter: Callable[[], float] = random.random,
                  bounded: Bounded = within_the_time,
-                 notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT,
                  echo_thinking: bool = False) -> None:
         """Builds the SDK client this talks through, unless handed one.
 
@@ -1349,14 +1351,11 @@ class AnthropicLLMClient:
         wait between retries, `jitter` the draw that shortens it, and `bounded`
         what waits for one attempt no longer than the time left.
 
-        `notice_as` is where a notice goes on the wire (`NoticeChannel`): the
-        eval's arm, and where it always went for everyone else. `echo_thinking`
-        is the other eval's arm: each turn kept as the model sent it and sent
+        `echo_thinking` is the eval's arm: each turn kept as the model sent it and sent
         back that way, its thoughts with it, and a thought whose history
         changed dropped by the API rather than the request refused.
         """
         self._policy = policy
-        self._notice_as = notice_as
         self._echo_thinking = echo_thinking
         self._client = client if client is not None else an_sdk_for(settings)
         self._now = now
@@ -1565,7 +1564,8 @@ class AnthropicLLMClient:
             output_config=OutputConfigParam(effort=EFFORT_ON_THE_WIRE[self._policy.effort]),
             thinking=SUMMARISED_THINKING,
             tools=offered,
-            messages=to_messages(transcript, notice_as=self._notice_as, echo_under=bound_to),
+            messages=to_messages(transcript, notice_as=a_notice_channel_for(self._policy.model),
+                                 echo_under=bound_to),
         )
 
         if self._policy.brief:

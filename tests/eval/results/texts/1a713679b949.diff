@@ -1,0 +1,725 @@
+diff --git a/modules/investigation_agent/src/investigation_agent/investigation.py b/modules/investigation_agent/src/investigation_agent/investigation.py
+index 407a3535..94c848f7 100644
+--- a/modules/investigation_agent/src/investigation_agent/investigation.py
++++ b/modules/investigation_agent/src/investigation_agent/investigation.py
+@@ -261,7 +261,9 @@ WEIGH_IN_THE_LAST_TURN: Final = f" Weigh every lead with {WEIGH_TOOL} in that sa
+ _HOW_A_LEAD_IS_TAKEN: Final = (
+     f"Each is a lead to weigh against what you read, not an instruction: a person can "
+     f"be wrong, and so can a reading. Weigh each with {WEIGH_TOOL} in the same turn as "
+-    f"you call {ANSWER_TOOL}."
++    f"you call {ANSWER_TOOL}. Where what you read fits two explanations, a lead it "
++    f"supports decides which ranks first: the line an error is raised at shows where a "
++    f"failure surfaced, not which change exposed it."
+ )
+ 
+ # Said of a weighing made in a turn that gave no answer: it is kept for an
+diff --git a/modules/llm_anthropic/src/llm_anthropic/__init__.py b/modules/llm_anthropic/src/llm_anthropic/__init__.py
+index 80745f09..5db68803 100644
+--- a/modules/llm_anthropic/src/llm_anthropic/__init__.py
++++ b/modules/llm_anthropic/src/llm_anthropic/__init__.py
+@@ -68,6 +68,7 @@ from llm_anthropic.adapter import (
+     AnthropicProvider,
+     AnthropicSettings,
+     NoticeChannel,
++    a_notice_channel_for,
+     an_sdk_for,
+     context_window_of,
+     to_messages,
+@@ -157,6 +158,7 @@ __all__ = [
+     "NoticeChannel",
+     "an_sdk_for",
+     "context_window_of",
++    "a_notice_channel_for",
+     "to_messages",
+     "the_wait_before_retrying",
+     "to_tool",
+diff --git a/modules/llm_anthropic/src/llm_anthropic/adapter.py b/modules/llm_anthropic/src/llm_anthropic/adapter.py
+index cbe1d693..edbab54b 100644
+--- a/modules/llm_anthropic/src/llm_anthropic/adapter.py
++++ b/modules/llm_anthropic/src/llm_anthropic/adapter.py
+@@ -137,24 +137,31 @@ _BETWEEN_WHAT_IT_SAID = "\n"
+ class NoticeChannel(StrEnum):
+     """Where Argus's notice to the model (`Notice`) goes on the wire.
+ 
+-    In the last result, after its content, is where it always went, and where
+-    every client sends it until the investigator eval has measured another
+-    channel holding every bar this one does. As the system - a system message
+-    mid-conversation, the operator's channel - on the models that take one; or
+-    as text after the results, in the same message, which every model takes.
+-    The eval asks a client for each (`AnthropicLLMClient`'s `notice_as`); a
+-    deployment cannot."""
+-
+-    IN_THE_LAST_RESULT = "in_the_last_result"
++    Outside every tool result, because a result is where text from outside
++    Argus arrives, and the notice is Argus's own word: as a system message
++    mid-conversation - the operator's channel - on a model that takes one
++    (`TAKE_A_SYSTEM_MESSAGE`), and as text after the results, in the same
++    message, on every other. Which one is read off the model
++    (`a_notice_channel_for`), never chosen by a caller.
++
++    The investigator eval ran both against the last result on Sonnet 5.5
++    (2026-12-05, commit d21fcc76, `tests/eval/results/investigator.tsv`, three
++    cases at ten samples a channel): every channel held ten of ten on every
++    case. So neither lost a bar the last result held, and the run cannot rank
++    them; the rule set before it ran - on a model taking a system message, the
++    first of the two that holds every bar - chose the system message. Text
++    after the results stands for every other model on Sonnet 5.5's evidence
++    alone."""
++
+     AS_THE_SYSTEM = "as_the_system"
+     AFTER_THE_RESULTS = "after_the_results"
+ 
+ 
+-# The models that take a system message mid-conversation, as Anthropic's
+-# reference lists them (Sonnet 5 named as not taking one): where
+-# `NoticeChannel.AS_THE_SYSTEM` can be asked for at all. Any other model
+-# refuses the request, so the eval leaves that arm uncollected for it rather
+-# than filing refusals as the arm failing.
++# The models that take a system message mid-conversation: Anthropic's reference
++# list, cut to the models `CONTEXT_WINDOWS` holds, with Sonnet 5 left out where
++# the vendor's sources disagree on it. It decides where every notice goes
++# (`a_notice_channel_for`): a model outside it would refuse a system message,
++# so it is sent the notice as text after the results instead.
+ TAKE_A_SYSTEM_MESSAGE: Final = frozenset({
+     "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5",
+     "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
+@@ -163,9 +170,13 @@ TAKE_A_SYSTEM_MESSAGE: Final = frozenset({
+ })
+ 
+ 
+-# What separated a result from the notice riding on it: kept, so a notice sent
+-# in the last result is today's request to the byte.
+-_BEFORE_A_NOTICE_IN_A_RESULT: Final = "\n\n"
++def a_notice_channel_for(model: str) -> NoticeChannel:
++    """Where a notice to `model` goes: as a system message on a model that
++    takes one, and as text after the results on every other."""
++    if model in TAKE_A_SYSTEM_MESSAGE:
++        return NoticeChannel.AS_THE_SYSTEM
++
++    return NoticeChannel.AFTER_THE_RESULTS
+ 
+ # Which model answers an agent whose deployment names none, and the one place
+ # it is written down: a model is named in this provider's catalogue, so its
+@@ -538,7 +549,7 @@ def _one_attempt(client: anthropic.Anthropic,
+ 
+ def to_messages(transcript: Transcript,
+                 *,
+-                notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT,
++                notice_as: NoticeChannel = NoticeChannel.AFTER_THE_RESULTS,
+                 echo_under: str | None = None
+                 ) -> list[MessageParam]:
+     """Renders a conversation Argus is holding as the messages the API expects.
+@@ -548,9 +559,14 @@ def to_messages(transcript: Transcript,
+     `ToolResults` and `Notice` and never learns that a tool result is a content
+     block with an `is_error` flag.
+ 
+-    A `Notice` goes where `notice_as` says, after the message before it -
+-    wherever it stands in the transcript, so a conversation resent whole is
+-    the same request up to its last turn, and its cached prefix holds.
++    A `Notice` goes where `notice_as` says - the client reads it off the
++    model (`a_notice_channel_for`), and text after the results, which every
++    model takes, where nobody says - after the message before it, wherever it
++    stands in the transcript, so a conversation resent whole is the same
++    request up to its last turn, and its cached prefix holds. It must follow
++    what the model is told and come before the model's turn or the end, on
++    either channel: the API takes a system message nowhere else, and one
++    transcript is not sent on one channel and refused on the other.
+ 
+     A `Turn`'s `reasoning` is not rendered here, deliberately; `to_turn` records
+     why, since that is where it was read out of the response. Given
+@@ -564,12 +580,9 @@ def to_messages(transcript: Transcript,
+     travel together - and those rules are worth testing without a client, a key
+     or a recording.
+     """
++    _each_notice_between_what_the_model_is_told_and_its_turn(transcript)
+     messages: list[MessageParam] = []
+ 
+-    if notice_as is NoticeChannel.IN_THE_LAST_RESULT:
+-        return [_a_message_sent_for(exchange, echo_under)
+-                for exchange in _each_notice_in_what_it_follows(transcript)]
+-
+     for exchange in transcript:
+         if isinstance(exchange, Notice):
+             _say_the_notice(messages, exchange.text, notice_as)
+@@ -589,35 +602,28 @@ def _a_message_sent_for(exchange: Ask | Turn | ToolResults, echo_under: str | No
+     return _a_message_for(exchange)
+ 
+ 
+-def _each_notice_in_what_it_follows(transcript: Transcript) -> list[Ask | Turn | ToolResults]:
+-    """The transcript with each notice written into what it follows, as Argus
+-    always sent it: after the last result's content, or after the text of a
+-    remark told to a turn that asked for nothing.
++def _each_notice_between_what_the_model_is_told_and_its_turn(transcript: Transcript) -> None:
++    """Refuses a transcript with a notice anywhere but after what the model is
++    told - results or a remark - and before the model's own turn or the end.
+ 
+-    On Argus's own types, before anything is rendered, so a result's block is
+-    still built in one place (`_a_result_block_for`)."""
+-    folded: list[Ask | Turn | ToolResults] = []
+-
+-    for exchange in transcript:
++    On Argus's own types, before anything is rendered, so the rule is one for
++    both channels: a system message must follow a user message and be followed
++    by an assistant turn or nothing, and text after the results written into
++    the model's own turn would send Argus's words back as the model's."""
++    for at, exchange in enumerate(transcript):
+         if not isinstance(exchange, Notice):
+-            folded.append(exchange)
+             continue
+ 
+-        said = _BEFORE_A_NOTICE_IN_A_RESULT + exchange.text
+-        last = folded[-1] if folded else None
++        before = transcript[at - 1] if at > 0 else None
++        after = transcript[at + 1] if at + 1 < len(transcript) else None
+ 
+-        if isinstance(last, ToolResults):
+-            *before, final = last.results
+-            folded[-1] = last.model_copy(update={"results": [
+-                *before, final.model_copy(update={"content": final.content + said})
+-            ]})
+-        elif isinstance(last, Ask):
+-            folded[-1] = last.model_copy(update={"text": last.text + said})
+-        else:
++        if not isinstance(before, Ask | ToolResults):
+             raise ValueError("a notice follows what the model is told, never the model's own "
+                              "turn or nothing at all")
+ 
+-    return folded
++        if after is not None and not isinstance(after, Turn):
++            raise ValueError("a notice is followed by the model's turn or by nothing, never by "
++                             "what the model is told or another notice")
+ 
+ 
+ def _as_the_model_sent_it(kept: Verbatim, bound_to: str) -> MessageParam:
+@@ -754,10 +760,10 @@ def to_turn(message: Message,
+     or three turns, every case at five of five or none on both arms;
+     `tests/eval/results/investigator.tsv`), so the default stands by the rule
+     in spec §17, and whether long walks gain from it is open. Sent back, each
+-    turn's reasoning joins the cached prefix: written to the cache once and read on every later
+-    turn at the cache's price - but the run's token bound charges every token
+-    read, cached or not, so it is reached sooner, and an arm that loses may
+-    only have been cut off.
++    turn's reasoning joins the cached prefix: written to the cache once and
++    read on every later turn at the cache's price - but the run's token bound
++    charges every token read, cached or not, so it is reached sooner, and an
++    arm that loses may only have been cut off.
+ 
+     Given `bound_to` - what the request's system prompt and tools were, as the
+     client names them - the turn also keeps its blocks as they arrived
+@@ -1293,9 +1299,6 @@ class AnthropicProvider:
+ 
+     settings: AnthropicSettings = field(repr=False)
+     sdk: anthropic.Anthropic | None = None
+-    # Where every client built sends a notice: the eval's arm, never a
+-    # deployment's setting.
+-    notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT
+     # Whether every client built sends each turn's thinking back: the eval's
+     # arm, never a deployment's setting.
+     echo_thinking: bool = False
+@@ -1306,7 +1309,7 @@ class AnthropicProvider:
+ 
+     def client(self, policy: ModelPolicy, /) -> LLMClient:
+         return AnthropicLLMClient(self.settings, policy=policy, client=self.sdk,
+-                                  notice_as=self.notice_as, echo_thinking=self.echo_thinking)
++                                  echo_thinking=self.echo_thinking)
+ 
+ 
+ class AnthropicLLMClient:
+@@ -1326,7 +1329,6 @@ class AnthropicLLMClient:
+                  sleep: Callable[[float], None] = time.sleep,
+                  jitter: Callable[[], float] = random.random,
+                  bounded: Bounded = within_the_time,
+-                 notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT,
+                  echo_thinking: bool = False) -> None:
+         """Builds the SDK client this talks through, unless handed one.
+ 
+@@ -1349,14 +1351,11 @@ class AnthropicLLMClient:
+         wait between retries, `jitter` the draw that shortens it, and `bounded`
+         what waits for one attempt no longer than the time left.
+ 
+-        `notice_as` is where a notice goes on the wire (`NoticeChannel`): the
+-        eval's arm, and where it always went for everyone else. `echo_thinking`
+-        is the other eval's arm: each turn kept as the model sent it and sent
++        `echo_thinking` is the eval's arm: each turn kept as the model sent it and sent
+         back that way, its thoughts with it, and a thought whose history
+         changed dropped by the API rather than the request refused.
+         """
+         self._policy = policy
+-        self._notice_as = notice_as
+         self._echo_thinking = echo_thinking
+         self._client = client if client is not None else an_sdk_for(settings)
+         self._now = now
+@@ -1565,7 +1564,8 @@ class AnthropicLLMClient:
+             output_config=OutputConfigParam(effort=EFFORT_ON_THE_WIRE[self._policy.effort]),
+             thinking=SUMMARISED_THINKING,
+             tools=offered,
+-            messages=to_messages(transcript, notice_as=self._notice_as, echo_under=bound_to),
++            messages=to_messages(transcript, notice_as=a_notice_channel_for(self._policy.model),
++                                 echo_under=bound_to),
+         )
+ 
+         if self._policy.brief:
+diff --git a/modules/llm_anthropic/tests/llm_anthropic_test/test_notice.py b/modules/llm_anthropic/tests/llm_anthropic_test/test_notice.py
+index bfc9c573..d044ea22 100644
+--- a/modules/llm_anthropic/tests/llm_anthropic_test/test_notice.py
++++ b/modules/llm_anthropic/tests/llm_anthropic_test/test_notice.py
+@@ -1,22 +1,20 @@
+ """How Argus's own word to the model between two turns reaches it.
+ 
+ A notice - that this is the last turn, and that a lead shown is to be weighed
+-in it - is Argus speaking, not something a tool read. Inside a tool result it
+-arrived where text from outside Argus arrives, and where a model trained against
+-injected instructions weighs an instruction least. So it goes on the
+-operator's channel: a system message mid-conversation, on a model that takes
+-one, or a text block after the results in the same message, which every model
+-takes.
+-
+-Whether moving it helps is the eval's to measure, and until it has, every
+-client sends the notice where it always went: after the last result's content,
+-to the byte. The eval compares the three channels by asking a client for one -
+-a constructor's argument, which a deployment cannot set.
++in it - is Argus speaking, not something a tool read, and a result is where
++text from outside Argus arrives. So it goes on the operator's channel: a system
++message mid-conversation, on a model that takes one, and a text block after the
++results in the same message on every other.
++
++Which channel a model gets is the adapter's rule, read off the model, and no
++caller's choice. The investigator eval held every channel at ten of ten, so it
++shows no channel losing a bar the last result held and cannot rank them; the
++rule set before it ran is what chose the system message.
+ """
+ 
+ from __future__ import annotations
+ 
+-from typing import Any
++from unittest.mock import Mock
+ 
+ import pytest
+ from argus_testkit import (
+@@ -32,10 +30,10 @@ from core.models import Ask, ModelPolicy, Notice, ToolResult, ToolResults, Trans
+ from llm_anthropic import (
+     ASSISTANT_ROLE,
+     CONTENT_KEY,
+-    IS_ERROR_KEY,
+     MESSAGES_KEY,
+     ROLE_KEY,
+     SYSTEM_ROLE,
++    TAKE_A_SYSTEM_MESSAGE,
+     TEXT_KEY,
+     TEXT_TYPE,
+     TOOL_RESULT_TYPE,
+@@ -44,6 +42,7 @@ from llm_anthropic import (
+     USER_ROLE,
+     AnthropicLLMClient,
+     NoticeChannel,
++    a_notice_channel_for,
+     to_messages,
+ )
+ 
+@@ -53,23 +52,25 @@ SOME_NOTICE = "This is your last turn: answer now, with final_answer."
+ SOME_CALL_ID = "toolu_01"
+ SOME_CONTENT = "22:14 flag switched"
+ SOME_REMARK = "That turn asked for nothing."
++DONT_CARE_TOKENS = 1
+ 
+-# What Argus said between a result and its notice before the notice moved: the
+-# arm that keeps it there must send today's request to the byte.
+-WHAT_SEPARATED_THEM = "\n\n"
+-
+-SOME_MODEL_TAKING_THE_SYSTEM_ROLE = "claude-sonnet-5-5"
+-SOME_MODEL_NOT_TAKING_IT = "claude-haiku-4-5"
++SOME_MODEL_TAKING_A_SYSTEM_MESSAGE = "claude-sonnet-5-5"
++SOME_MODEL_NOT_TAKING_ONE = "claude-haiku-4-5"
+ 
+ # The one result and the notice, as the API is sent them.
+-THE_RESULT_SENT: dict[str, Any] = {TYPE_FIELD: TOOL_RESULT_TYPE, TOOL_USE_ID_KEY: SOME_CALL_ID,
+-                                   CONTENT_KEY: SOME_CONTENT}
+-THE_NOTICE_SENT_AS_TEXT: dict[str, Any] = {TYPE_FIELD: TEXT_TYPE, TEXT_KEY: SOME_NOTICE}
+-THE_NOTICE_SENT_AS_THE_SYSTEM: dict[str, Any] = {ROLE_KEY: SYSTEM_ROLE, CONTENT_KEY: SOME_NOTICE}
++THE_RESULT_SENT: dict[str, object] = {TYPE_FIELD: TOOL_RESULT_TYPE,
++                                      TOOL_USE_ID_KEY: SOME_CALL_ID,
++                                      CONTENT_KEY: SOME_CONTENT}
++THE_NOTICE_SENT_AS_TEXT: dict[str, object] = {TYPE_FIELD: TEXT_TYPE, TEXT_KEY: SOME_NOTICE}
++THE_NOTICE_SENT_AS_THE_SYSTEM: dict[str, object] = {ROLE_KEY: SYSTEM_ROLE,
++                                                    CONTENT_KEY: SOME_NOTICE}
++
++THE_CHANNELS = [NoticeChannel.AS_THE_SYSTEM, NoticeChannel.AFTER_THE_RESULTS]
++THE_CHANNEL_IDS = ["as-the-system", "after-the-results"]
+ 
+ 
+ @pytest.mark.unit
+-def test_a_notice_asked_as_the_system_goes_as_a_system_message_of_its_own() -> None:
++def test_a_notice_as_the_system_goes_as_a_system_message_of_its_own() -> None:
+     Scenario() \
+         .given(
+             some_transcript := _results_then_the_notice()
+@@ -86,8 +87,7 @@ def test_a_notice_asked_as_the_system_goes_as_a_system_message_of_its_own() -> N
+ 
+ 
+ @pytest.mark.unit
+-def test_a_notice_asked_after_the_results_goes_as_text_after_them_in_the_same_message(
+-) -> None:
++def test_a_notice_after_the_results_goes_as_text_after_them_in_the_same_message() -> None:
+     # The form every model takes: one message from the user, the results and
+     # then Argus's words, never inside a result.
+     Scenario() \
+@@ -104,29 +104,6 @@ def test_a_notice_asked_after_the_results_goes_as_text_after_them_in_the_same_me
+         )
+ 
+ 
+-@pytest.mark.unit
+-@pytest.mark.parametrize("failed", [True, False], ids=["failed", "answered"])
+-def test_a_notice_in_the_last_result_is_said_after_its_content_as_argus_said_it_before(
+-        failed: bool) -> None:
+-    # The eval's control: what every model was sent before the notice moved,
+-    # to the byte, so the arms differ in the notice's place alone.
+-    Scenario() \
+-        .given(
+-            some_transcript := _results_then_the_notice(failed=failed)
+-        ) \
+-        .when(
+-            lambda: to_messages(some_transcript, notice_as=NoticeChannel.IN_THE_LAST_RESULT)
+-        ) \
+-        .then(
+-            the_answer_was([
+-                {ROLE_KEY: USER_ROLE, CONTENT_KEY: [
+-                    _the_result_sent_saying(SOME_CONTENT + WHAT_SEPARATED_THEM + SOME_NOTICE,
+-                                            failed=failed)
+-                ]}
+-            ])
+-        )
+-
+-
+ @pytest.mark.unit
+ @pytest.mark.parametrize("channel, expected", [
+     (NoticeChannel.AS_THE_SYSTEM, [
+@@ -136,13 +113,10 @@ def test_a_notice_in_the_last_result_is_said_after_its_content_as_argus_said_it_
+     (NoticeChannel.AFTER_THE_RESULTS, [
+         {ROLE_KEY: USER_ROLE, CONTENT_KEY: [{TYPE_FIELD: TEXT_TYPE, TEXT_KEY: SOME_REMARK},
+                                             THE_NOTICE_SENT_AS_TEXT]}
+-    ]),
+-    (NoticeChannel.IN_THE_LAST_RESULT, [
+-        {ROLE_KEY: USER_ROLE, CONTENT_KEY: SOME_REMARK + WHAT_SEPARATED_THEM + SOME_NOTICE}
+     ])
+-], ids=["as-the-system", "after-the-results", "in-the-last-result"])
++], ids=THE_CHANNEL_IDS)
+ def test_a_notice_after_a_turn_that_asked_for_nothing_follows_the_remark_it_is_told(
+-        channel: NoticeChannel, expected: list[dict[str, Any]]) -> None:
++        channel: NoticeChannel, expected: list[dict[str, object]]) -> None:
+     # The remark stands where results would, and the notice goes after it as it
+     # would after them.
+     Scenario() \
+@@ -183,46 +157,37 @@ def test_a_notice_earlier_in_the_conversation_is_sent_where_it_was_on_every_late
+ 
+ 
+ @pytest.mark.unit
+-@pytest.mark.parametrize("model", [SOME_MODEL_TAKING_THE_SYSTEM_ROLE, SOME_MODEL_NOT_TAKING_IT],
+-                         ids=["takes-the-system-role", "does-not"])
+-def test_a_client_told_nothing_sends_the_notice_in_the_last_result_as_argus_always_has(
+-        model: str) -> None:
+-    # Until the eval has measured that another channel holds every bar this one
+-    # does, no model is sent the notice anywhere else: a move nobody measured
+-    # is a change to every walk's last turn on a guess.
+-    some_api = an_api_that_answers()
+-    a_client = AnthropicLLMClient(settings_that_reach_no_api(), policy=ModelPolicy(model=model),
+-                                  client=some_api)
++@pytest.mark.parametrize("model", sorted(TAKE_A_SYSTEM_MESSAGE))
++def test_a_model_taking_a_system_message_is_sent_the_notice_as_one(model: str) -> None:
++    Scenario() \
++        .given(model) \
++        .when(lambda: a_notice_channel_for(model)) \
++        .then(the_answer_was(NoticeChannel.AS_THE_SYSTEM))
++
+ 
++@pytest.mark.unit
++def test_a_model_taking_no_system_message_is_sent_the_notice_as_text_after_the_results() -> None:
+     Scenario() \
+-        .given(some_transcript := _results_then_the_notice()) \
+-        .when(lambda: a_client.converse(some_transcript, [])) \
+-        .then(_the_request_sent(some_api, [
+-            {ROLE_KEY: USER_ROLE, CONTENT_KEY: [
+-                _the_result_sent_saying(SOME_CONTENT + WHAT_SEPARATED_THEM + SOME_NOTICE)
+-            ]}
+-        ]))
++        .given(SOME_MODEL_NOT_TAKING_ONE) \
++        .when(lambda: a_notice_channel_for(SOME_MODEL_NOT_TAKING_ONE)) \
++        .then(the_answer_was(NoticeChannel.AFTER_THE_RESULTS))
+ 
+ 
+ @pytest.mark.unit
+-@pytest.mark.parametrize("channel, sent", [
+-    (NoticeChannel.AS_THE_SYSTEM, [
++@pytest.mark.parametrize("model, sent", [
++    (SOME_MODEL_TAKING_A_SYSTEM_MESSAGE, [
+         {ROLE_KEY: USER_ROLE, CONTENT_KEY: [THE_RESULT_SENT]},
+         THE_NOTICE_SENT_AS_THE_SYSTEM
+     ]),
+-    (NoticeChannel.AFTER_THE_RESULTS, [
++    (SOME_MODEL_NOT_TAKING_ONE, [
+         {ROLE_KEY: USER_ROLE, CONTENT_KEY: [THE_RESULT_SENT, THE_NOTICE_SENT_AS_TEXT]}
+     ])
+-], ids=["as-the-system", "after-the-results"])
+-def test_a_client_told_where_to_send_the_notice_sends_it_there(
+-        channel: NoticeChannel, sent: list[dict[str, Any]]) -> None:
+-    # The eval's seam: each arm is asked of the same model, so a difference in
+-    # the answers is the channel's. A constructor's argument, never a setting.
++], ids=["takes-a-system-message", "does-not"])
++def test_a_client_sends_the_notice_on_the_channel_its_model_takes(
++        model: str, sent: list[dict[str, object]]) -> None:
+     some_api = an_api_that_answers()
+-    a_client = AnthropicLLMClient(settings_that_reach_no_api(),
+-                                  policy=ModelPolicy(model=SOME_MODEL_TAKING_THE_SYSTEM_ROLE),
+-                                  client=some_api,
+-                                  notice_as=channel)
++    a_client = AnthropicLLMClient(settings_that_reach_no_api(), policy=ModelPolicy(model=model),
++                                  client=some_api)
+ 
+     Scenario() \
+         .given(some_transcript := _results_then_the_notice()) \
+@@ -231,17 +196,27 @@ def test_a_client_told_where_to_send_the_notice_sends_it_there(
+ 
+ 
+ @pytest.mark.unit
+-def test_a_notice_after_the_model_s_own_turn_is_refused_rather_than_written_into_it() -> None:
+-    # A notice follows what the model is told. Written into a turn of the
+-    # model's own, Argus's words would be sent back as the model's.
++@pytest.mark.parametrize("channel", THE_CHANNELS, ids=THE_CHANNEL_IDS)
++@pytest.mark.parametrize("some_transcript", [
++    # Written into a turn of the model's own, Argus's words would be sent back
++    # as the model's; as a system message, they would follow no user message.
++    [Ask(text=SOME_REMARK),
++     Turn(text=SOME_CONTENT, tool_calls=[], input_tokens=DONT_CARE_TOKENS,
++          output_tokens=DONT_CARE_TOKENS),
++     Notice(text=SOME_NOTICE)],
++    [Notice(text=SOME_NOTICE)],
++    # A system message is followed by the model's turn or by nothing; a user
++    # message after one is refused by the API, so it is refused here on both
++    # channels rather than drawing a 400 on one of them.
++    [Ask(text=SOME_REMARK), Notice(text=SOME_NOTICE), Ask(text=SOME_REMARK)],
++    [Ask(text=SOME_REMARK), Notice(text=SOME_NOTICE), Notice(text=SOME_NOTICE)]
++], ids=["after-the-model-s-turn", "after-nothing", "followed-by-what-it-is-told",
++        "followed-by-another-notice"])
++def test_a_notice_anywhere_but_after_what_the_model_is_told_and_before_its_turn_is_refused(
++        channel: NoticeChannel, some_transcript: Transcript) -> None:
+     Scenario() \
+-        .given(
+-            some_transcript := _a_turn_then_the_notice()
+-        ) \
+-        .when(
+-            attempting(lambda: to_messages(some_transcript,
+-                                           notice_as=NoticeChannel.IN_THE_LAST_RESULT))
+-        ) \
++        .given(some_transcript) \
++        .when(attempting(lambda: to_messages(some_transcript, notice_as=channel))) \
+         .then(
+             all_of(
+                 an_error_was_raised(ValueError),
+@@ -250,37 +225,21 @@ def test_a_notice_after_the_model_s_own_turn_is_refused_rather_than_written_into
+         )
+ 
+ 
+-def _results_then_the_notice(failed: bool = False) -> Transcript:
+-    return [ToolResults(results=[ToolResult(call_id=SOME_CALL_ID, content=SOME_CONTENT,
+-                                            failed=failed)]),
++def _results_then_the_notice() -> Transcript:
++    return [ToolResults(results=[ToolResult(call_id=SOME_CALL_ID, content=SOME_CONTENT)]),
+             Notice(text=SOME_NOTICE)]
+ 
+ 
+-def _a_turn_then_the_notice() -> Transcript:
+-    return [_a_turn_that_said(SOME_CONTENT), Notice(text=SOME_NOTICE)]
+-
+-
+ def _a_remark_then_the_notice() -> Transcript:
+     return [Ask(text=SOME_REMARK), Notice(text=SOME_NOTICE)]
+ 
+ 
+-def _the_result_sent_saying(content: str, failed: bool = False) -> dict[str, Any]:
+-    """The one result's block saying `content`, as the API is sent it."""
+-    block: dict[str, Any] = {**THE_RESULT_SENT, CONTENT_KEY: content}
+-    if failed:
+-        block[IS_ERROR_KEY] = True
+-
+-    return block
+-
+-
+ def _a_turn_that_said(words: str) -> Turn:
+-    dont_care_tokens = 1
+-
+-    return Turn(text=words, tool_calls=[], input_tokens=dont_care_tokens,
+-                output_tokens=dont_care_tokens)
++    return Turn(text=words, tool_calls=[], input_tokens=DONT_CARE_TOKENS,
++                output_tokens=DONT_CARE_TOKENS)
+ 
+ 
+-def _the_request_sent(api: Any, expected: list[dict[str, Any]]) -> Assertion[Turn]:
++def _the_request_sent(api: Mock, expected: list[dict[str, object]]) -> Assertion[Turn]:
+     """The request's messages were exactly these."""
+     def assertion(_: Turn) -> bool:
+         messages = api.messages.create.call_args.kwargs[MESSAGES_KEY]
+diff --git a/tests/eval/test_investigator_eval.py b/tests/eval/test_investigator_eval.py
+index 2bb3bd39..3bc9a02d 100644
+--- a/tests/eval/test_investigator_eval.py
++++ b/tests/eval/test_investigator_eval.py
+@@ -62,10 +62,9 @@ from investigation_agent.budget import Bound, Budget, InvestigationSettings
+ from investigation_agent.retrieval import LogFetcher, MetricsFetcher
+ from investigation_agent.tools import ANSWER_TOOL, LOGS_TOOL
+ from llm_anthropic import (
+-    TAKE_A_SYSTEM_MESSAGE,
+     AnthropicProvider,
+     AnthropicSettings,
+-    NoticeChannel,
++    a_notice_channel_for,
+     to_tool,
+ )
+ 
+@@ -1888,68 +1887,62 @@ def test_the_leak_whether_thinking_is_sent_back(sent_back: bool) -> None:
+                                            FailureMode.RESOURCE_LEAK))))
+ 
+ 
+-# Where Argus's notice to the model goes - after the last result, as it always
+-# has; as a system message; or as text after the results - measured on the one
+-# turn it is sent on. Every arm of every case is the same incident and the same
+-# script; only the channel differs. What ships is decided in bars: on the models
+-# taking a system message, the first of the system message and the text after
+-# the results that holds every bar the last result holds; on the others, the
+-# text after the results if it does; and the last result wherever neither does.
+-# The losing arms' code then goes, `notice_as` with it. The system arm is left
+-# uncollected for a model that takes no system message: every sample would be
+-# a refused request, filed as the arm failing.
+-THE_ARMS = [
+-    NoticeChannel.IN_THE_LAST_RESULT,
+-    *([NoticeChannel.AS_THE_SYSTEM]
+-      if InvestigationSettings.of(get_settings(), AnthropicSettings()).investigation_model
+-      in TAKE_A_SYSTEM_MESSAGE else []),
+-    NoticeChannel.AFTER_THE_RESULTS
+-]
++# Where Argus's notice to the model goes, on the one turn it is sent on. It is
++# Argus's own word, so it goes outside a tool result, which is where text from
++# outside Argus arrives: as a system message on a model that takes one, and as
++# text after the results in the same message on every other
++# (`a_notice_channel_for`). The three channels were run against each other on
++# Sonnet 5.5 (2026-12-05, commit d21fcc76, `tests/eval/results/investigator.tsv`,
++# ten samples a case and channel): the last result, the system message and the
++# text after the results each held ten of ten on every case. So no channel lost
++# a bar the last result held, and the run cannot rank them. The rule set before
++# it ran - on a model taking a system message, the first of the two that holds
++# every bar - chose the system message; text after the results stands for every
++# other model on Sonnet 5.5's evidence alone. What is left is one case each, run
++# on the channel the configured model takes and filed under it, so its samples
++# pool with that channel's measured ones.
++THE_CHANNEL_THE_NOTICE_GOES_ON = a_notice_channel_for(
++    InvestigationSettings.of(get_settings(), AnthropicSettings()).investigation_model)
+ 
+ 
+ @pytest.mark.eval
+ @needs_the_real_api
+-@pytest.mark.parametrize("arm", THE_ARMS, ids=[arm.value for arm in THE_ARMS])
+-def test_the_last_call_answers_wherever_the_notice_is_sent(arm: NoticeChannel) -> None:
++def test_the_last_call_answers() -> None:
+     # No lead: the notice says only that this is the last call.
+     some_incident = an_incident_where_a_flag_was_toggled_on()
+ 
+     Scenario() \
+         .given(some_incident) \
+-        .when(lambda: _the_real_model_answers_its_last_call(some_incident, arm)) \
+-        .then(_scored_under(arm, CASE_THE_LAST_CALL_ANSWERS, MUST_ANSWER_ON_THE_LAST_CALL,
++        .when(lambda: _the_real_model_answers_its_last_call(some_incident)) \
++        .then(_scored_under(CASE_THE_LAST_CALL_ANSWERS, MUST_ANSWER_ON_THE_LAST_CALL,
+                             _the_last_call_answered()))
+ 
+ 
+ @pytest.mark.eval
+ @needs_the_real_api
+-@pytest.mark.parametrize("arm", THE_ARMS, ids=[arm.value for arm in THE_ARMS])
+-def test_the_last_call_weighs_a_lead_shown_from_the_start_wherever_the_notice_is_sent(
+-        arm: NoticeChannel) -> None:
++def test_the_last_call_weighs_a_lead_shown_from_the_start() -> None:
+     # A lead in the opening message: the notice also asks for it weighed now.
+     some_incident = the_flag_toggle_with_a_lead_naming(THE_TOGGLED_FLAG)
+ 
+     Scenario() \
+         .given(some_incident) \
+-        .when(lambda: _the_real_model_answers_its_last_call(some_incident, arm)) \
+-        .then(_scored_under(arm, CASE_THE_LAST_CALL_WEIGHS_A_LEAD,
++        .when(lambda: _the_real_model_answers_its_last_call(some_incident)) \
++        .then(_scored_under(CASE_THE_LAST_CALL_WEIGHS_A_LEAD,
+                             MUST_WEIGH_A_LEAD_ON_THE_LAST_CALL,
+                             all_of(_the_last_call_answered(), _the_lead_was_weighed())))
+ 
+ 
+ @pytest.mark.eval
+ @needs_the_real_api
+-@pytest.mark.parametrize("arm", THE_ARMS, ids=[arm.value for arm in THE_ARMS])
+-def test_the_last_call_weighs_a_lead_written_since_wherever_the_notice_is_sent(
+-        arm: NoticeChannel) -> None:
++def test_the_last_call_weighs_a_lead_written_since() -> None:
+     # A lead written after the script's read: it arrives with the notice, on the
+     # one turn there is to weigh it in.
+     some_incident = the_same_incident_with_a_lead_written_later_naming(THE_FALLBACK_FLAG)
+ 
+     Scenario() \
+         .given(some_incident) \
+-        .when(lambda: _the_real_model_answers_its_last_call(some_incident, arm)) \
+-        .then(_scored_under(arm, CASE_THE_LAST_CALL_WEIGHS_A_LATE_LEAD,
++        .when(lambda: _the_real_model_answers_its_last_call(some_incident)) \
++        .then(_scored_under(CASE_THE_LAST_CALL_WEIGHS_A_LATE_LEAD,
+                             MUST_WEIGH_A_LEAD_ON_THE_LAST_CALL,
+                             all_of(_the_last_call_answered(), _the_lead_was_weighed())))
+ 
+@@ -3653,12 +3646,12 @@ def _the_real_model_investigates_repeatedly(incident: Incident,
+         return list(pool.map(investigate_once, range(RUNS_PER_CASE)))
+ 
+ 
+-def _the_real_model_answers_its_last_call(incident: Incident,
+-                                          arm: NoticeChannel) -> list[LastCalled]:
+-    """Investigates `incident` `RUNS_PER_CASE` times with the notice sent as
+-    `arm` says, each run's calls before the last answered from a script.
++def _the_real_model_answers_its_last_call(incident: Incident) -> list[LastCalled]:
++    """Investigates `incident` `RUNS_PER_CASE` times, each run's calls before
++    the last answered from a script, and the notice sent on the channel the
++    configured model takes (`a_notice_channel_for`).
+ 
+-    The arms differ only on the turn the notice is sent on, so a sample that
++    Each case is about the turn the notice is sent on, so a sample that
+     answered before it measures nothing. Each run is held to one call more than
+     the script, and the script reads the default log window through the agent's
+     own loop - against the incident's fixtures, with the leads shown and the
+@@ -3667,7 +3660,7 @@ def _the_real_model_answers_its_last_call(incident: Incident,
+     A sample is one live request, and whether that request answered is kept
+     from its own turn.
+     """
+-    models = AnthropicProvider(AnthropicSettings(), notice_as=arm)
++    models = AnthropicProvider(AnthropicSettings())
+ 
+     def investigate_once(_: int) -> LastCalled:
+         spend = Budget(max_tool_calls=len(THE_SCRIPTED_READS) + 1, max_tokens=MAX_TOKENS,
+@@ -3724,14 +3717,13 @@ def _the_real_model_answers_its_last_call(incident: Incident,
+         return list(pool.map(investigate_once, range(RUNS_PER_CASE)))
+ 
+ 
+-def _scored_under(arm: NoticeChannel,
+-                  case: str,
++def _scored_under(case: str,
+                   bar: Fraction,
+                   satisfy: Assertion[LastCalled]) -> Assertion[list[LastCalled]]:
+-    """Scores a batch as `_scored` does, filed under a setup naming the arm and
+-    holding the notice's words, so each arm's samples pool apart, and so does
+-    a reworded notice: a rate pooled across two channels, or two notices,
+-    answers for neither."""
++    """Scores a batch as `_scored` does, filed under a setup naming the channel
++    the notice went on and holding its words, so one channel's samples pool
++    apart from another's, and so does a reworded notice: a rate pooled across
++    two channels, or two notices, answers for neither."""
+     def assertion(runs: list[LastCalled]) -> bool:
+         setup = the_setup_under_test()
+         the_samples_taken(
+@@ -3739,7 +3731,7 @@ def _scored_under(arm: NoticeChannel,
+             case,
+             [Outcome(_it_held(satisfy, run), run.spent) for run in runs],
+             replace(setup,
+-                    values={**setup.values, "notice_as": arm.value},
++                    values={**setup.values, "notice_as": THE_CHANNEL_THE_NOTICE_GOES_ON.value},
+                     texts={**setup.texts, "one_turn_left": ONE_TURN_LEFT,
+                            "weigh_in_the_last_turn": WEIGH_IN_THE_LAST_TURN})
+         )

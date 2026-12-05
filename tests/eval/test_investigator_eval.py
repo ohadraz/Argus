@@ -62,10 +62,9 @@ from investigation_agent.budget import Bound, Budget, InvestigationSettings
 from investigation_agent.retrieval import LogFetcher, MetricsFetcher
 from investigation_agent.tools import ANSWER_TOOL, LOGS_TOOL
 from llm_anthropic import (
-    TAKE_A_SYSTEM_MESSAGE,
     AnthropicProvider,
     AnthropicSettings,
-    NoticeChannel,
+    a_notice_channel_for,
     to_tool,
 )
 
@@ -1888,68 +1887,62 @@ def test_the_leak_whether_thinking_is_sent_back(sent_back: bool) -> None:
                                            FailureMode.RESOURCE_LEAK))))
 
 
-# Where Argus's notice to the model goes - after the last result, as it always
-# has; as a system message; or as text after the results - measured on the one
-# turn it is sent on. Every arm of every case is the same incident and the same
-# script; only the channel differs. What ships is decided in bars: on the models
-# taking a system message, the first of the system message and the text after
-# the results that holds every bar the last result holds; on the others, the
-# text after the results if it does; and the last result wherever neither does.
-# The losing arms' code then goes, `notice_as` with it. The system arm is left
-# uncollected for a model that takes no system message: every sample would be
-# a refused request, filed as the arm failing.
-THE_ARMS = [
-    NoticeChannel.IN_THE_LAST_RESULT,
-    *([NoticeChannel.AS_THE_SYSTEM]
-      if InvestigationSettings.of(get_settings(), AnthropicSettings()).investigation_model
-      in TAKE_A_SYSTEM_MESSAGE else []),
-    NoticeChannel.AFTER_THE_RESULTS
-]
+# Where Argus's notice to the model goes, on the one turn it is sent on. It is
+# Argus's own word, so it goes outside a tool result, which is where text from
+# outside Argus arrives: as a system message on a model that takes one, and as
+# text after the results in the same message on every other
+# (`a_notice_channel_for`). The three channels were run against each other on
+# Sonnet 5.5 (2026-12-05, commit d21fcc76, `tests/eval/results/investigator.tsv`,
+# ten samples a case and channel): the last result, the system message and the
+# text after the results each held ten of ten on every case. So no channel lost
+# a bar the last result held, and the run cannot rank them. The rule set before
+# it ran - on a model taking a system message, the first of the two that holds
+# every bar - chose the system message; text after the results stands for every
+# other model on Sonnet 5.5's evidence alone. What is left is one case each, run
+# on the channel the configured model takes and filed under it, so its samples
+# pool with that channel's measured ones.
+THE_CHANNEL_THE_NOTICE_GOES_ON = a_notice_channel_for(
+    InvestigationSettings.of(get_settings(), AnthropicSettings()).investigation_model)
 
 
 @pytest.mark.eval
 @needs_the_real_api
-@pytest.mark.parametrize("arm", THE_ARMS, ids=[arm.value for arm in THE_ARMS])
-def test_the_last_call_answers_wherever_the_notice_is_sent(arm: NoticeChannel) -> None:
+def test_the_last_call_answers() -> None:
     # No lead: the notice says only that this is the last call.
     some_incident = an_incident_where_a_flag_was_toggled_on()
 
     Scenario() \
         .given(some_incident) \
-        .when(lambda: _the_real_model_answers_its_last_call(some_incident, arm)) \
-        .then(_scored_under(arm, CASE_THE_LAST_CALL_ANSWERS, MUST_ANSWER_ON_THE_LAST_CALL,
+        .when(lambda: _the_real_model_answers_its_last_call(some_incident)) \
+        .then(_scored_under(CASE_THE_LAST_CALL_ANSWERS, MUST_ANSWER_ON_THE_LAST_CALL,
                             _the_last_call_answered()))
 
 
 @pytest.mark.eval
 @needs_the_real_api
-@pytest.mark.parametrize("arm", THE_ARMS, ids=[arm.value for arm in THE_ARMS])
-def test_the_last_call_weighs_a_lead_shown_from_the_start_wherever_the_notice_is_sent(
-        arm: NoticeChannel) -> None:
+def test_the_last_call_weighs_a_lead_shown_from_the_start() -> None:
     # A lead in the opening message: the notice also asks for it weighed now.
     some_incident = the_flag_toggle_with_a_lead_naming(THE_TOGGLED_FLAG)
 
     Scenario() \
         .given(some_incident) \
-        .when(lambda: _the_real_model_answers_its_last_call(some_incident, arm)) \
-        .then(_scored_under(arm, CASE_THE_LAST_CALL_WEIGHS_A_LEAD,
+        .when(lambda: _the_real_model_answers_its_last_call(some_incident)) \
+        .then(_scored_under(CASE_THE_LAST_CALL_WEIGHS_A_LEAD,
                             MUST_WEIGH_A_LEAD_ON_THE_LAST_CALL,
                             all_of(_the_last_call_answered(), _the_lead_was_weighed())))
 
 
 @pytest.mark.eval
 @needs_the_real_api
-@pytest.mark.parametrize("arm", THE_ARMS, ids=[arm.value for arm in THE_ARMS])
-def test_the_last_call_weighs_a_lead_written_since_wherever_the_notice_is_sent(
-        arm: NoticeChannel) -> None:
+def test_the_last_call_weighs_a_lead_written_since() -> None:
     # A lead written after the script's read: it arrives with the notice, on the
     # one turn there is to weigh it in.
     some_incident = the_same_incident_with_a_lead_written_later_naming(THE_FALLBACK_FLAG)
 
     Scenario() \
         .given(some_incident) \
-        .when(lambda: _the_real_model_answers_its_last_call(some_incident, arm)) \
-        .then(_scored_under(arm, CASE_THE_LAST_CALL_WEIGHS_A_LATE_LEAD,
+        .when(lambda: _the_real_model_answers_its_last_call(some_incident)) \
+        .then(_scored_under(CASE_THE_LAST_CALL_WEIGHS_A_LATE_LEAD,
                             MUST_WEIGH_A_LEAD_ON_THE_LAST_CALL,
                             all_of(_the_last_call_answered(), _the_lead_was_weighed())))
 
@@ -3653,12 +3646,12 @@ def _the_real_model_investigates_repeatedly(incident: Incident,
         return list(pool.map(investigate_once, range(RUNS_PER_CASE)))
 
 
-def _the_real_model_answers_its_last_call(incident: Incident,
-                                          arm: NoticeChannel) -> list[LastCalled]:
-    """Investigates `incident` `RUNS_PER_CASE` times with the notice sent as
-    `arm` says, each run's calls before the last answered from a script.
+def _the_real_model_answers_its_last_call(incident: Incident) -> list[LastCalled]:
+    """Investigates `incident` `RUNS_PER_CASE` times, each run's calls before
+    the last answered from a script, and the notice sent on the channel the
+    configured model takes (`a_notice_channel_for`).
 
-    The arms differ only on the turn the notice is sent on, so a sample that
+    Each case is about the turn the notice is sent on, so a sample that
     answered before it measures nothing. Each run is held to one call more than
     the script, and the script reads the default log window through the agent's
     own loop - against the incident's fixtures, with the leads shown and the
@@ -3667,7 +3660,7 @@ def _the_real_model_answers_its_last_call(incident: Incident,
     A sample is one live request, and whether that request answered is kept
     from its own turn.
     """
-    models = AnthropicProvider(AnthropicSettings(), notice_as=arm)
+    models = AnthropicProvider(AnthropicSettings())
 
     def investigate_once(_: int) -> LastCalled:
         spend = Budget(max_tool_calls=len(THE_SCRIPTED_READS) + 1, max_tokens=MAX_TOKENS,
@@ -3724,14 +3717,13 @@ def _the_real_model_answers_its_last_call(incident: Incident,
         return list(pool.map(investigate_once, range(RUNS_PER_CASE)))
 
 
-def _scored_under(arm: NoticeChannel,
-                  case: str,
+def _scored_under(case: str,
                   bar: Fraction,
                   satisfy: Assertion[LastCalled]) -> Assertion[list[LastCalled]]:
-    """Scores a batch as `_scored` does, filed under a setup naming the arm and
-    holding the notice's words, so each arm's samples pool apart, and so does
-    a reworded notice: a rate pooled across two channels, or two notices,
-    answers for neither."""
+    """Scores a batch as `_scored` does, filed under a setup naming the channel
+    the notice went on and holding its words, so one channel's samples pool
+    apart from another's, and so does a reworded notice: a rate pooled across
+    two channels, or two notices, answers for neither."""
     def assertion(runs: list[LastCalled]) -> bool:
         setup = the_setup_under_test()
         the_samples_taken(
@@ -3739,7 +3731,7 @@ def _scored_under(arm: NoticeChannel,
             case,
             [Outcome(_it_held(satisfy, run), run.spent) for run in runs],
             replace(setup,
-                    values={**setup.values, "notice_as": arm.value},
+                    values={**setup.values, "notice_as": THE_CHANNEL_THE_NOTICE_GOES_ON.value},
                     texts={**setup.texts, "one_turn_left": ONE_TURN_LEFT,
                            "weigh_in_the_last_turn": WEIGH_IN_THE_LAST_TURN})
         )

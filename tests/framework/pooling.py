@@ -27,6 +27,13 @@ beside it, once, in `<eval>.settings.tsv`: each short setting as its value, and
 each long text - a prompt, a tool list - as the digest of a file under `texts/`
 holding it whole. A row reads back to what produced it without checking
 anything out.
+
+The commit covers code only once it is committed. A sample taken over changes
+not yet committed - a prompt reworded to try it, the usual reason to run an
+eval at all - would otherwise carry the commit those changes sit on, and pool
+with every other wording tried there. So its commit reads `<commit>+<digest>`,
+the digest naming `texts/<digest>.diff`: every uncommitted change to the code
+and the suites, and every file not yet tracked, whole, as `git diff` shows it.
 """
 
 from __future__ import annotations
@@ -37,6 +44,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Final
 
 from tests.framework.spending import Spend
 
@@ -189,6 +197,59 @@ def the_commit_under_test() -> str:
     return named.stdout.strip() or "unknown"
 
 
+# Where what the model is sent comes from: the shipped code and the suites'
+# fixtures. Not the results this module appends to, which change on every
+# batch and would give each one a diff of its own.
+_WHAT_THE_MODEL_IS_SENT_FROM: Final = ("modules", "tests", ":(exclude)tests/eval/results")
+
+
+def the_uncommitted_changes() -> str:
+    """Every change to the code and the suites not yet committed, as `git diff`
+    shows it, followed by each file not yet tracked, whole; empty where there
+    is none, or where git cannot be asked.
+
+    Never raises, for `the_commit_under_test`'s reason."""
+    try:
+        changed = subprocess.run(
+            ["git", "-C", str(ARGUS_REPO_ROOT), "diff", "HEAD", "--",
+             *_WHAT_THE_MODEL_IS_SENT_FROM],
+            capture_output=True, text=True, encoding="utf-8", check=True
+        ).stdout
+        untracked = subprocess.run(
+            ["git", "-C", str(ARGUS_REPO_ROOT), "ls-files", "--others", "--exclude-standard",
+             "--", *_WHAT_THE_MODEL_IS_SENT_FROM],
+            capture_output=True, text=True, encoding="utf-8", check=True
+        ).stdout.split()
+        added = "".join(
+            f"new file {path}\n{(ARGUS_REPO_ROOT / path).read_text(encoding='utf-8')}\n"
+            for path in untracked
+        )
+    except Exception:
+        return ""
+
+    return changed + added
+
+
+def the_code_under_test(uncommitted: str) -> str:
+    """The commit a sample describes, and where `uncommitted` holds any change,
+    `+` and the digest of the file holding it (`texts/<digest>.diff`)."""
+    commit = the_commit_under_test()
+
+    return f"{commit}+{_a_digest_of_text(uncommitted)}" if uncommitted else commit
+
+
+def _the_changes_written(uncommitted: str) -> None:
+    """Writes `uncommitted` to the file its digest names, unless one holds it."""
+    if not uncommitted:
+        return
+
+    TEXTS_DIR.mkdir(parents=True, exist_ok=True)
+    holding = TEXTS_DIR / f"{_a_digest_of_text(uncommitted)}.diff"
+
+    if not holding.exists():
+        holding.write_text(uncommitted, encoding="utf-8", newline="\n")
+
+
 def _a_digest_of(settings: Mapping[str, str]) -> str:
     """A short, stable name for one set of settings.
 
@@ -226,11 +287,13 @@ def the_samples_taken(eval_name: str,
     worse place - so it goes to stderr and the scoring carries on.
     """
     taken_at = datetime.now(UTC).isoformat(timespec="seconds")
-    commit = the_commit_under_test()
+    uncommitted = the_uncommitted_changes()
+    commit = the_code_under_test(uncommitted)
     configuration = the_configuration_of(taken_with)
 
     try:
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        _the_changes_written(uncommitted)
         _the_setup_written(eval_name, taken_with, configuration)
         results = _results_file(eval_name)
         new = not results.exists()

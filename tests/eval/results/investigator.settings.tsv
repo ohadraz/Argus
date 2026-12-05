@@ -55,3 +55,12 @@ a55ad4f4830f	tools	2c130246403f
 1454f96552e9	recovery_fraction_of_the_rise	0.8
 1454f96552e9	tools	2c130246403f
 1454f96552e9	weigh_in_the_last_turn	d65d0f756152
+1151dea32042	brief	af61853c27be
+1151dea32042	change_lookback_minutes	1440
+1151dea32042	deviations_from_baseline	3.0
+1151dea32042	log_initial_lookahead_minutes	10
+1151dea32042	log_initial_lookback_minutes	30
+1151dea32042	log_max_window_minutes	180
+1151dea32042	persistence_minutes	2
+1151dea32042	recovery_fraction_of_the_rise	0.8
+1151dea32042	tools	2c130246403f
