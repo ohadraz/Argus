@@ -1450,13 +1450,19 @@ carried across turns, five runs an arm. A case points one way when one arm held
 more of its five than the other; a tie is a split, and so is a case with a
 sample whose thoughts were dropped. Sending thinking back is adopted only if all
 three cases point to it, and its code removed only if all three point away;
-anything else keeps today's default. Five runs is below the twenty a pool needs
-before a difference is acted on (§21), so only a large effect can decide it.
-Measured on Sonnet 5.5 at the configured effort (2026-12-05, commit d21fcc76,
-`tests/eval/results/investigator.tsv`): every case tied - the second round and
-the leak held five of five on both arms, the lead written mid-investigation none
-of five on both - and no thought was dropped. So thinking is not sent back, and
-the seam stays for a model on which that might differ.
+anything else keeps today's default. Five runs is half the ten §21 sets as the
+fewest at which a batch says anything about the model, so only a large effect,
+the same way on all three cases, can decide it. Run on Sonnet 5.5 at the
+configured effort (2026-12-05, commit d21fcc76,
+`tests/eval/results/investigator.tsv`), it decided nothing. The walks took two or
+three turns, so a turn sent back at most two turns' thinking, and the lead
+written mid-investigation sent none: its tools change on its second turn, which
+leaves the first turn's thoughts out, and both arms sent the same request. Every
+case sat at a ceiling or a floor on both arms - the second round and the leak
+held five of five, the lead case none - and no thought was dropped. So the
+default stands by the rule: thinking is not sent back, and the seam stays.
+Whether sending it back helps a walk long enough to carry reasoning across
+turns is open, and needs ten runs or more an arm.
 
 ## 18. Engineering Practices
 

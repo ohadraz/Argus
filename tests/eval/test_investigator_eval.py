@@ -313,7 +313,12 @@ MUST_RANK_THE_FALLBACK_FIRST_WHEN_TOLD = Fraction(9, 10)  # UNMEASURED
 # reaches the model - on a tool result rather than in the opening message. Scored
 # on the told arm's claim, and on the lead having been weighed beside the answer,
 # since one that rode in on a result the model then answered past was never
-# weighed at all. Unmeasured for its siblings' reason.
+# weighed at all. Unmeasured for its siblings' reason. First taken on Sonnet 5.5
+# at the configured effort (2026-12-05, commit d21fcc76, both arms of the L3 eval,
+# `tests/eval/results/investigator.tsv`): none of ten. The lead was weighed in all
+# ten, and all ten named the feature first, citing the failure's own words - the
+# ZeroDivisionError raised in spend_summary.py, the feature's code. So the model
+# weighed the lead and did not follow it; nothing in the harness failed.
 MUST_WEIGH_A_LEAD_WRITTEN_MID_INVESTIGATION = Fraction(9, 10)  # UNMEASURED
 # A person wrong, and the evidence saying so. The flag toggle, with a lead naming
 # the fallback - a flag the change channel shows did not move in any minute it
