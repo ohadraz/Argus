@@ -1,10 +1,10 @@
 """What an index of the repository is built with.
 
 Everything the stored passages are derived from apart from the commit: the
-model that embedded them, the bounds a file is cut by, and the directories that
-are the service. A change to any one makes other passages, so each has to make
-another recipe - one left out is a collection built two ways, answering from
-both, and a mark calling it current.
+model that embedded them, the way a file is cut and the bounds it is cut by,
+and the directories that are the service. A change to any one makes other
+passages, so each has to make another recipe - one left out is a collection
+built two ways, answering from both, and a mark calling it current.
 """
 
 from __future__ import annotations
@@ -93,6 +93,25 @@ def test_the_same_scope_written_in_another_order_is_the_same_recipe() -> None:
                                         service_source_paths=A_WIDER_SCOPE,
                                         max_lines=SOME_MAX_LINES,
                                         overlap=SOME_OVERLAP)))
+
+
+@pytest.mark.unit
+def test_passages_cut_to_the_embedders_window_are_another_recipe_than_classes_cut_whole() -> None:
+    # The recipe as it was spelled while a class was one passage and nothing
+    # was cut to fit the embedder. Asked of the same settings and matched, an
+    # index built that way would read as current, and every class and long
+    # function would go on being answered from passages the embedder read only
+    # the start of.
+    the_recipe_of_a_whole_class_cut = (
+        f"{SOME_MODEL} lines={SOME_MAX_LINES} overlap={SOME_OVERLAP} scope={SOME_SCOPE}"
+    )
+
+    Scenario() \
+        .when(lambda: built_with(embedding_model=SOME_MODEL,
+                                 service_source_paths=SOME_SCOPE,
+                                 max_lines=SOME_MAX_LINES,
+                                 overlap=SOME_OVERLAP)) \
+        .then(_not(the_recipe_of_a_whole_class_cut))
 
 
 def _the_recipe_of_some_settings() -> str:

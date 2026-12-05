@@ -7,7 +7,9 @@ two corpora have nothing to do with each other, and what they share is only this
 both name is a contract, and a contract lives in the kernel.
 
 The port alone, and so it installs nothing. The model behind it is
-`embedding_fastembed`'s, and a process's root builds it and hands it on.
+`embedding_fastembed`'s, and a process's root builds it and hands it on - and
+the question of whether a text fits the window that model reads (`Fits`), for
+the same reason.
 
 And which collection a corpus embedded by a model is kept in (`collection_for`),
 for the same reason: every process that writes a corpus and every one that
@@ -60,6 +62,22 @@ class Embedder(Protocol):
     """
 
     def __call__(self, texts: list[str], /) -> list[list[float]]: ...
+
+
+class Fits(Protocol):
+    """Whether each text fits whole in the window the embedding model reads.
+
+    A model reads so many tokens of a text and drops the rest without a word,
+    so a passage longer than that is embedded by its start alone and found by
+    nothing past it. Only the model's own tokeniser can say where that is,
+    which is why this is a port beside `Embedder` rather than a count of lines
+    or characters: a root builds both from one model, and the window and the
+    vectors cannot come from two.
+
+    One answer per text, in the order given, as the embedder answers.
+    """
+
+    def __call__(self, texts: list[str], /) -> list[bool]: ...
 
 
 def collection_for(corpus: str, built_with: str) -> str:

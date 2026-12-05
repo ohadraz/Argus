@@ -1,7 +1,8 @@
 """What an index of the repository is built with.
 
 Everything the stored passages are derived from, apart from the commit: the
-model that embedded them, the bounds a file is cut by, and the directories that
+model that embedded them, the way a file is cut and what each passage is
+embedded under (`CUT`), the bounds a file is cut by, and the directories that
 are the service. Change any one and the passages are different ones - other
 vectors, other cuts, other files - so each recipe is a collection of its own
 (`core.embedding.collection_for`) with a mark of its own (`records`). The
@@ -14,7 +15,16 @@ server that searches it.
 
 from __future__ import annotations
 
+from typing import Final
+
 from core.source_scope import SCOPE_SEPARATOR, the_prefixes_of
+
+# How `chunking` cuts a file and heads each passage, as one version: a class
+# into its methods, every passage within the embedder's window, each embedded
+# under its path and name. Bumped by any later change to either - the cut or
+# the heading - since a collection holding passages made both ways answers
+# from both, and its mark calls it current.
+CUT: Final = "cut=2"
 
 
 def built_with(*,
@@ -35,4 +45,4 @@ def built_with(*,
     """
     scope = SCOPE_SEPARATOR.join(sorted(the_prefixes_of(service_source_paths)))
 
-    return f"{embedding_model} lines={max_lines} overlap={overlap} scope={scope}"
+    return f"{embedding_model} {CUT} lines={max_lines} overlap={overlap} scope={scope}"

@@ -23,7 +23,7 @@ from collections.abc import Mapping
 import psycopg
 from code_host import CodeHostReads
 from core import SettingsSlice
-from core.embedding import collection_for
+from core.embedding import Fits, collection_for
 from core.vector_store import VectorIndex
 
 from repository_index.indexing import Candidate, Embedder, candidates_for, points_of
@@ -52,10 +52,11 @@ class IndexSettings(SettingsSlice):
     # it and for the recipe, so each recipe is kept apart.
     repository_index_collection: str
     repository_index_embedding_model: str
-    # How a file this cannot parse is cut into passages. Here rather than left
-    # to the chunker's own defaults because a pass has to cut the way every
-    # other pass over the same collection cut - which the recipe holds it to,
-    # since the bounds are part of what a collection is named for.
+    # How a file this cannot parse is cut into passages, and how many lines
+    # each window repeats wherever windows are cut. Here rather than left to
+    # the chunker's own defaults because a pass has to cut the way every other
+    # pass over the same collection cut - which the recipe holds it to, since
+    # the bounds are part of what a collection is named for.
     repository_index_max_lines: int
     repository_index_chunk_overlap: int
 
@@ -81,11 +82,13 @@ def index_repository(sha: str,
                      conn: psycopg.Connection,
                      store: VectorIndex,
                      embed: Embedder,
+                     fits: Fits,
                      code: CodeHostReads,
                      paths: list[str] | None = None) -> None:
     """Brings the index up to `sha`, for the whole repository or named paths,
     and records it under the repository the code host reads and the recipe
-    `settings` build with. `store` is that recipe's collection.
+    `settings` build with. `store` is that recipe's collection; `embed` and
+    `fits` are the one model it names, its vectors and the window it reads.
 
     Raises whatever the code host raised. A repository that could not be
     fetched leaves the mark where it was, so the next pass finds the same work
@@ -95,7 +98,7 @@ def index_repository(sha: str,
     source = code.source_at(sha)
 
     for path in paths if paths is not None else _every_path_in(source, store):
-        _bring_one_file_up_to_date(path, source, settings, store, embed)
+        _bring_one_file_up_to_date(path, source, settings, store, embed, fits)
 
     record_indexed(conn, code.repository, sha, settings.recipe)
 
@@ -118,7 +121,8 @@ def _bring_one_file_up_to_date(path: str,
                                source: Mapping[str, str],
                                settings: IndexSettings,
                                store: VectorIndex,
-                               embed: Embedder) -> None:
+                               embed: Embedder,
+                               fits: Fits) -> None:
     """One file, brought to what it now says - including saying nothing.
 
     A path the source does not have is a deletion - one the pass was told
@@ -127,7 +131,7 @@ def _bring_one_file_up_to_date(path: str,
     file is gone, so no later source names it.
     """
     held = ids_held_for(store, path)
-    wanted = _the_passages_of(path, source, settings)
+    wanted = _the_passages_of(path, source, settings, fits)
 
     _put_in_what_is_missing(wanted, held, settings, store, embed)
     forget(store, [one for one in held if one not in {candidate.id for candidate in wanted}])
@@ -135,7 +139,8 @@ def _bring_one_file_up_to_date(path: str,
 
 def _the_passages_of(path: str,
                      source: Mapping[str, str],
-                     settings: IndexSettings) -> list[Candidate]:
+                     settings: IndexSettings,
+                     fits: Fits) -> list[Candidate]:
     """What this file cuts into now, named and not yet embedded.
 
     Empty where the file is gone, and empty where it is not the service's own -
@@ -151,7 +156,8 @@ def _the_passages_of(path: str,
         {path: said},
         settings.service_source_paths,
         max_lines=settings.repository_index_max_lines,
-        overlap=settings.repository_index_chunk_overlap
+        overlap=settings.repository_index_chunk_overlap,
+        fits=fits
     )
 
 

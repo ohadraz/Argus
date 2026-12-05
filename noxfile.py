@@ -618,7 +618,8 @@ def index(session: nox.Session) -> None:
     Needs postgres and Qdrant up, and reaches GitHub. The first pass on an
     empty store is the backfill and is the slow one - it reads the repository
     whole and embeds every passage; the passes after it embed only what
-    changed, because a passage's id is derived from what it says.
+    changed, because a passage's id is derived from where it is and what it
+    embeds.
 
     A session rather than only a compose service, because an index is the one
     piece of Argus somebody wants to build against a local checkout without

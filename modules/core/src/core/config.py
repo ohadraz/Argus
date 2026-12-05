@@ -199,11 +199,12 @@ class Settings(BaseSettings):
     # in lines, and how many lines of each window the next one repeats. The
     # overlap is what keeps a fault straddling a cut whole inside one passage.
     #
-    # These govern the fallback only. Python is cut at its own definitions,
-    # because a function is as long as it is and one truncated to fit a window
-    # is a passage that stops mid-statement. Both are part of the recipe the
-    # collection is named for, so changing either builds the index again - all
-    # of it, Python included, since a collection is never cut two ways.
+    # The line bound governs the fallback only. Python is cut at its own
+    # definitions - a class into its methods - and is cut further only where
+    # the embedder would stop reading a passage, which its own tokeniser says;
+    # the overlap applies there too. Both are part of the recipe the collection
+    # is named for, so changing either builds the index again - all of it,
+    # Python included, since a collection is never cut two ways.
     repository_index_max_lines: int = Field(default=60, gt=0)
     repository_index_chunk_overlap: int = Field(default=10, ge=0)
 

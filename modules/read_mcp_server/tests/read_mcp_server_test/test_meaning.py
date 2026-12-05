@@ -115,6 +115,39 @@ def test_a_description_comes_back_as_the_passages_nearest_it() -> None:
 
 
 @pytest.mark.unit
+def test_a_passage_of_a_definition_is_located_by_its_name_as_well_as_its_lines() -> None:
+    # A method is a passage without its class line, and a window of a long
+    # function one without its `def`: located by lines alone, the reader holds
+    # lines of something it cannot name. A passage of no one definition - the
+    # imports, a file nothing here parses - is located by its lines alone.
+    index = an_index_holding(
+        a_passage(path="src/io_shop/spend_summary.py", first_line=40, last_line=60,
+                  text="        return self.spent / self.count", name="SpendSummary.total"),
+        a_passage(path="src/io_shop/spend_summary.py", first_line=1, last_line=3,
+                  text="from io_shop import flags")
+    )
+
+    Scenario() \
+        .when(
+            lambda: search_repository_by_meaning(
+                DONT_CARE_DESCRIPTION,
+                ref=THE_COMMIT_DEPLOYED,
+                settings=some_settings(),
+                embed=an_embedder_answering(SOME_VECTOR),
+                find=index,
+                head_of=a_head_nobody_asks_for(),
+                indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
+            )
+        ) \
+        .then(
+            _the_passages_answered_are([
+                "src/io_shop/spend_summary.py:40-60 in SpendSummary.total",
+                "src/io_shop/spend_summary.py:1-3"
+            ])
+        )
+
+
+@pytest.mark.unit
 def test_the_nearest_passage_is_answered_first() -> None:
     # Ranked, because a caller that trusts the order and is handed an arbitrary
     # one spends its turn reading the least relevant passage. The store ranks;
@@ -805,14 +838,18 @@ def a_passage(path: str,
               first_line: int,
               last_line: int,
               text: str,
-              score: float = 0.9) -> Found:
+              score: float = 0.9,
+              name: str = "") -> Found:
     """A passage the store would offer, and how near it was.
 
     The score defaults to near enough to answer, so a test that is not about
-    the threshold does not have to state one.
+    the threshold does not have to state one; the name to none, a passage of
+    no one definition, so a test that is not about locating one does not
+    either.
     """
     return Found(
-        chunk=Chunk(path=path, first_line=first_line, last_line=last_line, text=text),
+        chunk=Chunk(path=path, first_line=first_line, last_line=last_line, text=text,
+                    name=name),
         score=score
     )
 

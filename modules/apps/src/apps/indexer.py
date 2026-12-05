@@ -17,7 +17,7 @@ from typing import Final
 from code_host.github import GitHubReads, GitHubReadSettings
 from core import DatabaseSettings, SettingsSlice, TelemetrySettings, get_settings, the_clock
 from core.models import CodeSearch
-from embedding_fastembed import an_embedder
+from embedding_fastembed import a_fit_check, an_embedder
 from postgres import open_pool
 from repository_index.building import IndexSettings, index_repository
 from repository_index.catching_up import catch_up, catch_up_forever
@@ -115,7 +115,11 @@ def main(argv: list[str] | None = None) -> None:
             the_index_at(QdrantSettings().qdrant_url, index_settings.collection) as store,
             open_pool(DatabaseSettings.of(settings)) as pool
         ):
+            # The vectors and the window a passage is cut to fit, from the one
+            # setting and so the one model - the adapter caches it by name, so
+            # the two cannot come from two models.
             embed = an_embedder(index_settings.repository_index_embedding_model)
+            fits = a_fit_check(index_settings.repository_index_embedding_model)
 
             def pass_over() -> str | None:
                 """One pass, with a connection of its own.
@@ -137,6 +141,7 @@ def main(argv: list[str] | None = None) -> None:
                             conn=conn,
                             store=store,
                             embed=embed,
+                            fits=fits,
                             code=code,
                             paths=paths
                         )

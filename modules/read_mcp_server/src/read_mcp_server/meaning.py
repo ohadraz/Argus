@@ -51,26 +51,33 @@ logger = logging.getLogger(__name__)
 #
 # Measured rather than picked, and measured on both sides, because a floor that
 # never fires and a floor that cannot fire look identical from the admitted side
-# alone. Nine descriptions Code-Fix really searched with, against six this
-# repository has no code for at all, over the whole index: every real hit scored
-# 0.643 to 0.845, every absent one 0.477 to 0.653. Cosine on one small domain is
-# compressed high, so the gap is nowhere near a half - what each candidate would
-# do, out of 72 real hits and 48 from questions nothing here answers:
+# alone. Sixteen descriptions Code-Fix really searched with, against six this
+# repository has no code for at all, over the whole index as `repository_index`
+# cuts it now - a class into its methods, every passage within the embedder's
+# window and embedded under its path and name: every real hit scored 0.603 to
+# 0.836, every absent one 0.505 to 0.657. Cosine on one small domain is
+# compressed high, so the two overlap - what each candidate would do, out of 128
+# real hits and 48 from questions nothing here answers
+# (`scripts/measure_what_a_description_scores.py`):
 #
-#     0.50    keeps 72    refuses  4     admits noise wholesale
-#     0.55    keeps 72    refuses 16
-#     0.60    keeps 72    refuses 27
-#     0.62    keeps 72    refuses 31     <- here
-#     0.64    keeps 72    refuses 42     the knee, and 0.003 from the lowest
-#                                        real score: no margin at all
-#     0.65    keeps 68    refuses 47     already dropping real passages
-#     0.66    keeps 66    refuses 48
+#     0.55    keeps 128   refuses 15
+#     0.57    keeps 128   refuses 16
+#     0.58    keeps 128   refuses 19     <- here
+#     0.59    keeps 128   refuses 22
+#     0.60    keeps 128   refuses 23     0.003 from the lowest real score:
+#                                        no margin at all
+#     0.61    keeps 124   refuses 32     already dropping real passages
+#     0.62    keeps 123   refuses 32
+#     0.66    keeps 115   refuses 48
 #
-# 0.64 is where the rejection curve turns and is not the figure to take: the
-# lowest real hit sits three thousandths above it, so a re-index, a model
+# 0.60 is the highest that keeps every real hit and is not the figure to take:
+# the lowest real hit sits three thousandths above it, so a re-index, a model
 # revision or a differently worded description drops a passage that mattered.
-# 0.62 keeps everything with twenty times that margin and still refuses two
-# thirds of the noise.
+# 0.58 keeps everything with the margin the floor has always kept, and still
+# refuses two fifths of the noise. The real hits below 0.62 are one search's
+# fourth to eighth places - readings of tests and a module's imports - which is
+# where a floor this low costs: a few hundred tokens of passages read and set
+# aside.
 #
 # The two mistakes are not symmetric, which is what settles the trade. A passage
 # admitted too many costs a few hundred tokens and is cut again by the top-k
@@ -81,7 +88,7 @@ logger = logging.getLogger(__name__)
 # One embedder's numbers, as the old ones were: this belongs to
 # `bge-small-en-v1.5` over one repository, and a different embedder needs the
 # pair of measurements taken again rather than this figure carried across.
-NEAR_ENOUGH_TO_ANSWER: Final = 0.62
+NEAR_ENOUGH_TO_ANSWER: Final = 0.58
 
 # How many passages one search may answer with. Small on purpose - these are
 # read in full rather than skimmed, and a model handed twenty spends its context
@@ -92,6 +99,9 @@ MOST_PASSAGES_WORTH_ANSWERING: Final = 8
 # passages that follow are source, and a warning that could be mistaken for one
 # is a warning a model may try to read a file for.
 NOTICE_PREFIX: Final = "note: "
+
+# Between a passage's lines and the definition they are of, on its location line.
+_OF_A_DEFINITION: Final = " in "
 
 # A ref spelled as a whole commit, which is compared as it is. Anything else is a
 # branch, and is looked up: the lookup can only be asked about branches.
@@ -354,13 +364,18 @@ def _the_nearest_to(description: str,
 
 
 def _located(found: Found) -> str:
-    """One passage, said where a developer's own tools would say it.
+    """One passage, said where a developer's own tools would say it, and of
+    which definition where it is of one.
 
     The location is a line of its own rather than a prefix, because what follows
     is source and a header run into the first line of it changes what that line
-    says.
+    says. The definition is named on it because a method is a passage without
+    its class line, and a window of a long function one without its `def`:
+    located by lines alone, the reader holds lines of something it cannot name.
     """
+    of = f"{_OF_A_DEFINITION}{found.chunk.name}" if found.chunk.name else ""
+
     return (
-        f"{found.chunk.path}:{found.chunk.first_line}-{found.chunk.last_line}\n"
+        f"{found.chunk.path}:{found.chunk.first_line}-{found.chunk.last_line}{of}\n"
         f"{found.chunk.text}"
     )

@@ -43,6 +43,8 @@ PATH_FIELD: Final = "path"
 FIRST_LINE_FIELD: Final = "first_line"
 LAST_LINE_FIELD: Final = "last_line"
 TEXT_FIELD: Final = "text"
+NAME_FIELD: Final = "name"
+SIGNATURE_FIELD: Final = "signature"
 
 
 @dataclass(frozen=True)
@@ -84,7 +86,9 @@ def store_points(index: VectorIndex, points: list[Point], width: int) -> None:
                 PATH_FIELD: point.chunk.path,
                 FIRST_LINE_FIELD: point.chunk.first_line,
                 LAST_LINE_FIELD: point.chunk.last_line,
-                TEXT_FIELD: point.chunk.text
+                TEXT_FIELD: point.chunk.text,
+                NAME_FIELD: point.chunk.name,
+                SIGNATURE_FIELD: point.chunk.signature
             }
         )
         for point in points
@@ -191,5 +195,7 @@ def _a_chunk_from(payload: Payload) -> Chunk:
         path=str(payload[PATH_FIELD]),
         first_line=int(str(payload[FIRST_LINE_FIELD])),
         last_line=int(str(payload[LAST_LINE_FIELD])),
-        text=str(payload[TEXT_FIELD])
+        text=str(payload[TEXT_FIELD]),
+        name=str(payload[NAME_FIELD]),
+        signature=str(payload[SIGNATURE_FIELD])
     )

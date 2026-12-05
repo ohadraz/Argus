@@ -12,8 +12,9 @@ file the store still holds that the repository no longer has.
 
 Against both real things. The store holds the passages and the database holds
 the mark, and a test that faked either would be asserting that two things it
-wrote agree with each other. The embedder is the one collaborator that stays a
-double: it is the only one that would otherwise load a model.
+wrote agree with each other. The embedder and the window it reads are the
+collaborators that stay doubles: they are the only ones that would otherwise
+load a model.
 
 The commit is recorded last and only on success. A pass that failed must leave
 the difference between the two commits exactly where it was, because that
@@ -29,7 +30,9 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting, calling
 from code_host import CodeHostReads, RepositoryUnreadable
+from core.embedding import Fits
 from repository_index.building import IndexSettings, index_repository
+from repository_index.chunking import Chunk
 from repository_index.indexing import Embedder
 from repository_index.records import get
 from repository_index.store import chunks_held_for, ids_held_for
@@ -58,6 +61,9 @@ DONT_CARE_BRANCH = "main"
 SOME_SOURCE = "def summary() -> None:\n    return None\n"
 ANOTHER_SOURCE = "def accounts() -> None:\n    return None\n"
 SOME_EDITED_SOURCE = "def summary() -> int:\n    return 1\n"
+# `SOME_SOURCE` after two lines were added above it: `summary` is word for word
+# what it was, two lines further down.
+SOME_SOURCE_PUSHED_DOWN = "# a note somebody added at the top\n\n" + SOME_SOURCE
 
 
 @pytest.mark.integration
@@ -150,6 +156,34 @@ def test_reindexing_a_changed_file_removes_the_old_version(
             all_of(
                 _a_passage_reads("def summary() -> int:\n    return 1"),
                 _no_passage_reads("def summary() -> None:\n    return None")
+            )
+        )
+
+
+@pytest.mark.integration
+def test_a_passage_an_edit_above_it_pushed_down_is_held_at_its_new_lines(
+    store: QdrantIndex, records: psycopg.Connection
+) -> None:
+    # A reader is handed `path:first-last` and reads those lines. Held at the
+    # lines it was first stored at, the passage sends the Investigator and
+    # Code-Fix to lines that now hold something else - on every push that
+    # shifts a file in a running deployment.
+    the_passage = "def summary() -> None:\n    return None"
+    the_lines_it_was_first_at = (1, 2)
+    the_lines_added_above_it = 2
+    the_lines_it_is_at_now = (1 + the_lines_added_above_it, 2 + the_lines_added_above_it)
+    _indexed(store, records, {SOME_PATH: SOME_SOURCE})
+
+    Scenario() \
+        .when(
+            lambda: _indexed_then_held(
+                store, records, {SOME_PATH: SOME_SOURCE_PUSHED_DOWN}, SOME_PATH
+            )
+        ) \
+        .then(
+            all_of(
+                _the_passage_is_held_at(the_passage, the_lines_it_is_at_now),
+                _the_passage_is_not_held_at(the_passage, the_lines_it_was_first_at)
             )
         )
 
@@ -257,6 +291,7 @@ def _indexed(store: QdrantIndex,
         conn=records,
         store=store,
         embed=embed or _an_embedder(),
+        fits=_everything_fits(),
         code=_a_code_host_whose_source_is(files, unreadable),
         paths=paths
     )
@@ -267,9 +302,18 @@ def _indexed_then_read(store: QdrantIndex,
                        files: dict[str, str],
                        path: str) -> list[str]:
     """A pass, then what the store says about one file - one subject to assert."""
+    return [chunk.text for chunk in _indexed_then_held(store, records, files, path)]
+
+
+def _indexed_then_held(store: QdrantIndex,
+                       records: psycopg.Connection,
+                       files: dict[str, str],
+                       path: str) -> list[Chunk]:
+    """A pass, then the passages the store holds for one file, where it holds
+    them."""
     _indexed(store, records, files)
 
-    return [chunk.text for chunk in chunks_held_for(store, path)]
+    return chunks_held_for(store, path)
 
 
 def _some_settings(embedding_model: str = SOME_EMBEDDING_MODEL) -> IndexSettings:
@@ -303,6 +347,43 @@ def _an_embedder() -> Any:
     embed.side_effect = lambda texts: [[float(len(text))] for text in texts]
 
     return embed
+
+
+def _everything_fits() -> Any:
+    """An embedder's window none of these sources reaches: a pass is about
+    what is held and forgotten, not about what the embedder reads."""
+    fits = create_autospec(Fits, instance=True)
+    fits.side_effect = lambda texts: [True for _ in texts]
+
+    return fits
+
+
+def _the_passage_is_held_at(text: str, span: tuple[int, int]) -> Assertion[list[Chunk]]:
+    def the_passage_is_held_at(held: list[Chunk]) -> bool:
+        if not any(chunk.text == text and (chunk.first_line, chunk.last_line) == span
+                   for chunk in held):
+            raise AssertionError(
+                f"Expected [{text!r}] held at lines {list(span)}, and what is held is "
+                f"{[(chunk.first_line, chunk.last_line, chunk.text) for chunk in held]}."
+            )
+
+        return True
+
+    return the_passage_is_held_at
+
+
+def _the_passage_is_not_held_at(text: str, span: tuple[int, int]) -> Assertion[list[Chunk]]:
+    def the_passage_is_not_held_at(held: list[Chunk]) -> bool:
+        if any(chunk.text == text and (chunk.first_line, chunk.last_line) == span
+               for chunk in held):
+            raise AssertionError(
+                f"Expected [{text!r}] no longer held at lines {list(span)} - it moved - "
+                f"and it is still held there."
+            )
+
+        return True
+
+    return the_passage_is_not_held_at
 
 
 def _the_store_holds_something_for(store: QdrantIndex,

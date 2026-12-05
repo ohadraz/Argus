@@ -14,6 +14,11 @@ general-purpose English one; what this buys instead is that indexing costs
 nothing, that an incident never waits on a vendor, and that nothing external has
 to be faked for a suite to run.
 
+And whether a text fits the window the model reads. The model reads so many
+tokens and drops the rest without a word, so a passage longer than that is
+embedded by its start alone - and only the model's own tokeniser can say where
+that is.
+
 Marked `component` because it loads a model. Nothing here is fast, and nothing
 here should be asked of a unit test.
 
@@ -27,14 +32,18 @@ decision to embed locally is the thing to revisit.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
+from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, the_answer_was
 from core import get_settings
-from embedding_fastembed import an_embedder
+from embedding_fastembed import a_fit_check, an_embedder
 
 # The model this deployment indexes with, which is the one worth asking about.
 THE_CONFIGURED_MODEL = get_settings().repository_index_embedding_model
 
 SOME_TEXT = "def summary() -> None:\n    return None\n"
+
+# Past the window of every model a deployment configures - bge-small reads 512
+# tokens - since each of these plain words is at least one token of its own.
+SOME_TEXT_LONGER_THAN_THE_WINDOW = " ".join(["spend"] * 2000)
 
 # What the description is about, and the two passages it must choose between.
 A_DESCRIPTION_OF_DIVIDING_BY_ZERO = "divides by a count that can be zero"
@@ -77,6 +86,43 @@ def test_a_model_nobody_has_is_refused_rather_than_quietly_replaced() -> None:
         .given(a_model_nobody_has := "not-a-model/does-not-exist") \
         .when(
             attempting(lambda: an_embedder(a_model_nobody_has)([SOME_TEXT]))
+        ) \
+        .then(an_error_was_raised(ValueError))
+
+
+@pytest.mark.component
+def test_a_short_text_fits_the_window_the_model_reads() -> None:
+    Scenario() \
+        .when(lambda: a_fit_check(THE_CONFIGURED_MODEL)([SOME_TEXT])) \
+        .then(the_answer_was([True]))
+
+
+@pytest.mark.component
+def test_a_text_longer_than_the_window_the_model_reads_does_not_fit() -> None:
+    # The case the check exists for: the model would embed its start and drop
+    # the rest, and nothing else would ever say so.
+    Scenario() \
+        .when(lambda: a_fit_check(THE_CONFIGURED_MODEL)([SOME_TEXT_LONGER_THAN_THE_WINDOW])) \
+        .then(the_answer_was([False]))
+
+
+@pytest.mark.component
+def test_each_text_is_answered_in_the_order_it_was_given() -> None:
+    # A batch out and a batch back, paired by position - as the embedder's are.
+    Scenario() \
+        .given(some_texts := [SOME_TEXT_LONGER_THAN_THE_WINDOW, SOME_TEXT]) \
+        .when(lambda: a_fit_check(THE_CONFIGURED_MODEL)(some_texts)) \
+        .then(the_answer_was([False, True]))
+
+
+@pytest.mark.component
+def test_a_fit_for_a_model_nobody_has_is_refused_rather_than_quietly_answered() -> None:
+    # A window read off some other model would cut every passage to a length
+    # the configured one never reads by.
+    Scenario() \
+        .given(a_model_nobody_has := "not-a-model/does-not-exist") \
+        .when(
+            attempting(lambda: a_fit_check(a_model_nobody_has)([SOME_TEXT]))
         ) \
         .then(an_error_was_raised(ValueError))
 

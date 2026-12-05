@@ -176,11 +176,15 @@ def test_a_point_is_read_back_exactly_as_it_was_written(
 ) -> None:
     # The payload, not only the id. A chunk whose line span came back wrong
     # sends a reader to the wrong part of the right file, which is worse than
-    # not answering at all.
+    # not answering at all - and one whose definition came back nameless reaches
+    # the reader as lines of a method with no class around them.
     some_first_line = 12
     some_last_line = 19
+    some_name = "Summary.total"
+    some_signature = "    def total(self) -> int:"
     some_point = _a_point(
-        SOME_PATH, SOME_TEXT, first_line=some_first_line, last_line=some_last_line
+        SOME_PATH, SOME_TEXT, first_line=some_first_line, last_line=some_last_line,
+        name=some_name, signature=some_signature
     )
 
     Scenario() \
@@ -190,7 +194,9 @@ def test_a_point_is_read_back_exactly_as_it_was_written(
             all_of(
                 _the_chunk_names(SOME_PATH),
                 _the_chunk_spans(some_first_line, some_last_line),
-                _the_chunk_reads(SOME_TEXT)
+                _the_chunk_reads(SOME_TEXT),
+                _the_chunk_is_of(some_name),
+                _the_chunk_carries(some_signature)
             )
         )
 
@@ -338,7 +344,9 @@ def _a_point(path: str,
              text: str,
              first_line: int = 1,
              last_line: int = 2,
-             vector: list[float] | None = None) -> Point:
+             vector: list[float] | None = None,
+             name: str = "",
+             signature: str = "") -> Point:
     """A point with an id of its own.
 
     Named here rather than through `candidates_for`, because what is under test
@@ -350,7 +358,8 @@ def _a_point(path: str,
         id=str(uuid5(NAMESPACE_URL, f"{path}:{text}")),
         vector=vector or [0.1] * SOME_WIDTH,
         chunk=Chunk(
-            path=path, first_line=first_line, last_line=last_line, text=text
+            path=path, first_line=first_line, last_line=last_line, text=text, name=name,
+            signature=signature
         )
     )
 
@@ -435,6 +444,32 @@ def _the_chunk_reads(text: str) -> Assertion[Chunk]:
         return True
 
     return the_chunk_reads
+
+
+def _the_chunk_is_of(name: str) -> Assertion[Chunk]:
+    def the_chunk_is_of(chunk: Chunk) -> bool:
+        if chunk.name != name:
+            raise AssertionError(
+                f"Expected the chunk to be of [{name}], "
+                f"and it was of [{chunk.name}]."
+            )
+
+        return True
+
+    return the_chunk_is_of
+
+
+def _the_chunk_carries(signature: str) -> Assertion[Chunk]:
+    def the_chunk_carries(chunk: Chunk) -> bool:
+        if chunk.signature != signature:
+            raise AssertionError(
+                f"Expected the chunk to carry the signature [{signature}], "
+                f"and it carried [{chunk.signature}]."
+            )
+
+        return True
+
+    return the_chunk_carries
 
 
 def _the_nearest_passage_reads(text: str) -> Assertion[list[Found]]:

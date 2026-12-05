@@ -11,15 +11,17 @@ batch inference is several times faster than the same work done one text at a
 time. Per file rather than per repository, so what is held in memory at once is
 one file's chunks and not a whole codebase's.
 
-An id is a hash of the path and the chunk's text, so the same passage has the
-same id wherever it sits in the file. That is what lets a re-index ask the store
-what it already holds and embed only what actually changed - a function that
-moved because something above it grew is not a function that needs embedding
-again. An id keyed on position could not tell the two apart, and a random id
-could not tell anything apart at all.
+An id is a hash of the path, the lines a chunk spans and what it embeds - its
+heading and its text. That is what lets a re-index ask the store what it already
+holds and embed only what actually changed. The lines are in it because a
+reader is handed them: a function pushed down by something added above it is
+the same text at other lines, and held at the old ones it sends the reader to
+lines that now say something else. Embedding it again is the price, paid
+locally. A random id could not tell anything apart at all.
 
-The embedder is injected. It is the one collaborator here that would otherwise
-load a model, and a unit test that loads a model is a unit test nobody runs.
+The embedder and the window it reads are injected. They are the collaborators
+here that would otherwise load a model, and a unit test that loads a model is a
+unit test nobody runs.
 """
 
 from __future__ import annotations
@@ -30,6 +32,8 @@ from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
+from core.embedding import Fits
+from repository_index.chunking import the_text_embedded
 from repository_index.indexing import (
     Candidate,
     Embedder,
@@ -68,6 +72,30 @@ THE_SAME_SOURCE_PUSHED_DOWN = "\n".join([
     "    return None"
 ])
 
+# The same file with the second function's body edited in place: `first` is
+# word for word what it was, at the lines it was at.
+THE_SAME_SOURCE_WITH_THE_SECOND_EDITED = "\n".join([
+    "def first() -> None:",
+    "    return None",
+    "",
+    "",
+    "def second_one_that_is_longer() -> None:",
+    "    return 0"
+])
+
+# One method, word for word, in two classes of one file - what every class
+# defining the same `__str__` holds, once a class is cut into its methods.
+THE_SAME_METHOD_IN_TWO_CLASSES = "\n".join([
+    "class One:",
+    "    def __str__(self) -> str:",
+    "        return 'same'",
+    "",
+    "",
+    "class Two:",
+    "    def __str__(self) -> str:",
+    "        return 'same'"
+])
+
 SOME_TEXT = "a line of prose that is not code at all"
 
 # A file with no structure this module understands, long enough to be cut more
@@ -77,9 +105,12 @@ SOME_PROSE_OF_TWELVE_LINES = "\n".join(f"line {number}" for number in range(1, 1
 
 # Required by every call here and asserted by none of them: these cases cut
 # Python at its own definitions, which the window bounds do not govern. The
-# two cases that do assert on them name their own numbers, on the spot.
+# cases that do assert on them name their own numbers, on the spot.
 DONT_CARE_MAX_LINES = 60
 DONT_CARE_OVERLAP = 10
+
+# What a heading takes of the embedder's window, in the lines `_fits_in` counts.
+THE_HEADING_LINES = 1
 
 
 @pytest.mark.unit
@@ -94,7 +125,8 @@ def test_every_chunk_of_a_file_in_scope_becomes_a_candidate() -> None:
                 some_files,
                 the_service_lives_in,
                 max_lines=DONT_CARE_MAX_LINES,
-                overlap=DONT_CARE_OVERLAP
+                overlap=DONT_CARE_OVERLAP,
+                fits=_everything_fits()
             )
         ) \
         .then(
@@ -123,7 +155,8 @@ def test_a_file_outside_the_scope_contributes_nothing() -> None:
                 some_files,
                 the_service_lives_in,
                 max_lines=DONT_CARE_MAX_LINES,
-                overlap=DONT_CARE_OVERLAP
+                overlap=DONT_CARE_OVERLAP,
+                fits=_everything_fits()
             )
         ) \
         .then(
@@ -180,6 +213,22 @@ def test_each_file_is_embedded_on_its_own() -> None:
 
 
 @pytest.mark.unit
+def test_what_is_embedded_is_each_passage_under_its_heading() -> None:
+    # The heading is what a search by a module's or a method's name finds, and
+    # a passage embedded bare is found only by the words inside it.
+    embed = _an_embedder()
+    one_files_passages = _the_candidates_of({SOME_PYTHON_PATH: SOME_SOURCE_OF_TWO_CHUNKS})
+
+    Scenario() \
+        .when(lambda: points_of(one_files_passages, embed)) \
+        .then(
+            _the_embedder_was_asked(
+                embed, [the_text_embedded(one.chunk) for one in one_files_passages]
+            )
+        )
+
+
+@pytest.mark.unit
 def test_each_point_carries_the_vector_returned_for_its_own_text() -> None:
     # A batch of texts goes out and a batch of vectors comes back, and nothing
     # says the two line up except the code that pairs them. A chunk wearing its
@@ -197,10 +246,11 @@ def test_each_point_carries_the_vector_returned_for_its_own_text() -> None:
 
 
 @pytest.mark.unit
-def test_a_chunk_that_only_moved_keeps_its_id() -> None:
-    # What the id is for. A function pushed down the file because something was
-    # added above it has not changed, and a re-index that can see that skips
-    # embedding it. Keyed on position, every chunk below an edit would look new.
+def test_a_chunk_that_moved_is_named_afresh() -> None:
+    # A reader is handed the lines a passage spans and reads them. A function
+    # pushed down the file by something added above it, kept under its old
+    # name, would never be written again - and would go on sending the reader
+    # to the lines it used to be at.
     before = _the_candidates_of({SOME_PYTHON_PATH: SOME_SOURCE_OF_TWO_CHUNKS})
 
     Scenario() \
@@ -214,10 +264,11 @@ def test_a_chunk_that_only_moved_keeps_its_id() -> None:
                 the_file_after_an_insert,
                 SOME_DIRECTORY,
                 max_lines=DONT_CARE_MAX_LINES,
-                overlap=DONT_CARE_OVERLAP
+                overlap=DONT_CARE_OVERLAP,
+                fits=_everything_fits()
             )
         ) \
-        .then(_it_still_holds_the_ids_of(before))
+        .then(_it_holds_none_of_the_ids_of(before))
 
 
 @pytest.mark.unit
@@ -234,10 +285,76 @@ def test_two_chunks_of_one_file_do_not_share_an_id() -> None:
                 some_files,
                 SOME_DIRECTORY,
                 max_lines=DONT_CARE_MAX_LINES,
-                overlap=DONT_CARE_OVERLAP
+                overlap=DONT_CARE_OVERLAP,
+                fits=_everything_fits()
             )
         ) \
         .then(_every_id_is_distinct())
+
+
+@pytest.mark.unit
+def test_one_method_in_two_classes_of_a_file_is_two_candidates() -> None:
+    # Word for word the same text at the same path, and two places a fix might
+    # belong. Each sits at lines of its own, and the lines are in the id, so
+    # the second is not written over the first.
+    the_class_lines_and_the_two_methods = 4
+
+    Scenario() \
+        .given(
+            some_files := {SOME_PYTHON_PATH: THE_SAME_METHOD_IN_TWO_CLASSES}
+        ) \
+        .when(
+            lambda: candidates_for(
+                some_files,
+                SOME_DIRECTORY,
+                max_lines=DONT_CARE_MAX_LINES,
+                overlap=DONT_CARE_OVERLAP,
+                fits=_everything_fits()
+            )
+        ) \
+        .then(
+            all_of(
+                _exactly_this_many_candidates(the_class_lines_and_the_two_methods),
+                _every_id_is_distinct()
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_method_whose_class_was_renamed_is_named_afresh() -> None:
+    # Its text and its lines are what they were, and what it embeds is not:
+    # the heading names the class. Kept under its old name, the store would go
+    # on holding a vector embedded under a class the file no longer has.
+    the_first_class_line = "class One:"
+    some_other_class_line = "class Renamed:"
+    the_methods_first_line = 2
+    the_methods_last_line = 3
+    the_method_before = _the_candidate_spanning(
+        _the_candidates_of({SOME_PYTHON_PATH: THE_SAME_METHOD_IN_TWO_CLASSES}),
+        the_methods_first_line, the_methods_last_line
+    )
+
+    Scenario() \
+        .given(
+            the_file_with_the_class_renamed := {
+                SOME_PYTHON_PATH: THE_SAME_METHOD_IN_TWO_CLASSES.replace(the_first_class_line,
+                                                                         some_other_class_line)
+            }
+        ) \
+        .when(
+            lambda: candidates_for(
+                the_file_with_the_class_renamed,
+                SOME_DIRECTORY,
+                max_lines=DONT_CARE_MAX_LINES,
+                overlap=DONT_CARE_OVERLAP,
+                fits=_everything_fits()
+            )
+        ) \
+        .then(
+            _the_candidate_spanning_is_named_other_than(the_methods_first_line,
+                                                        the_methods_last_line,
+                                                        the_method_before)
+        )
 
 
 @pytest.mark.unit
@@ -259,7 +376,8 @@ def test_the_same_text_in_two_files_is_two_candidates() -> None:
                 some_files,
                 SOME_DIRECTORY,
                 max_lines=DONT_CARE_MAX_LINES,
-                overlap=DONT_CARE_OVERLAP
+                overlap=DONT_CARE_OVERLAP,
+                fits=_everything_fits()
             )
         ) \
         .then(
@@ -295,9 +413,9 @@ def test_nothing_to_embed_does_not_reach_the_model_at_all() -> None:
 
 @pytest.mark.unit
 def test_a_chunk_the_store_already_holds_is_not_embedded_again() -> None:
-    # The whole reason an id is a hash of the text. The store is asked what it
-    # holds before anything is embedded, so a function that only moved costs
-    # nothing to re-index.
+    # The whole reason an id is a hash of what a passage is. The store is asked
+    # what it holds before anything is embedded, so a function an edit beside
+    # it left where it was costs nothing to re-index.
     held = _the_ids_of(
         _the_candidates_of({SOME_PYTHON_PATH: SOME_SOURCE_OF_TWO_CHUNKS})
     )
@@ -305,12 +423,12 @@ def test_a_chunk_the_store_already_holds_is_not_embedded_again() -> None:
 
     Scenario() \
         .given(
-            the_passages_after_an_insert := _the_candidates_of(
-                {SOME_PYTHON_PATH: THE_SAME_SOURCE_PUSHED_DOWN}
+            the_passages_after_an_edit := _the_candidates_of(
+                {SOME_PYTHON_PATH: THE_SAME_SOURCE_WITH_THE_SECOND_EDITED}
             )
         ) \
         .when(
-            lambda: points_of(the_passages_after_an_insert, embed, held)
+            lambda: points_of(the_passages_after_an_edit, embed, held)
         ) \
         .then(
             all_of(
@@ -382,7 +500,8 @@ def test_the_bounds_a_pass_is_given_are_what_the_fallback_cuts_by() -> None:
                 some_files,
                 SOME_DIRECTORY,
                 max_lines=a_narrow_window,
-                overlap=an_overlap_of
+                overlap=an_overlap_of,
+                fits=_everything_fits()
             )
         ) \
         .then(_exactly_this_many_candidates(4))
@@ -404,10 +523,40 @@ def test_a_window_wide_enough_for_the_file_cuts_it_once() -> None:
                 some_files,
                 SOME_DIRECTORY,
                 max_lines=a_window_wider_than_the_file,
-                overlap=an_overlap_of
+                overlap=an_overlap_of,
+                fits=_everything_fits()
             )
         ) \
         .then(_exactly_this_many_candidates(1))
+
+
+@pytest.mark.unit
+def test_the_embedders_window_a_pass_is_given_is_what_passages_are_cut_to_fit() -> None:
+    # The window arriving where it is used, as the bounds do above: a pass that
+    # cut to no window would index perfectly well and embed the start of every
+    # long passage alone. The same twelve lines that cut once at a wide window
+    # cut four ways when only three of them fit beside the heading.
+    some_window_in_lines = 4
+    the_lines_that_fit = some_window_in_lines - THE_HEADING_LINES
+    the_twelve_lines = 12
+
+    Scenario() \
+        .given(
+            some_files := {SOME_TEXT_PATH: SOME_PROSE_OF_TWELVE_LINES},
+            a_window_wider_than_the_file := 60,
+            no_overlap := 0,
+            the_embedders_window := _fits_in(some_window_in_lines)
+        ) \
+        .when(
+            lambda: candidates_for(
+                some_files,
+                SOME_DIRECTORY,
+                max_lines=a_window_wider_than_the_file,
+                overlap=no_overlap,
+                fits=the_embedders_window
+            )
+        ) \
+        .then(_exactly_this_many_candidates(the_twelve_lines // the_lines_that_fit))
 
 
 def _exactly_this_many_candidates(expected: int) -> Assertion[list[Candidate]]:
@@ -426,6 +575,45 @@ def _exactly_this_many_candidates(expected: int) -> Assertion[list[Candidate]]:
 
 def _the_ids_of(candidates: list[Candidate]) -> frozenset[str]:
     return frozenset(candidate.id for candidate in candidates)
+
+
+def _the_candidate_spanning(candidates: list[Candidate],
+                            first_line: int,
+                            last_line: int) -> Candidate:
+    found = [one for one in candidates
+             if (one.chunk.first_line, one.chunk.last_line) == (first_line, last_line)]
+
+    if len(found) != 1:
+        raise AssertionError(
+            f"Expected one passage spanning lines [{first_line}-{last_line}], and "
+            f"[{len(found)}] did, among "
+            f"{[(one.chunk.first_line, one.chunk.last_line) for one in candidates]}."
+        )
+
+    return found[0]
+
+
+def _the_candidate_spanning_is_named_other_than(first_line: int,
+                                                last_line: int,
+                                                before: Candidate) -> Assertion[list[Candidate]]:
+    def the_candidate_spanning_is_named_other_than(candidates: list[Candidate]) -> bool:
+        after = _the_candidate_spanning(candidates, first_line, last_line)
+
+        if after.chunk.text != before.chunk.text:
+            raise AssertionError(
+                f"Expected the passage at lines [{first_line}-{last_line}] to read as it "
+                f"did, [{before.chunk.text}], and it reads [{after.chunk.text}]."
+            )
+
+        if after.id == before.id:
+            raise AssertionError(
+                f"Expected the passage at lines [{first_line}-{last_line}] to be named "
+                f"afresh once its class was renamed, and it kept [{before.id}]."
+            )
+
+        return True
+
+    return the_candidate_spanning_is_named_other_than
 
 
 def _no_point_carries_an_id_in(held: frozenset[str]) -> Assertion[list[Point]]:
@@ -457,6 +645,24 @@ def _an_embedder() -> Any:
     return embed
 
 
+def _everything_fits() -> Any:
+    """An embedder's window nothing here reaches: the cases using it are about
+    what is named and embedded, not about what the embedder reads."""
+    fits = create_autospec(Fits, instance=True)
+    fits.side_effect = lambda texts: [True for _ in texts]
+
+    return fits
+
+
+def _fits_in(lines: int) -> Any:
+    """An embedder's window of `lines` lines of what is embedded, heading
+    included."""
+    fits = create_autospec(Fits, instance=True)
+    fits.side_effect = lambda texts: [len(text.splitlines()) <= lines for text in texts]
+
+    return fits
+
+
 def _the_vector_for(text: str) -> list[float]:
     return [float(len(text))]
 
@@ -466,7 +672,8 @@ def _the_candidates_of(files: Mapping[str, str]) -> list[Candidate]:
 
     A builder rather than a wrapper: the cases below it are about `points_of`,
     and the passages it embeds have to come from somewhere. The bounds are the
-    don't-care pair because none of those cases is about the cutting.
+    don't-care pair, and the window one nothing reaches, because none of those
+    cases is about the cutting.
 
     Nothing here composes the two into a files-to-points journey. That journey
     is `building.py`'s, it has a component test of its own, and a second one
@@ -477,7 +684,8 @@ def _the_candidates_of(files: Mapping[str, str]) -> list[Candidate]:
         files,
         SOME_DIRECTORY,
         max_lines=DONT_CARE_MAX_LINES,
-        overlap=DONT_CARE_OVERLAP
+        overlap=DONT_CARE_OVERLAP,
+        fits=_everything_fits()
     )
 
 
@@ -529,7 +737,7 @@ def _every_point_embedded_its_own_text() -> Assertion[list[Point]]:
         mismatched = [
             point.chunk.path
             for point in points
-            if point.vector != _the_vector_for(point.chunk.text)
+            if point.vector != _the_vector_for(the_text_embedded(point.chunk))
         ]
 
         if mismatched:
@@ -543,23 +751,23 @@ def _every_point_embedded_its_own_text() -> Assertion[list[Point]]:
     return every_point_embedded_its_own_text
 
 
-def _it_still_holds_the_ids_of(
+def _it_holds_none_of_the_ids_of(
         earlier: list[Candidate]) -> Assertion[list[Candidate]]:
-    def it_still_holds_the_ids_of(candidates: list[Candidate]) -> bool:
-        held = {one.id for one in candidates}
-        lost = sorted(
-            one.chunk.text for one in earlier if one.id not in held
+    def it_holds_none_of_the_ids_of(candidates: list[Candidate]) -> bool:
+        before = {one.id for one in earlier}
+        kept = sorted(
+            one.chunk.text for one in candidates if one.id in before
         )
 
-        if lost:
+        if kept:
             raise AssertionError(
-                f"Expected a chunk that only moved to keep its id, and "
-                f"{len(lost)} were minted afresh: {lost}."
+                f"Expected every chunk that moved to be named afresh, and "
+                f"{len(kept)} kept the name it had at its old lines: {kept}."
             )
 
         return True
 
-    return it_still_holds_the_ids_of
+    return it_holds_none_of_the_ids_of
 
 
 def _every_id_is_distinct() -> Assertion[list[Candidate]]:
@@ -590,14 +798,16 @@ def _the_embedder_was_called(embed: Any, times: int) -> Assertion[list[Point]]:
     return the_embedder_was_called
 
 
-def _exactly_these_ids(expected: list[str]) -> Assertion[list[str]]:
-    def exactly_these_ids(ids: list[str]) -> bool:
-        if sorted(ids) != sorted(expected):
+def _the_embedder_was_asked(embed: Any, texts: list[str]) -> Assertion[list[Point]]:
+    def the_embedder_was_asked(_: list[Point]) -> bool:
+        asked = [call.args[0] for call in embed.call_args_list]
+
+        if asked != [texts]:
             raise AssertionError(
-                f"Expected exactly {sorted(expected)}, and {sorted(ids)} "
-                f"came back."
+                f"Expected the embedder to be asked once, for {texts}, and it was "
+                f"asked {asked}."
             )
 
         return True
 
-    return exactly_these_ids
+    return the_embedder_was_asked

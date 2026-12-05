@@ -16,12 +16,17 @@ hands it on as the port.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
-from core.embedding import Embedder
+from core.embedding import Embedder, Fits
 
 if TYPE_CHECKING:
     from fastembed import TextEmbedding
+
+# Where fastembed keeps the tokeniser on the model it wraps - not documented,
+# so named once, here - and the key `tokenizers` documents the bound under.
+_TOKENIZER_ATTRIBUTE: Final = "tokenizer"
+_MAX_LENGTH_KEY: Final = "max_length"
 
 
 @lru_cache(maxsize=1)
@@ -60,3 +65,54 @@ def an_embedder(model_name: str) -> Embedder:
         return [vector.tolist() for vector in _the_model(model_name).embed(texts)]
 
     return embed
+
+
+def a_fit_check(model_name: str) -> Fits:
+    """Whether each text fits whole in the window `model_name` reads, as the
+    port everything above is written against.
+
+    The same cached model the embedder of that name runs, so the window and
+    the vectors cannot come from two models.
+    """
+
+    def fits(texts: list[str], /) -> list[bool]:
+        """One answer per text, in the order they were given.
+
+        Counted one text at a time: `token_count` answers the sum over what
+        it is handed. It counts through the tokeniser the model embeds with -
+        the one that truncates - so it never says more than the window; a
+        text it counts at the window's full length may have been cut, and only
+        one counted below it is known whole. The count includes the markers
+        the tokeniser adds around a text, as the embedding does, so the two
+        compare like for like.
+        """
+        model = _the_model(model_name)
+        counts = [model.token_count(text) for text in texts]
+
+        if not counts:
+            return []
+
+        window = _the_window_of(model)
+
+        return [count < window for count in counts]
+
+    return fits
+
+
+def _the_window_of(model: TextEmbedding) -> int:
+    """How many tokens the model reads, as its tokeniser truncates to.
+
+    `Tokenizer.truncation` is the `tokenizers` library's documented account of
+    that bound; where fastembed keeps its tokeniser (`model.tokenizer`, on the
+    model it wraps) is not documented, and is loaded by the first count - so
+    this is asked after one. A model with no tokeniser there is refused rather
+    than guessed at: a window read off nothing would cut every passage to a
+    length no model reads by.
+    """
+    tokenizer = getattr(model.model, _TOKENIZER_ATTRIBUTE, None)
+    truncation = tokenizer.truncation if tokenizer is not None else None
+
+    if not truncation:
+        raise ValueError(f"no tokeniser window is known for [{model.model_name}]")
+
+    return int(truncation[_MAX_LENGTH_KEY])

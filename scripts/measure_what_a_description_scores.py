@@ -196,7 +196,7 @@ def _swept(answered: list[float], unanswered: list[float], passages: int) -> Non
     print("\ncandidate  keeps of real  refuses of noise")
     rows: list[dict[str, object]] = []
 
-    for candidate in (0.50, 0.55, 0.60, 0.62, 0.64, 0.65, 0.66, 0.70):
+    for candidate in (0.50, 0.55, 0.57, 0.58, 0.59, 0.60, 0.61, 0.62, 0.64, 0.65, 0.66, 0.70):
         kept = sum(1 for score in answered if score >= candidate)
         refused = sum(1 for score in unanswered if score < candidate)
         rows.append({
