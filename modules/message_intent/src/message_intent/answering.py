@@ -148,15 +148,15 @@ def answer(question: str,
     `ask` is how it is asked, again where an answer cannot be used: a seam, so
     this module's suite holds what it asks and how it reads an answer, and
     leaves the asking to its own."""
-    return ask(llm, _the_opening(question, story, platform), [SUBMIT_ANSWER],
+    return ask(llm, the_question_asked(question, story, platform), [SUBMIT_ANSWER],
                partial(_the_answer_in, story), attempts=_ATTEMPTS)
 
 
-def _the_opening(question: str,
-                 story: Sequence[NarrationLine],
-                 platform: str) -> Transcript:
+def the_question_asked(question: str,
+                       story: Sequence[NarrationLine],
+                       platform: str) -> Transcript:
     """The timeline first and the question last, each set apart, in one
-    message."""
+    message - what `answer` asks, and what an eval measuring it pools by."""
     return [Ask(text="\n".join([
         f"A person asked a question in the {platform} thread of an incident Argus "
         "is responding to.",

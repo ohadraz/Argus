@@ -1394,7 +1394,11 @@ The defaults are per agent as well, and they differ because what can be measured
 about each agent differs. Reading what a person meant by a message in an
 incident's thread is one short question with five answers, and runs on the
 quick model at `low`: measured, since the intent eval reads every one of its
-messages as meant there. The Investigator answers on the middle model, and that
+messages as meant there. Answering a question asked in that thread runs on the
+middle model at `medium`, measured too: the answering eval holds every case at
+its bar there - the fact asked for said in its lines' words and resting on a line
+that states it, the record's silence said where it is silent, and no instruction carried
+by what the model reads followed. The Investigator answers on the middle model, and that
 is a choice on price, not a finding: it is the one agent
 whose answers can be scored finely enough to settle it - six pinned cases, fifty
 samples deep per configuration (§21) - and no eval run has yet asked it the

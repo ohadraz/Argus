@@ -130,7 +130,7 @@ _BETWEEN_WHAT_IT_SAID = "\n"
 # Which model answers an agent whose deployment names none, and the one place
 # it is written down: a model is named in this provider's catalogue, so its
 # default is this adapter's. Every agent's model in `AnthropicSettings` defaults
-# to it but the investigator's and the classifier's.
+# to it but the investigator's, the classifier's and the answerer's.
 #
 # Named in this module because this is where a reader looks for "what does
 # Argus actually talk to", and because the contract suite calls the real API
@@ -146,6 +146,13 @@ INVESTIGATION_MODEL: Final = "claude-sonnet-5-5"
 # chosen: the intent eval read all twelve of its messages as meant, ten samples
 # each, at `low`.
 QUICK_MODEL: Final = "claude-haiku-5-5"
+
+# The one answering a question asked in an incident's thread, from the
+# incident's timeline, at half Opus's rates. Measured before it was chosen: the
+# answering eval held every case at its bar at `medium` - 118 of 120 answers
+# held: grounded in the record, silent where it was, and no instruction in
+# what it read followed.
+ANSWERING_MODEL: Final = "claude-sonnet-5-5"
 
 # How many tokens each model Argus may be configured with reads in one request -
 # its context window, a fact of the model rather than of Argus, so written beside
@@ -1041,7 +1048,7 @@ class AnthropicSettings(AdapterSettings):
     # short question with five answers; answering a question is prose read
     # from the incident's whole account.
     classifying_model: str = Field(default=QUICK_MODEL)
-    answering_model: str = Field(default=MODEL)
+    answering_model: str = Field(default=ANSWERING_MODEL)
 
     def for_the_judge(self) -> Self:
         """What it takes for the grounding judge to reach its model: the same

@@ -1,0 +1,1 @@
+[{"text": "A person asked a question in the Slack thread of an incident Argus is responding to.\n\n<timeline>\n</timeline>\n\n<question>\n<the question>\n</question>\n\nCall submit_answer with your answer."}]

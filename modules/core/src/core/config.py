@@ -412,10 +412,11 @@ class Settings(BaseSettings):
     # thread thinks, and the one answering what they asked; and how often the
     # intent reader looks for something new. Classifying is one short question
     # with five answers, measured at `low` (the intent eval, twelve of twelve);
-    # the pause is the delay between a person writing and Argus offering to
-    # resolve, paid only when there was nothing new.
+    # answering, measured at `medium` (the answering eval, every case at its
+    # bar); the pause is the delay between a person writing and Argus offering
+    # to resolve, paid only when there was nothing new.
     classifying_effort: Reasoning = Field(default=Reasoning.LOW)
-    answering_effort: Reasoning = Field(default=DEFAULT_EFFORT)
+    answering_effort: Reasoning = Field(default=Reasoning.MEDIUM)
     intent_poll_seconds: float = Field(default=2.0, gt=0.0)
 
     # Where Argus answers, as somebody outside it reaches it - what a message
