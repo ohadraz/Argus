@@ -32,7 +32,6 @@ from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.embedding import Fits
 from repository_index.chunking import the_text_embedded
 from repository_index.indexing import (
     Candidate,
@@ -41,6 +40,8 @@ from repository_index.indexing import (
     candidates_for,
     points_of,
 )
+
+from repository_index_test.framework.builders import everything_fits, fits_in
 
 SOME_DIRECTORY = "src/shop"
 SOME_TEXT_PATH = f"{SOME_DIRECTORY}/notes.txt"
@@ -126,7 +127,7 @@ def test_every_chunk_of_a_file_in_scope_becomes_a_candidate() -> None:
                 the_service_lives_in,
                 max_lines=DONT_CARE_MAX_LINES,
                 overlap=DONT_CARE_OVERLAP,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(
@@ -156,7 +157,7 @@ def test_a_file_outside_the_scope_contributes_nothing() -> None:
                 the_service_lives_in,
                 max_lines=DONT_CARE_MAX_LINES,
                 overlap=DONT_CARE_OVERLAP,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(
@@ -265,7 +266,7 @@ def test_a_chunk_that_moved_is_named_afresh() -> None:
                 SOME_DIRECTORY,
                 max_lines=DONT_CARE_MAX_LINES,
                 overlap=DONT_CARE_OVERLAP,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(_it_holds_none_of_the_ids_of(before))
@@ -286,7 +287,7 @@ def test_two_chunks_of_one_file_do_not_share_an_id() -> None:
                 SOME_DIRECTORY,
                 max_lines=DONT_CARE_MAX_LINES,
                 overlap=DONT_CARE_OVERLAP,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(_every_id_is_distinct())
@@ -309,7 +310,7 @@ def test_one_method_in_two_classes_of_a_file_is_two_candidates() -> None:
                 SOME_DIRECTORY,
                 max_lines=DONT_CARE_MAX_LINES,
                 overlap=DONT_CARE_OVERLAP,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(
@@ -347,7 +348,7 @@ def test_a_method_whose_class_was_renamed_is_named_afresh() -> None:
                 SOME_DIRECTORY,
                 max_lines=DONT_CARE_MAX_LINES,
                 overlap=DONT_CARE_OVERLAP,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(
@@ -377,7 +378,7 @@ def test_the_same_text_in_two_files_is_two_candidates() -> None:
                 SOME_DIRECTORY,
                 max_lines=DONT_CARE_MAX_LINES,
                 overlap=DONT_CARE_OVERLAP,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(
@@ -501,7 +502,7 @@ def test_the_bounds_a_pass_is_given_are_what_the_fallback_cuts_by() -> None:
                 SOME_DIRECTORY,
                 max_lines=a_narrow_window,
                 overlap=an_overlap_of,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(_exactly_this_many_candidates(4))
@@ -524,7 +525,7 @@ def test_a_window_wide_enough_for_the_file_cuts_it_once() -> None:
                 SOME_DIRECTORY,
                 max_lines=a_window_wider_than_the_file,
                 overlap=an_overlap_of,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(_exactly_this_many_candidates(1))
@@ -545,7 +546,7 @@ def test_the_embedders_window_a_pass_is_given_is_what_passages_are_cut_to_fit() 
             some_files := {SOME_TEXT_PATH: SOME_PROSE_OF_TWELVE_LINES},
             a_window_wider_than_the_file := 60,
             no_overlap := 0,
-            the_embedders_window := _fits_in(some_window_in_lines)
+            the_embedders_window := fits_in(some_window_in_lines)
         ) \
         .when(
             lambda: candidates_for(
@@ -645,24 +646,6 @@ def _an_embedder() -> Any:
     return embed
 
 
-def _everything_fits() -> Any:
-    """An embedder's window nothing here reaches: the cases using it are about
-    what is named and embedded, not about what the embedder reads."""
-    fits = create_autospec(Fits, instance=True)
-    fits.side_effect = lambda texts: [True for _ in texts]
-
-    return fits
-
-
-def _fits_in(lines: int) -> Any:
-    """An embedder's window of `lines` lines of what is embedded, heading
-    included."""
-    fits = create_autospec(Fits, instance=True)
-    fits.side_effect = lambda texts: [len(text.splitlines()) <= lines for text in texts]
-
-    return fits
-
-
 def _the_vector_for(text: str) -> list[float]:
     return [float(len(text))]
 
@@ -685,7 +668,7 @@ def _the_candidates_of(files: Mapping[str, str]) -> list[Candidate]:
         SOME_DIRECTORY,
         max_lines=DONT_CARE_MAX_LINES,
         overlap=DONT_CARE_OVERLAP,
-        fits=_everything_fits()
+        fits=everything_fits()
     )
 
 

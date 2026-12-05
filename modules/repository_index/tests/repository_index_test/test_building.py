@@ -30,13 +30,14 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting, calling
 from code_host import CodeHostReads, RepositoryUnreadable
-from core.embedding import Fits
 from repository_index.building import IndexSettings, index_repository
 from repository_index.chunking import Chunk
 from repository_index.indexing import Embedder
 from repository_index.records import get
 from repository_index.store import chunks_held_for, ids_held_for
 from vector_store_qdrant.indexing import QdrantIndex
+
+from repository_index_test.framework.builders import everything_fits
 
 # What a file this cannot parse is cut by. The fixtures here are Python and are
 # cut at their own definitions, so these govern nothing in this suite - they are
@@ -291,7 +292,7 @@ def _indexed(store: QdrantIndex,
         conn=records,
         store=store,
         embed=embed or _an_embedder(),
-        fits=_everything_fits(),
+        fits=everything_fits(),
         code=_a_code_host_whose_source_is(files, unreadable),
         paths=paths
     )
@@ -347,15 +348,6 @@ def _an_embedder() -> Any:
     embed.side_effect = lambda texts: [[float(len(text))] for text in texts]
 
     return embed
-
-
-def _everything_fits() -> Any:
-    """An embedder's window none of these sources reaches: a pass is about
-    what is held and forgotten, not about what the embedder reads."""
-    fits = create_autospec(Fits, instance=True)
-    fits.side_effect = lambda texts: [True for _ in texts]
-
-    return fits
 
 
 def _the_passage_is_held_at(text: str, span: tuple[int, int]) -> Assertion[list[Chunk]]:

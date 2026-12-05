@@ -117,7 +117,7 @@ def chunks_of(path: str,
     parse - into overlapping windows. `max_lines` bounds only the fallback: a
     function is as long as it is, and is cut only where the embedder would stop
     reading it. `overlap` is how many lines each window repeats of the one
-    before, wherever windows are cut.
+    before, or half of it where that is less, wherever windows are cut.
 
     Both numbers are required and neither is read from `Settings` here. Cutting
     a file is a domain rule, and a domain rule has no business knowing how
@@ -276,16 +276,17 @@ def _windows_of(path: str,
                 fits: Fits) -> list[Chunk]:
     """The piece in windows, each grown a line at a time while the next line
     still fits and the window is within `max_lines`, each repeating `overlap`
-    lines of the one before, until one reaches the piece's last line.
+    lines of the one before or half of it, where that is less, until one
+    reaches the piece's last line.
 
     Overlapping so that a fault straddling a cut survives whole in one of the
     two windows covering it - the cut is arbitrary, so something has to make
-    it survivable. Each repeats at most half of the one before, and so starts
-    at least a line after it: the overlap is counted in lines and the window in
-    tokens, and on a file of long lines a window holds few more lines than the
-    overlap - stepped back by all of it, windows would move on a line or two
-    and near-copies of the same lines would fill an answer. Half keeps a fault
-    straddling a cut whole in one of the two windows covering it.
+    it survivable. Half at most, so each starts at least a line after the one
+    before: the overlap is counted in lines and the window in tokens, and on a
+    file of long lines a window holds few more lines than the overlap - stepped
+    back by all of it, windows would move on a line or two and near-copies of
+    the same lines would fill an answer. And each starts late enough to take
+    the line after the one before, so none lies wholly inside it.
 
     A line that does not fit even alone is a window of its own, embedded by its
     start: nothing shorter than a line can be cut without cutting a statement,
@@ -322,7 +323,13 @@ def _windows_of(path: str,
         if end >= piece.last_line:
             return windows
 
-        start = max(end - min(overlap, (end - start + 1) // 2) + 1, start + 1)
+        start = end - min(overlap, (end - start + 1) // 2) + 1
+
+        # Late enough to reach past this window: a start whose window could not
+        # take the line after this one would stop inside it, a near-copy.
+        while start <= end and not _it_fits(_a_chunk_of(path, piece, start, end + 1, lines),
+                                             fits):
+            start += 1
 
 
 def _with_room_for_its_body(path: str, piece: _Piece, lines: list[str], fits: Fits) -> _Piece:

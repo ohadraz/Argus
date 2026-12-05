@@ -24,7 +24,7 @@ from core.source_scope import SCOPE_SEPARATOR, the_prefixes_of
 # under its path and name. Bumped by any later change to either - the cut or
 # the heading - since a collection holding passages made both ways answers
 # from both, and its mark calls it current.
-CUT: Final = "cut=2"
+CUT: Final = "cut=3"
 
 
 def built_with(*,

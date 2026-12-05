@@ -196,8 +196,10 @@ class Settings(BaseSettings):
     # collection's name (`repository_index_collection` above).
     repository_index_embedding_model: str = Field(default="BAAI/bge-small-en-v1.5")
     # How a file whose structure nothing here understands is cut into passages,
-    # in lines, and how many lines of each window the next one repeats. The
-    # overlap is what keeps a fault straddling a cut whole inside one passage.
+    # in lines, and how many lines of each window the next one repeats - at
+    # most half of it, whatever is set, so no pair of these stalls the cutting.
+    # The overlap is what keeps a fault straddling a cut whole inside one
+    # passage.
     #
     # The line bound governs the fallback only. Python is cut at its own
     # definitions - a class into its methods - and is cut further only where
@@ -629,17 +631,6 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"change_lookback_minutes ({self.change_lookback_minutes}) must be wider than "
                 f"log_max_window_minutes ({self.log_max_window_minutes})"
-            )
-
-        # A window that repeats as much as it advances never advances at all -
-        # the chunker would cut the same lines forever. Caught here rather than
-        # defended against where the cutting happens: it is a contradiction
-        # between two settings, and the process should refuse to start on it.
-        if self.repository_index_chunk_overlap >= self.repository_index_max_lines:
-            raise ValueError(
-                f"repository_index_chunk_overlap ({self.repository_index_chunk_overlap}) must be "
-                f"smaller than repository_index_max_lines ({self.repository_index_max_lines}), "
-                f"or a window repeats everything it was meant to advance past"
             )
 
         return self

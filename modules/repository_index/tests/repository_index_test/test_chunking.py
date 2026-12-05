@@ -28,13 +28,12 @@ from __future__ import annotations
 
 import logging
 from math import ceil
-from typing import Any
-from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged, the_answer_was
-from core.embedding import Fits
 from repository_index.chunking import Chunk, chunks_of, the_text_embedded
+
+from repository_index_test.framework.builders import everything_fits, fits_in, fits_in_weighing
 
 SOME_PATH = "src/io_shop/spend_summary.py"
 SOME_TEXT_PATH = "README.md"
@@ -71,7 +70,7 @@ def test_each_top_level_function_becomes_its_own_chunk() -> None:
         ) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=_everything_fits()
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
         )) \
         .then(
             all_of(
@@ -108,7 +107,7 @@ def test_each_method_of_a_class_becomes_its_own_chunk() -> None:
         ) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=_everything_fits()
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
         )) \
         .then(
             all_of(
@@ -140,7 +139,7 @@ def test_a_class_inside_a_class_is_cut_into_its_methods_too() -> None:
         ) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=_everything_fits()
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
         )) \
         .then(
             all_of(
@@ -171,7 +170,7 @@ def test_a_function_defined_inside_a_function_stays_inside_it() -> None:
         ) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=_everything_fits()
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
         )) \
         .then(
             all_of(
@@ -203,7 +202,7 @@ def test_a_decorated_function_keeps_its_decorators() -> None:
         ) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=_everything_fits()
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
         )) \
         .then(
             all_of(
@@ -233,7 +232,7 @@ def test_a_decorated_method_keeps_its_decorators() -> None:
         ) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=_everything_fits()
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
         )) \
         .then(_a_chunk_named("Summary.total", the_decorators_line, the_methods_last_line))
 
@@ -262,7 +261,7 @@ def test_what_is_left_at_module_level_is_a_chunk_of_its_own() -> None:
         ) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=_everything_fits()
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
         )) \
         .then(
             all_of(
@@ -288,7 +287,7 @@ def test_what_is_left_at_module_level_has_no_name() -> None:
         ) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=_everything_fits()
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
         )) \
         .then(_a_chunk_named("", the_import_line, the_import_line))
 
@@ -324,7 +323,7 @@ def test_a_definition_too_long_for_the_embedder_is_cut_into_windows_that_fit() -
     the_third_windows_first_line = the_second_windows_last_line + 1
 
     Scenario() \
-        .given(the_window := _fits_in(some_window_in_lines)) \
+        .given(the_window := fits_in(some_window_in_lines)) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
             max_lines=DONT_CARE_MAX_LINES, overlap=no_overlap, fits=the_window
@@ -373,7 +372,7 @@ def test_a_window_after_the_first_carries_the_signature_in_what_is_embedded_alon
     the_second_windows_last_line = the_second_windows_first_line + a_later_windows_room - 1
 
     Scenario() \
-        .given(the_window := _fits_in(some_window_in_lines)) \
+        .given(the_window := fits_in(some_window_in_lines)) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
             max_lines=DONT_CARE_MAX_LINES, overlap=no_overlap, fits=the_window
@@ -415,7 +414,7 @@ def test_a_window_after_the_first_of_a_long_class_body_carries_the_class_line() 
     the_second_windows_last_line = len(some_source.splitlines())
 
     Scenario() \
-        .given(the_window := _fits_in(some_window_in_lines)) \
+        .given(the_window := fits_in(some_window_in_lines)) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
             max_lines=DONT_CARE_MAX_LINES, overlap=no_overlap, fits=the_window
@@ -451,7 +450,7 @@ def test_a_class_whose_first_method_is_decorated_carries_its_class_line_alone() 
         ) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=_everything_fits()
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
         )) \
         .then(
             _the_chunk_spanning_embeds(the_attribute_line_number, the_attribute_line_number,
@@ -487,7 +486,7 @@ def test_a_signature_that_leaves_no_room_for_a_line_is_not_carried() -> None:
     the_second_windows_last_line = len(the_signature) + len(the_second_windows_lines)
 
     Scenario() \
-        .given(the_window := _fits_in(a_window_the_heading_and_signature_fill)) \
+        .given(the_window := fits_in(a_window_the_heading_and_signature_fill)) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
             max_lines=DONT_CARE_MAX_LINES, overlap=no_overlap, fits=the_window
@@ -519,7 +518,7 @@ def test_what_is_left_at_module_level_stops_where_a_class_begins() -> None:
         ) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=_everything_fits()
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
         )) \
         .then(
             all_of(
@@ -550,7 +549,7 @@ def test_what_is_left_of_a_class_stops_where_the_class_ends() -> None:
         ) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=_everything_fits()
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
         )) \
         .then(
             all_of(
@@ -589,7 +588,7 @@ def test_windows_of_a_long_definition_overlap_as_the_fallback_windows_do() -> No
     the_third_windows_first_line = the_second_windows_last_line - some_overlap + 1
 
     Scenario() \
-        .given(the_window := _fits_in(some_window_in_lines)) \
+        .given(the_window := fits_in(some_window_in_lines)) \
         .when(lambda: chunks_of(
             SOME_PATH, some_source,
             max_lines=DONT_CARE_MAX_LINES, overlap=some_overlap, fits=the_window
@@ -633,7 +632,7 @@ def test_a_window_ends_where_the_embedder_stops_reading_when_that_comes_before_i
     Scenario() \
         .given(
             some_source := "\n".join(some_lines),
-            the_window := _fits_in(some_window_in_lines)
+            the_window := fits_in(some_window_in_lines)
         ) \
         .when(lambda: chunks_of(
             SOME_TEXT_PATH, some_source,
@@ -670,7 +669,7 @@ def test_each_window_starts_at_least_a_line_after_the_one_before_whatever_the_ov
     Scenario() \
         .given(
             some_source := "\n".join(some_lines),
-            the_window := _fits_in(some_window_in_lines)
+            the_window := fits_in(some_window_in_lines)
         ) \
         .when(lambda: chunks_of(
             SOME_TEXT_PATH, some_source,
@@ -693,7 +692,7 @@ def test_a_window_repeats_at_most_half_of_itself_whatever_the_overlap() -> None:
     # repeats. Stepped back by the whole overlap, each window would move on by
     # a line or two, and near-copies of the same lines would fill an answer.
     # Half keeps a fault straddling a cut whole in one of the two windows
-    # covering it, and puts no line in a third.
+    # covering it.
     some_lines = ["one", "two", "three", "four", "five", "six", "seven", "eight"]
     a_window_as_long_as_the_file = len(some_lines)
     an_overlap_longer_than_half_a_window = 5
@@ -709,7 +708,41 @@ def test_a_window_repeats_at_most_half_of_itself_whatever_the_overlap() -> None:
     Scenario() \
         .given(
             some_source := "\n".join(some_lines),
-            the_window := _fits_in(some_window_in_lines)
+            the_window := fits_in(some_window_in_lines)
+        ) \
+        .when(lambda: chunks_of(
+            SOME_TEXT_PATH, some_source,
+            max_lines=a_window_as_long_as_the_file,
+            overlap=an_overlap_longer_than_half_a_window, fits=the_window
+        )) \
+        .then(
+            all_of(
+                *(_a_chunk_spanning(first_line, last_line)
+                  for first_line, last_line in the_windows),
+                _exactly_this_many_chunks(len(the_windows))
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_window_always_holds_a_line_the_one_before_did_not() -> None:
+    # Stepped back by half, the next window can meet a line too long to fit
+    # beside what it repeats, and stop there: wholly inside the one before, a
+    # near-copy of it, halved again and again into smaller ones. So it starts
+    # late enough to reach past the window before it.
+    a_long_line = "a line long enough to take the room of three"
+    some_lines = ["one", "two", "three", "four", a_long_line, "six", "seven", "eight"]
+    a_window_as_long_as_the_file = len(some_lines)
+    an_overlap_longer_than_half_a_window = 5
+    some_window_in_lines = 5
+    the_room_the_long_line_takes = 3
+    the_windows = [(1, 4), (4, 5), (5, 6), (6, 8)]
+
+    Scenario() \
+        .given(
+            some_source := "\n".join(some_lines),
+            the_window := fits_in_weighing(some_window_in_lines, a_long_line,
+                                            as_lines=the_room_the_long_line_takes)
         ) \
         .when(lambda: chunks_of(
             SOME_TEXT_PATH, some_source,
@@ -736,7 +769,7 @@ def test_a_line_too_long_for_the_embedder_on_its_own_is_kept_as_a_passage_of_one
     Scenario() \
         .given(
             some_source := "a line longer than the embedder reads",
-            the_window := _fits_in(a_window_that_holds_only_the_heading)
+            the_window := fits_in(a_window_that_holds_only_the_heading)
         ) \
         .when(lambda: chunks_of(
             SOME_TEXT_PATH, some_source,
@@ -761,7 +794,7 @@ def test_a_line_too_long_for_the_embedder_on_its_own_is_logged_as_a_warning(
     Scenario() \
         .given(
             some_source := "a line longer than the embedder reads",
-            the_window := _fits_in(a_window_that_holds_only_the_heading)
+            the_window := fits_in(a_window_that_holds_only_the_heading)
         ) \
         .when(lambda: chunks_of(
             SOME_TEXT_PATH, some_source,
@@ -802,7 +835,7 @@ def test_a_file_that_is_not_python_is_cut_into_overlapping_windows() -> None:
         .when(
             lambda: chunks_of(
                 SOME_TEXT_PATH, some_source, max_lines=some_window_size, overlap=some_overlap,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(
@@ -848,7 +881,7 @@ def test_a_window_of_nothing_but_blank_lines_is_dropped() -> None:
         .when(
             lambda: chunks_of(
                 SOME_TEXT_PATH, some_source, max_lines=some_window_size, overlap=some_overlap,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(
@@ -893,7 +926,7 @@ def test_a_last_window_of_nothing_but_blank_lines_is_dropped() -> None:
         .when(
             lambda: chunks_of(
                 SOME_TEXT_PATH, some_source, max_lines=some_window_size, overlap=some_overlap,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(
@@ -928,7 +961,7 @@ def test_python_that_will_not_parse_falls_back_to_windows() -> None:
         .when(
             lambda: chunks_of(
                 SOME_PATH, some_source, max_lines=some_window_size, overlap=some_overlap,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(
@@ -945,7 +978,7 @@ def test_a_file_with_nothing_in_it_yields_nothing() -> None:
         .given(nothing_at_all := "") \
         .when(lambda: chunks_of(
             SOME_PATH, nothing_at_all,
-            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=_everything_fits()
+            max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP, fits=everything_fits()
         )) \
         .then(_exactly_this_many_chunks(0))
 
@@ -962,7 +995,7 @@ def test_python_that_will_not_parse_is_logged_as_a_warning(
             lambda: chunks_of(
                 SOME_PATH, some_source,
                 max_lines=DONT_CARE_MAX_LINES, overlap=DONT_CARE_OVERLAP,
-                fits=_everything_fits()
+                fits=everything_fits()
             )
         ) \
         .then(
@@ -1004,24 +1037,6 @@ def _windows_over(lines: int, window: int, stride: int) -> int:
     """How many fallback windows a file of `lines` lines is cut into: one
     every `stride` lines, until the first that reaches the last line."""
     return 1 + max(ceil((lines - window) / stride), 0)
-
-
-def _everything_fits() -> Any:
-    """An embedder's window nothing here reaches: the cases using it are about
-    where a file is cut, not about what the embedder reads."""
-    fits = create_autospec(Fits, instance=True)
-    fits.side_effect = lambda texts: [True for _ in texts]
-
-    return fits
-
-
-def _fits_in(lines: int) -> Any:
-    """An embedder's window of `lines` lines of what is embedded - heading and
-    signature included, as the real one counts them in tokens."""
-    fits = create_autospec(Fits, instance=True)
-    fits.side_effect = lambda texts: [len(text.splitlines()) <= lines for text in texts]
-
-    return fits
 
 
 def _the_chunk_spanning(chunks: list[Chunk], first_line: int, last_line: int) -> Chunk:
