@@ -28,24 +28,34 @@ logger = logging.getLogger(__name__)
 _SERVICE: Final = "argus-intent"
 
 
-def the_model_for(settings: Settings, model_settings: AnthropicSettings) -> ModelFor:
-    """How this process gets a client for one incident: over the provider its
-    settings point at, under the Intent Reader's own model - the provider's
-    to name - and its effort, which is Argus's.
+def the_models_for(settings: Settings,
+                   model_settings: AnthropicSettings) -> tuple[ModelFor, ModelFor]:
+    """How this process gets a client for one incident, one for each of its two
+    calls: classifying a message, then answering a question. Both over the
+    provider its settings point at, each under its own model - the provider's
+    to name - and its own effort, which is Argus's.
+
+    Two, because the two calls are not alike: a classification is one short
+    question with five answers, and a quick model reads it as well; an answer
+    is prose read from the incident's whole account.
 
     The one place this process names a model vendor. The provider is built here
     and handed down as the port. Its adapter is imported at the top, as every
     adapter a root builds is: nothing imports a root, so the SDK it loads is
     loaded for this process alone.
     """
-    return partial(build_llm_client,
-                   AnthropicProvider(model_settings),
-                   policy=ModelPolicy(model=model_settings.intent_model,
-                                      effort=settings.intent_effort))
+    provider = AnthropicProvider(model_settings)
+
+    return (partial(build_llm_client, provider,
+                    policy=ModelPolicy(model=model_settings.classifying_model,
+                                       effort=settings.classifying_effort)),
+            partial(build_llm_client, provider,
+                    policy=ModelPolicy(model=model_settings.answering_model,
+                                       effort=settings.answering_effort)))
 
 
 def main() -> None:
-    """The process itself: a pool, a model, a chat platform, then watch
+    """The process itself: a pool, two models, a chat platform, then watch
     until killed.
 
     An intent reader with no chat platform is not started at all: nothing would
@@ -69,7 +79,8 @@ def main() -> None:
 
             logger.info("intent reader started")
 
-            watch(connections, the_model_for(settings, AnthropicSettings()), platform.person_named,
+            classifying_for, answering_for = the_models_for(settings, AnthropicSettings())
+            watch(connections, classifying_for, answering_for, platform.person_named,
                   pause=settings.intent_poll_seconds)
 
 

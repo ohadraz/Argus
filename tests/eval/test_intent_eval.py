@@ -44,12 +44,12 @@ THIS_EVAL = "intent"
 # asked then.
 THE_CHAT_PLATFORM = "Slack"
 
-# **Unmeasured** - no pooled samples yet. A share of the batch, written where a
-# single lapse in ten survives and two do not, as a starting point; a failure
-# before the first pool reads as "unmeasured", not as a regression. Re-derive
-# per case once each has fifty samples, and re-measure after any change to the
-# tool's description or the opening ask - both are in the digest, so a pool
-# splits on its own.
+# One pool so far, ten samples a case (`results/intent.tsv`, 2026-12-05, Haiku
+# 5.5 at `low`): every message read as meant every time. A share of the batch,
+# written where a single lapse in ten survives and two do not, as a starting
+# point. Re-derive per case once each has fifty samples, and re-measure after
+# any change to the tool's description or the opening ask - both are in the
+# digest, so a pool splits on its own.
 MUST_READ_AS_MEANT = Fraction(9, 10)
 
 
@@ -137,8 +137,8 @@ def test_a_message_is_read_as_its_writer_meant_it(message: Labelled) -> None:
 
 def _the_real_model_reads_repeatedly(words: str) -> list[Reading]:
     """Reads the same message `RUNS_PER_CASE` times, `AT_ONCE` at a time, as the
-    intent reader would: through `classify`, with the intent reader's own model and
-    effort, and its second ask included.
+    intent reader would: through `classify`, with the model and effort it classifies
+    under, and its second ask included.
 
     Each reading is counted through a tally of its own, so what it cost is its
     own and not whatever the readings beside it spent.
@@ -151,8 +151,8 @@ def _the_real_model_reads_repeatedly(words: str) -> list[Reading]:
     llm = build_llm_client(
         the_configured_models(),
         None,
-        policy=ModelPolicy(model=AnthropicSettings().intent_model,
-                           effort=settings.intent_effort)
+        policy=ModelPolicy(model=AnthropicSettings().classifying_model,
+                           effort=settings.classifying_effort)
     )
 
     def read_once(_: int) -> Reading:
@@ -198,8 +198,8 @@ def the_setup_under_test() -> Setup:
     settings = get_settings()
 
     return Setup(
-        model=AnthropicSettings().intent_model,
-        effort=settings.intent_effort,
+        model=AnthropicSettings().classifying_model,
+        effort=settings.classifying_effort,
         values={},
         texts={
             "tool": json.dumps(to_tool(SUBMIT_MEANING), sort_keys=True),

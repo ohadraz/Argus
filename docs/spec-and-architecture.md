@@ -1389,12 +1389,15 @@ configuration rather than code**. The agents are not the same shape of work:
 | Postmortem | One piece of prose, every figure already measured, no tools | The least of the three; nothing here is being reasoned out |
 
 The defaults are per agent as well, and they differ because what can be measured
-about each agent differs. The Investigator answers on the cheaper of the two
-model tiers, and that is a choice on price, not a finding: it is the one agent
+about each agent differs. Reading what a person meant by a message in an
+incident's thread is one short question with five answers, and runs on the
+quick model at `low`: measured, since the intent eval reads every one of its
+messages as meant there. The Investigator answers on the middle model, and that
+is a choice on price, not a finding: it is the one agent
 whose answers can be scored finely enough to settle it - six pinned cases, fifty
 samples deep per configuration (§21) - and no eval run has yet asked it the
-configured model, effort and brief, so whether the cheaper tier holds its cases
-is unmeasured. Code-Fix and the postmortem keep the more capable model, because
+configured model, effort and brief, so whether the middle model holds its cases
+is unmeasured. Code-Fix and the postmortem keep the most capable model, because
 neither can be scored finely enough to settle it - a fix is graded as one pass
 or fail per recorded walk, and the postmortem is not scored at all. An agent
 whose quality cannot be measured is not an agent to economise on.

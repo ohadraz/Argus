@@ -251,8 +251,8 @@ def _giving_up_answering(connections: Connections) -> GiveUp:
 def _understanding(connections: Connections,
                    model_for: ModelFor,
                    person_named: Callable[[str], str | None]) -> Understand:
-    """What understanding one message is, wired to the database, the model and
-    the chat platform this process holds."""
+    """What understanding one message is, wired to the database and the chat
+    platform this process holds, and the model it is handed."""
     recorder = calls_into(connections)
     publisher = events_into(connections)
     record = incident_conversation_over(connections)
@@ -281,8 +281,8 @@ def _understanding(connections: Connections,
 
 
 def _answering(connections: Connections, model_for: ModelFor) -> Answer:
-    """What answering one question is, wired to the database and the model this
-    process holds."""
+    """What answering one question is, wired to the database this process
+    holds, and the model it is handed."""
     recorder = calls_into(connections)
     record = incident_conversation_over(connections)
     reads = incident_reads_over(connections)
@@ -312,25 +312,27 @@ def _status_of(reads: IncidentReads) -> Callable[[str], IncidentStatus | None]:
 
 
 def watch(connections: Connections,
-          model_for: ModelFor,
+          classifying_for: ModelFor,
+          answering_for: ModelFor,
           person_named: Callable[[str], str | None],
           *,
           pause: float) -> NoReturn:
     """Understands what people write in incidents' threads, and answers what
-    they ask, for as long as the process lives, over the connections, the model
-    and the chat platform its root holds.
+    they ask, for as long as the process lives, over the connections, the
+    models and the chat platform its root holds.
 
-    `model_for` is a client per incident over the process's provider, under
-    the Intent Reader's own model and effort; `person_named` is the chat
-    platform's answer to what a person is called.
+    `classifying_for` and `answering_for` are each a client per incident over
+    the process's provider, under the model and effort of the call it makes -
+    reading what a message meant, and answering a question; `person_named` is
+    the chat platform's answer to what a person is called.
     """
     record = incident_conversation_over(connections)
     understanding = partial(watch_once, record.not_understood,
-                            _understanding(connections, model_for, person_named),
+                            _understanding(connections, classifying_for, person_named),
                             record.not_understood_yet,
                             _giving_up_understanding(connections))
     answering = partial(answer_once, record.awaiting_an_answer,
-                        _answering(connections, model_for),
+                        _answering(connections, answering_for),
                         record.not_answered_yet,
                         _giving_up_answering(connections))
 

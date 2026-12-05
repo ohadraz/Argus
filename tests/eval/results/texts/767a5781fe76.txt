@@ -1,0 +1,1 @@
+[{"text": "A person wrote this in the Slack thread of an incident Argus is responding to:\n\n<the message>\n\nCall submit_meaning with what they meant."}]

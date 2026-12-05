@@ -105,11 +105,16 @@ def main() -> None:
         httpx2.post(f"{_BASE_URL}/double-control/record",
                     json={"name": asked.name}).raise_for_status()
 
-        llm = build_llm_client(AnthropicProvider(model_settings), None,
-                               ModelPolicy(model=model_settings.intent_model,
-                                           effort=settings.intent_effort))
-        meaning = classify(asked.message, llm=llm, platform=SLACK)
-        answered = (answer(asked.message, story, llm, platform=SLACK)
+        # Each call under its own model and effort, as the Intent Reader asks it.
+        provider = AnthropicProvider(model_settings)
+        classifying = build_llm_client(provider, None,
+                                       ModelPolicy(model=model_settings.classifying_model,
+                                                   effort=settings.classifying_effort))
+        answering = build_llm_client(provider, None,
+                                     ModelPolicy(model=model_settings.answering_model,
+                                                 effort=settings.answering_effort))
+        meaning = classify(asked.message, llm=classifying, platform=SLACK)
+        answered = (answer(asked.message, story, answering, platform=SLACK)
                     if story is not None and meaning is Meaning.QUESTION else None)
         answers = int(_the_double_holds()["recorded"])
     finally:

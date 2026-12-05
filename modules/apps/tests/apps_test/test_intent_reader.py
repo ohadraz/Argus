@@ -9,41 +9,71 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from apps.intent_reader import the_model_for
-from argus_testkit import Assertion, Scenario
+from apps.intent_reader import the_models_for
+from argus_testkit import Assertion, Scenario, all_of
 from core import Settings, get_settings
 from core.models import ModelPolicy, Reasoning
 from llm_anthropic import AnthropicProvider, AnthropicSettings
 
-# Where this process's model is reached, and which model and effort the Intent
-# Reader asks - none of them the defaults, so a binding that ignored the
-# settings could not pass by agreeing with them.
+# Where this process's model is reached, and which model and effort each of the
+# Intent Reader's two calls asks - none of them the defaults, and no two alike,
+# so a binding that ignored the settings, or read one call's for the other's,
+# could not pass by agreeing with them.
 SOME_ADDRESS = "http://intent-reader.invalid"
-SOME_MODEL = "claude-haiku-4-5"
-SOME_EFFORT = Reasoning.LOW
+SOME_CLASSIFYING_MODEL = "claude-haiku-4-5"
+SOME_CLASSIFYING_EFFORT = Reasoning.MEDIUM
+SOME_ANSWERING_MODEL = "claude-sonnet-4-6"
+SOME_ANSWERING_EFFORT = Reasoning.HIGHER
 
 
 @pytest.mark.unit
-def test_the_model_is_reached_where_the_settings_say_under_the_intent_readers_policy() -> None:
-    # The one place this process chooses who answers. Read off the binding,
+def test_each_call_is_reached_where_the_settings_say_under_its_own_policy() -> None:
+    # The one place this process chooses who answers. Read off the bindings,
     # because that is the only place it can be seen: a client built from the
     # wrong address or under the wrong model answers in the same shape.
     some_model_settings = AnthropicSettings(anthropic_api_key="",
                                             anthropic_base_url=SOME_ADDRESS,
-                                            intent_model=SOME_MODEL)
+                                            classifying_model=SOME_CLASSIFYING_MODEL,
+                                            answering_model=SOME_ANSWERING_MODEL)
+    the_provider = AnthropicProvider(some_model_settings)
 
     Scenario() \
         .given(
-            the_process_settings := _settings_asking_with(SOME_EFFORT)
+            the_process_settings := _settings_asking_with(SOME_CLASSIFYING_EFFORT,
+                                                          SOME_ANSWERING_EFFORT)
         ) \
-        .when(lambda: the_model_for(the_process_settings, some_model_settings)) \
-        .then(_built_over(AnthropicProvider(some_model_settings),
-                          ModelPolicy(model=SOME_MODEL, effort=SOME_EFFORT)))
+        .when(lambda: the_models_for(the_process_settings, some_model_settings)) \
+        .then(all_of(
+            _the_classifying_one(_built_over(
+                the_provider,
+                ModelPolicy(model=SOME_CLASSIFYING_MODEL, effort=SOME_CLASSIFYING_EFFORT))),
+            _the_answering_one(_built_over(
+                the_provider,
+                ModelPolicy(model=SOME_ANSWERING_MODEL, effort=SOME_ANSWERING_EFFORT)))
+        ))
 
 
-def _settings_asking_with(effort: Reasoning) -> Settings:
-    """The process's settings, asking the Intent Reader's model with `effort`."""
-    return get_settings().model_copy(update={"intent_effort": effort})
+def _settings_asking_with(classifying: Reasoning, answering: Reasoning) -> Settings:
+    """The process's settings, classifying with `classifying` and answering
+    with `answering`."""
+    return get_settings().model_copy(update={"classifying_effort": classifying,
+                                             "answering_effort": answering})
+
+
+def _the_classifying_one(holds: Assertion[Any]) -> Assertion[tuple[Any, Any]]:
+    """That the first binding, the one classifying a message, `holds`."""
+    def assertion(bindings: tuple[Any, Any]) -> bool:
+        return holds(bindings[0])
+
+    return assertion
+
+
+def _the_answering_one(holds: Assertion[Any]) -> Assertion[tuple[Any, Any]]:
+    """That the second binding, the one answering a question, `holds`."""
+    def assertion(bindings: tuple[Any, Any]) -> bool:
+        return holds(bindings[1])
+
+    return assertion
 
 
 def _built_over(provider: AnthropicProvider, policy: ModelPolicy) -> Assertion[Any]:

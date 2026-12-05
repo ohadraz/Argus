@@ -408,12 +408,14 @@ class Settings(BaseSettings):
     # its own record supported in every write-up of the pilot.
     judge_effort: Reasoning = Field(default=Reasoning.MEDIUM)
 
-    # How hard the model classifying what a person wrote in an incident's thread
-    # thinks, and how often the intent reader looks for something new to
-    # understand. One short question with five answers; the pause is the delay
-    # between a person writing and Argus offering to resolve, paid only when
-    # there was nothing new.
-    intent_effort: Reasoning = Field(default=DEFAULT_EFFORT)
+    # How hard the model classifying what a person wrote in an incident's
+    # thread thinks, and the one answering what they asked; and how often the
+    # intent reader looks for something new. Classifying is one short question
+    # with five answers, measured at `low` (the intent eval, twelve of twelve);
+    # the pause is the delay between a person writing and Argus offering to
+    # resolve, paid only when there was nothing new.
+    classifying_effort: Reasoning = Field(default=Reasoning.LOW)
+    answering_effort: Reasoning = Field(default=DEFAULT_EFFORT)
     intent_poll_seconds: float = Field(default=2.0, gt=0.0)
 
     # Where Argus answers, as somebody outside it reaches it - what a message
