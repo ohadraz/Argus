@@ -538,6 +538,10 @@ def to_messages(transcript: Transcript,
     """
     messages: list[MessageParam] = []
 
+    if notice_as is NoticeChannel.IN_THE_LAST_RESULT:
+        return [_a_message_for(exchange)
+                for exchange in _each_notice_in_what_it_follows(transcript)]
+
     for exchange in transcript:
         if isinstance(exchange, Notice):
             _say_the_notice(messages, exchange.text, notice_as)
@@ -547,32 +551,49 @@ def to_messages(transcript: Transcript,
     return messages
 
 
+def _each_notice_in_what_it_follows(transcript: Transcript) -> list[Ask | Turn | ToolResults]:
+    """The transcript with each notice written into what it follows, as Argus
+    always sent it: after the last result's content, or after the text of a
+    remark told to a turn that asked for nothing.
+
+    On Argus's own types, before anything is rendered, so a result's block is
+    still built in one place (`_a_result_block_for`)."""
+    folded: list[Ask | Turn | ToolResults] = []
+
+    for exchange in transcript:
+        if not isinstance(exchange, Notice):
+            folded.append(exchange)
+            continue
+
+        said = _BEFORE_A_NOTICE_IN_A_RESULT + exchange.text
+        last = folded[-1] if folded else None
+
+        if isinstance(last, ToolResults):
+            *before, final = last.results
+            folded[-1] = ToolResults(results=[
+                *before, final.model_copy(update={"content": final.content + said})
+            ])
+        elif isinstance(last, Ask):
+            folded[-1] = last.model_copy(update={"text": last.text + said})
+        else:
+            raise ValueError("a notice follows what the model is told, never the model's own "
+                             "turn or nothing at all")
+
+    return folded
+
+
 def _say_the_notice(messages: list[MessageParam], notice: str, channel: NoticeChannel) -> None:
     """`notice` put after the last of `messages`, as `channel` says: a system
-    message of its own, a text block after what the last message holds, or
-    words after its last block's - a result's content, or a remark's text."""
+    message of its own, or a text block after what the last message holds."""
     if channel is NoticeChannel.AS_THE_SYSTEM:
         messages.append(MessageParam(role=SYSTEM_ROLE, content=notice))
         return
 
     last = messages[-1]
     content = last[CONTENT_KEY]
-
-    if channel is NoticeChannel.AFTER_THE_RESULTS:
-        blocks = ([TextBlockParam(type=TEXT_TYPE, text=content)] if isinstance(content, str)
-                  else list(content))
-        last[CONTENT_KEY] = [*blocks, TextBlockParam(type=TEXT_TYPE, text=notice)]
-        return
-
-    if isinstance(content, str):
-        last[CONTENT_KEY] = content + _BEFORE_A_NOTICE_IN_A_RESULT + notice
-        return
-
-    *before, final = list(content)
-    said = dict(final)
-    key = CONTENT_KEY if said.get(TYPE_FIELD) == TOOL_RESULT_TYPE else TEXT_KEY
-    said[key] = f"{said[key]}{_BEFORE_A_NOTICE_IN_A_RESULT}{notice}"
-    last[CONTENT_KEY] = cast(Any, [*before, said])
+    blocks = ([TextBlockParam(type=TEXT_TYPE, text=content)] if isinstance(content, str)
+              else list(content))
+    last[CONTENT_KEY] = [*blocks, TextBlockParam(type=TEXT_TYPE, text=notice)]
 
 
 def to_tool(tool: ToolDefinition) -> ToolParam:

@@ -3,11 +3,12 @@
 The results of what it asked for, with news from the thread riding on the last
 of them - people's words, which arrive between two turns and are read as what
 came back. Argus's own notice to it - that this is its last turn - is not: it
-follows the results as an entry of its own (`Notice`), so it reaches the model
-on the operator's channel rather than inside a tool result, where text from
-outside Argus arrives. A turn that asked for nothing still has to be answered,
-or the conversation holds two turns from the model in a row; the agent says in
-words of its own what such a turn is told, and the news rides on that instead.
+follows the results as an entry of its own (`Notice`), so the transcript holds
+it as Argus speaking rather than as words in a tool result, where text from
+outside Argus arrives; where it reaches the model is the adapter's to say. A
+turn that asked for nothing still has to be answered, or the conversation holds
+two turns from the model in a row; the agent says in words of its own what such
+a turn is told, and the news rides on that instead.
 
 Both agents said this in their own copy. The words are theirs; the shape is
 said once here. What it is handed is what `within_room` sent, news and notice

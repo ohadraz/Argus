@@ -4,8 +4,9 @@ The results of what it asked for, with a postscript riding on the last of them:
 news from the thread - people's words, which arrive between two turns and are
 read as what came back - and whatever else an agent still sends that way.
 Argus's own notice to it - that this is its last turn - is not: it follows as
-an entry of its own (`Notice`), so it reaches the model as Argus speaking rather
-than inside a tool result, where text from outside Argus arrives. A turn that
+an entry of its own (`Notice`), so the transcript holds it as Argus speaking
+rather than as words in a tool result, where text from outside Argus arrives;
+where it reaches the model is the provider's adapter's to say. A turn that
 asked for nothing still has to be answered, or the conversation holds two turns
 from the model in a row and no thread to continue; the agent says in words of
 its own what such a turn is told, and the postscript rides on that.

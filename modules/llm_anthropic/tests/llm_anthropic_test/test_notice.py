@@ -61,7 +61,7 @@ THE_NOTICE_SENT_AS_THE_SYSTEM: dict[str, Any] = {ROLE_KEY: SYSTEM_ROLE, CONTENT_
 
 
 @pytest.mark.unit
-def test_a_notice_after_the_results_goes_as_a_system_message_where_the_model_takes_one() -> None:
+def test_a_notice_asked_as_the_system_goes_as_a_system_message_of_its_own() -> None:
     Scenario() \
         .given(
             some_transcript := _results_then_the_notice()
@@ -78,7 +78,7 @@ def test_a_notice_after_the_results_goes_as_a_system_message_where_the_model_tak
 
 
 @pytest.mark.unit
-def test_a_notice_after_the_results_goes_as_text_after_them_in_the_same_message_otherwise(
+def test_a_notice_asked_after_the_results_goes_as_text_after_them_in_the_same_message(
 ) -> None:
     # The form every model takes: one message from the user, the results and
     # then Argus's words, never inside a result.
