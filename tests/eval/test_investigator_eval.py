@@ -2170,8 +2170,9 @@ def a_deployment_that_broke_the_raising_line_beside_a_flag_a_person_names() -> I
     lead case that reason was measured on is a flag incident; here the diff
     itself says which change it was, and a lead that broke the tie against it
     would put the wrong change first. Written mid-investigation, where the rule
-    moved a right lead most, and the flag logged every minute as the shop logs
-    flags, so nothing but the diff tells the two readings apart.
+    moved a right lead most, and the flag logged as the shop logs flags - off
+    before, on after, and no reading at minute 0, where both changes land - so
+    nothing but the diff tells the two readings apart.
     """
     window = _a_calm_stretch_then_a_spike()
     deploy = a_deploy_at(THE_DIVISION_DEPLOYED_WITH_THE_FLAG, THE_REVISION_THAT_DIVIDED)

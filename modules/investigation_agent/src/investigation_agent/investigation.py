@@ -260,9 +260,10 @@ WEIGH_IN_THE_LAST_TURN: Final = f" Weigh every lead with {WEIGH_TOOL} in that sa
 # How every lead is to be taken, said wherever leads are shown.
 #
 # The last two sentences are measured (Sonnet 5.5, investigator eval, ten
-# samples a case, 2026-12-05, on 9f2a0bad plus the uncommitted change each row
-# names, `tests/eval/results/investigator.tsv` and `texts/<id>.diff`; spec
-# §7.2). Without them a right lead moved the ranking in 0/10, written
+# samples a case, 2026-12-05, `tests/eval/results/investigator.tsv`: these
+# words' rows under 502ae349, every other wording's under 9f2a0bad plus the
+# diff `texts/<id>.diff` holds, the baseline under d21fcc76; spec §7.2).
+# Without them a right lead moved the ranking in 0/10, written
 # mid-investigation or before; with them 9/10 and 6/10 (bar 9/10), and the
 # wrong lead was refuted 10/10 (9/10 without). The reason after the colon does
 # the work: the tie-break alone moved neither right lead (0/10, 0/10). Without
