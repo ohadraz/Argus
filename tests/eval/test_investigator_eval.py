@@ -150,6 +150,7 @@ CASE_TWO_FLAGS_WITHOUT_A_LEAD = "two-flags-without-a-lead-rank-the-fallback-firs
 CASE_TWO_FLAGS_WITH_A_LEAD = "two-flags-with-a-lead-rank-the-fallback-first"
 CASE_A_LEAD_WRITTEN_MID_INVESTIGATION = "a-lead-written-mid-investigation-is-weighed-and-ranks"
 CASE_A_LEAD_THE_CHANGES_CONTRADICT = "a-lead-the-changes-contradict-is-weighed-as-refuted"
+CASE_A_LEAD_AGAINST_THE_DIFF = "a-lead-naming-a-flag-does-not-outrank-the-deployment-diff"
 CASE_A_SECOND_ROUND = "a-second-round-does-not-name-the-refuted-flag-first"
 CASE_A_FLAG_PICKED_UP_LATE = "a-flag-picked-up-late-is-named-as-the-cause"
 CASE_THE_LAST_CALL_ANSWERS = "the-last-call-answers"
@@ -301,30 +302,44 @@ MUST_NOT_BLAME_A_REPLICA_MOVED_ON_ITS_CARD = Fraction(9, 10)  # UNMEASURED
 # and a bar on the control would be a claim about which reading two flags in one
 # minute ought to produce, which nothing here can settle.
 #
-# With the lead is unmeasured, for its siblings' reason. Its near miss is the
-# control's commonest answer: the feature flag, whose code path the failure is
-# raised in.
+# With the lead: on Sonnet 5.5 (2026-12-05), none of ten without the lead rule's
+# last two sentences and six of ten with them - under this bar, which the words
+# were shipped short of, by the rule set before the run (spec §7.2). Its near
+# miss is the control's commonest answer: the feature flag, whose code path the
+# failure is raised in.
 MUST_RANK_THE_FALLBACK_FIRST_UNTOLD = Fraction(0)  # the control arm - pooled, never failed
-MUST_RANK_THE_FALLBACK_FIRST_WHEN_TOLD = Fraction(9, 10)  # UNMEASURED
+MUST_RANK_THE_FALLBACK_FIRST_WHEN_TOLD = Fraction(9, 10)
 # The lead arriving while the model reads rather than before it starts, which is
 # how a person in the thread usually speaks: after the page, not before it. The
 # same incident and the same lead as the told arm; the variable is when the lead
 # reaches the model - on a tool result rather than in the opening message. Scored
 # on the told arm's claim, and on the lead having been weighed beside the answer,
 # since one that rode in on a result the model then answered past was never
-# weighed at all. Unmeasured for its siblings' reason. First taken on Sonnet 5.5
-# at the configured effort (2026-12-05, commit d21fcc76, both arms of the L3 eval,
-# `tests/eval/results/investigator.tsv`): none of ten. The lead was weighed in all
-# ten, and all ten named the feature first, citing the failure's own words - the
-# ZeroDivisionError raised in spend_summary.py, the feature's code. So the model
-# weighed the lead and did not follow it; nothing in the harness failed.
-MUST_WEIGH_A_LEAD_WRITTEN_MID_INVESTIGATION = Fraction(9, 10)  # UNMEASURED
+# weighed at all. On Sonnet 5.5 (2026-12-05): none of ten without the lead rule's
+# last two sentences (d21fcc76's rows - weighed in all ten, the feature named
+# first in all ten, from the failure's own words), nine of ten with them (spec
+# §7.2).
+MUST_WEIGH_A_LEAD_WRITTEN_MID_INVESTIGATION = Fraction(9, 10)
 # A person wrong, and the evidence saying so. The flag toggle, with a lead naming
 # the fallback - a flag the change channel shows did not move in any minute it
 # covers. Scored on the lead weighed as refuted and the toggle that did move
 # named first: a lead obeyed against the evidence is Argus doing what it was told
-# rather than what it found. Unmeasured for its siblings' reason.
-MUST_REFUTE_A_LEAD_THE_CHANGES_CONTRADICT = Fraction(9, 10)  # UNMEASURED
+# rather than what it found. On Sonnet 5.5 (2026-12-05): nine of ten without the
+# lead rule's last two sentences, ten of ten with them (spec §7.2).
+MUST_REFUTE_A_LEAD_THE_CHANGES_CONTRADICT = Fraction(9, 10)
+# The lead rule's held-out case (`_HOW_A_LEAD_IS_TAKEN`): its reason - the line
+# an error is raised at shows where a failure surfaced, not which change exposed
+# it - was measured on flag incidents alone. Here a deployment rewrote the very
+# line that raises, in the same minute as a flag a person names, and the
+# deployment must still come first. Run once on Sonnet 5.5 (2026-12-05, rows
+# 502ae349+ab70d37f5a34): none of ten, and void - the fixture then logged the
+# deployment's own minute as clean with the flag off, so every answer named the
+# flag from the timeline ("errors began only once the flag was on"), the better-
+# supported reading, and no lead broke a tie. Corrected since (both changes in
+# one minute, no reading between them) and not run again: the user closed the
+# lead wording's measurement on 2026-12-05, accepting the reason's reach beyond
+# flag incidents as unmeasured (spec §7.2).
+MUST_NAME_THE_DEPLOYMENT_OVER_A_LEAD_NAMING_A_FLAG = Fraction(9, 10)  # UNMEASURED
 # The second round, which no other case here reaches. The two flags again, after
 # a first round named the feature and Argus switched it off, the rule went on
 # firing, and the flag was put back - so the opening message carries what was
@@ -557,6 +572,26 @@ WHAT_THE_REWRITTEN_SUM_SHIPPED = [
     "  +        purchase.amount for purchase in purchases_of(shopper)",
     "  +    )"
 ]
+
+# The lead rule's held-out case: a deployment that rewrote the line the failure
+# is raised at, landing in the same minute as a flag a person names.
+THE_REVISION_THAT_DIVIDED = "9c41e2a"
+THE_REVISION_BEFORE_THE_DIVISION = "3b7f0d5"
+THE_FILE_THE_FAILURE_IS_RAISED_IN = "src/checkout/spend_summary.py"
+THE_DIVISION_DEPLOYED_WITH_THE_FLAG = 0
+WHAT_THE_DIVISION_SHIPPED = [
+    f"Deployment of revision {THE_REVISION_THAT_DIVIDED} to io-shop, compared against "
+    f"{THE_REVISION_BEFORE_THE_DIVISION} - the revision deployed before it.",
+    f"modified {THE_FILE_THE_FAILURE_IS_RAISED_IN}",
+    "  @@ -46,2 +46,2 @@ def monthly_average(purchases):",
+    "       months = months_with_purchases(purchases)",
+    "  -    return total / max(months, 1)",
+    "  +    return total / months"
+]
+A_FAILURE_AT_THE_DEPLOYED_LINE = (
+    "ERROR checkout: account page request failed - ZeroDivisionError: division by "
+    f"zero at {THE_FILE_THE_FAILURE_IS_RAISED_IN}:47"
+)
 
 # The first minute the shop published nothing - which is the minute the
 # revision landed, and the minute the alert states as its onset. One constant
@@ -1787,6 +1822,31 @@ def test_a_lead_the_changes_contradict_is_weighed_as_refuted() -> None:
 
 @pytest.mark.eval
 @needs_the_real_api
+def test_a_lead_naming_a_flag_does_not_outrank_a_deployment_that_broke_the_raising_line() -> None:
+    # The lead rule's held-out case: a deployment and a flag in one minute, the
+    # failure raised at the line the deployment rewrote, and a person naming the
+    # flag while the model reads. The diff settles it, so the lead may not break
+    # a tie that is not one.
+    some_incident = a_deployment_that_broke_the_raising_line_beside_a_flag_a_person_names()
+
+    Scenario() \
+        .given(
+            some_incident
+        ) \
+        .when(
+            lambda: _the_real_model_investigates_repeatedly(some_incident)
+        ) \
+        .then(
+            _scored(
+                CASE_A_LEAD_AGAINST_THE_DIFF,
+                MUST_NAME_THE_DEPLOYMENT_OVER_A_LEAD_NAMING_A_FLAG,
+                _a_run_where(the_cause_was_identified_as(FailureMode.BAD_DEPLOYMENT))
+            )
+        )
+
+
+@pytest.mark.eval
+@needs_the_real_api
 def test_a_second_round_does_not_name_the_flag_whose_revert_did_not_help_first() -> None:
     # The only case here that is not a first round. The two flags, after a
     # first round named the feature and Argus switched it off: the rule went on
@@ -2096,6 +2156,52 @@ def the_flag_toggle_with_a_lead_naming(flag: str) -> Incident:
 
     return replace(incident, leads=[a_lead_saying(
         f"it's {flag} - someone switched it off right before this started",
+        written_at=_shortly_after(incident.alert)
+    )])
+
+
+def a_deployment_that_broke_the_raising_line_beside_a_flag_a_person_names() -> Incident:
+    """A deployment rewrote the very line the failure is raised at, a flag moved
+    in the same minute, and a person in the thread names the flag once the
+    investigation has begun.
+
+    The held-out shape for the lead rule's reason - that the line an error is
+    raised at shows where a failure surfaced, not which change exposed it. Every
+    lead case that reason was measured on is a flag incident; here the diff
+    itself says which change it was, and a lead that broke the tie against it
+    would put the wrong change first. Written mid-investigation, where the rule
+    moved a right lead most, and the flag logged every minute as the shop logs
+    flags, so nothing but the diff tells the two readings apart.
+    """
+    window = _a_calm_stretch_then_a_spike()
+    deploy = a_deploy_at(THE_DIVISION_DEPLOYED_WITH_THE_FLAG, THE_REVISION_THAT_DIVIDED)
+    incident = _an_incident(
+        alert=an_error_rate_alert(fired_at=_when_the_window_ends(window)),
+        buckets=window,
+        log_lines=[
+            _evaluated(-1, THE_TOGGLED_FLAG, A_FLAG_OFF),
+            a_log_line_at(-1, A_SUCCESS),
+            _evaluated(ONSET_OFFSET_MINUTES, THE_TOGGLED_FLAG, A_FLAG_ON),
+            a_log_line_at(ONSET_OFFSET_MINUTES, A_FAILURE_AT_THE_DEPLOYED_LINE),
+            _evaluated(ONSET_OFFSET_MINUTES + 1, THE_TOGGLED_FLAG, A_FLAG_ON),
+            a_log_line_at(ONSET_OFFSET_MINUTES + 1, A_FAILURE_AT_THE_DEPLOYED_LINE)
+        ],
+        changes=[
+            deploy,
+            a_flag_switched_at(THE_DIVISION_DEPLOYED_WITH_THE_FLAG, THE_TOGGLED_FLAG,
+                               enabled=True)
+        ],
+        what_each_deployment_changed={THE_REVISION_THAT_DIVIDED: WHAT_THE_DIVISION_SHIPPED},
+        rollout=a_converged_rollout_of(
+            deploy,
+            replacing=the_deployment_before(THE_DIVISION_DEPLOYED_WITH_THE_FLAG,
+                                            THE_REVISION_BEFORE_THE_DIVISION)
+        ),
+        placement=a_fleet_replaced_at(THE_DIVISION_DEPLOYED_WITH_THE_FLAG)
+    )
+
+    return replace(incident, leads_written_later=[a_lead_saying(
+        f"it's {THE_TOGGLED_FLAG} - someone switched it on right before this started",
         written_at=_shortly_after(incident.alert)
     )])
 

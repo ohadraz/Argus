@@ -160,8 +160,8 @@ class NoticeChannel(StrEnum):
 # The models that take a system message mid-conversation: Anthropic's reference
 # list, cut to the models `CONTEXT_WINDOWS` holds, with Sonnet 5 left out where
 # the vendor's sources disagree on it. It decides where every notice goes
-# (`a_notice_channel_for`): a model outside it would refuse a system message,
-# so it is sent the notice as text after the results instead.
+# (`a_notice_channel_for`): a model outside it is not known to take a system
+# message, so it is sent the notice as text after the results instead.
 TAKE_A_SYSTEM_MESSAGE: Final = frozenset({
     "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5",
     "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
@@ -177,6 +177,7 @@ def a_notice_channel_for(model: str) -> NoticeChannel:
         return NoticeChannel.AS_THE_SYSTEM
 
     return NoticeChannel.AFTER_THE_RESULTS
+
 
 # Which model answers an agent whose deployment names none, and the one place
 # it is written down: a model is named in this provider's catalogue, so its
@@ -1351,9 +1352,9 @@ class AnthropicLLMClient:
         wait between retries, `jitter` the draw that shortens it, and `bounded`
         what waits for one attempt no longer than the time left.
 
-        `echo_thinking` is the eval's arm: each turn kept as the model sent it and sent
-        back that way, its thoughts with it, and a thought whose history
-        changed dropped by the API rather than the request refused.
+        `echo_thinking` is the eval's arm: each turn kept as the model sent
+        it and sent back that way, its thoughts with it, and a thought whose
+        history changed dropped by the API rather than the request refused.
         """
         self._policy = policy
         self._echo_thinking = echo_thinking

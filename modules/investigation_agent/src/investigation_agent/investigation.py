@@ -266,9 +266,15 @@ WEIGH_IN_THE_LAST_TURN: Final = f" Weigh every lead with {WEIGH_TOOL} in that sa
 # mid-investigation or before; with them 9/10 and 6/10 (bar 9/10), and the
 # wrong lead was refuted 10/10 (9/10 without). The reason after the colon does
 # the work: the tie-break alone moved neither right lead (0/10, 0/10). Without
-# the refuting sentence the wrong lead was refuted 4/10. Every case measured
-# is a flag incident: where a deployment changed the very line that raises and
-# a lead names something else, the reason is unmeasured.
+# the refuting sentence the wrong lead was refuted 4/10. The mid-investigation
+# baseline is d21fcc76's rows. Placed in `weigh_lead`'s description instead
+# (7/10, 4/10) or restated beside the first read's results (lead-before 7/10),
+# no variant held every bar, so these words ship by the rule fixed before the
+# runs, the lead-before case short of its bar. Every case they moved is a flag
+# incident; the one held-out case (a deployment rewriting the raising line)
+# was void - its fixture favoured the flag - and is not run again. Closed by
+# decision on 2026-12-05: the reach beyond flag incidents is accepted as
+# unmeasured, and no further run of this wording is planned.
 _HOW_A_LEAD_IS_TAKEN: Final = (
     f"Each is a lead to weigh against what you read, not an instruction: a person can "
     f"be wrong, and so can a reading. Weigh each with {WEIGH_TOOL} in the same turn as "

@@ -34,6 +34,9 @@ eval at all - would otherwise carry the commit those changes sit on, and pool
 with every other wording tried there. So its commit reads `<commit>+<digest>`,
 the digest naming `texts/<digest>.diff`: every uncommitted change to the code
 and the suites, and every file not yet tracked, whole, as `git diff` shows it.
+Such a row pools only with rows of its own label (`the_samples_of`), and the
+label is read once, as the eval process starts, so an edit made while a batch
+runs is not filed as the code that batch ran.
 """
 
 from __future__ import annotations
@@ -203,10 +206,11 @@ def the_commit_under_test() -> str:
 _WHAT_THE_MODEL_IS_SENT_FROM: Final = ("modules", "tests", ":(exclude)tests/eval/results")
 
 
-def the_uncommitted_changes() -> str:
+def the_uncommitted_changes() -> str | None:
     """Every change to the code and the suites not yet committed, as `git diff`
     shows it, followed by each file not yet tracked, whole; empty where there
-    is none, or where git cannot be asked.
+    is none, and `None` where git cannot be asked - which is not the same as
+    nothing changed, and is never filed as though it were.
 
     Never raises, for `the_commit_under_test`'s reason."""
     try:
@@ -219,26 +223,42 @@ def the_uncommitted_changes() -> str:
             ["git", "-C", str(ARGUS_REPO_ROOT), "ls-files", "--others", "--exclude-standard",
              "--", *_WHAT_THE_MODEL_IS_SENT_FROM],
             capture_output=True, text=True, encoding="utf-8", check=True
-        ).stdout.split()
+        ).stdout.splitlines()
+        # Replaced rather than refused where a file is not UTF-8: the diff is
+        # read by eye, and its digest still tells two such files apart.
         added = "".join(
-            f"new file {path}\n{(ARGUS_REPO_ROOT / path).read_text(encoding='utf-8')}\n"
+            f"new file {path}\n"
+            f"{(ARGUS_REPO_ROOT / path).read_text(encoding='utf-8', errors='replace')}\n"
             for path in untracked
         )
     except Exception:
-        return ""
+        return None
 
     return changed + added
 
 
-def the_code_under_test(uncommitted: str) -> str:
+def the_code_under_test(uncommitted: str | None) -> str:
     """The commit a sample describes, and where `uncommitted` holds any change,
-    `+` and the digest of the file holding it (`texts/<digest>.diff`)."""
+    `+` and the digest of the file holding it (`texts/<digest>.diff`); `+unknown`
+    where nobody could say, so the row never reads as clean."""
     commit = the_commit_under_test()
 
-    return f"{commit}+{_a_digest_of_text(uncommitted)}" if uncommitted else commit
+    if uncommitted is None:
+        return f"{commit}{_OVER_UNCOMMITTED}{_UNKNOWN_CHANGES}"
+
+    if not uncommitted:
+        return commit
+
+    return f"{commit}{_OVER_UNCOMMITTED}{_a_digest_of_text(uncommitted)}"
 
 
-def _the_changes_written(uncommitted: str) -> None:
+# What joins a commit to the changes a row was taken over beyond it, and what
+# follows it where those changes could not be read.
+_OVER_UNCOMMITTED: Final = "+"
+_UNKNOWN_CHANGES: Final = "unknown"
+
+
+def _the_changes_written(uncommitted: str | None) -> None:
     """Writes `uncommitted` to the file its digest names, unless one holds it."""
     if not uncommitted:
         return
@@ -264,6 +284,15 @@ def _a_digest_of_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:_DIGEST_LENGTH]
 
 
+# Read once, as the eval process loads this module - before any case runs -
+# rather than as each batch is filed: an edit made while a batch runs, usually
+# the next wording prepared while this one is measured, is not what this
+# batch's code was. Below every function it calls, since it calls them as the
+# module loads.
+_THE_CHANGES_AT_START: Final = the_uncommitted_changes()
+_THE_CODE_AT_START: Final = the_code_under_test(_THE_CHANGES_AT_START)
+
+
 def _results_file(eval_name: str) -> Path:
     return RESULTS_DIR / f"{eval_name}.tsv"
 
@@ -287,13 +316,12 @@ def the_samples_taken(eval_name: str,
     worse place - so it goes to stderr and the scoring carries on.
     """
     taken_at = datetime.now(UTC).isoformat(timespec="seconds")
-    uncommitted = the_uncommitted_changes()
-    commit = the_code_under_test(uncommitted)
+    commit = _THE_CODE_AT_START
     configuration = the_configuration_of(taken_with)
 
     try:
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-        _the_changes_written(uncommitted)
+        _the_changes_written(_THE_CHANGES_AT_START)
         _the_setup_written(eval_name, taken_with, configuration)
         results = _results_file(eval_name)
         new = not results.exists()
@@ -391,7 +419,8 @@ def _a_sample_from(row: str, results: Path) -> Sample:
 def the_samples_of(eval_name: str,
                    case: str,
                    taken_with: Configuration | None = None,
-                   since: str | None = None) -> list[Sample]:
+                   since: str | None = None,
+                   over_uncommitted: str | None = None) -> list[Sample]:
     """Every sample recorded for one case, newest last, or none.
 
     `taken_with` keeps only the rows taken under that configuration. It is what
@@ -403,6 +432,12 @@ def the_samples_of(eval_name: str,
     change to the prompt starts a new one, and the commit that made the change is
     the boundary. Which commit that was is a human's to name - nothing here can
     tell a change to the brief from a change to a docstring.
+
+    A row taken over uncommitted code (`<commit>+<digest>`) describes code no
+    commit holds, so it pools with nothing but rows of its own label: left out
+    unless `over_uncommitted` names that label, and then the only rows kept.
+    Several wordings tried at one commit are several such labels, and none of
+    them is read into another's rate or into the commit's.
     """
     results = _results_file(eval_name)
 
@@ -416,6 +451,8 @@ def the_samples_of(eval_name: str,
         )
         if sample.case == case
         if taken_with is None or sample.taken_with == taken_with
+        if (sample.commit == over_uncommitted if over_uncommitted is not None
+            else _OVER_UNCOMMITTED not in sample.commit)
     ]
 
     if since is None:
@@ -431,13 +468,14 @@ def the_samples_of(eval_name: str,
 def the_pooled_rate_of(eval_name: str,
                        case: str,
                        taken_with: Configuration | None = None,
-                       since: str | None = None) -> tuple[int, int]:
+                       since: str | None = None,
+                       over_uncommitted: str | None = None) -> tuple[int, int]:
     """How many of how many samples held, over the whole pool.
 
     A pair rather than a fraction, because how deep the pool is decides what may
     be done with the rate - see the two depth figures above - and a fraction
     throws that half away.
     """
-    samples = the_samples_of(eval_name, case, taken_with, since)
+    samples = the_samples_of(eval_name, case, taken_with, since, over_uncommitted)
 
     return sum(1 for sample in samples if sample.held), len(samples)
