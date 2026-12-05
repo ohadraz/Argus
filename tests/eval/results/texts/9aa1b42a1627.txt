@@ -1,0 +1,1 @@
+[{"text": "The causal chain of a postmortem, its steps numbered as written:\n1. <step 1>\n2. <step 2>\n3. <step 3>\n4. <step 4>\n\nPut the steps in the order in which each step answers why the step directly before it happened - the first and the last stay where they are. Call order_chain with the steps' numbers in that order."}]
