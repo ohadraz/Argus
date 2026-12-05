@@ -71,6 +71,7 @@ from core.models import (
     Meaning,
     MetricBucket,
     ModelPolicy,
+    Notice,
     PodPlacement,
     Reasoning,
     RecordedPlacement,
@@ -3504,6 +3505,27 @@ def test_the_last_turn_of_an_investigation_nobody_told_anything_says_nothing_of_
 
 
 @pytest.mark.unit
+def test_the_last_turn_warning_follows_the_results_as_a_notice_of_its_own() -> None:
+    # Argus's own word to the model, not something a tool read: inside a
+    # result it arrives where text from outside Argus does. Where the provider
+    # puts it on the wire is the provider's to choose.
+    two_calls = 2
+    investigation = an_investigation(
+        a_model_that_says(
+            a_turn_calling(LOGS_TOOL, {WINDOW_START_ARG: "2026-08-20T10:30:00Z"}),
+            a_turn_answering(an_explanation())
+        ),
+        budget=a_budget(tool_calls=two_calls)
+    )
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(_told_after_the_results_on_turn(investigation.model, turn=1,
+                                              notice_saying=THE_LAST_TURN_WARNING))
+
+
+@pytest.mark.unit
 def test_a_lead_written_mid_investigation_is_labelled_on_from_those_shown_before() -> None:
     # The model already holds L1. A lead written since is L2, so a weighing of
     # "L1" can only ever mean the lead the model was first shown.
@@ -3591,6 +3613,39 @@ def _the_reply_to_was(model: Mock, call_id: str, expected: str) -> Assertion[Fin
             raise AssertionError(
                 f"Expected the call [{call_id}] to be answered once, with [{expected}], "
                 f"and it was answered {replies}"
+            )
+
+        return True
+
+    return assertion
+
+
+def _told_after_the_results_on_turn(model: Mock,
+                                    turn: int,
+                                    notice_saying: str) -> Assertion[Findings]:
+    """The transcript by the model's `turn`th turn holds a notice saying
+    `notice_saying` straight after a turn's results, and no result says it.
+
+    Found rather than read off the end: the loop keeps adding to the one
+    transcript it asked with, so by the time this reads it, the model's own
+    answer follows the notice."""
+    def assertion(dont_care_findings: Findings) -> bool:
+        transcript = list(_the_transcript_of(model, turn))
+        after_the_results = [
+            exchange for before, exchange in zip(transcript, transcript[1:], strict=False)
+            if isinstance(before, ToolResults) and isinstance(exchange, Notice)
+            and notice_saying.lower() in exchange.text.lower()
+        ]
+        in_a_result = [result.content
+                       for exchange in transcript if isinstance(exchange, ToolResults)
+                       for result in exchange.results
+                       if notice_saying.lower() in result.content.lower()]
+
+        if not after_the_results or in_a_result:
+            raise AssertionError(
+                f"Expected the model told [{notice_saying}] by its turn {turn} in a notice "
+                f"straight after the results and in none of them; the notices after results "
+                f"saying it were {after_the_results}, and the results saying it {in_a_result}."
             )
 
         return True

@@ -34,7 +34,7 @@ from core.llm import (
     OutOfTime,
     converse_until,
 )
-from core.models import Ask, Exchange, ToolDefinition, Transcript, Turn
+from core.models import Ask, Exchange, Notice, ToolDefinition, Transcript, Turn
 
 SOME_OPENING = Ask(text="Investigate the alert.")
 SOME_TOOLS = [ToolDefinition(name="read_logs", description="Read the logs.",
@@ -43,7 +43,10 @@ SOME_TOOLS = [ToolDefinition(name="read_logs", description="Read the logs.",
 # goes, as the Investigator's do once a lead has been written.
 SOME_LATER_TOOLS = [*SOME_TOOLS, ToolDefinition(name="weigh_lead", description="Weigh a lead.",
                                                 properties={}, required=[])]
-SOME_REPLY = Ask(text="Here is what you asked for.")
+# What the policy tells the model next: more than one entry, as a reply with a
+# notice after it is.
+SOME_REPLY: list[Exchange] = [Ask(text="Here is what you asked for."),
+                              Notice(text="This is your last turn.")]
 DONT_CARE_REASON = "dont care"
 # What each of the policy's endings ends with, so a test can tell which one did.
 RAN_OUT = "ran out"
@@ -198,9 +201,10 @@ def test_each_turn_is_charged_and_kept_before_the_policy_reads_it() -> None:
 
 
 @pytest.mark.unit
-def test_what_the_policy_says_next_is_put_after_the_turn_and_the_loop_goes_on() -> None:
-    # Asked again with the tools the policy offers then, not those it offered
-    # first.
+def test_what_the_policy_says_next_is_put_after_the_turn_in_order_and_the_loop_goes_on() -> None:
+    # Every entry of it, in the order the policy said them - the results, then
+    # the notice - and asked again with the tools the policy offers then, not
+    # those it offered first.
     asked: Kept[tuple[Transcript, list[ToolDefinition]]] = Kept()
 
     Scenario() \
@@ -208,7 +212,7 @@ def test_what_the_policy_says_next_is_put_after_the_turn_and_the_loop_goes_on() 
                a_policy := _a_policy(ending_on_turn=2)) \
         .when(lambda: _run(a_policy, _a_model_answering(first, _a_turn(), asked=asked))) \
         .then(all_of(the_answer_was(ANSWERED),
-                     _second_asked_with(asked, [SOME_OPENING, first, SOME_REPLY],
+                     _second_asked_with(asked, [SOME_OPENING, first, *SOME_REPLY],
                                         SOME_LATER_TOOLS)))
 
 
@@ -277,7 +281,7 @@ class _ScriptedPolicy:
 
         return self._seconds_left.pop(0)
 
-    def on_turn(self, turn: Turn, /) -> Ended[str] | Exchange:
+    def on_turn(self, turn: Turn, /) -> Ended[str] | list[Exchange]:
         self._keeping.take(turn)
         self._turns += 1
         if self._looking_at is not None and self._seeing_into is not None:

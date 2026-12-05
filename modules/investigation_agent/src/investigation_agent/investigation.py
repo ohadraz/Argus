@@ -247,15 +247,15 @@ _A_TURN_THAT_ANSWERED_NOTHING: Final = (
     "or call final_answer with what you have."
 )
 
-_ONE_TURN_LEFT: Final = (
-    "\n\nThis is your last turn: there is no budget for another retrieval. Answer now, "
+ONE_TURN_LEFT: Final = (
+    "This is your last turn: there is no budget for another retrieval. Answer now, "
     "with final_answer, from what you have already read."
 )
 
 # What the last turn adds where a lead has been shown: there is no turn after
 # it to weigh in, and an answer given there without a weighing beside it is
 # taken with the lead unweighed.
-_WEIGH_IN_THE_LAST_TURN: Final = f" Weigh every lead with {WEIGH_TOOL} in that same turn."
+WEIGH_IN_THE_LAST_TURN: Final = f" Weigh every lead with {WEIGH_TOOL} in that same turn."
 
 # How every lead is to be taken, said wherever leads are shown.
 _HOW_A_LEAD_IS_TAKEN: Final = (
@@ -600,7 +600,7 @@ class _Investigating:
             onset=self._onset
         )
 
-    def on_turn(self, turn: Turn, /) -> Ended[Findings] | Exchange:
+    def on_turn(self, turn: Turn, /) -> Ended[Findings] | list[Exchange]:
         shown, weighed = self._shown, self._weighed
         # Read before the answer, because it decides whether refusing one can
         # lead anywhere: past the last turn there is no turn to weigh a lead in,
@@ -708,18 +708,16 @@ class _Investigating:
         first_new = len(shown) + 1
         self._shown = [*shown, *written_since]
 
-        # Only the reads are weighed: the answers sent back, the weighings and
-        # the postscript are the loop's own words, sent whatever their size, so
-        # their room is taken first.
+        # Only the reads are weighed: the answers sent back and the weighings
+        # are the loop's own words, the leads people wrote since are theirs,
+        # and the notice is Argus's - each sent whatever its size, so their
+        # room is taken first.
         sent = within_room(
             results,
             self._spend.room_after(turn),
             weighed={read.call_id for read in reads},
-            postscript=_the_postscript(
-                self._spend.is_on_its_last_call(),
-                news=_leads_written_since(written_since, first_new),
-                leads_shown=bool(self._shown)
-            )
+            postscript=_leads_written_since(written_since, first_new),
+            notice=_the_notice(self._spend.is_on_its_last_call(), leads_shown=bool(self._shown))
         )
         self._dispatcher.settle(sent.withheld)
 
@@ -920,23 +918,20 @@ def _a_cited_fact(cited: dict[str, Any]) -> Evidence:
     return validated.model_copy(update={"claim": on_one_line(validated.claim)})
 
 
-def _the_postscript(one_turn_left: bool, news: str = "", leads_shown: bool = False) -> str:
-    """What rides on the reply the model reads before its next turn - on its
-    results when it asked for something, and on a plain remark when it did not
-    (`told_next`).
+def _the_notice(one_turn_left: bool, leads_shown: bool) -> str:
+    """What Argus tells the model after its results, before its next turn
+    (`told_next`): that it is its last, where it is - or nothing.
 
-    The warning rides on whatever is being sent rather than travelling as its
-    own message, because it is not a separate thing to consider - it is the
-    condition under which everything else in this reply should be read. `news`
-    - what people wrote in the thread since the last turn - rides the same way,
-    for the reason it arrives at all: between two turns, never inside one.
-    Where a lead has been shown the warning also asks for it weighed in that
+    Argus's own word, so it follows the results as a notice of its own rather
+    than riding inside one: a tool result is where text from outside Argus
+    arrives. Where a lead has been shown it also asks for it weighed in that
     turn, and only there: a sentence about leads nobody wrote is a request
     that changed for nothing.
     """
-    last_turn = _ONE_TURN_LEFT + (_WEIGH_IN_THE_LAST_TURN if leads_shown else "")
+    if not one_turn_left:
+        return ""
 
-    return news + (last_turn if one_turn_left else "")
+    return ONE_TURN_LEFT + (WEIGH_IN_THE_LAST_TURN if leads_shown else "")
 
 
 def _the_tools_for(tools: list[ToolDefinition],

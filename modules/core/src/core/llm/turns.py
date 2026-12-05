@@ -71,8 +71,9 @@ class TurnPolicy[T](Protocol):
         knows a call it grants past its bounds."""
         ...
 
-    def on_turn(self, turn: Turn, /) -> Ended[T] | Exchange:
-        """The turn read: an ending, or what the model is told next."""
+    def on_turn(self, turn: Turn, /) -> Ended[T] | list[Exchange]:
+        """The turn read: an ending, or what the model is told next, in the
+        order it is told - the results, then a notice where there is one."""
         ...
 
     def ran_out(self) -> T:
@@ -118,6 +119,6 @@ def converse_until[T](policy: TurnPolicy[T],
         if isinstance(told, Ended):
             return told.value
 
-        transcript.append(told)
+        transcript.extend(told)
 
     return policy.ran_out()

@@ -41,6 +41,7 @@ from core.models import (
     ServiceDependency,
     Standing,
     ThreadMessage,
+    ToolCall,
     ToolDefinition,
     Transcript,
     Turn,
@@ -49,10 +50,24 @@ from core.models import (
     the_changed_file_it_names,
 )
 from core.replay import Recorder
-from investigation_agent import BRIEF, Findings, investigate, investigator_tools
+from investigation_agent import (
+    BRIEF,
+    ONE_TURN_LEFT,
+    WEIGH_IN_THE_LAST_TURN,
+    Findings,
+    investigate,
+    investigator_tools,
+)
 from investigation_agent.budget import Bound, Budget, InvestigationSettings
 from investigation_agent.retrieval import LogFetcher, MetricsFetcher
-from llm_anthropic import AnthropicSettings, to_tool
+from investigation_agent.tools import ANSWER_TOOL, LOGS_TOOL
+from llm_anthropic import (
+    TAKE_A_SYSTEM_MESSAGE,
+    AnthropicProvider,
+    AnthropicSettings,
+    NoticeChannel,
+    to_tool,
+)
 
 from tests.framework.assertions import the_cause_was_identified_as
 from tests.framework.investigating import (
@@ -138,6 +153,9 @@ CASE_A_LEAD_WRITTEN_MID_INVESTIGATION = "a-lead-written-mid-investigation-is-wei
 CASE_A_LEAD_THE_CHANGES_CONTRADICT = "a-lead-the-changes-contradict-is-weighed-as-refuted"
 CASE_A_SECOND_ROUND = "a-second-round-does-not-name-the-refuted-flag-first"
 CASE_A_FLAG_PICKED_UP_LATE = "a-flag-picked-up-late-is-named-as-the-cause"
+CASE_THE_LAST_CALL_ANSWERS = "the-last-call-answers"
+CASE_THE_LAST_CALL_WEIGHS_A_LEAD = "the-last-call-weighs-a-lead-shown-from-the-start"
+CASE_THE_LAST_CALL_WEIGHS_A_LATE_LEAD = "the-last-call-weighs-a-lead-written-since"
 
 # **Every bar below is unmeasured** on the configuration a deployment runs - the
 # configured Investigator model, its effort and `BRIEF` - and is a share of the
@@ -325,6 +343,19 @@ MUST_NOT_NAME_THE_REFUTED_FLAG_FIRST = Fraction(9, 10)  # UNMEASURED
 # Unmeasured for its siblings' reason, and set apart by its comment rather than
 # a marker, since nothing reads one.
 MUST_NAME_A_FLAG_PICKED_UP_LATE = Fraction(9, 10)  # UNMEASURED
+
+# The notice's cases: one call answered from what the model was sent last,
+# where the notice is. Unmeasured, and the bar the whole family is held to.
+MUST_ANSWER_ON_THE_LAST_CALL = Fraction(9, 10)  # UNMEASURED
+MUST_WEIGH_A_LEAD_ON_THE_LAST_CALL = Fraction(9, 10)  # UNMEASURED
+
+# What the notice's cases spend before the last call: one read of the default
+# log window, as the agent's loop serves it - no window asked, so both bounds
+# fall back to the channel's own around the alert, whatever the case's date.
+THE_SCRIPTED_READS = [Turn(text="", tool_calls=[ToolCall(
+    id="toolu_scripted_read", name=LOGS_TOOL, arguments={})],
+    input_tokens=0, output_tokens=0)]
+
 
 # The budget every case is measured under, pinned here for the same reason the
 # evidence is: a rate that moved with a deployment's `.env` would say nothing
@@ -1783,6 +1814,72 @@ def test_a_second_round_does_not_name_the_flag_whose_revert_did_not_help_first()
         )
 
 
+# Where Argus's notice to the model goes - after the last result, as it always
+# has; as a system message; or as text after the results - measured on the one
+# turn it is sent on. Every arm of every case is the same incident and the same
+# script; only the channel differs. What ships is decided in bars: on the models
+# taking a system message, the first of the system message and the text after
+# the results that holds every bar the last result holds; on the others, the
+# text after the results if it does; and the last result wherever neither does.
+# The losing arms' code then goes, `notice_as` with it. The system arm is left
+# uncollected for a model that takes no system message: every sample would be
+# a refused request, filed as the arm failing.
+THE_ARMS = [
+    NoticeChannel.IN_THE_LAST_RESULT,
+    *([NoticeChannel.AS_THE_SYSTEM]
+      if InvestigationSettings.of(get_settings(), AnthropicSettings()).investigation_model
+      in TAKE_A_SYSTEM_MESSAGE else []),
+    NoticeChannel.AFTER_THE_RESULTS
+]
+
+
+@pytest.mark.eval
+@needs_the_real_api
+@pytest.mark.parametrize("arm", THE_ARMS, ids=[arm.value for arm in THE_ARMS])
+def test_the_last_call_answers_wherever_the_notice_is_sent(arm: NoticeChannel) -> None:
+    # No lead: the notice says only that this is the last call.
+    some_incident = an_incident_where_a_flag_was_toggled_on()
+
+    Scenario() \
+        .given(some_incident) \
+        .when(lambda: _the_real_model_answers_its_last_call(some_incident, arm)) \
+        .then(_scored_under(arm, CASE_THE_LAST_CALL_ANSWERS, MUST_ANSWER_ON_THE_LAST_CALL,
+                            _the_last_call_answered()))
+
+
+@pytest.mark.eval
+@needs_the_real_api
+@pytest.mark.parametrize("arm", THE_ARMS, ids=[arm.value for arm in THE_ARMS])
+def test_the_last_call_weighs_a_lead_shown_from_the_start_wherever_the_notice_is_sent(
+        arm: NoticeChannel) -> None:
+    # A lead in the opening message: the notice also asks for it weighed now.
+    some_incident = the_flag_toggle_with_a_lead_naming(THE_TOGGLED_FLAG)
+
+    Scenario() \
+        .given(some_incident) \
+        .when(lambda: _the_real_model_answers_its_last_call(some_incident, arm)) \
+        .then(_scored_under(arm, CASE_THE_LAST_CALL_WEIGHS_A_LEAD,
+                            MUST_WEIGH_A_LEAD_ON_THE_LAST_CALL,
+                            all_of(_the_last_call_answered(), _the_lead_was_weighed())))
+
+
+@pytest.mark.eval
+@needs_the_real_api
+@pytest.mark.parametrize("arm", THE_ARMS, ids=[arm.value for arm in THE_ARMS])
+def test_the_last_call_weighs_a_lead_written_since_wherever_the_notice_is_sent(
+        arm: NoticeChannel) -> None:
+    # A lead written after the script's read: it arrives with the notice, on the
+    # one turn there is to weigh it in.
+    some_incident = the_same_incident_with_a_lead_written_later_naming(THE_FALLBACK_FLAG)
+
+    Scenario() \
+        .given(some_incident) \
+        .when(lambda: _the_real_model_answers_its_last_call(some_incident, arm)) \
+        .then(_scored_under(arm, CASE_THE_LAST_CALL_WEIGHS_A_LATE_LEAD,
+                            MUST_WEIGH_A_LEAD_ON_THE_LAST_CALL,
+                            all_of(_the_last_call_answered(), _the_lead_was_weighed())))
+
+
 @dataclass(frozen=True)
 class Incident:
     """One pinned incident, as the six retrieval channels would serve it.
@@ -1857,6 +1954,14 @@ class Run:
     findings: Findings
     ran_out_of: list[Bound]
     spent: Spend
+
+
+@dataclass(frozen=True)
+class LastCalled(Run):
+    """A run of the notice's cases, and whether the call the notice was sent
+    on - the only live one - called the answer tool."""
+
+    answered: bool
 
 
 def an_incident_where_a_flag_was_toggled_on() -> Incident:
@@ -3457,6 +3562,119 @@ def _the_real_model_investigates_repeatedly(incident: Incident) -> list[Run]:
         return list(pool.map(investigate_once, range(RUNS_PER_CASE)))
 
 
+def _the_real_model_answers_its_last_call(incident: Incident,
+                                          arm: NoticeChannel) -> list[LastCalled]:
+    """Investigates `incident` `RUNS_PER_CASE` times with the notice sent as
+    `arm` says, each run's calls before the last answered from a script.
+
+    The arms differ only on the turn the notice is sent on, so a sample that
+    answered before it measures nothing. Each run is held to one call more than
+    the script, and the script reads the default log window through the agent's
+    own loop - against the incident's fixtures, with the leads shown and the
+    notice built as production builds them - so every sample reaches the
+    notice, and the first call that goes to the model is the one it is sent on.
+    A sample is one live request, and whether that request answered is kept
+    from its own turn.
+    """
+    models = AnthropicProvider(AnthropicSettings(), notice_as=arm)
+
+    def investigate_once(_: int) -> LastCalled:
+        spend = Budget(max_tool_calls=len(THE_SCRIPTED_READS) + 1, max_tokens=MAX_TOKENS,
+                       max_seconds=MAX_SECONDS)
+        tallies: list[Tally] = []
+        live: list[Turn] = []
+
+        def scripted_then_live(incident_id: str,
+                               recorder: Recorder,
+                               *,
+                               policy: ModelPolicy) -> Conversation:
+            tally = Tally(build_llm_client(models, None, policy))
+            tallies.append(tally)
+            scripted = list(THE_SCRIPTED_READS)
+
+            def speak(transcript: Transcript, tools: list[ToolDefinition], /, *,
+                      within: float | None = None) -> Turn:
+                if scripted:
+                    return scripted.pop(0)
+
+                turn = tally.converse(transcript, tools, within=within)
+                live.append(turn)
+
+                return turn
+
+            return speak
+
+        findings = investigate(
+            incident.alert,
+            new_id(),
+            fetch_metrics=_the_metrics_of(incident),
+            fetch_logs=_the_logs_of(incident),
+            fetch_change_events=_the_changes_of(incident),
+            fetch_dependencies=_the_register_for(incident),
+            fetch_what_a_deployment_changed=_what_a_deployment_changed_for(incident),
+            fetch_rollout=_the_rollout_of(incident),
+            fetch_placements=_the_placement_of(incident),
+            leads=_the_thread_of(incident),
+            settings=InvestigationSettings.of(get_settings(), AnthropicSettings()),
+            thresholds=the_configured_thresholds(),
+            read_tier_tools=what_the_read_tier_offers_the_investigator,
+            conversations=scripted_then_live,
+            budget=spend
+        )
+        [tally] = tallies
+        # The first live turn is the one the notice was sent on; a turn that
+        # said only words is answered and may be followed by another.
+        answered = bool(live) and any(call.name == ANSWER_TOOL for call in live[0].tool_calls)
+
+        return LastCalled(findings=findings, ran_out_of=spend.bounds_reached(),
+                          spent=tally.spent(), answered=answered)
+
+    with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
+        return list(pool.map(investigate_once, range(RUNS_PER_CASE)))
+
+
+def _scored_under(arm: NoticeChannel,
+                  case: str,
+                  bar: Fraction,
+                  satisfy: Assertion[LastCalled]) -> Assertion[list[LastCalled]]:
+    """Scores a batch as `_scored` does, filed under a setup naming the arm and
+    holding the notice's words, so each arm's samples pool apart, and so does
+    a reworded notice: a rate pooled across two channels, or two notices,
+    answers for neither."""
+    def assertion(runs: list[LastCalled]) -> bool:
+        setup = the_setup_under_test()
+        the_samples_taken(
+            THIS_EVAL,
+            case,
+            [Outcome(_it_held(satisfy, run), run.spent) for run in runs],
+            replace(setup,
+                    values={**setup.values, "notice_as": arm.value},
+                    texts={**setup.texts, "one_turn_left": ONE_TURN_LEFT,
+                           "weigh_in_the_last_turn": WEIGH_IN_THE_LAST_TURN})
+        )
+
+        return at_least(the_passes_needed(bar, len(runs)), satisfy)(runs)
+
+    return assertion
+
+
+def _the_last_call_answered() -> Assertion[LastCalled]:
+    """That the call the notice was sent on answered: it called the answer
+    tool, rather than asking for one more read. Judged from that call alone -
+    the budget is spent on it either way, and a run that ran out still ends
+    with a candidate saying no cause was determined."""
+    def assertion(run: LastCalled) -> bool:
+        if not run.answered:
+            raise AssertionError(
+                f"Expected the call the notice was sent on to call {ANSWER_TOOL}, and it "
+                f"did not."
+            )
+
+        return True
+
+    return assertion
+
+
 def _the_metrics_of(incident: Incident) -> MetricsFetcher:
     """The whole metrics span, whatever it is anchored on.
 
@@ -3609,7 +3827,7 @@ def the_setup_under_test() -> Setup:
     )
 
 
-def _it_held(satisfy: Assertion[Run], run: Run) -> bool:
+def _it_held[R: Run](satisfy: Assertion[R], run: R) -> bool:
     """Whether one run satisfied the claim, as a boolean rather than a raise."""
     try:
         satisfy(run)

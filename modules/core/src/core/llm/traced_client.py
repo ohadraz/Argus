@@ -38,7 +38,7 @@ from core.llm.client import (
 )
 from core.models.model_policy import DEFAULT_MAX_OUTPUT_TOKENS
 from core.models.tool_definition import ToolDefinition
-from core.models.transcript import Ask, Exchange, ToolResults, Transcript
+from core.models.transcript import Ask, Exchange, Notice, ToolResults, Transcript
 from core.models.turn import Turn
 from core.telemetry import (
     ARGUS_AGENT,
@@ -80,6 +80,7 @@ from core.telemetry import (
     PART_TOOL_CALL_RESPONSE,
     PART_TYPE,
     ROLE_ASSISTANT,
+    ROLE_SYSTEM,
     ROLE_TOOL,
     ROLE_USER,
     TOKEN_MODALITY_TEXT,
@@ -283,6 +284,12 @@ def _message_of(exchange: Exchange) -> dict[str, Any]:
     """One exchange as the GenAI convention spells a message: a role and its parts."""
     if isinstance(exchange, Ask):
         return {MESSAGE_ROLE: ROLE_USER,
+                MESSAGE_PARTS: [{PART_TYPE: PART_TEXT, PART_CONTENT: exchange.text}]}
+
+    # Argus speaking - the operator, which the convention calls the system -
+    # whichever way the adapter sent it to the model.
+    if isinstance(exchange, Notice):
+        return {MESSAGE_ROLE: ROLE_SYSTEM,
                 MESSAGE_PARTS: [{PART_TYPE: PART_TEXT, PART_CONTENT: exchange.text}]}
 
     if isinstance(exchange, ToolResults):

@@ -811,7 +811,7 @@ class _Writing:
         ) from cut_short
 
     def on_turn(self, turn: Turn, /) -> Ended[tuple[SubmittedFix | AnswerToTheQuestion,
-                                                    list[CodeUse]]] | Exchange:
+                                                    list[CodeUse]]] | list[Exchange]:
         verdict = _the_verdict_in(turn)
 
         if verdict is not None:
@@ -922,9 +922,15 @@ class _Writing:
         question_open = isinstance(self._phase, _Asked)
 
         # Only the reads are weighed: a submission sent back, a question and the
-        # postscript are the loop's own words, sent whatever their size, so
-        # their room is taken first. Nothing to settle: a read's receipt is
+        # warning are the loop's own words and the news is people's, each sent
+        # whatever its size, so their room is taken first. Nothing to settle: a read's receipt is
         # kept as it is made, and Code-Fix publishes nothing of its reads.
+        #
+        # The warning rides on the last result with the news, as it always has,
+        # rather than following as a notice: Code-Fix has no live eval to say
+        # whether moving it helps, and its samples - whole files, on Opus - are
+        # the dear ones. Moving it unmeasured would change every fix's last
+        # turn on a guess; the Investigator's moved behind its eval.
         sent = within_room(
             results,
             self._spend.room_after(turn),
@@ -932,7 +938,8 @@ class _Writing:
             postscript=_the_postscript(
                 one_call_left=self._spend.is_on_its_last_call() and not question_open,
                 news=what_people_wrote_since(written_since)
-            )
+            ),
+            notice=""
         )
 
         return told_next(sent, nothing_asked=(THE_QUESTION_A_SUBMISSION_IS_ASKED if question_open

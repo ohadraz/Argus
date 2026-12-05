@@ -60,6 +60,21 @@ class ToolResults(BaseModel):
     results: list[ToolResult]
 
 
+class Notice(BaseModel):
+    """Argus's own word to the model between two turns - that this is its last,
+    and that a lead shown is to be weighed in it.
+
+    An entry of its own rather than words on the last result, because it is
+    not something a tool read: inside a result it arrives where text from
+    outside Argus arrives, and a model trained against injected instructions
+    weighs an instruction there least. Where it goes on the wire is the
+    adapter's to say; here it is only Argus speaking, after what the turn is
+    told.
+    """
+
+    text: str
+
+
 # One conversation, in Argus's own terms: what was asked, what the model did
 # about it, and what its requests produced. A loop appends to this and hands
 # the whole thing back each turn, because the API keeps no state of its own.
@@ -74,5 +89,5 @@ class ToolResults(BaseModel):
 # opened, holding a single `Ask` - could not pass it without the type checker
 # refusing. A transcript is read here, never appended to, so nothing is given
 # up by asking only that it can be iterated in order.
-type Exchange = Ask | Turn | ToolResults
+type Exchange = Ask | Turn | ToolResults | Notice
 type Transcript = Sequence[Exchange]

@@ -9,10 +9,10 @@ model is told only that an answer was too large to send now, never the figure
 it was measured against - a bound it could argue with is not a bound.
 
 Only what was read is ever withheld. Argus's own words to the model - an answer
-sent back, a weighing, a correction - and the postscript riding on the reply are
-sent whatever their size, so their room is taken first: what they say is lost if
-they are withheld, and "ask for less of it" is the wrong thing to say in their
-place.
+sent back, a weighing, a correction, the notice - and the postscript riding on
+the reply are sent whatever their size, so their room is taken first: what they say
+is lost if they are withheld, and "ask for less of it" is the wrong thing to say
+in their place.
 
 Weighed rather than counted. A request is counted exactly only by asking the
 provider, which is a call per turn no recording holds. Assumed instead, since
@@ -40,12 +40,18 @@ TOO_LARGE_TO_SEND: Final = (
 
 class Sent(NamedTuple):
     """A turn's results as the model is sent them, the calls whose answers were
-    withheld in the order the results came, and the postscript weighed with
-    them, which rides on the reply (`told_next`)."""
+    withheld in the order the results came, and what was weighed with them:
+    the postscript, which rides on the last result, and the notice, which
+    follows the results as an entry of its own (`told_next`).
+
+    Named for where each goes, not what it says: what rides on the last result
+    is an agent's to fill - the news from the thread, and for an agent whose
+    warning has not moved behind an eval, that warning too."""
 
     results: list[ToolResult]
     withheld: list[str]
     postscript: str
+    notice: str
 
 
 def tokens_at_most(text: str) -> int:
@@ -58,12 +64,15 @@ def within_room(results: Sequence[ToolResult],
                 room: int,
                 *,
                 weighed: Collection[str],
-                postscript: str) -> Sent:
+                postscript: str,
+                notice: str) -> Sent:
     """`results`, with the largest of those answering the calls in `weighed`
-    withheld until the reply, `postscript` included, fits in `room` tokens.
+    withheld until the reply, `postscript` and `notice` included, fits in
+    `room` tokens.
 
-    `weighed` names the calls that read something. Every other result, and the
-    postscript, is sent as it is and takes its room first.
+    `weighed` names the calls that read something. Every other result, the
+    postscript and the notice are sent as they are and take their room first: a last
+    turn told nothing of being the last does not answer.
 
     Largest first, because one oversized answer is the case this exists for,
     and withholding it alone keeps every other answer the turn asked for. A
@@ -76,7 +85,7 @@ def within_room(results: Sequence[ToolResult],
     in_its_place = tokens_at_most(TOO_LARGE_TO_SEND)
     sizes = {result.call_id: tokens_at_most(result.content) for result in results}
     reads = [result for result in results if result.call_id in weighed]
-    room_for_the_reads = (room - tokens_at_most(postscript)
+    room_for_the_reads = (room - tokens_at_most(postscript) - tokens_at_most(notice)
                           - sum(sizes[result.call_id] for result in results
                                 if result.call_id not in weighed))
     left = sum(sizes[result.call_id] for result in reads)
@@ -94,5 +103,6 @@ def within_room(results: Sequence[ToolResult],
                  if result.call_id in withheld else result
                  for result in results],
         withheld=[result.call_id for result in results if result.call_id in withheld],
-        postscript=postscript
+        postscript=postscript,
+        notice=notice
     )

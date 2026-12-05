@@ -218,6 +218,7 @@ from core.models.tool_definition import ToolDefinition
 from core.models.transcript import (
     Ask,
     Exchange,
+    Notice,
     ToolResult,
     ToolResults,
     Transcript,
@@ -318,6 +319,7 @@ __all__ = [
     "MetricBucket",
     "DEFAULT_MAX_OUTPUT_TOKENS",
     "ModelPolicy",
+    "Notice",
     "Reasoning",
     "Offer",
     "OfferedEnding",

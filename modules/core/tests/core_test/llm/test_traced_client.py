@@ -32,7 +32,7 @@ from argus_testkit import (
 from core.llm.client import AnswerTruncated, LLMClient
 from core.llm.traced_client import TracedLLMClient
 from core.models.tool_definition import ToolDefinition
-from core.models.transcript import Ask, ToolResult, ToolResults, Transcript
+from core.models.transcript import Ask, Notice, ToolResult, ToolResults, Transcript
 from core.models.turn import ToolCall, Turn
 from core.telemetry import (
     ARGUS_AGENT,
@@ -298,6 +298,37 @@ def test_the_conversation_is_on_the_span_in_the_conventions_message_shape() -> N
                      "finish_reason": "stop"}
                 ])
             )
+        )
+
+
+@pytest.mark.unit
+def test_a_notice_is_on_the_span_as_the_system_s_whichever_way_the_model_was_sent_it() -> None:
+    # Argus's own word to the model between two turns: the operator's, which
+    # the convention calls the system. A reader of the trace sees who said it,
+    # whether the provider was sent it in the system role or as text after the
+    # results - that is the adapter's to choose, by model.
+    some_notice = "This is your last turn: call final_answer now."
+    a_transcript: Transcript = [
+        ToolResults(results=[ToolResult(call_id="toolu_01", content="22:14 flag switched")]),
+        Notice(text=some_notice)
+    ]
+
+    Scenario() \
+        .given(
+            observed := observing()
+        ) \
+        .when(
+            lambda: _a_traced_client(_a_client_that_answers(a_turn_that_said("dont care")),
+                                     observed).converse(a_transcript, [])
+        ) \
+        .then(
+            _the_span_says(observed, GEN_AI_INPUT_MESSAGES, [
+                {"role": "tool", "parts": [
+                    {"type": "tool_call_response", "id": "toolu_01",
+                     "response": "22:14 flag switched"}
+                ]},
+                {"role": "system", "parts": [{"type": "text", "content": some_notice}]}
+            ])
         )
 
 

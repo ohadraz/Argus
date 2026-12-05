@@ -22,8 +22,10 @@ the eval measures is a *prompt*, so the prompt has to be part of what names the
 population a sample belongs to. Held privately, the two changed without the
 pool's identity changing, and a re-measure averaged a new prompt's samples with
 an old prompt's under one digest - which is a rate for a configuration that never
-ran. Nothing may read these to reproduce what the loop sends; `investigate` is
-still the only way to run one.
+ran. `ONE_TURN_LEFT` and `WEIGH_IN_THE_LAST_TURN` are doors for the same
+reason: the notice's cases measure where those words go, so a rewording is a
+new pool. Nothing may read these to reproduce what the loop sends;
+`investigate` is still the only way to run one.
 """
 
 from __future__ import annotations
@@ -31,12 +33,19 @@ from __future__ import annotations
 from core.models import Findings, Reading
 
 from investigation_agent.budget import InvestigationSettings
-from investigation_agent.investigation import BRIEF, investigate
+from investigation_agent.investigation import (
+    BRIEF,
+    ONE_TURN_LEFT,
+    WEIGH_IN_THE_LAST_TURN,
+    investigate,
+)
 from investigation_agent.retrieval import changes_from
 from investigation_agent.tools import investigator_tools, read_tier_tools_over
 
 __all__ = [
     "BRIEF",
+    "ONE_TURN_LEFT",
+    "WEIGH_IN_THE_LAST_TURN",
     "Findings",
     "InvestigationSettings",
     "Reading",

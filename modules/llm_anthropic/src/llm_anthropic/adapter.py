@@ -29,6 +29,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
 from functools import partial
 from typing import Any, Final, Literal, Self, cast
 
@@ -63,8 +64,8 @@ from core.llm import (
 from core.models import (
     DEFAULT_MAX_OUTPUT_TOKENS,
     Ask,
-    Exchange,
     ModelPolicy,
+    Notice,
     Reasoning,
     ToolCall,
     ToolDefinition,
@@ -98,6 +99,7 @@ from llm_anthropic.retrying import ERROR_KEY, is_the_spend_cap, the_wait_before_
 # way out - compared against a plain variable every block stays every kind.
 USER_ROLE: Final = "user"
 ASSISTANT_ROLE: Final = "assistant"
+SYSTEM_ROLE: Final = "system"
 
 TEXT_TYPE: Final = "text"
 TOOL_RESULT_TYPE: Final = "tool_result"
@@ -126,6 +128,40 @@ AT_MOST_ONE_TOOL_CALL: Final[ToolChoiceAutoParam] = ToolChoiceAutoParam(
 # rather than a space: the blocks are paragraphs of one account, and running
 # them together would misrepresent where the model paused.
 _BETWEEN_WHAT_IT_SAID = "\n"
+
+
+class NoticeChannel(StrEnum):
+    """Where Argus's notice to the model (`Notice`) goes on the wire.
+
+    In the last result, after its content, is where it always went, and where
+    every client sends it until the investigator eval has measured another
+    channel holding every bar this one does. As the system - a system message
+    mid-conversation, the operator's channel - on the models that take one; or
+    as text after the results, in the same message, which every model takes.
+    The eval asks a client for each (`AnthropicLLMClient`'s `notice_as`); a
+    deployment cannot."""
+
+    IN_THE_LAST_RESULT = "in_the_last_result"
+    AS_THE_SYSTEM = "as_the_system"
+    AFTER_THE_RESULTS = "after_the_results"
+
+
+# The models that take a system message mid-conversation, as Anthropic's
+# reference lists them (Sonnet 5 named as not taking one): where
+# `NoticeChannel.AS_THE_SYSTEM` can be asked for at all. Any other model
+# refuses the request, so the eval leaves that arm uncollected for it rather
+# than filing refusals as the arm failing.
+TAKE_A_SYSTEM_MESSAGE: Final = frozenset({
+    "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5",
+    "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5"
+})
+
+
+# What separated a result from the notice riding on it: kept, so a notice sent
+# in the last result is today's request to the byte.
+_BEFORE_A_NOTICE_IN_A_RESULT: Final = "\n\n"
 
 # Which model answers an agent whose deployment names none, and the one place
 # it is written down: a model is named in this provider's catalogue, so its
@@ -477,13 +513,20 @@ def _one_attempt(client: anthropic.Anthropic,
         return streamed.get_final_message()
 
 
-def to_messages(transcript: Transcript) -> list[MessageParam]:
+def to_messages(transcript: Transcript,
+                *,
+                notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT
+                ) -> list[MessageParam]:
     """Renders a conversation Argus is holding as the messages the API expects.
 
     The whole of what this module knows about transcripts, and the reason
-    `Transcript` can stay Argus's own type: a loop appends `Ask`, `Turn` and
-    `ToolResults` and never learns that a tool result is a content block with
-    an `is_error` flag.
+    `Transcript` can stay Argus's own type: a loop appends `Ask`, `Turn`,
+    `ToolResults` and `Notice` and never learns that a tool result is a content
+    block with an `is_error` flag.
+
+    A `Notice` goes where `notice_as` says, after the message before it -
+    wherever it stands in the transcript, so a conversation resent whole is
+    the same request up to its last turn, and its cached prefix holds.
 
     A `Turn`'s `reasoning` is not rendered here, deliberately; `to_turn` records
     why, since that is where it was read out of the response.
@@ -493,7 +536,43 @@ def to_messages(transcript: Transcript) -> list[MessageParam]:
     travel together - and those rules are worth testing without a client, a key
     or a recording.
     """
-    return [_a_message_for(exchange) for exchange in transcript]
+    messages: list[MessageParam] = []
+
+    for exchange in transcript:
+        if isinstance(exchange, Notice):
+            _say_the_notice(messages, exchange.text, notice_as)
+        else:
+            messages.append(_a_message_for(exchange))
+
+    return messages
+
+
+def _say_the_notice(messages: list[MessageParam], notice: str, channel: NoticeChannel) -> None:
+    """`notice` put after the last of `messages`, as `channel` says: a system
+    message of its own, a text block after what the last message holds, or
+    words after its last block's - a result's content, or a remark's text."""
+    if channel is NoticeChannel.AS_THE_SYSTEM:
+        messages.append(MessageParam(role=SYSTEM_ROLE, content=notice))
+        return
+
+    last = messages[-1]
+    content = last[CONTENT_KEY]
+
+    if channel is NoticeChannel.AFTER_THE_RESULTS:
+        blocks = ([TextBlockParam(type=TEXT_TYPE, text=content)] if isinstance(content, str)
+                  else list(content))
+        last[CONTENT_KEY] = [*blocks, TextBlockParam(type=TEXT_TYPE, text=notice)]
+        return
+
+    if isinstance(content, str):
+        last[CONTENT_KEY] = content + _BEFORE_A_NOTICE_IN_A_RESULT + notice
+        return
+
+    *before, final = list(content)
+    said = dict(final)
+    key = CONTENT_KEY if said.get(TYPE_FIELD) == TOOL_RESULT_TYPE else TEXT_KEY
+    said[key] = f"{said[key]}{_BEFORE_A_NOTICE_IN_A_RESULT}{notice}"
+    last[CONTENT_KEY] = cast(Any, [*before, said])
 
 
 def to_tool(tool: ToolDefinition) -> ToolParam:
@@ -843,7 +922,7 @@ def _a_value_of_its_declared_type(offer: ToolDefinition, argument: str, written:
     return decoded if isinstance(decoded, decoded_as) else None
 
 
-def _a_message_for(exchange: Exchange) -> MessageParam:
+def _a_message_for(exchange: Ask | Turn | ToolResults) -> MessageParam:
     """One entry of a transcript, as the one message it becomes.
 
     One message per entry, never more: `ToolResults` already holds every
@@ -1104,13 +1183,17 @@ class AnthropicProvider:
 
     settings: AnthropicSettings = field(repr=False)
     sdk: anthropic.Anthropic | None = None
+    # Where every client built sends a notice: the eval's arm, never a
+    # deployment's setting.
+    notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT
 
     @property
     def name(self) -> str:
         return GEN_AI_PROVIDER_ANTHROPIC
 
     def client(self, policy: ModelPolicy, /) -> LLMClient:
-        return AnthropicLLMClient(self.settings, policy=policy, client=self.sdk)
+        return AnthropicLLMClient(self.settings, policy=policy, client=self.sdk,
+                                  notice_as=self.notice_as)
 
 
 class AnthropicLLMClient:
@@ -1129,7 +1212,8 @@ class AnthropicLLMClient:
                  wall_clock: Callable[[], float] = time.time,
                  sleep: Callable[[float], None] = time.sleep,
                  jitter: Callable[[], float] = random.random,
-                 bounded: Bounded = within_the_time) -> None:
+                 bounded: Bounded = within_the_time,
+                 notice_as: NoticeChannel = NoticeChannel.IN_THE_LAST_RESULT) -> None:
         """Builds the SDK client this talks through, unless handed one.
 
         `policy` is which model answers and how hard it is asked to think, and
@@ -1150,8 +1234,12 @@ class AnthropicLLMClient:
         `wall_clock` the one a `retry-after` date is read against, `sleep` the
         wait between retries, `jitter` the draw that shortens it, and `bounded`
         what waits for one attempt no longer than the time left.
+
+        `notice_as` is where a notice goes on the wire (`NoticeChannel`): the
+        eval's arm, and where it always went for everyone else.
         """
         self._policy = policy
+        self._notice_as = notice_as
         self._client = client if client is not None else an_sdk_for(settings)
         self._now = now
         self._wall_clock = wall_clock
@@ -1345,7 +1433,7 @@ class AnthropicLLMClient:
             output_config=OutputConfigParam(effort=EFFORT_ON_THE_WIRE[self._policy.effort]),
             thinking=SUMMARISED_THINKING,
             tools=offered,
-            messages=to_messages(transcript),
+            messages=to_messages(transcript, notice_as=self._notice_as),
         )
 
         if self._policy.brief:

@@ -6,7 +6,8 @@ billed in full however far past the bound it takes the run. What is asserted
 here is the weighing: what fits goes as it came, what does not is withheld
 largest first and said to be too large, a withheld answer never makes the reply
 larger than it was, and only what was read is ever withheld - the loop's own
-words and the postscript go whatever their size, and take their room first.
+words, the news and the notice go whatever their size, and take their room
+first.
 """
 
 from __future__ import annotations
@@ -30,9 +31,12 @@ SOME_LARGE_ANSWER = "c" * (8 * tokens_at_most(TOO_LARGE_TO_SEND))
 # Shorter than what would be said in its place, so withholding it saves nothing.
 SOME_ANSWER_SHORTER_THAN_ITS_REFUSAL = "no deploys"
 
-# What rides on the reply, where a test is about the results rather than it.
-NO_POSTSCRIPT = ""
-SOME_POSTSCRIPT = "\n\nSomeone in the thread wrote: the deploy at 11:04 touched checkout."
+# What is sent beside the results, where a test is about the results rather
+# than it.
+NO_NEWS = ""
+NO_NOTICE = ""
+SOME_NEWS = "\n\nSomeone in the thread wrote: the deploy at 11:04 touched checkout."
+SOME_NOTICE = "This is your last turn: call final_answer now."
 
 A_ROOM_HOLDING_NOTHING = 0
 
@@ -47,9 +51,9 @@ def test_results_that_fit_are_sent_as_they_came() -> None:
     Scenario() \
         .given(some_results) \
         .when(lambda: within_room(some_results, a_room_holding_them_exactly,
-                                  weighed=EVERY_CALL, postscript=NO_POSTSCRIPT)) \
+                                  weighed=EVERY_CALL, postscript=NO_NEWS, notice=NO_NOTICE)) \
         .then(the_answer_was(Sent(results=some_results, withheld=[],
-                                  postscript=NO_POSTSCRIPT)))
+                                  postscript=NO_NEWS, notice=NO_NOTICE)))
 
 
 @pytest.mark.unit
@@ -68,14 +72,15 @@ def test_the_largest_result_is_withheld_first_and_said_to_be_too_large() -> None
     Scenario() \
         .given(some_results) \
         .when(lambda: within_room(some_results, a_room_holding_all_but_the_largest,
-                                  weighed=EVERY_CALL, postscript=NO_POSTSCRIPT)) \
+                                  weighed=EVERY_CALL, postscript=NO_NEWS, notice=NO_NOTICE)) \
         .then(the_answer_was(Sent(
             results=[ToolResult(call_id=SOME_CALL_ID, content=SOME_SMALL_ANSWER),
                      ToolResult(call_id=SOME_OTHER_CALL_ID, content=TOO_LARGE_TO_SEND,
                                 failed=True),
                      ToolResult(call_id=SOME_THIRD_CALL_ID, content=SOME_MIDDLING_ANSWER)],
             withheld=[SOME_OTHER_CALL_ID],
-            postscript=NO_POSTSCRIPT
+            postscript=NO_NEWS,
+            notice=NO_NOTICE
         )))
 
 
@@ -90,7 +95,7 @@ def test_results_are_withheld_until_the_rest_fit_and_named_in_the_order_they_cam
     Scenario() \
         .given(some_results) \
         .when(lambda: within_room(some_results, a_room_holding_only_the_smallest,
-                                  weighed=EVERY_CALL, postscript=NO_POSTSCRIPT)) \
+                                  weighed=EVERY_CALL, postscript=NO_NEWS, notice=NO_NOTICE)) \
         .then(the_answer_was(Sent(
             results=[ToolResult(call_id=SOME_CALL_ID, content=SOME_SMALL_ANSWER),
                      ToolResult(call_id=SOME_OTHER_CALL_ID, content=TOO_LARGE_TO_SEND,
@@ -98,7 +103,8 @@ def test_results_are_withheld_until_the_rest_fit_and_named_in_the_order_they_cam
                      ToolResult(call_id=SOME_THIRD_CALL_ID, content=TOO_LARGE_TO_SEND,
                                 failed=True)],
             withheld=[SOME_OTHER_CALL_ID, SOME_THIRD_CALL_ID],
-            postscript=NO_POSTSCRIPT
+            postscript=NO_NEWS,
+            notice=NO_NOTICE
         )))
 
 
@@ -114,14 +120,15 @@ def test_a_result_no_larger_than_what_would_be_said_in_its_place_is_never_withhe
     Scenario() \
         .given(some_results) \
         .when(lambda: within_room(some_results, A_ROOM_HOLDING_NOTHING,
-                                  weighed=EVERY_CALL, postscript=NO_POSTSCRIPT)) \
+                                  weighed=EVERY_CALL, postscript=NO_NEWS, notice=NO_NOTICE)) \
         .then(the_answer_was(Sent(
             results=[ToolResult(call_id=SOME_CALL_ID,
                                 content=SOME_ANSWER_SHORTER_THAN_ITS_REFUSAL),
                      ToolResult(call_id=SOME_OTHER_CALL_ID, content=TOO_LARGE_TO_SEND,
                                 failed=True)],
             withheld=[SOME_OTHER_CALL_ID],
-            postscript=NO_POSTSCRIPT
+            postscript=NO_NEWS,
+            notice=NO_NOTICE
         )))
 
 
@@ -138,13 +145,15 @@ def test_a_result_that_read_nothing_is_sent_whatever_its_size() -> None:
     Scenario() \
         .given(some_results) \
         .when(lambda: within_room(some_results, A_ROOM_HOLDING_NOTHING,
-                                  weighed=only_the_second_read, postscript=NO_POSTSCRIPT)) \
+                                  weighed=only_the_second_read, postscript=NO_NEWS,
+                                  notice=NO_NOTICE)) \
         .then(the_answer_was(Sent(
             results=[ToolResult(call_id=SOME_CALL_ID, content=SOME_LARGE_ANSWER, failed=True),
                      ToolResult(call_id=SOME_OTHER_CALL_ID, content=TOO_LARGE_TO_SEND,
                                 failed=True)],
             withheld=[SOME_OTHER_CALL_ID],
-            postscript=NO_POSTSCRIPT
+            postscript=NO_NEWS,
+            notice=NO_NOTICE
         )))
 
 
@@ -159,34 +168,58 @@ def test_what_read_nothing_takes_its_room_before_the_reads_are_weighed() -> None
     Scenario() \
         .given(some_results) \
         .when(lambda: within_room(some_results, a_room_holding_the_read_alone,
-                                  weighed={SOME_OTHER_CALL_ID}, postscript=NO_POSTSCRIPT)) \
+                                  weighed={SOME_OTHER_CALL_ID}, postscript=NO_NEWS,
+                                  notice=NO_NOTICE)) \
         .then(the_answer_was(Sent(
             results=[ToolResult(call_id=SOME_CALL_ID, content=SOME_MIDDLING_ANSWER,
                                 failed=True),
                      ToolResult(call_id=SOME_OTHER_CALL_ID, content=TOO_LARGE_TO_SEND,
                                 failed=True)],
             withheld=[SOME_OTHER_CALL_ID],
-            postscript=NO_POSTSCRIPT
+            postscript=NO_NEWS,
+            notice=NO_NOTICE
         )))
 
 
 @pytest.mark.unit
-def test_the_postscript_takes_its_room_before_the_reads_are_weighed() -> None:
+def test_the_news_takes_its_room_before_the_reads_are_weighed() -> None:
     # It rides on the reply whatever its size - people's words from the thread
     # can be long - so a room that holds the read alone does not hold the read
-    # with the postscript on it. Carried on what is sent, so the reply rides
-    # with the postscript that was weighed.
+    # with the news beside it. Carried on what is sent, so the reply goes with
+    # the news that was weighed.
     some_results = [ToolResult(call_id=SOME_CALL_ID, content=SOME_LARGE_ANSWER)]
     a_room_holding_the_read_alone = tokens_at_most(SOME_LARGE_ANSWER)
 
     Scenario() \
         .given(some_results) \
         .when(lambda: within_room(some_results, a_room_holding_the_read_alone,
-                                  weighed={SOME_CALL_ID}, postscript=SOME_POSTSCRIPT)) \
+                                  weighed={SOME_CALL_ID}, postscript=SOME_NEWS, notice=NO_NOTICE)) \
         .then(the_answer_was(Sent(
             results=[ToolResult(call_id=SOME_CALL_ID, content=TOO_LARGE_TO_SEND, failed=True)],
             withheld=[SOME_CALL_ID],
-            postscript=SOME_POSTSCRIPT
+            postscript=SOME_NEWS,
+            notice=NO_NOTICE
+        )))
+
+
+@pytest.mark.unit
+def test_the_notice_takes_its_room_before_the_reads_are_weighed() -> None:
+    # Sent apart from the results now, and no less sent whatever the room: a
+    # last turn told nothing of being the last does not answer. So where the
+    # results and the notice together pass the bound, a result is withheld -
+    # never the notice.
+    some_results = [ToolResult(call_id=SOME_CALL_ID, content=SOME_LARGE_ANSWER)]
+    a_room_holding_the_read_alone = tokens_at_most(SOME_LARGE_ANSWER)
+
+    Scenario() \
+        .given(some_results) \
+        .when(lambda: within_room(some_results, a_room_holding_the_read_alone,
+                                  weighed={SOME_CALL_ID}, postscript=NO_NEWS, notice=SOME_NOTICE)) \
+        .then(the_answer_was(Sent(
+            results=[ToolResult(call_id=SOME_CALL_ID, content=TOO_LARGE_TO_SEND, failed=True)],
+            withheld=[SOME_CALL_ID],
+            postscript=NO_NEWS,
+            notice=SOME_NOTICE
         )))
 
 
