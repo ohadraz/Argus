@@ -748,12 +748,14 @@ def to_turn(message: Message,
     to send thinking blocks back unchanged while a conversation continues on
     the same model, and `SUMMARISED_THINKING` means the blocks hold real
     reasoning text rather than empty shells - so something is genuinely being
-    dropped. Against that: on Sonnet 5 they were not load-bearing, and whether
-    that holds on Sonnet 5.5 and Opus 5.5 is the investigator eval's to
-    measure. Sent back, each turn's reasoning joins the cached prefix: written
-    to the cache once and read on every later turn at the cache's price - but
-    the run's token bound charges every token read, cached or not, so it is
-    reached sooner, and an arm that loses may only have been cut off.
+    dropped. Against that, measured: on Sonnet 5 they were not load-bearing, and
+    on Sonnet 5.5 neither (2026-12-05, commit d21fcc76, three cases at five
+    runs an arm, every case tied - `tests/eval/results/investigator.tsv`, and
+    spec §17 for the rule it was decided by). Sent back, each turn's reasoning
+    joins the cached prefix: written to the cache once and read on every later
+    turn at the cache's price - but the run's token bound charges every token
+    read, cached or not, so it is reached sooner, and an arm that loses may
+    only have been cut off.
 
     Given `bound_to` - what the request's system prompt and tools were, as the
     client names them - the turn also keeps its blocks as they arrived

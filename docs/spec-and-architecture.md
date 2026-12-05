@@ -1452,6 +1452,11 @@ sample whose thoughts were dropped. Sending thinking back is adopted only if all
 three cases point to it, and its code removed only if all three point away;
 anything else keeps today's default. Five runs is below the twenty a pool needs
 before a difference is acted on (§21), so only a large effect can decide it.
+Measured on Sonnet 5.5 at the configured effort (2026-12-05, commit d21fcc76,
+`tests/eval/results/investigator.tsv`): every case tied - the second round and
+the leak held five of five on both arms, the lead written mid-investigation none
+of five on both - and no thought was dropped. So thinking is not sent back, and
+the seam stays for a model on which that might differ.
 
 ## 18. Engineering Practices
 
