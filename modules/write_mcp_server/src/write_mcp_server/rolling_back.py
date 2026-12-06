@@ -57,7 +57,6 @@ it.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
@@ -94,8 +93,10 @@ from write_mcp_server.refusing import a_platform_refusal, no_claim_to_compare_wi
 from write_mcp_server.sync_switch import (
     Switch,
     suspend_where_it_is_to_be,
+    suspension_still_stands,
     the_switch,
     this_claim_s_suspension_stands,
+    tried,
 )
 
 logger = logging.getLogger(__name__)
@@ -702,9 +703,10 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
             # written for the revision, and it counts as put back.
             revision = True
         case RollbackStanding.STILL_ARGUS_S:
-            revision = _tried(
+            revision = tried(
                 application, "revision",
-                lambda: platform.roll_back(application, descriptor.was_on_history_id)
+                lambda: platform.roll_back(application, descriptor.was_on_history_id),
+                logger
             )
         case _:
             assert_never(found)
@@ -721,9 +723,10 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
     return _said(
         DeploymentRestored(
             revision_put_back=revision,
-            automated_sync_put_back=_tried(
+            automated_sync_put_back=tried(
                 application, "automated sync",
-                lambda: platform.resume_sync(application, mark)
+                lambda: platform.resume_sync(application, mark),
+                logger
             )
         ),
         application
@@ -1012,21 +1015,14 @@ def _left_as_somebody_set_it(because: str,
                              platform: DeploymentPlatformWrites) -> DeploymentRestored:
     """The answer for a rollback somebody changed since: nothing written, sync
     not resumed, `because` said - and whether the reconciliation Argus
-    suspended still stands, read from the platform.
-
-    Read rather than taken from the descriptor, because only the platform knows:
-    a person who reverted in git and turned sync back on has ended Argus's
-    suspension themselves, and sync that was off before Argus came was never
-    Argus's to have suspended. A read that fails here establishes nothing, and
-    the answer claims nothing.
+    suspended still stands (`suspension_still_stands`). Where that cannot be
+    read, the answer claims nothing.
     """
     application = descriptor.application
+    still_suspended = suspension_still_stands(descriptor.was_syncing_itself, application,
+                                              platform, logger)
 
-    try:
-        syncing_now = platform.is_syncing_itself(application)
-    except DeploymentPlatformError:
-        logger.error("restore check failed", exc_info=True,
-                     extra={"application": application, "read": "automated sync"})
+    if still_suspended is None:
         return _said(_nothing_established(), application)
 
     return _said(
@@ -1034,7 +1030,7 @@ def _left_as_somebody_set_it(because: str,
             revision_put_back=False,
             automated_sync_put_back=False,
             left_because=because,
-            sync_still_suspended=descriptor.was_syncing_itself and not syncing_now
+            sync_still_suspended=still_suspended
         ),
         application
     )
@@ -1064,14 +1060,3 @@ def _said(restored: DeploymentRestored, application: str) -> DeploymentRestored:
         })
 
     return restored
-
-
-def _tried(application: str, step: str, call: Callable[[], object]) -> bool:
-    try:
-        call()
-    except Exception:
-        logger.error("restore step failed", exc_info=True,
-                     extra={"application": application, "step": step})
-        return False
-
-    return True

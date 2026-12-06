@@ -69,7 +69,6 @@ reads, and nobody's to put back: only the sync is.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Final
 
@@ -101,8 +100,10 @@ from write_mcp_server.sync_switch import (
     Switch,
     is_this_claim_s,
     suspend_where_it_is_to_be,
+    suspension_still_stands,
     the_switch,
     this_claim_s_suspension_stands,
+    tried,
 )
 
 logger = logging.getLogger(__name__)
@@ -581,9 +582,10 @@ def restore_replica_count(descriptor: ReplicaUndo,
     if running == asked_for:
         return _with_the_sync_put_back(
             descriptor, platform, mark,
-            count=_tried(
+            count=tried(
                 application, "count",
-                lambda: platform.scale(application, descriptor.was_replicas, mark)
+                lambda: platform.scale(application, descriptor.was_replicas, mark),
+                logger
             )
         )
 
@@ -621,9 +623,10 @@ def _with_the_sync_put_back(descriptor: ReplicaUndo,
     return _said(
         CapacityRestored(
             count_put_back=count,
-            automated_sync_put_back=_tried(
+            automated_sync_put_back=tried(
                 application, "automated sync",
-                lambda: platform.resume_sync(application, mark)
+                lambda: platform.resume_sync(application, mark),
+                logger
             ),
             count_left_to_its_autoscaler=left_to_its_autoscaler
         ),
@@ -636,21 +639,14 @@ def _left_as_somebody_set_it(because: str,
                              platform: DeploymentPlatformWrites) -> CapacityRestored:
     """The answer for a count somebody changed since: nothing written, sync not
     resumed, `because` said - and whether the reconciliation Argus suspended
-    still stands, read from the platform.
-
-    Read rather than taken from the descriptor, because only the platform knows:
-    a person who reverted in git and turned sync back on has ended Argus's
-    suspension themselves, and sync that was off before Argus came was never
-    Argus's to have suspended. A read that fails here establishes nothing, and
-    the answer claims nothing.
+    still stands (`suspension_still_stands`). Where that cannot be read, the
+    answer claims nothing.
     """
     application = descriptor.application
+    still_suspended = suspension_still_stands(descriptor.was_syncing_itself, application,
+                                              platform, logger)
 
-    try:
-        syncing_now = platform.is_syncing_itself(application)
-    except DeploymentPlatformError:
-        logger.error("restore check failed", exc_info=True,
-                     extra={"application": application, "read": "automated sync"})
+    if still_suspended is None:
         return _said(_nothing_established(), application)
 
     return _said(
@@ -658,7 +654,7 @@ def _left_as_somebody_set_it(because: str,
             count_put_back=False,
             automated_sync_put_back=False,
             left_because=because,
-            sync_still_suspended=descriptor.was_syncing_itself and not syncing_now
+            sync_still_suspended=still_suspended
         ),
         application
     )
@@ -693,14 +689,3 @@ def _said(restored: CapacityRestored, application: str) -> CapacityRestored:
 def _twice(replicas: int) -> int:
     """Double the count, up to the ceiling and never past it."""
     return min(replicas * 2, THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR)
-
-
-def _tried(application: str, step: str, call: Callable[[], object]) -> bool:
-    try:
-        call()
-    except Exception:
-        logger.error("restore step failed", exc_info=True,
-                     extra={"application": application, "step": step})
-        return False
-
-    return True

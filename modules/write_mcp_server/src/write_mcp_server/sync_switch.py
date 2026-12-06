@@ -1,4 +1,5 @@
-"""Where a planned change finds the platform's sync switch, compared with its plan.
+"""Where a planned change finds the platform's sync switch, compared with its plan,
+and where its put-back finds it.
 
 One rule for every action that suspends reconciliation before it changes live
 state - the rollback, the scale-out and both pins - because the switch is one
@@ -15,10 +16,15 @@ Application carries the mark of whatever last wrote the switch. Read together:
 - anything else is somebody's change since - a switch turned off under no mark of
   this claim's, one turned back on after this claim turned it off, or one turned
   on that the plan found off.
+
+The put-back reads it once more, where it leaves a change as somebody set it:
+whether the suspension it would have resumed still stands. Each step it writes
+is tried alone, so one that fails leaves the other to be tried and said.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from enum import Enum, auto
 
@@ -100,3 +106,43 @@ def suspend_where_it_is_to_be(application: str,
         raise refusing(
             f"could not suspend the sync of [{application}]: {error}", error
         ) from error
+
+
+def suspension_still_stands(was_syncing_itself: bool,
+                            application: str,
+                            platform: DeploymentPlatformWrites,
+                            logger: logging.Logger) -> bool | None:
+    """Whether the reconciliation Argus suspended still stands, for a change
+    somebody set since - read from the platform, `None` where the read fails.
+
+    Read rather than taken from the descriptor, because only the platform knows:
+    a person who reverted in git and turned sync back on has ended Argus's
+    suspension themselves, and sync that was off before Argus came was never
+    Argus's to have suspended. A read that fails establishes nothing, and is
+    told to the action's own `logger`, as everything else of its put-back is.
+    """
+    try:
+        syncing_now = platform.is_syncing_itself(application)
+    except DeploymentPlatformError:
+        logger.error("restore check failed", exc_info=True,
+                     extra={"application": application, "read": "automated sync"})
+        return None
+
+    return was_syncing_itself and not syncing_now
+
+
+def tried(application: str,
+          step: str,
+          call: Callable[[], object],
+          logger: logging.Logger) -> bool:
+    """Whether one step of a put-back - `call` - was made, a failure told to
+    the action's own `logger` with the `step` it was rather than raised, so the
+    step after it is still tried and the answer says which half is back."""
+    try:
+        call()
+    except Exception:
+        logger.error("restore step failed", exc_info=True,
+                     extra={"application": application, "step": step})
+        return False
+
+    return True

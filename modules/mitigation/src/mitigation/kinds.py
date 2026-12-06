@@ -560,26 +560,9 @@ class RollBackDeploymentKind:
                 ),
             )
 
-        still_changed = ", ".join(
-            what for what, put_back in (
-                ("the revision it was running", restored.revision_put_back),
-                ("automated sync", restored.automated_sync_put_back)
-            ) if not put_back
-        )
-        logger.warning("change only partly put back",
-                       extra={"subject": application, "still_changed": still_changed})
-
-        return UndoAttempt(
-            subject=application,
-            outcome=Undone.NOT_ESTABLISHED,
-            detail=(
-                f"was only partly put back - {still_changed} "
-                f"remains as Argus left it"
-            ),
-            # Which half remains, which the outcome cannot say: a change whose
-            # own half failed with its sync resumed has no sync of Argus's stopped.
-            automated_sync_put_back=restored.automated_sync_put_back
-        )
+        return _only_partly_put_back(application, "the revision it was running",
+                                     restored.revision_put_back,
+                                     restored.automated_sync_put_back)
 
     def put_back_as(self, descriptor: DeploymentRollbackUndo, /) -> str:
         return f"to revision [{descriptor.was_on_revision}]"
@@ -732,26 +715,9 @@ class ScaleOutKind:
                 ),
             )
 
-        still_changed = ", ".join(
-            what for what, put_back in (
-                ("the number of replicas it was running", restored.count_put_back),
-                ("automated sync", restored.automated_sync_put_back)
-            ) if not put_back
-        )
-        logger.warning("change only partly put back",
-                       extra={"subject": application, "still_changed": still_changed})
-
-        return UndoAttempt(
-            subject=application,
-            outcome=Undone.NOT_ESTABLISHED,
-            detail=(
-                f"was only partly put back - {still_changed} "
-                f"remains as Argus left it"
-            ),
-            # Which half remains, which the outcome cannot say: a change whose
-            # own half failed with its sync resumed has no sync of Argus's stopped.
-            automated_sync_put_back=restored.automated_sync_put_back
-        )
+        return _only_partly_put_back(application, "the number of replicas it was running",
+                                     restored.count_put_back,
+                                     restored.automated_sync_put_back)
 
     def put_back_as(self, descriptor: ReplicaUndo, /) -> str:
         return (f"to [{descriptor.was_replicas}] "
@@ -871,26 +837,9 @@ class PinAutoscalerKind:
                 ),
             )
 
-        still_changed = ", ".join(
-            what for what, put_back in (
-                ("the floor its autoscaler was holding", restored.floor_put_back),
-                ("automated sync", restored.automated_sync_put_back)
-            ) if not put_back
-        )
-        logger.warning("change only partly put back",
-                       extra={"subject": application, "still_changed": still_changed})
-
-        return UndoAttempt(
-            subject=application,
-            outcome=Undone.NOT_ESTABLISHED,
-            detail=(
-                f"was only partly put back - {still_changed} "
-                f"remains as Argus left it"
-            ),
-            # Which half remains, which the outcome cannot say: a change whose
-            # own half failed with its sync resumed has no sync of Argus's stopped.
-            automated_sync_put_back=restored.automated_sync_put_back
-        )
+        return _only_partly_put_back(application, "the floor its autoscaler was holding",
+                                     restored.floor_put_back,
+                                     restored.automated_sync_put_back)
 
     def put_back_as(self, descriptor: AutoscalerUndo, /) -> str:
         return (
@@ -1040,26 +989,9 @@ class PinToAcceleratorKind:
                 ),
             )
 
-        still_changed = ", ".join(
-            what for what, put_back in (
-                ("the card its pods are held to", restored.pin_put_back),
-                ("automated sync", restored.automated_sync_put_back)
-            ) if not put_back
-        )
-        logger.warning("change only partly put back",
-                       extra={"subject": application, "still_changed": still_changed})
-
-        return UndoAttempt(
-            subject=application,
-            outcome=Undone.NOT_ESTABLISHED,
-            detail=(
-                f"was only partly put back - {still_changed} "
-                f"remains as Argus left it"
-            ),
-            # Which half remains, which the outcome cannot say: a change whose
-            # own half failed with its sync resumed has no sync of Argus's stopped.
-            automated_sync_put_back=restored.automated_sync_put_back
-        )
+        return _only_partly_put_back(application, "the card its pods are held to",
+                                     restored.pin_put_back,
+                                     restored.automated_sync_put_back)
 
     def put_back_as(self, descriptor: AcceleratorPinUndo, /) -> str:
         # Two endings, and a sentence saying "let go" for both would report
@@ -1307,6 +1239,37 @@ def _left_as_somebody_set_it(subject: str,
         outcome=Undone.LEFT_AS_FOUND,
         detail=f"was left as found: {found}",
         automated_sync_put_back=True
+    )
+
+
+def _only_partly_put_back(subject: str,
+                          its_own_half: str,
+                          its_own_half_put_back: bool,
+                          automated_sync_put_back: bool) -> UndoAttempt:
+    """The answer for a change the write tier put back only half of, naming the
+    half that remains as Argus left it: its own (`its_own_half`, said as what
+    remains) or its automated sync. All four kinds put back these two halves.
+
+    Carries whether the sync is back, which the outcome cannot say: a change
+    whose own half failed with its sync resumed has no sync of Argus's stopped.
+    """
+    still_changed = ", ".join(
+        what for what, put_back in (
+            (its_own_half, its_own_half_put_back),
+            ("automated sync", automated_sync_put_back)
+        ) if not put_back
+    )
+    logger.warning("change only partly put back",
+                   extra={"subject": subject, "still_changed": still_changed})
+
+    return UndoAttempt(
+        subject=subject,
+        outcome=Undone.NOT_ESTABLISHED,
+        detail=(
+            f"was only partly put back - {still_changed} "
+            f"remains as Argus left it"
+        ),
+        automated_sync_put_back=automated_sync_put_back
     )
 
 
