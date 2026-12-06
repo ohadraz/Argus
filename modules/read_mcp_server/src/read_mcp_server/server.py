@@ -17,8 +17,8 @@ from __future__ import annotations
 import logging
 from typing import Annotated
 
-from alerting_platform import AlertingPlatform
-from code_host import CodeHostReads
+from alerting_platform import AlertingPlatform, AlertRuleUnreadable
+from code_host import CodeHostReads, RepositoryUnreadable
 from core import ReadMcpEndpoint
 from core.embedding import Embedder
 from core.models import (
@@ -35,13 +35,13 @@ from core.models import (
 )
 from core.vector_store import VectorSearch
 from deployment_platform import DeploymentPlatformReads
-from flag_provider import FlagProviderReads
-from log_source import LogSource
+from flag_provider import FlagProviderReads, FlagProviderUnavailable
+from log_source import LogSource, LogsUnavailable
 from mcp_transport import TracedMCPServer
-from metrics_source import MetricsSource, SeriesClassifier
+from metrics_source import MetricsSource, MetricsUnavailable, SeriesClassifier
 from postgres import Connections
 from pydantic import Field
-from service_register import ServiceRegister
+from service_register import RegistryUnavailable, ServiceRegister
 
 from read_mcp_server import (
     alert_rules,
@@ -53,13 +53,32 @@ from read_mcp_server import (
     retrieval,
     rollouts,
 )
-from read_mcp_server.change_source import ChangeSource
+from read_mcp_server.change_source import ChangeSource, ChangeSourceUnavailable
 from read_mcp_server.deploy_history import fetch_deploys
-from read_mcp_server.meaning import IndexReadSettings
+from read_mcp_server.meaning import IndexReadSettings, IndexUnreachable
+from read_mcp_server.placements import PlacementUnreadable
 from read_mcp_server.repository import RepositoryReadSettings
+from read_mcp_server.rollouts import RolloutUnreadable
 from read_mcp_server.window import RetrievalSettings
 
 logger = logging.getLogger(__name__)
+
+# The failures this tier's tools raise on purpose, each in words written for
+# whoever reads them, and so said without their type: a source that would not
+# answer, or answered in a way its tool could not read. Anything else a tool
+# raises is a failure nobody foresaw, and is said with its type beside it.
+_ANTICIPATED: tuple[type[Exception], ...] = (
+    LogsUnavailable,
+    MetricsUnavailable,
+    ChangeSourceUnavailable,
+    FlagProviderUnavailable,
+    RepositoryUnreadable,
+    RolloutUnreadable,
+    AlertRuleUnreadable,
+    RegistryUnavailable,
+    PlacementUnreadable,
+    IndexUnreachable
+)
 
 
 def build_server(endpoint: ReadMcpEndpoint,
@@ -96,7 +115,8 @@ def build_server(endpoint: ReadMcpEndpoint,
     mcp = TracedMCPServer(
         "argus-read-mcp",
         host=endpoint.read_mcp_host,
-        port=endpoint.read_mcp_port
+        port=endpoint.read_mcp_port,
+        anticipated=_ANTICIPATED
     )
 
     _register_telemetry(mcp, retrieval_settings, logs, metrics, flags,

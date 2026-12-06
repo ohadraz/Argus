@@ -110,6 +110,9 @@ _token = ""
 A_NEWER_CLAIM_HOLDS_THE_RUN: Final = "a newer claim holds this run"
 # What the refusal nobody can read says in words.
 AN_UNREADABLE_REFUSAL_SAYS: Final = "refused in a way no client here can read"
+# The key a crashing tool finds missing, as a reader of an answer finds one
+# it took for granted missing.
+THE_KEY_A_CRASH_MISSED: Final = "createdAt"
 _sessions_forgotten: set[bytes] = set()
 
 # How the session a request is made over is named - the SDK's own header - as
@@ -163,7 +166,11 @@ class _AnsweringAnUnreadableRefusal(TracedMCPServer):
 
 def build_double(port: int) -> TracedMCPServer:
     """The server: one tool that answers, one that refuses, one that counts."""
-    server = _AnsweringAnUnreadableRefusal("transport-double", host=_HOST, port=port)
+    # `RuntimeError` declared foreseen: the tools refusing with one stand for a
+    # tier's deliberate refusals, said in their own words, and the tools raising
+    # anything else for a failure nobody foresaw.
+    server = _AnsweringAnUnreadableRefusal("transport-double", host=_HOST, port=port,
+                                           anticipated=(RuntimeError,))
 
     @server.tool()
     def say_something() -> list[str]:
@@ -185,6 +192,19 @@ def build_double(port: int) -> TracedMCPServer:
         words for.
         """
         raise RuntimeError()
+
+    @server.tool()
+    def crash() -> list[str]:
+        """Fails in a way its server did not declare foreseen, as a tool reading
+        an answer that lacks a key it took for granted fails."""
+        raise KeyError(THE_KEY_A_CRASH_MISSED)
+
+    @server.tool()
+    def crash_without_a_word() -> list[str]:
+        """Fails in a way its server did not declare foreseen, with an exception
+        that carries no message - a bare `TimeoutError`, whose type is all there
+        is to say of it."""
+        raise TimeoutError()
 
     @server.tool()
     def times_refused() -> int:

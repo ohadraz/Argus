@@ -58,7 +58,7 @@ from urllib.parse import urlsplit
 
 import httpx2
 import uvicorn
-from core import Holding, RunLost
+from core import Holding, RunLost, said_with_its_type
 from core.models import UndoDescriptor
 from core.telemetry import (
     ERROR_TYPE,
@@ -1315,12 +1315,25 @@ class TracedMCPServer(MCPServer):
     Served where `host` and `port` say (`serve`), and `host` is what the app is
     built for: the SDK guards a server built for a loopback host against DNS
     rebinding, as it did when the host was its own setting.
+
+    `anticipated` is the failures its tools raise on purpose, each said in
+    words written for whoever reads them: a crash of one of those is answered
+    with its words alone, and any other crash with its type beside them, since
+    a failure nobody foresaw - a `KeyError` naming nothing but a key - says
+    little or nothing without it.
     """
 
-    def __init__(self, name: str, *, host: str, port: int, **settings: Any) -> None:
+    def __init__(self,
+                 name: str,
+                 *,
+                 host: str,
+                 port: int,
+                 anticipated: tuple[type[Exception], ...] = (),
+                 **settings: Any) -> None:
         super().__init__(name, **settings)
         self._host = host
         self._port = port
+        self._anticipated = anticipated
         # A lock per loop rather than one: an asyncio lock waited on is bound to
         # the loop that waited, and a server is served on one loop in a process
         # but may be asked from several, one after another, in a suite. Kept
@@ -1342,7 +1355,9 @@ class TracedMCPServer(MCPServer):
 
         Any other crash is answered as the SDK answered it until mcp 2.1: its
         own words, behind `TOOL_ERROR_PREFIX` - the SDK now withholds them, and
-        they are what a person reads of why a change failed. Both are answered
+        they are what a person reads of why a change failed. A crash this
+        server did not declare `anticipated` is said with its type beside its
+        words (`core.said_with_its_type`). Both are answered
         here, outside the span, so the span and the log line have seen the
         call fail first. A tool's deliberate `ToolError` the SDK answers in
         words already.
@@ -1356,13 +1371,18 @@ class TracedMCPServer(MCPServer):
             except ToolRefused as refused:
                 return _a_refusing_answer(refused.refusal)
             except UnexpectedToolError as crashed:
-                if isinstance(crashed.__cause__, ToolRefused):
-                    return _a_refusing_answer(crashed.__cause__.refusal)
+                cause = crashed.__cause__
+
+                if isinstance(cause, ToolRefused):
+                    return _a_refusing_answer(cause.refusal)
+
+                said = (str(cause) if cause is None or isinstance(cause, self._anticipated)
+                        else said_with_its_type(cause))
 
                 return CallToolResult(
                     content=[TextContent(
                         type="text",
-                        text=f"{TOOL_ERROR_PREFIX.format(name=name)}{crashed.__cause__}"
+                        text=f"{TOOL_ERROR_PREFIX.format(name=name)}{said}"
                     )],
                     is_error=True
                 )

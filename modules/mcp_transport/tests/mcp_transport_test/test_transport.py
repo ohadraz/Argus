@@ -92,6 +92,7 @@ from mcp_transport_test.framework.traced_caller import (
 )
 from mcp_transport_test.framework.transport_double import (
     AN_UNREADABLE_REFUSAL_SAYS,
+    THE_KEY_A_CRASH_MISSED,
     RunningDouble,
     a_running_double,
 )
@@ -234,7 +235,8 @@ def test_the_tools_a_server_lists_come_back_in_its_order_as_it_declares_them(
         .then(
             all_of(
                 _the_tools_listed_are([
-                    "say_something", "refuse", "refuse_without_a_word", "times_refused",
+                    "say_something", "refuse", "refuse_without_a_word", "crash",
+                    "crash_without_a_word", "times_refused",
                     "refuse_as_exhausted",
                     "refuse_as_unreachable_platform",
                     "refuse_as_unreachable_platform_mid_action",
@@ -336,6 +338,42 @@ def test_a_refusal_without_a_word_still_says_whose_it_was(
         ) \
         .then(
             _what_was_raised_said("[refuse_without_a_word] failed and said nothing")
+        )
+
+
+@pytest.mark.component
+def test_a_failure_nobody_foresaw_is_said_with_its_type(running_double: RunningDouble) -> None:
+    """A tool that failed in a way its server did not declare foreseen is said
+    by the failure's type and its words.
+
+    A `KeyError` says only the key it missed, and `'createdAt'` alone in an
+    escalation's reason tells a person neither that a key was missing nor
+    where to look.
+    """
+    Scenario() \
+        .given(running_double) \
+        .when(
+            _asking(running_double, _failing_at("crash"))
+        ) \
+        .then(
+            _what_was_raised_said(f"{KeyError.__name__}: {THE_KEY_A_CRASH_MISSED!r}")
+        )
+
+
+@pytest.mark.component
+def test_a_failure_nobody_foresaw_that_said_nothing_is_said_by_its_type(
+    running_double: RunningDouble
+) -> None:
+    """A failure nobody foresaw, with no words of its own, is named by its type:
+    a bare `TimeoutError` says what happened, and "failed and said nothing"
+    does not."""
+    Scenario() \
+        .given(running_double) \
+        .when(
+            _asking(running_double, _failing_at("crash_without_a_word"))
+        ) \
+        .then(
+            _what_was_raised_said(TimeoutError.__name__)
         )
 
 
@@ -2003,6 +2041,19 @@ def _refusing_without_a_word(client: McpClient) -> _Attempt:
         return _Attempt(raised=refusal)
 
     return _Attempt()
+
+
+def _failing_at(tool: str) -> Callable[[McpClient], _Attempt]:
+    """`tool`, asked as a read, and what it raised."""
+    def asking(client: McpClient) -> _Attempt:
+        try:
+            client.call(tool, SOMETHING.validate_python, asking=Asking.READ)
+        except Exception as failure:
+            return _Attempt(raised=failure)
+
+        return _Attempt()
+
+    return asking
 
 
 def _refusing_as_a_lost_run_and_counting(client: McpClient) -> _Attempt:

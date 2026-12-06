@@ -25,7 +25,7 @@ from __future__ import annotations
 from typing import Any
 
 from cache_store import CacheStore
-from code_host import CodeHostWrites
+from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
 from core import WriteMcpEndpoint, parse_iso
 from core.models import (
     AcceleratorPinRestored,
@@ -47,7 +47,7 @@ from core.models import (
     RestartedService,
 )
 from deployment_platform import DeploymentPlatformWrites, Mark
-from flag_provider import FlagProviderWrites
+from flag_provider import FlagProviderUnavailable, FlagProviderWrites
 from mcp.server.mcpserver import Context
 
 from write_mcp_server import (
@@ -61,6 +61,16 @@ from write_mcp_server import (
     scaling,
 )
 from write_mcp_server.fencing import FencedMCPServer, HoldForAChange
+
+# The failures this tier's tools raise on purpose, each in words written for
+# whoever reads them, and so said without their type: a provider that would
+# not answer, and a fix the code host would not take. Anything else a tool
+# raises is a failure nobody foresaw, and is said with its type beside it.
+_ANTICIPATED: tuple[type[Exception], ...] = (
+    FlagProviderUnavailable,
+    BranchNotWritten,
+    PullRequestNotOpened
+)
 
 
 def build_server(endpoint: WriteMcpEndpoint,
@@ -133,7 +143,8 @@ def build_server(endpoint: WriteMcpEndpoint,
         "argus-write-mcp",
         hold_for_a_change=hold_for_a_change,
         host=endpoint.write_mcp_host,
-        port=endpoint.write_mcp_port
+        port=endpoint.write_mcp_port,
+        anticipated=_ANTICIPATED
     )
 
     @mcp.tool()

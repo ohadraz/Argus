@@ -40,7 +40,7 @@ from unittest.mock import Mock, create_autospec
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from cache_store import CacheStore
-from code_host import CodeHostWrites
+from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
 from core import Fence, WriteMcpEndpoint, to_iso
 from core.models import (
     AcceleratorPinUndo,
@@ -1590,6 +1590,85 @@ def _it_was_made_at(expected: datetime) -> Assertion[CallToolResult]:
         if made_at is None or datetime.fromisoformat(made_at) != expected:
             raise AssertionError(
                 f"Expected the change found made at [{expected}], got [{made_at}]."
+            )
+
+        return True
+
+    return assertion
+
+
+# What a failing port says, which every foreseen failure's answer ends in.
+SOME_PORT_WORDS = "the port did not answer"
+
+# Each failure the tier declares foreseen, the tool it reaches a caller
+# through, what that tool is asked with - a change holding `SOME_FENCE`, a read
+# holding nothing - and a tier whose port raises it.
+EVERY_FORESEEN_FAILURE = [
+    pytest.param(THE_HISTORY, None, {"since": to_iso(SOME_MOMENT)},
+                 FlagProviderUnavailable,
+                 lambda: _a_server(_failing(
+                     FlagProviderWrites, FlagProviderUnavailable(SOME_PORT_WORDS),
+                     at="changes_since")),
+                 id="flag-history"),
+    pytest.param("commit_to_new_branch", _acting_for(SOME_ACTION_ID),
+                 {"branch": SOME_FIX_BRANCH, "base_commit": SOME_BASE_COMMIT,
+                  "files": SOME_PATCH, "message": SOME_MESSAGE},
+                 BranchNotWritten,
+                 lambda: _a_server(code=_failing(
+                     CodeHostWrites, BranchNotWritten(SOME_PORT_WORDS),
+                     at="commit_to_new_branch"), hold=_a_hold_answering_held),
+                 id="branch"),
+    pytest.param("open_pull_request", _acting_for(SOME_ACTION_ID),
+                 {"head_branch": SOME_FIX_BRANCH, "base_branch": SOME_BASE_BRANCH,
+                  "title": SOME_MESSAGE, "body": SOME_BODY},
+                 PullRequestNotOpened,
+                 lambda: _a_server(code=_failing(
+                     CodeHostWrites, PullRequestNotOpened(SOME_PORT_WORDS),
+                     at="propose"), hold=_a_hold_answering_held),
+                 id="pull-request")
+]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("tool", "meta", "arguments", "foreseen", "a_server_failing"),
+                         EVERY_FORESEEN_FAILURE)
+def test_a_failure_the_tier_foresaw_is_said_in_its_own_words(
+    tool: str,
+    meta: dict[str, Any] | None,
+    arguments: dict[str, object],
+    foreseen: type[Exception],
+    a_server_failing: Callable[[], FencedMCPServer]
+) -> None:
+    # Each was raised to be read, and its words say what failed. One the tier
+    # left undeclared would be said as a failure nobody foresaw, its type in
+    # front of its words - in an escalation's reason and the timeline - for a
+    # failure the tier was written to report.
+    Scenario() \
+        .given(server := a_server_failing()) \
+        .when(lambda: _asked(server, tool, meta, **arguments)) \
+        .then(_it_failed_in_its_words_alone(foreseen, SOME_PORT_WORDS))
+
+
+def _failing(port: object, failure: Exception, at: str) -> Mock:
+    """`port`, raising `failure` when `at` is asked of it."""
+    failing: Mock = create_autospec(port, instance=True)
+    getattr(failing, at).side_effect = failure
+
+    return failing
+
+
+def _it_failed_in_its_words_alone(foreseen: type[Exception],
+                                  words: str) -> Assertion[CallToolResult]:
+    """An error ending in `words` - the port's, which `foreseen` says itself or
+    after its own - and said without `foreseen` named as its type."""
+    def assertion(result: CallToolResult) -> bool:
+        said = _the_words_of(result)
+
+        if not result.is_error or not said.endswith(words) or f"{foreseen.__name__}:" in said:
+            raise AssertionError(
+                f"Expected an error said in the words of the {foreseen.__name__} "
+                f"raised, ending [{words}], and it answered is_error=[{result.is_error}] "
+                f"saying [{said}]."
             )
 
         return True

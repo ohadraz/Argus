@@ -21,11 +21,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from typing import Final
 from unittest.mock import Mock, create_autospec
 
 import pytest
-from alerting_platform import AlertingPlatform
+from alerting_platform import AlertingPlatform, AlertRuleUnreadable
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -34,26 +35,30 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from code_host import CodeHostReads
+from code_host import CodeHostReads, RepositoryUnreadable
 from core import ReadMcpEndpoint
 from core.embedding import Embedder
 from core.models import CodeSearch
-from core.vector_store import VectorSearch
-from deployment_platform import DeploymentPlatformReads
+from core.vector_store import VectorSearch, VectorStoreUnreachable
+from deployment_platform import DeploymentPlatformReads, PlatformUnreachable
 from flag_provider import FlagProviderReads, FlagProviderUnavailable
-from log_source import LogSource
+from log_source import LogSource, LogsUnavailable
 from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
-from mcp.types import CallToolResult, Tool
-from metrics_source import MetricsSource, SeriesClassifier
+from mcp.types import CallToolResult, TextContent, Tool
+from metrics_source import MetricsSource, MetricsUnavailable, SeriesClassifier
 from postgres import Connections
-from read_mcp_server.meaning import IndexReadSettings
+from read_mcp_server.change_source import ChangeSourceUnavailable
+from read_mcp_server.meaning import IndexReadSettings, IndexUnreachable
+from read_mcp_server.placements import PlacementUnreadable
 from read_mcp_server.repository import RepositoryReadSettings
+from read_mcp_server.rollouts import RolloutUnreadable
 from read_mcp_server.server import build_server
 from read_mcp_server.window import RetrievalSettings
-from service_register import ServiceRegister
+from service_register import RegistryUnavailable, ServiceRegister
 
 SEARCHING_BY_GREP_ALONE = CodeSearch.GREP
+SEARCHING_BOTH_WAYS = CodeSearch.BOTH
 
 # What the index a read tier searches is built with: required by the settings,
 # and read by nothing here, since no case opens a store.
@@ -102,6 +107,82 @@ SOME_HEAD = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
 # How the code a patch does not change uses what it changes, which Code-Fix's
 # submission is held to before it is asked anything.
 THE_CODE_OUTSIDE_A_PATCH = "get_code_outside_the_patch"
+
+# What a failing port says, which every foreseen failure's answer ends in.
+SOME_PORT_WORDS = "the port did not answer"
+# What a tool reaching a failing port is asked about: read by nothing here but
+# the tool's own arguments.
+DONT_CARE_SERVICE = "io-shop"
+DONT_CARE_RULE = "io-shop-error-rate"
+DONT_CARE_DESCRIPTION = "where the month's spend is averaged"
+DONT_CARE_WINDOW_START = "2026-09-04T22:00:00Z"
+DONT_CARE_WINDOW_END = "2026-09-04T23:00:00Z"
+# What the embedder answers any description with: a vector the failing store
+# never reads.
+DONT_CARE_VECTOR = [0.1, 0.2]
+
+# Each failure the tier declares foreseen, the tool it reaches a caller
+# through, what that tool is asked with, and a tier whose port fails so that
+# the tool raises it.
+EVERY_FORESEEN_FAILURE = [
+    pytest.param("get_log_lines", {}, LogsUnavailable,
+                 lambda: _a_read_tier(SEARCHING_BOTH_WAYS, logs=_failing(
+                     LogSource, LogsUnavailable(SOME_PORT_WORDS))),
+                 id="logs"),
+    pytest.param("get_metrics_summary", {}, MetricsUnavailable,
+                 lambda: _a_read_tier(SEARCHING_BOTH_WAYS, metrics=_failing(
+                     MetricsSource, MetricsUnavailable(SOME_PORT_WORDS))),
+                 id="metrics"),
+    pytest.param("get_change_events",
+                 {"service": DONT_CARE_SERVICE, "window_start": DONT_CARE_WINDOW_START,
+                  "window_end": DONT_CARE_WINDOW_END},
+                 ChangeSourceUnavailable,
+                 lambda: _a_read_tier(SEARCHING_BOTH_WAYS, platform=_failing(
+                     DeploymentPlatformReads, PlatformUnreachable(SOME_PORT_WORDS),
+                     at="deployments_of")),
+                 id="changes"),
+    pytest.param(THE_ENABLED_FLAGS, {}, FlagProviderUnavailable,
+                 lambda: _a_read_tier(SEARCHING_BOTH_WAYS, flags=_failing(
+                     FlagProviderReads, FlagProviderUnavailable(SOME_PORT_WORDS),
+                     at="enabled")),
+                 id="flags"),
+    pytest.param(THE_FILE_READER, {"path": SOME_PATH, "ref": SOME_REF},
+                 RepositoryUnreadable,
+                 lambda: _a_read_tier(SEARCHING_BOTH_WAYS, code=_failing(
+                     CodeHostReads, RepositoryUnreadable(SOME_PORT_WORDS),
+                     at="file_at")),
+                 id="repository"),
+    pytest.param(THE_ROLLOUT_COUNTS, {"service": DONT_CARE_SERVICE}, RolloutUnreadable,
+                 lambda: _a_read_tier(SEARCHING_BOTH_WAYS, platform=_failing(
+                     DeploymentPlatformReads, PlatformUnreachable(SOME_PORT_WORDS),
+                     at="rollout_of")),
+                 id="rollout"),
+    pytest.param(THE_ALERT_RULE, {"rule": DONT_CARE_RULE}, AlertRuleUnreadable,
+                 lambda: _a_read_tier(SEARCHING_BOTH_WAYS, rules=_failing(
+                     AlertingPlatform, AlertRuleUnreadable(SOME_PORT_WORDS),
+                     at="evaluation_of")),
+                 id="alert-rule"),
+    pytest.param(THE_REGISTER, {"service": DONT_CARE_SERVICE}, RegistryUnavailable,
+                 lambda: _a_read_tier(SEARCHING_BOTH_WAYS, register=_failing(
+                     ServiceRegister, RegistryUnavailable(SOME_PORT_WORDS),
+                     at="dependencies_of")),
+                 id="register"),
+    pytest.param(THE_PLACEMENT, {"service": DONT_CARE_SERVICE}, PlacementUnreadable,
+                 lambda: _a_read_tier(SEARCHING_BOTH_WAYS, platform=_failing(
+                     DeploymentPlatformReads, PlatformUnreachable(SOME_PORT_WORDS),
+                     at="placements_of")),
+                 id="placements"),
+    pytest.param(RETRIEVAL_BY_MEANING,
+                 {"description": DONT_CARE_DESCRIPTION, "ref": SOME_REF},
+                 IndexUnreachable,
+                 lambda: _a_read_tier(SEARCHING_BOTH_WAYS,
+                                      passages=_failing(
+                                          VectorSearch,
+                                          VectorStoreUnreachable(SOME_PORT_WORDS),
+                                          at="nearest"),
+                                      embed=_an_embedder()),
+                 id="index")
+]
 
 # The tools a model is offered as this tier declares them (MCP, `tools/list`),
 # each with the arguments its caller fills in itself rather than asking the
@@ -376,6 +457,25 @@ def test_where_a_branch_points_is_asked_of_the_code_host_for_the_branch_named() 
         ))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(("tool", "arguments", "foreseen", "a_read_tier_failing"),
+                         EVERY_FORESEEN_FAILURE)
+def test_a_failure_the_tier_foresaw_is_said_in_its_own_words(
+    tool: str,
+    arguments: dict[str, object],
+    foreseen: type[Exception],
+    a_read_tier_failing: Callable[[], MCPServer]
+) -> None:
+    # Each was raised to be read, and its words say what failed. One the tier
+    # left undeclared would be said as a failure nobody foresaw, its type in
+    # front of its words - in an escalation's reason and the timeline - for a
+    # failure the tier was written to report.
+    Scenario() \
+        .given(read_tier := a_read_tier_failing()) \
+        .when(lambda: _asked(read_tier, tool, **arguments)) \
+        .then(_it_failed_in_its_words_alone(foreseen, SOME_PORT_WORDS))
+
+
 def _a_flag_provider() -> Mock:
     flags: Mock = create_autospec(FlagProviderReads, instance=True)
 
@@ -511,9 +611,18 @@ def _the_tools_offered_by(mode: CodeSearch) -> list[str]:
 
 def _a_read_tier(mode: CodeSearch,
                  flags: Mock | None = None,
-                 code: Mock | None = None) -> MCPServer:
-    """One deployment's read tier, reaching nothing - its flags answered by
-    `flags` and its repository by `code` where a case gives them."""
+                 code: Mock | None = None,
+                 *,
+                 logs: Mock | None = None,
+                 metrics: Mock | None = None,
+                 platform: Mock | None = None,
+                 register: Mock | None = None,
+                 passages: Mock | None = None,
+                 embed: Mock | None = None,
+                 rules: Mock | None = None) -> MCPServer:
+    """One deployment's read tier, reaching nothing - each port answered by
+    the stand-in a case gives for it, and by one told nothing where it gives
+    none."""
     return build_server(
         ReadMcpEndpoint(read_mcp_host="127.0.0.1",
                         read_mcp_port=8090,
@@ -522,12 +631,14 @@ def _a_read_tier(mode: CodeSearch,
                           log_initial_lookahead_minutes=5,
                           log_max_window_minutes=60,
                           metrics_window_minutes=60),
-        create_autospec(LogSource, instance=True),
-        create_autospec(MetricsSource, instance=True),
+        logs if logs is not None else create_autospec(LogSource, instance=True),
+        metrics if metrics is not None else create_autospec(MetricsSource, instance=True),
         flags if flags is not None else _a_flag_provider(),
-        create_autospec(DeploymentPlatformReads, instance=True),
+        platform if platform is not None else create_autospec(DeploymentPlatformReads,
+                                                              instance=True),
         code if code is not None else _a_code_host(),
-        create_autospec(ServiceRegister, instance=True),
+        register if register is not None else create_autospec(ServiceRegister,
+                                                              instance=True),
         RepositoryReadSettings(service_source_paths="src"),
         IndexReadSettings(repository_index_collection=DONT_CARE_COLLECTION,
                           repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
@@ -535,9 +646,9 @@ def _a_read_tier(mode: CodeSearch,
                           repository_index_chunk_overlap=DONT_CARE_OVERLAP,
                           service_source_paths=DONT_CARE_SCOPE,
                           code_search=mode),
-        create_autospec(VectorSearch, instance=True),
-        create_autospec(Embedder, instance=True),
-        create_autospec(AlertingPlatform, instance=True),
+        passages if passages is not None else create_autospec(VectorSearch, instance=True),
+        embed if embed is not None else create_autospec(Embedder, instance=True),
+        rules if rules is not None else create_autospec(AlertingPlatform, instance=True),
         create_autospec(SeriesClassifier, instance=True),
         create_autospec(Connections, instance=True)
     )
@@ -545,6 +656,43 @@ def _a_read_tier(mode: CodeSearch,
 
 def _a_read_tier_searching(mode: CodeSearch) -> CodeSearch:
     return mode
+
+
+def _failing(port: object, failure: Exception, at: str | None = None) -> Mock:
+    """`port`, raising `failure` when it is called - or, where `at` names one
+    of its methods, when that is asked of it."""
+    failing: Mock = create_autospec(port, instance=True)
+    (failing if at is None else getattr(failing, at)).side_effect = failure
+
+    return failing
+
+
+def _an_embedder() -> Mock:
+    """An embedder answering any one description with `DONT_CARE_VECTOR`."""
+    embed: Mock = create_autospec(Embedder, instance=True)
+    embed.return_value = [DONT_CARE_VECTOR]
+
+    return embed
+
+
+def _it_failed_in_its_words_alone(foreseen: type[Exception],
+                                  words: str) -> Assertion[CallToolResult]:
+    """An error ending in `words` - the port's, which `foreseen` says itself or
+    after its own - and said without `foreseen` named as its type."""
+    def assertion(result: CallToolResult) -> bool:
+        said = " ".join(block.text for block in result.content
+                        if isinstance(block, TextContent))
+
+        if not result.is_error or not said.endswith(words) or f"{foreseen.__name__}:" in said:
+            raise AssertionError(
+                f"Expected an error said in the words of the {foreseen.__name__} "
+                f"raised, ending [{words}], and it answered is_error=[{result.is_error}] "
+                f"saying [{said}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_tools_include(expected: str) -> Assertion[list[str]]:
