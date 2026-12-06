@@ -1268,6 +1268,7 @@ def _a_link_in_the_chain(pdf: _Sheet, place: str, claim: Sequence[Run], evidence
     if evidence:
         _a_quiet_list(pdf, left + label_width, evidence_label, evidence)
     if ruled_out:
+        _a_label_kept_with_its_first_line(pdf)
         pdf.ln(0.4)
         pdf.set_x(left + label_width)
         _written(pdf, 3.8, [_a_label(ruled_out_label, _SMALL_PT)])
@@ -1287,6 +1288,7 @@ def _a_link_in_the_chain(pdf: _Sheet, place: str, claim: Sequence[Run], evidence
 def _a_quiet_list(pdf: _Sheet, left: float, label: str, cited_lines: Sequence[Line]) -> None:
     """A label in small bold, and each cited item under it on a line of its
     own - its label leading to its row."""
+    _a_label_kept_with_its_first_line(pdf)
     pdf.ln(0.4)
     pdf.set_x(left)
     _written(pdf, 3.8, [_a_label(label, _SMALL_PT)])
@@ -1294,6 +1296,19 @@ def _a_quiet_list(pdf: _Sheet, left: float, label: str, cited_lines: Sequence[Li
         pdf.ln(3.8)
         _a_cited_line(pdf, cited)
     pdf.ln(3.8)
+
+
+def _a_label_kept_with_its_first_line(pdf: _Sheet) -> None:
+    """Begins a fresh page where a small label above a list and the list's
+    first line would not both fit on this one: set where it stands, the label
+    is left alone at the foot of a page, over nothing."""
+    if pdf.will_page_break(_A_LABEL_AND_ITS_FIRST_LINE):
+        pdf.add_page()
+
+
+# How tall a small label above a list is set with the list's first line: the
+# space above it, its line, and the line under it.
+_A_LABEL_AND_ITS_FIRST_LINE: Final = 0.4 + 3.8 + 3.8
 
 
 def _a_cited_line(pdf: _Sheet, cited: Line) -> None:

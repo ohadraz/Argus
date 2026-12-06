@@ -38,6 +38,7 @@ from core.models import (
     PostmortemLead,
     ResolutionStep,
     ReviewCriterion,
+    RuledOut,
     RuleSeriesHarm,
     TimelineEntry,
     TimelineMarker,
@@ -1289,6 +1290,33 @@ def test_a_review_row_at_the_foot_of_a_page_is_set_whole_on_one_page(
         ) \
         .then(
             _on_one_page("Zlast check", "for a person"))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("root_cause_words", range(322, 384, 6))
+def test_a_steps_labels_at_the_foot_of_a_page_are_set_on_the_page_their_first_item_is(
+        root_cause_words: int) -> None:
+    # A label at the foot of a page with its first item on the next is a label
+    # over nothing - "Evidence:" alone at the foot of page one. The root causes
+    # across this range set each of a step's two labels there in turn.
+    some_step = ChainStep(text="dont care",
+                          cites=[CitedEvidence(label="X1", text="Zfirst seen")],
+                          ruled_out=[RuledOut(text="Zruled claim",
+                                              cites=[CitedEvidence(label="X2",
+                                                                   text="dont care")])])
+
+    Scenario() \
+        .given(
+            some_rendered := render(a_postmortem(root_cause=" ".join(["word"] * root_cause_words),
+                                                 causal_chain=[some_step]),
+                                    an_alert(), [], the_page_of)
+        ) \
+        .when(
+            lambda: as_pdf(some_rendered)
+        ) \
+        .then(all_of(
+            _on_one_page("Evidence:", "Zfirst seen"),
+            _on_one_page("Ruled out:", "Zruled claim")))
 
 
 @pytest.mark.unit
