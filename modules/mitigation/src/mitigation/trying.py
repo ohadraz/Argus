@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Literal, NamedTuple, Protocol, assert_never
 
-from core import sleep_on_the_clock, to_iso_minute, utc_now, was_lost
+from core import said_in_its_words, sleep_on_the_clock, to_iso_minute, utc_now, was_lost
 from core.anomaly import (
     AnomalyThresholds,
     find_onset,
@@ -660,7 +660,7 @@ def whether_it_was_made(action: Action,
                        extra={"action_type": action.action_type})
 
         return NobodyCanSay(
-            because=str(error),
+            because=said_in_its_words(error),
             left_behind=error.undo_descriptor if isinstance(error, McpToolError) else None
         )
 
@@ -701,7 +701,7 @@ def _changed_since(changed: ChangedSince, intent: str) -> Outcome:
     marks show an earlier asking of it left, a suspension standing, which the
     row this outcome writes is the only record of.
     """
-    words = str(changed)
+    words = said_in_its_words(changed)
 
     logger.warning("the service was changed since the action was planned",
                    extra={"performed": changed.performed})
@@ -750,6 +750,8 @@ def _not_performed(error: Exception,
     if was_lost(error):
         raise error
 
+    words = said_in_its_words(error)
+
     if isinstance(error, ActionExhausted):
         # Asked before the broader cases below, and the order is the whole of
         # it: an exhausted action is an `McpToolError` like any other, so a
@@ -770,8 +772,8 @@ def _not_performed(error: Exception,
         return Outcome(
             verdict=Verdict.NOT_ATTEMPTED,
             left_behind_known=True,
-            detail=f"did not {intent} - {error}",
-            not_performed_because=str(error),
+            detail=f"did not {intent} - {words}",
+            not_performed_because=words,
             # The same thing the paragraph above says in words, said where the
             # candidate's row can read it: nothing was tested, so nothing about
             # this explanation may be recorded as having been.
@@ -809,8 +811,8 @@ def _not_performed(error: Exception,
             # Known, as every platform-unreachable refusal is: one that may
             # have changed more than it carries is never refused as this.
             left_behind_known=error.left_behind_known or not could_have_written,
-            detail=f"did not {intent} - {error}",
-            not_performed_because=str(error),
+            detail=f"did not {intent} - {words}",
+            not_performed_because=words,
             undo_descriptor=error.undo_descriptor if could_have_written else None,
             # The action was not taken, so the service was never watched for it.
             # The candidate is passed over on this walk and the platform is what
@@ -835,8 +837,8 @@ def _not_performed(error: Exception,
         left_behind_known=(
             told.left_behind_known if told is not None else not could_have_written
         ),
-        detail=f"could not {intent}: {error}",
-        not_performed_because=str(error),
+        detail=f"could not {intent}: {words}",
+        not_performed_because=words,
         undo_descriptor=told.undo_descriptor if told is not None else None,
         # Nothing was performed and so nothing was watched. This is the broadest
         # of the three and the one most likely to be reached by something nobody
@@ -1108,7 +1110,7 @@ def _what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBu
             say(RetrievalUnanswered(
                 incident_id=incident_id,
                 what_was_asked="the service's metrics",
-                because=str(unanswered),
+                because=said_in_its_words(unanswered),
                 minute=first_whole_minute
             ))
 
@@ -1289,7 +1291,7 @@ class _Watching:
                 self.say(RetrievalUnanswered(
                     incident_id=self.incident_id,
                     what_was_asked="the alert rule that fired",
-                    because=str(rule_unanswered),
+                    because=said_in_its_words(rule_unanswered),
                     minute=self.first_whole_minute
                 ))
 

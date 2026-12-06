@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Final, NamedTuple, NoReturn, Protocol
 
-from core import was_lost
+from core import said_in_its_words, was_lost
 from core.budget import Bound, Budget, StillWanted, wanted_throughout
 from core.llm import (
     AnswerTruncated,
@@ -565,7 +565,7 @@ def propose_fix(hypothesis: Hypothesis | None,
         if was_lost(error):
             raise
 
-        raise FixNotProposed(str(error) or type(error).__name__,
+        raise FixNotProposed(said_in_its_words(error),
                              reading=reading, branch=None) from error
 
     return _the_claim_proposed(standing, incident_id,
@@ -612,7 +612,7 @@ def _the_claim_proposed(fix: ClaimedFix,
         if was_lost(error):
             raise
 
-        raise FixNotProposed(str(error) or type(error).__name__,
+        raise FixNotProposed(said_in_its_words(error),
                              reading=fix.reading, branch=written) from error
 
     return fix.reading.model_copy(update={"pull_request": opened.model_copy(

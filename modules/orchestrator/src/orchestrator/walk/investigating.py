@@ -15,7 +15,7 @@ from datetime import datetime
 from functools import partial
 from typing import Final
 
-from core import to_iso
+from core import said_in_its_words, to_iso
 from core.events import (
     AgentInvoked,
     AlarmDisproven,
@@ -410,7 +410,7 @@ def _what_the_provider_recorded(state: IncidentState,
             RetrievalUnanswered(
                 incident_id=state.incident_id,
                 what_was_asked=ASKING_THE_FLAG_PROVIDER,
-                because=str(unanswered)
+                because=said_in_its_words(unanswered)
             ),
             publisher
         )
@@ -461,7 +461,7 @@ def _what_the_platform_recorded(state: IncidentState,
             RetrievalUnanswered(
                 incident_id=state.incident_id,
                 what_was_asked="what the platform recorded deploying",
-                because=str(unanswered)
+                because=said_in_its_words(unanswered)
             ),
             publisher
         )

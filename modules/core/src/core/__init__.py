@@ -36,7 +36,7 @@ from core.config import (
     WriteMcpEndpoint,
     get_settings,
 )
-from core.failures import said_with_its_type
+from core.failures import said_in_its_words, said_with_its_type
 from core.fencing import RUN_LOST_SQLSTATE, Fence, Holding, RunLost, was_lost
 from core.ids import UuidStr, new_id
 from core.pytest_naming import is_a_test_file
@@ -69,6 +69,7 @@ __all__ = [
     "is_a_test_file",
     "new_id",
     "parse_iso",
+    "said_in_its_words",
     "said_with_its_type",
     "sleep_on_the_clock",
     "the_clock",

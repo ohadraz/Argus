@@ -23,7 +23,7 @@ import logging
 from functools import partial
 from typing import Any, NamedTuple, Protocol, assert_never
 
-from core import was_lost
+from core import said_in_its_words, was_lost
 from core.models import (
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -381,7 +381,7 @@ class RevertFeatureFlagKind:
                 subject=flag,
                 outcome=Undone.NOT_ESTABLISHED,
                 detail=(
-                    f"could not be put back {state_name(was_enabled)}: {error}"
+                    f"could not be put back {state_name(was_enabled)}: {said_in_its_words(error)}"
                 ),
             )
 
@@ -540,7 +540,7 @@ class RollBackDeploymentKind:
                 outcome=Undone.NOT_ESTABLISHED,
                 detail=(
                     f"could not be put back on the revision at "
-                    f"history entry [{descriptor.was_on_history_id}]: {error}"
+                    f"history entry [{descriptor.was_on_history_id}]: {said_in_its_words(error)}"
                 ),
             )
 
@@ -695,7 +695,8 @@ class ScaleOutKind:
                 outcome=Undone.NOT_ESTABLISHED,
                 detail=(
                     f"could not be put back to [{descriptor.was_replicas}] "
-                    f"replica{'' if descriptor.was_replicas == 1 else 's'}: {error}"
+                    f"replica{'' if descriptor.was_replicas == 1 else 's'}: "
+                    f"{said_in_its_words(error)}"
                 ),
             )
 
@@ -850,7 +851,7 @@ class PinAutoscalerKind:
                 outcome=Undone.NOT_ESTABLISHED,
                 detail=(
                     f"could not have its autoscaler floor put back to "
-                    f"[{descriptor.was_min_replicas}]: {error}"
+                    f"[{descriptor.was_min_replicas}]: {said_in_its_words(error)}"
                 ),
             )
 
@@ -1021,7 +1022,7 @@ class PinToAcceleratorKind:
             return UndoAttempt(
                 subject=application,
                 outcome=Undone.NOT_ESTABLISHED,
-                detail=f"could not have its pods let off their card: {error}",
+                detail=f"could not have its pods let off their card: {said_in_its_words(error)}",
             )
 
         if restored.left_because is not None:

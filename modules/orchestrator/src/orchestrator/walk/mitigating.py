@@ -9,7 +9,7 @@ from datetime import datetime
 from functools import partial
 from typing import Any, Final
 
-from core import parse_iso, utc_now, was_lost
+from core import parse_iso, said_in_its_words, utc_now, was_lost
 from core.autonomy import Admitted, admit
 from core.events import (
     ActionRefused,
@@ -1184,7 +1184,7 @@ def _whether_it_still_stands(state: IncidentState,
         logger.warning("whether a resumed change still stands could not be read",
                        exc_info=True, extra={"incident_id": state.incident_id})
 
-        return ChangeFound(still_argus_s=None, found=str(error) or type(error).__name__)
+        return ChangeFound(still_argus_s=None, found=said_in_its_words(error))
 
 
 def _the_change_watched(state: IncidentState,

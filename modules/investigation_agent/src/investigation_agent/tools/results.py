@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from core import said_in_its_words
 from core.llm import fenced
 from core.models import DeploymentChanges, Reading, ToolCall, ToolResult
 
@@ -52,7 +53,7 @@ class Unanswered(NamedTuple):
     @property
     def because(self) -> str:
         """The failure as the page says it."""
-        return str(self.failure)
+        return said_in_its_words(self.failure)
 
 
 class Served(NamedTuple):

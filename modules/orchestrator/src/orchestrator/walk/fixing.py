@@ -8,7 +8,7 @@ from datetime import datetime
 from functools import partial
 
 from codefix_agent import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
-from core import parse_iso, utc_now, was_lost
+from core import parse_iso, said_in_its_words, utc_now, was_lost
 from core.events import FixAttempted, Narrator, Publisher, nobody
 from core.models import (
     ChangeKind,
@@ -200,7 +200,7 @@ def codefix_node(state: IncidentState,
             outcome=FixOutcome.NOT_POSSIBLE,
             proposal=None,
             action="no code-level fix could be proposed",
-            detail=_what_went_wrong(error),
+            detail=said_in_its_words(error),
             lead_in="the fix could not be proposed",
             read=error.reading,
             unproposed=True,
@@ -230,7 +230,7 @@ def codefix_node(state: IncidentState,
             outcome=FixOutcome.NOT_POSSIBLE,
             proposal=None,
             action="no code-level fix could be proposed",
-            detail=_what_went_wrong(error),
+            detail=said_in_its_words(error),
             lead_in="the fix could not be proposed"
         )
 
@@ -299,20 +299,6 @@ def _what_was_running(state: IncidentState) -> str | None:
         return None
 
     return max(before, key=lambda deploy: parse_iso(deploy.occurred_at)).reference
-
-
-def _what_went_wrong(error: Exception) -> str:
-    """One failure, said in a way that is never empty.
-
-    Most exceptions carry words and those words are the better account, so
-    they are what a reader gets. Some carry none - a bare `TimeoutError` is
-    the one that cost a recording run - and `str` on those is the empty
-    string, which reaches the timeline as a sentence stopping at its own
-    colon. The type is always there, so it is what stands in.
-    """
-    said = str(error).strip()
-
-    return said or type(error).__name__
 
 
 def _said(narrator: Narrator,

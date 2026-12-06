@@ -58,7 +58,7 @@ from urllib.parse import urlsplit
 
 import httpx2
 import uvicorn
-from core import Holding, RunLost, said_with_its_type
+from core import Holding, RunLost, said_in_its_words, said_with_its_type
 from core.models import UndoDescriptor
 from core.telemetry import (
     ERROR_TYPE,
@@ -1056,7 +1056,7 @@ class McpClient:
         return LostAfterSending(
             f"[{name}] was sent to [{self._url}] and its answer never came back, "
             f"so nothing can say whether it was carried out: "
-            f"{str(failed) or type(failed).__name__}"
+            f"{said_in_its_words(failed)}"
         )
 
     async def _ask(self,

@@ -21,7 +21,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import Any, Final, NamedTuple, NoReturn
 
-from core import parse_iso, to_iso, to_iso_minute
+from core import parse_iso, said_in_its_words, to_iso, to_iso_minute
 from core.anomaly import (
     AnomalyThresholds,
     earliest_bucket_is_anomalous,
@@ -801,7 +801,7 @@ def _the_placement_recorded(service: str,
         narrator.say(
             RetrievalUnanswered,
             what_was_asked="where the service's replicas run",
-            because=str(unanswered)
+            because=said_in_its_words(unanswered)
         )
 
         return None
@@ -2186,7 +2186,7 @@ def _the_metrics_read(alert: Alert,
         narrator.say(
             RetrievalUnanswered,
             what_was_asked="the service's metrics",
-            because=str(unanswered)
+            because=said_in_its_words(unanswered)
         )
 
         metric_buckets = []

@@ -51,7 +51,7 @@ from anthropic.types import (
     Usage,
 )
 from anthropic.types.message_create_params import MessageCreateParamsBase
-from core import AdapterSettings
+from core import AdapterSettings, said_in_its_words
 from core.llm import (
     AnswerTruncated,
     LLMClient,
@@ -483,12 +483,6 @@ def _in_the_apis_words(failed: anthropic.APIError) -> str:
     return message if isinstance(message, str) and message else failed.message
 
 
-def _in_the_transports_words(cut: httpx2.TransportError) -> str:
-    """What the transport said cut the stream, or what kind of cut it was
-    where it said nothing - a timeout can carry no message at all."""
-    return str(cut) or type(cut).__name__
-
-
 def _rejected(failed: anthropic.APIStatusError) -> RequestRejected:
     """A request the API would not take, said in its words. Without the status:
     an error inside a stream arrives with the 200 the stream answered first."""
@@ -514,7 +508,7 @@ def _said(failed: Exception) -> Exception:
 
     if isinstance(failed, _A_STREAM_CUT_WHILE_READ):
         return ModelUnavailable(f"the model could not be reached for now: "
-                                f"{_in_the_transports_words(failed)}")
+                                f"{said_in_its_words(failed)}")
 
     return failed
 

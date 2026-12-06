@@ -26,6 +26,7 @@ from collections.abc import Callable
 from typing import Final
 
 import httpx2
+from core import said_in_its_words
 
 logger = logging.getLogger(__name__)
 
@@ -109,7 +110,7 @@ def said_of(error: Exception) -> str:
 
         return f"GitHub answered {answered.status_code} {answered.reason_phrase}".rstrip()
 
-    return str(error) or type(error).__name__
+    return said_in_its_words(error)
 
 
 def _a_passing_fault(error: BaseException | None) -> bool:
