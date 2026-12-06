@@ -452,12 +452,18 @@ def judge_recordings(judge: Judge) -> list[Path]:
     return found
 
 
+def arrival_of(answer: Path) -> Path:
+    return answer.with_suffix(".arrived")
+
+
 def set_files(judge: Judge) -> list[Path]:
+    """Every file the set is committed as: each answer, the question it was asked
+    and when its question arrived, where either is kept; the grounding judge's
+    answers on the set, likewise; and the set's anchor."""
     files = []
     for answer in [*judge.answers, *judge_recordings(judge)]:
         files.append(answer)
-        if request_of(answer).exists():
-            files.append(request_of(answer))
+        files.extend(kept for kept in (request_of(answer), arrival_of(answer)) if kept.exists())
     stems = {re.sub(r"-\d+$", "", answer.stem) for answer in judge.answers}
     anchors = [RECORDINGS / f"{stem}.anchor" for stem in sorted(stems)]
     files.extend(anchor for anchor in anchors if anchor.exists())
