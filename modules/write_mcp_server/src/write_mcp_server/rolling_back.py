@@ -841,7 +841,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
             )
         case _ArgusSAccountElsewhere():
             return ChangeFound(still_argus_s=None, found=found.said)
-        case _ if failed is not None:
+        case str() | RollbackStanding.ALREADY_BACK if failed is not None:
             return ChangeFound(
                 still_argus_s=False,
                 found=f"the rollback's run failed: the platform's last sync of "

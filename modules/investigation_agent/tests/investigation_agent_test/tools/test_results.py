@@ -105,6 +105,8 @@ def test_a_channel_that_would_not_answer_is_told_in_argus_words_with_its_error_f
         .then(all_of(_the_model_is_shown(f"{some_why}:\n{fenced(str(some_error))}"),
                      _it_failed(),
                      _the_page_is_told(Unanswered(some_what_was_asked, some_error))))
+
+
 def _the_model_is_shown(expected: str) -> Assertion[Served]:
     def assertion(answer: Served) -> bool:
         if answer.result.content != expected:
