@@ -571,14 +571,14 @@ def rule_series_before(buckets: list[MetricBucket],
     the minutes its condition is claimed to have held in.
 
     From the minute that stretch began inside, read whole, as a wait is read
-    (`rule_held_before_the_onset`), to the alert's own minute. `None` where no
-    minute there carries a reading.
+    (`rule_held_before_the_onset`), to the last minute begun before the alert.
+    `None` where no minute there carries a reading.
     """
     began = (alerted_at - looked_over).replace(second=0, microsecond=0)
     read = sorted(((parse_iso(bucket.bucket_id), bucket.rule_reading)
                    for bucket in buckets
                    if bucket.rule_reading is not None
-                   and began <= parse_iso(bucket.bucket_id) <= alerted_at),
+                   and began <= parse_iso(bucket.bucket_id) < alerted_at),
                   key=lambda minute: minute[0])
 
     if not read:

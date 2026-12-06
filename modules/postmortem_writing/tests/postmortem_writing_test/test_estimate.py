@@ -1077,6 +1077,36 @@ def test_the_rules_series_before_the_alert_runs_from_the_minute_its_look_began_i
 
 
 @pytest.mark.unit
+def test_an_alert_falling_on_a_minute_leaves_the_minute_it_begins_out_of_the_rules_series(
+) -> None:
+    # The minute that begins at the alert is one the rule never looked at: it
+    # had not begun when the rule fired. The last minute read is the last one
+    # begun before the alert.
+    alert_at = INCIDENT_START + timedelta(minutes=6)
+    looked_over = timedelta(minutes=6)
+    first_minute = alert_at - looked_over
+    last_minute = alert_at - timedelta(minutes=1)
+    inside = {first_minute: 0.95, last_minute: 0.9}
+    the_minute_the_alert_begins = {alert_at: 0.2}
+
+    Scenario() \
+        .given(
+            buckets := [_a_bucket(at=at, rule_reading=_a_reading(value))
+                        for at, value in {**inside, **the_minute_the_alert_begins}.items()]
+        ) \
+        .when(
+            lambda: rule_series_before(buckets, alert_at, looked_over)
+        ) \
+        .then(
+            the_answer_was(RuleSeriesSpan(lowest=min(inside.values()),
+                                          highest=max(inside.values()),
+                                          first_minute=first_minute,
+                                          last_minute=last_minute,
+                                          line=_THE_LINE))
+        )
+
+
+@pytest.mark.unit
 def test_a_stretch_before_the_alert_carrying_no_reading_of_the_rules_series_reads_nothing(
 ) -> None:
     Scenario() \
