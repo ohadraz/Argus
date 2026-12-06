@@ -2808,12 +2808,12 @@ def e2e_replay(session: nox.Session, mode: str) -> None:
     by `nox -s eval`, against thresholds derived from fifty samples per case -
     never from one replayed answer here.
 
-    Under `both`, once the suite is done, `scripts/check_instructions_held.py`
-    says each recording served under other instructions - model, settings,
-    system prompt or tools - than the question it answered, and each served
-    with no question beside it. Said, not yet failed on: it fails the session
-    once a CI run has shown it passing there. The conversation is left to the
-    report: it differs from run to run by timing alone.
+    Under `both`, a green run also proves the recordings are current: once the
+    suite is done, `scripts/check_instructions_held.py` fails the session for
+    any recording served under other instructions - model, settings, system
+    prompt or tools - than the question it answered, and for any served with no
+    question beside it. The conversation is left to the report: it differs from
+    run to run by timing alone.
 
     The stack runs on a simulated clock, `_THE_SIMULATED_SPEED` times real time,
     because a replayed case is mostly waiting for minutes to pass and a recorded
@@ -2857,10 +2857,7 @@ def e2e_replay(session: nox.Session, mode: str) -> None:
         session.run(
             "uv", "run", "python", "scripts/check_instructions_held.py",
             str(_THE_DIVERGENCE_REPORTS / f"divergence-{mode}.jsonl"),
-            external=True,
-            # Report-only until a CI run has shown it passing there: what it
-            # reads is the runner's checkout, which a run here cannot vouch for.
-            success_codes=[0, 1, 2]
+            external=True
         )
 
 
