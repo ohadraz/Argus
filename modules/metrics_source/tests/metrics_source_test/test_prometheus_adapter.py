@@ -8,6 +8,7 @@ the shape of the question and the reading of the answer.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -26,6 +27,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
+from core import to_iso
 from core.models import MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery, Unit
 from metrics_source.minutes import Measure, MetricsUnavailable, SeriesKind
 from metrics_source.prometheus_adapter import (
@@ -81,6 +83,52 @@ SOME_BASE_URL = "http://some-host:8080/prometheus"
 
 # An IPv6 host left unclosed: what the client refuses as no URL at all.
 A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
+
+# A sample's time as Prometheus writes it: seconds since the epoch.
+SOME_SAMPLE_AT = datetime(2026, 10, 4, 12, 1, tzinfo=UTC).timestamp()
+
+# What a proxy in front of Prometheus answers in its place: a page, not JSON.
+A_PAGE = "<html>login</html>"
+AS_A_PAGE = {"text": A_PAGE}
+
+# Sample times past what a float or a date holds, as JSON may carry them:
+# `1e999` reads as infinity, ten to the four hundredth as a whole number no
+# float holds, and `1e17` seconds is past the C library's calendar.
+PAST_ANY_FLOAT = "1e999"
+A_WHOLE_NUMBER_PAST_ANY_FLOAT = str(10 ** 400)
+PAST_ANY_CALENDAR = "1e17"
+
+# Where a sample's time is written into an answer's text.
+_THE_TIME = "the-time"
+
+
+def _one_sample_at(at: str) -> dict[str, str]:
+    """An answer of one sample, at `at` written into the JSON as it stands - as
+    `text=`, since the client's JSON writer refuses an infinity."""
+    body = json.dumps({STATUS: SUCCESS,
+                       DATA: {RESULT_TYPE: MATRIX,
+                              RESULT: [{METRIC: {}, VALUES: [[_THE_TIME, "1"]]}]}})
+
+    return {"text": body.replace(json.dumps(_THE_TIME), at)}
+
+
+# Answers in shapes the adapter cannot read, each as the body a response is
+# built with - `text=` or `json=`.
+SHAPES_THIS_CANNOT_READ = [
+    pytest.param(AS_A_PAGE, id="not json"),
+    pytest.param({"json": {STATUS: SUCCESS}}, id="no data"),
+    pytest.param({"json": {STATUS: SUCCESS,
+                           DATA: {RESULT_TYPE: MATRIX, RESULT: [{METRIC: {}, VALUES: ["1"]}]}}},
+                 id="a sample that is no pair"),
+    pytest.param({"json": {STATUS: SUCCESS,
+                           DATA: {RESULT_TYPE: MATRIX,
+                                  RESULT: [{METRIC: {}, VALUES: [[SOME_SAMPLE_AT, "fast"]]}]}}},
+                 id="a reading that is no number"),
+    pytest.param(_one_sample_at(PAST_ANY_FLOAT), id="a time no float holds"),
+    pytest.param(_one_sample_at(A_WHOLE_NUMBER_PAST_ANY_FLOAT),
+                 id="a whole-number time no float holds"),
+    pytest.param(_one_sample_at(PAST_ANY_CALENDAR), id="a time past any calendar")
+]
 
 
 @pytest.mark.unit
@@ -142,7 +190,7 @@ def test_a_minutes_samples_become_that_minutes_bucket() -> None:
         .then(
             the_answer_was([
                 MetricBucket(
-                    bucket_id="2026-10-04T12:00:00Z",
+                    bucket_id=to_iso(some_minute),
                     error_rate=0.015,
                     p50_ms=120,
                     p95_ms=340,
@@ -186,7 +234,7 @@ def test_a_minute_missing_a_reading_every_bucket_needs_is_not_reported() -> None
                 get=_a_prometheus_answering(samples))
         ) \
         .then(
-            _the_buckets_were_for(["2026-10-04T12:00:00Z"])
+            _the_buckets_were_for([to_iso(some_minute)])
         )
 
 
@@ -251,7 +299,7 @@ def test_a_minute_a_needed_reading_of_which_is_no_number_is_not_reported(field: 
                 get=_a_prometheus_answering(samples))
         ) \
         .then(
-            _the_buckets_were_for(["2026-10-04T12:00:00Z"])
+            _the_buckets_were_for([to_iso(some_minute)])
         )
 
 
@@ -387,6 +435,49 @@ def test_a_base_url_that_is_no_url_is_unavailability() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("answered", SHAPES_THIS_CANNOT_READ)
+def test_an_answer_in_a_shape_this_cannot_read_is_unavailability(answered: dict[str, Any]) -> None:
+    # "Nobody could say", as a refusal is, and said as Prometheus's answer -
+    # never a raw error, which whoever asked would hear said by its type alone,
+    # naming no Prometheus.
+    some_window_start = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    some_window_end = some_window_start + timedelta(minutes=30)
+
+    Scenario() \
+        .when(
+            attempting(lambda: buckets_between(
+                some_window_start, some_window_end,
+                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                get=_a_prometheus_answering_every_query(**answered)))
+        ) \
+        .then(
+            an_error_was_raised(MetricsUnavailable)
+        )
+
+
+@pytest.mark.unit
+def test_an_answer_in_a_shape_this_cannot_read_is_said_with_the_type_of_what_failed() -> None:
+    # A `KeyError`'s own words are only the key it missed, and the key alone
+    # says nothing of what went wrong.
+    some_window_start = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    some_window_end = some_window_start + timedelta(minutes=30)
+
+    Scenario() \
+        .when(
+            attempting(lambda: buckets_between(
+                some_window_start, some_window_end,
+                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                get=_a_prometheus_answering_every_query(json={STATUS: SUCCESS})))
+        ) \
+        .then(
+            _it_said(
+                f"Prometheus answered in a shape this cannot read: {KeyError.__name__}: "
+                f"{DATA!r}"
+            )
+        )
+
+
+@pytest.mark.unit
 def test_the_paging_rules_query_rides_on_the_buckets_with_its_direction() -> None:
     # The rule's own query is asked beside the fixed ones, and each minute it
     # answers for carries its reading - with the direction the rule judges it
@@ -466,7 +557,40 @@ def test_a_rules_query_prometheus_refuses_leaves_the_fixed_window_intact() -> No
         ) \
         .then(
             all_of(
-                _the_buckets_were_for(["2026-10-04T12:00:00Z"]),
+                _the_buckets_were_for([to_iso(some_minute)]),
+                _every_bucket_carried(None)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("answered", SHAPES_THIS_CANNOT_READ)
+def test_a_rules_query_answered_in_a_shape_this_cannot_read_leaves_the_fixed_window_intact(
+    answered: dict[str, Any]
+) -> None:
+    # The same sixth series lost, and only it: an answer this cannot read
+    # says no more about the rule than a refusal does.
+    some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    some_rule_query = SeriesQuery("avg(categoriser_confident_ratio)")
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering(
+                _every_fixed_query_answering_for(some_minute),
+                unreadably=some_rule_query,
+                answering_it=answered
+            )
+        ) \
+        .when(
+            lambda: buckets_between(
+                some_minute, some_minute,
+                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                get=prometheus,
+                rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
+        ) \
+        .then(
+            all_of(
+                _the_buckets_were_for([to_iso(some_minute)]),
                 _every_bucket_carried(None)
             )
         )
@@ -495,7 +619,7 @@ def test_a_rules_reading_that_is_no_number_leaves_its_minute_without_one() -> No
         ) \
         .then(
             all_of(
-                _the_buckets_were_for(["2026-10-04T12:00:00Z"]),
+                _the_buckets_were_for([to_iso(some_minute)]),
                 _every_bucket_carried(None)
             )
         )
@@ -521,7 +645,7 @@ def test_a_rules_query_with_no_samples_leaves_every_minute_without_a_reading() -
         ) \
         .then(
             all_of(
-                _the_buckets_were_for(["2026-10-04T12:00:00Z"]),
+                _the_buckets_were_for([to_iso(some_minute)]),
                 _every_bucket_carried(None)
             )
         )
@@ -555,7 +679,7 @@ def test_a_rules_query_answered_in_several_series_leaves_every_minute_without_a_
         ) \
         .then(
             all_of(
-                _the_buckets_were_for(["2026-10-04T12:00:00Z"]),
+                _the_buckets_were_for([to_iso(some_minute)]),
                 _every_bucket_carried(None)
             )
         )
@@ -587,7 +711,38 @@ def test_a_rules_query_prometheus_refuses_is_logged_as_a_warning(
         ) \
         .then(
             one_record_was_logged(caplog, "metrics_source.prometheus_adapter", logging.WARNING,
-                                  "rule query refused",
+                                  "rule query unanswered",
+                                  values={"query": some_rule_query},
+                                  failure=MetricsUnavailable)
+        )
+
+
+@pytest.mark.unit
+def test_a_rules_query_answered_in_a_shape_this_cannot_read_is_logged_as_a_warning(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # The same line as a refusal, for the same reader, and the failure it
+    # carries says which of the two it was.
+    some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    some_rule_query = SeriesQuery("avg(categoriser_confident_ratio)")
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering(
+                _every_fixed_query_answering_for(some_minute),
+                unreadably=some_rule_query
+            )
+        ) \
+        .when(
+            lambda: buckets_between(
+                some_minute, some_minute,
+                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                get=prometheus,
+                rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
+        ) \
+        .then(
+            one_record_was_logged(caplog, "metrics_source.prometheus_adapter", logging.WARNING,
+                                  "rule query unanswered",
                                   values={"query": some_rule_query},
                                   failure=MetricsUnavailable)
         )
@@ -722,6 +877,16 @@ def _a_prometheus_refusing_with(status: int, error_type: str, error: str) -> Any
     return get
 
 
+def _a_prometheus_answering_every_query(**answered: Any) -> Any:
+    """An HTTP call answering every query with success and the body `answered`
+    gives it - `text=` or `json=`, as a response is built."""
+    def get(url: str, *, params: Mapping[str, str], **dont_care: Any) -> httpx2.Response:
+        return httpx2.Response(200, request=httpx2.Request("GET", url, params=params),
+                               **answered)
+
+    return get
+
+
 def _a_prometheus_nobody_can_reach() -> Any:
     def get(url: str, *, params: Mapping[str, str], **dont_care: Any) -> httpx2.Response:
         raise httpx2.ConnectError(
@@ -751,6 +916,16 @@ def _every_request_asked_from(start: float,
     return assertion
 
 
+def _it_said(expected: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        if str(error) != expected:
+            raise AssertionError(f"Expected the failure to say [{expected}], got [{error}].")
+
+        return True
+
+    return assertion
+
+
 def _the_end_of(minute: datetime) -> float:
     return (minute + timedelta(minutes=1)).timestamp()
 
@@ -773,21 +948,28 @@ def _the_buckets_were_for(minutes: list[str]) -> Assertion[list[MetricBucket]]:
 def _a_prometheus_answering(samples: Mapping[str, Sequence[tuple[float, str]]],
                             asked: Kept[httpx2.Request] | None = None,
                             refusing: str | None = None,
-                            in_two_series: str | None = None) -> Any:
+                            in_two_series: str | None = None,
+                            unreadably: str | None = None,
+                            answering_it: Mapping[str, Any] = AS_A_PAGE) -> Any:
     """An HTTP call answering each query with its samples, in Prometheus's
     matrix envelope, and recording each request where asked to.
 
     A query with no samples is answered as Prometheus answers a series nobody
     exposes: success, and an empty result - not an error. The one query named
-    by `refusing` is answered as Prometheus answers a query it cannot run, and
-    the one named by `in_two_series` as it answers a query matching two
-    instances: once for each.
+    by `refusing` is answered as Prometheus answers a query it cannot run, the
+    one named by `in_two_series` as it answers a query matching two
+    instances: once for each, and the one named by `unreadably` with success
+    and the body `answering_it` gives it - `text=` or `json=`, a page unless
+    it says otherwise.
     """
     def get(url: str, *, params: Mapping[str, str], **dont_care: Any) -> httpx2.Response:
         request = httpx2.Request("GET", url, params=params)
 
         if asked is not None:
             asked.take(request)
+
+        if params[QUERY] == unreadably:
+            return httpx2.Response(200, request=request, **answering_it)
 
         if params[QUERY] == refusing:
             return httpx2.Response(

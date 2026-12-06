@@ -11,12 +11,13 @@ from __future__ import annotations
 import logging
 import math
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 import httpx2
-from core import to_iso
+from core import said_with_its_type, to_iso
 from core.models import RULE_READING_FIELD, MetricBucket, RuleReading, RuleSeries, SeriesQuery
 
 from metrics_source.minutes import (
@@ -56,6 +57,17 @@ VALUES: Final = "values"
 # Where a refusal says why.
 ERROR_TYPE: Final = "errorType"
 ERROR: Final = "error"
+
+# What reading an answer in a shape other than the one above raises: no JSON, a
+# field missing, a value of another kind than the field holds, a reading that
+# is no number, and a number past what a float or a date holds - JSON's `1e999`
+# reads as infinity, which `datetime.fromtimestamp` refuses with an
+# `OverflowError`, as it refuses a time past the C library's calendar with an
+# `OSError`. Each is `MetricsUnavailable`, said as Prometheus's answer: raw, it
+# would reach whoever asked said by its type alone, naming no Prometheus, and a
+# rule's query read so would cost the whole window rather than its own series.
+_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
+                                    ArithmeticError, OSError)
 
 _A_MINUTE: Final = timedelta(minutes=1)
 
@@ -151,11 +163,11 @@ def buckets_between(started_at: datetime,
     reach.
 
     `rule_series` is one more query, the paging rule's own, asked the same way
-    and set on each minute it answers for. Where Prometheus refuses it, or it
-    answers nothing, the window is served without it: the rule's query is
-    whatever somebody wrote into the rule, and a query Argus could not read
-    costs the window its sixth series rather than the five every other
-    judgement rests on.
+    and set on each minute it answers for. Where Prometheus refuses it, answers
+    it in a shape this cannot read, or answers nothing, the window is served
+    without it: the rule's query is whatever somebody wrote into the rule, and
+    a query Argus could not read costs the window its sixth series rather than
+    the five every other judgement rests on.
     """
     first = _the_first_minute_in(started_at)
     last = _the_minute_of(ended_at)
@@ -203,7 +215,7 @@ def _the_rules_readings(get: Get,
                         window: Mapping[str, str],
                         rule_series: RuleSeries) -> dict[datetime, RuleReading]:
     """The rule's series by minute, or nothing where Prometheus would not
-    answer it.
+    answer it, or answered in a shape this cannot read.
 
     Nothing too where it answers with more than one series. An unaggregated
     query is answered once for every instance it matches, and which of them
@@ -212,12 +224,15 @@ def _the_rules_readings(get: Get,
     """
     try:
         answer = _asked(get, url, {QUERY: rule_series.query, **window})
+
+        with _in_a_shape_this_reads():
+            series = len(answer[DATA][RESULT])
+
+        samples = _samples_in(answer)
     except MetricsUnavailable:
-        logger.warning("rule query refused", exc_info=True,
+        logger.warning("rule query unanswered", exc_info=True,
                        extra={"query": rule_series.query})
         return {}
-
-    series = len(answer[DATA][RESULT])
 
     if series > 1:
         logger.warning("rule query matched several series",
@@ -227,7 +242,7 @@ def _the_rules_readings(get: Get,
     return {
         minute: RuleReading(value=value, worse_when=rule_series.worse_when,
                             line=rule_series.line)
-        for minute, value in _samples_in(answer)
+        for minute, value in samples
     }
 
 
@@ -243,13 +258,18 @@ def _samples_in(answer: Any) -> list[tuple[datetime, float]]:
     minute of it was clear of a rule firing above its line and past one firing
     below. Left out, it is a minute missing that reading, which is dropped
     where every bucket needs it and absent where not.
+
+    A sample that is no pair, or a value that does not read as a number at all,
+    is not a reading Prometheus withheld but an answer this cannot read, and
+    `MetricsUnavailable`.
     """
-    return [
-        (datetime.fromtimestamp(float(at), UTC) - _A_MINUTE, reading)
-        for series in answer[DATA][RESULT]
-        for at, value in series[VALUES]
-        if math.isfinite(reading := float(value))
-    ]
+    with _in_a_shape_this_reads():
+        return [
+            (datetime.fromtimestamp(float(at), UTC) - _A_MINUTE, reading)
+            for series in answer[DATA][RESULT]
+            for at, value in series[VALUES]
+            if math.isfinite(reading := float(value))
+        ]
 
 
 def _asked(get: Get, url: str, params: Mapping[str, str]) -> Any:
@@ -273,7 +293,25 @@ def _asked(get: Get, url: str, params: Mapping[str, str]) -> Any:
             f"{_the_reason_in(response)}"
         )
 
-    return response.json()
+    with _in_a_shape_this_reads():
+        return response.json()
+
+
+@contextmanager
+def _in_a_shape_this_reads() -> Iterator[None]:
+    """Reading an answer Prometheus gave, or `MetricsUnavailable` where the
+    answer is in a shape this cannot read.
+
+    Around the reading alone, never the asking: a Prometheus that would not
+    answer is said in its own words. What failed here is said with its type as
+    well, since a `KeyError`'s own words are only the key it missed.
+    """
+    try:
+        yield
+    except _A_SHAPE_THIS_CANNOT_READ as error:
+        raise MetricsUnavailable(
+            f"Prometheus answered in a shape this cannot read: {said_with_its_type(error)}"
+        ) from error
 
 
 def _the_reason_in(response: httpx2.Response) -> str:
