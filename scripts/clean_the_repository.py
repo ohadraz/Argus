@@ -30,6 +30,7 @@ somebody had closed by hand would replace that failure with its own.
 
 from __future__ import annotations
 
+import io
 import sys
 from typing import Any, Final
 
@@ -60,7 +61,14 @@ def main() -> int:
     A teardown's exit code is the session's, so a cleanup that reported its own
     trouble as failure would turn a green demo red for having tidied up
     imperfectly.
+
+    A title is whatever its author typed, and a console whose code page cannot
+    spell one of its characters must not stop the cleanup half way - so what it
+    cannot spell is escaped rather than raised.
     """
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")
+
     settings = GitHubSettings()
 
     if not settings.github_repository or not settings.github_token:

@@ -262,13 +262,14 @@ WEIGH_IN_THE_LAST_TURN: Final = f" Weigh every lead with {WEIGH_TOOL} in that sa
 # The last two sentences are measured (Sonnet 5.5, investigator eval, ten
 # samples a case, 2026-12-05, `tests/eval/results/investigator.tsv`: these
 # words' rows under 502ae349, every other wording's under 9f2a0bad plus the
-# diff `texts/<id>.diff` holds, the baseline under d21fcc76; spec §7.2).
+# diff `texts/<id>.diff` holds, the mid-investigation baseline under d21fcc76;
+# spec §7.2).
 # Without them a right lead moved the ranking in 0/10, written
 # mid-investigation or before; with them 9/10 and 6/10 (bar 9/10), and the
 # wrong lead was refuted 10/10 (9/10 without). The reason after the colon does
 # the work: the tie-break alone moved neither right lead (0/10, 0/10). Without
-# the refuting sentence the wrong lead was refuted 4/10. The mid-investigation
-# baseline is d21fcc76's rows. Placed in `weigh_lead`'s description instead
+# the refuting sentence the wrong lead was refuted 4/10. Placed in
+# `weigh_lead`'s description instead
 # (7/10, 4/10) or restated beside the first read's results (lead-before 7/10),
 # no variant held every bar, so these words ship by the rule fixed before the
 # runs, the lead-before case short of its bar. Every case they moved is a flag

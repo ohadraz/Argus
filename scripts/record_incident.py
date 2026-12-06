@@ -1373,7 +1373,7 @@ def _a_world_this_recording_can_be_captured_in() -> None:
     next investigation reads as evidence, and its rows still in Argus's tables.
 
     The tables are the step left out longest. A change a walk made and left in
-    place stays open on its subject until a person resolves the incident, and
+    place stays open on its subject until a person ends the incident, and
     Argus never opens a second change on a subject with one open - so the
     feature flag toggle's mitigation, left in its rows, had every later capture
     acting on the same flag refused, escalated, and recorded as a different
