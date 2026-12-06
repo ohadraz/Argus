@@ -2808,6 +2808,13 @@ def e2e_replay(session: nox.Session, mode: str) -> None:
     by `nox -s eval`, against thresholds derived from fifty samples per case -
     never from one replayed answer here.
 
+    Under `both`, once the suite is done, `scripts/check_instructions_held.py`
+    says each recording served under other instructions - model, settings,
+    system prompt or tools - than the question it answered, and each served
+    with no question beside it. Said, not yet failed on: it fails the session
+    once a CI run has shown it passing there. The conversation is left to the
+    report: it differs from run to run by timing alone.
+
     The stack runs on a simulated clock, `_THE_SIMULATED_SPEED` times real time,
     because a replayed case is mostly waiting for minutes to pass and a recorded
     answer takes no time to give. `e2e` stays on the real clock: a real model's
@@ -2839,6 +2846,29 @@ def e2e_replay(session: nox.Session, mode: str) -> None:
         shop_stands_in=True,
         on_a_simulated_clock=True
     )
+
+    # Every recording served is checked for being asked what it answered: a
+    # recording asked under other instructions answers a request Argus no
+    # longer sends, and a green replay of it proves a pipeline that no longer
+    # exists. Under `both` alone, the mode every re-record captures: the other
+    # two are left stale by decision, and failing them for it would hold the
+    # nightly red for a reason everybody already knows.
+    if mode == _SEARCHING_BOTH_WAYS:
+        session.run(
+            "uv", "run", "python", "scripts/check_instructions_held.py",
+            str(_THE_DIVERGENCE_REPORTS / f"divergence-{mode}.jsonl"),
+            external=True,
+            # Report-only until a CI run has shown it passing there: what it
+            # reads is the runner's checkout, which a run here cannot vouch for.
+            success_codes=[0, 1, 2]
+        )
+
+
+# Where the e2e teardown writes each mode's divergence report - every recording
+# the model doubles served in each case, and the parts of what they were asked
+# that differed from the question each one answered. Spelled as the suite's
+# conftest spells it, since the noxfile is imported by nothing.
+_THE_DIVERGENCE_REPORTS: Final = Path(__file__).parent / ".e2e-reports"
 
 
 # The cases about the index and the push that moves its watermark. Named here
