@@ -30,14 +30,15 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from itertools import takewhile
 from typing import Any, Final
 
 import httpx2
-from core import AdapterSettings, parse_iso, to_iso
+from core import AdapterSettings, parse_iso, said_with_its_type, to_iso
 from core.models import FlagChange, FlagState, FlagUndo
 from http_applying import known_not_applied
 from pydantic import Field
@@ -100,6 +101,15 @@ EVENT_CREATED_BY: Final = "createdBy"
 # tokens issued - left evaluation where it was, and so is not a change to undo.
 ENABLED_EVENT: Final = "feature-environment-enabled"
 DISABLED_EVENT: Final = "feature-environment-disabled"
+
+# What reading an answer in a shape other than the ones above raises: a field
+# missing, a value of another kind than the field holds, a moment that is no
+# moment, a count no whole number holds - JSON's `1e999` reads as infinity,
+# which `int` refuses with an `OverflowError`. Each is
+# `FlagProviderUnavailable` - never a raw error, which every caller of a read
+# lets through, past the answer each has for a provider nobody could read.
+_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError,
+                                    ArithmeticError)
 
 # The method the admin write is made with, as the classification of its
 # failure is asked about it.
@@ -188,14 +198,17 @@ class UnleashFrontend:
         body - becomes `FlagProviderUnavailable`. None of them may become
         "nothing is enabled".
         """
+        the_evaluation_unreadable = (
+            f"could not read flag state from [{self._base_url}{EVALUATION_PATH}]"
+        )
+
         try:
             body = self._evaluation()
         except Exception as error:
-            raise FlagProviderUnavailable(
-                f"could not read flag state from [{self._base_url}{EVALUATION_PATH}]: {error}"
-            ) from error
+            raise FlagProviderUnavailable(f"{the_evaluation_unreadable}: {error}") from error
 
-        return _the_enabled_in(body)
+        with _in_a_shape_this_reads(the_evaluation_unreadable):
+            return _the_enabled_in(body)
 
     def _evaluation(self) -> dict[str, Any]:
         """The provider's evaluation answer, as it sent it, failing as it failed.
@@ -249,16 +262,29 @@ class Unleash:
         provider's own cannot be compared with its history.
         """
         path = self._feature_path(flag)
+        the_flag_unreadable = f"could not read flag [{flag}] at [{self._settings.base_url}{path}]"
 
         try:
             response = self._admin.get(path)
             response.raise_for_status()
-            enabled = self._enabled_here_in(response.json())
-            read_at = _the_date_on(response)
+            feature = response.json()
         except Exception as error:
+            raise FlagProviderUnavailable(f"{the_flag_unreadable}: {error}") from error
+
+        with _in_a_shape_this_reads(the_flag_unreadable):
+            enabled = self._enabled_here_in(feature)
+            read_at = _the_date_on(response)
+
+        if enabled is None:
             raise FlagProviderUnavailable(
-                f"could not read flag [{flag}] at [{self._settings.base_url}{path}]: {error}"
-            ) from error
+                f"{the_flag_unreadable}: the flag is not in environment "
+                f"[{self._settings.environment}]"
+            )
+
+        if read_at is None:
+            raise FlagProviderUnavailable(
+                f"{the_flag_unreadable}: the provider gave no date for the read"
+            )
 
         return FlagState(enabled=enabled, read_at=read_at)
 
@@ -328,19 +354,23 @@ class Unleash:
         kept: dict[int, dict[str, Any]] = {}
         read = 0
 
-        while True:
-            page, total = self._a_page_of_the_history(read)
-            read += len(page)
-            within = list(takewhile(lambda event: parse_iso(event[EVENT_CREATED_AT]) >= since,
-                                    page))
-            kept.update((_recorded_order(event), event) for event in within)
+        with _in_a_shape_this_reads(self._the_history_unreadable()):
+            while True:
+                page, total = self._a_page_of_the_history(read)
+                read += len(page)
+                within = list(takewhile(
+                    lambda event: parse_iso(event[EVENT_CREATED_AT]) >= since, page
+                ))
+                kept.update((_recorded_order(event), event) for event in within)
 
-            if not page or len(within) < len(page) or read >= total:
-                break
+                if not page or len(within) < len(page) or read >= total:
+                    break
 
-        toggles = [event for event in kept.values() if self._is_a_toggle_of_this_environment(event)]
+            toggles = [
+                event for event in kept.values() if self._is_a_toggle_of_this_environment(event)
+            ]
 
-        return [self._as_flag_change(event) for event in sorted(toggles, key=_recorded_order)]
+            return [self._as_flag_change(event) for event in sorted(toggles, key=_recorded_order)]
 
     def others_changed_since(self, flag: str, since: datetime, /) -> bool | None:
         """Whether anybody but Argus changed `flag` at or after `since`.
@@ -401,25 +431,35 @@ class Unleash:
             response = self._admin.get(EVENTS_PATH, params=query)
             response.raise_for_status()
             body: dict[str, Any] = response.json()
+        except Exception as error:
+            raise FlagProviderUnavailable(f"{self._the_history_unreadable()}: {error}") from error
+
+        with _in_a_shape_this_reads(self._the_history_unreadable()):
             page: list[dict[str, Any]] = body[EVENTS]
 
             return page, int(body[EVENTS_TOTAL])
-        except Exception as error:
-            raise FlagProviderUnavailable(
-                f"could not read flag history at [{self._settings.base_url}{EVENTS_PATH}]: "
-                f"{error}"
-            ) from error
+
+    def _the_history_unreadable(self) -> str:
+        """How a history this could not read begins saying so: where it was asked."""
+        return f"could not read flag history at [{self._settings.base_url}{EVENTS_PATH}]"
 
     def _wait_until_evaluating(self, flag: str, enabled: bool, undo: FlagUndo) -> None:
+        unconfirmed = f"could not confirm flag [{flag}] is {_state_name(enabled)}"
+
         for attempt in range(_EVALUATION_ATTEMPTS):
             try:
-                if (flag in _the_enabled_in(self._frontend._evaluation())) == enabled:
-                    return
+                body = self._frontend._evaluation()
             except Exception as error:
-                raise FlagWriteFailed(
-                    f"could not confirm flag [{flag}] is {_state_name(enabled)}: {error}",
-                    left_behind=undo
-                ) from error
+                raise FlagWriteFailed(f"{unconfirmed}: {error}", left_behind=undo) from error
+
+            try:
+                evaluating = flag in _the_enabled_in(body)
+            except _A_SHAPE_THIS_CANNOT_READ as error:
+                raise FlagWriteFailed(_said_unreadable(unconfirmed, error),
+                                      left_behind=undo) from error
+
+            if evaluating == enabled:
+                return
 
             if attempt + 1 < _EVALUATION_ATTEMPTS:
                 self._sleep(_SECONDS_BETWEEN_ATTEMPTS)
@@ -441,15 +481,15 @@ class Unleash:
             f"/environments/{self._settings.environment}/{_state_name(enabled)}"
         )
 
-    def _enabled_here_in(self, feature: dict[str, Any]) -> bool:
+    def _enabled_here_in(self, feature: dict[str, Any]) -> bool | None:
         """Whether the admin read of a flag says it is on in the configured
-        environment. Raises where the flag is not in it: a flag never read there
-        is not off there."""
+        environment, or `None` where the flag is not in it: a flag never read
+        there is not off there."""
         for environment in feature.get(FEATURE_ENVIRONMENTS, []):
             if environment.get(ENVIRONMENT_NAME) == self._settings.environment:
                 return bool(environment[ENVIRONMENT_ENABLED])
 
-        raise ValueError(f"the flag is not in environment [{self._settings.environment}]")
+        return None
 
     def _is_a_toggle_of_this_environment(self, event: dict[str, Any]) -> bool:
         return (
@@ -500,6 +540,29 @@ def _a_client(base_url: str,
     )
 
 
+@contextmanager
+def _in_a_shape_this_reads(unreadable: str) -> Iterator[None]:
+    """Reading an answer the provider gave, or `FlagProviderUnavailable` -
+    beginning `unreadable` - where the answer is in a shape this cannot read.
+
+    A provider that would not answer is said in its own words, never as a
+    shape: where an asking happens inside this, as each page of the history
+    is asked inside its read, its failure is already `FlagProviderUnavailable`
+    and passes untouched.
+    """
+    try:
+        yield
+    except _A_SHAPE_THIS_CANNOT_READ as error:
+        raise FlagProviderUnavailable(_said_unreadable(unreadable, error)) from error
+
+
+def _said_unreadable(unreadable: str, error: BaseException) -> str:
+    """An answer in a shape this cannot read, said after `unreadable` - with
+    the type of what failed, since a `KeyError`'s own words are only the key it
+    missed."""
+    return f"{unreadable}: an answer in a shape this cannot read: {said_with_its_type(error)}"
+
+
 def _the_enabled_in(evaluation: dict[str, Any]) -> list[str]:
     """The names of the flags an evaluation answer says are on, in its order.
 
@@ -544,11 +607,11 @@ def _when_the_provider_recorded(flag: str, response: httpx2.Response) -> datetim
         return None
 
 
-def _the_date_on(response: httpx2.Response) -> datetime:
-    """The provider's own time on an answer, raising where it gave none or one
-    that does not read as a moment.
+def _the_date_on(response: httpx2.Response) -> datetime | None:
+    """The provider's own time on an answer, `None` where it gave none, and
+    raising where it gave one that does not read as a moment.
 
-    Raised rather than left absent, unlike a write's: a write's undo has an
+    Neither is ever substituted, unlike a write's: a write's undo has an
     answer for a moment it does not know, and a plan dated by nothing has
     nothing to ask the history from. Every format RFC 9110 (5.6.7) has a
     recipient accept is read, and every HTTP date is GMT - so the asctime one,
@@ -557,7 +620,7 @@ def _the_date_on(response: httpx2.Response) -> datetime:
     dated = response.headers.get(DATE_HEADER)
 
     if not dated:
-        raise ValueError("the provider gave no date for the read")
+        return None
 
     moment = parsedate_to_datetime(dated)
 

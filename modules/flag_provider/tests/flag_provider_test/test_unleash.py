@@ -24,7 +24,9 @@ credential it carries.
 
 from __future__ import annotations
 
+import json
 import logging
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -101,6 +103,12 @@ SOME_READ_AT_IN_ASCTIME = "Sun Sep  6 17:37:00 2026"
 # What a refused connection says of itself, which is the tail of every message a
 # failure to reach the provider carries.
 REFUSED = "connection refused"
+
+# A number no float holds, as JSON may carry it and Python's own JSON writer
+# never writes it: it reads as infinity.
+PAST_ANY_FLOAT = "1e999"
+# How Python's JSON writer spells an infinity, which no JSON reader need accept.
+_INFINITY_AS_PYTHON_WRITES_IT = json.dumps(math.inf)
 
 
 # ---------------------------------------------------------------------------
@@ -213,6 +221,13 @@ def _answering_json(body: dict[str, Any]) -> _Answer:
     return lambda: httpx2.Response(200, json=body)
 
 
+def _answering_json_past_any_float(body: dict[str, Any]) -> _Answer:
+    """`body` as JSON, every infinity in it written as `PAST_ANY_FLOAT` - which
+    JSON allows, and which the client's own writer refuses to write."""
+    return _answering_text(json.dumps(body).replace(_INFINITY_AS_PYTHON_WRITES_IT,
+                                                    PAST_ANY_FLOAT))
+
+
 def _failing_with(error: Exception) -> _Answer:
     def answer() -> httpx2.Response:
         raise error
@@ -261,6 +276,12 @@ def _an_enabling_of(flag: str,
                     environment: str = SOME_ENVIRONMENT,
                     event_id: int = 11) -> dict[str, Any]:
     return _an_event(ENABLED_EVENT, flag, at, created_by, environment, event_id)
+
+
+def _without(row: dict[str, Any], missing: str) -> dict[str, Any]:
+    """A row of the provider's answer as it would have written it with
+    `missing` left out."""
+    return {name: value for name, value in row.items() if name != missing}
 
 
 def _a_disabling_of(flag: str,
@@ -483,9 +504,12 @@ def test_the_write_adapter_reads_what_is_enabled_as_the_frontend_does() -> None:
         _failing_with(httpx2.ConnectError(REFUSED)),
         _answering_status(401),
         _answering_status(503),
-        _answering_text("<html>login</html>")
+        _answering_text("<html>login</html>"),
+        _evaluating_toggles(_without(_a_toggle(SOME_FLAG), "name")),
+        _answering_json({"toggles": ["dont-care"]})
     ],
-    ids=["unreachable", "refused the credential", "down", "not json"]
+    ids=["unreachable", "refused the credential", "down", "not json", "a toggle with no name",
+         "a toggle that is no object"]
 )
 def test_a_provider_that_could_not_be_asked_is_unavailable_rather_than_nothing_enabled(
     answer: _Answer
@@ -648,6 +672,29 @@ def test_an_unreadable_flag_state_says_which_flag_and_where_it_was_asked() -> No
         .then(_it_said(
             f"could not read flag [{SOME_FLAG}] at "
             f"[{DONT_CARE_BASE_URL}{_the_feature(SOME_FLAG)}]: {REFUSED}"
+        ))
+
+
+@pytest.mark.unit
+def test_a_flag_state_in_a_shape_this_cannot_read_is_said_with_the_type_of_what_failed(
+) -> None:
+    # The key alone, as the read once said it, says nothing of what went wrong.
+    missing = "enabled"
+    provider = _Provider().answering(
+        GET, _the_feature(SOME_FLAG),
+        _answering_json({"environments": [{"name": SOME_ENVIRONMENT}]})
+    )
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider, environment=SOME_ENVIRONMENT)) \
+        .when(attempting(lambda: unleash.state_of(SOME_FLAG))) \
+        .then(all_of(
+            an_error_was_raised(FlagProviderUnavailable),
+            _it_said(
+                f"could not read flag [{SOME_FLAG}] at "
+                f"[{DONT_CARE_BASE_URL}{_the_feature(SOME_FLAG)}]: "
+                f"an answer in a shape this cannot read: {KeyError.__name__}: {missing!r}"
+            )
         ))
 
 
@@ -857,6 +904,32 @@ def test_a_write_accepted_and_then_unconfirmable_carries_what_puts_it_back() -> 
                 written_at=None
             )),
             _it_began(f"could not confirm flag [{SOME_FLAG}] is off: ")
+        ))
+
+
+@pytest.mark.unit
+def test_a_write_confirmed_by_an_answer_this_cannot_read_carries_what_puts_it_back() -> None:
+    # The same change taken, and the evaluation answered in a shape this cannot
+    # read - said with the type of what failed, since the key alone says
+    # nothing of what went wrong.
+    missing = "name"
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting()) \
+        .answering(GET, THE_EVALUATION,
+                   _evaluating_toggles(_without(_a_toggle(SOME_FLAG), missing)))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: unleash.set(SOME_FLAG, False))) \
+        .then(all_of(
+            _it_failed_the_write(known_not_applied=False, left_behind=FlagUndo(
+                flag=SOME_FLAG, was_enabled=True, environment=SOME_ENVIRONMENT,
+                written_at=None
+            )),
+            _it_said(
+                f"could not confirm flag [{SOME_FLAG}] is off: "
+                f"an answer in a shape this cannot read: {KeyError.__name__}: {missing!r}"
+            )
         ))
 
 
@@ -1167,9 +1240,16 @@ def test_a_change_pushed_onto_the_next_page_by_a_newer_one_is_read_once() -> Non
      _answering_json({"version": 1,
                       "events": [_an_enabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW)],
                       "totalEvents": 1}),
-     _answering_json({"total": 1})],
+     _answering_json({"total": 1}),
+     _answering_json({"events": None, "total": 1}),
+     _answering_json_past_any_float({"events": [], "total": math.inf}),
+     _answering_json_past_any_float({
+         "events": [{**_an_enabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW), "id": math.inf}],
+         "total": 1
+     })],
     ids=["unreachable", "refused the credential", "not json", "the old route's answer",
-         "no events"]
+         "no events", "events that are no list", "a total no whole number holds",
+         "an event id no whole number holds"]
 )
 def test_a_history_that_could_not_be_read_is_unavailable_rather_than_empty(
     answer: _Answer
@@ -1183,6 +1263,48 @@ def test_a_history_that_could_not_be_read_is_unavailable_rather_than_empty(
         .given(unleash := _unleash_over(provider)) \
         .when(attempting(lambda: unleash.changes_since(SINCE))) \
         .then(an_error_was_raised(FlagProviderUnavailable))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "event",
+    [
+        _without(_an_enabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW), "createdAt"),
+        {**_an_enabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW),
+         "createdAt": "the day before yesterday"},
+        _without(_an_enabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW), "id"),
+        "dont-care"
+    ],
+    ids=["no moment", "a moment that is no moment", "no id", "no object"]
+)
+def test_a_history_holding_an_event_this_cannot_read_is_unavailable(event: Any) -> None:
+    # Never a raw error: every caller of the history catches this failure
+    # alone, and has an answer for a history nobody could read - a put-back
+    # refused saying what it left. Anything else gets past every one of them.
+    provider = _Provider().answering(GET, THE_EVENT_SEARCH, _recording(event))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: unleash.changes_since(SINCE))) \
+        .then(an_error_was_raised(FlagProviderUnavailable))
+
+
+@pytest.mark.unit
+def test_an_event_this_cannot_read_is_said_with_the_type_of_what_failed() -> None:
+    # A `KeyError`'s own words are only the key it missed, and the key alone
+    # says nothing of what went wrong.
+    missing = "createdAt"
+    provider = _Provider().answering(GET, THE_EVENT_SEARCH, _recording(
+        _without(_an_enabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW), missing)
+    ))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: unleash.changes_since(SINCE))) \
+        .then(_it_said(
+            f"could not read flag history at [{DONT_CARE_BASE_URL}{THE_EVENT_SEARCH}]: "
+            f"an answer in a shape this cannot read: {KeyError.__name__}: {missing!r}"
+        ))
 
 
 @pytest.mark.unit
