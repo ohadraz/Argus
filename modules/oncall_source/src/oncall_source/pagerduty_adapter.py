@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, Final
 
-from core import parse_iso
+from core import parse_iso, said_with_its_type
 from core.models import Lifespan
 from pagerduty import Error as PagerDutyError
 from pagerduty import RestApiV2Client
@@ -101,6 +101,15 @@ NOTES_ON_AN_INCIDENT: Final = "/incidents/{incident_id}/notes"
 CONTENT: Final = "content"
 RESOLUTION_NOTE_PREFIX: Final = "Resolution Note: "
 
+# What reading an answer in a shape other than the ones above raises: a field
+# missing, a value of another kind than the field holds, a moment that is no
+# moment. Where an answer is read, each is `OnCallUnavailable` - never a raw
+# error, which no caller catches: reading an incident, it fails the postmortem's
+# step and with it the whole write-up, and reading what a person's resolution
+# needs, it answers the platform's delivery with a fault of Argus's own. Where
+# only a person's title is read, each is a title nobody knows (`_title_held_by`).
+_A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError)
+
 
 class PagerDuty:
     """The on-call platform, when it is PagerDuty.
@@ -172,12 +181,13 @@ def keys_of(incident_id: str,
     different answer from an incident carrying none.
     """
     try:
-        with _a_client(settings, client_of) as client:
+        with (_a_client(settings, client_of) as client,
+              _in_a_shape_this_reads("an incident's alerts")):
             alerts = client.list_all(ALERTS_OF_AN_INCIDENT.format(incident_id=incident_id))
+
+            return [str(alert[ALERT_KEY]) for alert in alerts if alert.get(ALERT_KEY)]
     except PagerDutyError as error:
         raise OnCallUnavailable(f"the on-call provider could not be read: {error}") from error
-
-    return [str(alert[ALERT_KEY]) for alert in alerts if alert.get(ALERT_KEY)]
 
 
 def incidents_for(keys: Iterable[str],
@@ -202,23 +212,24 @@ def incidents_for(keys: Iterable[str],
     with _a_client(settings, client_of) as client:
         for key in keys:
             try:
-                listed = client.list_all(
-                    INCIDENT_LIST, params={INCIDENT_KEY: key, DATE_RANGE: EVERY_DATE}
-                )
+                with _in_a_shape_this_reads("the incidents under a key"):
+                    listed = client.list_all(
+                        INCIDENT_LIST, params={INCIDENT_KEY: key, DATE_RANGE: EVERY_DATE}
+                    )
+
+                    for incident in listed:
+                        found.setdefault(str(incident[ID]), PagedIncident(
+                            id=str(incident[ID]),
+                            lifespan=Lifespan(
+                                began_at=_began_at(incident),
+                                ended_at=(parse_iso(str(incident[RESOLVED_AT]))
+                                          if incident.get(RESOLVED_AT) else None)
+                            )
+                        ))
             except PagerDutyError as error:
                 raise OnCallUnavailable(
                     f"the on-call provider could not be read: {error}"
                 ) from error
-
-            for incident in listed:
-                found.setdefault(str(incident[ID]), PagedIncident(
-                    id=str(incident[ID]),
-                    lifespan=Lifespan(
-                        began_at=_began_at(incident),
-                        ended_at=(parse_iso(str(incident[RESOLVED_AT]))
-                                  if incident.get(RESOLVED_AT) else None)
-                    )
-                ))
 
     return list(found.values())
 
@@ -248,13 +259,35 @@ def resolution_note(incident_id: str,
     with _a_client(settings, client_of) as client:
         notes = _read(client, NOTES_ON_AN_INCIDENT.format(incident_id=incident_id))
 
-    for note in notes:
-        content = str(note.get(CONTENT) or "")
+    with _in_a_shape_this_reads("an incident's notes"):
+        for note in notes:
+            content = str(note.get(CONTENT) or "")
 
-        if content.startswith(RESOLUTION_NOTE_PREFIX):
-            return content.removeprefix(RESOLUTION_NOTE_PREFIX).strip() or None
+            if content.startswith(RESOLUTION_NOTE_PREFIX):
+                return content.removeprefix(RESOLUTION_NOTE_PREFIX).strip() or None
 
     return None
+
+
+@contextmanager
+def _in_a_shape_this_reads(what: str) -> Iterator[None]:
+    """Reading `what` from an answer the provider gave, or `OnCallUnavailable`
+    where the answer is in a shape this cannot read.
+
+    A listing is asked inside it, because the SDK reads each page as it asks
+    for the next, and a page in a shape it cannot read fails there raw. Any
+    other asking inside it is answered before it reaches here: the provider's
+    refusal of a listing passes untouched, as PagerDuty's own error, and is
+    said by its caller; a person's title is read where it is asked
+    (`_title_held_by`).
+    """
+    try:
+        yield
+    except _A_SHAPE_THIS_CANNOT_READ as error:
+        raise OnCallUnavailable(
+            f"the on-call provider reported {what} in a shape this cannot read: "
+            f"{said_with_its_type(error)}"
+        ) from error
 
 
 @contextmanager
@@ -312,7 +345,8 @@ def reported_incident(incident_id: str,
     with _a_client(settings, client_of) as client:
         reported = _read(client, AN_INCIDENT.format(incident_id=incident_id))
 
-        return _as_an_incident(reported, client)
+        with _in_a_shape_this_reads("the incident"):
+            return _as_an_incident(reported, client)
 
 
 def _as_an_incident(reported: Mapping[str, Any],
@@ -347,20 +381,20 @@ def _as_an_incident(reported: Mapping[str, Any],
 def _title_held_by(responder_id: str, client: RestApiV2Client) -> str | None:
     """What the provider calls this person, or nothing.
 
-    Nothing covers both a person with no title on record and a lookup the
-    provider refused, because neither can be printed and neither can be priced.
-    Failing the whole reading over the second would throw away a measurement
-    already made - somebody acknowledged this incident at a known moment - in
-    exchange for a description.
+    Nothing covers a person with no title on record, a lookup the provider
+    refused and a person it answered in a shape this cannot read, because none
+    of them can be printed and none can be priced. Failing the whole reading
+    over either of the last two would throw away a measurement already made -
+    somebody acknowledged this incident at a known moment - in exchange for a
+    description.
     """
     try:
         user = client.rget(A_USER.format(responder_id=responder_id))
-    except PagerDutyError:
+        title = user.get(JOB_TITLE)
+    except (PagerDutyError, *_A_SHAPE_THIS_CANNOT_READ):
         logger.warning("job title unreadable", exc_info=True,
                        extra={"responder_id": responder_id})
         return None
-
-    title = user.get(JOB_TITLE)
 
     return str(title) if title else None
 

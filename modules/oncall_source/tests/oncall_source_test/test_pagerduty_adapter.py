@@ -16,12 +16,14 @@ is proven in the e2e stack.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import Mock
 
+import httpx2
 import pytest
 from argus_testkit import (
     Assertion,
@@ -66,6 +68,7 @@ from oncall_source.pagerduty_adapter import (
 from oncall_source.pagerduty_settings import PagerDutySettings
 from oncall_source.platform import PagedIncident, ResolvedWithoutAPerson
 from pagerduty import Error as PagerDutyError
+from pagerduty import RestApiV2Client
 
 from oncall_source_test.framework.pagerduty_deliveries import as_pagerduty_sends
 
@@ -76,6 +79,8 @@ SOME_RESPONDER = "responder-1"
 USERS = A_USER.format(responder_id="")
 # A status the adapter never reads: an incident acknowledged and still open.
 ACKNOWLEDGED = "acknowledged"
+# Where a page of a PagerDuty listing says whether another follows it.
+MORE = "more"
 
 
 @pytest.mark.unit
@@ -265,6 +270,74 @@ def test_a_user_the_provider_will_not_answer_for_is_logged_as_a_warning(
 
 
 @pytest.mark.unit
+def test_an_acknowledgement_with_no_moment_is_reported_unreadable() -> None:
+    # A shape this cannot read is "nobody could say", as a provider that would
+    # not answer is - never a raw `KeyError`, which nothing above here catches
+    # and which ended the postmortem's step with no write-up at all. Said with
+    # the type of what failed, since the key alone says nothing of what went
+    # wrong.
+    dont_care_began_at = datetime(2026, 9, 4, 2, 0, tzinfo=UTC)
+    dont_care_ended_at = dont_care_began_at + timedelta(hours=1)
+    missing = ACKNOWLEDGED_AT
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_holding(
+                incident={STATUS: RESOLVED,
+                          CREATED_AT: dont_care_began_at.isoformat(),
+                          RESOLVED_AT: dont_care_ended_at.isoformat(),
+                          ACKNOWLEDGEMENTS: [{ACKNOWLEDGER: {ID: SOME_RESPONDER}}]},
+                users={SOME_RESPONDER: {JOB_TITLE: "dont care"}})
+        ) \
+        .when(
+            attempting(lambda: reported_incident(SOME_INCIDENT,
+                                                 settings=_settings_with(api_key="dont care"),
+                                                 client_of=a_provider))
+        ) \
+        .then(
+            all_of(
+                _the_source_said_it_could_not_be_read(),
+                _the_source_said(
+                    f"the on-call provider reported the incident in a shape this cannot "
+                    f"read: {KeyError.__name__}: {missing!r}"
+                )
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_user_answered_in_a_shape_this_cannot_read_leaves_the_title_unknown() -> None:
+    # The same measurement is kept as for a user the provider will not answer
+    # for: somebody acknowledged at a known moment, and only the description of
+    # them is lost.
+    dont_care_began_at = datetime(2026, 9, 4, 2, 0, tzinfo=UTC)
+    dont_care_ended_at = dont_care_began_at + timedelta(hours=1)
+    some_acknowledged_at = dont_care_began_at + timedelta(minutes=12)
+    some_user_that_is_no_object = [JOB_TITLE]
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_holding(
+                incident=_a_reported_incident(
+                    began_at=dont_care_began_at,
+                    ended_at=dont_care_ended_at,
+                    acknowledged_at={SOME_RESPONDER: some_acknowledged_at}),
+                users={SOME_RESPONDER: some_user_that_is_no_object})
+        ) \
+        .when(
+            lambda: reported_incident(SOME_INCIDENT,
+                                      settings=_settings_with(api_key="dont care"),
+                                      client_of=a_provider)
+        ) \
+        .then(
+            all_of(
+                _the_responder_acknowledged_at(SOME_RESPONDER, some_acknowledged_at),
+                _the_responder_held(SOME_RESPONDER, None)
+            )
+        )
+
+
+@pytest.mark.unit
 def test_the_keys_an_incident_carries_are_its_alerts_keys() -> None:
     # Every alert on a PagerDuty incident carries the key its sender stamped
     # on it - several, once incidents were merged into it, because their alerts
@@ -291,6 +364,47 @@ def test_keys_the_provider_will_not_give_are_reported_unreadable() -> None:
     Scenario() \
         .given(
             a_provider := _a_provider_answering({})
+        ) \
+        .when(
+            attempting(lambda: keys_of(SOME_INCIDENT,
+                                       settings=_settings_with(api_key="dont care"),
+                                       client_of=a_provider))
+        ) \
+        .then(
+            _the_source_said_it_could_not_be_read()
+        )
+
+
+@pytest.mark.unit
+def test_alerts_in_a_shape_this_cannot_read_are_reported_unreadable() -> None:
+    some_alert_that_is_no_object = "k-1"
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_answering({
+                _the_alerts_of(SOME_INCIDENT): [some_alert_that_is_no_object]
+            })
+        ) \
+        .when(
+            attempting(lambda: keys_of(SOME_INCIDENT,
+                                       settings=_settings_with(api_key="dont care"),
+                                       client_of=a_provider))
+        ) \
+        .then(
+            _the_source_said_it_could_not_be_read()
+        )
+
+
+@pytest.mark.unit
+def test_a_page_of_alerts_the_sdk_cannot_read_is_reported_unreadable() -> None:
+    # The SDK reads each page as it asks for the next, so a page in a shape it
+    # cannot read fails inside the asking - raw, and outside the provider's own
+    # error. Read by the SDK itself, over a transport answering that page.
+    Scenario() \
+        .given(
+            a_provider := _the_sdk_answering_every_page_with(
+                {_the_wrapper_of(ALERTS_OF_AN_INCIDENT): None, MORE: False}
+            )
         ) \
         .when(
             attempting(lambda: keys_of(SOME_INCIDENT,
@@ -418,6 +532,50 @@ def test_incidents_the_provider_will_not_list_are_reported_unreadable() -> None:
 
 
 @pytest.mark.unit
+def test_a_listed_incident_with_no_id_is_reported_unreadable() -> None:
+    some_key = "k-1"
+    dont_care_opened = datetime(2026, 10, 14, 16, 0, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_answering({}, by_incident_key={
+                some_key: [{CREATED_AT: dont_care_opened.isoformat()}]
+            })
+        ) \
+        .when(
+            attempting(lambda: incidents_for([some_key],
+                                             settings=_settings_with(api_key="dont care"),
+                                             client_of=a_provider))
+        ) \
+        .then(
+            _the_source_said_it_could_not_be_read()
+        )
+
+
+@pytest.mark.unit
+def test_a_page_of_incidents_the_sdk_cannot_read_is_reported_unreadable() -> None:
+    # As a page of alerts: failing inside the SDK's own read, where nothing
+    # above here would catch it, and the postmortem's step would end with no
+    # write-up at all.
+    some_key = "k-1"
+
+    Scenario() \
+        .given(
+            a_provider := _the_sdk_answering_every_page_with(
+                {_the_wrapper_of(INCIDENT_LIST): None, MORE: False}
+            )
+        ) \
+        .when(
+            attempting(lambda: incidents_for([some_key],
+                                             settings=_settings_with(api_key="dont care"),
+                                             client_of=a_provider))
+        ) \
+        .then(
+            _the_source_said_it_could_not_be_read()
+        )
+
+
+@pytest.mark.unit
 def test_the_resolution_note_is_the_note_pagerduty_marked_as_one() -> None:
     # PagerDuty keeps no field linking a resolution to what the person wrote:
     # the note is a note among the incident's notes, marked only by the prefix
@@ -464,6 +622,28 @@ def test_a_resolution_without_a_note_has_none_though_other_notes_exist() -> None
         ) \
         .then(
             _it_answers(None)
+        )
+
+
+@pytest.mark.unit
+def test_notes_in_a_shape_this_cannot_read_are_reported_unreadable() -> None:
+    # Unreadable, not "no note": a note this cannot read may be the one the
+    # person wrote.
+    some_note_that_is_no_object = f"{RESOLUTION_NOTE_PREFIX}rolled the flag back by hand"
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_answering({
+                _the_notes_on(SOME_INCIDENT): [some_note_that_is_no_object]
+            })
+        ) \
+        .when(
+            attempting(lambda: resolution_note(SOME_INCIDENT,
+                                               settings=_settings_with(api_key="dont care"),
+                                               client_of=a_provider))
+        ) \
+        .then(
+            _the_source_said_it_could_not_be_read()
         )
 
 
@@ -573,6 +753,30 @@ def _a_provider_answering(by_path: Mapping[str, Any],
     return lambda *dont_care_args, **dont_care_kwargs: client
 
 
+def _the_sdk_answering_every_page_with(page: Mapping[str, Any]) -> Any:
+    """A client factory building the SDK's own client, every request it sends
+    answered with `page` - so a listing is read as the SDK itself reads one,
+    page by page, rather than as a stand-in for it would.
+
+    The page is sent as a stream, as a network sends one: the SDK times every
+    answer, and a response built holding its body is never streamed, so the
+    client never times it."""
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, headers={"Content-Type": "application/json"},
+                               stream=httpx2.ByteStream(json.dumps(page).encode()))
+
+    def client_of(api_key: str, **settings: Any) -> RestApiV2Client:
+        return RestApiV2Client(api_key, transport=httpx2.MockTransport(answer), **settings)
+
+    return client_of
+
+
+def _the_wrapper_of(listing: str) -> str:
+    """The key a page of `listing` carries its items under: the last segment of
+    its path, as PagerDuty names it and the SDK expects it."""
+    return listing.rsplit("/", 1)[-1]
+
+
 def _a_provider_failing_to_list() -> Any:
     client = Mock(list_all=Mock(side_effect=_NotFound("the list is unavailable")))
 
@@ -671,7 +875,7 @@ class _NotFound(PagerDutyError):
 
 
 def _a_provider_holding(incident: Mapping[str, Any],
-                        users: Mapping[str, Mapping[str, Any]]) -> Any:
+                        users: Mapping[str, Any]) -> Any:
     """A client factory answering these resources, and failing on any other.
 
     Stood in by hand rather than by `create_autospec`, because what is stood in
@@ -702,6 +906,18 @@ def _the_source_said_it_could_not_be_read() -> Assertion[Any]:
             raise AssertionError(
                 f"Expected the source to report that it could not be read, but "
                 f"what came back was {error!r}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_source_said(expected: str) -> Assertion[Any]:
+    def assertion(error: Any) -> bool:
+        if str(error) != expected:
+            raise AssertionError(
+                f"Expected the source to say [{expected}], but it said [{error}]."
             )
 
         return True
