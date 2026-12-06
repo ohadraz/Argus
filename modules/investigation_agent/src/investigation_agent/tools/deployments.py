@@ -91,7 +91,7 @@ def read_what_a_deployment_changed(
              f"nothing here says whether it shipped source code or a configuration "
              f"value"),
             what_was_asked=f"what the deployment of [{revision}] changed",
-            because=str(error)
+            failure=error
         )
 
     if not changes.said:

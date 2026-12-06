@@ -198,7 +198,7 @@ class Dispatcher:
         answer = self._serve(call, narrator)
 
         if answer.unanswered is not None:
-            logger.warning("channel did not answer", extra={
+            logger.warning("channel did not answer", exc_info=answer.unanswered.failure, extra={
                 "what_was_asked": answer.unanswered.what_was_asked,
                 "because": answer.unanswered.because
             })

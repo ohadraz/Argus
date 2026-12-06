@@ -346,7 +346,8 @@ def test_a_channel_that_would_not_answer_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, "investigation_agent.tools.dispatch", logging.WARNING,
                                   "channel did not answer",
-                                  values={"what_was_asked": "the service's log lines"})
+                                  values={"what_was_asked": "the service's log lines"},
+                                  failure=ChannelFailed)
         )
 
 

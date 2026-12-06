@@ -41,10 +41,18 @@ class Unanswered(NamedTuple):
     model is told what it now does not know and what to do about it; a person
     reading the incident wants the subject and the reason, and a line rendered
     out of the model's paragraph would put a tool's advice on the timeline.
+
+    The failure itself is kept, not only its words, so the one line that logs it
+    can carry its traceback: words alone say what went wrong, never where.
     """
 
     what_was_asked: str
-    because: str
+    failure: Exception
+
+    @property
+    def because(self) -> str:
+        """The failure as the page says it."""
+        return str(self.failure)
 
 
 class Served(NamedTuple):
@@ -137,7 +145,7 @@ def could_not_serve(call: ToolCall, why: str) -> Served:
 def could_not_be_read(call: ToolCall,
                       why: str,
                       what_was_asked: str,
-                      because: str) -> Served:
+                      failure: Exception) -> Served:
     """A channel that was asked and would not answer - told twice, to two readers.
 
     Beside `could_not_serve` rather than a flag on it, because the two are
@@ -147,16 +155,20 @@ def could_not_be_read(call: ToolCall,
     model's own mistakes as gaps in the evidence.
 
     `why` is the model's text and says what it now does not know, at whatever
-    length that takes; the model is told `because` after it, fenced, since a
-    channel's failure can carry the words of whatever answered it - a server's
-    response body among them. `what_was_asked` and `because` are the page's, and
-    stay apart for the reason `RememberingFailed` keeps its refusal apart: a read
-    that timed out and one that was refused are fixed by different people.
+    length that takes; the model is told the failure's words after it, fenced,
+    since a channel's failure can carry the words of whatever answered it - a
+    server's response body among them. `what_was_asked` and the failure are the
+    page's, and stay apart for the reason `RememberingFailed` keeps its refusal
+    apart: a read that timed out and one that was refused are fixed by different
+    people.
     """
+    unanswered = Unanswered(what_was_asked, failure)
+
     return Served(
-        ToolResult(call_id=call.id, content=f"{why}:\n{fenced(because)}", failed=True),
+        ToolResult(call_id=call.id, content=f"{why}:\n{fenced(unanswered.because)}",
+                   failed=True),
         reading=None,
-        unanswered=Unanswered(what_was_asked, because)
+        unanswered=unanswered
     )
 
 

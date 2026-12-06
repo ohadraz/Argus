@@ -151,7 +151,7 @@ def read_changes(call: ToolCall,
              f"could not be read, so nothing here says what changed over that "
              f"window - it is not that nothing did"),
             what_was_asked=f"what changed on {service}",
-            because=str(error)
+            failure=error
         )
 
     narrator.say(

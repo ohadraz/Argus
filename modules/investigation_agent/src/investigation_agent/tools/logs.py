@@ -147,7 +147,7 @@ def read_logs(call: ToolCall,
              f"read, so nothing here says what the service was reporting over "
              f"that window - it is not that there was nothing"),
             what_was_asked="the service's log lines",
-            because=str(error)
+            failure=error
         )
 
     shown = _the_tail_within(lines, settings.log_most_characters)

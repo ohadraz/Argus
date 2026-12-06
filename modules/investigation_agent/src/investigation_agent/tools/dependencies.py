@@ -62,7 +62,7 @@ def read_dependencies(call: ToolCall,
             ("the service register could not be read, so nothing here says "
              "whether a failing dependency belongs to this organisation"),
             what_was_asked="the service register",
-            because=str(error)
+            failure=error
         )
 
     narrator.say(ServiceRegisterRead, dependencies=list(dependencies))

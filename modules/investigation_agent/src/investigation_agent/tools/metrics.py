@@ -93,7 +93,7 @@ def read_metrics(call: ToolCall,
              "service's per-minute figures were - it is not that the window was "
              "empty"),
             what_was_asked="the service's metrics",
-            because=str(error)
+            failure=error
         )
 
     narrator.say(

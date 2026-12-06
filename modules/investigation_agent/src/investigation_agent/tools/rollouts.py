@@ -60,7 +60,7 @@ def read_the_rollout(call: ToolCall,
             (f"the rollout of [{service}] could not be read, so nothing here says "
              f"whether the deployment that landed reached every replica"),
             what_was_asked="how far the deployment had rolled out",
-            because=str(error)
+            failure=error
         )
 
     narrator.say(RolloutRead, account=account)
