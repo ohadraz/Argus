@@ -12,7 +12,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Any, NamedTuple, Protocol, assert_never
+from typing import Any, Literal, NamedTuple, Protocol, assert_never
 
 from core import sleep_on_the_clock, to_iso_minute, utc_now, was_lost
 from core.anomaly import (
@@ -423,70 +423,86 @@ def watch_what_was_performed(action: Action,
         incident_began=incident_began
     )
 
-    if settled.verdict is Verdict.CONFIRMED:
-        return Outcome(
-            verdict=Verdict.CONFIRMED,
-            left_behind_known=True,
-            because=settled.because,
-            # The reason the watching gave, rather than a sentence written here.
-            # One verdict is reached four ways that mean different things - a
-            # rule that stopped firing, a level that came down, a reading that
-            # returned, and an action that reported what it changed - and a
-            # detail hardcoding any one of them would
-            # say a service returned to a baseline it may never have left. That
-            # is also the whole of the record of *which* rule settled it: the
-            # sentence lands in `detail`, where every reader of the incident
-            # meets it.
-            detail=f"{performed.said} and {settled.because}",
-            undo_descriptor=performed.undo_descriptor,
-        )
+    verdict = settled.verdict
 
-    # Left where it is too, and for a reason of its own: nothing was measured,
-    # so there is nothing to act on. Putting the change back is what a
-    # refutation does, and doing it on no reading at all would reverse a
-    # mitigation that may well have worked - which is the shape this was
-    # actually seen in, a shop that had recovered while the tier that would have
-    # shown it was timing out. The undo goes with it, because what to do about a
-    # service nobody could read is a person's to decide.
-    if settled.verdict is Verdict.ESCALATED:
-        return Outcome(
-            verdict=Verdict.ESCALATED,
-            left_behind_known=True,
-            detail=f"{performed.said}, and {settled.because}",
-            undo_descriptor=performed.undo_descriptor,
-            # Said rather than left to the verdict, which is the same word here
-            # as it is for a refutation whose undo failed. What reads this is
-            # the candidate's row: a hypothesis marked tested by a wait that
-            # took no reading is one a later incident is taught to try last.
-            judged=False,
-        )
+    # Every verdict the watching reaches by name, so the put-back is reached by a
+    # refutation alone, and a verdict it reaches later is a type error here
+    # rather than a change put back on whatever it means.
+    match verdict:
+        case Verdict.CONFIRMED:
+            return Outcome(
+                verdict=Verdict.CONFIRMED,
+                left_behind_known=True,
+                because=settled.because,
+                # The reason the watching gave, rather than a sentence written
+                # here. One verdict is reached four ways that mean different
+                # things - a rule that stopped firing, a level that came down, a
+                # reading that returned, and an action that reported what it
+                # changed - and a detail hardcoding any one of them would say a
+                # service returned to a baseline it may never have left. That is
+                # also the whole of the record of *which* rule settled it: the
+                # sentence lands in `detail`, where every reader of the incident
+                # meets it.
+                detail=f"{performed.said} and {settled.because}",
+                undo_descriptor=performed.undo_descriptor,
+            )
 
-    # Left where it is, carrying what would put it back. Undoing it here would
-    # be a second opinion about a decision the withdrawal makes once, for every
-    # action the incident took and only where nobody else has been in there
-    # since Argus wrote.
-    if settled.verdict is Verdict.STOPPED:
-        return Outcome(
-            verdict=Verdict.STOPPED,
-            left_behind_known=True,
-            detail=f"{performed.said}, and {settled.because}",
-            undo_descriptor=performed.undo_descriptor,
-            # Nothing was judged here either, whatever the wait read before the
-            # stop, and saying so rather than leaving the walk to recognise the
-            # word is what lets one fact decide the candidate's row instead of a
-            # list of verdicts that has to be kept in step with this one.
-            judged=False,
-        )
+        # Left where it is too, and for a reason of its own: nothing was
+        # measured, so there is nothing to act on. Putting the change back is
+        # what a refutation does, and doing it on no reading at all would
+        # reverse a mitigation that may well have worked - which is the shape
+        # this was actually seen in, a shop that had recovered while the tier
+        # that would have shown it was timing out. The undo goes with it,
+        # because what to do about a service nobody could read is a person's
+        # to decide.
+        case Verdict.ESCALATED:
+            return Outcome(
+                verdict=Verdict.ESCALATED,
+                left_behind_known=True,
+                detail=f"{performed.said}, and {settled.because}",
+                undo_descriptor=performed.undo_descriptor,
+                # Said rather than left to the verdict, which is the same word
+                # here as it is for a refutation whose undo failed. What reads
+                # this is the candidate's row: a hypothesis marked tested by a
+                # wait that took no reading is one a later incident is taught to
+                # try last.
+                judged=False,
+            )
 
-    # Told before anything is done about it, and before anybody is asked
-    # whether it is still wanted: a worker that dies from here on leaves a
-    # change owed back, said why, rather than one to watch again.
-    if performed.undo_descriptor is not None:
-        put_back_owed(settled.because)
+        # Left where it is, carrying what would put it back. Undoing it here
+        # would be a second opinion about a decision the withdrawal makes once,
+        # for every action the incident took and only where nobody else has
+        # been in there since Argus wrote.
+        case Verdict.STOPPED:
+            return Outcome(
+                verdict=Verdict.STOPPED,
+                left_behind_known=True,
+                detail=f"{performed.said}, and {settled.because}",
+                undo_descriptor=performed.undo_descriptor,
+                # Nothing was judged here either, whatever the wait read before
+                # the stop, and saying so rather than leaving the walk to
+                # recognise the word is what lets one fact decide the
+                # candidate's row instead of a list of verdicts that has to be
+                # kept in step with this one.
+                judged=False,
+            )
 
-    return settle_the_refutation(action.action_type, performed, settled.because,
-                                 undo=undo, still_wanted=still_wanted,
-                                 undoing_kinds=undoing_kinds, replay=replay)
+        case Verdict.REFUTED:
+            # Told before anything is done about it, and before anybody is
+            # asked whether it is still wanted: a worker that dies from here on
+            # leaves a change owed back, said why, rather than one to watch
+            # again.
+            if performed.undo_descriptor is not None:
+                put_back_owed(settled.because)
+
+            return settle_the_refutation(action.action_type, performed,
+                                         settled.because, undo=undo,
+                                         still_wanted=still_wanted,
+                                         undoing_kinds=undoing_kinds,
+                                         replay=replay)
+
+        case _:
+            assert_never(verdict)
 
 
 def settle_the_refutation(action_type: ActionType,
@@ -842,7 +858,8 @@ class _Settled(NamedTuple):
     where the finding is made rather than guessed at by whoever reports it.
     """
 
-    verdict: Verdict
+    verdict: Literal[Verdict.CONFIRMED, Verdict.REFUTED, Verdict.ESCALATED,
+                     Verdict.STOPPED]
     because: str
 
 
