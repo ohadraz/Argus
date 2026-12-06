@@ -39,6 +39,7 @@ from apps.worker.assembling import (
     Vendors,
     against,
     bounds_within_their_windows,
+    the_models_for,
     the_store_for,
 )
 
@@ -66,6 +67,10 @@ def main() -> None:
     where this deployment searches none. What a walk files for memory goes
     through the pool like its other rows; the deliverer fills the store.
 
+    So are the model clients: two, the agents' and the grounding judge's, each
+    at its own address, opened here and closed here, and shared by every agent
+    of every incident this process walks rather than one per agent.
+
     Both pools are fenced by what the process is holding, so every connection
     this process opens writes for the run it is walking or for none - the
     checkpointer's as much as a node's. Nothing here opens one any other way.
@@ -86,6 +91,7 @@ def main() -> None:
         # still batched - comes after everything that could have reported.
         start_telemetry(TelemetrySettings.of(settings), _SERVICE,
                         also=to_langfuse(LangfuseSettings())),
+        the_models_for(vendors.model_settings) as models,
         # Each refuses a database with no schema, which is before anything is
         # claimed: a worker that took a run and then found no table to record
         # it in would have marked an incident as being worked on by a process
@@ -102,7 +108,8 @@ def main() -> None:
 
         graph_of = graph_for(
             checkpoints,
-            against(connections, read, write, store, holding, settings=settings, vendors=vendors)
+            against(connections, read, write, store, holding,
+                    settings=settings, vendors=vendors, models=models)
         )
 
         work_forever(

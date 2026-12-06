@@ -47,7 +47,7 @@ from incident_record import (
 )
 from investigation_agent import InvestigationSettings, changes_from, read_tier_tools_over
 from investigation_agent import investigate as _investigate
-from llm_anthropic import AnthropicProvider, AnthropicSettings, context_window_of
+from llm_anthropic import AnthropicSettings, a_provider_at, context_window_of
 from mitigation import (
     MitigationSettings,
     an_undo_over,
@@ -199,17 +199,40 @@ def the_store_for(settings: IncidentMemorySettings) -> Generator[VectorSearch | 
         yield store
 
 
-def the_models_at(settings: AnthropicSettings) -> ModelProvider:
-    """Whoever answers this process's model calls, reached where `settings` say.
+@dataclass(frozen=True)
+class Models:
+    """Whoever answers this process's model calls: every agent's provider, and
+    the grounding judge's, which both writers are read by.
 
-    The one place the worker names a model vendor. Built here and handed to
+    Two, because the judge is reached at an address of its own, and an SDK
+    client is bound to one address.
+    """
+
+    agents: ModelProvider
+    judge: ModelProvider
+
+
+@contextmanager
+def the_models_for(settings: AnthropicSettings) -> Generator[Models]:
+    """This process's providers, reached where `settings` say, for as long as
+    it runs - each SDK client its provider holds closed when they are let go.
+
+    The one place the worker names a model vendor. Opened here and handed to
     every agent as the port, so that which provider answers is decided once,
     where the process is assembled, rather than by a default inside each agent.
     Its adapter is imported at the top, as every adapter a root builds is:
     nothing imports a root, so the SDK it loads is loaded for this process
     alone.
+
+    The judge's address is settled here, where the process starts, so that what
+    a binding was given - the address each provider reaches, above all - can be
+    told apart in a test that names two. And so one pointed at the agents'
+    stand-in and at nothing for the judge refuses to start rather than judging
+    out of the writer's recordings.
     """
-    return AnthropicProvider(settings)
+    with (a_provider_at(settings) as agents,
+          a_provider_at(settings.for_the_judge()) as judge):
+        yield Models(agents=agents, judge=judge)
 
 
 def against(connections: Connections,
@@ -219,7 +242,8 @@ def against(connections: Connections,
             holding: Holding,
             *,
             settings: Settings,
-            vendors: Vendors) -> Collaborators:
+            vendors: Vendors,
+            models: Models) -> Collaborators:
     """The real ones, for a process that has a database, a model and two tiers.
 
     Built once where the process starts. Everything derived from `connections`
@@ -244,9 +268,9 @@ def against(connections: Connections,
     whether its run is still its own needs to be answered.
 
     `settings` is the deployment's configuration and `vendors` each vendor's,
-    handed in by whoever started the process rather than read here, so that what
-    a binding was given - the address each model provider reaches, above all -
-    can be told apart in a test that names two.
+    handed in by whoever started the process rather than read here. `models` is
+    whoever answers the agents and the judge, opened by the process and handed
+    here rather than built per binding, as the tiers and the store are.
 
     Which tier answers which question is decided here and nowhere else. A seam
     that is one tool's call is bound to the tier's own method for it; one that
@@ -289,14 +313,10 @@ def against(connections: Connections,
     # question is a fact about the deployment, and the only thing that differs
     # between two incidents is which incident is being written up.
     sources = the_sources_for(settings, vendors, connections, read, thresholds)
-    # Whoever answers every agent's model calls, chosen once for the process.
-    models = the_models_at(vendors.model_settings)
     # The grounding judge both writers are read by, at its own model and
-    # address. Its address is settled here, where the process starts, so one
-    # pointed at the agents' stand-in and at nothing for the judge refuses to
-    # start rather than judging out of the writer's recordings.
+    # provider.
     judging = partial(build_llm_client,
-                      the_models_at(vendors.model_settings.for_the_judge()),
+                      models.judge,
                       policy=judge_policy(vendors.model_settings.judge_model,
                                           settings.judge_effort))
 
@@ -328,7 +348,7 @@ def against(connections: Connections,
             read_tier_tools=read_tier_tools_over(read),
             # The model, over the process's provider. The agent builds its
             # conversation from it per incident, under its own policy.
-            conversations=conversations_through(models)
+            conversations=conversations_through(models.agents)
         ),
         record_hypothesis=records.hypothesis,
         # The same channel the investigation reads, asked again by the walk -
@@ -415,7 +435,7 @@ def against(connections: Connections,
         # the repository is read from the process that cannot write, and the
         # branch and the draft pull request come from the one that can (§13).
         propose_fix=fixes_over(read, write, FixSettings.of(settings, vendors.model_settings),
-                               conversations_through(models), recorder),
+                               conversations_through(models.agents), recorder),
         actions_taken=records.actions_taken,
         recall_similar=_recalling(memory, store),
         # Filed whether or not this deployment searches memory: the store is a
@@ -433,7 +453,7 @@ def against(connections: Connections,
             # arrives inside the policy it hands out.
             client_for=partial(
                 build_llm_client,
-                models,
+                models.agents,
                 policy=postmortem_policy(vendors.model_settings.postmortem_model,
                                          settings.postmortem_effort)
             ),
@@ -458,7 +478,7 @@ def against(connections: Connections,
             money=sources.money,
             client_for=partial(
                 build_llm_client,
-                models,
+                models.agents,
                 policy=synopsis_policy(vendors.model_settings.postmortem_model,
                                        settings.postmortem_effort)
             ),

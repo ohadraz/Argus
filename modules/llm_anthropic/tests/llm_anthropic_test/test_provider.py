@@ -3,12 +3,14 @@
 What the port asks of a provider is two things - a name telemetry calls it by,
 and a client per policy - and what this file pins is that the second is built
 the way the factory always built one: under the policy it was asked for, over
-the SDK client it was handed where a test hands one. The client's own
-behaviour is the rest of this directory's.
+the SDK client the provider holds. And that the provider a root opens holds one
+SDK client, built from its settings, which is closed when the root lets it go.
+The client's own behaviour is the rest of this directory's.
 """
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from typing import Final
 from unittest.mock import Mock
 
@@ -24,6 +26,7 @@ from llm_anthropic import (
     UNUSED_API_KEY,
     AnthropicProvider,
     AnthropicSettings,
+    a_provider_at,
     an_sdk_for,
 )
 
@@ -89,6 +92,56 @@ def test_two_providers_reached_the_same_way_are_the_same_provider() -> None:
 
 
 @pytest.mark.unit
+def test_providers_differing_only_in_the_sdk_they_hold_are_the_same_provider() -> None:
+    # A root hands its provider an SDK client of its own, so a test asking a
+    # binding which provider it was given builds one holding none - and must
+    # still find the root's.
+    Scenario() \
+        .given(
+            a_provider := AnthropicProvider(settings_that_reach_no_api(),
+                                            sdk=an_api_that_answers())
+        ) \
+        .when(
+            lambda: a_provider == AnthropicProvider(settings_that_reach_no_api())
+        ) \
+        .then(
+            the_answer_was(True)
+        )
+
+
+@pytest.mark.unit
+def test_a_provider_a_root_opens_talks_through_an_sdk_built_from_its_settings() -> None:
+    # The one SDK client every client of the provider is handed, so the key and
+    # the address it was built with are every agent's.
+    Scenario() \
+        .when(
+            lambda: _the_sdk_held_by(a_provider_at(AnthropicSettings(
+                anthropic_api_key=SOME_KEY, anthropic_base_url=SOME_ADDRESS)))
+        ) \
+        .then(
+            _built_with(api_key=SOME_KEY, base_url=SOME_ADDRESS)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("failing", [
+    pytest.param(False, id="the-root-stopped"),
+    pytest.param(True, id="the-root-failed")
+])
+def test_the_sdk_a_provider_holds_is_closed_when_the_root_lets_it_go(failing: bool) -> None:
+    # Its connection pool is a resource the process holds, so it is closed on
+    # the way out however the process got there.
+    Scenario() \
+        .when(
+            lambda: _the_sdk_held_by(a_provider_at(settings_that_reach_no_api()),
+                                     failing=failing)
+        ) \
+        .then(
+            _closed()
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("configured_key", "expected"), [
     pytest.param("", UNUSED_API_KEY, id="no-key-is-the-placeholder"),
     pytest.param(SOME_KEY, SOME_KEY, id="a-key-is-the-key")
@@ -133,8 +186,49 @@ def test_an_sdk_retries_as_many_times_as_argus_chose() -> None:
         .then(the_answer_was(TRANSPORT_RETRIES))
 
 
-def _built_with(api_key: str, base_url: str | None = None) -> Assertion[anthropic.Anthropic]:
-    def assertion(sdk: anthropic.Anthropic) -> bool:
+class _TheRootFailed(Exception):
+    """Raised inside the provider's hold, as a process that dies holding it."""
+
+
+def _the_sdk_held_by(opened: AbstractContextManager[AnthropicProvider],
+                     failing: bool = False) -> anthropic.Anthropic | None:
+    """The SDK client the provider `opened` held, once it was let go - after a
+    failure inside the hold when `failing`."""
+    held = None
+
+    try:
+        with opened as provider:
+            held = provider.sdk
+
+            if failing:
+                raise _TheRootFailed()
+    except _TheRootFailed:
+        pass
+
+    return held
+
+
+def _closed() -> Assertion[anthropic.Anthropic | None]:
+    def assertion(sdk: anthropic.Anthropic | None) -> bool:
+        if sdk is None:
+            raise AssertionError("Expected the provider to hold an SDK client, and it held "
+                                 "none.")
+
+        if not sdk.is_closed():
+            raise AssertionError("Expected the SDK client closed once the provider was let "
+                                 "go, and it was still open.")
+
+        return True
+
+    return assertion
+
+
+def _built_with(api_key: str,
+                base_url: str | None = None) -> Assertion[anthropic.Anthropic | None]:
+    def assertion(sdk: anthropic.Anthropic | None) -> bool:
+        if sdk is None:
+            raise AssertionError("Expected an SDK client, and there was none.")
+
         if sdk.api_key != api_key:
             raise AssertionError(f"Expected the SDK built with key [{api_key}], got "
                                  f"[{sdk.api_key}].")

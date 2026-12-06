@@ -4,9 +4,9 @@ Everything vendor-shaped lives here: the model id, the request parameters, how
 Argus's reasoning scale and tool offers are spelled on the wire, how a model's
 own slips into its native call syntax are repaired, and the translation between
 a conversation Argus is holding and the messages the API expects. Callers hold
-an `LLMClient` and pass a `Transcript`; a process's root builds an
-`AnthropicProvider` and hands it out as the port, and nothing else knows that
-Anthropic exists.
+an `LLMClient` and pass a `Transcript`; a process's root opens an
+`AnthropicProvider` (`a_provider_at`) and hands it out as the port, and nothing
+else knows that Anthropic exists.
 
 The one seam below this file is `AnthropicSettings.anthropic_base_url`, which points
 the SDK somewhere else. That is how the test double is selected, and it is
@@ -28,7 +28,8 @@ import random
 import re
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import partial
@@ -1136,9 +1137,10 @@ def _api_key_for(configured_key: str, base_url: str | None) -> str:
 
 
 def an_sdk_for(settings: AnthropicSettings) -> anthropic.Anthropic:
-    """The SDK client a provider talks through when nobody hands it one: at
-    the address `settings` name, with the key it should be given, retrying as
-    many times as `TRANSPORT_RETRIES` says.
+    """The SDK client a provider talks through - the one `a_provider_at` opens,
+    or a client's own when handed none: at the address `settings` name, with
+    the key it should be given, retrying as many times as `TRANSPORT_RETRIES`
+    says.
 
     Public so a suite can read what a real one is built with - its key, its
     address and its retries - without a request to see them by.
@@ -1275,25 +1277,29 @@ class AnthropicProvider:
     """`ModelProvider` answered by Anthropic, reached where `settings` say.
 
     What a process's root builds and hands out as the port. It holds where
-    the API is and with whose key, and builds a client per policy when asked -
-    one SDK client each, as the factory always built, so nothing about a
-    conversation is shared between two incidents through this.
+    the API is and with whose key, and builds a client per policy when asked.
+    Nothing about a conversation is shared between two incidents through
+    this: each client is handed its transcript turn by turn and keeps none.
 
-    `sdk` is the seam a test reaches for when what it is checking is the
-    request rather than the answer: every client built is handed it instead of
-    one of its own. Configuration still decides everything about a real one.
-    It is also how the port's suite builds a provider nothing reaches: an SDK
-    that does not retry, over an HTTP client whose transport refuses every
-    connection, so the case does not wait on a refused connect or a backoff.
+    `sdk` is the SDK client every client built talks through: a root's is
+    opened by `a_provider_at` and closed when the root lets it go, so one
+    connection pool serves every client the provider builds. Handed none, each
+    client builds an SDK client of its own, which is for a suite, a script or
+    the eval - a process that ends. A test handing one in is its second use,
+    when what it checks is the request rather than the answer, or when it needs
+    a provider nothing reaches: an SDK that does not retry, over an HTTP client
+    whose transport refuses every connection, so the case does not wait on a
+    refused connect or a backoff.
 
     A frozen value, so that two providers built from the same settings are the
-    same provider - which is how a test reads off a binding which one an agent
-    was given. Its settings are left out of its `repr`, because they carry the
-    key, and a provider printed in a log or a failure would print it.
+    same provider whatever SDK client each holds - which is how a test reads
+    off a binding which one an agent was given. Its settings are left out of
+    its `repr`, because they carry the key, and a provider printed in a log or
+    a failure would print it.
     """
 
     settings: AnthropicSettings = field(repr=False)
-    sdk: anthropic.Anthropic | None = None
+    sdk: anthropic.Anthropic | None = field(default=None, compare=False, repr=False)
     # Whether every client built sends each turn's thinking back: the eval's
     # arm, never a deployment's setting.
     echo_thinking: bool = False
@@ -1307,11 +1313,31 @@ class AnthropicProvider:
                                   echo_thinking=self.echo_thinking)
 
 
+@contextmanager
+def a_provider_at(settings: AnthropicSettings) -> Generator[AnthropicProvider]:
+    """The provider a root holds while its process runs, reached where
+    `settings` say, and the SDK client it holds closed when it is let go.
+
+    One SDK client, opened here and handed to every client the provider builds,
+    so every agent's call goes through one connection pool rather than one each.
+    Closed on the way out whether the root stopped or failed: the pool is a
+    resource, and a resource with an opener and no closer is the one nobody
+    owns.
+
+    Here rather than in a root, so that no root names the SDK: this package is
+    the only one that imports it.
+    """
+    with an_sdk_for(settings) as sdk:
+        yield AnthropicProvider(settings, sdk=sdk)
+
+
 class AnthropicLLMClient:
     """`LLMClient` backed by the real Anthropic Messages API.
 
-    The client is built once and reused: `messages.create` is stateless, and a
-    per-call client would throw away the connection pool for no benefit.
+    It talks through the SDK client its provider holds, and builds one of its
+    own only when handed none - reused either way, since `messages.create` is
+    stateless and a per-call client would throw away the connection pool for
+    no benefit.
     """
 
     def __init__(self,
@@ -1325,7 +1351,7 @@ class AnthropicLLMClient:
                  jitter: Callable[[], float] = random.random,
                  bounded: Bounded = within_the_time,
                  echo_thinking: bool = False) -> None:
-        """Builds the SDK client this talks through, unless handed one.
+        """Takes the SDK client this talks through, or builds one if handed none.
 
         `policy` is which model answers and how hard it is asked to think, and
         it is held here rather than taken per call. Which agent this client
@@ -1335,10 +1361,11 @@ class AnthropicLLMClient:
         no model, no effort and no client, which is the whole point of that
         seam. Required: the model is whoever assembled the agent's to name.
 
-        `client` is the seam a test reaches for when what it is checking is the
-        request rather than the answer - the same need `_api_key_for` already
-        answers from the other side. Configuration still decides everything
-        about a real one; passing a client only says that this one is not.
+        `client` is the SDK client its provider holds, which a root opened;
+        handed none, this builds its own from `settings`. A test handing one
+        in is its second use, when what it checks is the request rather than
+        the answer - the same need `_api_key_for` already answers from the
+        other side.
 
         The rest are the seams of a call given a time: `now` the monotonic
         clock its deadline is kept on - the agents' budgets' clock - and

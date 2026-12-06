@@ -28,22 +28,21 @@ SOME_ANSWERING_EFFORT = Reasoning.HIGHER
 
 
 @pytest.mark.unit
-def test_each_call_is_reached_where_the_settings_say_under_its_own_policy() -> None:
+def test_each_call_is_answered_by_the_process_s_provider_under_its_own_policy() -> None:
     # The one place this process chooses who answers. Read off the bindings,
-    # because that is the only place it can be seen: a client built from the
-    # wrong address or under the wrong model answers in the same shape.
-    some_model_settings = AnthropicSettings(anthropic_api_key="",
-                                            anthropic_base_url=SOME_ADDRESS,
-                                            classifying_model=SOME_CLASSIFYING_MODEL,
-                                            answering_model=SOME_ANSWERING_MODEL)
-    the_provider = AnthropicProvider(some_model_settings)
+    # because that is the only place it can be seen: a client built over
+    # another provider or under the wrong model answers in the same shape.
+    the_provider = AnthropicProvider(AnthropicSettings(anthropic_api_key="",
+                                                       anthropic_base_url=SOME_ADDRESS,
+                                                       classifying_model=SOME_CLASSIFYING_MODEL,
+                                                       answering_model=SOME_ANSWERING_MODEL))
 
     Scenario() \
         .given(
             the_process_settings := _settings_asking_with(SOME_CLASSIFYING_EFFORT,
                                                           SOME_ANSWERING_EFFORT)
         ) \
-        .when(lambda: the_models_for(the_process_settings, some_model_settings)) \
+        .when(lambda: the_models_for(the_process_settings, the_provider)) \
         .then(all_of(
             _the_classifying_one(_built_over(
                 the_provider,
@@ -83,7 +82,7 @@ def _built_over(provider: AnthropicProvider, policy: ModelPolicy) -> Assertion[A
         reached = next(iter(getattr(binding, "args", ())), None)
         asked_under = getattr(binding, "keywords", {}).get("policy")
 
-        if reached != provider or asked_under != policy:
+        if reached is not provider or asked_under != policy:
             # By address alone: the settings carry the key.
             raise AssertionError(
                 f"Expected clients built over the provider at "
