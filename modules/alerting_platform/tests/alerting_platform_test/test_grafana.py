@@ -105,6 +105,10 @@ SOME_DASHBOARD = "some-dashboard"
 SOME_PANEL = 4
 SOME_OTHER_QUERY = "avg(some_other_ratio)"
 
+# A threshold as JSON may carry one and Python reads it back: ten to the four
+# hundredth, a whole number no float holds.
+A_WHOLE_NUMBER_PAST_ANY_FLOAT = 10 ** 400
+
 # Grafana's other words for a rule's state in its Prometheus-compatible answer,
 # which Argus never reads by name: anything but inactive is not normal. Its
 # word for a firing rule is the framework's, which serves it to the port's
@@ -637,6 +641,75 @@ def test_a_rule_reading_two_queries_watches_no_series_argus_can_follow() -> None
 
 
 @pytest.mark.unit
+def test_a_step_with_no_model_watches_no_series_argus_can_follow() -> None:
+    # A shape this does not follow, like any other: no series, and the window
+    # read without it - never a raw error out of the metrics read, which would
+    # cost the whole window.
+    Scenario() \
+        .when(
+            lambda: the_series_the_rule_watches(
+                SOME_RULE, fetch=a_grafana_defining(
+                    a_query("A", SOME_QUERY),
+                    a_reduce("B", of="A"),
+                    {**a_threshold("C", of="B", evaluator=GT), MODEL: None},
+                    condition="C"
+                )
+            )
+        ) \
+        .then(_no_series_is_followed())
+
+
+@pytest.mark.unit
+def test_a_rule_with_a_step_with_no_model_still_says_where_it_stands() -> None:
+    # The series is what is lost, as for any shape this does not follow - not
+    # the standing, which the rule's state answers whatever its steps say.
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+                state=FIRING,
+                steps=(a_query("A", SOME_QUERY),
+                       a_reduce("B", of="A"),
+                       {**a_threshold("C", of="B", evaluator=GT), MODEL: None}),
+                condition="C"))
+        ) \
+        .then(_it_reads_normal(False))
+
+
+@pytest.mark.unit
+def test_a_threshold_no_float_holds_watches_no_series_argus_can_follow() -> None:
+    # A whole number JSON may carry and no float holds: a shape this does not
+    # follow, like a step with no model - no series, and the window read
+    # without it.
+    Scenario() \
+        .when(
+            lambda: the_series_the_rule_watches(
+                SOME_RULE, fetch=a_grafana_defining(
+                    a_query("A", SOME_QUERY),
+                    a_reduce("B", of="A"),
+                    a_threshold("C", of="B", evaluator=GT, at=A_WHOLE_NUMBER_PAST_ANY_FLOAT),
+                    condition="C"
+                )
+            )
+        ) \
+        .then(_no_series_is_followed())
+
+
+@pytest.mark.unit
+def test_a_rule_with_a_threshold_no_float_holds_still_says_where_it_stands() -> None:
+    Scenario() \
+        .when(
+            lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(
+                state=FIRING,
+                steps=(a_query("A", SOME_QUERY),
+                       a_reduce("B", of="A"),
+                       a_threshold("C", of="B", evaluator=GT,
+                                   at=A_WHOLE_NUMBER_PAST_ANY_FLOAT)),
+                condition="C"))
+        ) \
+        .then(_it_reads_normal(False))
+
+
+@pytest.mark.unit
 def test_a_rule_firing_inside_or_outside_a_range_has_no_one_direction() -> None:
     # Worse above and worse below at once. A series with two bad sides cannot
     # be turned so that higher is worse.
@@ -955,11 +1028,11 @@ def a_math(ref_id: str, expression: str) -> dict[str, Any]:
     return an_expression(ref_id, {TYPE: MATH, EXPRESSION: expression})
 
 
-def a_threshold(ref_id: str, of: str, evaluator: str) -> dict[str, Any]:
+def a_threshold(ref_id: str, of: str, evaluator: str, at: object = 0.8) -> dict[str, Any]:
     return an_expression(ref_id, {
         TYPE: THRESHOLD,
         EXPRESSION: of,
-        CONDITIONS: [{EVALUATOR: {TYPE: evaluator, PARAMS: [0.8]}}]
+        CONDITIONS: [{EVALUATOR: {TYPE: evaluator, PARAMS: [at]}}]
     })
 
 

@@ -327,7 +327,9 @@ def _the_series_followed_in(definition: dict[str, Any]) -> RuleSeries | None:
     query it is followed to is not text."""
     try:
         return _the_series_in(definition)
-    except (KeyError, IndexError, TypeError):
+    # `ArithmeticError` too: a threshold written as a whole number past what a
+    # float holds is refused by `float` with an `OverflowError`.
+    except (AttributeError, KeyError, IndexError, TypeError, ArithmeticError):
         return None
 
 
