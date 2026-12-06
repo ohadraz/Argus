@@ -61,7 +61,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
-from typing import Final
+from typing import Final, assert_never
 
 from core.models import (
     ChangeFound,
@@ -684,24 +684,29 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
                      extra={"application": application, "read": "the deployment"})
         return _said(_nothing_established(), application)
 
-    if isinstance(found, str):
-        return _left_as_somebody_set_it(found, descriptor, platform)
-
-    if found in (RollbackStanding.MID_SYNC, RollbackStanding.UNDER_WAY):
-        # Nobody else's change, and nothing that can be put back while it runs:
-        # the put-back goes to a person, as one that could not be made does.
-        logger.warning("restore impossible mid-sync", extra={"application": application})
-        return _said(_nothing_established(), application)
-
-    if found is RollbackStanding.ALREADY_BACK:
-        # Already where Argus found it, whoever put it there: nothing is written
-        # for the revision, and it counts as put back.
-        revision = True
-    else:
-        revision = _tried(
-            application, "revision",
-            lambda: platform.roll_back(application, descriptor.was_on_history_id)
-        )
+    # Every standing by name, so the one branch that writes is reached by the one
+    # standing that is Argus's to put back, and a standing added later is a type
+    # error here rather than a rollback written over whatever it means.
+    match found:
+        case str():
+            return _left_as_somebody_set_it(found, descriptor, platform)
+        case RollbackStanding.MID_SYNC | RollbackStanding.UNDER_WAY:
+            # Nobody else's change, and nothing that can be put back while it
+            # runs: the put-back goes to a person, as one that could not be made
+            # does.
+            logger.warning("restore impossible mid-sync", extra={"application": application})
+            return _said(_nothing_established(), application)
+        case RollbackStanding.ALREADY_BACK:
+            # Already where Argus found it, whoever put it there: nothing is
+            # written for the revision, and it counts as put back.
+            revision = True
+        case RollbackStanding.STILL_ARGUS_S:
+            revision = _tried(
+                application, "revision",
+                lambda: platform.roll_back(application, descriptor.was_on_history_id)
+            )
+        case _:
+            assert_never(found)
 
     if not descriptor.was_syncing_itself:
         # It was already off when Argus found it, so leaving it off *is* the
@@ -820,37 +825,40 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
                   f"{'' if isinstance(found, RollbackStanding) else f', and {_in_words(found)}'}"
         )
 
-    if found is RollbackStanding.STILL_ARGUS_S or found is RollbackStanding.UNDER_WAY:
-        return ChangeFound(still_argus_s=True)
-
-    if found is RollbackStanding.MID_SYNC:
-        return ChangeFound(
-            still_argus_s=None,
-            found=f"[{application}] is in the middle of a sync that is not this rollback, "
-                  f"and what it lands is not known yet"
-        )
-
-    if isinstance(found, _ArgusSAccountElsewhere):
-        return ChangeFound(still_argus_s=None, found=found.said)
-
     failed = _argus_s_failed_run(descriptor, operations)
 
-    if failed is not None:
-        return ChangeFound(
-            still_argus_s=False,
-            found=f"the rollback's run failed: the platform's last sync of [{application}] "
-                  f"to revision [{descriptor.rolled_back_to_revision}], asked by Argus, "
-                  f"ended [{failed.phase.name.lower()}], and no deployment of it was made"
-        )
-
-    if isinstance(found, str):
-        return ChangeFound(still_argus_s=False, found=found)
-
-    return ChangeFound(
-        still_argus_s=False,
-        found=f"[{application}] is already back on revision "
-              f"[{descriptor.was_on_revision}], where Argus found it"
-    )
+    # Every standing by name, so "already back" is said only of a deployment
+    # found back, and a standing added later is a type error here rather than
+    # reported as a put-back nobody made.
+    match found:
+        case RollbackStanding.STILL_ARGUS_S | RollbackStanding.UNDER_WAY:
+            return ChangeFound(still_argus_s=True)
+        case RollbackStanding.MID_SYNC:
+            return ChangeFound(
+                still_argus_s=None,
+                found=f"[{application}] is in the middle of a sync that is not this rollback, "
+                      f"and what it lands is not known yet"
+            )
+        case _ArgusSAccountElsewhere():
+            return ChangeFound(still_argus_s=None, found=found.said)
+        case _ if failed is not None:
+            return ChangeFound(
+                still_argus_s=False,
+                found=f"the rollback's run failed: the platform's last sync of "
+                      f"[{application}] to revision [{descriptor.rolled_back_to_revision}], "
+                      f"asked by Argus, ended [{failed.phase.name.lower()}], and no "
+                      f"deployment of it was made"
+            )
+        case str():
+            return ChangeFound(still_argus_s=False, found=found)
+        case RollbackStanding.ALREADY_BACK:
+            return ChangeFound(
+                still_argus_s=False,
+                found=f"[{application}] is already back on revision "
+                      f"[{descriptor.was_on_revision}], where Argus found it"
+            )
+        case _:
+            assert_never(found)
 
 
 def _what_became_of(descriptor: DeploymentRollbackUndo,
