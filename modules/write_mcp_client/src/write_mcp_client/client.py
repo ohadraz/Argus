@@ -112,8 +112,9 @@ def write_mcp(endpoint: WriteMcpEndpoint,
     slowest tool this tier serves, which is `restart_service` - two requests,
     then up to sixty looks at the platform a second apart, each under its
     ten-second timeout, about eleven and a half minutes, after up to five
-    seconds' wait for its run to be free. `builds_client` builds the session,
-    and is a parameter so that what it was built with can be asserted without
+    seconds' wait at each of its database's addresses to reach it, and five
+    more for its run to be free. `builds_client` builds the session, and is
+    a parameter so that what it was built with can be asserted without
     building one.
     """
     return WriteTier(builds_client(f"{endpoint.write_mcp_url}{_MCP_PATH}",

@@ -13,6 +13,10 @@ dependencies = [
     "argus-code_host",
     "httpx2",
     "mcp>=2.3.0",
+    # A change's hold asked for and let go on a worker thread, off the loop the
+    # server answers on - and let go even where the call was cancelled
+    # (`fencing`). The SDK serves on it already.
+    "anyio",
     "argus-mcp_transport",
     # The store the cache lives in, as a port, for the one action that reaches
     # a datastore rather than a control plane. Its adapter is built by the

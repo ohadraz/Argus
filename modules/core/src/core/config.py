@@ -28,7 +28,8 @@ _LEASES_PER_LONGEST_WAIT: Final = 4
 # under a thirty-second timeout of its own; the write tier's is a restart - two
 # requests, then sixty looks a second apart, each up to the platform's
 # ten-second timeout, about eleven and a half minutes - after waiting up to
-# five seconds for its run to be free.
+# five seconds at each of its database's addresses to reach it, and five more
+# for its run to be free.
 _READ_MCP_ANSWERED_WITHIN_SECONDS: Final = 120.0
 _WRITE_MCP_ANSWERED_WITHIN_SECONDS: Final = 720.0
 

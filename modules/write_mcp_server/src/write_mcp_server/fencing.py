@@ -32,15 +32,29 @@ and answers as made (`Asking.CHANGE`), and never a restart or a discard.
 
 Reads are answered as they always were. Nothing a read does can be got wrong by
 a second walk.
+
+The hold is a database's, and asking for it - a connection opened, a lock that
+may be waited for - and letting it go block until the database answers. Both
+are done on a worker thread, so the server's loop goes on answering its
+sessions meanwhile; and both are seen through even where the call is cancelled
+part way, since a hold taken and never let go keeps the run from every claim
+until the database closes its connection.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Generator, Mapping
-from contextlib import AbstractContextManager, ExitStack, contextmanager, suppress
+from collections.abc import AsyncGenerator, Callable, Generator, Mapping
+from contextlib import (
+    AbstractContextManager,
+    ExitStack,
+    asynccontextmanager,
+    contextmanager,
+    suppress,
+)
 from typing import Any, Final
 
+from anyio import CancelScope, to_thread
 from core import DatabaseSettings, Fence
 from incident_record import ChangeInFlight, run_queue_on
 from mcp.server.mcpserver import Context
@@ -87,6 +101,14 @@ LONGER_THAN_ANY_CHANGE: Final = "15min"
 # within this wait, so one asked of another process is waited out and made:
 # that redo is crash-resume's to answer, not this.
 LONGER_THAN_ANY_CLAIM: Final = "5s"
+
+# How long, in seconds, a change waits for the database to take its connection
+# at each address its host resolves to, each tried in turn, before it is
+# refused as one whose run could not be asked after. The database is beside
+# the tier and answers in milliseconds; this bounds one that does not, which
+# would otherwise hold the change - and every call queued behind it - for as
+# long as the network takes to give up.
+LONGER_THAN_ANY_CONNECT: Final = 5
 
 
 class FencedMCPServer(TracedMCPServer):
@@ -167,23 +189,30 @@ class FencedMCPServer(TracedMCPServer):
 
         held_for_now = ExitStack()
 
-        try:
-            still_held = held_for_now.enter_context(self._hold_for_a_change(held))
-        except ChangeInFlight as in_flight:
-            # Refused without saying it left nothing, unlike the refusals
-            # around it: what asks is this change asked again while the first
-            # is still being made, and that one may well have changed the world.
-            # The walk records what it left as unknown, and a person is told.
-            raise ToolRefused(with_what_it_left(
-                f"[{name}] was not made for run [{held.run_id}]: {in_flight}", None
-            )) from in_flight
-        except Exception as unasked:
-            raise ToolRefused(a_refusal_saying_what_it_left(
-                f"whether run [{held.run_id}] is still held for [{name}] could not be "
-                f"asked: {unasked}"
-            )) from unasked
+        # Taken inside the block that lets it go, on a worker thread a
+        # cancelled call still waits for: whatever is raised once the stack
+        # holds the run - a cancellation among it - lets the run go. A refusal
+        # before then lets go a stack holding nothing.
+        async with _let_go_after(held_for_now, name):
+            try:
+                still_held = await to_thread.run_sync(
+                    lambda: held_for_now.enter_context(self._hold_for_a_change(held))
+                )
+            except ChangeInFlight as in_flight:
+                # Refused without saying it left nothing, unlike the refusals
+                # around it: what asks is this change asked again while the
+                # first is still being made, and that one may well have changed
+                # the world. The walk records what it left as unknown, and a
+                # person is told.
+                raise ToolRefused(with_what_it_left(
+                    f"[{name}] was not made for run [{held.run_id}]: {in_flight}", None
+                )) from in_flight
+            except Exception as unasked:
+                raise ToolRefused(a_refusal_saying_what_it_left(
+                    f"whether run [{held.run_id}] is still held for [{name}] could not be "
+                    f"asked: {unasked}"
+                )) from unasked
 
-        with _let_go_after(held_for_now, name):
             if not still_held:
                 raise ToolRefused(a_lost_run(
                     f"[{name}] was asked for by claim [{held.epoch}] of run "
@@ -208,6 +237,9 @@ def holds_in_the_database(
     on it for `idle`, which lets the run go, and a run already held is waited
     for no longer than `wait` - both said as Postgres says a duration, and
     both the tier's own bounds unless a caller has reason to say shorter ones.
+    The connection is waited for no longer than `LONGER_THAN_ANY_CONNECT` at
+    each address the database's host resolves to, and a database that takes
+    longer at every one is a run that could not be asked after.
 
     One connection per change rather than a pool, because closing it is the
     one way of letting go that cannot fail to: a pooled connection whose
@@ -227,6 +259,7 @@ def holds_in_the_database(
         with (
             connect(settings, connection={
                 "autocommit": True,
+                "connect_timeout": LONGER_THAN_ANY_CONNECT,
                 "options": f"-c idle_session_timeout={idle} -c lock_timeout={wait}"
             }) as conn,
             run_queue_on(conn).hold_for_a_change(held) as still_held
@@ -243,8 +276,8 @@ def _the_claim_in(meta: Mapping[str, Any] | None) -> Fence | None:
     return Fence.heard(spoken) if isinstance(spoken, str) else None
 
 
-@contextmanager
-def _let_go_after(held_for_now: ExitStack, tool: str) -> Generator[None]:
+@asynccontextmanager
+async def _let_go_after(held_for_now: ExitStack, tool: str) -> AsyncGenerator[None]:
     """Lets the run go once the change is made, however it was made.
 
     A change that raised is raised as it was, the run let go on its way out. A
@@ -252,18 +285,24 @@ def _let_go_after(held_for_now: ExitStack, tool: str) -> Generator[None]:
     changed, and answering with a failure would have the walk record nothing to
     put back for a change that is there. Said, because a run kept past its
     change is a run nobody can take back until the database lets it go.
+
+    Let go on a worker thread, shielded: a cancelled call - the change itself
+    the thing cancelled - still lets its run go before its cancellation goes on.
     """
     try:
         yield
     except BaseException as failed:
         # What the change raised is the answer, whatever letting go raises.
-        with suppress(Exception):
-            held_for_now.__exit__(type(failed), failed, failed.__traceback__)
+        with CancelScope(shield=True), suppress(Exception):
+            await to_thread.run_sync(
+                held_for_now.__exit__, type(failed), failed, failed.__traceback__
+            )
 
         raise
 
     try:
-        held_for_now.close()
+        with CancelScope(shield=True):
+            await to_thread.run_sync(held_for_now.close)
     except Exception:
         logger.warning("the change was made and its run could not be let go",
                        exc_info=True, extra={"tool": tool})
