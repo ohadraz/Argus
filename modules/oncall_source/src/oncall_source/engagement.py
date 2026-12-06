@@ -22,10 +22,13 @@ question nothing has yet asked.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 
 from pydantic import BaseModel
+
+logger = logging.getLogger(__name__)
 
 # The unit the answer is stated in. Minutes rather than seconds because a
 # postmortem reporting a response to the second would be claiming an accuracy
@@ -141,10 +144,15 @@ def engagement_with(incident_id: str,
     second acknowledgement by the same person is the same person, and taking
     their earliest is what stops a re-acknowledgement shortening the span they
     were on it.
+
+    Why nobody could say is logged here, since `None` is all the caller hears.
     """
     try:
         incident = reported(incident_id)
     except OnCallUnavailable:
+        logger.warning("the on-call provider could not say what attention the incident took",
+                       extra={"incident_id": incident_id}, exc_info=True)
+
         return None
 
     took_it = _first_acknowledgement_of_each(incident.acknowledgements)

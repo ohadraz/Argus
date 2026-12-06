@@ -14,10 +14,11 @@ Only reads, after the model's answer - nothing here is asked of the model.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 
 import pytest
-from argus_testkit import Scenario, the_answer_was
+from argus_testkit import Scenario, one_record_was_logged, the_answer_was
 from codefix_agent.as_it_ran import the_files_as_they_ran, the_uses_as_they_ran
 from core.models import CodeUse, FileAsItRan
 
@@ -88,6 +89,29 @@ def test_a_file_the_commit_read_does_not_hold_is_kept_as_it_ran() -> None:
         .then(
             the_answer_was([FileAsItRan(path=SOME_PATH, revision=SOME_REVISION,
                                         as_read=False, content=SOME_CONTENT)])
+        )
+
+
+@pytest.mark.unit
+def test_a_file_whose_read_at_the_commit_read_fails_is_said_with_why(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # As each other read here that fails is: the file is still kept as it ran,
+    # and why the reading was not compared with it is said nowhere else.
+    list_files, read_file = _a_repository(at_the_commit_read={},
+                                          at_the_revision={SOME_PATH: SOME_CONTENT})
+    caplog.set_level(logging.WARNING)
+
+    Scenario() \
+        .when(
+            lambda: the_files_as_they_ran(A_READING_NAMING_IT, read_at=SOME_COMMIT_READ,
+                                          deployed=SOME_REVISION, list_files=list_files,
+                                          read_file=read_file)
+        ) \
+        .then(
+            one_record_was_logged(caplog, "codefix_agent.as_it_ran", logging.WARNING,
+                                  "could not read a file at the commit read",
+                                  values={"path": SOME_PATH}, failure=RuntimeError)
         )
 
 

@@ -281,6 +281,33 @@ def test_a_change_made_is_answered_even_where_its_hold_could_not_be_let_go(
 
 
 @pytest.mark.unit
+def test_a_change_that_failed_is_answered_with_its_own_failure_where_its_hold_could_not_be_let_go(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # What the change raised is the answer, whatever letting go raised. And a
+    # run kept past its change is said, as after a change that was made: nobody
+    # can take it back until the database lets it go.
+    made: list[str] = []
+    caplog.set_level(logging.WARNING)
+
+    Scenario() \
+        .given(
+            server := _a_tier_making(made, _a_hold_that_cannot_be_let_go())
+        ) \
+        .when(
+            lambda: _asked(server, "make_a_change_the_platform_misses", _sent(SOME_FENCE))
+        ) \
+        .then(all_of(
+            _refused_as(ToolRefusalKind.PLATFORM_UNREACHABLE),
+            _refused(as_a_lost_run=False),
+            one_record_was_logged(caplog, "write_mcp_server.fencing", logging.WARNING,
+                                  "the change failed and its run could not be let go",
+                                  values={"tool": "make_a_change_the_platform_misses"},
+                                  failure=RuntimeError)
+        ))
+
+
+@pytest.mark.unit
 def test_a_change_refused_for_a_lost_run_is_said_inside_the_call_it_refused(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -631,11 +658,14 @@ def _a_hold_with_a_change_in_flight() -> HoldForAChange:
 
 
 def _a_hold_that_cannot_be_let_go() -> HoldForAChange:
+    """A run held, whose letting go raises - after a change made or one that
+    failed alike."""
     @contextmanager
     def hold(dont_care_fence: Fence) -> Generator[bool]:
-        yield True
-
-        raise RuntimeError("the database went away before the commit")
+        try:
+            yield True
+        finally:
+            raise RuntimeError("the database went away before the commit")
 
     return hold
 

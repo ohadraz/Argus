@@ -45,13 +45,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import AsyncGenerator, Callable, Generator, Mapping
-from contextlib import (
-    AbstractContextManager,
-    ExitStack,
-    asynccontextmanager,
-    contextmanager,
-    suppress,
-)
+from contextlib import AbstractContextManager, ExitStack, asynccontextmanager, contextmanager
 from typing import Any, Final
 
 from anyio import CancelScope, to_thread
@@ -283,8 +277,9 @@ async def _let_go_after(held_for_now: ExitStack, tool: str) -> AsyncGenerator[No
     A change that raised is raised as it was, the run let go on its way out. A
     change made and then not let go is answered all the same: the world was
     changed, and answering with a failure would have the walk record nothing to
-    put back for a change that is there. Said, because a run kept past its
-    change is a run nobody can take back until the database lets it go.
+    put back for a change that is there. Either way a run not let go is said,
+    because a run kept past its change is a run nobody can take back until the
+    database lets it go.
 
     Let go on a worker thread, shielded: a cancelled call - the change itself
     the thing cancelled - still lets its run go before its cancellation goes on.
@@ -293,10 +288,14 @@ async def _let_go_after(held_for_now: ExitStack, tool: str) -> AsyncGenerator[No
         yield
     except BaseException as failed:
         # What the change raised is the answer, whatever letting go raises.
-        with CancelScope(shield=True), suppress(Exception):
-            await to_thread.run_sync(
-                held_for_now.__exit__, type(failed), failed, failed.__traceback__
-            )
+        try:
+            with CancelScope(shield=True):
+                await to_thread.run_sync(
+                    held_for_now.__exit__, type(failed), failed, failed.__traceback__
+                )
+        except Exception:
+            logger.warning("the change failed and its run could not be let go",
+                           exc_info=True, extra={"tool": tool})
 
         raise
 

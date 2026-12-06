@@ -16,12 +16,13 @@ nothing computes from it.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from oncall_source import (
     Acknowledgement,
     OnCallUnavailable,
@@ -172,6 +173,27 @@ def test_a_provider_that_cannot_be_reached_answers_that_it_could_not_say() -> No
         ) \
         .then(
             _nobody_could_say()
+        )
+
+
+@pytest.mark.unit
+def test_a_provider_that_cannot_be_reached_is_said_with_why(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # `None` is all the caller is told, so the reason is said here or nowhere.
+    caplog.set_level(logging.WARNING)
+
+    Scenario() \
+        .when(
+            lambda: engagement_with(SOME_INCIDENT,
+                                    reported=_a_provider_that_cannot_be_read())
+        ) \
+        .then(
+            one_record_was_logged(caplog, "oncall_source.engagement", logging.WARNING,
+                                  "the on-call provider could not say what attention "
+                                  "the incident took",
+                                  values={"incident_id": SOME_INCIDENT},
+                                  failure=OnCallUnavailable)
         )
 
 

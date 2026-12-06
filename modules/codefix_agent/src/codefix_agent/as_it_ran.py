@@ -118,6 +118,8 @@ def _as_it_ran(path: str,
     try:
         read = read_file(path, read_at)
     except Exception:
+        logger.warning("could not read a file at the commit read", extra={"path": path},
+                       exc_info=True)
         read = None
 
     if read == ran:

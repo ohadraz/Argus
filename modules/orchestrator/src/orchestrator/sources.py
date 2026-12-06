@@ -194,8 +194,7 @@ def _who_responded(incident_id: str,
     engaged = engagement_with(platform_incidents[0], reported=platform.reported_incident)
 
     if engaged is None:
-        logger.warning("engagement could not be read")
-
+        # Warned where the reason is known (`engagement_with`).
         return None
 
     return EngagementAnswer(minutes=engaged.minutes,
