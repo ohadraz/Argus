@@ -149,17 +149,17 @@ def test_a_row_newer_than_its_reader_is_unreadable_as_newer() -> None:
 
     Scenario() \
         .when(lambda: Unreadable.of(some_newer)) \
-        .then(the_answer_was(Unreadable(why=str(some_newer), newer=True)))
+        .then(the_answer_was(Unreadable(why=f"NewerShape: {some_newer}", newer=True)))
 
 
 @pytest.mark.unit
 def test_a_row_that_could_not_be_brought_up_is_unreadable_and_not_newer() -> None:
-    # Said why in the failure's own words.
+    # Said why by the failure's type and its own words.
     some_failure = ValueError("the field [said] is missing")
 
     Scenario() \
         .when(lambda: Unreadable.of(some_failure)) \
-        .then(the_answer_was(Unreadable(why=str(some_failure), newer=False)))
+        .then(the_answer_was(Unreadable(why=f"ValueError: {some_failure}", newer=False)))
 
 
 def _marking(step: str) -> Any:

@@ -26,7 +26,7 @@ from os import getpid
 from typing import Final
 
 import psycopg
-from core import Fence, Holding, SettingsSlice, utc_now, was_lost
+from core import Fence, Holding, SettingsSlice, said_with_its_type, utc_now, was_lost
 from core.events import StatusChanged, publish
 from core.llm import ModelUnavailable
 from core.models import IncidentStatus
@@ -388,7 +388,7 @@ def _settled_as_failed(conn: psycopg.Connection,
             # a withdrawal landing before it is then seen by this write, which
             # asks the incident's status itself.
             _no_longer_open_once_settled(conn, held.incident_id)
-            settled = run_queue_on(conn).fail(held, f"{type(failure).__name__}: {failure}")
+            settled = run_queue_on(conn).fail(held, said_with_its_type(failure))
 
             if not settled:
                 raise psycopg.Rollback(settling)
@@ -512,7 +512,7 @@ def _the_incident_needs_a_person(conn: psycopg.Connection,
             narrating = StatusChanged(incident_id=incident_id,
                                       to_status=IncidentStatus.ESCALATED,
                                       detail=f"the walk stopped without finishing: "
-                                             f"{type(failure).__name__}: {failure}")
+                                             f"{said_with_its_type(failure)}")
             escalated = run_queue_on(conn).escalate_unless_ended(incident_id, at=narrating.at)
 
             if escalated:

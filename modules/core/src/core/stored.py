@@ -31,6 +31,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final, Self
 
+from core.failures import said_with_its_type
+
 # One step: what one write stored, in one shape, in, and the same in the next
 # shape, out - one JSON value for most kinds, and for the postmortem and the
 # synopsis every column of the document by name, as psycopg reads it (Decimals
@@ -139,7 +141,8 @@ def up_to_date(kind: str, shape: int, raw: Any, shapes: Shapes = SHIPPED) -> Any
 class Unreadable:
     """A row a reader could not read, in place of what it would have read.
 
-    `why` is what stopped it, in the failure's own words; `newer` is whether it
+    `why` is what stopped it, said by the failure's type and its own words -
+    a reader fails on whatever the row holds, foreseen or not; `newer` is whether it
     was written in a shape the reader does not know - waited for, where a row
     nobody can read is passed over. Where the row is, each reader says in its
     own terms.
@@ -151,4 +154,4 @@ class Unreadable:
     @classmethod
     def of(cls, failure: Exception) -> Self:
         """A row unreadable for `failure`."""
-        return cls(why=str(failure), newer=isinstance(failure, NewerShape))
+        return cls(why=said_with_its_type(failure), newer=isinstance(failure, NewerShape))
