@@ -283,7 +283,8 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
     """
     descriptor = planned.descriptor
     application = descriptor.application
-    target_entry, compared = _compared_with_the_plan(planned, platform, mark, argus_account)
+    target_entry, compared = _compared_with_the_plan(planned, platform, mark,
+                                                     bool(argus_account))
 
     if compared.made:
         logger.info("deployment already rolled back", extra={
@@ -346,7 +347,7 @@ def whether_it_was_made(planned: Planned[DeploymentRollbackUndo],
             f"the rollback of [{planned.descriptor.application}]"
         ))
 
-    _, compared = _compared_with_the_plan(planned, platform, action_id, argus_account)
+    _, compared = _compared_with_the_plan(planned, platform, action_id, bool(argus_account))
 
     if not compared.made:
         return NotMade[DeploymentRollbackUndo](left_behind=compared.left_behind)
@@ -373,7 +374,7 @@ class _Compared:
 def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
                             platform: DeploymentPlatformWrites,
                             claim: Mark | str,
-                            argus_account: str) -> tuple[int, _Compared]:
+                            knows_argus_s_account: bool) -> tuple[int, _Compared]:
     """What the platform is now, held against `planned` for `claim` - every
     comparison `roll_back_deployment` makes before it writes, raising as it
     raises - with the entry the rollback returns to. The write and the claimed
@@ -462,7 +463,7 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
             and last_run.started_at >= planned.since)
     )
 
-    if not argus_account and (named_since or named_sync_since):
+    if not knows_argus_s_account and (named_since or named_sync_since):
         raise RollbackRefused(with_what_it_left(
             f"[{application}] has {_who_deployed(named_since)} since the plan"
             f"{_and_who_asked(requested)}, and with no account of Argus's to look "
@@ -633,19 +634,19 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
     suspended. The caller turns the pair into a verdict; this reports facts.
 
     The platform is read before anything is written, and what it says decides
-    how much is. A rollback still Argus's - the newest entry made by
-    `argus_account`, of the revision recorded as rolled back to, and the
-    Deployment running what that revision renders - is put back. A deployment
-    already back on the revision Argus found, running what that renders, needs
-    no rollback, and counts as put back. Anything else is somebody's change
-    since: nothing is written, sync is not resumed, and the answer says what was
-    found and whether Argus's suspension still stands. A sync of Argus's -
-    the rollback or an earlier put-back - that is being terminated or has been
-    is among it: somebody stops a sync, or the platform's own sync timeout where
-    one is set, in the same words, and a put-back asked beside a person's stop
-    would overrule what they did. Writing over it would be this module deciding
-    that somebody else's change should not stand, which is not its question to
-    answer.
+    how much is. A rollback still Argus's - the newest entry Argus's by the
+    platform's word (`made_by_argus`), of the revision recorded as rolled back
+    to, and the Deployment running what that revision renders - is put back. A
+    deployment already back on the revision Argus found, running what that
+    renders, needs no rollback, and counts as put back. Anything else is
+    somebody's change since: nothing is written, sync is not resumed, and the
+    answer says what was found and whether Argus's suspension still stands. A
+    sync of Argus's - the rollback or an earlier put-back - that is being
+    terminated or has been is among it: somebody stops a sync, or the
+    platform's own sync timeout where one is set, in the same words, and a
+    put-back asked beside a person's stop would overrule what they did. Writing
+    over it would be this module deciding that somebody else's change should
+    not stand, which is not its question to answer.
 
     A read that never came back writes nothing and claims nothing - neither
     half back, nothing found - and neither does a descriptor recorded without

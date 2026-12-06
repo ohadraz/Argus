@@ -131,13 +131,15 @@ def build_server(endpoint: WriteMcpEndpoint,
     provider and the repository record whose a change was in their own way.
 
     `argus_account` is the account Argus signs in to the deployment platform as,
-    which the platform writes on every history entry a rollback of Argus's adds.
-    Handed to the rollback, which asks whether an entry made since its plan is
-    Argus's own landed rollback before it answers as made, and to its restore,
-    which asks whether the newest entry is still Argus's own before it puts
-    anything back - and is the server's to hand both, because nothing in a call
-    names it and a write told any other name would take Argus's rollback for a
-    person's, or a person's for Argus's.
+    the one the platform's adapter is configured with. Whose an entry or a sync
+    is, the adapter says (`made_by_argus`); the rollback and the read of
+    whether it was made, and the restore and the read of whether it still
+    stands, ask only whether there is such an account at all. With none,
+    Argus's own changes cannot be told from anybody's: the rollback and its
+    read are refused wherever a named account has deployed or asked for a sync
+    since the plan; the restore puts nothing back, and it and its read answer
+    that nobody can say. The server's to hand all four, because nothing in a
+    call names it.
     """
     mcp = FencedMCPServer(
         "argus-write-mcp",
