@@ -2,35 +2,24 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQSqAsKEAgTGAI4AUIIdGhpbmtpbmcSDHrtQlPAw1/W0ssFihoM5iyGSlqFswPhcyTWIjAY0/stKA1PszlWol1QlSH+Ck8mtmAmWskl/T1YoUK0SWHGivhY5hJmmDGHedX6GEoqxQrEatIDcEx8ltmmwstVtn0HKEk719+oNxjAtL4lPTp5w09oOKL1SRL1AEcKoFVKejpdPAxmgrE75g4pYd9K9CAOnoZdZ9ma2gcVSEFV71oSY6CExRhgjO4h01ooSy5yqYx2SvbB4n1h2XrSSqiyRhIYApN5xbWfjrN4hHH8Y8IHGlgY+hghgpDNVvJcvODXytiLdYffsJ3rloJspkEKyqHdBGsQkrH0LwzPu9JsdiYGDtMptwBxgY4ThkVCc8JMtlciaCbOJzKPzNAFWL+NWgK6fzylEJYlpfWUZ7dcgjPFK/I6duzzdAWdajBppuh5Ga/R7erP5G4ZMbRilRyxfmxIWPHOz1q0c1KAEv9tP+I2qHrSFbxnesX+Ir0maP7R7yJlvrRWZzHzcZ6jd6GPC5jxHob4ScIRN99CwrG6icIKtFKlcl2WxvB3HFL7ksEV/yZ1mg1mucFKSncRULydUBf7kC8vx2t2NjhOaZ/SIq81lMEpSOAB0ezPXBIW+vjfMeH1s2S0Qs5Qpxj/IbBCuBUWeMYEjfxYZDQshy/0Fi+o2Oz4qGdsu9pYkk3fya5VOXCM9YKqfccGbIpNRMEfqva2zsWUdwmr+WS3Xuv0Bp5iHrbqRMY/wIE+n8Xf5xBYD5dSrjE18jxQ2/NW0pMNFpyw97GA4SIirBEL16EL9O3Nls7XYLOUi0tSy1SW3tCBaRIFwyuADf84cwsDLQMhMntMdTSqHN6GBm8N3XuNSd61hZnIDEUkxUygghSsQvagiQOgh5SaCWlr/pJM/ptom5lO9pgP3aDtbCdjVIITDL0OHjBRsn9BslbvaGTrkFRMJ7Pi37c3LDcy6jkrFptMhtIixiAMOrXqbuOgTn2U4IW/jBO2m2hcyFj7+gaPIy0P7IE0Xf7Zj/WErItTy1JjTLx9CaTmHpSxpXXshjXCSVPa3Es1ihgO+weJQoug8fi/yKNem4Hd6Z+YhizdDvIs8kfKwrKfjoe2qSTkKFwLLrlmjYCdrI3aln7c0cW7f+vTfXe2WfZwr3PZ7wBa7g5veRCaLGFqZWVIAWxx4c60UH58kBS2w6GcFZEnq+ZSwuMbApkNCY7ImHGPR3+7DmvE+2mmLpKqDdv+mLuAlvGSF3kPWwEgzN/Lsx42H0dBqLbF4+jMb7TAffOjzUmTXB3ZXSdQVdW9HGuu0QvWN3q/y76IWBY0i9/fIK29lBFLqNoM4eeiRELSH6jD0USG7ijnbkUzlqVVvzEp4f8MxtKNnpa4zGx5CNIqz8br1j68KIIdVEFqbeIccA9HAqUnuTS4SCAKpUTzFltzQkpMl1zMBjD7mqJhOcXx47X56Uw4dFWGvwHPWd8j+TlOzci3bdzSS0r3crQ92TrL3nyd6RyZNmoVPHPyAgNEdzol3J8UdLKoLZoVrLBzN1ASUvMeWNXMUEoj5Wub3fPcxNEIiworRIHWv9crrjACJffWl1/4nIl82rk3srFOzQZ9abh8e0vPqVqNnWom9FpDeCgl8x7ZX5dtjUTPKhtAjt/6nEWDauR26lapD0hoIxFvt/BUZNTXQ3q2IlMIxYb8LItJO67CDEBXrSCNQWPGj+p6BG6ddwXAaFCZOuazmU/clu8FkI4AkDsK2+0HEegfY89aYgQjRkFcpLJ9ssnbJTgFcmZJRbJlLdJyGl47IQqlwIc1W3aPl1L6W2TPWEW5V8vRo0ahMCz6tSqpBxGoayksnypp3MBup5tQjcFPo+L4mnavtj2Edf37D8oVq7j67hkqRxPpfx+sdTvNq7QUTQIcvSjDu97uilcMwGbyLBgB",
-      "thinking": "I'm settling on the mixed-rollout fix: the new revision has to write its data where old readers won't trip over it, since they raise ValueError on anything but a bare cents figure and I can't touch the old code. So the new format should go under a separate, versioned key.\n\nI'm checking whether the old replicas could ever read the new key, and whether new replicas might fall back to the bare-figure entries they already have. Next I'll search the codebase for where cache writes happen, probably in cache_reconciliation.py.\n\n",
+      "signature": "CAQSsgkKEAgUGAI4AUIIdGhpbmtpbmcSDEULWS9eL2Gyt8FtVxoMLPBPON2gJXiFSn9XIjBxiRTGsQmoXzp1e8Vpou/1KLApE8CZPRpDZ7iYuSq1VRPSvk5/kWrG1IEGMKXyVyYqzwhVgmZEh2HFFP0oW6f1xWMxdtlOrfyIavI+u1Tz27f23f9+kE9gZVrX4BNbxOj1xhTTiTgjvHDycmHnQSMLYmNiKAX3Ii06X/FTNNG4UhieRbIbu89FsJTr+DRyOKOIJf78uIaMEigqyaa02qeOJlWCtkz/p7SP8+PsifYGaQfEyMstu9VaLwQ4obQ8b4JkM6nVJMJ1UCIPTUkLNnnx5RNzRyvb3BRryLFkpCf1cZptOMTlfjyfm31TfWycc9k7TnLGY4AlvSJRPJzZc86sTCmguheHIlR2rrW0QCn1ravXWXORn8/9K1hz/b80pRrxtPbIBJolUQVxp/i7THrDp2KchGgtwNftx77HJCZ4quopg/K2h1lskWUxv66DVKwvzwevvmgHx2dQhKemqPuO59t2orxQUT3KI00tRbt2zZbsedG+9Dz/C2ekVOUahQMhmI5QN8Td0hewAB9l0iikkPu23xRQS+GdOZe0uJR+A7WLoAACAqnd1mmSHbytnS80ifVxbQIw6sofHc+JhSYxovpZdbn70HeOS5MFTOAP8u7RjeA3133+KNxbETPWOl0lDj9LZp8tzrbVjBNaiWW4ghT16TCd4piwJ3hZMm0qX6c6CzB3gN9twRuR3AYsx4ExJCwM2rWqek7ylS3y2cN02Y8Itmg80XP1BD+jgY8z2S0RZ6JjWNMwnXxjW8xsDjVVSnjYe5j6aYc+MOaqD8Q5ImTr0S/88s5IjUF+pISP1zd4rOx1oHFIeIMOVXRFILVC+Bl32apwDL+8N2lhMkN5jJ5HksABjC2Gi7M7wOeKYFecjhtsV6QGSEL9tkmJOvb7b9W8FSNouGmaWnniCAmvQ+hZReT06KAzN7GN2vDGY4K5jJXsCn7l6kG/Es5Z4VKY0sPX0NGP07CI1YfN96V9XI3heGOTmXDPnhnuzblxf5Mhu4+f5x/3dnolgVnklQlVJBLyuvBUcft93rJ5PSuE55OGDV898x6oFDpExcG63OMS8eneRTs7Z3LVNTwIwUdt/5auUpuCT6QxoNJMi0cNgyWHhOPA5TFSZ0qeMUNLQ9n5D1u/zxjUqxaVwy0Ei4XGQrvIM+tLkh2zdHDgZV8NJYoOFnp51WlFISHLmnTZdBfzzjE6zbEUfCScZJvzULHDzNeCcZ8DD6isN/+t76nbHVD2D61BMxENLwF2GLJ+zMzKNu1le11qNOf1htczROgMupLKDu+N2Ox9sEjqtJbUaJ7tf5Cr1I3UmHh+v9EvwQ0DQAPEeGW87qflKUswOxYtOOIUEOqmSplb+5B6t3v3h2lQRlwyVXUkBe0QXwrDHbHtdA8Tw6fALfcSTfHpSDnYy0Ek5nH04dlaDZuXeag3uPKf7WZHnnqDWv+Pwyw1jD0jkclPDn9QStFL3Lfo9I6CSZP9ACX7mXFp8zJ1FyW6PAW8mA1NHz5+hRCYFXn+38NYcRf6xuEJa5D1PdpcPDyOkRgB",
+      "thinking": "The new revision reads the value as cents over count and rejects bare figures, so an old bare-cents entry just counts as a miss and gets recomputed. The trouble is the reverse: the old revision raises ValueError on a new \"2400/8\" entry, and since the old code isn't here I can't patch it, so I'm looking at whether the new code can write something the old one reads, or use a different key.\n\nI'm now looking for where the cache entries actually get written, checking where SummaryEntry gets turned into a string and how the cache keys are named.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01VukP35c9MvmwJwaGZoheV6",
+      "id": "toolu_019CHUiktNpdGVLXDvSe8s4N",
       "input": {
-        "path": "src/io_shop/cache_reconciliation.py"
-      },
-      "name": "read_repository_file",
-      "type": "tool_use"
-    },
-    {
-      "caller": {
-        "type": "direct"
-      },
-      "id": "toolu_01NHXUeGvdKrJPJmenwnFWvo",
-      "input": {
-        "description": "write a summary entry into the cache under the shopper's key"
+        "description": "write the summary entry into the cache under the shopper's key after computing the figure"
       },
       "name": "search_repository_by_meaning",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011Cgy2mBk4Nnu4E6Bsb5Ef2",
+  "id": "msg_011ChkEqsk3SRvps7cptrDHZ",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -40,15 +29,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 6269
+      "ephemeral_5m_input_tokens": 7010
     },
-    "cache_creation_input_tokens": 6269,
-    "cache_read_input_tokens": 6826,
+    "cache_creation_input_tokens": 7010,
+    "cache_read_input_tokens": 8968,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 383,
+    "output_tokens": 272,
     "output_tokens_details": {
-      "thinking_tokens": 249
+      "thinking_tokens": 195
     },
     "service_tier": "standard",
     "speed": "standard"

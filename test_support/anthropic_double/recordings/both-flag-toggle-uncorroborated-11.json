@@ -2,162 +2,24 @@
   "container": null,
   "content": [
     {
+      "signature": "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",
+      "thinking": "I'm working out how to write this paragraph without stating any figures, so I'll rely on the {duration} and {customer_loss} placeholders. I'm weighing whether to add {peak_error_rate} as well, and whether to say \"at least\" myself, since the placeholders might already include it.\n\nI'm keeping the paragraph to the {duration} and {customer_loss} placeholders and not writing \"at least\" myself, since the listed figure text likely already includes it. Nobody was paged, so the responder cost was nil. Argus held off on undoing the suspected change because it isn't in the change record, and instead opened a draft fix that hasn't been run. I'll say only what was done and won't claim the incident ended.\n\n",
+      "type": "thinking"
+    },
+    {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_012rQaanZ9HY9KG43bSeAuAC",
+      "id": "toolu_01QrtKqKYHpnceJbukeRjN2Q",
       "input": {
-        "action_items": [
-          {
-            "answers": [],
-            "item": "Turn monthly-spend-feature off on io-shop until the fix in PR #557 is merged and deployed.",
-            "type": "mitigate"
-          },
-          {
-            "answers": [
-              "CF-1"
-            ],
-            "item": "Before any feature flag on io-shop can be enabled in production, require tests that run the code behind the flag with the flag on, including the case of a shopper with no purchases in the current period.",
-            "type": "prevent"
-          },
-          {
-            "answers": [
-              "CF-2"
-            ],
-            "item": "Roll out flags such as monthly-spend-feature in stages that pause and switch the flag back off automatically when the account page error rate rises.",
-            "type": "prevent"
-          },
-          {
-            "answers": [
-              "CF-3"
-            ],
-            "item": "Find out how monthly-spend-feature came on with no change in the flag provider's history or in the production change events.",
-            "type": "process"
-          },
-          {
-            "answers": [
-              "CF-3"
-            ],
-            "item": "Make every change to io-shop feature flags go through the flag provider so that the change appears in its history.",
-            "type": "prevent"
-          },
-          {
-            "answers": [
-              "CF-4"
-            ],
-            "item": "Link the HighErrorRate alert on io-shop to on-call paging so that a person is paged when it fires.",
-            "type": "detect"
-          }
-        ],
-        "causal_chain": [
-          {
-            "cites": [
-              "Gbac1",
-              "AL1"
-            ],
-            "ruled_out": [],
-            "step": "Shoppers' account page requests failed with server errors from the onset, and the account page error rate kept climbing until it was highest at {Gbac1.7}."
-          },
-          {
-            "cites": [
-              "G5309"
-            ],
-            "ruled_out": [],
-            "step": "Account page requests raised ZeroDivisionError at spend_summary.py:47 during {G5309.3}. This error did not appear in the log lines before the onset."
-          },
-          {
-            "cites": [
-              "G7e5d",
-              "G971b",
-              "Gce95",
-              "T9",
-              "T15",
-              "T10"
-            ],
-            "ruled_out": [
-              {
-                "cites": [
-                  "G46bc",
-                  "Gbac1"
-                ],
-                "what": "The client-disconnect failures on account pages: they were logged well before the onset while the account page error rate stayed at its usual {Gbac1.6}, and they stopped at the onset."
-              },
-              {
-                "cites": [
-                  "T9",
-                  "T15"
-                ],
-                "what": "A recorded deploy, release or flag change by anyone but Argus: the production change events for the day before the onset came back empty, and so did the flag provider's history for the hour before it was read."
-              }
-            ],
-            "step": "The monthly-spend-feature flag was off for every evaluation during {G7e5d.4}. It was on for part of the evaluations at {G971b.6} (on {G971b.2}, off {G971b.1} of {G971b.3}) and on for every evaluation during {Gce95.4}. Neither the production change events read at {T9.1} nor the flag provider's history read at {T15.1} shows this change, so the record does not show what switched the flag. All replicas ran the same revision when read at {T10.1}, but the record does not show whether that revision was already running before the onset, so a change to it was not ruled out."
-          },
-          {
-            "cites": [
-              "F1",
-              "G5309"
-            ],
-            "ruled_out": [],
-            "step": "With the flag on, the account page runs average_spend_per_item_this_month, which divides by the number of purchases the shopper made this month and fails for a shopper who has bought before but not this month."
-          }
-        ],
-        "cause_in_plain_words": "A setting that shows shoppers their spending this month came on, and the code behind it likely fails when a shopper has bought nothing yet this month, so those shoppers' account pages returned errors.",
-        "cause_rests_on_an_unrun_reading": true,
-        "contributing_factors": [
-          {
-            "addressed_by": [],
-            "factor": "No check was seen that ran the spend summary with monthly-spend-feature on for a shopper with no purchases this month before the flag was switched on for shoppers.",
-            "had_it_been_otherwise": "The division failure would have been found before the flag reached any shopper, and the flag would not have been switched on with the fault in place.",
-            "label": "CF-1"
-          },
-          {
-            "addressed_by": [],
-            "factor": "The flag went from on for part of the evaluations to on for all of them by the next minute. No rollout stage was seen that held or reversed it as account page errors rose.",
-            "had_it_been_otherwise": "A staged rollout that stopped on the rising account page error rate would have kept the failures to a small share of shoppers and switched the flag back off.",
-            "label": "CF-2"
-          },
-          {
-            "addressed_by": [],
-            "factor": "The flag coming on did not appear in the flag provider's history or in the production change events, so the change was not in the record of what changed.",
-            "had_it_been_otherwise": "With the change recorded, Argus could have acted on C1 and turned the flag off, which would have ended the failures sooner instead of leaving it to a person.",
-            "label": "CF-3"
-          },
-          {
-            "addressed_by": [],
-            "factor": "No on-call incident was linked to the HighErrorRate alert on io-shop, so nobody was paged.",
-            "had_it_been_otherwise": "A paged person could have turned the flag off once Argus left undoing it to a person, which would have shortened the incident.",
-            "label": "CF-4"
-          }
-        ],
-        "lessons": {
-          "got_lucky": [],
-          "went_well": [
-            {
-              "item": "The Investigator Agent formed C1, which named the monthly-spend-feature flag and the ZeroDivisionError at spend_summary.py:47 from the log lines.",
-              "timed_by": "T13"
-            },
-            {
-              "item": "Argus did not undo a change it could not find in the record of what changed, and left that to a person.",
-              "timed_by": "T17"
-            },
-            {
-              "item": "The Code-Fix Agent opened draft pull request #557 with a proposed fix and a regression test for a person to review.",
-              "timed_by": "T19"
-            }
-          ],
-          "went_wrong": []
-        },
-        "reaches_a_cause": true,
-        "root_cause": "With monthly-spend-feature on, the account page's spend summary runs average_spend_per_item_this_month, which divides the shopper's spend this month by the number of purchases they made this month without handling a shopper who bought nothing this month, so for any shopper who has bought before but not this month the page raises ZeroDivisionError at spend_summary.py:47.",
-        "still_at_risk": "Account pages of shoppers who have not bought anything this month could keep failing while the monthly spend feature stays on, and the feature could come on again without any change showing in the flag provider's history.",
-        "symptom": "Shoppers' account pages failed"
+        "overview": "On io-shop, account pages stopped working for some shoppers for {duration}. Someone switched on a setting that shows shoppers their spending for the month. The new calculation behind that setting likely fails for any shopper who has bought before but not this month, so their account pages broke. Argus estimates the shop lost {customer_loss} in sales. No on-call staff were paged, so nobody had to step in to respond. Argus found a likely cause but did not undo it, because the change it points to is missing from the record of what changed. A person will need to decide whether to reverse it. Argus has also opened a proposed fix as a draft. The draft has not been applied yet, so it has not changed anything."
       },
-      "name": "submit_postmortem",
+      "name": "submit_executive_overview",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgvVBDRwoS2eoscmi7gHJ",
+  "id": "msg_011ChkBVnSeYWjpawSen2rnq",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -167,15 +29,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 2474
+      "ephemeral_5m_input_tokens": 1058
     },
-    "cache_creation_input_tokens": 2474,
-    "cache_read_input_tokens": 9347,
+    "cache_creation_input_tokens": 1058,
+    "cache_read_input_tokens": 0,
     "inference_geo": "global",
-    "input_tokens": 2,
-    "output_tokens": 2279,
+    "input_tokens": 4,
+    "output_tokens": 860,
     "output_tokens_details": {
-      "thinking_tokens": 0
+      "thinking_tokens": 594
     },
     "service_tier": "standard",
     "speed": "standard"

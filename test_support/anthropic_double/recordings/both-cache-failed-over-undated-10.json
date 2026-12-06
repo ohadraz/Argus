@@ -2,153 +2,25 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm putting together the postmortem now. The cached spend figures were stale, and the account pages were showing old totals, with no deploys or flag changes to explain it. Metrics and logs were both at zero, and clearing the stale entries confirmed the mitigation. The fix I'm looking at is making the page check the cached entry's item count against the purchase count before serving it, though why the cache stopped refreshing is still unknown.\n\nI'm checking whether any deploy or flag change lines up with the onset, and so far the windows I searched came back empty. The cache stopping its updates is still the only trigger I can point to, and I haven't found what caused it.\n\nI'm checking whether the change that set this off was the cache stopping its updates, and I'm weighing where the ruled-out deploys and flag changes fit. Then I'm asking whether the chain actually explains the trigger: the cache stopping is the one thing I can point to, and the page trusting any cached entry without a freshness check is the mechanism that made it visible.\n\nI'm settling on the contributing factors for the postmortem: the cache updater stopping at 00:09 went unnoticed for about three hours, because nothing alerts on the cache feed itself, and the harm surfaced only through the staleness check.\n\nI'm now working through the contributing factors: nothing alerts on the cache feed itself, nobody was paged when the updater stalled, and no metrics or logs for the service could be read, so the onset and request impact were hard to measure.\n\nI'm working out the contributing factors now: nothing alerts on the cache feed when its updater stalls, and nobody was paged. I'm also weighing whether the missing metrics and logs would have let the investigation date the onset and find why the cache stopped updating, and whether there's a test or review check that should have caught it.\n\nI'm settling the contributing factors as the cache feed's silence, which nothing alerts on, and I'm leaving out the missing freshness check, since it is the root cause and not a contributing factor. The concern now is that cached figures could go stale again as shoppers keep buying while the cache stays stalled, so account pages could keep missing recent purchases until the updates resume or the fix ships.\n\nI'm now laying out the causal chain for the postmortem, starting with what shoppers saw: account pages showing spend totals that left out recent purchases.\n\nI'm working out the causal chain for the postmortem: the account pages served cached spend totals from io-summary-cache, which had stopped keeping up with the purchase ledger. Discarding the stale entries confirmed that the cache was the problem, and the record shows no deploy, release, or flag change that set it off.\n\nI'm working out how the chain should run in order, starting from what shoppers saw, then why the pages showed those figures, and then why the cached figures had fallen behind.\n\nI'm settling the order of the causal chain now, starting from what shoppers saw and working back to the mechanism that let stale figures through. The cache stopping its updates is the trigger, and the page trusting any cached entry without checking it against the purchase count is what turned that into visible harm.\n\nI'm settling the postmortem's causal chain: shoppers saw account totals that missed recent purchases, and the pages served cached figures that had fallen behind. Once the cache stopped updating, nothing on the account page checked a cached figure against the shopper's purchases before showing it, so the stale numbers went out as current.\n\nI'm laying out the postmortem's second step: the account pages served cached spend figures that were behind the purchase ledger, and the record ties that to the cache stopping its updates. I'm also noting that the deploy, release, and flag checks came back empty, so none of those is the trigger.\n\nI'm weighing how to describe the root cause in the postmortem: the account page's figure lookup accepted whatever cached entry came back and never compared its item count against the shopper's purchases, so once the cache stopped updating, it kept serving frozen totals as current.\n\nI'm now drafting the action items: first, finding out why io-summary-cache stopped being updated from the point the record marks, and I'm weighing whether an alert on the updater falling behind should be the next item.\n\nI'm listing the action items for the postmortem now: an alert on the io-summary-cache updater falling behind the purchase ledger, a link from the staleness alert to an on-call rotation so it pages someone, and restoring per-minute metrics and log lines for io-shop so Argus can read them.\n\nI'm now writing up what went well: the mitigation agent discarded the stale cached figures and judged the fix confirmed once the store reported what it had removed, and the code-fix agent proposed a draft fix in a pull request. I'm also checking the investigator's deploy and flag findings.\n\nI'm noting that the flag-provider history Argus read only covered the hour before the read, so it never reached back to when the cache stopped keeping up. I'm also weighing whether the investigator's search window started too late, since it began at 03:07 rather than at the point the stall was known.\n\nI'm now double-checking the flag-provider history window, since it only reached back an hour, and I'm also noting that the mitigation leaves the cache still not being updated, so that remains a risk. For the assumptions, I'm recording that the onset comes from the alert's oldest unaccounted purchase since the metrics were unreadable, and that shoppers actually seeing stale pages is inferred from the alert rather than from request data.\n\nI'm settling on the wording for the flag-provider point: the short window before the read is what I'll call it, since the history only reached that far back.\n\n",
+      "signature": "CAQSgAcKEAgUGAI4AUIIdGhpbmtpbmcSDBT4x9P/EKN3zH2pVhoMbTuW09Izh4P6mOlIIjDqf1AGCmp10k+R1YVqxYy65fBjx4FRX9UEOqLjM6F+LQVu8velAjNDJX8Knb36cUsqnQZhY5rTX/oRJyeCPOOzRIl21kxqUoo7NqrOEMB9bcsJsIAPww++7V4SeAIF6//BivJyqOCjdBdbkQSLpPaxwZ1U8ASZd8HEx1KFH8RNUqg3/uYzNc0stZ0Rxo+oxcC0/e+mg89gm0GfylTLpGpR5wycw+Yon1VQI5jXKFcAzZqs/ZG1i6iYI/0FhzcTVgYPwsVQ2EclEnnd8FZF1ScF7ABLa/rUFp+UUB4yum9uspOswmlmWbTzHoJNT9bCPRoLtLpQNEiB/Rf77MMl1NRyYRuu/5gxaiUOPfmnqi4GYF+7zbGvhmVlVtoCk9osjVt906mweDHcKS8ajCLGj+HOABDwb8WzfSB/2RKqzTjnEbZz1/JeBTcuroT2cQYCOTwV9esclmsm7A78RckxXJAuJ4RsCILW0jaOE0CGhsEuiQNbqHxeJi1oeLQNHF3LNnI3XeqeUkuI7J1PtSk48PmMBHRzpZtiMik57zXDzrSm2rOU1Z2VAZgf2+W2nj8TbwIzY4uMX9gRxe/AveY4io/bMKWRHRinQhQiy0qltX29EbePRfF3+k1CLGHVZGUYT+i4UBw9mykn63XEbcvvBd7LTO82tDappvaAO7om+0/Wq0qIkQpYDjW7EV0U0O/UvKWkpSklZYa4Z3eW8IeF9/+gpFq3Cwj+vJl9ARGjxHnKW9rbRGysX5kvEyFI3IHvMk4xJuCbFxCrfUHJ5r3GJCQPQLUcD+OPLnpg/LYL7dHiV4ILWdMtEvCgF2Iil+zF4ZOjesI9NRdcjIbO1HY0kCV/11OeDYrcUHUybveltWWi80KW8sRrjLlSDWQljw21cg/TqAAeLvu8pMm8dDe8Q+Pf1Z6IURLj2WKbrTY935kEf9hx5CLdX64PDke4+zSc16uFuzrFdfR6C++dBp4E2FIwXaTtVP6VYbe/Zd9+IUFarZNdJ+MfvysnXYs1SNir2ZAPtnuY5f8IQd/YEEYRE9gU7S6ebA/0+lE2Oz+XWzWzu876HA3y4aFXci7++/1sle89Z1wuBPiDCLawP3w2WCeT8yLBl3Iv6q+cpvcX02MBKRgB",
+      "thinking": "I'm noting that the change takes effect right away, so the page stops serving stale entries without any outside change. The cache writer lives outside this repo, but the fix doesn't hinge on it, so my answer is false.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_017ikyH8yui6PpQFC6ZsYfE1",
+      "id": "toolu_01N5n2QsdvdpkcM6qtuTX6qQ",
       "input": {
-        "action_items": [
-          {
-            "answers": [],
-            "item": "Find out why io-summary-cache stopped being updated from {A5}, and get its updates running again.",
-            "type": "prevent"
-          },
-          {
-            "answers": [
-              "CF-1"
-            ],
-            "item": "Add an alert that fires when io-summary-cache falls behind the purchase ledger, for example when it leaves out purchases older than a set limit.",
-            "type": "detect"
-          },
-          {
-            "answers": [
-              "CF-2"
-            ],
-            "item": "Link the CachedSpendTotalsAreStale alert to an on-call rotation so that a person is paged when it fires.",
-            "type": "process"
-          },
-          {
-            "answers": [
-              "CF-3"
-            ],
-            "item": "Make io-shop's per-minute metrics readable for incident investigation.",
-            "type": "detect"
-          },
-          {
-            "answers": [
-              "CF-3"
-            ],
-            "item": "Make io-shop's log lines readable for incident investigation.",
-            "type": "detect"
-          }
-        ],
-        "causal_chain": [
-          {
-            "cites": [
-              "AL1"
-            ],
-            "ruled_out": [],
-            "step": "Shoppers' account pages showed spend totals that left out purchases they had made, while the purchase ledger behind them stayed correct."
-          },
-          {
-            "cites": [
-              "AL1",
-              "M1",
-              "T22"
-            ],
-            "ruled_out": [],
-            "step": "The pages took these totals from cached copies in io-summary-cache, and those copies were behind the purchase ledger."
-          },
-          {
-            "cites": [
-              "AL1"
-            ],
-            "ruled_out": [
-              {
-                "cites": [
-                  "T9",
-                  "T14"
-                ],
-                "what": "A deploy, release or flag change on io-shop: none came back for the window read before the alert, which reaches back past {A5}, or for the earlier window read before that."
-              },
-              {
-                "cites": [
-                  "T17"
-                ],
-                "what": "A flag change by anyone other than Argus in the short window the flag provider's history was read for."
-              }
-            ],
-            "step": "The cached copies stopped keeping up with the ledger from {A5}, the time of the oldest purchase they leave out. The record does not show why. No change to the service came back that could have set it off, so no change is tied to the start and no earlier change needed ruling out."
-          },
-          {
-            "cites": [
-              "F1"
-            ],
-            "ruled_out": [],
-            "step": "Nothing on the account page's read side checked a cached figure against the shopper's purchases before showing it."
-          }
-        ],
-        "cause_in_plain_words": "The saved copies of shoppers' spending totals stopped being updated, for a reason the record does not show, and the account page likely showed whatever copy it found without checking that it still counted every purchase.",
-        "cause_rests_on_an_unrun_reading": true,
-        "contributing_factors": [
-          {
-            "addressed_by": [],
-            "factor": "No alert or check was seen on whatever keeps io-summary-cache up to date. The stopped updates were found only by the staleness check on the cached figures, {alert_raised - A5} after the oldest purchase the copies leave out.",
-            "had_it_been_otherwise": "An alert on the cache falling behind the ledger would have caught the stopped updates sooner, before many figures had gone stale.",
-            "label": "CF-1"
-          },
-          {
-            "addressed_by": [],
-            "factor": "The CachedSpendTotalsAreStale alert was not linked to an on-call incident, so nobody was paged.",
-            "had_it_been_otherwise": "A person would have been brought in to find out why the cache stopped updating and to restore it, rather than the copies being left to go stale again.",
-            "label": "CF-2"
-          },
-          {
-            "addressed_by": [],
-            "factor": "No per-minute metrics and no log lines for io-shop could be read for the incident.",
-            "had_it_been_otherwise": "The investigation would have had the service's own record to date when the harm began and to look for why the cache stopped updating, so the fault could have been found and fixed sooner.",
-            "label": "CF-3"
-          }
-        ],
-        "lessons": {
-          "got_lucky": [],
-          "went_well": [
-            {
-              "item": "The Mitigator discarded the stale cached figures of io-shop, which sent those pages back to the purchase ledger.",
-              "timed_by": "T20"
-            },
-            {
-              "item": "The Mitigator judged the action confirmed: the store reported what it had removed, which was the whole of what was wrong.",
-              "timed_by": "T21"
-            },
-            {
-              "item": "The Code-Fix Agent proposed a fix as draft pull request 541 for a person to review.",
-              "timed_by": "T23"
-            },
-            {
-              "item": "The Investigator Agent checked deploys, releases and flag changes over a window reaching back past when the copies stopped keeping up, which ruled them out as the trigger."
-            }
-          ],
-          "went_wrong": [
-            "Argus read the flag provider's history only for a short window before it read it, which does not reach back to when the cached copies stopped keeping up."
-          ]
-        },
-        "reaches_a_cause": true,
-        "root_cause": "In the files Code-Fix read, the account page's `_the_figure_for` returned `found.amount_cents` for any entry the summary cache gave back, without comparing the entry's `items_counted` with the purchases in the `Account` it already held. So once io-summary-cache stopped being updated from {A5}, the page served the frozen figures as current, and each new purchase left them further behind.",
-        "still_at_risk": "With the cached copies still not being kept up to date, any shopper who buys again can have their saved spend total fall behind and be shown on their account page.",
-        "symptom": "Shoppers' account pages showed spend totals that left out recent purchases"
+        "answer": false,
+        "explanation": "No. The change works on its own. The account page now compares each cached entry's `items_counted` with the purchases the account already holds. An entry that disagrees is treated as a miss, and the figure is worked out from the purchases. So shoppers whose cached copy is one purchase behind see the correct figure as soon as this is deployed, even while the cache stays stale. Whatever writes or refreshes the cache isn't in this repository. Fixing it would remove the extra recomputation stale entries now cost, but this patch doesn't depend on that fix to protect users."
       },
-      "name": "submit_postmortem",
+      "name": "answer_question",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgvPfDvnZSQ6RgjtMjrLP",
+  "id": "msg_011ChkJ2pMJdr57cdrD4bY8h",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -158,15 +30,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 3713
+      "ephemeral_5m_input_tokens": 11094
     },
-    "cache_creation_input_tokens": 3713,
-    "cache_read_input_tokens": 5273,
+    "cache_creation_input_tokens": 11094,
+    "cache_read_input_tokens": 24090,
     "inference_geo": "global",
-    "input_tokens": 4,
-    "output_tokens": 6890,
+    "input_tokens": 2,
+    "output_tokens": 312,
     "output_tokens_details": {
-      "thinking_tokens": 4964
+      "thinking_tokens": 64
     },
     "service_tier": "standard",
     "speed": "standard"

@@ -2,24 +2,115 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm drafting the paragraph and need to keep the placeholders {duration} and {customer_loss} in it. I'm unsure whether {peak_error_rate} belongs there, but it's optional, and I'll avoid figures overall. Nobody was paged, so I'll say no on-call responder was called in. The affected group looks like shoppers whose account pages requested a saved card, since the failure was tied to that request.\n\nI'm weighing how to describe the affected shoppers without overgeneralizing: some shoppers whose account page needed their saved card from the payment company. Argus didn't act itself and only recommended asking IO Payments Ltd to restore io-pay, with no code fix sought, and I won't claim it was resolved. The duration and cost both stay as \"at least\" figures, with the cost estimated by Argus.\n\n",
+      "signature": "CAQSkQUKEAgUGAI4AUIIdGhpbmtpbmcSDPQbFVZEeB0cPHUGwxoMbeohRTnygjOh/6WCIjB3BA7jdMOC1VN9Ba/huOkfQZbGaYDS5hRf+dSkJIgW4ibjiqMmoF3cPK1LO+TlBvsqrgQBeG/VRl2DA9JdZ1WL21McuKFNBCPrsIQFj81GTbMZgieMeXrvfRhOnII22/CoQEBLJpr+3BwXzYg7K7NRlgBrSWxHTmOLCCKTEUAqAxI+Xgx4k9pGaJrXXNqWJhry6Q3hPr/9WzPRmSYEez2Fqg22qtBozzfh8JtX8PNhVmC9FRHapRf7o9iPOYeiv/EpAMUuBl8wsmSEOTijXDSJV04K1LbNsGDSpoFr9nOT9Vze/0kHhfOvLNnmiLOCF3LerDsbG4VdGaI/fmC5nW1t9RohwsyY+pCPIGPIg8PbsRObp2gcJ1q7mihM/koZiIjtRQwzXRE+zQLsIbbYlnIlM2NXnXksfbYjNrtJ+njLW05hYSyrY1HiE87EZ4UXdBG9y35r5jOvjQcFQTePryUkxs0mQyXkb2OGpbPh4GN/X6OR7ReJwY8yqNy+XhI89jasJ51VE8lWLs1KL1MH+HO3sdBilYzcP1eq8YrL5GxyzxVm/ML6DEBfW73/v1kKgAb9USgA0IoUTjgbFDW4aA499G8mV60TN/Uf2kN2WMi/GTKhAa7r8T141DsF1AQjRYAl5FBWR2nNrbp0ndjTBrYKO/887wpzzE2bbDt8cGe9Eo5dgzaVOzMad345z59FKaEGq8MoiFKnDyMaL5h9V4R+foSmeAlzTeExuFWfOCUzVmAH2L8Da9vA6pzBpqDcuIs9iCdMj+8/M1Mn9VsBKIdsIU+f4TFSKuOz7bnm54i7LGoYAQ==",
+      "thinking": "I'm fixing the CF-2 wording, and I also want to confirm the had_it_been_otherwise mention is fine as it stands.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01HDwGkzgCeKcyfKN2P9Pb34",
+      "id": "toolu_01CnQbcaBhvMHtFEge7Pmo5e",
       "input": {
-        "overview": "On io-shop, account pages failed to load for shoppers whose page asked for their saved card. This lasted at least {duration}. The cause was IO Payments Ltd, the outside payment company that the shop asks for a shopper's saved card. It started rejecting those requests, and every time a request failed, the account page failed too. At the worst minute, {peak_error_rate} of requests were failing. Argus estimates that this cost the shop at least {customer_loss} in takings. Nobody on call was paged, and no on-call incident was linked to this one. Argus took no action to end it, because the failure is in a service another company runs and nothing Argus can do reaches it. Its recommended step is to ask IO Payments Ltd to restore io-pay, and it did not look for a code fix because the fault is not in the shop's own code. That step has not been taken."
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Change io-shop so that when the io-pay card lookup fails, the account page is still served without the card details instead of failing the request.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Route the HighErrorRate alert on io-shop to the on-call rotation so it pages a person when it fires.",
+            "type": "detect"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "Gbac1",
+              "AL1"
+            ],
+            "ruled_out": [],
+            "step": "Shoppers' account page requests failed: io-shop logged the account page error rate rising from its usual level to its worst after the onset, and the error rate alert fired."
+          },
+          {
+            "cites": [
+              "Gbf7d",
+              "T10"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T9"
+                ],
+                "what": "A deploy, release or flag change to io-shop: no production changes came back for the day before the onset."
+              },
+              {
+                "cites": [
+                  "T15"
+                ],
+                "what": "A flag change made by anyone other than Argus: the flag provider's history showed none in the hour read."
+              },
+              {
+                "cites": [
+                  "G46bc",
+                  "Gbf7d"
+                ],
+                "what": "Shoppers closing their connections (the ClientDisconnected errors): these were logged only before the onset and stopped before the io-pay errors began."
+              }
+            ],
+            "step": "Account page requests failed because io-shop's calls for each shopper's card to the third-party card provider io-pay (api.io-pay.example, run by IO Payments Ltd) came back {Gbf7d.1}. io-shop raised this as PaymentProviderFailed and failed the account page request. Why io-pay returned these errors is not shown in the record."
+          }
+        ],
+        "cause_in_plain_words": "A card service run by another company, which the shop calls to build customers' account pages, started returning errors, and each account page that needed it failed too.",
+        "cause_rests_on_an_unrun_reading": false,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "When io-pay's card lookup failed, io-shop failed the whole account page request. No fallback was seen that would serve the page without card details.",
+            "had_it_been_otherwise": "Account pages would have kept loading without card details while io-pay was failing, and most shoppers' requests would not have failed.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "The HighErrorRate alert on io-shop paged nobody: no on-call incident was linked to it.",
+            "had_it_been_otherwise": "An on-call engineer would have been paged when the alert fired and could have contacted IO Payments Ltd sooner, which could have shortened the outage.",
+            "label": "CF-2"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent formed a single candidate cause, tying the account page failures to io-pay's error responses, and drew on every channel available.",
+              "timed_by": "T13"
+            },
+            {
+              "item": "Argus checked the flag provider's history and found no flag changes by anyone else, which ruled out a flag change in io-shop.",
+              "timed_by": "T15"
+            },
+            {
+              "item": "Argus correctly declined to act on io-shop, since the failure was in a service another company runs, and escalated with the action item asking IO Payments Ltd to restore io-pay.",
+              "timed_by": "T17"
+            }
+          ],
+          "went_wrong": []
+        },
+        "reaches_a_cause": false,
+        "root_cause": "The third-party card provider io-pay (api.io-pay.example, run by IO Payments Ltd) returned {Gbf7d.1} to io-shop's requests for each shopper's card. io-shop needs that card lookup to serve an account page, so each of those requests failed with PaymentProviderFailed. The record does not show why io-pay was failing.",
+        "still_at_risk": "Account pages could keep failing for as long as io-pay keeps returning errors, and would fail the same way the next time io-pay fails.",
+        "symptom": "Shoppers' account pages failed to load"
       },
-      "name": "submit_executive_overview",
+      "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgyZSNkgXLSqfm6ekYVYa",
+  "id": "msg_011ChkCzik54o5h2VWn2xpex",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -29,15 +120,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1052
+      "ephemeral_5m_input_tokens": 1657
     },
-    "cache_creation_input_tokens": 1052,
-    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 1657,
+    "cache_read_input_tokens": 8749,
     "inference_geo": "global",
-    "input_tokens": 4,
-    "output_tokens": 679,
+    "input_tokens": 2,
+    "output_tokens": 1519,
     "output_tokens_details": {
-      "thinking_tokens": 359
+      "thinking_tokens": 30
     },
     "service_tier": "standard",
     "speed": "standard"

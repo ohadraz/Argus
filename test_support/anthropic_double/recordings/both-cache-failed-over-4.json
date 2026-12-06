@@ -2,36 +2,53 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQShwUKEAgTGAI4AUIIdGhpbmtpbmcSDLSGHHEgtV7q6AcHFxoMQ2TN9qVSVN98at5XIjBE5E2YegEEVxph8PMelEe1/rP5kJCD3WAdX2KfnNFCWD+lK76hVVtSofcJrATDIeQqpARXu1MKxspiEXVwvbv89xeFw8qBfCqHJH0QCgLSdqpimLXe/MPD/8Am0cFJQKjP/a5NZ6DVS5sMqUEw1PVu5+CtcbH/zG2GIJh0ynDzLeKTDKRWHqw5MRxO1fhYlXK7mw5v/G2EidJSWShRIhBfHxbOIa6S21YiRToG+pAZ7tCaSrNbf5fliVb7ZcJZ9knDjgL+cwmZHAEZDO7s+oQfeJ7qgWZsNieHuU7ZasNPnR6/Yiby4BcgbDbKUUZnf65ME13joosD0cFWNIi/H0kJ/EiSTyMOGwlxU7O7R6Ea83HRkx0Hus3ec+DkoPWEs5hsbqxTBMPJuzgsuT329dCRASx7lDHV10zc9liE7Neo4h978OyvydCF7L1zct/VwNgETIKVPSb01jxjCWw4iX/KMFYoiSTg0S7xil3C5Alr27O5YUSukQFCdLQK2cEuuwpmqkrSZ60kOzaJLqsuss+vpDbmo/dJZEQfPjXtJD0s+7WPbzTQPic+uVsZjFs221aJ6pMYpyn+M5LSjMbMQ7Q/8TDjRQOdsBQeVMVm42o9eYv9OmoW9eHOokQmLG3oCg26D0XzcehOb7QIS6njBb3W8KWC8s2EJmDKx9QJKA3R1lKlzbUMDSEWHqcEEJrXcdcgHL7SYy32lNtxGy1NQYs6r+0iCvhTm0ZRhnI19AphIaByv9fUORGfvV+gTj/RonNBU/CB2vzq3rPTLjKCkFSS28jfS1uBaBgB",
-      "thinking": "I'm going to read the summary cache and the related files first to get oriented.\n\n",
+      "signature": "CAQShgYKEAgUGAI4AUIIdGhpbmtpbmcSDDIgXtovYpFvxEcBsxoM49NyaBQGZR7CVZMqIjDbSe8ozqsSIwNQgwrPC0d9U7+pCHEJwo8Kthu7t3XqcMeuDdpr2MrXdPRxCSRxQI8qowWTUC51Ec0lCoXLlrwZBeMRr5lbD68jE9Ve1VYoc4YThVi172zeTli+VkfVHbzEkSjmSkj0RQMZ2dIhZx9r6Y3BsNT4j13ROW8pbGTILhLhqK0u+g+DldtrCEuOl9it8AdyWX0utaWIFbJ4bZ2o6lOgrOYqwQNmYx8oT5FVlx3m35K7MR9qlJOi761YGEaGxp+2BVU3utgpSx05vjxB9fbN+4NW0ANX645ZHNUfa4l8oMzP6pPsgHgeu7g0AdAIoz+L33lHdlcy7g8ZGENQhZiaMW2EJ4AkQNPGFLwFd+7f58n/ipQjl5TTRnBgDmmqHkssqe6AJXf4LFkxCVCldDsZD1iRAGLOmElhyUpOt0B/8v4mL9cZPPDI/1R8wKnwPguBmGR1iMkqyEUltCsdNph1XtCZ5dLx0XB8wN6GgQKUlavmTBV2qEz62tzFrk9X+9+nkB350975ZBs5gktsX44pqB71zEW1DeXynughGSlICvUb4lfm8vDT4Vw+UVM1jnwLr/TRR6rtMq2GlEtqArmkNE7otzKnVvP7RP7UDHLfYprQlZp2R82w7I+iaFbQdsCWrfjMxxjM3sfbPAS+RKkWYg1Nc+SCxioKmAc8QKxXG1hpuAYg15Hoxj4UYWAr2EEFY5mmk/8VEKGJyR/YtoMJkLxbC/D+KewcqZ8/ptcglxnXl+HZsVIJmzlThlyA99gqp1Qwb6ncBkFg8rmL2ShQUHJfPXTMJecmivPnPgZkpkeoe7A540gFnsKS+lt8rlt5Jdck4kn0NmCjULAa9PFSDI6aTzg5PjK1/2rMsPfkUorHrCgaa0DynMplh+fS1q2lDGL4BDZHEuSopKLnvK+U5eYbFKd2STOjVmz4YhWqb2+Jf+Z7gGSrxvIYLxSWo+Xocb0YAQ==",
+      "thinking": "Nothing has changed, so this looks like a stale cache for io-summary-cache. My guess is that the cache isn't being refreshed, though I'm only moderately confident about it.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01RS44PjEYSrgysxAvuXun92",
+      "id": "toolu_0147JQLh4JmzgjMCa5Bmhyy8",
       "input": {
-        "path": "src/io_shop/summary_cache.py"
+        "hypotheses": [
+          {
+            "confidence": 0.75,
+            "failure_mode": "state-divergence",
+            "faulting_service": null,
+            "from_state": null,
+            "subject": "io-summary-cache",
+            "summary": "The cached spend totals (io-summary-cache) stopped keeping up with the purchase ledger from 2026-12-06T07:08:00Z. Stale copies began being served at 2026-12-06T10:01:41Z. The purchase ledger is correct and only the derived copy is behind. No deploy, flag or placement change explains it, and no metrics or logs were available.",
+            "supporting_evidence": [
+              {
+                "at": "2026-12-06T10:06:41Z",
+                "claim": "90 of 240 cached spend figures disagree with the purchases behind them. The purchases are correct and the cached copies are behind. The oldest unaccounted purchase was recorded at 2026-12-06T07:08:00Z, and the copies were being served from 2026-12-06T10:01:41Z."
+              },
+              {
+                "at": null,
+                "claim": "get_changes returned 'nothing changed in this window' for 2026-12-01T00:00:00Z to 2026-12-06T10:06:41Z."
+              },
+              {
+                "at": "2026-12-05T22:06:41Z",
+                "claim": "All three pods are on the same V100 card and started 2026-12-05T22:06:41Z, before the onset, so no replica was placed on a different card."
+              },
+              {
+                "at": null,
+                "claim": "The service register lists io-summary-cache as holding a shopper's spend figure so the account page does not have to walk their purchase history. It is optional by design."
+              }
+            ],
+            "to_state": null
+          }
+        ]
       },
-      "name": "read_repository_file",
-      "type": "tool_use"
-    },
-    {
-      "caller": {
-        "type": "direct"
-      },
-      "id": "toolu_01SQQbEZ7dQ2yt7HKBxGCXbc",
-      "input": {
-        "path": "src/io_shop/cache_reconciliation.py"
-      },
-      "name": "read_repository_file",
+      "name": "final_answer",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgorWESvGz9KEdZbM8iHY",
-  "model": "claude-opus-5-5",
+  "id": "msg_011ChkHZ4NsuGMAbm2RWQYXH",
+  "model": "claude-sonnet-5-5",
   "role": "assistant",
   "stop_details": null,
   "stop_reason": "tool_use",
@@ -40,15 +57,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 3801
+      "ephemeral_5m_input_tokens": 159
     },
-    "cache_creation_input_tokens": 3801,
-    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 159,
+    "cache_read_input_tokens": 10404,
     "inference_geo": "global",
-    "input_tokens": 4,
-    "output_tokens": 145,
+    "input_tokens": 2,
+    "output_tokens": 617,
     "output_tokens_details": {
-      "thinking_tokens": 18
+      "thinking_tokens": 52
     },
     "service_tier": "standard",
     "speed": "standard"

@@ -5,7 +5,7 @@
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01NRUmMHtdLDYm6PVXteM7at",
+      "id": "toolu_01Y4gwV7pp5HYdMd3MfNH45a",
       "input": {
         "meaning": "question"
       },
@@ -14,7 +14,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChiRkiyLHgMBqXTRrNx6r",
+  "id": "msg_011ChjyysLD3NnC829wVnUXo",
   "model": "claude-haiku-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -24,10 +24,10 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 0
+      "ephemeral_5m_input_tokens": 643
     },
-    "cache_creation_input_tokens": 0,
-    "cache_read_input_tokens": 643,
+    "cache_creation_input_tokens": 643,
+    "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
     "output_tokens": 52,

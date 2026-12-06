@@ -2,25 +2,20 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQS7gYKEAgTGAI4AUIIdGhpbmtpbmcSDIjs3O5ppR957q+/VhoM0U5oTeMLTWEQ8+52IjCYxUy2SwGyGpgAc5vTvznbexXBJbwNJ/+ypGmcxruesffOA8mnk/rxYt1muszPJdQqiwau1MOsELHt64xhfvWJ/8rLzJsHeUB8DE5Nwvus+J3IatwKScLjHizlnySlqMxaqJ0drhBnnUzc79yx/13tU2acRHBtlX5BGwDowESGG2NgaShLaVdqhkCTYAzNBoCVWxHOWrAroIFPqyY9dg9v/tcokSvqHxZmNNUZkqz+LwijQv3vGLXpVuydQizhj8p5ndHJYGll/vO6/MM5hUaWoMcQl+D9adm0z491bbM+bNS6EZ62Z4VUrCQmuvgVHU+sLx/ozZg7iseaZZAT+7kAGv9Yt3EDrB7b+W4gcnysw/vd2ALkBkOwyDDniLD2uQEVzWe2RJoyk19hnxwPuXD4x3vdxZEaKlnfycY3PJPdXtWvSmvAbj6ch68B+Rd9NaFmzDudKcj3EnI47dZWjoyq6Buwmt1+8J9IoBJRTpJBQi1ZN+8aV7ch5k79xrqHfdq/fIOAycWGDJ+kB+a7kP3vLhHAOtQxIY3A04F0dCd5FzDT57E7xrj574aK7CkwmA4FGlhDMPmz8cU9Yp46WDdyeP2Q0pe+iiHW8mQbUxymt+Dv5UCZDdLqdzT+US4OJsIcoUSJcaAZ38PBdeReQY6ERZ0dsuOnxhQJROvnvT6rY8uc9d7HM2pfbHjOaoHLDHe5jhyIkGRPL5AjEPeKp5uPP0kXA1oceDfxgcLVnDIuLH88SpBc8oskMxiDgPxupr//ENLaJvVGHw+QKC5owB3kGp3c6zUL8tjy0iNzv/O+oEbvjoYc38lDvG7unIIdLExTBLJ2e9Qy1QKmBtkGy67peHdB89Ydj9G/p2uwhyK5Cai2g44Y0VCqrTa6kwstXz1wlUFkvR71X8+HuTR/ySM0hUDhKWH+eV2ct5kSn4ohW6HkRGxEh6bYpQCrcqKr2bg4gxbxXZT1nzAs5BdAvKLC4lk3KVgfM9jsInywrprtAHDbwrSDiRFcnhb5J1M9Q/fwzvpX3mWMVZPBbi+JF4ybruEW9l4GsOhI+SyFewFmMK0Llyc/UDLC4t86lhDk63FrVq9rcZ0laRHoQQ8ZQxgB",
-      "thinking": "The fix stays entirely inside this repo, and the config already points to v2, so once it's deployed it should work with no outside changes. The main branch differs from what's currently deployed, so the change would go out through the usual merge-and-deploy path.\n\n",
-      "type": "thinking"
-    },
-    {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01LPcYrsg1YpLUKU5vKjDukk",
+      "id": "toolu_01Trf8qPX3Qec7QMKmrjn6wg",
       "input": {
         "answer": false,
-        "explanation": "No. The whole fix is in src/io_shop/categorising.py in this repository. `categorise` now lowercases the title before handing it to the model. deploy/values-production.yaml already selects v2, and nothing else has to change for V2 to get lowercased words. The one caveat is that I read main, and the revision that ran (7c3ca00c) came from another branch. So the change helps users once a build containing it is deployed, which is a normal release of this repo, not a change somewhere else."
+        "explanation": "Everything needed is inside this repository. Both models and their vocabularies live in src/io_shop/categorising.py, and `categorise()` there is the only place `predict` is called. With the fix, `categorise()` lowercases each word of the title before v2 sees it. That restores capitalised matches as soon as this service is deployed with `categoriser.model: v2`, and nothing outside the repo has to change. One caveat: I read only main. The running revision 7c3ca00c came from another branch, so the fix has to be deployed from a revision that includes it."
       },
       "name": "answer_question",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgxE8vd7LVczK1oYJtxMt",
+  "id": "msg_011ChkKqXrYTJHzZKirdwPpo",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -30,15 +25,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 3832
+      "ephemeral_5m_input_tokens": 3952
     },
-    "cache_creation_input_tokens": 3832,
-    "cache_read_input_tokens": 7945,
+    "cache_creation_input_tokens": 3952,
+    "cache_read_input_tokens": 7571,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 296,
+    "output_tokens": 247,
     "output_tokens_details": {
-      "thinking_tokens": 71
+      "thinking_tokens": 0
     },
     "service_tier": "standard",
     "speed": "standard"

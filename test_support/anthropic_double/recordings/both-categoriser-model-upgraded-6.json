@@ -2,24 +2,24 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQSpwgKEAgTGAI4AUIIdGhpbmtpbmcSDGVjAGgTa/LkuefKURoMV1FUdhtSa1ZUGRhBIjC/9YHJ+TLzut3NK4rHBvjMAwjP7OF1twYE21wstIF5XfXZYd4tKQRHxXChOkBG3IkqxAdm2WxmnJgDuhgDpg1k0HsZT+yp27UPQX44ZGPRIDK+X/vhiAPdTRQOj7MVuhYW0gobZh3bAHO+pyqb4daRQuVYd/yyEBcpvgY8tuPHdDaAaMA9raleLums7n4gCfe2uP6HBX/n+r+8LkBevpbxwdRbNZvMB5joV+CAIVIQdZ/lBt2nzvHsrgGPzQKEV+jugILMOEQAVIPywWtAXhYJ3SswIPMIOlKA/4HaT+CDYRrd6+7tTVI7nBWddeSB5JMuorZB4jyUWkLUhqh8Ip92ImbL0gHMJKZPfRUUZy+M9qF7bvIsrJYmZ7yB3/xKRGyCetjRR77i6rjrtsm44ro1EofZ3yc80hvoZDByaCf+DVk+euIo5dnt6FLzO6yHnUsepbaRmoS3CIzwm8wZuuXZq5nqo2V39lmrkjxJm7ldCNXmMpGgWqbGY/WoLq8rTflV7MtL2Va1XoDV/vxoDbXw+kvsC/+t89hjyLS+ACZlMUqiqxtksC8pGwUr37rzqT36XtvSP74ZgSuwF+SDLhZE9gXo63d9xoINqOKxnYEfIXRNKGnbrDr6NSsz3u3pr6R3fYAQu3jghtvi+4TbP4R+1dWIr6quxxWdSCPvkt//cltVvzlSQp3MnjO9HLU/WD2HvsKZ18vUYA14KBfsqiQTlTnOunOTzRExo/37/jnPFrLRQxk4NJAKFTmAORvkkhfJsFsRea4z/gzSMWIXy5eaZQG/zEYx82HW5v2CEceEkjvRksRFdlq1aHv+aOrUWVE4g/rO5K/JjeOSOw4zANqgCkC98QmYRl5VfkjctOFT6wa0ggWoVwKGt/16tSg7qBbkFSF7j4vorxD2AkiMuEUyfOmCGIIv4x8jLFk6Mbqpk6i8jCVejesPFhQSn8Z+aGKFTkH6a0wQr42AiMtb+zzxQkHq77Kv65N3svu7p9grcLgj8pJCsFOfYa61svWg9Z2QNp74a19fPnUfIWzKiP8KDp55C2x9lkHfsPteCdgWzmTeXO0NySJkGcavJCEouQRXCgwJqUhjeJH+vMxYmWcn7BbFrzRX7wZOEY/i16Raqhz6X7H5TfzlAl0yT9XDHFY2ogIp18udNMfaPnFklRCg1D8dzUOKke3J3irjf8Dt6cetsehh/IKDgPRM4HXNgPbMHb97yeMVq3iawXclX7hMcQKOV0dlefpMT1CiRLwffWNXXWrDxclOAjNQqx9BEY47zgiazEYq15BAjmKo06t8F55fFhB35iCMQRV+LjmDxGIPxTBSOFD51feFOq3NnPhYNC4xCVLMGAE=",
-      "thinking": "The model seems to expect lowercased input, while categorise passes words in their original case. The simplest fix looks like lowercasing the title inside categorise, since the vocabulary is lowercase anyway. Before I change it, I need to check the other callers of categorise.\n\n",
+      "signature": "CAQSgwgKEAgUGAI4AUIIdGhpbmtpbmcSDPQfEsQlA7eBvTLrIRoMeUfLGbo6CRQtXi8CIjBgeO3KQGiDmBkaLt0L29RV5WBeoHhHBrMzgMVhJRYLCkRcANyHYJCilMig75Kxsx8qoAeKUE3JwsFwIqzK87au+S8hZ7pHAziLLMAqyLM7nj30zA05gDTjwk5FiHHvpUZly23BQX9L0YXdbqRWVmtz1t4DXRuKIN9hxZrtt7PsZRYz76g9/RRlCAnWQ/dUr+W/CoUMGsIowfCWRvB0EywcZqiOB9CyJBHNsyuWOLLlNJYIuse5N7SWVnLS/ZXm8wLw+s1n55DqU2+UubqJ79V66Ul0jZtnGLg8JzVec25HmSfarZ88Rb2tAn9NWyCHYFYCPcT7KJPJkIAWSRh29lOhefambKxe2tqTsONoKtkCSffQ7qG6fXfn6fJmCaalTqEQjooJafmY+c29OtAt4j11Fm9JleDFO52a2nTdtmIf9ORLsuuRX3+Wzg3RkesmyxueFMhrp5jWcnrSeoyB1afyGio+A5tnA5tK5R5fod+Kymq6DikoFGV/VKuEjoyfhIuh9YZXLrvN6PmWX+ZNGBIpFJqWjCVKwnu0Ksx4BZelUOiIiYRJs1c2XdHyH+L1i72ImKcjqhHMbJnEjEN3ntRcYhn9iWGhl3FiaWKpP8vu997ycizuDA/JnSdQWf9JePiu+L/CpO2JoavZNryR7EIe2Qf8urQGz6QOXwrjXCpb9r19tt1fS1MQvBv+BAeAR2yrZMcAGN2L18X7OAtpDfwIOQVJoMpcuBhHLTlgktPYrWZAZ+f1PhRrEl2PkyvuNuXGCRphUqELPW26ijSzGWAK1F8DUvTx2GxxcuacBGvPqga9Y52aFcqevvy+KubIoyWjcz38ifdSs7Flc/cHo+qt1jNqgj73/LvP520l9zd1bMe2kiVQarzpheMZBHEffm6dvCeNQnkQ5BLkmf5kPha6QaqNqjeJH5N7VNxr7hpanQXw+5W/2KU5GZGIH0pAWQ5sWUpHDDoEpwo98kFXzz5AOC0mLhA3rZm8TBC648feBNqticWoQzYVOmegKTJHRae9yDzq8agCPU/sZFG8BUDnvNtgvGNOKQTvE/Bl/i361vQ1alpEuc2pEFPTAIejnk6MgBWLDKRB+1PMvsVLzycDayyDKyrNmYJ7JTBo173+oTFT2bGTblxQC4OanL0hlMFqqLDgb9Zei/p91uQl2EVRbeFsaW4CrSXaIikN1GKJOe8AGQwx4u0FYNDW37i8t9iS0OeiY8JE4uUJPnrTga1dhoZu00sN86qvehFPJRQc9FFclLS8CkSnVg30Jp3vuaQrFflzbwVbtxj8DkHSBE/HFpJcGAE=",
+      "thinking": "I've traced the fault to categorise passing raw-case words to v2, which doesn't lowercase them. The fix is to lowercase titles inside categorise, matching what the pipeline does at training time, so `title.lower().split()` should do it, and that would hold for V1 too. The signature stays the same, so callers shouldn't need changes. I'm going to run a quick search to see whether anything calls model.predict directly, bypassing categorise.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01M6PQzsf93C2Ub2jTaJoqje",
+      "id": "toolu_01K9yeWVbRUH5ovx5prNztt7",
       "input": {
-        "query": "categorise("
+        "query": ".predict("
       },
       "name": "search_repository",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgxE6C6CSvNpbV4NeFKW6",
+  "id": "msg_011ChkKnyjwpJvMK8AE1UsXN",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -29,15 +29,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 120
+      "ephemeral_5m_input_tokens": 3361
     },
-    "cache_creation_input_tokens": 120,
-    "cache_read_input_tokens": 7349,
+    "cache_creation_input_tokens": 3361,
+    "cache_read_input_tokens": 4115,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 206,
+    "output_tokens": 201,
     "output_tokens_details": {
-      "thinking_tokens": 154
+      "thinking_tokens": 149
     },
     "service_tier": "standard",
     "speed": "standard"

@@ -2,29 +2,155 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQS3ggKEAgTGAI4AUIIdGhpbmtpbmcSDClZmxprltTPBVzJARoM9dAkcrIDoiqXhM7RIjCDbQgFL1XE1C1m9+91G+U8Q7RqAmYBuyoE1kMMJUqOXRZfH2Fm8w4Y5W5Sb6SFjbkq+wfgSQU4jmlQ7g/rBn85gDkGdnoApSspgzt73dLEn3pS4BUrc4A0OqAH251JWluiHWL3FDVLPCRwkAxRdwa+pXlQush7RLcXgkuaRb3m7caGWCV5UMt84rwBeT6RUEIKCvCRUhh0CNQtKaA0tLZaIkG0c5GI24yTiV6CLaIlTXPQH/aatHFR5frrneVA9QGWbpIfpwlfAAstwcbMV86MuNiLwgEWzn65tY6tEX9lS6rbr4YNjJHva5SwhhmpWMuQ8JmEZMuUMsnrJzU+dLWoYZTMzzX71HcHwWs3l7Jk0Ss3iC4DdE1KLtr+jcErPa+ird7Fpy2N3v+9YHkn62oD8xPkbpzFC7pn09Y9vHOFRCkfQ4TUPGmYZTQ3hOVx5FicE+w0IsNbRWnnIJxFHOigwNTuZN5UVZ0VWmea3CSAraC23BVVpfir+Qj0dcvw4OGwUAffkLRscut51S2feisH184XQmIaNLFez/OzEbLuSrYdu6D9Q7XebXtV3bG9hajOzex4esp6g/R52jmTUyaFc7yudbj86NvGSyga0tfvzbVBYT3fkw2DbICNNSHb5XqOptx+a2HnZ7MKDjdhB7LSlkKW1JVwiE79vm4Yvq/NqKos06FumX3K7KQfscwpyRSM49Nbq0qALtaJfOx7FCipauMl/jpDm8jT9J5QzMJLl8PQZ23m4fh87qbGeoao0+jvwFoolBYChRfPH13/rTEM0MzobuVjObPkLoIM/N8reF4E3DueIun9Q3Le8nbXgshiQkT69wkIMTxCiKke+Aomr31avj8QVtwlNgN/9aTc6PatXmnw8gtTlXfdMp//CcrEb88BDURPWGS+Yuj0gKC37YADpVvRNrneP25IugG5oiCIyBDvv8KgBTTpeSvnF/B52YyIioyBBa1pzWqT8psZutGA/DGArL+yUN7eZtbt5f28xzXwLp0IVCdaxy9f0A3/aoZVwaXgcKb4418lsJFOYmz4mWvYJzQ6EuZGhByi5QNUhMI89nRmyz+EMnx/agh0rv88iV5XwzIsR9zWOUE5xA7ROZiytR2YNy6ISo07G8aeZ6gGTVjBrMwGYCIJcxJS+HNTX2oqpW49ZsC1nCrtzXxbCUUZCbMH4BKJgtJxvKHI71pQjIBrw4l+q8ateldAEBtc/msEeCfdjnRAjH51P74Cccgr6mqvNE8sIjPxMnzx4tUkZMoxrlOFj6xz5CqZpn/7fvMXeBCdm31Iw8EMVRUB3+2Q94zf3RKwFr33lb/5YOrSU/0OBBEQSkqT1ySp2ScJFQIeBeZGApdQRQPthcVdBMJ2MjBLucJKic3VRwE//NHp+yhwzYF/nvkhj20SXCtcnPGOq16dJACiUBgB",
-      "thinking": "I'm lining up the causal chain: slow responses, the cache refusing lookups, lookups being sent to a new port, and then nothing listening there. I'm checking whether the refusals are the result of the port change or a separate cause, since the last step seems to explain the one before it.\n\nI'm settling on the order 1, 2, 3, 4, since the first and last steps are fixed and swapping the middle two would make the link from slowness to the port change less direct.\n\n",
+      "signature": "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",
+      "thinking": "I'm laying out the postmortem, starting with the symptom: account pages loaded slowly for shoppers. I'll attach the median response time to the AL1 metric as the evidence for that.\n\nI'm checking the causal chain, starting with the cache lookups refused for port 6380 and tracing the deploy that changed the port from 6379, while still weighing whether an earlier deploy can be ruled out.\n\nI'm confirming the earlier deploy is ruled out: the metrics I read cover the stretch between it and the onset, and the service measured healthy there. The rollback to that earlier revision also recovered the service, which I'm citing alongside the flag history showing no changes.\n\nI'm working out how the chain should end: the change step is where the port moved, and I'm weighing whether one more step should say why moving the port broke the service.\n\nI'm deciding how to order the chain: symptom first, then the refused cache lookups and the recomputing fallback, then the deploy that set the port to {D1.2}, with the earlier revision already ruled out. The last step will say that nothing at the cache host accepted connections on that port.\n\nI'm moving on to the contributing factors, starting with the missing pre-deploy check on the cache address, which the current fix doesn't cover.\n\nI'm turning to the detection gap: no alert fired on the cache lookup failures, so the problem only surfaced through the latency alert, which waits five minutes before firing. I'm also weighing whether nobody being paged is a separate contributing factor, since the alert isn't routed to on-call.\n\nI'm moving into the remaining contributing factors, and I'm looking at how the rollout reached every replica at once with no canary in the record, which a latency-gated canary would have caught before most of the fleet took the bad port. I'm also working out the action items, starting with a pre-deploy check that the configured cache address accepts connections, since the current fix only covers this one port.\n\nI'm settling the action items for the contributing factors: a pre-deploy check that the configured cache host and port accept connections before a deploy goes through, an alert on cache lookup failures so the problem shows up at the first refused lookup, and a progressive canary rollout that halts when median latency rises. I'm also noting the on-call paging link for the latency alert, and that Argus's handling is the one thing to record under what went well.\n\nI'm noting the rollback of io-shop, which Argus carried out, and the timing of the investigator's linking of the slowdown to the port change. I'm also checking that the mitigator confirmed the rollback by watching the alert series, and that the code-fix agent proposed a draft pull request with a regression test.\n\nI'm going through the remaining lessons: the page's fallback kept serving correct responses while the cache was unreachable, which is by design, so I'll list that under what went well. Nobody being paged is the one thing that went wrong. I don't see a chance factor to record, so that list stays empty, and I'm noting that the repository still holds the old port value as the open risk.\n\nI'm settling on the plain-words cause: a configuration change pointed the account page at the wrong address for its fast lookup store, so lookups were refused and every page had to recompute its figures from scratch, which made it slower.\n\nI'm weighing how the symptom should read in the postmortem: the typical response time rose well above normal while failed requests stayed at their usual level, and the AL1 alert is the evidence I'll cite for it. I'm also considering the assumption that the slow responses came from recomputing, since the page's own comment says so, though the recompute time was never measured separately.\n\nI'm checking the ruled-out items next: the deploy of 544cef3 is cleared because the service measured healthy with it in place, which the metrics read before onset (T5) shows, and the rollback to it (T22, T23) brought the service back. I'm also noting that no flag changes appear in the hour before the onset (T17).\n\nI'm checking the step citations and dates for the causal chain, then working out the contributing-factor fields so the write-up can be finalized.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01LLTTrFSjnTRzN4ZeSX2UZj",
+      "id": "toolu_01CMeK1xdnYLRqe3LgwPUYWv",
       "input": {
-        "order": [
-          1,
-          2,
-          3,
-          4
-        ]
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Add a pre-deploy check for changes to io-shop's deployment configuration that tries to connect to the configured cache host and port from the cluster, and blocks the deploy if no connection is accepted.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Add an alert on io-shop summary-cache lookup failures, such as refused connections, separate from the latency alert.",
+            "type": "detect"
+          },
+          {
+            "answers": [
+              "CF-3"
+            ],
+            "item": "Roll out io-shop deploys in stages, to a canary first, and halt the rollout automatically when median latency rises.",
+            "type": "prevent"
+          },
+          {
+            "answers": [],
+            "item": "Route the HighLatency alert on io-shop to on-call paging, so that a person is paged when it fires.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1",
+              "Gbac1"
+            ],
+            "ruled_out": [],
+            "step": "Shoppers' account pages loaded slowly. The time the service took to answer a typical request rose well above its usual level, while the share of failed requests did not rise."
+          },
+          {
+            "cites": [
+              "Gd3f7",
+              "S1"
+            ],
+            "ruled_out": [],
+            "step": "Every summary-cache lookup the account page made was refused. The page recomputes a shopper's spend figure whenever the cache cannot be reached, so instead of reading a ready result it did that slower work on each request."
+          },
+          {
+            "cites": [
+              "P2",
+              "D1",
+              "T14",
+              "S1"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T5",
+                  "M1",
+                  "T22",
+                  "T23"
+                ],
+                "what": "The earlier deploy of revision 544cef36a8eaf45c5b030c3d5c21473d8176cef3. The metrics read covered the stretch between it and the onset, and the service was at its normal level then. After the rollback put this revision back in place, the service was no longer at the incident's level."
+              },
+              {
+                "cites": [
+                  "T17"
+                ],
+                "what": "A feature flag change. The flag provider's history showed no flag changes by anyone but Argus in the hour before the incident was read."
+              }
+            ],
+            "step": "The lookups went to port {D1.2} because the deploy of revision 0d8e826225f0de73958a8a8dd3d867b2ae249e72 at {P2.1} changed the cache port in deploy/values-production.yaml from {D1.1} to {D1.2}. As of {T14.1}, all {T14.2} replicas ran that revision, with the port set to {S1.3}."
+          },
+          {
+            "cites": [
+              "Gd3f7"
+            ],
+            "ruled_out": [],
+            "step": "Connections to the cache at the new port were refused, so the change cut the account page off from its cache."
+          }
+        ],
+        "cause_in_plain_words": "A configuration change pointed the shop's account page at the wrong address for the store it uses to look up ready-made results, so every lookup was turned away and each page had to work its figures out from scratch, which is slower.",
+        "cause_rests_on_an_unrun_reading": false,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "No check was seen, in review or at deploy, that confirms the cache address in the deployment configuration accepts connections before the change goes out.",
+            "had_it_been_otherwise": "The wrong port would have been caught before the deploy reached production, and account pages would not have slowed.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No alert on failed summary-cache lookups was seen. The page's fallback hides an unreachable cache from shoppers except as slowness, so the fault was found only by the median-latency alert, after that rule's wait.",
+            "had_it_been_otherwise": "The refused lookups would have raised an alert from the first refusal, so the response could have started sooner.",
+            "label": "CF-2"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No staged or canary rollout with a latency check was seen for io-shop deploys. By the time the rollout was read, the new revision ran on every replica.",
+            "had_it_been_otherwise": "The rollout could have been halted while only some replicas ran the wrong port, so fewer page loads would have been slow.",
+            "label": "CF-3"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent formed a single candidate, C1, which tied the slowdown to the deploy's cache-port change.",
+              "timed_by": "T15"
+            },
+            {
+              "item": "The Mitigator rolled back the io-shop deployment.",
+              "timed_by": "T20"
+            },
+            {
+              "item": "The Mitigator confirmed the rollback by watching for the service to leave the incident's level, and found it had.",
+              "timed_by": "T23"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as a draft pull request, with a new test.",
+              "timed_by": "T25"
+            },
+            {
+              "item": "While the cache could not be reached, the account page's fallback kept serving correct pages, so the share of failed requests did not rise."
+            }
+          ],
+          "went_wrong": [
+            "Nobody was paged: the HighLatency alert was not linked to an on-call incident."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "The deploy moved the account page's summary-cache address to port {D1.2}, and connections to that port are refused. Every cache lookup therefore failed, and the page fell back to working out each shopper's spend figure from scratch on every request. The page stayed correct but became much slower.",
+        "still_at_risk": "Account pages could slow down again in the same way if revision 0d8e826225f0de73958a8a8dd3d867b2ae249e72, or any later revision that still has the wrong cache port, is deployed to io-shop again.",
+        "symptom": "Shoppers' account pages loaded slowly"
       },
-      "name": "order_chain",
+      "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgxC4doEUhqXz4WNMMB7A",
+  "id": "msg_011ChkDPf9AnvP8B8aepBnpz",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -34,15 +160,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1253
+      "ephemeral_5m_input_tokens": 10877
     },
-    "cache_creation_input_tokens": 1253,
+    "cache_creation_input_tokens": 10877,
     "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 275,
+    "output_tokens": 5781,
     "output_tokens_details": {
-      "thinking_tokens": 217
+      "thinking_tokens": 3724
     },
     "service_tier": "standard",
     "speed": "standard"

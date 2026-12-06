@@ -2,33 +2,35 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQSoQUKEAgTGAI4AUIIdGhpbmtpbmcSDFGn4euhbNlcrIAhhhoMmISviwWYkt4xLOLyIjCjPkrNbFCbpMXAozFBDJyCf0MLn/83aDmfxcewTKkfFlXooS0g0wn96OUZWRZk8k4qvgQNO09jv+8W3yRwSuqc7o9Cr3F9uCsAqQcYtVZTJ4HU4w9Pqk4SoaJmFzPYApdBGROBh4ILbMKXizAiopdv1savnU30CgXuL/svGmk69JY5tfeIVl76rEHetf+89TELi5IH+XvPVOW7EjrTRoDsj4aZRhQdBWaggbBIv5y+QyLqBANPbu6ImyjRt/MLYNPEQhRlhdxRAN0O7v4izRy0do+XPD1fHWVxcMCIzq/qhxtaK/K46EFKtBTEuMa3hNwhBIL5fjZEYdsWiVkftsWRJaYrh+EroP89VdGCo1FEF9U3xVX6P2M8p8eKnWLYAs3d/L1ObhSaclkyP4rtDytpyrMwYoUppX8UNUeyvkRzHJbEHnjSsYUjyQGqBFn25shii+Hs5Cqo2G8vsyRb32KeLDKAKMWWWzrmql3UwBBxWQQKrMHWDcLMvL86SwKmZqa8c2rhGIn9kh2pV8yTxbnv1qRPAzyF4CpYWeeaNsH/MJAVY2cperZsv+7KnNkRcniT3O0JCMbwfNeoi9tY7G24oGTnnNWxV2L9QS1/mdbMNOcUtMpoWTrfGsKgVYyk5qCHvyBjPKlydvWe194BqahOE6vE9J7+oz2XiAGPJ1JzfOEFsfwxU0a84uvrwCTI5RGPGC3P9Q7MS1+3yB7UKy2W9nmCaAd+9YwCfvw5fvyqcw5dJTwS9dJ1+Q9vH92i9XVvlFJjAYH3ooebDNa7vr4gEWje5+bdKU36TJ7E/3KuOEm7bihfrI+FQKXOhK6ygjOWGAE=",
-      "thinking": "I'm looking at the bug where each purchase re-adds all the earlier ones, so the wording needs to be fixed.\n\n",
+      "signature": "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",
+      "thinking": "I'm drafting the postmortem now, starting with the symptom: shoppers saw slow shop pages, measured as p95 latency across all requests. I'm keeping the title focused on shoppers and noting that the slowdown began with a load rise rather than a deploy. Next I'm working through the causal chain, beginning with the rise in p95 latency for requests to io-shop.\n\nI'm laying out the causal chain now: requests to io-shop slowed as p95 latency rose. Requests were queuing for CPU because usage hit the service's CPU limit, and scaling out ended it. The underlying change was a steady rise in request volume, while deploys and flag changes are ruled out.\n\nI'm now settling the root cause: demand rose well past its earlier level while io-shop kept a fixed number of replicas and fixed CPU limits, so CPU use hit the limit and requests queued, which pushed latency up.\n\nI'm settling the contributing factors now: the service stayed on a fixed replica count until Argus scaled it by hand, so autoscaling on CPU or request rate for io-shop would stop the limit from being reached. I'm also looking at the account page's spend summary as a possible source of extra per-request work, though that part is still taking shape.\n\nI'm deciding how to treat the nobody-was-paged finding: it's a gap in the response rather than something that made the incident longer, so I'll record it under what went wrong and add a process action item for paging.\n\nI'm turning to the contributing factors: the service stayed at a fixed replica count until someone scaled it by hand, so it hadn't been checking load against its CPU limit. I'm also weighing whether a CPU alert near the limit would have caught this earlier than the latency alert did, and I'm planning a detection action item for that.\n\nI'm now setting the autoscaling action item for io-shop on CPU use, so replicas get added as load rises and the CPU limit isn't hit again. I'm also weighing a capacity alert for when CPU nears its limit, and routing the latency alert to on-call paging.\n\nI'm settling the autoscaling item now: the scale-out was done by hand with automatic sync off, and once the repository says what should run, sync can come back on. I'm also weighing whether to record the scaled-out replica count in the repository so turning sync back on doesn't revert it, though that's already covered by the existing sync item.\n\nI'm now checking what the went-well list should cover: the investigator's reading of metrics, changes and logs that ruled out deploys and flag changes, Argus checking the flag provider history, the reversible scale-out, the confirmation after waiting, and the draft PR from Code-Fix.\n\nI'm noting that nobody was paged during the slowdown, which is a gap in the response. I'm also looking at the timing: the scale-out and the return to normal are both recorded at 08:53:28, so the recovery may have coincided with the change, and I'm not assuming the new replicas caused it.\n\nI'm checking whether the scale-out actually ended the slowdown: the metrics show recovery at the same instant as the scale-out, and the record doesn't say when the new replicas started serving, so I won't assume they caused it. I'm also noting that the replica count before and after the scale-out isn't recorded, so I'll mention only the starting count.\n\nI'm checking which changes and flag edits were already ruled out, and whether the account page's error rate could be the cause; its warnings stayed within their usual range and peaked before the onset, so I'm treating that as evidence against it.\n\nI'm checking the account page's error rate against the onset time: its warnings peaked at 08:44, two minutes before the slowdown began, so I'm treating that as evidence against it as the cause. Next I'm phrasing the cause in plain terms: request volume grew, the service's fixed computing power ran out, and requests waited their turn.\n\nI'm checking the symptom wording: shop requests slowed for shoppers, with the time within which nearly all requests completed rising well above its usual level and no more requests failing than before. Next I'm setting out the CPU step: requests waited because the service's CPU use reached its limit during the slowdown, and adding capacity ended it.\n\nI'm checking the step about scaling: the service ran on a fixed number of replicas, and the raised load outgrew its CPU limit. I'm also making sure the replica count I state is the one read at that earlier point, not a later one.\n\nI'm writing out the contributing factors now: no automatic scaling for io-shop was in place, so the replica count stayed put until the Mitigator added capacity by hand, and the account page's spend summary may be doing repeated work per purchase that eats CPU faster. I'm also noting that no alert on CPU nearing its limit was in place, and the latency alert only caught the slowdown after requests had already queued.\n\nI'm listing the action items: autoscaling for io-shop on CPU use, an alert when CPU nears its limit, and routing the HighLatency alert to on-call paging. I'm also noting that the timing of the scale-out and the return to normal coincides, so I'm leaving that unassumed in the assumptions.\n\nI'm making sure the nobody-was-paged point is in the record: the alert was linked to no on-call incident, so no one got paged during the slowdown.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01FRKh3xvHhqrxBqG5eqzvGV",
+      "id": "toolu_017yGrANSqmR15iD7EzJavp4",
       "input": {
         "action_items": [
           {
             "answers": [
               "CF-1"
             ],
-            "item": "Set up CPU-based autoscaling for the io-shop deployment so that its replica count grows with request volume before CPU reaches its limit.",
+            "item": "Add automatic scaling to io-shop's deployment, through its repository, so that replicas are added as CPU use rises.",
             "type": "prevent"
           },
           {
-            "answers": [],
-            "item": "Route the HighLatency alert on io-shop to an on-call person so that someone is paged when it fires.",
+            "answers": [
+              "CF-3"
+            ],
+            "item": "Add an alert that fires when io-shop's CPU use approaches its CPU limit.",
             "type": "detect"
           },
           {
             "answers": [],
-            "item": "Rework typical_spend_per_item in src/io_shop/typical_spend.py, which Code-Fix's reading describes as quadratic, before the typical-purchase rollout flag is widened.",
-            "type": "prevent"
+            "item": "Route io-shop's HighLatency alert to the on-call rotation so that a person is paged when it fires.",
+            "type": "process"
           }
         ],
         "causal_chain": [
@@ -38,100 +40,113 @@
               "T6"
             ],
             "ruled_out": [],
-            "step": "People using the shop waited much longer for responses: from the onset, the response time that nearly all requests stay under climbed far above its usual level, and the latency alert fired."
+            "step": "Shoppers' requests to io-shop slowed down: the time within which nearly all requests finished rose far above its usual level. No more requests failed than before."
           },
           {
             "cites": [
-              "R2"
+              "R2",
+              "M1",
+              "T20"
             ],
             "ruled_out": [],
-            "step": "Requests were waiting for CPU: the service's CPU use rose to the limit set for it and stayed close to that limit while the service was broken."
+            "step": "Requests had to wait for CPU. While the service was broken, its CPU use rose to the service's CPU limit, and adding capacity ended the slowdown."
           },
           {
             "cites": [
               "R1",
-              "T9",
-              "T12"
+              "R2"
             ],
             "ruled_out": [
               {
                 "cites": [
-                  "T9"
+                  "T9",
+                  "T14"
                 ],
-                "what": "A deploy, release or flag change on io-shop: no production changes came back for the day before the onset."
+                "what": "A deploy, release or flag change: no production changes came back for the day before the onset, and the flag provider showed no flag changes by anyone but Argus in the hour before Argus read it."
               },
               {
                 "cites": [
-                  "T12"
+                  "Gbac1",
+                  "G46bc"
                 ],
-                "what": "A flag change made by anyone other than Argus: the flag provider's history showed none in the hour before it was read."
+                "what": "A failure in the account page: its error-rate warnings stayed within their usual range and peaked before the onset. Its errors were shoppers closing the connection, and these were seen from before the onset."
               }
             ],
-            "step": "The CPU filled up because request volume climbed far above its earlier level. Nothing about the service changed: the change that set the incident off was the rise in load."
+            "step": "Request volume rose steadily to several times its level before the onset, and CPU use climbed with it."
           },
           {
             "cites": [
               "T7",
-              "R1",
+              "T21",
               "R2"
             ],
             "ruled_out": [],
-            "step": "The higher volume outgrew the fixed CPU that the service's {T7.2} replicas had as of T7."
+            "step": "io-shop ran on a fixed {T7.2} replicas when read at {T7.1}, and the raised load outgrew the CPU their limit allowed."
           }
         ],
-        "cause_in_plain_words": "Far more requests than usual reached the shop and used up the fixed amount of computing power its servers had, so requests had to wait their turn; the shop's account page likely also does much more work per request than it needs to, which made that limit come sooner.",
+        "cause_in_plain_words": "Far more shoppers' requests arrived than before, and the shop had a fixed amount of computing power that this demand used up, so requests had to wait their turn.",
         "cause_rests_on_an_unrun_reading": false,
         "contributing_factors": [
           {
             "addressed_by": [],
-            "factor": "The service did not add replicas as load grew. It stayed at {T7.2} replicas (as of T7) until the Mitigator scaled it out by hand. No autoscaling of io-shop was seen in the record.",
-            "had_it_been_otherwise": "Replicas would have been added as request volume climbed, before CPU reached its limit. Requests would not have queued, or the slow stretch would have been shorter.",
+            "factor": "No automatic scaling of io-shop was seen. The replica count stayed where it was as the load rose, until the Mitigator scaled it out by hand.",
+            "had_it_been_otherwise": "Replicas would have been added as the load rose. CPU use would have stayed below the limit, which would have stopped or shortened the slowdown.",
             "label": "CF-1"
           },
           {
             "addressed_by": [
               "AI-2"
             ],
-            "factor": "According to Code-Fix's reading of src/io_shop/spend_summary.py, on the account page's default path (when neither rollout flag is set), each render likely re-adds every purchase up to each one in turn, a growing prefix of the shopper's history, where a single pass would give the same number. That would make each request cost far more CPU than its answer needs. Nothing ran this reading.",
-            "had_it_been_otherwise": "Each request would likely have cost much less CPU, so the same rise in volume would have reached the CPU limit later or not at all.",
+            "factor": "Code-Fix read the source, but nothing ran that reading. By that reading, on the account page path taken when a request is in neither rollout and the cache gave no figure, the spend summary likely adds up a shopper's purchases again for each purchase. That work grows quadratically with the length of the purchase history, on every such request.",
+            "had_it_been_otherwise": "Each such request would have cost less CPU, so the same load would have reached the CPU limit later or not at all.",
             "label": "CF-2"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No alert on io-shop's CPU use nearing its limit was seen. The slowdown was found by the latency alert, after requests had already slowed.",
+            "had_it_been_otherwise": "The rising CPU use could have been caught, and capacity added, before requests began waiting for CPU.",
+            "label": "CF-3"
           }
         ],
         "lessons": {
           "got_lucky": [],
           "went_well": [
             {
-              "item": "Argus read the flag provider's history itself before acting and found no flag changes by anyone else.",
+              "item": "The Investigator Agent read the service's metrics, production changes and log lines, and formed a single candidate cause, demand saturation, which the record later confirmed.",
               "timed_by": "T12"
             },
             {
-              "item": "The Mitigator scaled out the io-shop deployment for C1.",
-              "timed_by": "T15"
+              "item": "Argus checked the flag provider's history and found no flag changes by anyone else before acting.",
+              "timed_by": "T14"
             },
             {
-              "item": "The Mitigator checked the service against its metrics before judging the action confirmed, rather than assuming the scale-out had worked.",
-              "timed_by": "T18"
+              "item": "The Mitigator scaled out io-shop's deployment, an action that can be put back.",
+              "timed_by": "T17"
             },
             {
-              "item": "The Code-Fix Agent proposed a fix as a draft pull request for a person to review.",
+              "item": "The Mitigator watched the service until it was no longer at the incident's level, then judged the scale-out confirmed.",
               "timed_by": "T20"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as draft pull request #640 for a person to review.",
+              "timed_by": "T22"
             }
           ],
           "went_wrong": [
-            "Nobody was paged: no on-call incident was linked to the alert, so no person was brought in when it fired."
+            "Nobody was paged: the alert was linked to no on-call incident."
           ]
         },
         "reaches_a_cause": true,
-        "root_cause": "Request volume to io-shop rose well above its earlier level while the service ran on a fixed amount of CPU ({T7.2} replicas, each under a CPU limit, as of T7). CPU use climbed to that limit, so requests had to wait for CPU and response times stretched.",
-        "still_at_risk": "Another rise in request volume could use up the service's CPU again and slow its responses the same way.",
-        "symptom": "Shop pages responded slowly"
+        "root_cause": "Request volume to io-shop rose steadily to several times its earlier level while the service ran on a fixed number of replicas under a fixed CPU limit. Its CPU use reached that limit, so requests had to wait for CPU and took much longer to complete.",
+        "still_at_risk": "Another rise in demand like this one could again use up io-shop's CPU and slow requests for shoppers.",
+        "symptom": "Shop requests slowed for shoppers"
       },
       "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgvNqAEi86v5uewCC1AYH",
+  "id": "msg_011ChkCEX7r8chW4xnYAyaZ9",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -141,15 +156,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1902
+      "ephemeral_5m_input_tokens": 9788
     },
-    "cache_creation_input_tokens": 1902,
-    "cache_read_input_tokens": 9247,
+    "cache_creation_input_tokens": 9788,
+    "cache_read_input_tokens": 0,
     "inference_geo": "global",
-    "input_tokens": 2,
-    "output_tokens": 1750,
+    "input_tokens": 4,
+    "output_tokens": 6279,
     "output_tokens_details": {
-      "thinking_tokens": 28
+      "thinking_tokens": 4430
     },
     "service_tier": "standard",
     "speed": "standard"

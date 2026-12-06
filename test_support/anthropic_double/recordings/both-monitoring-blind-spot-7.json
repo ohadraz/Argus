@@ -2,146 +2,25 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm looking at the incident: metrics went dark after deploy P2 renamed the metrics port from \"metrics\" to \"http-metrics,\" while the logs show the service still serving at about the same error and disconnect rates as before.\n\nI'm working through the causal chain: nobody using the shop saw a problem, but its metrics stopped being collected. The likely cause is the deploy P2 renaming the metrics port, and I'm checking whether the earlier change P1 could explain it, since metrics were still present after that one.\n\nI've ruled out the earlier change P1: metrics were still readable with P1 in place, and rolling back to P1's revision brought them back. Flag changes are also off the table, since nobody but the automation touched them. That leaves the rename in P2 as the cause, most likely because the scrape config's selector still matches the old port name.\n\nI'm checking whether the mechanism actually holds: the scrape config selects targets by port name, so a name nothing matches would stop collection, and restoring the old name restored metrics, but the specific scrape.yaml selector value still comes from a file read rather than a diff.\n\nI'm settling the root cause now: the scrape selects targets by port name, and the deploy renamed the port while the scrape selector was left alone, so the scraper matched nothing even as the shop kept serving.\n\nI'm settling on the chain now: the deploy at P2 changed the metrics port name from \"metrics\" to \"http-metrics,\" and the scrape configuration was left selecting the old name, so the scraper found no target.\n\nI'm settling the mechanism now: the deploy renamed the shop's metrics port in the production values file, and the scrape configuration, which the deploy left alone, selects its target by that name, so it no longer matches anything.\n\nI'm listing the contributing factors now, starting with the missing check: nothing seems to confirm that the port name in the values file matches what the scrape configuration selects, and a check there would have caught the rename before it shipped. I'm also weighing which follow-up item should address it, leaning toward a consistency check run in the pre-merge pipeline for every change like this one.\n\nI'm now considering whether nobody was paged, since the MetricsAbsent alert links to no on-call, and wondering if that would have shortened the incident.\n\nI'm weighing whether the alert's delay is itself a contributing factor, since the record doesn't show what accounted for the rest of the time before it fired. I'll keep that question open rather than assume it.\n\nI'm drafting a contributing factor on the alert's delay: the record doesn't show what took the extra time beyond the evaluation and scrape allowance, so I'd propose an item to find and remove it. I'm also considering a third factor, that no post-deploy check confirmed the scraper still had a target for the shop, which would have caught the rollout.\n\nI'm drafting the action items: a pre-merge check on the port name, a post-deploy check that the shop still has a scrape target, and an investigation into the alert's delay. I'm also noting the paging gap as a process item. Next, I'm starting on the lessons, beginning with what went well: the rollback and the link from the stop to the deploy.\n\nI'm going through the remaining sections of the review: a went-wrong note that nobody was paged, and a list of assumptions I'm still checking, like the rollback confirmation and the scrape selector that I only have through a file read.\n\nI'm settling how the still-at-risk note should read: any deploy of what the repository now holds could stop the shop's metrics again, and a rename of the port in one of the two files but not the other could do the same at any time.\n\nI'm settling the root cause in plain terms: the scrape configuration finds the shop's metrics endpoint by port name rather than number, and the deploy changed that name in the production values file without touching the scrape configuration, so the scraper had nothing to collect from.\n\nI'm checking the chain's first step: the shop's users saw nothing wrong, and what showed up instead was its metrics no longer arriving. I'm also confirming the earlier revision isn't the source, since its metrics were readable and the timing doesn't point to it.\n\nI'm drafting the went-well list now, starting with the rollback, which the Mitigation Agent carried out on the deployment after confirming the metrics could be read again. Next I'm checking how the Investigator Agent tied the stop to what the deployment changed, then noting that the Code-Fix Agent proposed a fix as a draft pull request.\n\nStill drafting the went-well list, checking the PR link for the Code-Fix proposal.\n\n",
+      "signature": "CAQS6wYKEAgUGAI4AUIIdGhpbmtpbmcSDEPBrYjXb8W1lm1r4xoMbCdDqmEYzksSDKEcIjCLGZNuTPI/HyKf+/gPgFfwp/plcoNX4k/3TT8kWRL1Up/PAXfSqIUtBuitSgBTrDwqiAbkX55lwKBvaiI7UqWsPsFe1t0oNws4AzW0CAbN/qRYjVgRZK/KaIzdy0NoPWdqcNZ4biU9eaRJdDS0YLzCPMo6CVl6TETnrantIAwiFpKZMI3OE+D4/Ke129bA4+YHelz/oAVsV9m5WGNMs7xG+179+qg8t7/UZYDP6TNsWfmc0Fy4tMNx43pp7VVkv1rc74dYdR+c9zJcWd4coPosuYJULY7sYaXcswuIh+rz86YymFsnf9yK8MaAaNTPCnWVQeXLYfVHHTAuulatWwCxCG/++Z+oqyPN/3R+dkOEF07/CN84r2SL56CWQsNhGX9dlSpMsp8VDuOk9o5M8QrT1RCWsxHc7sAaNQWvlotL9y2fDECnQowlGs0f5yf5XYTt/NXW4FRw6Y6gxMG9rzGLLJ4UJ5wLnDLeliYjK74/PLt8ARAyU1iL8k9ur2D0EebOe9vnerfUlIL45GwqkAFQEsEzq2yvgZbDPX0A1vwkOAQs+5pbOS9GHJYW4OtTG7ay0/6o+pOa0h01J3uvd4De9vccROc7AaOhPkL15bp3rKYiwmwBvTjKHfICPwqp3wWU1r+SLW1N4GpPuN6f9wXfk/5BscDyBQNMh9SeyYsIGlIJ2I5zjMtYXQLaoSXiNbpR5rP4KsTFr0myg2ZUqEUiIEbWgeAGbDAPu/LabuTESL5yFgk1KyRqikoKiTkh947j8PoSz8zCD3/StgE2SasgFYjJWOsi1WPoO0IfF2+y0culvPyVln3pg01zHBvk3akyvrEE//COrYd/UbMrSrZS0dVeQZSNycHDMbT3HBGl7YlT8ajjsM2sXWsyS8YgPSQ7FtvVEG1vsVk/yonKATjXZT6dgyqEtkXFmnQCcftAyA4yRW1q5TkriHMqx1TOLGmuZ+iYugTGINXyyoMkSYkuMeq3Vkc14sArICgeOQuY93jxDbik1RKTN7yVrNcfvfFyYeUflelpiBUOUk4wZyhis752hkDOBwU7W2XbUn1QAuXzHbDn2fkq/O7ODQyIFJzV1liZ8klJ59j3XRgB",
+      "thinking": "The ServiceMonitor lives in this repo and the platform applies it with the shop's chart, so nothing external needs to change. That means the answer is false.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01LX84cTE96PQePhGGdgAsaZ",
+      "id": "toolu_01D4ZXvCgxibXUq39sNQ7oM8",
       "input": {
-        "action_items": [
-          {
-            "answers": [
-              "CF-1"
-            ],
-            "item": "Add a required pre-merge check, run on every change to the deploy/ directory, that fails when metrics.portName in deploy/values-production.yaml differs from any port name the scrape configuration selects.",
-            "type": "prevent"
-          },
-          {
-            "answers": [
-              "CF-2"
-            ],
-            "item": "Add a post-deploy check to io-shop's rollout that fails the rollout when the scraper has no target for the shop.",
-            "type": "detect"
-          },
-          {
-            "answers": [
-              "CF-3"
-            ],
-            "item": "Find out what took the {beyond_accounted_for} by which the MetricsAbsent alert on io-shop came later than its evaluation and scrape allowance account for, and remove it.",
-            "type": "detect"
-          },
-          {
-            "answers": [],
-            "item": "Route MetricsAbsent alerts on io-shop to the on-call rotation so that a person is paged when they fire.",
-            "type": "process"
-          }
-        ],
-        "causal_chain": [
-          {
-            "cites": [
-              "AL1",
-              "T5",
-              "G46bc",
-              "Gbac1"
-            ],
-            "ruled_out": [],
-            "step": "Nobody using the shop saw anything wrong. What was seen instead was that the shop's metrics stopped arriving, and the monitoring went blind to the service."
-          },
-          {
-            "cites": [
-              "P2",
-              "D1"
-            ],
-            "ruled_out": [
-              {
-                "cites": [
-                  "T5",
-                  "M1",
-                  "T20",
-                  "T21"
-                ],
-                "what": "The earlier deploy of revision e283ba3af732fc4285166a060b827b1305cd30d9: the shop's metrics were still being collected with it in place up to the minute before the onset, and they could be read again once the rollback put that revision back."
-              },
-              {
-                "cites": [
-                  "T15"
-                ],
-                "what": "A feature-flag change: the flag provider's history showed no flag changes by anyone but Argus in the hour before it was read."
-              }
-            ],
-            "step": "The metrics stopped because of the deploy recorded at {P2.1}, which changed metrics.portName from metrics to http-metrics in deploy/values-production.yaml. That was the only change in the deploy."
-          },
-          {
-            "cites": [
-              "S1",
-              "D1"
-            ],
-            "ruled_out": [],
-            "step": "The rename stopped collection because the deploy left the scrape configuration unchanged, so the scrape no longer matched any port on the shop and had no target to collect from."
-          }
-        ],
-        "cause_in_plain_words": "A configuration change renamed the label the monitoring system uses to find the shop's figures, but the monitoring was not changed to use the new label, so it stopped collecting them.",
-        "cause_rests_on_an_unrun_reading": false,
-        "contributing_factors": [
-          {
-            "addressed_by": [],
-            "factor": "No check was seen that makes the port name in deploy/values-production.yaml agree with the name the scrape configuration selects. The values file's own comment says the name carries weight and that a name nothing matches stops collection without any error.",
-            "had_it_been_otherwise": "The rename would have been caught before it merged, and the scrape would never have lost its target.",
-            "label": "CF-1"
-          },
-          {
-            "addressed_by": [],
-            "factor": "No check was seen after rollout that the scraper still had a target for the shop, so the deploy finished even though collection had stopped.",
-            "had_it_been_otherwise": "The rollout would have flagged or halted the deploy right away, rather than the loss being found only when the absent-metrics alert fired.",
-            "label": "CF-2"
-          },
-          {
-            "addressed_by": [],
-            "factor": "The absent-metrics alert came {beyond_accounted_for} later than its evaluation interval and scrape allowance account for, and the record does not show what took that time.",
-            "had_it_been_otherwise": "The alert would have fired sooner, and the stretch the metrics did not cover would have been shorter.",
-            "label": "CF-3"
-          }
-        ],
-        "lessons": {
-          "got_lucky": [],
-          "went_well": [
-            {
-              "item": "The Investigator Agent read what the deploy of 9f4ad14 changed and found the one-line rename of the metrics port name.",
-              "timed_by": "T12"
-            },
-            {
-              "item": "The Mitigator rolled io-shop back off revision 9f4ad14, and the rollback can be undone.",
-              "timed_by": "T18"
-            },
-            {
-              "item": "The Mitigator checked that the service's metrics could be read again before judging the rollback confirmed.",
-              "timed_by": "T20"
-            },
-            {
-              "item": "The Code-Fix Agent proposed a fix as draft pull request https://github.com/ohadraz/Argus-Demo-Target-App/pull/537 for a person to review.",
-              "timed_by": "T23"
-            }
-          ],
-          "went_wrong": [
-            "Nobody was paged: the MetricsAbsent alert was not linked to any on-call incident, so no person was called in while the shop's metrics were missing."
-          ]
-        },
-        "logs_show_serving_as_before": true,
-        "reaches_a_cause": true,
-        "root_cause": "The scrape configuration picks the shop's metrics endpoint by the port's name rather than its number, and the deploy renamed that port from metrics to http-metrics in deploy/values-production.yaml without changing the scrape configuration, which it left as it was. The scraper's selector then matched no port and it had nothing to collect from, while nothing reported an error.",
-        "still_at_risk": "Any deploy of what the repository now holds could stop the shop's metrics again, and any later rename of the port in one deploy file but not the other could do the same.",
-        "symptom": "Nobody using the shop saw anything wrong; the shop's metrics stopped being collected"
+        "answer": false,
+        "explanation": "The comment in deploy/scrape.yaml says this ServiceMonitor is the one the platform applies with the shop's chart, and that it is kept in this repository so the scrape config changes in the same pull request as the port. The rest of the fix is also in this repository: the port name comes from deploy/values-production.yaml, and the new test in tests/io_shop checks the two agree. Once this merges and the platform syncs it as usual, Prometheus selects the port named http-metrics and scraping resumes. Nothing outside the repository has to change. The only thing to watch is timing: if the mitigation rolled the port name back, this should go out together with the http-metrics value."
       },
-      "name": "submit_postmortem",
+      "name": "answer_question",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgvNRf1QhYgCpVfdeUitm",
+  "id": "msg_011ChkH9TcD8MA4yNcigqmUK",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -151,15 +30,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 11442
+      "ephemeral_5m_input_tokens": 2033
     },
-    "cache_creation_input_tokens": 11442,
-    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 2033,
+    "cache_read_input_tokens": 5387,
     "inference_geo": "global",
-    "input_tokens": 4,
-    "output_tokens": 6429,
+    "input_tokens": 2,
+    "output_tokens": 368,
     "output_tokens_details": {
-      "thinking_tokens": 4435
+      "thinking_tokens": 84
     },
     "service_tier": "standard",
     "speed": "standard"

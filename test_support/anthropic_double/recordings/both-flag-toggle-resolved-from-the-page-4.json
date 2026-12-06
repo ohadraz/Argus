@@ -2,148 +2,136 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQSgwYKEAgTGAI4AUIIdGhpbmtpbmcSDE5ylraUeZ0H5ccBkRoM1Xzml060sw6V8aN3IjC4B2x+kFeOpMZqzTD3DQ/OC+2LfrC/+f1ZUpVdWOkdA5Es9wsI7fV+5x29gRHr9nkqoAU3GQFCH98g2L2aTjVnD2TVCBJb0kv0/uShUqNec6IakmK6OKZiAM1MDVT4gDjqDKZEMmu7a34dGz5WrQIBur2gfwTbE+r0ZefvcRxCRZ5Jh0tSRG9QGGR5jQgMJ/oH3wkz4nX4UvGflMfqyfJtvbrNpG2VItmKU1LDsg1oBTC4SPqpRcpDZ+UePxUx8FHgWD+FJCHZFism69gLNT2WFoFu6g0q/O/TmA3PLdWUU7QhCMcejkEHL1hVhXQ4h+3yREc3lVUD1f40iIWQtbmLH/uD2YXHbXRZtCMu9j6qgp55tgHHhyHYuEwkRC6yTqWdwqehAByOk3KPGVvdcoEERrvN1rmY7TEERkpZeWXMweCoT0ZPrv+lrD6KhXej3nMj41Ov43qCmwRiyp5EfDKlh/vn/YblCTA9sAfkev3p9rI4fE4KKgnSUdocw4OMhpABTdwlALVMQs4JZquMSyHVI57NaU3QiqKqRQ7U6H3hU5XiVHwJ7dim6fIWnrl3WVINTg8T3sqhfCaq8zy5MXR9Xepq05AR/YI+3L0f9TqXKzqk6TtyNQRbEON2jCFRU3Y2TwooH/AzQ5y6lmF3ukwmXsyy2ohP5DKX+cOuLCm2V/l0r4izzlMp4vOP39oqwc30+ujfW/fMVy/EIIi4I2dsWzGmYH7yiLLBSbog5soZ04gq4iKqM+zODXmTtvsp68ztPCFTcN5AfNQ6biYVa5zAL1H6pSAo8WP03wODLTgwFZZb7j1J9ok/1YQ/G7XhxnEuyBYei3mpLWNUvfPuiX6CJaxoykpFI0Vz9GqIZJLCfHJEfufuDBwapok+BvPzfiuFDNlEYXFYVxnst7XOuoHmbtYMcSqhyQ2eOWWpS5Z9dS7BenNa4W2EPAfZyd8ubdOiV1oYAQ==",
-      "thinking": "I'm checking the time ranges in the text: \"from {Gce95.4}\" should read \"over {Gce95.4}\". The \"({G7e5d.4})\" one could go either way, but I'd still change it to \"over\" for consistency. The single-minute ones, \"in {G971b.6}\" and \"over {G5309.3}\", are fine as they are.\n\n",
-      "type": "thinking"
-    },
-    {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01YU7Eq72RGu2yf4FKneLLV1",
+      "id": "toolu_01JYYtfmf559LuN3UUqfa61n",
       "input": {
         "action_items": [
           {
             "answers": [],
-            "item": "Fix the division at src/io_shop/spend_summary.py:47 so a zero divisor cannot fail the account page, and add a test for that case, before monthly-spend-feature is switched on again.",
+            "item": "Guard the division at src/io_shop/spend_summary.py:47 against a zero divisor before monthly-spend-feature is switched on again.",
+            "type": "prevent"
+          },
+          {
+            "answers": [],
+            "item": "Add a test that runs the monthly spend summary with input that makes the divisor at src/io_shop/spend_summary.py:47 zero.",
             "type": "prevent"
           },
           {
             "answers": [
               "CF-1"
             ],
-            "item": "Roll out monthly-spend-feature, and flags like it, in percentage stages that stop automatically when the service's error rate rises.",
+            "item": "Roll out io-shop feature flag changes in stages, and halt the rollout automatically when the error rate rises.",
             "type": "prevent"
           },
           {
             "answers": [
               "CF-2"
             ],
-            "item": "Require that the code path behind a feature flag passes tests on production-like data in a pre-production environment before the flag can be switched on in production.",
+            "item": "Require every flag-gated code path to pass tests with its flag on before the flag can be switched on in production.",
             "type": "process"
           },
           {
-            "answers": [
-              "CF-3"
-            ],
-            "item": "Route the HighErrorRate alert for io-shop to the on-call paging rotation.",
+            "answers": [],
+            "item": "Link the HighErrorRate alert on io-shop to on-call paging so that a person is paged when it fires.",
             "type": "detect"
           }
         ],
         "causal_chain": [
           {
             "cites": [
-              "AL1",
               "Gbac1",
               "G5309"
             ],
             "ruled_out": [],
-            "step": "Shoppers' account page requests failed, well above the usual low level of failures."
+            "step": "Some shoppers' account page requests failed, and the account page error rate logged each minute rose well above its usual level."
           },
           {
             "cites": [
-              "G5309",
-              "G46bc"
+              "G5309"
             ],
             "ruled_out": [],
-            "step": "Account page requests raised ZeroDivisionError at src/io_shop/spend_summary.py:47. These errors were logged over {G5309.3} and were not seen in the log window before the onset."
+            "step": "Those requests raised ZeroDivisionError at src/io_shop/spend_summary.py:47, which the logs show during {G5309.3}."
+          },
+          {
+            "cites": [
+              "G7e5d",
+              "G971b",
+              "Gce95"
+            ],
+            "ruled_out": [],
+            "step": "That code ran because account page requests began evaluating monthly-spend-feature as on. Before then the logs show every evaluation off. In the minute of {G971b.6} some evaluations were on, and during {Gce95.4} the logs show them on."
           },
           {
             "cites": [
               "P1",
-              "G971b",
-              "Gce95",
-              "G7e5d"
+              "T15"
             ],
             "ruled_out": [
               {
                 "cites": [
                   "T8",
-                  "T9"
-                ],
-                "what": "A deploy: no deploy came back from the production change history the Investigator read for the period before the onset, and the flag change was the only change it found."
-              },
-              {
-                "cites": [
-                  "T10"
-                ],
-                "what": "A partly rolled-out revision: as read at {T10.1}, all {T10.2} replicas ran one revision."
-              },
-              {
-                "cites": [
-                  "G46bc",
+                  "T9",
+                  "T12",
                   "Gad41"
                 ],
-                "what": "The ClientDisconnected account page errors: they were already logged before the onset, over {G46bc.3}, while account pages otherwise rendered normally."
+                "what": "A deploy: no deploy came back for the day before the onset. All replicas ran one revision, and account pages rendered normally on it before the flag was switched on."
               }
             ],
-            "step": "The spend-summary code ran because admin switched the feature flag monthly-spend-feature on at {P1.1}. Flag evaluations were split between off and on in {G971b.6} and were all on over {Gce95.4}. Before that, the flag was off over {G7e5d.4}."
+            "step": "An admin switched the feature flag monthly-spend-feature on at {P1.1}. It was the only production change the record read."
           },
           {
             "cites": [
               "G5309"
             ],
             "ruled_out": [],
-            "step": "The flag change broke account pages because the spend-summary path it turned on divides by a value that was zero on these requests."
+            "step": "The newly enabled monthly spend path divides by a value that was zero for some account page requests. The record does not show which value or why."
           }
         ],
-        "cause_in_plain_words": "Turning on a new monthly-spending feature made the shop's account pages run a calculation that tried to divide by zero, so those pages failed.",
+        "cause_in_plain_words": "Switching on a new monthly-spending feature sent shoppers' account pages through new code that failed with a division by zero for some of them.",
         "cause_rests_on_an_unrun_reading": false,
         "contributing_factors": [
           {
             "addressed_by": [],
-            "factor": "The flag change reached all account page traffic in a single step. No staged rollout and no automatic halt on a rising error rate were seen for monthly-spend-feature.",
-            "had_it_been_otherwise": "A small first share of traffic would have hit the division by zero, and the rollout could have stopped before most account page requests failed.",
+            "factor": "The flag change reached all account page traffic straight away. No staged rollout of monthly-spend-feature, and nothing that halts a flag rollout when errors rise, was seen.",
+            "had_it_been_otherwise": "Only a small share of account page requests would have taken the failing path before the rollout stopped, which would have kept the failures and the lost takings smaller.",
             "label": "CF-1"
           },
           {
             "addressed_by": [],
-            "factor": "No test or pre-production check of the spend-summary path was seen before the flag was switched on in production.",
-            "had_it_been_otherwise": "A check that ran the spend-summary path on account data like production's could have hit the ZeroDivisionError before any shopper did.",
+            "factor": "No check that ran the monthly spend path with the flag on, including the inputs that make the divisor zero, was seen before the flag was switched on in production.",
+            "had_it_been_otherwise": "The division by zero would have been caught before any shopper reached the new path, so the flag would not have been switched on with the fault in place.",
             "label": "CF-2"
-          },
-          {
-            "addressed_by": [],
-            "factor": "The HighErrorRate alert on io-shop was not linked to on-call paging, so nobody was paged when it fired.",
-            "had_it_been_otherwise": "An on-call engineer would have been told directly when the alert fired, rather than depending on someone noticing the incident.",
-            "label": "CF-3"
           }
         ],
         "lessons": {
           "got_lucky": [],
           "went_well": [
             {
-              "item": "The Investigator Agent linked the onset to the monthly-spend-feature flag change and the ZeroDivisionError log lines, and formed that as its candidate C1.",
+              "item": "The Investigator Agent read the metrics, the production changes, the flag provider's history and the logs, and tied the failures to the monthly-spend-feature flag change as its single candidate, C1.",
               "timed_by": "T13"
             },
             {
-              "item": "The Mitigator switched monthly-spend-feature back off. This change can be undone.",
+              "item": "The Mitigator switched monthly-spend-feature back off, an action that can be undone.",
               "timed_by": "T18"
             }
           ],
-          "went_wrong": []
+          "went_wrong": [
+            "Nobody was paged: no on-call incident was linked to the HighErrorRate alert on io-shop."
+          ]
         },
         "reaches_a_cause": true,
-        "root_cause": "Switching monthly-spend-feature on sent account page requests through the spend-summary code, which divided by zero at src/io_shop/spend_summary.py:47 and failed the request with a ZeroDivisionError. The record does not show why the divisor was zero on these requests.",
-        "still_at_risk": "If monthly-spend-feature is switched on again, account page requests could fail again with the same division by zero.",
-        "symptom": "Shoppers' account pages failed"
+        "root_cause": "With monthly-spend-feature on, account page requests ran the monthly spend summary code, which divides by a value at src/io_shop/spend_summary.py:47 that was zero for some requests, so they failed with ZeroDivisionError. The record does not show which value was zero or why.",
+        "still_at_risk": "If monthly-spend-feature is switched back on, account pages could fail again.",
+        "symptom": "Account pages failed for some shoppers"
       },
       "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011Ch2kSK7wbmdXNxEBVCAQt",
+  "id": "msg_011ChkN9iGLz7Crz9QotGNZc",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -153,15 +141,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1878
+      "ephemeral_5m_input_tokens": 1786
     },
-    "cache_creation_input_tokens": 1878,
-    "cache_read_input_tokens": 9036,
+    "cache_creation_input_tokens": 1786,
+    "cache_read_input_tokens": 9185,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 1878,
+    "output_tokens": 1687,
     "output_tokens_details": {
-      "thinking_tokens": 96
+      "thinking_tokens": 0
     },
     "service_tier": "standard",
     "speed": "standard"

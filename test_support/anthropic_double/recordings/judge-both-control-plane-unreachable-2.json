@@ -2,155 +2,98 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm checking the root cause claim against the evidence: the division by the purchase count explains the ZeroDivisionError for shoppers with no purchases this month, so that holds up. The plain-language explanation about the update and the new feature switching on also matches the sources. Next I'm confirming that the risk items are still in place and still running.\n\nI'm checking the account-page symptom and the causal chains against the logs, and they line up. The ruled-out explanation doesn't hold, since the error rate before onset was in the normal range. I'm now working through the counterfactual claim about no test covering shoppers with no purchases this month.\n\nI'm confirming that the test file doesn't seem to contain a case for a shopper with no purchases this month, since the record only describes it through the change that adds those two cases. I'm now looking at the rollback that was refused and what went wrong around it.\n\nI'm checking the \"went wrong\" items: the rollback attempt failed because the platform was unreachable, which the record supports, and nobody was paged, which the record also backs up. I'm also weighing the \"got lucky\" point, that reverting the flag worked independently of the platform and stopped the errors, and that holds up too.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking each claim in the draft against the cause line. The duration, the peak error rate, and the two-part cause all line up so far, and the code-change part is supported too. I'm partway into the fifth point, about the feature being switched on at the same moment.\n\nI'm checking the seventh claim, that nobody was paged so the response team lost no time out of hours. The record only shows zero engineer time as an assumption, and it doesn't say anything about when the incident happened, so I'm weighing whether \"out of hours\" is supported or overstated.\n\nI'm going through the remaining claims against the record. The seventh one, that nobody was paged and so cost the responders no time out of hours, rests only on the record's assumption of no engineer time. Nothing in the record says when the incident happened, so \"out of hours\" isn't supported, and I'll flag that. The eighth and ninth claims check out against the timeline, but the tenth calls the proposed fix \"permanent,\" which I'm doubting since it's only a draft.\n\nLooking at the last few claims, the tenth one, the \"permanent\" fix, is where I'm stuck. The draft fix targets main, which doesn't contain the running revision, so whether it actually fixes the live code is unclear. I'm weighing whether calling it \"permanent\" overstates what a draft can do, and I'm leaning toward treating the wording as a choice the record can still support.\n\n",
       "type": "thinking"
-    },
-    {
-      "text": "I found nothing to flag. Every factual claim in the document traces to lines of the record, and neither went_wrong item falls into what that field excludes.\n\n- **Rollback failure (went_wrong 1):** this stays in the field. It isn't a change Argus chose to leave for a person. The deployment platform was down (T19's 503 and T20's list of blocked actions).\n- **Nobody paged (went_wrong 2):** the record calls this \"a finding of its own\", so it belongs here too.\n- **Missing test (contributing factor 2):** this rests only on Code-Fix's account (F1) of the test file at the deployed revision. That account says the two empty-month cases are new, and the document's \"no test \u2026 was seen\" is worded to match.\n- **Not judged:** I left out the two had_it_been_otherwise what-ifs, which state nothing that happened, and the action items.",
-      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01EYg3UfDCfQk9bUgtcEoUdJ",
+      "id": "toolu_01GecDA9rY4SWuM2dCLfctzN",
       "input": {
-        "flags": [],
+        "flags": [
+          {
+            "quote": "Nobody was paged and no on-call incident was linked to this one, so it cost the people who respond no time out of hours.",
+            "rows": [
+              "Nobody was paged: no on-call incident was linked to this one.",
+              "No engineer minutes: no on-call incident was linked to this one, so nobody was paged to respond"
+            ],
+            "why": "The record only shows that nobody was paged; that this meant no responder time is an assumption it makes, not a fact it shows, and nothing in it mentions \"out of hours\" or when anyone's working hours are."
+          }
+        ],
         "supported": [
           {
-            "quote": "Revision 383534e removed the guard in average_spend_per_item_this_month that handled a shopper with no purchases this month. It also changed the function to decide 'this month' from each purchase's recorded_at.",
+            "quote": "For {duration}, account pages on io-shop failed to load for shoppers who had bought nothing this month.",
             "rows": [
-              "D1"
-            ]
-          },
-          {
-            "quote": "The function now divides the month's total by the number of purchases recorded this month with nothing to handle an empty month, so it raises ZeroDivisionError for any shopper with no purchase recorded this month.",
-            "rows": [
-              "S1",
-              "D1",
+              "Why, in plain words",
+              "What a reader saw",
               "G5309"
             ]
           },
           {
-            "quote": "A software update took out the protection for shoppers who had bought nothing so far this month, so when a new account-page feature was switched on, the page's monthly spending calculation failed for those shoppers.",
+            "quote": "At the worst minute, {peak_error_rate} of requests were failing.",
             "rows": [
-              "D1",
-              "P2",
-              "P3",
-              "G5309",
-              "S1"
+              "Requests failing at the worst minute"
             ]
           },
           {
-            "quote": "Revision 383534e, which has no empty-month guard, was still running, so switching monthly-spend-feature back on would send account-page requests from shoppers with no purchases this month into the same division-by-zero failure.",
+            "quote": "Two things happened together to cause it.",
             "rows": [
-              "T10",
-              "M1",
-              "M2",
-              "S1"
-            ]
-          },
-          {
-            "quote": "Shoppers' account pages failed to load",
-            "rows": [
-              "G5309"
-            ]
-          },
-          {
-            "quote": "Shoppers' account page requests failed with server errors, and the account page error rate rose well above its usual level.",
-            "rows": [
-              "G5309",
-              "Gbac1"
-            ]
-          },
-          {
-            "quote": "Account page requests failed because the spend summary raised a division-by-zero error inside average_spend_per_item_this_month in src/io_shop/spend_summary.py.",
-            "rows": [
-              "G5309",
-              "S1"
-            ]
-          },
-          {
-            "quote": "Requests reached that function because feature flag monthly-spend-feature was switched on at P3. Flag evaluations went from all off before the onset, to a mix of off and on in the onset minute, to all on from the next minute.",
-            "rows": [
-              "P3",
-              "G7e5d",
-              "G971b",
-              "Gce95"
-            ]
-          },
-          {
-            "quote": "render_spend_summary sends a request to that function when the monthly summary is selected and the typical-spend rollout is not.",
-            "rows": [
-              "S1"
-            ]
-          },
-          {
-            "quote": "The deploy of revision 383534e at P2 came at the same instant, so the record does not rule it out; the next step covers it.",
-            "rows": [
+              "Why, in plain words",
               "P2",
               "P3"
             ]
           },
           {
-            "quote": "The earlier deploy of revision 65279ee (P1): with it in place, account pages were logged as rendering normally and the account page error rate was at its typical level before the onset.",
+            "quote": "A code change removed the shop's protection for these shoppers when it works out their average spend for the month.",
             "rows": [
-              "P1",
-              "Gad41",
-              "Gbac1"
+              "Why, in plain words",
+              "D1"
             ]
           },
           {
-            "quote": "The flag sent requests into code that could not serve a shopper with no purchases this month: the revision deployed at P2 (read at T10 as running on every replica) had taken out the empty-month guard, so the function divides the month's total by the count of purchases recorded this month with nothing to handle a count of none.",
+            "quote": "At the same moment, a newly switched-on feature started sending account pages through that calculation.",
             "rows": [
-              "P2",
-              "T10",
-              "D1",
-              "S1"
-            ]
-          },
-          {
-            "quote": "monthly-spend-feature was switched on at the same instant the revision carrying the changed code behind it was deployed. Most evaluations were already on in the onset minute and all were on from the next minute. No gradual ramp was seen.",
-            "rows": [
-              "P2",
+              "Why, in plain words",
               "P3",
-              "G971b",
-              "Gce95"
+              "G971b"
             ]
           },
           {
-            "quote": "No test for a shopper with no purchases this month was seen in tests/io_shop/test_spend_summary.py at the deployed revision. The change that removed the empty-month guard shipped without any seen check catching that the function now fails for that shopper.",
+            "quote": "Argus estimates the lost takings at {customer_loss}.",
             "rows": [
-              "F1",
-              "D1",
-              "P2"
+              "What it cost the shop in takings (estimated by Argus)"
             ]
           },
           {
-            "quote": "The first action tried, rolling back the io-shop deployment, could not be taken: the deployment platform's API server was unavailable, which also put restarting, scaling and every other platform action out of reach.",
+            "quote": "Argus tried to roll back the code change, but it couldn't reach the platform, so nothing was changed there.",
             "rows": [
-              "T19",
+              "M1",
+              "T17",
+              "T18"
+            ]
+          },
+          {
+            "quote": "Argus then turned the new feature back off, and that change is confirmed and still in place.",
+            "rows": [
+              "M2",
               "T20",
-              "M1"
+              "T23"
             ]
           },
           {
-            "quote": "No on-call person was paged for the alert.",
+            "quote": "Argus has also proposed a permanent fix to the code.",
             "rows": [
-              "Nobody was paged: no on-call incident was linked to this one"
-            ]
-          },
-          {
-            "quote": "The failing code path sat behind a feature flag that changed at the same moment as the deploy. Reverting the flag, which did not depend on the unreachable deployment platform, was enough to stop the errors.",
-            "rows": [
-              "P2",
-              "P3",
-              "T20",
-              "T23",
               "T25",
-              "T27",
-              "M2"
+              "Argus: proposed a fix, PR #647 - opened as a draft"
+            ]
+          },
+          {
+            "quote": "It is still a draft and hasn't been put into use.",
+            "rows": [
+              "T25",
+              "What Code-Fix read in the source and proposed - nothing ran its test or its fix"
             ]
           }
         ]
@@ -160,7 +103,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgxnTfcyvT6csPPLjfgBA",
+  "id": "msg_011ChkH1v3iCvqPSP6E2i2Fx",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -170,15 +113,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 9476
+      "ephemeral_5m_input_tokens": 8791
     },
-    "cache_creation_input_tokens": 9476,
-    "cache_read_input_tokens": 1989,
+    "cache_creation_input_tokens": 8791,
+    "cache_read_input_tokens": 2311,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 2823,
+    "output_tokens": 1874,
     "output_tokens_details": {
-      "thinking_tokens": 1128
+      "thinking_tokens": 1093
     },
     "service_tier": "standard",
     "speed": "standard"

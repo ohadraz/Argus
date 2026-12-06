@@ -2,14 +2,14 @@
   "container": null,
   "content": [
     {
-      "text": "Logs are normal while metrics are missing. Check the deploy diff.",
+      "text": "Logs show normal serving. Check the deploy diff.",
       "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_012KViG7YtT8kUnDivCPGAZw",
+      "id": "toolu_01RXdWSAdaeCQB7huwE8KBod",
       "input": {
         "revision": "9f4ad14582c99c497eb6c2d2af87566cd4493020"
       },
@@ -18,7 +18,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011Cgp6uZadTDsQj3acWZAw1",
+  "id": "msg_011ChkH4WtWs34ZWPcSfaP37",
   "model": "claude-sonnet-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -28,13 +28,13 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1515
+      "ephemeral_5m_input_tokens": 1842
     },
-    "cache_creation_input_tokens": 1515,
-    "cache_read_input_tokens": 28796,
+    "cache_creation_input_tokens": 1842,
+    "cache_read_input_tokens": 29001,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 106,
+    "output_tokens": 101,
     "output_tokens_details": {
       "thinking_tokens": 0
     },

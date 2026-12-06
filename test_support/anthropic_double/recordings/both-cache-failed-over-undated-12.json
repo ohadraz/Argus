@@ -2,29 +2,161 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQS7QUKEAgTGAI4AUIIdGhpbmtpbmcSDExT74fdEIGkScFPkhoM4Ff1Dmr2YZgew8sVIjBgEEMwxSP6yKMg9G90isht0HTt5N7rKRm6qtXivDeXELFDQ+O6dHdNL1gLxxmx0CsqigXgbRuZCTPSsQFZZQ8VNrPFS4ztbBHUmXoLQvDZ54/RljefpGUvsx1R4mkV0rTdjymQkKK0ILkWQPXYiYcJisSmHmvyoo7ujoia2wHVJ8gApy7/cT5yAX5PX8puXdbQRlDitRg1aVqpxwng6WP3Oc4SFT9zHXA0bcoa1hjZ2pMl0Hj5WNVB1yrf0Ch6VriJ4lGGMBppQrNDKTfilSWhqaT4a8X30NvV1QsJKVJomKFmLwsJ8SnJqRn+at8yEJnlDETuOKotJnNcpt1GDmwJWa/mDrl7+AGmdnz6+XtoJsNLxAizpPf0O4WavOgqw/ELqbCY+pXbo6V4HGr2aJ860MTbK0Y+MdNFQIMDnmpeCaAoJ5B0ZIQ3kqDZ2mVbDFmDH/kWLaspv0SINmVGkvp3Hw8S+relg8hzISvxonbl2+FtOsuqHq3h9L25v5CiE2tsjWwAGsomdOfB4DqqrTv2e4C/8nnb6wss7Qdxuq6rQml51E48AvVwBU80gOQ/wdx8OyUumtVtwfJlpVyPzyd9ZU9nW2Yg0L1uE2TVzgm6xqioQg3yc+J/KTRukaLNihhSUCNDpqGz9aUFqRua4q8d7z8nMptbcMZnq6BpE3ZHeo2DhEaOOms/bX/sduUMK9nq7jg+NOkAJ9r9fBR4Yi/AtGfIZ32XOshCXq/VXhw+zlHm2wwNTtn9D9p64pbzAK4ThPN0Q322BjPdqd7x1KPnjBBYFq76C8THG6XeA1Z0sm0kf1r/omfw6UIdgMsheziidKeFinbf+lH4PxRkG/mx4vunpha32nE83A7IWvnv1Jvfs/5Nc46bbaGdq2P+unHc/ESLmtlG1h2TlQwiFS5y7AguYNv4k2xGwap7dBgB",
-      "thinking": "I'm working through the order of the steps: step 1 is the symptom and step 4 is last. Step 3 does explain step 2, but step 4 only partly explains step 3, since it's a contributing factor rather than a direct cause. I'll keep it at the end, so the order stays 1, 2, 3, 4.\n\n",
+      "signature": "CAQS1QcKEAgUGAI4AUIIdGhpbmtpbmcSDINBFbaTmyAZDBGbKhoMvtFrkvFmXEIcFi28IjAaV80U2Ndog64EaZG8dej7EJoMAfJJ+m2ec/LVB9L6jOejQ6XU3AB4SsELSvYIypkq8gZ/NIWnPJw/xLruxAhde1gshOw3ZcCaPT2NAJyHhzNbRaghYGghKK3SyO3rMG3Fa0ySKamDNezT7f8/QdtJgjW38dlyCOADsc9sbYQzQOgg+rP8V08b/pionP3ysl/GA0TAsmn/haKTrz5bDnObcio24fE8n5q5A/7gbhmuXNFWvyUmMrqxJGP4aA0Dg01OU4OwRUr56hAU7B2iaQo5yg/eauF8Gx5K+HeM+7MviamyvHeQ5vbZ+ct13pOCjo9XCGydnvIZZzFElGlwVo9UdB8CfYNvBSZGxi5kR+0L9AxEQ6LCAG6rmVKXYtQ4sh2gM21OtV8NZgtbIsv4YpAkwZnqK/ipC4uwF/Jz9b5wXx48i2y4pIyya4GehfbsFk/EfI+q4fhWM5L+c9rCjf3IvrzY5H9ZWr0UGAQUavGgf72Wb6C+1VssA48bJY2/rGYLcGIGGnbfBwBRip11ASY7uHxF1dKC7jak0DLXfNngRXO1HWqX6M+jCVwM5IY/K9wEGwxvb5+EfMXlN4nRyoIR9ebasDG3v/5lOWUU19ihE4VW4Ic2Bj1san5UMJMMZ4x0U1yx3vtk9RwCBe2G1NFh76HvI5mUpaW88+KO6uzAnmhfsDFSVS5GZiQK62CpOjHtZDet6QOAU+LAk8geTRa/4im9lfguANu8H+0hMvUhu/+r1zF5Qz1gV48L8c0EX76O+jV33PHVUa79izf+Kh/EoV3zoflR0lxujmIlHliCs7WLC/ZIE+P2cXviqYanTJ/el3j6U7aMJ9G1CzKwChXnLZ3J4a58hzimmaMlnVNfr3a5o5H+czqBtTgbRkB8uluCn1AG1wseq88Pe84e2UYaA2Bk3hVTddfe4RIYdHo1eDl6kdUS/KPMiu26bmNHAF0m+X3Cjap7SmYaxhTQqeJTZmX0U7MZtcN9fuHilQAB2q3eIqOeysq8JMjYHPp4QWq0mXQfFK171sV+pjwCIVoYCeewXCZ42T7wciye+3TqUHQBjRZ6+PJIaMbZBDALONYRWHh2GzDzoXNF1xUebUM21AeUNPBs8z3K/EQIjQJlxy5WTEhDLjxhi4avP9GuxJe9xdvDe8U1g703n8N9Tu6wiEIZm+9CPIfahqLqPLW1Cq2dWB3ULZ3/yx9kSZI+m8FfKaxu4+0OyBvw7YTEfmac08uDdDAYAQ==",
+      "thinking": "I'm dropping F1 from that step's cites and from the sentence about Code-Fix files. I'm also removing it from the root cause, since that claim about the cache rests on F1 too, which keeps cause_rests false consistent. CF-1 still leans on F1, but it's a factor, so that's fine.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_019a5etGak19m3budDgUz9cp",
+      "id": "toolu_01EP7Gm65JdZSbMzS56yfHR6",
       "input": {
-        "order": [
-          1,
-          2,
-          3,
-          4
-        ]
+        "action_items": [
+          {
+            "answers": [],
+            "item": "Find out what stopped the cached spend copies in io-summary-cache from being updated from {A5} (checkout-platform owns io-summary-cache).",
+            "type": "prevent"
+          },
+          {
+            "answers": [],
+            "item": "Restore the updates that keep io-summary-cache in step with new purchases.",
+            "type": "mitigate"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Add an alert on how far io-summary-cache's updates lag behind newly recorded purchases.",
+            "type": "detect"
+          },
+          {
+            "answers": [
+              "CF-3"
+            ],
+            "item": "Link the CachedSpendTotalsAreStale alert rule to on-call paging.",
+            "type": "process"
+          },
+          {
+            "answers": [
+              "CF-4"
+            ],
+            "item": "Make io-shop's per-minute metrics readable to the investigation.",
+            "type": "detect"
+          },
+          {
+            "answers": [
+              "CF-4"
+            ],
+            "item": "Make io-shop's log lines readable to the investigation.",
+            "type": "detect"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1"
+            ],
+            "ruled_out": [],
+            "step": "Shoppers' account pages showed spend totals that left out a recent purchase, while the purchases behind them were correct."
+          },
+          {
+            "cites": [
+              "AL1",
+              "T20",
+              "T21",
+              "T22"
+            ],
+            "ruled_out": [],
+            "step": "The pages read these totals from cached copies in io-summary-cache, and those copies had fallen behind the purchase ledger. Discarding the stale entries, with the store reporting what it removed, was confirmed as clearing what was wrong."
+          },
+          {
+            "cites": [
+              "AL1",
+              "T9",
+              "T5",
+              "T11",
+              "T13"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "AL1",
+                  "T22"
+                ],
+                "what": "The purchase ledger: it stayed correct and never moved, and discarding only the cached entries was confirmed as clearing what was wrong."
+              },
+              {
+                "cites": [
+                  "T9"
+                ],
+                "what": "A recorded deploy, release or flag change in the window read before the alert, which covers the onset: none came back."
+              }
+            ],
+            "step": "The cached copies stopped keeping up with new purchases from {A5}. The record does not show why. No deploy, release or flag change came back for the window read, which covers that time. No log lines came back and no metrics could be read, so no change that set this off was found."
+          }
+        ],
+        "cause_in_plain_words": "Saved copies of shoppers' spending totals stopped being updated when new purchases came in, while the real purchase records stayed correct, and the record does not show why the copies stopped.",
+        "cause_rests_on_an_unrun_reading": false,
+        "contributing_factors": [
+          {
+            "addressed_by": [
+              "AI-2"
+            ],
+            "factor": "By Code-Fix's reading of the source, the account page serves any cached entry it finds without checking the entry's purchase count against the purchases it already has loaded for the account.",
+            "had_it_been_otherwise": "Stale entries would have been treated as misses and worked out from the purchases, so shoppers would not have seen stale totals even with the cache behind.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No check was seen that watches whether io-summary-cache is still being updated. The stale copies were found only by the alert comparing cached figures with the purchases, which came well after the oldest missed purchase.",
+            "had_it_been_otherwise": "The stopped updates could have been caught near {A5}, before many figures went stale.",
+            "label": "CF-2"
+          },
+          {
+            "addressed_by": [],
+            "factor": "The CachedSpendTotalsAreStale alert was not linked to an on-call incident, so nobody was paged.",
+            "had_it_been_otherwise": "A person could have taken up why the cache stopped being updated, which the response did not resolve.",
+            "label": "CF-3"
+          },
+          {
+            "addressed_by": [],
+            "factor": "io-shop's per-minute metrics and its log lines could not be read during the investigation.",
+            "had_it_been_otherwise": "The investigation could have seen when and why the cache stopped being updated, rather than relying on the alert alone.",
+            "label": "CF-4"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent read deploys, releases and flag-provider history over a window covering the oldest missed purchase, so a recorded production change could be looked for at the onset.",
+              "timed_by": "T8"
+            },
+            {
+              "item": "The Mitigator discarded io-shop's stale cached figures, sending those pages back to the purchase ledger, and the store reported what it removed.",
+              "timed_by": "T20"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as draft pull request #651 for a person to review.",
+              "timed_by": "T23"
+            }
+          ],
+          "went_wrong": [
+            "Argus moved the incident to MITIGATED and called the discarded entries the whole of what was wrong. The alert itself said nothing was putting the copies right and that a later check would name more."
+          ]
+        },
+        "reaches_a_cause": false,
+        "root_cause": "From {A5}, the cached spend copies in io-summary-cache stopped being updated as new purchases were recorded, while the purchase ledger behind them stayed correct. The evidence does not show why the updates stopped: no deploy, release, flag change or log line was found that explains it.",
+        "still_at_risk": "With nothing putting the cached copies right, any shopper's cached spend figure could go stale again as soon as they buy, and their account page could show it.",
+        "symptom": "Shoppers' account pages showed spend totals missing recent purchases"
       },
-      "name": "order_chain",
+      "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgvPo1Xtox66jEUCjiVdz",
+  "id": "msg_011ChkJ89b5j5S8uhmW7TCFB",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -34,15 +166,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 354
+      "ephemeral_5m_input_tokens": 2255
     },
-    "cache_creation_input_tokens": 354,
-    "cache_read_input_tokens": 854,
+    "cache_creation_input_tokens": 2255,
+    "cache_read_input_tokens": 9172,
     "inference_geo": "global",
-    "input_tokens": 4,
-    "output_tokens": 144,
+    "input_tokens": 2,
+    "output_tokens": 2124,
     "output_tokens_details": {
-      "thinking_tokens": 86
+      "thinking_tokens": 142
     },
     "service_tier": "standard",
     "speed": "standard"

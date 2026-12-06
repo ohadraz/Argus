@@ -1,0 +1,50 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQSugUKEAgUGAI4AUIIdGhpbmtpbmcSDCwYHbsEv5OH9SAanRoM62QB5GfAVbDyodqDIjDBfdVXqXDDBjF96BGibYB5vJakcfBz4LHaupIp5dvCbCVm+CQpjRXP6m3ij1qA4iIq1wSj2D9M3MhCuowRHhaAgUH5wxue/zIhDu2vZWeHVNfFnAwhfaaAqeLAlcrwXFLMpI4aTAyNkDJEqqTuSubIT7EQh5AXApXmBhvlOQClwp5zLHc5risRBPdc0SXRA46sMBPmWSyMwvU2IwHqwPV37OK7AnXQXk3l04gV0OjiG2M6faB/d90+5GQHOrBCYYI9Eh+2RaCNvQXaTL+Of5LZx2n1Cuclo/5XpDV5PSX9gXBCXVNtFULRaM4XRFgf3vUSIsc4EBQbooRhVyCvwYerZ7Mnud4cbgZlPTvazEF2mqGG3elUEWVcj+lVJbFScfwqANKaevtUR0n42xM/5R8TsNUQydGoJZp/M/LNY4mxi79j8KewLO9sUjsLm8J6lTXLhSsY+HwpTdFySBc8Wca+tHiNqd3D+coxKBEoDKWyoKxSrIDL1KmIiy7XvHcr1GVCzh6E4KxSwcWyTNoaXZsW7LgKmV5sDF+OZDrRcqENOPJCTFNpapE9yMaZ6M5x4Wa7qPUTUw0TuE3TU85J+jZJGNPVP3nOHvROqY+ORXAGuVEy4qTV6JaFLYbV5y8viyVsQ3rWESDG1pGJIX6V/+C/UcFLxB/ZHpOT5RX1d6f2DhfQyKhcFReO8LOTrES4AsLkK36wGmCwlaUGwUBLKiG69i381d3xGuUQXjRpnZLr6Ac1VQJH9ExrGAecYrbAKAPQ9059LGgxDK5sXA0w4hcyOJl25e3VGag1LHAJ3LePxVWF2XfzlG7kQnaIKI+DcIlJXuFpRleb/TNrD71aOK4+1ByecT3sAVBkNxgB",
+      "thinking": "I've got the chain lined up: the symptom first, then too few replicas, then the autoscaler failing to hold replica count, and finally the window being zero. The order already holds, so I'm keeping it as is.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01GBH6gpw2wN7eu3GtzqJZ5f",
+      "input": {
+        "order": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "name": "order_chain",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011ChkCqEyicSzHy1DQhUqgG",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 1415
+    },
+    "cache_creation_input_tokens": 1415,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 4,
+    "output_tokens": 118,
+    "output_tokens_details": {
+      "thinking_tokens": 60
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

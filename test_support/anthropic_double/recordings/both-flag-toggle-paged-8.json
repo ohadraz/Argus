@@ -2,29 +2,137 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQS2AYKEAgTGAI4AUIIdGhpbmtpbmcSDH6RyjHQSdhb+3q4ZhoMf3TK3eG5t2s/cBAkIjBEm87WsovTaHiZWfFlMHCsSnMR20cVjKmuw3AT/2i+7QCHW+t0tZeRz/PEG1/Qe28q9QX5oY0Nfx/Ba1W2J+aw9e6SMvbuDWRQAt6aejfNRcwBNUulsbDl3Vun/gOeOnFFHAGiRAtPUTGR2263nb6wUx3PIRRAyenUEu9RqsqKVkOiHQmCDDiLGnaNaGDevSzb80HRgsakRmp5B2ruywE+4az63mUfz2HSuiS5ZlZ9MqFRKHr/MqUkpVBUWIqEFeGOBn+Txn7h365ZKPbCvSLnzF6gxXx985rPwj7mMdlcYjRgx7hpaM9XKwzhvbg90c0jOAJiILkpfW2P4y0jYoF6dGJsnwOqThKhDV5gP7j2dCRA9f2KiOd5aoXit1yIdWuRfkXxaUGbgnq5SE/3hfCZoV3YVgA5gtIfyXxaGW6dOFj9Wy9CX7661MO5QiByDyKKhvrnM8TqthGHfjOOCZjTpkdWmWusllq5XZkqsO//VsV/trkFj7yJ8L+MpCT3Yci7SETBAGMS7lPv5Y0093x+HTrbGlRyXGR2PDTL0DpDcWrwf+4cXXXuN0V4NWwiCcD/hevCvBPHsK5lSw/HlTAgCBy3FrLPpFU7sV02kxlmoSPABMlPskEbLYT8cU/+Q1bNq9Q1znLrAlIW6wWbizHLJHpfGPTaGzf633NHrnpnc+n1XFJG4nyNqQwQ2sdNJWhab8p78/RAcYFFPwvmALQWtol/cbZVsXEtz0rbJ2HE/0SuzXLx6gCF/cCTUVQ5YzDoHK0U7M4nfo6c7aUlm6JKOGeY1CvJnHexMg0UKPD1yqjJEEXHqHvQg8QNlAKDJtACPNn2UtU7dknXDg5qoF9wCyEJuONh9sWoPzuXIHVSCyLG84DJVfbI1079oqkoDaMOnik0oPH3UqfKtk5+qCNEsU/uNHYNLiegD41Xc/mg/esl5SKgnuUH6nVjR0jqnOQzyLS6UpKobORfUwZLMRgiojbmZKyYnrEc7Rt7QO8x65f42DFdjQW1grYTeYw2ijVyUReEXs+BQvhpRyqsLnlUmMs2oP5dnBkbF2EZneqkjJkhLgDJ6K9dGAE=",
-      "thinking": "I'm ordering the steps as symptom, error, flag, and mechanism, then checking the logic: the error happened because requests took the new path, and that path is what raised it. The first and last steps stay where they are, so the order already holds.\n\n",
+      "signature": "CAQSqAcKEAgUGAI4AUIIdGhpbmtpbmcSDAIgp+fh47x2UFymRBoMEuMveXhZ1Zyq8pmKIjDYINmopTSVkLP3PKueSsjxjbYAcM0aUo/+0NtyQOk0FdEF23UZnJpgfSbxWpI9+l0qxQYqEnLrCNyMsTr2ePtXn/DpMznJzYal8rT95lYmqy/Gw+Y+fiUY6HjNtHRXZGT8m+5zdvgf2icqkJFbDRBN4Ven5whfrUVL2s7bBP93QzRpuUpyYjnoaOtfRGAkX4Y5yEfKZTjbm4ohpV8K+UnLkSM4/hDFrOe1QjNX+KiLAgWDXk2ZGNN6ZPgJloUueT+0cYGI9eYEP2+UmZvraos9DfKE+QSB5K/OEHLiyMRnpAaWoqPY3PJ/XB4SP5RRSrj7R4TX7CHtHcdbyRwuHHdLNJdRaBuMGWMwdcZPc6ZceISwHYCiJQ86q0i9bW5Gt+oztAzjJyO0joyjQ9jRSuoUMvE4S6HkBCWa5UsSSSPAKS0qveEBnBntz4OF60s5KmElk4sOnJTMDuWGNS0i+cl49OY0IfZY2soRFsrQXZeKjPTdMr4SZRePaJq944TXO9nvw69jF/VhBAC9VoBtnnGJwHxRd83wxn5qMJ/4KYoQfBvHCeFXyuTrur3rIauxTB2jYmHqbEj+BYHw8rBKoulZbrqSVMTexYsy4ZCYCiHqcbdvK0kA9VhJfxCGStGSA5nlT8jHD99W57h9PD0AF5aj7+BiQJvR3OnXxLm9N8WL5qQm+48R6kKL30UDH+kM8KNdBusquPvuqYZgassT+NRW71WQ/fWBmlA2T7MokWwehcC3XuBD07k/zYseeAeShyaCOJL/3swYKsI0aQ1uu1srmQUITTxuK1tZxaX9ofvKyA4BB0eIq427E7kmhaI7B/CdaJbxmZ1u/05rZ8LAVlQM57QTLdEpuGUtSQ2TAnCJaDVwT85G5JlT4+kW/uWcePXC5daS+DjT7zc3fnlLK+2zhCyiOjPR2KSLSmqikAcaJdWAs5AVlCUFOAZgGTnUvpEDVr3HEG0RA4wRmWL1+L/JBd78YgI9Exifm9kYLPVHKGijKHneLsf8EjblJzr7nhli/DBmJ7AmB645NpuDfeyxPVrPCF5j+gY6CMUsKfaJN+jfn6s92I4V/r9cfxR8QKUgQCtkJzjsLeMPC6PtHiM731S5SdvSEruGniTRf/LFEbt6kdfoP0/ajbA/YpDGs/cVZJeaeLIh6aeDHEoweRJKX/ndpS8F44YYAQ==",
+      "thinking": "I'm swapping out \"within about a minute\" in CF-2 and reconsidering \"a single candidate,\" since \"single\" and \"one\" may both be flagged as number words. I'll word it as \"formed candidate C1\" and switch the action item's \"first\" to \"before widening.\"\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_019ZJXzQ1M4NAgrvRpqKQf7v",
+      "id": "toolu_01VL6Juh8tmxwUqSj3RUb4jG",
       "input": {
-        "order": [
-          1,
-          2,
-          3,
-          4
-        ]
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Before a feature flag can be switched on in production, require the tests for the code path it turns on to pass, including accounts with no purchases this month.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Roll production feature-flag changes out to a small share of traffic before widening them in steps.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Revert a flag change automatically when the service's error rate rises soon after the change.",
+            "type": "mitigate"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1",
+              "Gbac1"
+            ],
+            "ruled_out": [],
+            "step": "Shoppers' account page requests failed, and the account page error rate rose far above its usual level until it set off the alert."
+          },
+          {
+            "cites": [
+              "G5309"
+            ],
+            "ruled_out": [],
+            "step": "Account page renders raised ZeroDivisionError in spend_summary.py, logged throughout {G5309.3} and not before."
+          },
+          {
+            "cites": [
+              "P1",
+              "G7e5d",
+              "G971b",
+              "Gce95"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T9",
+                  "T15"
+                ],
+                "what": "A deployment: the production change events read showed the flag switch and no deploy came back. The flag provider's history showed that switch as the only flag change by anyone but Argus."
+              },
+              {
+                "cites": [
+                  "G46bc",
+                  "Gad41"
+                ],
+                "what": "The ClientDisconnected account page failures: they were logged across {G46bc.3}, starting before the onset, while account pages were still rendering normally."
+              }
+            ],
+            "step": "At {P1.1} admin switched the feature flag monthly-spend-feature on. Before that, flag evaluations were all off (G7e5d). They were partly on in the minute {G971b.6} (G971b) and on throughout {Gce95.4} (Gce95), so account page requests now took the path the flag selects."
+          },
+          {
+            "cites": [
+              "F1"
+            ],
+            "ruled_out": [],
+            "step": "The path the flag selects divides by the number of purchases a shopper has made this month, and that number is zero for shoppers who have bought before but not this month."
+          }
+        ],
+        "cause_in_plain_words": "Switching on a new feature for the account page sent page requests into code that crashed on a division by zero, most likely for shoppers who had bought before but had not bought anything yet this month.",
+        "cause_rests_on_an_unrun_reading": true,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "No test or pre-release check was seen running the monthly-spend-feature path against an account whose purchases all fall in earlier months before the flag was switched on in production, even though the test file calls that case the ordinary case.",
+            "had_it_been_otherwise": "The division by zero would have been caught before the flag reached production traffic, and the flag would not have been switched on with the fault in place.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "The flag went from off to on for all account page traffic almost at once. No staged rollout or automatic guard on the flag change was seen.",
+            "had_it_been_otherwise": "Only a small share of requests would have taken the failing path before the rise in errors was noticed, and far fewer shoppers' pages would have failed.",
+            "label": "CF-2"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent formed candidate C1, tying the failures to the monthly-spend-feature flag change.",
+              "timed_by": "T13"
+            },
+            {
+              "item": "The Mitigator turned monthly-spend-feature from ON back to OFF. The change can be put back.",
+              "timed_by": "T18"
+            },
+            {
+              "item": "The Mitigator checked that the service was no longer at the incident's level before judging the action confirmed.",
+              "timed_by": "T21"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as draft pull request #657 for a person to review.",
+              "timed_by": "T23"
+            }
+          ],
+          "went_wrong": []
+        },
+        "reaches_a_cause": true,
+        "root_cause": "On the path monthly-spend-feature selects, `render_spend_summary` calls `average_spend_per_item_this_month`, which divides the shopper's spend this month by the number of purchases made this month. For a shopper who has bought before but not this month that list is empty, so the division raises ZeroDivisionError in spend_summary.py and the request falls into the failure branch of `serve_account_page`.",
+        "still_at_risk": "If monthly-spend-feature is switched back on, account pages could fail again for shoppers who have bought before but not this month.",
+        "symptom": "Shoppers' account pages failed to load"
       },
-      "name": "order_chain",
+      "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgyaZF7rU3Cyu2fbe4Qq9",
+  "id": "msg_011ChkNhNVrHAs4Yamg1kasB",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -34,15 +142,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1200
+      "ephemeral_5m_input_tokens": 1840
     },
-    "cache_creation_input_tokens": 1200,
-    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 1840,
+    "cache_read_input_tokens": 9985,
     "inference_geo": "global",
-    "input_tokens": 4,
-    "output_tokens": 171,
+    "input_tokens": 2,
+    "output_tokens": 1826,
     "output_tokens_details": {
-      "thinking_tokens": 113
+      "thinking_tokens": 123
     },
     "service_tier": "standard",
     "speed": "standard"

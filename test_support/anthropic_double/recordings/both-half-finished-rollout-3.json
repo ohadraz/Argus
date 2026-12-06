@@ -2,15 +2,15 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQS6AYKEAgTGAI4AUIIdGhpbmtpbmcSDElrXg/o9gAG+kqcqxoM0i7AUXDVL2jnzhOcIjAVERgmNa3SLRJNMnl2VB53OaZut6r36bQGXaIi47Tt+8wbHYpJ4outDmYKb5CM5YoqhQahV2PjSe2IAbDhzn2tJElKi5uWN72/k+CRTi8gFYGcfmXQLygovnDRiTmvrc9EGX3IvByftXyHLcT1iJ7D9Vs54vVPU9+mj0l96qi/UaziPvjuDg1P8Vo0ngSip7NwShdiEQKVdN2GDEDp4sRrqEa5+ZvKV4vD54vxU1YYYPAhwtqgjCf3ZdaJMs1LXQooiokcO+I+pSy4Na6BfLMbMxrZfKJF+9C8T2PnoTFl7yS6eOuoqfqGkpQH7s2dogIX0NCLPbPJKpJED846T6pKLfarEeTXIPszkYXfXLQYpNzlx2IZ80CPOxY+H2jjCuM6viMnLkxTyaAUgGcILG60mMFx9rGM2asamelYjrw1zqS0muu0a2U9DBKSg0sgdFrzEk21mknzG1e7hHJMEhTukOZhHmZKDZWpqlZptkIFMrkWWgdbGpHVcKKULfJTadNJjOsTyHia1w3Ozs3WzeylLoqDez3F8oHT6g2+67BZYGj2GndTPK4sldROGBMLeOo2VV1HuqXDQqA9Qpq9DsknGreFirjkn5r10RSHIYpWnTS9T73vJDgl4NwIwDhnOZ8X26ljksaVfsL7+aepRBg5cdng/x9S4BqG1Eq+W9CT/uZ17/kmmJIl329PkkKzI3e2IttgFXBCzc8ivhO0ngqzuhtOh80nCS2vsfHKk8rq+5PWMzbyPdLBGIxHEPbTydpsbwbTt7ZTnL6yyF4kbx5yhyc84Al8Yq934oUMMDXKa3YBkCFXJdgLhXYrJHIxJbPSxgvoVO6AqGSqHFSBQyXA6vzgy+Ai0I9PhcwafEXqBbRPxfNqTvmpHINxDuy+j7b3ajfL0v5G9ZcR1mGZMm9XX79GONgPvjeWxpgYfDKRxwz4OU+PIruadruS1EyWQa0CDWEShOEVLOawossx7ENYbRaSv3cGikLxVyEZ417iH5iJ8ExBYtgQV37cvW5WMOZLF9uast9Es6Xq5LYBB6IUd4rb2ubQ0pFYesfOAiRvsWFTdMQrXu4erLbhEdVcNHJo6ZYmllrTrBgB",
-      "thinking": "The rollout is paused with mixed versions, and the old replicas can't read the new \"2400/8\" cache entries, which aren't plain cent values. That's a compatibility break mid-flight, and the error rate is around 20% instead of 50%, which is acceptable for now.\n\n",
+      "signature": "CAQSugcKEAgUGAI4AUIIdGhpbmtpbmcSDND74OUOpP5DcmU0khoM8+BctDOL5nutpHZ4IjCDKtE1xQPGQEjOzC6JksLrvAYoVmuFzueUUJ67vyfQ+r9+y/hDzSR0XWmy3qpnwu8q1wZx6/zKkCMwNm6wtp4r14EaLXQ0NtEJvwMzYE4vAP9q7osbbNEgvEXcGwG5FW46vQIcByGwI8BxCMrs/mD8m06LeMdJv67MhyVrn1T7LWKlvmsTMViZ7WANKiBOJD42iSqqORP7lWFH3u1bdlpRV31r6PHmr1spI3Hy+vvb+akXkaZU5KtZQmQHdMuvddKIsiDKMdbwcMMcwxHq0KZ2MD5dG+fdgeyQfskEYDbGNvycb2LJ2KUKNM7MgpgJ2d8bNze5W6M1iGEZJRnLzNPYe7sv/U44mjFY8bcrbd6r18M0Sz+49pz5Uz3NDD9hK+8PLrTQebnF2DCb6SSTJaLxezMKHgklixaws47bw1LtW9IuU0Vf2h5ifcu9WMQ3LDl3168P+TD1m34PmS7aqDNPKGxyUh1S6GiSSV9qvJ+WACjOtIrXbgs7lYOiRi1VDJUuqQ8ElwfK94vYW7hYB+0UwjRJDGiyzysQYnX2g9QNZjQtUIBR5MZOs58bnyxD3ONVZgqvOhODRhBEZ7db/6P8iVaNsleCDfqYyNY6HRXHouZgkZXwm3sHb/cSzv40nQ9yKyO4V4ceMXVZxuK8+pvEpE2tWuSAN5rODy9nv8m5MjqsoqdbZ1zCHpFC3LZbr1mXJZVcNoz0jqAqvfXrXi/b27HYE2tDm6XXM7zRcbyvQEAp7wUQzAA8F6qBcA0G73Yb+gE5ib7LxKhqePOYZGwdIKLWi8NAEMPlTU5rXY8ERfilAtW6ttlDfI0FN6DpBFL3kk/nBED332yTPqCRntsprprx5ei4jrwhokvq0XRj0Bd7CistNiaauyqjH3X1kGYr/H2AaP4WcjgLa9jvTUkCPOjqKpPA2NvaZ6eXg/WufbgC/PxlRAoGeDNQVbrfqZqcBdFzMxowu6Xn120otBK9MBB63HxKdgRLe0Y/3FGVmgwjGjbXMf8mTYxP374ozerZ+ElYjNEpPqloeB/TqSg8SGuMX7nqH4utWBFwnY5ViQGrmwZrOT7+bSFQcXb2ijYqmvZ3/Tys0JNieirnba/YJULeQn9sBN6d/b5wIGeIfgLE1mL1IzKSXs+2TJ/+VJUetGntHa5EcrJQ+f8GuDwi8lVxBZP0ABnV+cUX4m+eBtO+PavgTTOu2zcYAQ==",
+      "thinking": "The rollout is paused with three pods on the new version and three on the old, and the failures look like the old readers choking on cache entries the new writers produce. The new format seems to store a value like '2400/8' where the old code expects integer cents. The error rate is only around 20%, which fits a partial incompatibility rather than a total break.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01WJLM5QUgfmr3PgEzQcx5A5",
+      "id": "toolu_01XgrTQP7nRVbzgBDr8xSHC8",
       "input": {
         "hypotheses": [
           {
@@ -19,23 +19,23 @@
             "faulting_service": null,
             "from_state": "5470c1a64205bb28f9f2e8a96dc6ffa5eb2e611e",
             "subject": "696c33a68b36aed6456cdc5b3806f33038488515",
-            "summary": "The rollout of revision 696c33a68b36aed6456cdc5b3806f33038488515, deployed 2026-11-12T12:17:36Z, stopped part way and is paused with 3 of 6 replicas on the new revision and 3 on 5470c1a.... The new revision writes summary cache entries as 'amount/items' text, such as '2400/8'. The old replicas still expect a bare cents figure and raise ValueError on those entries, which failed account pages from 2026-11-12T12:17:00Z.",
+            "summary": "The deploy of 696c33a68b36aed6456cdc5b3806f33038488515 at 2026-12-06T09:23:15Z stopped part way: its rolling update is paused with 3 of 6 replicas on the new revision and 3 on 5470c1a. The new revision writes summary cache entries as '<cents>/<count>' text, for example '2400/8'. The old revision reads the same cache entries as a bare figure in cents, so its account page requests fail with ValueError. Each revision works on its own, and the failures come from requests that cross between the two.",
             "supporting_evidence": [
               {
-                "at": "2026-11-12T12:17:36Z",
-                "claim": "Deployment of io-shop has not converged: 3 of 6 replicas are running revision [696c33a6...], and 3 are still running revision [5470c1a6...]. Its rolling update is paused."
+                "at": "2026-12-06T09:23:15Z",
+                "claim": "Deployment of io-shop has not converged: 3 of 6 replicas are running revision 696c33a6..., and 3 are still running revision 5470c1a6.... Its rolling update is paused."
               },
               {
-                "at": "2026-11-12T12:17:00Z",
-                "claim": "ERROR io-shop: summary cache entry could not be read - ValueError: summary cache entry '2400/8' is not a figure in cents at src/io_shop/summary_cache.py (15 of 200 requests)"
+                "at": "2026-12-06T09:23:00Z",
+                "claim": "ERROR io-shop: summary cache entry could not be read - ValueError: summary cache entry '2400/8' is not a figure in cents at src/io_shop/summary_cache.py (42 of 200 requests)"
               },
               {
-                "at": "2026-11-12T12:17:36Z",
-                "claim": "The diff to src/io_shop/summary_cache.py changes the cache entry format to '{amount_cents}/{items_counted}'. The old reader expected a bare figure in cents."
+                "at": "2026-12-06T09:23:15Z",
+                "claim": "The diff changes the cache entry format to '{amount_cents}/{items_counted}' text. Before, an entry was a bare cents figure."
               },
               {
-                "at": "2026-11-12T12:18:00Z",
-                "claim": "error_rate stepped from 0.005 at 12:16 to 0.085 at 12:17, then to 0.245 at 12:18, with p50, p95 and p99 flat and cpu_limit_cores constant at 3.0."
+                "at": "2026-12-06T09:23:00Z",
+                "claim": "Error rate stepped from 0.015 to 0.225 at 09:23 while p50, p95, p99, memory and CPU stayed flat."
               }
             ],
             "to_state": "696c33a68b36aed6456cdc5b3806f33038488515"
@@ -46,11 +46,11 @@
             "faulting_service": null,
             "from_state": "5470c1a64205bb28f9f2e8a96dc6ffa5eb2e611e",
             "subject": "696c33a68b36aed6456cdc5b3806f33038488515",
-            "summary": "The revision 696c33a68b36aed6456cdc5b3806f33038488515 has a code bug in how summary cache entries are written and read. This would matter only if the rollout had converged, which it has not.",
+            "summary": "The new revision's change to the summary cache entry format is itself the bad code. This is less likely, because the rollout is unconverged and the old replicas are the ones that cannot parse the new entries.",
             "supporting_evidence": [
               {
-                "at": "2026-11-12T12:17:36Z",
-                "claim": "The code change in src/io_shop/summary_cache.py and account_page.py landed at 2026-11-12T12:17:36Z."
+                "at": "2026-12-06T09:23:15Z",
+                "claim": "Deploy 696c33a68b36aed6456cdc5b3806f33038488515 at 2026-12-06T09:23:15Z changed src/io_shop/summary_cache.py and src/io_shop/account_page.py."
               }
             ],
             "to_state": "696c33a68b36aed6456cdc5b3806f33038488515"
@@ -62,7 +62,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011Cgy2cBzwp12T515w1sfWF",
+  "id": "msg_011ChkEgHxHwAounvqyHrgwc",
   "model": "claude-sonnet-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -72,15 +72,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 3343
+      "ephemeral_5m_input_tokens": 3357
     },
-    "cache_creation_input_tokens": 3343,
-    "cache_read_input_tokens": 37488,
+    "cache_creation_input_tokens": 3357,
+    "cache_read_input_tokens": 37837,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 1114,
+    "output_tokens": 1138,
     "output_tokens_details": {
-      "thinking_tokens": 92
+      "thinking_tokens": 120
     },
     "service_tier": "standard",
     "speed": "standard"

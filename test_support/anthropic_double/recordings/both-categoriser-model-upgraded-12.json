@@ -1,0 +1,40 @@
+{
+  "container": null,
+  "content": [
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01D2psUGmF8DErT6vGmBwY5C",
+      "input": {
+        "overview": "For {duration}, the io-shop shop left some purchases without a confident category, even though nothing visibly failed. A settings change had moved the shop to a new version of the model that sorts purchases into categories. That version likely fails to recognise words written with capital letters, which left the affected purchases without a confident category. Argus estimates the cost to the shop in takings at {customer_loss}. Nobody was paged, so no on-call staff were called in. Argus ended the incident by rolling back the io-shop deployment. The rollback is confirmed and still in place, and automatic sync has been left off. Argus has also proposed a lasting fix, which is open as a draft and has not yet been applied."
+      },
+      "name": "submit_executive_overview",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011ChkKzsuYoPmpjiphUz8t1",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 420
+    },
+    "cache_creation_input_tokens": 420,
+    "cache_read_input_tokens": 1019,
+    "inference_geo": "global",
+    "input_tokens": 2,
+    "output_tokens": 267,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

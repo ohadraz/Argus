@@ -2,29 +2,156 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQSggsKEAgTGAI4AUIIdGhpbmtpbmcSDIoEHdjzU9awLMmthhoMnaeCf8kq8rTiK0G3IjBvaOC7MjbDPSjvuiFm3gwbRjB4uz6lBZThAchRJkIUQX3vsjkFHIhuqrKtp2BwdP4qnwpIzdQpHuEYIV4sL1O47Ae/2tGP3FFGzmEMlNmwmN8WG8seJUIqSaTTmJip5S2D8HuPiZVuMg9ObPntMbU3y0X51Af17XL6bC8/mcylDTqhs+oSIVMwylzLGsqP+pNxXZTyashqEnRJgyY0l+DQCasG5ounP0GKTJ2GmEMuATaNbMMq/DJUUumfH8Pa/1dLU18gOelqmRmLSOOKVoWNGOEB68scPtGjzL6dINjSTkDMKdRUWsZGjwYvotuc2U2awIK1VzVD+tobykWAyUUmc35ikDWCgLzwptJPY7Vuwxy2o0GYL+GErFKsZt28giZ/pxaj9son3abSThP2kCZOJcqPYSSRxLFAOFQa18izMu1ujULZtLm+9JAKv+2XX7ZO2Ftu31v/jSIN/C+1jldNWkybFx7rZ/83Iv8nWPfjUJBY4aCy0c8oQ/gDx9PklxkrWF4Ve7VwAodnwBv4AIrrCmhxfITv7M9v9YOGHb4f4FKhfZbBH4Tfwgx2BhwGwadeMoUD1cRTj1AuhlfbG+qXYhJTCV5wTF7A/0YoPg4y384l+Om4BNTwOaErgEVf0p4q5lsy4kOyrvEdy3e1mpvYGKZu5Spwd7Ym7eUlKVtpwyG78BiPC7bWOdipdpSguqtOEbKD/Ew6pWvVkJ56AiRnyoyAudfe0LL1zNKzq8Y+UvVFQoBW9j35CXld73dQN1pJ9x9/RDpXldtjRa+c1etoFqENLfpDOA2P2kmqf3K1PJYTG5xvac7IW9CrF2XXCJd7lftEvT+QYi8BY+aQB0t8dMOpmkl0lvD1U9bLwq6aJtmxEeEZyA+ZbW167TzblfRL3KmLHs3Vt8GKG3pDSFdyWG1ct1Ahu59PKf6WlK4uXtMwenLHYBvMEovzz/I0ZwuFnHjQvIV+JfB+pJXo/4R+0DZ9+lI3LHaW0cDcWf/1/IfVQxNSxt1qLhNJPFX3cLAfYa+pYR02I6Hoqo1ZKNpH1o0TFWZEgrtx6cDjfulLCcQPc0V9e1DQTB1ZOAEmm9xPT1z78V1T8OAesiqVb36wI9N85iMWtl/379DYVvD7M6XFvXd6voDBUyCOIYITVWIlaSsq5QSCx34biZlrBm7WtjGQ0o/ee7YrvhRYrmF+KacAGqkqxmC084afHUwKn56blJ78Qk/tE4OGi4vofy5NWzEuLwiwfzS9ePMNz1J7xSjW4R38C7szeI80OulxL9GNwAVyg5uzh/gn9PRTIx4Pc/KEFQVHY3Yu/f78F1Ki3BJ2EC82IUop71UAujvcNEWXfrVLAo2Lfsp+vAz+3pOjQoVhw8GfShnC9mvQ6ckey+fp9g3KFsQpqh1O6JW2Bx7d0Iu0Mbruvav1Cs4DSlwVH2mBWsAPW4ZlJ0geUATbLVoqh62KIZ8ldoSoAynS+KXwrFKDIGkPb3775W9l8PI8SOM85V36q0upv5ZrYoThRcHOwZjlfNpzfVz5RmF5afvvIomGZ9zkhE15mPKfRQnvhI/5GTZbzr7Nvas+yzrS4QUkyTFXlW7vT0XYWcJwUuZnDrmN2UfmXEIti7LWr52PPfoognBkRlkOMi1p6vwDydVDCpPFV+jfgLlFH+WCg1uqs8IG+CQr04LXFeN3CHL3itv5VrLzSSO/f/KpUzFFucHyUnckvkJwDVzB+9L80Q4FWEY7sGrc/EthuC2NfXR0J3BnfGHYTaaXST0ccgklAZrdWOTraGqRmC/7gOQG0PgmZtWwil6IppXBkpAQrlr23CEYAQ==",
-      "thinking": "I'm working out the causal chain: the symptom comes first, then I trace back through the scorer running on A100 and the replica that started there, since those steps are the ones that could explain why the share went up.\n\nI'm weighing whether the order should be 1, 2, 3, 4, since step 4 seems to explain why running on A100 raised the held share, which makes that sequence read more naturally.\n\n",
+      "signature": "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",
+      "thinking": "I'm working out the symptom first: more purchases were being held for fraud review, while errors and latency barely moved. I'm trying to phrase that as a short active sentence, and I'm now starting to lay out the causal chain from the symptom backward.\n\nI'm checking which earlier changes can be ruled out: no production deploys or flag changes, and all three replicas running one revision. I'm also setting aside the account page errors as unrelated, since the overall error rate didn't rise.\n\nI'm checking whether the new replica's A100 fraud scorer lines up with the onset, and I'm leaning toward dating the change by the minute its logs show the scorer serving on A100, rather than by a candidate timestamp.\n\nI'm laying out the chain step by step now: a new replica on an A100 GPU started at the onset, and its fraud scorer was serving on that A100 when the holds began. Next I'm checking why that hardware would make different fraud decisions, and I'm focusing on the scorer's numeric precision on A100 as the likely cause.\n\nI'm walking through the chain to the root cause: the new A100 replica's scorer runs in reduced precision there, and that shifts the hold decisions for the same purchases.\n\nI'm merging the last two steps: the A100 replica's fraud scorer holding more purchases than the V100 replicas did at the same prices, with the reduced-precision path on that card as the reason. Nothing in the reading has been run yet, so the cause rests on an unverified reading of the scorer code.\n\nI'm working out how the A100's rounding behavior produces the bad decisions: the fraud model leans on two closely related features with large weights of opposite sign, so a small rounding error in either one can flip the hold call for the same price.\n\nI'm noting that the scorer's sensitivity to rounding is what the chain rests on, and I'm adding that the \"still at risk\" concern is tied to an io-shop pod landing on an A100 again, while the other contributing factors are still being listed, starting with the scheduler's ability to place pods on any GPU type.\n\nI'm checking whether the open question about pods landing on any GPU type is covered: the earlier hold to V100 cards answers it, though it's only a mitigation, so I'm also considering putting that hardware requirement into the repository's deployment spec so it survives a sync.\n\nI'm settling on the contributing factors: the scheduler's freedom to place io-shop pods on any GPU type, and the missing check that the fraud scorer gives the same decisions on every accelerator the cluster can use. The test added for this fault doesn't cover the second one, so I'm proposing a CI parity check across all accelerator types for model changes.\n\nI'm weighing whether the fragile model weights are a root cause or a contributing factor, and I'm settling on treating them as the mechanism behind the root cause. A fix that retrains the model or merges the collinear features would answer that, so I'm putting it down as a prevention item. Next I'm checking the third contributing factor: nobody was paged, since the alert was not linked to any on-call incident, and I'm wondering whether that would have shortened the incident, given that Argus resolved it quickly.\n\nI'm turning to the detection side next: the alert waits five minutes before it fires, and the incident ran about six minutes, so most of that time was the alert's own delay.\n\nI'm noting the alert's five-minute wait is a design trade-off, and I'll leave that out of the contributing factors. I'm also checking whether there was a missing alert on pods landing on a different accelerator type than their siblings, but the heterogeneity only surfaced through the investigator's own check, and I'm skipping that one too. The first contributing factor stands: with the pods unconstrained to any card, the replica could land on an A100 at all, so constraining them to V100 would have prevented the incident even with the rounding fault present.\n\nI'm going through what went well in the response: the Investigator Agent pinned down the A100 replica as starting at onset, the Mitigator held pods to V100 cards as a reversible step and confirmed it, and Code-Fix put up a draft PR. Nobody was paged, which I'll list as a gap, and I'm weighing whether only one of the three replicas landing on an A100 means only part of the traffic was affected.\n\nI'm noting the gaps in the evidence: the per-replica hold shares aren't in the record, nor who placed the A100 replica, nor whether the held purchases were later released. The symptom for shoppers is orders waiting on review, with latency up only slightly.\n\nI'm checking the symptom first: far more purchases were being held for fraud review, with latency up only slightly at the p95. Then I'm ruling out the obvious causes: no deploys or flag changes in the window before onset, and all replicas on one revision when I read the state at 10:40:08. I'm also looking at the account page errors and seeing that the overall error rate didn't rise.\n\nI'm laying out the action items now, and I'm thinking about the fix that is already recorded and what the review checklist should confirm for it. I'm also considering putting the V100 hold into the repository manifest so a sync doesn't undo it.\n\nI'm settling on the prevention items: pinning io-shop's pods to the V100 hold in the repository so a sync doesn't undo it, and adding a CI check that scores fixed prices on each accelerator type the pods can land on and fails on any decision difference. I'm also noting that retraining or merging the collinear features answers the root cause, and that routing the fraud-hold alert to on-call paging is a process item.\n\nI'm checking the remaining action items and the figures, keeping out any numbers and any terms that read as figures. I'm settling on the TF32 significand wording and on describing the latency as \"slowest requests,\" since the record shows no exact figures to quote.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_0197ov98Vk6VpgGv26tX9FKW",
+      "id": "toolu_01RvTdv4PcxyayX3xKKxsCFN",
       "input": {
-        "order": [
-          1,
-          2,
-          3,
-          4
-        ]
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Write the hold of io-shop's pods to Tesla-V100-SXM2-16GB into io-shop's deployment in its repository, so that turning automatic sync back on does not undo it while the scorer still differs by card.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Add a CI check that scores a fixed set of prices on every type of card io-shop can be scheduled on, and fails any change whose hold decisions differ between cards.",
+            "type": "prevent"
+          },
+          {
+            "answers": [],
+            "item": "Retrain the fraud model, or fold its two collinear opposite-sign features into one, so that its decisions no longer depend on rounding.",
+            "type": "prevent"
+          },
+          {
+            "answers": [],
+            "item": "Link the FraudHoldsHigh alert on io-shop to an on-call rotation so that a person is paged when it fires.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1",
+              "T6"
+            ],
+            "ruled_out": [],
+            "step": "Far more shoppers had their purchases held for fraud review instead of going straight through, and the slowest requests took slightly longer. Failed requests did not rise."
+          },
+          {
+            "cites": [
+              "T7",
+              "Gd066",
+              "T22"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T9",
+                  "T15"
+                ],
+                "what": "A deploy, release or flag change: none came back for the day before the onset, and the flag provider showed no flag changes by anyone but Argus in the hour before Argus acted."
+              },
+              {
+                "cites": [
+                  "T10"
+                ],
+                "what": "A different revision running on the new replica: all replicas ran one revision."
+              },
+              {
+                "cites": [
+                  "G46bc",
+                  "Gbac1",
+                  "Gad41"
+                ],
+                "what": "The account page failures in the logs: they were shoppers closing the connection, logged from before the onset at their typical rate, and account pages were logged as rendering normally after the onset."
+              }
+            ],
+            "step": "In the minute of the onset, a new io-shop replica, io-shop-7d9c4f8b6-x2k9p, started on an NVIDIA-A100-SXM4-40GB card, while the other replicas ran on Tesla-V100-SXM2-16GB cards. Its fraud scorer logged that it was serving on the A100 in the minute {Gd066.3}. Nothing held io-shop's pods to any one card type, so the scheduler could place a replica there."
+          },
+          {
+            "cites": [
+              "Gd066",
+              "M1",
+              "T21"
+            ],
+            "ruled_out": [],
+            "step": "The fraud scorer on the A100 replica made different hold decisions from the scorers on the V100 replicas. Once the pods were held to V100 cards, the share of purchases held for review came back down."
+          },
+          {
+            "cites": [
+              "F1"
+            ],
+            "ruled_out": [],
+            "step": "In the code Code-Fix read, the scorer does its arithmetic in reduced TF32 precision on the A100. The model's decision is so sensitive that this rounding changes whether a purchase is held."
+          }
+        ],
+        "cause_in_plain_words": "One copy of the shop's service started on a newer kind of graphics card than the others. There, the fraud check likely does its arithmetic with less precision, and since its decision hangs on a small difference between two large numbers, that rounding likely made it hold purchases for review that the other copies would have let through.",
+        "cause_rests_on_an_unrun_reading": true,
+        "contributing_factors": [
+          {
+            "addressed_by": [
+              "AI-1"
+            ],
+            "factor": "Nothing held io-shop's pods to one type of card, so the scheduler could place a replica on an A100 alongside replicas on V100 cards.",
+            "had_it_been_otherwise": "With the pods held to Tesla-V100-SXM2-16GB cards from the start, no replica would have run the scorer on an A100, and hold decisions would not have shifted, even with the precision fault still in the code.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No check was seen that the fraud scorer gives the same decisions on every type of card io-shop can be scheduled on.",
+            "had_it_been_otherwise": "A check like that would have shown the A100 decisions differing from the V100 ones before a replica ever served shoppers on an A100.",
+            "label": "CF-2"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent recorded which card each replica ran on, which showed that a replica started at the onset on an A100 while the others ran on V100 cards.",
+              "timed_by": "T7"
+            },
+            {
+              "item": "Argus read the flag provider's history and found no flag changes by anyone else, ruling out a flag change.",
+              "timed_by": "T15"
+            },
+            {
+              "item": "The Mitigator held io-shop's pods to Tesla-V100-SXM2-16GB cards, an action that can be put back.",
+              "timed_by": "T18"
+            },
+            {
+              "item": "The Mitigator checked the service and judged the action confirmed once the rule that fired had stopped firing.",
+              "timed_by": "T21"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as draft pull request #654 for a person to review.",
+              "timed_by": "T23"
+            }
+          ],
+          "went_wrong": [
+            "Nobody was paged: the FraudHoldsHigh alert was not linked to any on-call incident."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "In src/io_shop/fraud_scoring.py, `ALLOW_TF32 = True` makes `runs_in_tf32` return True on any accelerator in `TF32_ACCELERATORS`, which includes the A100. On those cards `fraud_logit` rounds each weight and each feature to the reduced TF32 significand. The model's hold decision sits in the small difference between two collinear features that carry large weights of opposite sign, measured against the bias, so rounding those large products leaves a logit made mostly of rounding error. As a result, the same price can be held on an A100 when it would not be held on a V100.",
+        "still_at_risk": "If the hold to Tesla-V100-SXM2-16GB cards is lifted or undone, an io-shop pod could again land on an A100 card and hold far more shoppers' purchases for review.",
+        "symptom": "Far more shoppers had their purchases held for fraud review"
       },
-      "name": "order_chain",
+      "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgvMhpWUuAfPXs3bQwd4t",
+  "id": "msg_011ChkLNwqJAexmLjuyRvzk6",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -34,15 +161,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1280
+      "ephemeral_5m_input_tokens": 10184
     },
-    "cache_creation_input_tokens": 1280,
+    "cache_creation_input_tokens": 10184,
     "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 425,
+    "output_tokens": 7138,
     "output_tokens_details": {
-      "thinking_tokens": 367
+      "thinking_tokens": 4899
     },
     "service_tier": "standard",
     "speed": "standard"

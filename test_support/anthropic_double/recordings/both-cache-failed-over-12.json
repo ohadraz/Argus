@@ -1,0 +1,50 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQStgcKEAgUGAI4AUIIdGhpbmtpbmcSDFOAQjG1ziV13GXPCxoMDWna0YDDoJ4iZDTKIjCDlRkCKcw0Yif7coPr2he7VsTIEMq3r4dVHfD/JC0Mm2JyyeAV0gr41VqzdZE7OeQq0wa/SQP06/ba15AOfRAxuwNcRbCMSqs1urjg9tCDDvvRP4j1AGmr6k1/HhElKexweZfBEJP5uoZBgz4Dz+sedXAifHHN2Lec/VDutsLGF9Maj0wJrI4h0+DAm88CBs1qlNQVh6xhJBUlPSKkaqkFsHyTK4p1Kqa5Kb0MsElepZqbuqRZ+QjogsnzlHkc36MwBH6vIQl/gkIG1BeFEeJNuSFnj42N+HA8IdBTRCO9yF/6mEtP93+tLGE/nWOZOo/+bPdx1RUEFdbt+fhyWqH34W9xholRfYlnulw7lOF9ua7RgdC2lhOJsKUOExzq8wRacAWqiXiR1BOsLLHpb25FFPUeBw9DhMc35r0PkAW+yUtofC3BwQQbBg4tUOZXaIVAP8eurncdUUZxcdmAAZCMT7dOGiuoqMT3mtUqacAxfWPq1IxbWYvczUTwrimHDpl2C9ke1rU7yBucL2g1+GWYlXVuR12xbcNq8ampDXknUVo92GJOP4TdQzQO7Wzp+0u+kGyKrVQuHMBqdp+4SyFCVcLLeKko6CfMJo74fSkl0c94mKiWVLl3CA5bagAcuPn3raZIbBHsHVxYLoP0s4RUzgb8JiECkdJNUp2p8++FoPVA7cW4mBDexHYKa0O3tUG6G1IJ5AjrChSSCob9sepPwUqTWksR/00eeEwrgIsnLhleHWHWa9ebhHBsyGhrJTTw3NMPN3Wm+OZixB2A4KLdnzfqNCVJjht4SMH+GFPL+g6rUkeBsCmbolICNJxzQBM5KUNasB0QctHfIeSslm86zIJRU74eUhL3ZOfd5+m8NcFhiS4X3RZXM4d10GXCGc0FPCvPhyfyLw1ckHIq890JkSg7BPtpdoj20AZOyJ29WIPz8r9z/Gp3yzdsIEaatEEJdaCminPI8BFf3gdwrbujhK6hZB3iIqfwl0hRxgYPM//+g/4ZYMZ5T3qK2ueVTnknCOTg7rJGOzZJu0M6nASfWhWKrZf31tEmtcPdiusV1jKFxVaUo9dUxWy9LqUvABflUa3EMjI/odNLdowpEWKdZ51fvTwoluxah31jn8bn7iGae6taDL1DkcxAD1CBHAsnrEpaCqkQrcjK0jNTTXF5dGyhlrGIQuR3FxHVgKL8/FPCTqDFmRgB",
+      "thinking": "I'm sorting out the four steps: the symptom first, then the stale cached figures, then the cache falling behind, and finally why that stale data reached shoppers. I'm weighing whether the order should be 1, 3, 2, 4 instead, since the cache falling behind may explain the stale figures.\n\nI've settled the order as 1, 2, 3, 4, since step 3 explains why the cached figures fell behind in step 2.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01LqGDCoSCRBf5irMsSgtdYF",
+      "input": {
+        "order": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "name": "order_chain",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011ChkHqAEZ18U1DzKUuPdr4",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 347
+    },
+    "cache_creation_input_tokens": 347,
+    "cache_read_input_tokens": 1002,
+    "inference_geo": "global",
+    "input_tokens": 4,
+    "output_tokens": 224,
+    "output_tokens_details": {
+      "thinking_tokens": 166
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

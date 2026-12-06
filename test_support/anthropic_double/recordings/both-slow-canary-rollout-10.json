@@ -2,138 +2,29 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm working through the postmortem's symptom section: latency rose with the slowest requests taking much longer, errors stayed flat, and the slow pages look like account pages. The series is p99 overall, and the code path points at render_spend_summary calling typical_spend_per_item, though that hasn't been run yet.\n\nI'm now drafting the causal chain, starting with the symptom: the slowest requests took much longer while the error rate stayed within its normal range. Next I'm checking whether the flag changes at 14:15 and 14:16 tie the slowdown to the typical-purchase path, and whether any deploy or earlier change could account for it instead.\n\nNext I'm checking the deploy and flag history for anything else that could explain the slowdown, and noting that the flag evaluations switched on from the minute the latency rose.\n\nI'm now weighing the performance cost in the flag-on path: with the flag enabled, account page requests run a per-shopper typical-spend calculation, and its cost grows with how long each shopper's purchase history is.\n\nNow I'm settling the root cause: the typical-spend helper in typical_spend.py finds the middle price by repeatedly scanning for and removing the minimum, so its cost grows much faster than the length of the purchase history, and shoppers with long histories are the ones who waited.\n\nI'm settling how to phrase the root cause without naming a complexity class or any specific size: the helper keeps removing the smallest price to reach the middle, with a full pass over the list each time, so the work grows far faster than the purchase history itself. I'm also drafting a plain-words version of the cause, that switching on the feature sent shoppers' pages through a typical-spend calculation that likely does more work the longer a shopper's purchase history is, which is why those shoppers waited longer.\n\nI'm settling on how to word the next stretch of the postmortem: the flag switch was an admin action, and I'm keeping the slowest-requests description free of specifics. For the remaining risk, I'm noting that turning the typical-purchase feature back on before a fix ships could slow the slowest requests again in the same way, and I'm moving on to the contributing factors, starting with how the flag was switched on for all production traffic at once.\n\nI'm settling the contributing factors: the flag was switched on by an admin for all production traffic at once, with evaluations going from all off to all on within about a minute, and no staged rollout or automatic latency rollback showed up. A staged rollout would have limited exposure to a fraction of shoppers, and a latency guard would have turned the flag off sooner, so I'm proposing flag changes go through a staged rollout with a latency check that can switch them off. I'm also noting that no performance test with large purchase histories ran before the change shipped, so I'm proposing performance tests with large-input cases for code behind flags before enabling.\n\nI'm checking that the contributing factor about paging doesn't belong among the contributing factors, since paging wouldn't have shortened the outage, so it goes under what went wrong with an action item to route the alert to on-call instead.\n\nI'm turning to the action items now: a staged rollout for flag changes on io-shop to cover the all-at-once switch-on, an automatic guard that turns a just-enabled flag back off when tail latency rises, a test with long purchase histories before any flag goes live, and routing the HighLatency alert to on-call paging. I'm also starting the went-well list, noting that the Investigator tied the onset to the flag switch and the Mitigation Agent turned the flag off.\n\nI'm noting the first steps for the postmortem: the Mitigation Agent confirmed the service was back below incident level after the flag was turned off, and the Code-Fix Agent proposed a draft fix PR. The only thing that went wrong is that nobody was paged, since no on-call incident was linked to the alert. There's nothing else to record under what went wrong, and I'm leaving the got-lucky list empty.\n\nI'm noting the assumptions the postmortem rests on: that the slow requests came from shoppers with long purchase histories is inferred from Code-Fix's reading of the code, not measured per shopper, and the latency series is the highest p99 across replicas. I'm also checking the alert label and the start of the timeline before moving on to the next step.\n\nI'm checking the flag evaluations: from the onset onward every logged evaluation came back on, where before every one had been off. I'm also ruling out deploys, since none came back, and ruling out other flag changes, since the only one recorded in the hour before was the admin's switch.\n\nI'm checking the root-cause wording against the contributing factors: the flag was on, so requests ran the typical-purchase path, which is why the slow shoppers waited. I'm deciding that a long-history test would likely have caught the cost before the flag went live, and I'm confirming the labels I'll use in the timeline don't need any extra figures.\n\nI'm settling on how to phrase the latency figures for the postmortem, keeping the wording on the tail latency and the slowest requests rather than any specific percentile.\n\n",
+      "signature": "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",
+      "thinking": "I'm working out the order of the chain: the symptom comes first and the last step stays fixed, with the flag being turned on and the admin's switch in between. I'm weighing whether it reads as 1,2,3,4 or 1,3,2,4, checking that each step explains the one before it, and starting to ask why the tail is slow.\n\nI'm going back and forth on whether the order should be 1,3,2,4 or 1,2,3,4, since neither cleanly explains the slowdown. Weighing the \"don't stop at a person\" constraint, I'm leaning toward 1,2,3,4: the symptom, then why requests ran with the flag on, then why the admin switched it, and finally why that change caused harm.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01QdfVDW6PTPZuNZqHBYTwLk",
+      "id": "toolu_011GHi1M1ARqRkmr7kAno5jN",
       "input": {
-        "action_items": [
-          {
-            "answers": [
-              "CF-1"
-            ],
-            "item": "Roll out io-shop feature flag changes to a small share of traffic first, rather than to every request at once.",
-            "type": "prevent"
-          },
-          {
-            "answers": [
-              "CF-1"
-            ],
-            "item": "Add an automatic guard that switches a recently changed io-shop flag back off when tail request latency rises after the change.",
-            "type": "mitigate"
-          },
-          {
-            "answers": [
-              "CF-2"
-            ],
-            "item": "Require a cost-bounding test with large inputs, such as long purchase histories, for code behind a feature flag before that flag can be switched on in production.",
-            "type": "prevent"
-          },
-          {
-            "answers": [],
-            "item": "Route the io-shop HighLatency alert to the on-call rotation so that a person is paged when it fires.",
-            "type": "process"
-          }
-        ],
-        "causal_chain": [
-          {
-            "cites": [
-              "AL1",
-              "T6",
-              "Gbac1"
-            ],
-            "ruled_out": [],
-            "step": "Shoppers' slowest requests took much longer to load. The alert fired on the slowest tail of request durations across the service's replicas, and the Investigator placed the start at the onset. Failed requests did not rise: the account page error rate stayed within its usual range and peaked before the onset."
-          },
-          {
-            "cites": [
-              "P1",
-              "Ga6f5",
-              "Gc8c4",
-              "Gd44a"
-            ],
-            "ruled_out": [
-              {
-                "cites": [
-                  "T8",
-                  "T9"
-                ],
-                "what": "A deploy or release: the search of production change events covering the day before the onset returned only this flag change, and no deploys."
-              },
-              {
-                "cites": [
-                  "T15"
-                ],
-                "what": "Any other flag change: the flag provider's history for the hour before showed only this one change by anyone but Argus."
-              }
-            ],
-            "step": "Requests began running the code path behind typical-purchase-feature. Admin switched the flag on at {P1.1}. Before that, every flag evaluation logged came back off. In the minute of the switch the evaluations were mixed, and from the onset on, every evaluation logged came back on."
-          },
-          {
-            "cites": [
-              "U1",
-              "F1"
-            ],
-            "ruled_out": [],
-            "step": "With the flag on, the account page's spend summary calls a typical-spend calculation whose work, by Code-Fix's reading, grows far faster than the length of a shopper's purchase history, so shoppers with long histories waited much longer."
-          }
-        ],
-        "cause_in_plain_words": "Switching on a new shop feature sent shoppers' pages through a calculation of their typical spend that likely does far more work the more purchases a shopper has made, so pages for shoppers with long purchase histories became very slow.",
-        "cause_rests_on_an_unrun_reading": true,
-        "contributing_factors": [
-          {
-            "addressed_by": [],
-            "factor": "The flag went from off for every evaluation to on for every evaluation within about a minute. No staged rollout to a small share of shoppers was seen, and no automatic guard that turns a just-changed flag off when latency rises was seen.",
-            "had_it_been_otherwise": "A staged rollout would have exposed only a few shoppers to the slow path, and a latency guard could have turned the flag off without waiting for the alert and an agent's action.",
-            "label": "CF-1"
-          },
-          {
-            "addressed_by": [],
-            "factor": "No test or check of how the flagged code path performs with long purchase histories was seen before the flag was switched on in production.",
-            "had_it_been_otherwise": "A test with a long purchase history would likely have shown the slow calculation before the flag was turned on, so the slow path would not have reached shoppers.",
-            "label": "CF-2"
-          }
-        ],
-        "lessons": {
-          "got_lucky": [],
-          "went_well": [
-            {
-              "item": "The Investigator Agent read metrics, change events, the service register and logs, and formed a single candidate tying the slowdown to the flag switch.",
-              "timed_by": "T13"
-            },
-            {
-              "item": "The Mitigator turned typical-purchase-feature off, an action that can be put back.",
-              "timed_by": "T18"
-            },
-            {
-              "item": "The Mitigator checked the service, found it no longer at the incident's level, and confirmed the action.",
-              "timed_by": "T21"
-            },
-            {
-              "item": "The Code-Fix Agent proposed a fix as draft pull request #573 for a person to review.",
-              "timed_by": "T23"
-            }
-          ],
-          "went_wrong": [
-            "Nobody was paged: the alert was not linked to any on-call incident, so no person was brought in while the incident ran."
-          ]
-        },
-        "reaches_a_cause": true,
-        "root_cause": "With typical-purchase-feature on, render_spend_summary calls typical_spend_per_item (src/io_shop/typical_spend.py). That function finds the middle price by removing the smallest remaining price over and over until it reaches the middle, and each min and each remove is a full pass over the list. Its work therefore grows far faster than the length of a shopper's purchase history, so requests for shoppers with long histories became very slow while requests for most shoppers stayed fast.",
-        "still_at_risk": "If typical-purchase-feature is switched back on before a fix is in place, the slowest shop requests could slow down again in the same way.",
-        "symptom": "The slowest shop page loads slowed sharply for some shoppers"
+        "order": [
+          1,
+          2,
+          3,
+          4
+        ]
       },
-      "name": "submit_postmortem",
+      "name": "order_chain",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgyBuR5Wg9vZp9uu4Bse5",
+  "id": "msg_011ChkE1CHti9UJVcnUWPsqr",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -143,15 +34,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 10032
+      "ephemeral_5m_input_tokens": 1378
     },
-    "cache_creation_input_tokens": 10032,
+    "cache_creation_input_tokens": 1378,
     "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 5561,
+    "output_tokens": 635,
     "output_tokens_details": {
-      "thinking_tokens": 3699
+      "thinking_tokens": 577
     },
     "service_tier": "standard",
     "speed": "standard"

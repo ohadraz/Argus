@@ -1,0 +1,50 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQSmgoKEAgUGAI4AUIIdGhpbmtpbmcSDL1UDhIFl2L1PGN2zxoMkcqMSeGCce0UIbgxIjAmi9w+gq4rJPPVTjeTyISbnpQE/dIZRsvaYv3bRy7RKiLW7357blRnfb2IeqY6gXYqtwnT++E/WJWLzxjEhr2HaLv7bVY/rwuwf69v+kj71YTQpPVgES1qwWZPzSdVIH2g6/7ZOLU2ZvpEPiBCKwX5MiRQcEm5P6ipJTyXGSCCGaO/n9zgJo9rNfsrlN9DwAq74pZX90vIzjoZEwziC2mtDkM0qFZyHFEO2X3nQfkLor6DszZ4YBrswu36UOVfOqNgkDekO9K7VVlITY8lklId/FvtVAJcybOVSh2j/eA7kz8NnSCbHYxWeNhLMq+w1e1ktTl/NMOGx6QaSAmDvz5K4XqimUXUVZDgtuTmZ7t+ltgb9zKs5FejrfP8rMdXwc2HpDkinxfUMZHozRZJpHGWy/0vCEu0VGxGOy3JmtCjpM8S4DYPdTr25MfcpwJ5t7ZklFOEjBDPjIX7deL6iba3SoY7ZTnpp93/TOoWOb685WEGVNplcqQMG1ZOtmDHrLKfl9cMPQXrD3bUhwKNLUuHqFNDGQyD/OtvX0KgL1aSbl+4/HMtxOJR3NSqXe/XNKCLYDdQ6DC9cOvJd1ASEGUyVdKPIk+a3NOWUVt8KDZ4Oclz2l1AWZAMHECf1l7vJD/IKmFHBMA1OOBLOrC/40zyxIN73WUjguw4pCsUP6EgRJuw8BXN9z3W/2ULJGKjhyRgMXjUSvT+b0eXOxmuJura4pejgIYXep8zs83/P2ckfEuNXfxrgD8GHUAtU32vUw7GWuZH+7GQJzNYu/cdq/rIscouRea8iYIYuoAndhP3FoKevw4NAioVzfpbcwUAtvvhahHrJDTPs0fQhRULV6Cbp9wOh6W8+6Dsin5GFch8Jk6o9on1fGl2rQ4FzlcT4ounQEikoCJAFpDU0Bs49ZdZaWGDq8/gTHAq3l66X4ZIy8dE/w4VKRE7w3qUbYpSWvgS0qg4kKY54c7YhPATLi0RaaSjoxFI27eCnYUfydfJhrJiriGxpuOCbk4uO0rjnbmVLPyBpCJa5Y5nqa90JqRb2C+6C5wjSH3zEBueUQY/fIyUq2RnoDQskAxi3E88UzV/kA8IF0JHSotO1QEq7oWaGSYxWZFpkhabM4hWC8im5sPy4aycfUsC586fZ7+F9BA5kQVUXgARhxyijGkf/0ARtRzIPlXGH0rwbdO8upHLlBLaC8wLl3SdlPahVQaWAZjo4flhAZc9XCoxooghtDJWmO0drcB7/GRpeUjq9V821PINPxRBuWINsKRTnqpWFFgtTJndG4D/pZFtVRaEmZForquLuOY10TM6Oe5umWZzVrjcYYM6AHmYAM23/8VJVMupk9S2DfdG9mAZF25h6Q2EF+oI9PMEAIedIUz1Ce4xGkwwfv39gCNb5FwKV9UeWMLR/fhb2QJNIzrwFv1ZCxhknGmeYn7qS2hCugQ9brlHHxLyIBrXiCq0Dqcguc5V2AvGu1QR1u+KeUo3teGzsVya8iOtPcdMn8k0yhaXK1kZUYWobuil/pK4bDJ9CqcFWV/qUNqbsD56nZ05IjDYLCgs8fVL5lbGe3c8BxGJQyss70ubqtJrpQtox5vrAWohwDLx5bJJOX1x9wSbIE0fZpa9qfdF+F/B5/66UTdHV/G+WB48RCtsBDiW+3dwyvIMPNXj8GJmjlhFmyRPGAE=",
+      "thinking": "I'm trying to order the causes into a chain from the symptom of more holds, with the A100 scorer making different decisions as one link. I'm unsure whether the replica starting on A100 or the TF32 setting should come next, and I'm checking whether the chain ordering holds up.\n\nI'm testing the order 1,2,3,4 first, but the scorer link doesn't explain why the replica started, so I drop it. Swapping to 1,3,2,4 makes the chain hold, since running on A100 is what changes the decisions and TF32 explains that.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_012QRd5xMbHtmfFqByr7LVno",
+      "input": {
+        "order": [
+          1,
+          3,
+          2,
+          4
+        ]
+      },
+      "name": "order_chain",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011ChkLWsfVpav1WcEPzAYRh",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 1491
+    },
+    "cache_creation_input_tokens": 1491,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 4,
+    "output_tokens": 350,
+    "output_tokens_details": {
+      "thinking_tokens": 292
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

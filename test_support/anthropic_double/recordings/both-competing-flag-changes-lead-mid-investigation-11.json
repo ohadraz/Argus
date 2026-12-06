@@ -2,174 +2,24 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQShwUKEAgTGAI4AUIIdGhpbmtpbmcSDDKnJrdhqo9AtWSnnRoMthQ5iQg8R1vjhyWAIjC4AbJemwZKtghoqEWSmyjL+2qogdM1btKKzNL3Ir1U9nBpZve4MB3MQ3USGVQf+z4qpASwxz93Ro4aiCIDgtqUVmP+brXXBgpQfaiwsrVwXSJ1ydOu9GyvjPp8R+p3B7mGuxnJlTjmvT2LJWBiCgsRigdU2T91oxKtbf35wop7Q1ofx8JHfIPwwc0TOEpqwvkpd0AHoOcDNM2HXB9MKKZQsVwDk6r8/ZV9/LFkfdsFTR1c80ygm8Cu1G4RYb0AzinRnlBU8hLjB5M2FSAUre3xptmX8gR6WEY3imYU0NAcY0U5giwv95H6SBbS4iflSFgZR1L3epqaMU+ZGnHcGCEdlcwII+7RB/QB3xnBfoaAOayIcmwQ0tGlTu6ap2caiw270Hi5QwPzmtxhYk06R7/60EQp+iET/XL6Ugzd5Rm649z/PEIbeho4U9FbZr4EG4rJPvNBIvRQg+C2QZQM0Sm5+R+JMYoWxOgMBR7zmMPlcOFvViS5PeALzoBODIDsNH7fFX5RbnUc+haZ2RD8Aj5BzoannJtnVOt31luKNdWiWHdKQK7CEmOpRT78k9xE4lQIZU1kwdmKXLd42Cru7CZI6Kysc3g7YORQRXy0livrHNELBRnpHaXkIq2DebuQOESpYvn1vbJYTV/JTavhs+tjKY+/+G+maq9QAMcUM3xvnmMSFSjhVDr+i888xRYOTFkNiMeqsgSIfxuzVNJz2TlTeTbhGJnRuMHLPetxbR9lmvtDM3dcKGLTqgaDKqrdXl4hBhl+qr5WA14CQAcBa4YRn017k3a+zxgB",
-      "thinking": "I'm fixing the wording for CF-4 and the related action item, and leaving everything else as it is.\n\n",
+      "signature": "CAQSrxEKEAgUGAI4AUIIdGhpbmtpbmcSDJvT6igy9bgzTs/jEBoMTZczNqDCgffRdWE4IjDaclalRkmNV2BT609l1Sj7cPG0vD0aWBg72V8OLSlOzE9hBl9tMEywSAExcAI6rfAqzBDTqWQcu2wbRqtsSYN8bg8ZiCfPybSwpnm+k9/RU89IoukWrcb3bzemjsa9wRrh1db39tPpGXEosV9DOwJmlEiazVsyEq84aItjqywUQW3vygv5mO8HjfgidvLTQNwGj2E0Kx8/3qFX/E+I2JcGC232tjTKMC3LZKGCwRD7IWxHiQOuRREKdqT8680+QUD9f+9uxSjIN4lpYA/A3zT7p5stL1dkPXQ6uwlAl2GgQEFuCjDJMuyV+46+f96AGuf2PdJuvycZpU5sqbcdJWgr8GTedvLBlzroEF+tDZSxOwXPfFOXMqLb6o5PhP76iZYxNBTrL9AetUu91w/fOwlDPUqLEL07M0JXcysulMJOaYxbvDGanffXWpJ4Tf6rZhESrUAFGKcOflLa+963UETO4RnT6/C2txNDXeknxbZBoydrmO9uYoB0FpWwSvsvRqmlEhbgN3z/N/ayJ5jpYVnNkOIkJyzyjMFf48Bj9Puw/RGxltaO5sKfEbXSzu6Im171daGop7oNSAK2rRvFMTNMDefmjuHXvStKa33qAzPxCBBGjYS8Jh2LP+bqzkZPDf61flhazL6MSd6HEb7rHkG3IbT/ePtPPRO1D3Wa6VmBToSwU0jA3ovS22sASAVQ0bVeI4MRTmnezMBpx+W336bIdYLe9Azhdxbolg53Kp83QgTfNBTKX9AC/gkq+NCTe6bNQmT0/paHSNns33bIrar2HAbbkh+B++f5Cb+H3NZrn7rJKkby2ido1T3XqATaIZ/RqoffLyhQK5A3W8jds50fTmsESgnYsOv3c2cI6/Xe/qj7GGW5UVwzJ5fR5NL5Y8NnMCysEblFr7PfI9XtNFwAXjknhugeNmePJq2egbeiP+Vfz72v7aVjfRP5HCwfWJMXeE8OrCHeryrV+VL3LC+S1uIQrP5vTubazlPda+dh8bysq/wgORub43oRz5g4KlivH5ExuABQ09SSh52eKVTixidNhMJl4V3R6mWBYSY+KOjVMVy7RKuebndLgBTb/qOnQ10Gv20Fu5M4KjxBkXAE6zxh+Et970V73mIcLmcTXGamh65LaS0JxApjSdX3RylwKAyMXH4HO7d1gKdMe2nPShYRMlzd2Ob2Lcyrr8Xe3pZtDw23i9mrtSNQATxTDZKMG8JwmavlRb5u3ZFOqYg2xQL6qplQP2OOUqo4Cu9LIoZvMnrLinQrLPz4ryJcRKFrKzdpo1lTYlwNXDeO41BslOLMaFyCGWAc0u3tG4csiYTslDfot2oozZQ6ghpHzhIF+cUCiw7lUALZah03NOIrUVA3nuZgFGx+bUK5QuN3gd6sxGlUaP7PhiddXbI+iKJAMW6kK6/K4W/k3cGo6VZ+3x9aLn73nSlXAaXqYJyZQYcWjX2N1dNbevuXYZbe4e0776MlJaWG6PzH+SmTf3H04Sh/JJc4FzN03y/RaKy/r2XeaW/WA5Ubp5UPG4RBmupH40jOiGy8c6elXMmdVTu1G3nT8Fj/wZ2+39WccGLc5JKmimWuNB5V/X+z3pksobVRWZtujB45Pta/h/ovDW5/locXNXsp2ZeJFXaUBRPvCJf/AYh9BwyVtR5Q5b/Xvlc/uWwsy1dB6T2TTAyoo0O8Dn5BYrNh80qAvlyM9Ujwj63T1J9GqGGqeH7NkZnCjPiN3LbYZRtoS7Re5SGIcva8Gc+MnXBazLqpyD9drDLyGZnv46Ol1rE+awaE08dehZUNbwd9DhnQ8ojCMUtNt94qQBcVzm0MhDR4f7JQ7t70ymRTJF3luYZ+6CPx3PMeuy5DWmUIPD6uAdVDmX/vEY7EAA7ICIcjTXSEn5hGloH1Mpai2qXIT85vHwEebx0VQ8yecDzI0mymr0rc+IWK8WZxvp/3NrboxX4g7OOAN15/Fj51hLLnb66dTlKQSZtyvqtusW++Y2O3Hs8recNjw+E09/zpZPHnZtpJcQyQGrvPIhf2PW/DPJz5gTA3VnWB99Oh5dB7qhiMTJTxyJIYY/rkQEnEMoFyL2i9ytlCrGD4RL2pBgw2fK90y8/J7rSCAhKcGioDBzDfkrQZtBcde+CHp2lnhbIPI8ihXRaK/CUw1oDa8RU5oPRaMbLw2nik20yMHIyDkwQ9JJO3m3EqPxEi33LzL+KkRyHYGTdxiOwNJa9qj91/3Wx2ct72+JQUN0n0oahg36F6Pmq/EuYw6y5dGsabtvmcYo4NteMA+6fQCGlyItz439iv9DbKadJVdNSVKO3Ql2qbu1L9YGbS44iI6j9rgfd8usebwJKed2Vv3TvdBNVETybsX2JRhk+Nn7PjTGC02AtP/0dtByxkTcpbgdqlQ47uMh4VN4D36SfS1ibeK9xNwjILgFaoS1OF9Sn7kiZ+GLo+F/Z5COCy1FHzQOLW7JwZL4Otke/b4ku6h0ptWNUbe2Q3r1iX6qyUjZa7s3mSuiQErmJEEe8xurDBldH/kjtAnu0utlz91cPpdoC1EpR/ch9yo+oqdFprusMLGiJcZryhiCfxjimusa2HnqWivUUkBSMMh+27z/J3DbRHWKqAJCy4pP55I2psCyj2ofjRwvhx+kXWURkyeNQQ45cCgEosIMpC39ubBwGEl2GupscM9+3rZbKLM51CI1x6mQ7XiWQNfg2liBe5o4mzqrVa0E5cnvAHERsc6BqFLXr0StMsqN4Oe6ieExsrh2fhLCLRiOFN0OgBv/e59Hf9sDQ/jYMi/+mRIccEKWTPJvl2jIEovPCPRMf+irpKf7Y+xfqt72Gs2zjeVdHZa5uyHPaK1fW/7EEl+mwxTl9PZhiTYgjFkzEcIhgnMwbge1+1AtwlFMNMcyeStGPTUQUYAQ==",
+      "thinking": "I need to draft the paragraph while keeping the {duration} and {customer_loss} placeholders intact and leaving out any figures. Nobody was paged, so the responder cost is nothing to report. I'm also checking which shoppers were affected, since the cause seems to give a different answer for the ones who had bought earlier but not yet this month.\n\nI'm settling on how to word the affected shoppers, keeping \"likely\" attached only to the group that had bought before but nothing yet this month. Argus reverted the feature flag and confirmed the setting is still switched back, and also opened a draft fix, PR #656, that hasn't been applied.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_014wy4xQkJvvqXt7Z3QfPMCh",
+      "id": "toolu_01C5afyFzZ5RQye38DwcQ1GR",
       "input": {
-        "action_items": [
-          {
-            "answers": [
-              "CF-1"
-            ],
-            "item": "Put flag changes on io-shop behind a staged rollout that widens step by step and switches back on its own when the account page error rate rises.",
-            "type": "prevent"
-          },
-          {
-            "answers": [
-              "CF-2"
-            ],
-            "item": "Before any flag switch goes to production, run tests that exercise the code path the switch turns on, including shoppers with no purchases in the current month.",
-            "type": "prevent"
-          },
-          {
-            "answers": [
-              "CF-3"
-            ],
-            "item": "Require flag changes on the same service to go out one at a time, with the service checked between them.",
-            "type": "process"
-          },
-          {
-            "answers": [
-              "CF-4"
-            ],
-            "item": "Find out why no on-call person was paged for the HighErrorRate alert on io-shop, and make sure it pages one when it fires.",
-            "type": "detect"
-          }
-        ],
-        "causal_chain": [
-          {
-            "cites": [
-              "Gbac1",
-              "G5309"
-            ],
-            "ruled_out": [],
-            "step": "Shoppers' account page requests failed: the error rate on account pages went up and stayed up."
-          },
-          {
-            "cites": [
-              "G5309"
-            ],
-            "ruled_out": [],
-            "step": "The failing account page requests raised ZeroDivisionError at src/io_shop/spend_summary.py:47."
-          },
-          {
-            "cites": [
-              "Gc27d",
-              "G7ad6",
-              "G7037",
-              "T29"
-            ],
-            "ruled_out": [],
-            "step": "Account pages were no longer served by the legacy renderer. The new renderer served them instead, and that path reaches the failing spend-summary code. This followed legacy-checkout-fallback reading off in the flag evaluations."
-          },
-          {
-            "cites": [
-              "P1"
-            ],
-            "ruled_out": [
-              {
-                "cites": [
-                  "T20",
-                  "T22",
-                  "T23"
-                ],
-                "what": "Feature flag monthly-spend-feature, which the same admin switched on at the same instant: turning it back off left the service at the incident's level, so it was put back."
-              },
-              {
-                "cites": [
-                  "T9"
-                ],
-                "what": "A deploy: the read of production changes found no deploys, only the two flag changes."
-              }
-            ],
-            "step": "An admin switched feature flag legacy-checkout-fallback off."
-          },
-          {
-            "cites": [
-              "F1"
-            ],
-            "ruled_out": [],
-            "step": "On that path, the spend summary divides the month's total by the number of purchases this month, and that list is empty for any shopper who has bought nothing this month."
-          }
-        ],
-        "cause_in_plain_words": "An administrator switched off an older fallback for showing shoppers their account pages, which sent those pages through newer code that most likely breaks when it works out a shopper's average spend for the month if they have bought nothing that month.",
-        "cause_rests_on_an_unrun_reading": true,
-        "contributing_factors": [
-          {
-            "addressed_by": [],
-            "factor": "No staged rollout or automatic guard was seen on the flag change. legacy-checkout-fallback went from on to off for all account page traffic within the minute it was switched.",
-            "had_it_been_otherwise": "A staged switch that watched the error rate would have stopped at a small share of shoppers and switched back, before most account pages failed.",
-            "label": "CF-1"
-          },
-          {
-            "addressed_by": [],
-            "factor": "No check was seen that exercised the code path a flag switch turns on before the switch was made in production. Here that path was the new renderer's spend summary for a shopper with no purchases this month.",
-            "had_it_been_otherwise": "The division fault would have shown up before the flag was switched, and the switch would not have gone out.",
-            "label": "CF-2"
-          },
-          {
-            "addressed_by": [],
-            "factor": "Two flags on the same service were switched by the same admin at the same instant, so the logs could not separate their effects.",
-            "had_it_been_otherwise": "With the flags changed one at a time, the errors would have lined up with the one change that caused them, and the right flag could have been reverted first, shortening the incident.",
-            "label": "CF-3"
-          },
-          {
-            "addressed_by": [],
-            "factor": "Nobody was paged when the HighErrorRate alert on io-shop fired: no on-call incident was linked to this one.",
-            "had_it_been_otherwise": "A person would have been brought in when the alert fired, able to weigh the leads alongside Argus and step in if the automated response went wrong.",
-            "label": "CF-4"
-          }
-        ],
-        "lead_effects": [
-          {
-            "effect": "It did not change what was done: the investigation weighed it as unverified and reverted monthly-spend-feature first, and reverted legacy-checkout-fallback, the flag the lead named, only after the first action was refuted; that revert was confirmed, so the lead proved right.",
-            "lead": "L1"
-          }
-        ],
-        "lessons": {
-          "got_lucky": [],
-          "went_well": [
-            {
-              "item": "The Investigator Agent weighed the person's lead in the thread against the record and noted that both flags had changed at the same instant, keeping legacy-checkout-fallback as a candidate.",
-              "timed_by": "T16"
-            },
-            {
-              "item": "The Mitigator put monthly-spend-feature back when reverting it did not help, so the refuted action left nothing changed behind it.",
-              "timed_by": "T23"
-            },
-            {
-              "item": "The Mitigator switched legacy-checkout-fallback back on, which put the service back.",
-              "timed_by": "T26"
-            },
-            {
-              "item": "The Code-Fix Agent proposed a fix as draft pull request #549.",
-              "timed_by": "T31"
-            },
-            {
-              "item": "Every action taken was a flag revert that could be put back."
-            }
-          ],
-          "went_wrong": [
-            "The response acted first on monthly-spend-feature, the higher-ranked candidate, even though the person's lead named legacy-checkout-fallback. That revert did not help, and account pages kept failing until the second flag was reverted."
-          ]
-        },
-        "reaches_a_cause": true,
-        "root_cause": "With legacy-checkout-fallback off, account pages took a path where `average_spend_per_item_this_month` in `src/io_shop/spend_summary.py` divides the month's total by the number of purchases this month. That list is empty for any shopper who has bought nothing this month, so the division raised ZeroDivisionError at line 47, and `serve_account_page` turned each one into a failed page.",
-        "still_at_risk": "If anyone switches legacy-checkout-fallback off again, account pages could fail again for shoppers who have bought nothing this month.",
-        "symptom": "Shoppers' account pages failed to load"
+        "overview": "For {duration}, io-shop account pages failed to load for some shoppers. Someone had switched off a setting, which moved shoppers' account pages onto newer page-building code. That code likely breaks when it tries to work out this month's average spend for a shopper who has bought before but has bought nothing yet this month. Argus estimates that the shop lost {customer_loss} in takings. Nobody was paged, so no on-call staff were called in. Argus ended the problem by switching the setting back on, which means reverting the feature flag legacy-checkout-fallback. That change is confirmed and still in place. Argus has also proposed a fix in PR #656. It is open only as a draft and has not been applied."
       },
-      "name": "submit_postmortem",
+      "name": "submit_executive_overview",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgvSSsHLEZ5PMaBW8oA3x",
+  "id": "msg_011ChkMUoMrCAwXAGVnW95j6",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -179,15 +29,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 2412
+      "ephemeral_5m_input_tokens": 1054
     },
-    "cache_creation_input_tokens": 2412,
-    "cache_read_input_tokens": 11774,
+    "cache_creation_input_tokens": 1054,
+    "cache_read_input_tokens": 0,
     "inference_geo": "global",
-    "input_tokens": 2,
-    "output_tokens": 2281,
+    "input_tokens": 4,
+    "output_tokens": 842,
     "output_tokens_details": {
-      "thinking_tokens": 22
+      "thinking_tokens": 569
     },
     "service_tier": "standard",
     "speed": "standard"

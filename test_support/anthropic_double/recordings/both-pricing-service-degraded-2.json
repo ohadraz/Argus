@@ -5,36 +5,32 @@
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_018iy8eP9REmFL4ADqfGgaNh",
+      "id": "toolu_01HgK3bXtW9yWx2iottaFDvo",
       "input": {
         "hypotheses": [
           {
-            "confidence": 0.9,
+            "confidence": 0.88,
             "failure_mode": "internal-dependency-failure",
             "faulting_service": "io-pricing",
             "from_state": null,
             "subject": "io-pricing",
-            "summary": "io-pricing, an internal service owned by checkout-platform, began taking about 1500ms per basket-total call at 15:58. The account page waits on it, so p50, p95 and p99 all jumped. io-shop itself is healthy: nothing was deployed or changed, and CPU, memory and error rate are flat.",
+            "summary": "Starting 2026-12-06T09:15:00Z, calls from io-shop to io-pricing (owned by checkout-platform) became slow. By 2026-12-06T09:16:00Z every call took about 1500ms, and p50 and p95 latency rose to roughly 1.5s and 1.7s. io-shop itself is unchanged: no deploys, flags or config changes, and CPU, memory and error rate are flat.",
             "supporting_evidence": [
               {
-                "at": "2026-10-18T15:59:00Z",
-                "claim": "WARN io-shop: slow upstream call - pricing.io-internal.svc took 1500ms for /v1/shoppers/shopper-10306-3-0/basket-total (200 of 200 requests)"
+                "at": "2026-12-06T09:16:00Z",
+                "claim": "slow upstream call - pricing.io-internal.svc took 1500ms for /v1/shoppers/shopper-33244-9-0/basket-total (200 of 200 requests)"
               },
               {
-                "at": "2026-10-18T15:58:00Z",
-                "claim": "43 of 200 requests slow at onset, then 200 of 200 (ramp-in)"
+                "at": "2026-12-06T09:15:00Z",
+                "claim": "slow upstream call - pricing.io-internal.svc took 1500ms ... (11 of 200 requests)"
               },
               {
-                "at": null,
-                "claim": "get_changes: nothing changed in the 24h window before onset"
-              },
-              {
-                "at": "2026-10-18T15:59:00Z",
-                "claim": "p50 went from 45 to 1546ms and p95 to 1721ms, with flat error rate, CPU and memory"
+                "at": "2026-12-06T09:16:00Z",
+                "claim": "p50_ms 44 -> 126 -> 1545, p95_ms 215 -> 301 -> 1717; error rate, CPU and memory flat"
               },
               {
                 "at": null,
-                "claim": "The service register lists io-pricing as internal, owned by checkout-platform, at pricing.io-internal.svc"
+                "claim": "get_changes: nothing changed in the window; register: io-pricing is internal, owned by checkout-platform"
               }
             ],
             "to_state": null
@@ -46,7 +42,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011Cg9z9PMPsJgjghLT7esTy",
+  "id": "msg_011ChkE9CCuXysBHzARDuhQD",
   "model": "claude-sonnet-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -56,13 +52,13 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 4904
+      "ephemeral_5m_input_tokens": 5612
     },
-    "cache_creation_input_tokens": 4904,
-    "cache_read_input_tokens": 30560,
+    "cache_creation_input_tokens": 5612,
+    "cache_read_input_tokens": 30655,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 526,
+    "output_tokens": 543,
     "output_tokens_details": {
       "thinking_tokens": 0
     },

@@ -2,118 +2,135 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm going through the claims one by one, starting with the root cause. The model's lookup is described as matching exact words against lowercased titles, and that comes from a reading of the source that nothing has actually run, so I'll treat it as unverified. The write-up also needs to note that the code-fix may have read a different revision than the one deployed.\n\nI'm checking the remaining claims against the sources: the sync-related risk, the symptom series dropping to about 45%, the error rates staying within normal variation, and the rollback that restored the earlier model across all three replicas. The ruled-out timeline also lines up, since the healthy metrics predate the first change.\n\nI'm checking the rollback claim against the deployment record: the rollback target matches the revision the record says was deployed before the bad change, and the healthy metrics predate the first change, so that's supported. The \"likely\" root-cause wording rests on the same unverified source reading, and the error-rate and test-coverage claims line up with what the record shows.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking each claim in the draft against the evidence. The root cause is attributed to the code-fix reading and marked unverified, and the first finding supports it. The plain-words explanation says a settings change moved the shop to a newer model that probably misses capitalised words, and many purchases ended up without a confident category even though nothing visibly failed. The series rate of 44% with no rise in errors backs that up. The last point is still open.\n\nI'm now checking the causal chain about which model each replica was serving. The log shows only one load line for model v2 across three replicas, so I'm weighing whether the shared revision config is enough to back the claim that every replica was serving it.\n\nI'm checking whether the record shows rollback leaving the earlier revision running, and it reads as a reasonable inference that it does. The categoriser's only change from the prior revision is the model line, so that deploy is where the shift came from. Contributing factors are next, where no review check appears in the record.\n\nI'm checking the contributing factors next. The point about the change reaching every replica at once looks fine, since all three run the same revision from one deploy, though it isn't proof there was no rolling update. The went-wrong note about nobody being paged is a separate finding the record supports.\n\n",
       "type": "thinking"
-    },
-    {
-      "text": "I found no claims to flag. Every claim in the document is backed by the record, and the single went_wrong item isn't one its field excludes.\n\n- **Root cause:** It is Code-Fix's reading of the source code (F1), and the document says plainly that F1 is unverified and that nothing ran it.\n- **Causal chain:** The parts not taken from F1 match the record: the deploy that moved the categoriser model from v1 to v2 (P2), that change's diff (D1), and the configuration at the running revision (S1). It also matches the count of replicas on that revision (T10) and the confirmed rollback (M1, T20, T21).\n- **Ruling out the earlier deploy (P1):** This holds up. The 361 minutes of metrics reach back to about 20:10 on 11 November, before P1 went out at 22:05:10. The onset was placed at 02:05 (T6).\n- **Contributing factors:** The \"no check was seen\" and \"no staged rollout seen\" claims fit the record, which holds no such check or rollout.\n- **Went wrong:** That nobody was paged is something the record itself calls a finding of its own.\n\nI didn't judge the action items or the \"had it been otherwise\" what-ifs.",
-      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_0118euhngzDrDLyLxLJ9YRUX",
+      "id": "toolu_01QV3hC1iRyuGx2muDqT1GHC",
       "input": {
         "flags": [],
         "supported": [
           {
-            "quote": "Model v2 looks words up exactly as it is given them, against a vocabulary built from titles that were already lowercased. The shop's `categorise` passes `title.split()` to `predict` without lowercasing it, a step v1 does itself inside `predict`. Under v2, any capitalised word in a purchase title missed the vocabulary, so the purchase was filed under \"General\" with `confident=False`. It rests on F1, a reading of the source nothing ran, so it is unverified.",
+            "quote": "In the code Code-Fix read on main, model v2 sets `lowercases_its_input` to False because its training pipeline lowercases titles, but `categorise()` passes `title.split()` to `predict` with the capitals left in.",
             "rows": [
               "F1"
             ]
           },
           {
-            "quote": "Switching the shop to a newer model for sorting purchases into categories likely left capitalised words in product titles unrecognised: the new model only knows lowercase words, and the shop passed titles on without lowercasing them.",
+            "quote": "Every key in v2's vocabulary is lowercase, so capitalised words like \"Kettle\" or \"KEYBOARD\" match nothing. A title with no matching word is filed under \"General\" with `confident=False`, and no error is raised.",
+            "rows": [
+              "F1"
+            ]
+          },
+          {
+            "quote": "It rests on F1, a reading of the source nothing ran, so it is unverified.",
+            "rows": [
+              "F1"
+            ]
+          },
+          {
+            "quote": "A settings change moved the shop to a new version of the model that sorts purchases into categories, and that version likely fails to recognise words written with capital letters, so many purchases were left without a confident category even though nothing visibly failed.",
             "rows": [
               "P2",
+              "D1",
+              "F1",
+              "series_while_broken",
+              "Rise above baseline: none"
+            ]
+          },
+          {
+            "quote": "If model v2 goes back into production by any route, whether a new deploy or the repository's settings being applied again, many purchases could again be left without a confident category.",
+            "rows": [
+              "AI-3",
               "D1",
               "F1"
             ]
           },
           {
-            "quote": "If automatic sync is turned back on, or the service is deployed again, while the repository still sets the categoriser to v2, the new model could come back and many purchases could again be filed without a confident category.",
+            "quote": "The shop left many purchases without a confident category",
             "rows": [
-              "S1",
-              "AI-3",
-              "F1"
-            ]
-          },
-          {
-            "quote": "The shop stopped confidently categorising many shoppers' purchases",
-            "rows": [
-              "AL1",
               "series_before",
               "series_while_broken"
             ]
           },
           {
-            "quote": "Many shoppers' purchases were no longer filed confidently under a category, while failed requests stayed within their normal variation.",
+            "quote": "The share of purchases the shop categorised with confidence fell well below its usual level, so many purchases were left without a confident category. Requests kept succeeding, and the slowest ones took only slightly longer than before.",
             "rows": [
               "AL1",
+              "series_before",
               "series_while_broken",
-              "Rise above baseline: none beyond its normal variation"
+              "Rise above baseline: none",
+              "latency_p99_before",
+              "latency_p99_while_broken"
             ]
           },
           {
-            "quote": "Deploy P2 at {P2.1} changed categoriser.model in deploy/values-production.yaml from v1 to v2. That is the only file the diff D1 lists, and S1 shows v2 set at the running revision.",
+            "quote": "Why: from the minute of the onset, every replica's categoriser was serving model v2 instead of v1.",
             "rows": [
-              "P2",
+              "G743d",
+              "T10",
               "D1",
-              "S1"
+              "began"
             ]
           },
           {
-            "quote": "The production categoriser had been switched from model v1 to model v2.",
+            "quote": "Taking the service back off that revision put the share back to normal.",
+            "rows": [
+              "M1",
+              "T21",
+              "T22",
+              "T23"
+            ]
+          },
+          {
+            "quote": "Why: the deploy of revision 7c3ca00 moved the categoriser to v2. Its only change from the revision before it, d268103, is the line in deploy/values-production.yaml that changes categoriser.model from v1 to v2.",
             "rows": [
               "P2",
               "D1"
             ]
           },
           {
-            "quote": "As of {T10.1}, all {T10.2} replicas ran that revision, and rolling the service back off it put things right (M1).",
+            "quote": "The earlier deploy of revision d268103: once the rollback left that revision running, the service was measured back out of the incident's level and the action was confirmed.",
             "rows": [
-              "T10",
               "M1",
-              "T20",
-              "T21"
-            ]
-          },
-          {
-            "quote": "The metrics read reach back before it and show the service healthy until the onset at {T6.2}, and rolling back to that revision was confirmed to bring the service back to normal.",
-            "rows": [
-              "T5",
-              "T6",
-              "P1",
               "D1",
-              "M1",
-              "T20"
+              "T21",
+              "T22",
+              "T23"
             ]
           },
           {
-            "quote": "With v2 loaded (S1), purchase titles with capitalised words likely stopped matching the model's lowercase vocabulary, so those purchases fell to the general category without a confident filing.",
+            "quote": "A code change in the deployed revision: its diff changes no file other than the model setting, so the code was as it was at the revision before.",
             "rows": [
-              "S1",
+              "D1"
+            ]
+          },
+          {
+            "quote": "Why the change did harm: in the code Code-Fix read, v2 does not lowercase the title words the shop passes to it with their capitals intact, so capitalised words cannot match v2's all-lowercase vocabulary, and those purchases are filed without confidence.",
+            "rows": [
+              "F1",
+              "D1"
+            ]
+          },
+          {
+            "quote": "No check was seen that ran a new categoriser model on real purchase titles, including capitalised ones, before a change of model reached production. Code-Fix notes that the existing v2 tests used only lowercase keywords.",
+            "rows": [
               "F1"
             ]
           },
           {
-            "quote": "No check was seen that runs a new categoriser model against mixed-case purchase titles and compares its confident share with the current model's before the config change ships. According to Code-Fix, the existing v2 tests used only words that were already lowercase.",
+            "quote": "The model change went to every replica at once. No staged rollout or canary of the change was seen.",
             "rows": [
-              "F1"
-            ]
-          },
-          {
-            "quote": "The model switch went out as a plain config change to the whole deployment. No staged rollout and no gate on the confidence series were seen.",
-            "rows": [
-              "P2",
               "T10",
-              "S1"
+              "P2"
             ]
           },
           {
-            "quote": "Nobody was paged: the alert was not linked to any on-call incident, so no person was brought in while Argus handled it.",
+            "quote": "Nobody was paged: no on-call incident was linked to the CategorisationConfidenceLow alert.",
             "rows": [
               "Nobody was paged: no on-call incident was linked to this one"
             ]
@@ -125,7 +142,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgxEFdfLc374BAqnywhTa",
+  "id": "msg_011ChkKw2QfEsdhyfD8g8rA4",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -135,15 +152,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 9339
+      "ephemeral_5m_input_tokens": 9163
     },
-    "cache_creation_input_tokens": 9339,
+    "cache_creation_input_tokens": 9163,
     "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 2404,
+    "output_tokens": 2399,
     "output_tokens_details": {
-      "thinking_tokens": 880
+      "thinking_tokens": 1135
     },
     "service_tier": "standard",
     "speed": "standard"

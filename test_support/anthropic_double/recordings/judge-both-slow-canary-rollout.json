@@ -2,152 +2,121 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm going through the claims one by one, starting with the root cause: the typical-purchase feature runs a helper that finds a middle price, which I'm treating as unverified since I haven't actually run the code. The slowdown shows up for shoppers with long histories while most shoppers stay fast, and I'm checking that against the p50 numbers.\n\nI'm checking the rest of the claims against the series data: the slowdown is in the p99 tail while the baseline stayed steady, and the alert itself was built on that tail. Error rates on the account page stayed normal and peaked before the onset, so failures don't explain it. The switch to the flag at 14:15:47 lines up with the first slow requests, and every evaluation before that came back off.\n\nI'm checking the flag switch against the evaluation data: it went from every evaluation off to every evaluation on within the switch minute, which fits an immediate full cutover with no staged rollout or automatic guard showing in the record. I'm also noting that no test or check run appears in the record, and that the only other flag change in the hour before came from someone other than the investigating agent.\n\nI'm checking whether the \"nobody was paged\" finding holds up: the record shows no on-call incident linked, though Argus did post in Slack, which informs people without bringing anyone in. I'll count that as supported and keep it as its own finding rather than drop it.\n\nI'm verifying the last part of the account-page finding against the record, and it fits what's already been checked.\n\n",
+      "signature": "CAQS4RgKEAgUGAI4AUIIdGhpbmtpbmcSDGnuT90C1FjG4WBSyxoMKF40mg8mWo8mwzOxIjD3Jh6vVSSXFdvsgUAka4v5CivRVehoNVK+K3RijhWcfzwhRm4IVqJK1NEyVxHu8wwq/hc+t4HvBvv8n4SiZnbO7r+iSqRpzlc48dd7zMTN1l0+elItb9al7K+hQHoaZBPFkex2fDFKw9lDuv7F62lozdXXwIINanwImb6rh9InhHPuTGuPZTpVTRs+2s6Aam78lxvenTwU3uve92+NoxWYfEZLmO0dGzsG9v4Xnfe+fA4yHZO1fNt9g+n/e6wbrya2HXQzQcZAXEWshqEkrzHkyhBUWRyk8XAG1vCDnReuKhIZdLIoNRHtrauB+Gju8ysraP4ZcrKWf9hhOFQVJ+qdZzRCiM1C6ecLIigeiCkYeloCw9Q5jtCYnRHg3F1jnzyS1Q1gcNMmjzRMtki9x8gZpOd7G9l+cSB7T84AfPV5UJQD9ZBGQWyejE6bgGDw+/cEv53AJ9DfrGTlj3OUT/5UVQVaGwd9WY+UIx0kN2uyBOcGLONvGfbaZuPjkIaWKbJ8F4roQw67y/n42CrRnRIl6RDE95stOFXPv6y9rtLiwXR7aSTBC8V8154OU/vO7LukPgGUNLbFoIVQKf1DNQEb8kA+gotdmGyIwZKzT314KRuohckKA+nbrViMCh6I0Mt5RCATCv5+GImZVoEkvCk10v/cJhv3RBEj2UmVGkKOBG/6WIziiSTBCRcFCPvy+laYF94F504Ybm315Zx/9CgdXtlvxnnKRstSLEAmt/1anzV4hi8G+VjIM6A3hD/bFAcGmB/5BINXHdoEpTZaEvecMGQpW1IboY6zU2J7MI8bH0WJ7EWimo2iQU9FcIvrEUUzoSUUqfYNI5x0lXWVP4NVtqXbZ6fmidtiBO4vC9EkcScSZYP4gIGGJ7d6p3JWnucGM+yHIVa8W7cBnoxHxmVNeIpUfS4mMjiOgiYDGx9Rxx5X64SDtKww/dELJ8MGFOgRbTJwFm2q3w1rgu2Gb2sMo1siWNoO1HSpM/+TNG+HYbwz1+BFLVyvvYFoeidJWLuPBReYo/6rJab6hCtDVC4t/wk8Td0xj3JJe0SlogRVnaohc4BAbTko8BnE9rUzYgf38X7UEy7jiq2Jk7GsVyo6MZG6bZzZ0+CJ6SM80R1JvdBce8DTpkqCjRb7+EG+yEWYK0ifNjOusyv21PxW9Wa2VzIjl7e/yyud+b+BiwVBaKRQjWgTrVTDN0cXVi4oAxi7ejwjdfB2MfU86HvjRdAe+1MhTsF6kmEEo1ju+e1Ls25KysrFCRx+GNovShR7MYFWBRWWnNDmQN18kNouiglSUBCBdED7snT2Sv3IKaLmAiYaPvmAJhTeFcDllHJTgIjGcLpwpSq5B3DaPxh76+rCsPICOpATK+sV6I7ln4EmgD7PtMkLWjsqwSMB/Nvj3S1M/0sHvNCxaCELNqAKyv19tIgo7CRe/MIcGkNote/VOz4XaauzZv/f8oyra0rz15/AZPQ/cItcZZbgHFdy1jpIxRVb6No9mAThG4O6V47kJ9sXpCljB8fZOcL2R2/So33Ssoc0o6ayIdqgWwZAIulwumi1PnbDyKiPjQ03Lg7kyhuP7v9TI/DWHj02H+2up6f4TRgWNQW+WyNi9gBbs+rZNDcSuBCq5fLZpK5Pe09c+uFbU4RaUXkUTbQYYbSlmqZgb6qv5GCJLtyarHmF8OnvgeRsXCKohV8v+Ti+VPodDWw1GL5bZ7KUIl6jk8MaF1i95aR87Hecr06rxevgG3ePcEriwGPC+iA8uGr8IJQVeC+IIEAvHj+HLGwe/gYgg54aBmpKN3vcy9dl7BnWZYijDokrkDlQ1yf2fiQ1niRoBBdvmLP7bGcI/p/19qJ9aSKoQnl3xVOJM13nHIRqYMXfweSw2ixX0M8N/2Pt0BH5RpDT6335+ZPQOImblRrdxq5C4Mp40dZSY/fv5ddqdPPtyucDvXVeBz9S5lE+ZcvjheKCjRwYIiUMEezpKLaTdyvetcDUHq2b/B6xlhRaVrB03ssq/sUyIzVngpI+VpANIiZeD6b3cJ/X/Bq8F+h0lFr/LgNyrj11VBznAyW6ZIhcxyiwKgUN4CpzsN6EiL+h07Pl8SmTBNJXyYZOquylNP6UO0qDthEW667IMIFuJ+Ly04ZfZvo0TM8PDyXIzAtXGLsmRH/nWa0yMFRlF9FSEXADuj9uR833tax7btdjqnaERJaurapg+wDxGII52gWFxDqihLKP/Gs7mfm9GZNINc0aiPoIIh5G7Eh6ArYvCvBsUxKEBW9YU84DCVvl9YayQ6CBNPXUCvOVUueIr+czhawdlHegqxtsbwupBWNy9BvfhIwxz/cy9eMVC263bq/eei0pYiP/TTbkmyH4fSC43MIqWLfkbfXeB5tcCMoGxeJFTx3HM1Q4jtW4QFx1WRnW+em6fjntAmGpI0zizN4XpQh7kJKRA161osCr64sgQYmHm5HX9iO/HA4lbp5FuteatAFb+DCjKmI2HZ79Z9WUMowoiwyC1ZGMIcEES1FJfo6KX6aa3R8z6TnrCKRscwCBcZkT/vuXqjRJV3pD03ovKaUIl3rLR2QOEJUyDOEvROAZLKghogKiW/YmgGJzPGr6CxzVvc6NK1IdjlZ7lvvV43gjjib33YA5Ja1S9w+2CfnfnvTprqwJbAIyAXT3LWMpeWTsLSVFBtFR7FCffY/DtjlDbB8ugs3SnHPYH5c1zf+fIFRZUL0CddCSCmehrXo+45MbPzfmhkkue1YFay8KchVVOrMzFIuUpKhItTPW3smccZPxoMMxmT3H7GVml7NdrlnwfUEONz1h+1VreMJYJ804wk/9hhvCO/yI6ItzAb9LsHuUrIbpvo38X28mfy8NFQiuTlqL2Fj3IE2qqMCyJSsyb4IoZqdRpKUjhDai8io2ACOyulvCvytPg3gCr9z1BGaRuhsGmrdyQEEWIrEmV1QczcrIPhhuKSTUYmsv+hGEQ5B9MoMkeEldgwKpn6qCo6zVKYxNVMC6eMhYHIA1Ok7/y0sHqC64tyVsvKgOSmooBkR3P/GaOPcnpBrKemPWxqALMh2/KFNNDcHghhwXmSTf2y/Rr4iSFR5P0WP92Ai3ylPGmsIMmCISKRFFR/qfx18C2WhK2d0CnoQnD9XYdPVoneDv83dkXBvHq0hzYd9us8N/ClrV7Dj3OSfvlLKbWU+C6whYNMli74cjDJb59ny6TgE9MEgh9OJhzu3P7mcORnmQerR/okKuBNpczZm7yUhMeue/LhmgkfkwS2jnXYxJB3jf7PnW6EU2zIvcq8p45U8w4xnkv4CGYUIGV53ePifSeHvFc4FfgeOa+aLdddisVtRDAjceHOZ2JD3UkuYSrgjYMjr7W7MZTWMLcWeS6ZTsy1dND+tuUTyDf4pIJZV/pUKb3Z0cbR7trw+Dv9BsGo89v8QTMsq4wKFiOMxpXtZ/w0y9YQtWlivOJ9dKcf+jYwE5CVxgqj3BBGr8y/zjv69HLXbHoZoNOyrV6sa6SKrhx+HkhqwHaQ/hArTA7v5hBoV/gMcbei7jy/DCVVGP7E20lfR8sY5bikr3/jznJLdP1KViTHwq+1StuUNeuciURb8w9lpoZWiOhg1JhTM5aZ8tiLeS56ToFhJg0U0qDpu6YgDtXmAuxB+gQZooJKA20CSol30ppPqCdBm5aEkIS018keK+SQTcTv4NBOm++LjART9wkgzKwgmWsJjjja1luxEmfF0U2Zmguyv7IE76P2dsX/EyBJYurAy5fWYt8oYIQE2yzktXTC5Ic27UjXmmmacPqFRzy8FsEnVT9lQCF/IEyRuuDKijY1s7FAhqxiaDYTY3aH3Og5mMB6/nCR73Xs+DOv8WBjvfYhJgCecX3H6tQIYZptVFD08HH14AQUcx0A2GsB3AERyQ9rkN56miaE6w8pRl4W+0lO+JZmfZ3sVLWD4JoS3bHaW3BlYvwz55OEtHJ2bX1HH2v79gwLZ9YqbZ+wOQAZEhf1HQF3Nm/vHKJ3A4/QdOdiRgD7HGT/gPu4WbCwD3dNRO4Hc/Isk17fjfFMmNDkj1uH9fKml0IFmzU1pnp8dvN7kNuQCERuQ8iePoAm+thDeo35dmHOf2MkEf2c/1kS5nR7/FTNRArXIXjw9ESIIMFSsRPnnAsshzUsSCDw8MiC8oPjKDq8LNGAE=",
+      "thinking": "I'm checking each claim against its supporting evidence. The root-cause entry describes the mechanism and is marked unverified, so the hedge in that field covers it. The plain-words entry, about an admin enabling a new shop feature, is the next thing I'm looking at.\n\nI'm working through the causal chain now, checking each tail-latency and flag-timing claim against the logs. The flag was off for every evaluation before 09:09 and on afterward, and the series rose from 198 to 1549 in that window, which fits the claim. I'm also confirming that the one flag change in the hour before the investigation was Argus's own read, so nothing else moved it.\n\nI'm going through the contributing factors now. The flag went on for all of io-shop's traffic at once, with no staged rollout or automatic latency check, and the switch-over shows up in the minute the incident began. I'm also confirming that no test or review step caught it before the code reached production.\n\nNext I'm checking the \"nobody was paged\" line in the record, and nothing there is excluded from the claims, so it stands as written.\n\n",
       "type": "thinking"
+    },
+    {
+      "text": "I checked every claim in the document against the record and found nothing to flag; the full list is in the call below.\n\n- **Root cause and plain-words cause:** the mechanism comes from Code-Fix's reading of the source (F1) and the call site Argus read on main (U1). The document says it rests on a reading nothing ran, or uses \"likely\", so neither one claims more than the record holds.\n- **Cause shown in the logs:** the off-to-on switch of `typical-purchase-feature` in the 09:09 minute is in three log lines (Ga6f5, Gc8c4 and Gd44a) and matches the onset time.\n- **\"All traffic at once\":** the logs show every evaluation on from 09:10.\n- **\"No staged rollout, latency check or scaling test was seen\":** the record holds none of these.\n- **`went_wrong`:** its one item, that nobody was paged, is a finding the record states in its own words. It isn't one of the things that field excludes.\n\nAction items and the what-if halves of the contributing factors propose or suppose rather than claim, so I didn't judge them.",
+      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01A2k4pg2s6e9NC8GfJ5ibsb",
+      "id": "toolu_01QB3vpew14anWVK2C4G7W7w",
       "input": {
         "flags": [],
         "supported": [
           {
-            "quote": "With typical-purchase-feature on, render_spend_summary calls typical_spend_per_item (src/io_shop/typical_spend.py).",
+            "quote": "With typical-purchase-feature on, render_spend_summary calls typical_spend_per_item, which finds a shopper's middle purchase price by repeatedly scanning the whole price list for its smallest entry and removing it, once for each purchase below the middle.",
             "rows": [
               "F1",
               "U1"
             ]
           },
           {
-            "quote": "That function finds the middle price by removing the smallest remaining price over and over until it reaches the middle, and each min and each remove is a full pass over the list.",
+            "quote": "That work grows with the square of the length of the shopper's purchase history and runs on the CPU inside the request, so page renders for shoppers with long histories became slow. It rests on F1, a reading of the source nothing ran, so it is unverified.",
             "rows": [
               "F1"
             ]
           },
           {
-            "quote": "Its work therefore grows far faster than the length of a shopper's purchase history, so requests for shoppers with long histories became very slow while requests for most shoppers stayed fast.",
-            "rows": [
-              "F1"
-            ]
-          },
-          {
-            "quote": "It rests on F1, a reading of the source nothing ran, so it is unverified.",
-            "rows": [
-              "F1"
-            ]
-          },
-          {
-            "quote": "Switching on a new shop feature sent shoppers' pages through a calculation of their typical spend that likely does far more work the more purchases a shopper has made, so pages for shoppers with long purchase histories became very slow.",
+            "quote": "An admin switched on a new shop feature that likely works out a shopper's typical purchase price in a way whose effort grows very steeply with the number of past purchases, which slowed pages for shoppers with long histories.",
             "rows": [
               "P1",
-              "F1",
-              "U1"
+              "F1"
             ]
           },
           {
-            "quote": "If typical-purchase-feature is switched back on before a fix is in place, the slowest shop requests could slow down again in the same way.",
+            "quote": "Switching typical-purchase-feature on again could make io-shop's slowest responses much slower again.",
             "rows": [
-              "F1",
-              "M1"
+              "P1",
+              "M1",
+              "series_while_broken"
             ]
           },
           {
-            "quote": "The slowest shop page loads slowed sharply for some shoppers",
+            "quote": "io-shop's slowest responses to shoppers became much slower",
             "rows": [
-              "series_before",
-              "series_while_broken",
-              "series_at_worst"
-            ]
-          },
-          {
-            "quote": "Shoppers' slowest requests took much longer to load.",
-            "rows": [
+              "AL1",
               "series_before",
               "series_while_broken"
             ]
           },
           {
-            "quote": "The alert fired on the slowest tail of request durations across the service's replicas, and the Investigator placed the start at the onset.",
+            "quote": "Its tail response time rose well above its usual level, while no more requests failed than before.",
             "rows": [
-              "AL1",
-              "The series behind the alert",
-              "T6"
-            ]
-          },
-          {
-            "quote": "Failed requests did not rise: the account page error rate stayed within its usual range and peaked before the onset.",
-            "rows": [
-              "Gbac1",
+              "series_before",
+              "series_while_broken",
+              "series_at_worst",
               "errors_before",
               "errors_while_broken",
               "Rise above baseline: none"
             ]
           },
           {
-            "quote": "Requests began running the code path behind typical-purchase-feature. Admin switched the flag on at {P1.1}.",
+            "quote": "From the minute {Gc8c4.6}, io-shop's requests ran with typical-purchase-feature on instead of off. The flag-evaluation log lines show it off for every evaluation before then, split between off and on in that minute, and on for every evaluation after it.",
             "rows": [
-              "P1",
+              "Ga6f5",
+              "Gc8c4",
               "Gd44a"
             ]
           },
           {
-            "quote": "Before that, every flag evaluation logged came back off. In the minute of the switch the evaluations were mixed, and from the onset on, every evaluation logged came back on.",
+            "quote": "An admin switched the feature flag typical-purchase-feature on at {P1.1}.",
             "rows": [
-              "Ga6f5",
+              "P1"
+            ]
+          },
+          {
+            "quote": "Another flag change: the flag provider's history showed only one flag change by anyone but Argus in the hour before the investigation read it.",
+            "rows": [
+              "T15"
+            ]
+          },
+          {
+            "quote": "With the flag on, each page render calls typical_spend_per_item to work out a shopper's typical spend, and that calculation's work grows with the square of the shopper's purchase-history length.",
+            "rows": [
+              "F1",
+              "U1"
+            ]
+          },
+          {
+            "quote": "typical-purchase-feature was switched on for all of io-shop's traffic at once. No staged rollout and no automatic latency check on flag changes was seen.",
+            "rows": [
               "Gc8c4",
               "Gd44a",
               "P1"
             ]
           },
           {
-            "quote": "Any other flag change: the flag provider's history for the hour before showed no flag change by anyone but Argus other than this one.",
+            "quote": "No test or review check was seen that measured how the flag-gated typical-spend calculation scales with long purchase histories before the code reached production.",
             "rows": [
-              "T15",
-              "P1"
-            ]
-          },
-          {
-            "quote": "With the flag on, the account page's spend summary calls a typical-spend calculation whose work, by Code-Fix's reading, grows far faster than the length of a shopper's purchase history, so shoppers with long histories waited much longer.",
-            "rows": [
-              "U1",
               "F1"
             ]
           },
           {
-            "quote": "The flag went straight from off for every evaluation to on for every evaluation.",
+            "quote": "io-shop logs how many flag evaluations came out on and off each minute, so the logs showed the switch from off to on in the minute the incident began.",
             "rows": [
-              "Ga6f5",
               "Gc8c4",
+              "Ga6f5",
               "Gd44a",
-              "P1"
+              "began"
             ]
           },
           {
-            "quote": "No staged rollout to a small share of shoppers was seen, and no automatic guard that turns a just-changed flag off when latency rises was seen.",
-            "rows": [
-              "P1",
-              "T18"
-            ]
-          },
-          {
-            "quote": "a latency guard could have turned the flag off without waiting for the alert and an agent's action.",
-            "rows": [
-              "T18",
-              "alert_raised"
-            ]
-          },
-          {
-            "quote": "No test or check of how the flagged code path performs with long purchase histories was seen before the flag was switched on in production.",
-            "rows": [
-              "P1",
-              "F1"
-            ]
-          },
-          {
-            "quote": "Nobody was paged: the alert was not linked to any on-call incident, so no person was brought in while the incident ran.",
+            "quote": "Nobody was paged: no on-call incident was linked to this one.",
             "rows": [
               "Nobody was paged: no on-call incident was linked to this one."
             ]
@@ -159,7 +128,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgyC151geZ994bSehdeas",
+  "id": "msg_011ChkDydhYfFXqZtB7fg4Nu",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -169,15 +138,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 8162
+      "ephemeral_5m_input_tokens": 8384
     },
-    "cache_creation_input_tokens": 8162,
+    "cache_creation_input_tokens": 8384,
     "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 2454,
+    "output_tokens": 2434,
     "output_tokens_details": {
-      "thinking_tokens": 1155
+      "thinking_tokens": 986
     },
     "service_tier": "standard",
     "speed": "standard"

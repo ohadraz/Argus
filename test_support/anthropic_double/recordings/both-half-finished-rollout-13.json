@@ -2,25 +2,25 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQS7ggKEAgTGAI4AUIIdGhpbmtpbmcSDO9/CmHf5W+JjxqVZxoMOLKxLl52URPdqpijIjAr7MVSKMZzlRX9nbt/HhWBTtfj9gsZNf7A6rxu/uEGL6sRjVhQc850J4IZZTppJ6YqiwibWroNIHck+H+eHTgKq94jwfM94W2m7FG0d3sUjTnFvKhns+MaT8YbLVht8LrebnJ4z7XfMowTagpw8zPlCAs+Q1r4FUQ5N/Lfs+YqXKYRwxkBMzrmYM3gKb3pBjeadzxzXhcOX+/kOgsM99nLElifKbLXcDH7FCEYqy7YgeykLPimJstuk1QVT51jY5xEZiQUt8z00vfgWj3O433XALGBu4C08OL/jkepWxE7H/6fDMDYJOAu/IYF6JyuN3JMK8M+De4OsnZWGgvemY50wfJrGxv1lNY2SMiHcRseYulcIvKvm27sGXz20M9RUwNPKBb8WnYx965DhtXbzO1kyi7n+RmXQdUSaZbu04tRDHEOf2dgE6FYg2cWSFzhU3sDnSVQGDViclIcHLGYhaphpr1KTuVyR9CjKqqEU4835Rr5dxs2HO+YqibaQn/F/blG6Oy32EjN8f1BKEHONo9I88qwsom292KpUE6wwZN9bIWazbDFAiPaxgTnp0M9gnbmIBLheEFmCBIIxVdGsFapv40iq7JOhVzjDHELgoHKNhAu+bdsTzX1m4PZDJU6ntdGcYt2lVX+07g0wqkyh+x3bglXIrDqItTnf4BzEjJQMqnsZIPvlE+7/2EpMKdD+sUubvckvONJKsBBJ6N6FwDf3Pf27i1aC19jMYiA7D1x3FN8QJPbCBWKrqDd0klJybP+fpNQrsupfzYtwj21dWp9NDGxNJzh/xDUEuGzVr/4eDvfcPWxXSApj3m6im43H8FJ7gh1awEVVjkm8vuv27n1ZZSyS9bASjeYFnGy3E2d+aozFXQECrAubwfBj8U5ZIWnnjvExBE78ea1+A3+rw+1Oey5SmEFZvizL7yiotTQVW7AexEHS8Z8ScyxD1pnVM5eSSTfDCssI5j3ebq2ln+vZTSEjaVk0XF4NeKYxnxm4KP1yQgaFjMdRDxaAdXePa7KzyQjUH66BID/9T6VTU/z3Bu3+nZwWRGdCJzVNi7ncTE18DxKWtpc5sArBlH+6jlssqsB6aanHXjcogbcweA4ljUNrKnRgYvs7wSiS0TStIbKUwRtybrXFJHF5PbUxlXUWXdCmFMLPTVVu1PBVtcwlDupTmmfnL6vEorVCNVk1pM6kIRYfGAkd95V/BJZNV7bk8oHXVDJibRKsg6htMjtizIUw2QPDW2NwX+Xsfr696Oiwb4DTAg0Kz5YtbEAGQ9qxnVjY0zYhr4Klh0D0MMgyg6r173jlVAt521CdbMVmwKqA1of/iPTGteZ0K4RB4PT89oz7NRDNWydSOEC/kxEGgVuoaNxdWzGDMmKwqPAjLFg6PfkK1FGHw3zfsILvm+xsn4+3+n6nNnMba5S2jriNM9fPMbE4A8y9Vvcp/wYAQ==",
-      "thinking": "The writer lives outside this repo, so the reader change by itself won't fix anything. Until that external writer switches to the new key, old replicas will keep getting the stale value under the bare shopper id, so the answer is yes, it depends on that outside code changing.\n\n",
+      "signature": "CAQSuwkKEAgUGAI4AUIIdGhpbmtpbmcSDGTu3HpwqclFo+TKcxoMI3lkcYK4Gmqv1TDGIjDHQVv92OSPwYlQNv3/vj6hijMVF3MvcvqTahTLX0Yf30aKVGWnbAAmRIYYFKzQQ3Iq2Ai+CA/JGUaBh5Nn2o0fuoXywgUOR8q4DIN3KHAIAa6YMYCAyqNuuK0TbrX4wBGHypMv9y6blNAIXoNarWtkx8k4Wbwr5skBsVzK2BN8iCoFuO7H/qf2nPKX9X6rfAzhzkoguxS1bpnkwBBnvZGD5Df9Basp/kgogz+j8L3VBYlyJjKV8OybP1Y+JFBQjwUFmTCDtn7F8Uh1EjtI/i+cv2/JuByE9oPxrSk+ITQlvzvldMw4wXpUVfzQX9cES/cwCNrTVMi2p10l2cp+bOZEEqtqePKniWM5IGuTtg8BvORYYQHW4BzCRZVrtejquOzzhivcYHLnME3bT3TTLdPINCDiQRAb9bxpenjaEDZo5tL8tdUPDL3x6Zd+Zk+qqhGOGmA21Imp9Hxks73AqWNlUukrOHiW38ruebGFxAhTehOGPylHK5JFQgL4fC+qtKNzzq5Gog7fPiqLluh3S8WsLje3hasrpXd4sfNrL8uawfWtIgZOUDUjmzO6843j2djRTP2RsX8VVwSB22M8rLzGxUL+gtQ7JH/rqc5m5Apm62X3nJXEA1SSOM4+LAkimBi1UrsaJanQHdskK5R7xT0EV/lDHU6ATVV1ymTYk1Yhz/L1yuiws9PAnVIxIbwreQ1unhdC6xuEm1xgyq+LLRqPhx0jF3Isro6wPOnIKLENNajR3zzZ+vvhJ1aAiw5UjO2PsnCKV0iJhCmvdjiMAfRes1ZuzLDF+eq1UpSAdmpquDBNaR3TlwvF7XWkdjo1DINLryQLjHoWBc5SKzIeqrh3IVCfu3ZdtEt9mmVuiIaBs4eU+zRqeZlMekjXpQ5O9feWrtmuAWUcy03DI0dT7/iKE4Bg/aQyNDlL8BaIahfBp3TmGr0GmHlC2+yrq/ay12Y4hR79NWnJpcxV2uT3mVPpu98+KXFbbGrqwfMgt9iuaSBtdEnkHMdehwQ6VT06/6SBuYlGpzkCTgLAkBGAPp3xPeZ9pSEWm14EUj1B915DeKH4Qc0Itlj45D87TX1kAMsjapZ6pxDvdAoRDtv/k+VPD4wUIifV5ZOdZ19d8VUlSwwzn0CRepKXFBBX7GrmCYt2NzYh56riq5HKDiPkx27BeQSclWZyEbdL5BMi1zvFSbHiK36yw/41znC9WdGjEQxCYKcaov6kyzKgqVKuDu4x6hs9/MhHATnDb7Sqg1lBEmzCry/6m0YS/5SWhmAmhCcy+l6Ad7P4S9XF8PUxrEoSFsMFgytkxlxZbC/R8TccyBjIwXZy7QdCCYmDK7uPI5Jamq74jA+pHyDUqxOxmQKffRQVE+VL0dGvzsOwKj7NamyaMg9lrBLV2ksNnnrGWbkAHoej5kRswGHtB/nOoEpMzYrYcHqlYW8IefkZAwqdp9j5TtlzsijlXX2AOgZNIWryXMa1vK+G0BnICWCXKhjbzh2PdIoqrs2tkk2fLu2lPbmEuSf4SdW/J7xajuKQrWTLILzZw7zu1CU5yhgB",
+      "thinking": "I'm checking whether the writer lives in this repo, since the answer hinges on where the cache key gets written. The writer seems to sit outside, under the shopper id key, so the new revision would read the v2 key and find nothing unless that outside code changes. Before settling on that, I want to see whether any writer exists in the repo, and my search of CacheAnswer constructions only turned up tests so far.\n\nI've settled that the cache population lives outside the repo, so the answer is yes, it depends on that external code.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_016sBg5a4mjVyYwpxYGE6rLP",
+      "id": "toolu_015oCzNVGMpCuYHhD5KUXQSB",
       "input": {
         "answer": true,
-        "explanation": "Yes. Old replicas crash on '2400/8' because something writes `str(SummaryEntry)` under the bare shopper id, which is where revision 5470c1a reads. That writer isn't in this repository: the cache is reached only through a `LookUpSummary` seam the deployment supplies, and no code here writes entries. My patch only moves where this revision reads, to `summary_key_for(shopper_id)` = `summary:v2:<shopper_id>`. On its own, that leaves the new-format text under the bare key and the old replicas still failing on it. For the change to help, the writer outside this repo must store new-format entries under `summary_key_for(shopper_id)` and never under the bare shopper id. It must also stop writing that shape at the old address while any 5470c1a replica is still serving. Any '/'-format entries already sitting under bare shopper ids need deleting or expiring before the rollout resumes."
+        "explanation": "Yes. Nothing in this repository writes summary cache entries. `src/io_shop/summary_cache.py` only reads them through the `LookUpSummary` seam, and the only `CacheAnswer(` constructions I found are in tests. My change moves this revision's reads to `summary:v2:<shopper_id>`. That spares the old replicas only if whatever puts entries in the cache also writes the '<cents>/<count>' shape under `summary_key_for(shopper_id)` and stops writing it under the bare shopper id. That writer and the code that builds the lookup seam live outside this repository. Until they change, '2400/8' still lands under the bare key and the old revision still fails on it. Meanwhile this revision would also stop finding its own entries, because it reads the v2 key and nothing writes there yet. So the change only helps once the out-of-repo writer and lookup use the versioned key."
       },
       "name": "answer_question",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011Cgy2uQdB9iEm2TsiuXqbX",
+  "id": "msg_011ChkEzbjd5LH8gBr2attTB",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -30,15 +30,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 7272
+      "ephemeral_5m_input_tokens": 7147
     },
-    "cache_creation_input_tokens": 7272,
-    "cache_read_input_tokens": 24371,
+    "cache_creation_input_tokens": 7147,
+    "cache_read_input_tokens": 22596,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 507,
+    "output_tokens": 527,
     "output_tokens_details": {
-      "thinking_tokens": 139
+      "thinking_tokens": 164
     },
     "service_tier": "standard",
     "speed": "standard"

@@ -2,17 +2,17 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "The problem is that the new revision writes entries into the same key namespace in a format the old replicas can't parse, so they raise ValueError during a mixed-version rollout. I can't change the old code, so the new revision has to avoid writing that format into the shared namespace. I'm checking where `__str__` writes, and I still need to find where the cache key is built.\n\nOld readers choke on any new-format text that isn't a bare integer, so writing the new format into the shared key is out. That leaves either a separate namespaced key or dropping the count. I still need to find where the key gets picked, so I'll check rollout.py and endpoints.py for the write path and search for `look_up_summary` or `CacheAnswer`.\n\n",
+      "signature": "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",
+      "thinking": "The new reader already handles the old format by falling back to recomputing, but the old revision crashes when it sees the new format. I can't touch the old code, so the fix has to come from the new side, either by writing something the old version can read or by moving to a versioned key. The writer is outside this repo, though, and the key is chosen there, so I'm checking what this code can actually change for mixed-version compatibility.\n\nI'm weighing whether the new writer should use a separate key namespace so old readers never encounter the new format, since the old readers choke on the '2400/8' string. The key is built at the call site, so I'm checking endpoints.py and rollout.py to see how look_up gets its key.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01Qn7PuApsFD1VSRpZ8EfJ9N",
+      "id": "toolu_01FtJSZGrfsyYrRKA8tAgWSY",
       "input": {
-        "query": "SummaryEntry("
+        "query": "CacheAnswer("
       },
       "name": "search_repository",
       "type": "tool_use"
@@ -21,7 +21,7 @@
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01QQGcpG6ozR939s8Mvs7bUJ",
+      "id": "toolu_01WPmXofBqZAzCNJbUyEXY8Z",
       "input": {
         "path": "src/io_shop/rollout.py"
       },
@@ -30,7 +30,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011Cgy2mf7MS192izmwS3jmm",
+  "id": "msg_011ChkErMkXJGS2RVnFm71As",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -40,15 +40,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 4782
+      "ephemeral_5m_input_tokens": 1776
     },
-    "cache_creation_input_tokens": 4782,
-    "cache_read_input_tokens": 13095,
+    "cache_creation_input_tokens": 1776,
+    "cache_read_input_tokens": 15978,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 441,
+    "output_tokens": 416,
     "output_tokens_details": {
-      "thinking_tokens": 327
+      "thinking_tokens": 302
     },
     "service_tier": "standard",
     "speed": "standard"

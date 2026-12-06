@@ -2,136 +2,36 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm putting the postmortem together from the key facts: a HighLatency alert on io-shop with no deploys or flag changes, onset at 03:15. The capacity flip between 3 and 6 cores from 03:11 is confirmed, and raising the autoscaler floor from 3 to 6 as mitigation is confirmed too. The Code-Fix F1 points at scaleDownStabilizationSeconds set to 0 as the cause of flapping, but no S or D row backs that up yet.\n\nI'm weighing whether the flip-flopping capacity is actually established as the cause, since the stabilization-window reading comes only from the fix candidate, so I'll treat it as stated. For the trigger, I can't point to a confirmed change, so I'll cite the timeline rows and the mitigation evidence instead of the candidate labels.\n\nI'm working out the causal chain for the postmortem: shop requests slowed while the service ran at its lower replica count, and raising the floor to 6 put it back. The autoscaler kept scaling it down to 3, which is where the flip-flopping comes from, and I'm citing the timeline rows and mitigation evidence for each step.\n\nI'm checking the ruled-out items for step three: no deploys in the day before 03:16, and no flag changes in the hour before 03:23, so neither can account for the onset. That leaves the autoscaler's own behaviour as the trigger, and step four names the stabilization window set to zero as the root cause.\n\nI'm settling on the root cause as the scale-down stabilization window being set to zero, which lets the autoscaler pull replicas back as soon as its own scale-up lowers per-replica CPU. Since that setting comes only from the fix candidate, I'll note the cause rests on that unrun reading.\n\nI'm checking whether the floor and the max still leave room to flap: with the floor at 6 and the max also at 6, the autoscaler can't swing between 3 and 6 anymore, though demand above what six replicas can serve would still go unmet.\n\nChecking whether the floor-equals-max setup still leaves room for growth: with the floor and the ceiling both at 6, the autoscaler can't flap between 3 and 6 anymore, but it also can't add capacity past six replicas if demand keeps rising.\n\nI'm noting that nobody was paged, since no on-call incident was linked to the alert on the production shop, though a page would not have shortened the incident. Next I'm moving on to the autoscaler as a possible check to make.\n\nI'm writing up the contributing factors now, starting with the missing configuration check that would have caught the zero scale-down window before it reached production. I'm proposing a CI rule that rejects that value for production.\n\nI'm drafting the contributing factors and action items for the postmortem. For the detection gap, I'm noting that no alert on the autoscaler repeatedly scaling up and down was seen, so the fault surfaced only through the latency alert. I'm proposing an alert on the replica count changing direction repeatedly. The prevention and process items are next, starting with a CI check for the zero stabilization window and linking the HighLatency alert to on-call paging.\n\nI'm pulling together the lessons: the investigator ruled out deploys and flag changes, Argus checked the flag history, and the mitigation agent raised the floor on time. Code-Fix's draft PR is the other thing worth naming. The only gap I can point to is that nobody was paged.\n\nI'm settling the assumptions: the mechanism leans on Code-Fix's reading of the production values file, since the record never shows the running autoscaler's setting was read. And the rising demand that made the autoscaler scale up at all comes from the investigation's account, not from any row in the timeline.\n\nI'm lining up the postmortem's evidence for each step of the causal chain: the step about slowed responses rests on the rows showing too little serving capacity, while the step about the autoscaler pulling replicas back down to its floor depends on the timeline row and the fix candidate's reading. I'm also noting that deploys and flag changes are ruled out as the trigger.\n\nI'm settling the symptom wording: shop responses slowed sharply, which I'll state without a number, and I'm now working on how to describe the impact of the slow requests in plain terms.\n\nI'm settling the wording for the impact: the slowest requests took far longer than usual, while failures stayed within normal variation.\n\n",
+      "signature": "CAQS3wgKEAgUGAI4AUIIdGhpbmtpbmcSDP+rogNXUDiLTL3DjRoMVwg5o4V0HNJsJcChIjC8Q9hMnapPQs70oo2+mROTERZq+hitWRa2I8TlJM5qVbH5TRWaenMs6yCJqj/mbTsq/AehGBJUASggN8RPhQYwOMxOhbmcDG4xg8TUsVSm5MOS4NnAjUsVEu570HF2hXg43y/oceu/R7hRKvoAfrXKIffwpHI+MQA4/bWk8X4ZTdNhdyjbSlJlsq/5XQPalcder7yubnH4Y9oCShfV0+tLdhp9Ak1/s6Z4aX0lCMmyfcJBOb6jU2Itlfa14U8OC3aV3uPZvei+aV5HUtAKAq4kGjF0jOKCnxDNm6vW2+5w2V4e+KD83FAqY3f0Y5g8A/RdJcRFaWAvubWxc+NYIZt0MP2YSloZBJ83ubvbU9KW08NQklqgZXowprZs2miYolZrBdYxKLkeGI8Nxu3J7ph3zodsONGlNkeygKCEmHkLWZQnneeVBc7mkVeUL0MvRRs4VbmKoFrYdT8FnvZ8KsDvFOVh/WQWQjVo2T9bTkIf13hBJJE/mn1ok/LwThV46vx0/ggl44igG50SaHCjaF2+mqElhkkxLxsjm5U2z59GADK1XDpVplxE/7WqYdR4gUayoHvCgWvJnQL8AkJDfSQn+82/TQ6WOeNFsIpg5W8HkxXoBRIIOUhNZerGfKpUJTTrVSDQma3MSpQhKnhOx1JT/R7qq7Ul47Id3Fq21CBs/m9QxYifyA5O2+MpUtcVXA/WXOqnE/D4Y0T9EucWH8qs+UD1Tyv4Dg+ZQ6tg7Nfu+1WyPAiRgOd4WW2Brw7cB91D+7VaRZ5tN0Ujhjk0jCs9hVdeO4cH7y1n1Lr1Y5hn868Yv225atEAa5sdNYtPeq9fRIceYMqiXoNJC5LuOaijncbwNj2RuD5ric7AuVFit1CJKEofeD7XRjWWtd39YnzuseuJGY/7JjfI51rYKEGiQXVUlL67pT57xMVQrDb66FcYDK7htKxjXUoNh1Q1P16DMCtszRSLiqsY1g7r+PEmyc03GL17MPbWH2x9kOiLXwYiu8+rbaxDmPwqFtEoykBBBh7TcGmftwtuGrozbTeL3zyHvTlVW4C2rrj3h5KowzQO5yths8Ah9C1/wq3FZdghRBZVaJOAwGO/CJkKEFjaA7jIIjtNP2qa/1XFGTXpHP4wpTVv5KzWuTruTf7XIQmO/PVTyxHQ7mTrOOf2rHBqryarVdut7ZrYSy7wIcI+tzlrK6WczCR45oukNJoRM7tPKySg66/Ghe4jGPugSLpgkMwZy8Hh3/h2QzLXsOcBdN1FXbkJNas8UDVJLg/q2KQV1giGq0lUVSWvLGRUHbjdaG8hoefG5kP8iBXnHxo/FnnKhTIn+82QWsKY4HSQ5VezmsIQpWXcXReanZ3SqsCzPN26P4Mlk3ZqsNhpjzzK1TpKMQT2/JoM5lxFt4zGBsfUxfr/8AVbolA7enSPBkgYAQ==",
+      "thinking": "No code reads the autoscaling config, since it's rendered by the platform, so the fix is setting scaleDownStabilizationSeconds to 300 to stop the flapping. Nothing in the repo would exercise that setting in a test, and I'm checking whether any code loads this file at all before deciding whether a test is worth adding.\n\nI'm going to skip writing a test that reads YAML, and just submit the config change.\n\n",
+      "type": "thinking"
+    },
+    {
+      "signature": "CAQSqgcKEQgUGAI4AUIJbmFycmF0aW9uEgx2wxvQ+aHZOqJUjV8aDHzjQfdbMeq4nd4CgiIw5lAfgx+abZAXgiLIX550Csaj1su/GsxrTF5NUWcUxspO61oNKluNQqV9YO/WiwDMKsYG5zaiCNm+rT/iXrmGXGYYP1MfGjC/TcEHhu4ziYkH34Ae9gIbIEjLgWI2LjOSvIw4O/b2ZLZ+jTT+tEbjjkZi915ssfobUnBCMoFhgeRJrUKDDdSujW+tVfWh3OHzqE3wz8hB2LJAAlvC06L+EqmaIggo201WwzX5GZ8nQ7SppJ9HMBhPbVSYwuODtMKa8BwDVBVK/8aQL9G6RZlmeDlitRq2kupagfD8VnOwxndReSdhcMlrknCEjpa8uypJ10/WbY/nwVZ+Mj6XinKyEta/KvsPFCEOyFlhEU/5ILYtDrtiT3EQ2z5qq7w6e8Hl9Fck63LzrYVlDRSwlozGn/sDnVGJvpX/LpZFnK3VvZIUE8ed3Ohvj9JR2mFEBY1bLaHiHBDZ729yh2Iaajj/bAoBGwIrUq5s7zQl90yagsgem4bM60an4YxUmFz9kK9H4cD/Za9TA03mJo73EaFrbxVypFph8AVGGfOtgNm7ohQFONPZwV4U7VY7Ripk8zvUc+gWX6oOARp+0h+WBvgcRgMiq6GRKgjPtJJQks5wfR2KlKxA6hp3B9FwPqy0v8HC637zM1syxPXfQrz4V6LL0geceEz/KJmNgAnAWhITQKpenPlIoY61pFqrYLtkqAlHHgCDTjnXcrom8jvgcJjoLXVHa6GrJJfQ7HKKAGhRXlPrO3Yi6x9bl7rTxIOKvH5tATDBqqYAkhvqKSS89WZSvWczVdSkk5S81G0TIumiKrdp+LOlGpnaC9qGdsY4takrWOs13vRR0xiy8SsrFRCDvUO54UZzanEV08jD4JE5KOe6Am0Jd0fVoWF0WrHUUFP6oB3luJITh2sy8DAABMl4w4oZSePa+5W37Y0BOqY3jY42jdQD6SAybj8U5TtosxZlIdTG3Tk/Ikd0qPscKFxxu1FMFmJuLi/58tXqPW/b2Fwb2mA0c6ldO6BI9TMrqAY0ShFbzbZ6rzb+NaDIFUQVHG73o0owWX8yUewBsBWzqhTl8IGca0T/7/kqt8aJKc25vHtAAZ1BPtAJtK7+KopNz7WxIMYXVnRNxwzvmWFC6fpH+wMFeIlQXA5r769fMYKAlDeJBrdfGf+igP/yoSIEqZ60OT+wjx9/ThgB",
+      "thinking": "The fault is the scaleDownStabilizationSeconds setting in deploy/values-production.yaml, which feeds the HorizontalPodAutoscaler directly since nothing in src/ reads that block. I'll make the fix there.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01P2TJorTNsj7FAdP531fM5e",
+      "id": "toolu_01XGeRPzM8FjHrdMaxMQFifq",
       "input": {
-        "action_items": [
+        "explanation": "deploy/values-production.yaml becomes the shop's HorizontalPodAutoscaler. It set `autoscaling.scaleDownStabilizationSeconds: 0`. The file's own comment says why that is unsafe: this setting is how far back the controller looks before it trusts a fall in load. Kubernetes defaults it to 300 seconds because the reading in front of the controller was produced by its own last action.\n\nWith the window at 0 and load climbing, this is what the file allows. The HPA scales up from 3 to 6 replicas. Per-pod CPU then drops well below the 70% target, so the very next evaluation recommends going back to 3. With no window holding the highest recent recommendation, the controller scales down at once. At 3 replicas the pods hit their CPU limit and latency climbs, so it scales up again. That fits the investigation's numbers: capacity flipping between 3.0 and 6.0, with p95 of 1300-1700 ms in every 3-core minute. Nothing was deployed. The setting was harmless until load rose past what 3 replicas can carry.\n\nThe change sets `scaleDownStabilizationSeconds` to 300, the Kubernetes default the file's comment describes. Scaling up stays immediate. Scaling down now acts on the highest recommendation of the last five minutes, so a load that needs 6 replicas keeps 6 instead of losing them to a reading taken right after the scale-up. No other value in the file changes.\n\nI've sent no test with this. A search for `autoscaling` and `scaleDownStabilizationSeconds` matched only this file: no source in the repository reads the block, so there is no code path a unit test could exercise. You'll need to confirm the fix on the rendered HPA (`behavior.scaleDown.stabilizationWindowSeconds: 300`) after the platform syncs it.",
+        "files": [
           {
-            "answers": [
-              "CF-1"
-            ],
-            "item": "Add a CI check that rejects production autoscaler values with a scale-down stabilization window of zero, or below an agreed minimum, for every service.",
-            "type": "prevent"
-          },
-          {
-            "answers": [
-              "CF-2"
-            ],
-            "item": "Add an alert that fires when a service's autoscaler keeps reversing its replica count within a short window.",
-            "type": "detect"
-          },
-          {
-            "answers": [],
-            "item": "Link io-shop's HighLatency alert to the on-call rotation so that a person is paged when it fires.",
-            "type": "process"
+            "content": "# Deployment configuration for the io-shop account service, production.\n#\n# Rendered into the cluster as a ConfigMap and mounted into the pod, which is\n# why the service reads this file rather than being handed environment\n# variables: the values here are the deployment's, not the code's, and changing\n# one is a change to configuration that ships without the service being rebuilt.\n#\n# Owned by whoever runs the shop. Changes here go out the way any other change\n# goes out - reviewed, merged, and synced by the platform - and land without a\n# single line of io-shop's source being touched.\n\nreplicas: 3\n\nresources:\n  memoryLimitMiB: 2048\n\n# How the platform scales the shop.\n#\n# Rendered into a HorizontalPodAutoscaler, so `replicas` above is only where the\n# deployment starts: the controller decides the count from there, between the\n# floor and the ceiling here, aiming to keep each replica at the CPU target.\n#\n# `scaleDownStabilizationSeconds` is how far back the controller looks before it\n# believes a fall in load is real. Kubernetes defaults it to 300 - five minutes\n# of the highest recommendation it saw - because a controller acting on the\n# reading in front of it acts on a reading its own last action produced.\nautoscaling:\n  minReplicas: 3\n  maxReplicas: 6\n  targetCpuPercent: 70\n  scaleDownStabilizationSeconds: 300\n\n# How the platform finds the shop's metrics.\n#\n# The shop exposes its per-minute figures on this port, and the scrape config\n# selects the target by the port's *name* rather than its number - which is\n# what lets the number move without anything having to be re-pointed at it.\n#\n# The name is therefore load-bearing in a way the number is not. Nothing in the\n# shop reads it.\nmetrics:\n  port: 9090\n  portName: http-metrics\n\n# Where the rendered-summary cache lives.\n#\n# The account page reads this cache before it works a shopper's spend figure\n# out, and recomputes when the cache has nothing or cannot be reached. So the\n# shop stays correct whatever is written here - it only stays *fast* while the\n# address is right.\ncache:\n  host: cache.io-shop.svc.cluster.local\n  port: 6380\n\n# Which model files a purchase under a category.\n#\n# Every version ships in the image beside the code, and this picks the one the\n# shop loads - so moving to a new model is a change here, reviewed and synced\n# like any other, and moving back is a rollback rather than a rebuild.\ncategoriser:\n  model: v2\n",
+            "path": "deploy/values-production.yaml"
           }
         ],
-        "causal_chain": [
-          {
-            "cites": [
-              "AL1",
-              "T6"
-            ],
-            "ruled_out": [],
-            "step": "People using the shop got much slower responses: its slowest requests took far longer than usual, while failed requests stayed within their normal variation."
-          },
-          {
-            "cites": [
-              "T17",
-              "T18",
-              "T19"
-            ],
-            "ruled_out": [],
-            "step": "Responses slowed because io-shop had too little serving capacity for the requests coming in."
-          },
-          {
-            "cites": [
-              "T7",
-              "T19",
-              "F1"
-            ],
-            "ruled_out": [
-              {
-                "cites": [
-                  "T9"
-                ],
-                "what": "A deploy or release of io-shop: none were found in the day before the onset"
-              },
-              {
-                "cites": [
-                  "T12"
-                ],
-                "what": "A feature flag change: the flag provider showed no changes by anyone but Argus in the hour before it was read"
-              }
-            ],
-            "step": "It had too little capacity because the autoscaler did not hold the higher replica count. It kept taking the service back down to its floor of {T7.2} replicas, the count read at {T7.1}."
-          },
-          {
-            "cites": [
-              "F1"
-            ],
-            "ruled_out": [],
-            "step": "The autoscaler scaled back down straight away because the production values set its scale-down stabilization window to {F1.4} seconds. That let it act on the low per-replica CPU that its own scale-up had produced."
-          }
-        ],
-        "cause_in_plain_words": "The shop's automatic scaling likely kept taking away the extra servers it had just added, because a setting meant to make it wait before scaling back down was set to zero, and that left too few servers to answer requests quickly.",
-        "cause_rests_on_an_unrun_reading": true,
-        "contributing_factors": [
-          {
-            "addressed_by": [],
-            "factor": "No check was seen that would have stopped a production autoscaler configuration with a scale-down stabilization window of zero from going out.",
-            "had_it_been_otherwise": "The window would have stayed at a non-zero value such as the default. The autoscaler would then have held its scale-up, and capacity would not have kept dropping back to the floor.",
-            "label": "CF-1"
-          },
-          {
-            "addressed_by": [],
-            "factor": "No alert was seen on the autoscaler repeatedly scaling io-shop up and back down. The fault was found only by the latency alert.",
-            "had_it_been_otherwise": "The flapping could have been caught from the replica count itself, before slow responses had gone on long enough to set off the latency alert.",
-            "label": "CF-2"
-          }
-        ],
-        "lessons": {
-          "got_lucky": [],
-          "went_well": [
-            {
-              "item": "Argus read the flag provider's history and ruled out flag changes before acting.",
-              "timed_by": "T12"
-            },
-            {
-              "item": "The Mitigator raised io-shop's autoscaler floor, an action that can be put back.",
-              "timed_by": "T15"
-            },
-            {
-              "item": "The Investigator Agent checked production changes and found no deploys or releases, so the search for a cause did not chase a change that never happened.",
-              "timed_by": "T9"
-            },
-            {
-              "item": "The Code-Fix Agent proposed a fix to the autoscaler configuration as draft pull request #544 for a person to review.",
-              "timed_by": "T20"
-            }
-          ],
-          "went_wrong": [
-            "The alert fired on the production shop, but no on-call incident was linked to it, so nobody was paged."
-          ]
-        },
-        "reaches_a_cause": true,
-        "root_cause": "The production values for io-shop's HorizontalPodAutoscaler set its scale-down stabilization window to {F1.4} seconds. As Code-Fix reads it, after scaling up from {F1.1} to {F1.2} replicas, the controller acted straight away on the lower per-replica CPU that its own scale-up had produced. It scaled back to {F1.1} replicas, where CPU was pinned again, so serving capacity kept flipping up and down instead of holding.",
-        "still_at_risk": "While the scale-down window in the shop's configuration stays at zero, the autoscaler could again drop the shop back to too few replicas as soon as its floor is lowered, and responses could slow again.",
-        "symptom": "Shop requests responded far more slowly than usual"
+        "summary": "Restore HPA scale-down stabilization window to 300s to stop replica flapping under rising load"
       },
-      "name": "submit_postmortem",
+      "name": "submit_fix",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011CgvQpMRrkEdEaJ8uFy1MX",
+  "id": "msg_011ChkCeYbZsA3GmnBzuC1ni",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -141,15 +41,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 9175
+      "ephemeral_5m_input_tokens": 91
     },
-    "cache_creation_input_tokens": 9175,
-    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 91,
+    "cache_read_input_tokens": 5511,
     "inference_geo": "global",
-    "input_tokens": 4,
-    "output_tokens": 5407,
+    "input_tokens": 2,
+    "output_tokens": 1924,
     "output_tokens_details": {
-      "thinking_tokens": 3706
+      "thinking_tokens": 172
     },
     "service_tier": "standard",
     "speed": "standard"

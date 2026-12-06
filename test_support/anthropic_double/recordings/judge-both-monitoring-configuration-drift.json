@@ -2,111 +2,153 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm going through the claims one by one. The root cause looks like the metrics port being renamed to http-metrics in the production values while the scrape config still selects the old name, so the ServiceMonitor finds no endpoint and returns an empty target list instead of an error. That explanation is still a candidate, not confirmed, and I'm checking whether the running revision supports it.\n\nI'm checking the rest of the claims against the records: the chains, the ruled-out earlier deploy, and the symptom evidence all look supported by the cited lines. The port rename shows up in the production values and the planned-change note, and the timing rules out the earlier deploy.\n\nI'm working through the remaining claims against the records: the changed file, the scrape config that selects the old port name, and the paging decision. Each of these points checks out against the cited lines, and the \"no check\" and \"nobody paged\" findings are both supported. The what-if questions and the action items aren't mine to judge here, so I'm setting them aside.\n\n",
+      "signature": "CAQSvBoKEAgUGAI4AUIIdGhpbmtpbmcSDLzGCpzmZGYruARa2RoMxAydGTcihYih04yBIjCnT1Yn6IdE8EZcgFqGMBexl2eUZWx8bbQwNZRTG9VzApiKQ06+u/OsgsJwtgLPgdMq2Rk/UbU/+9PhbCbPbBDKg2Qlz67a59teULU+WcO87kd43tzxAeW48nNB3QWb4N+acb9xCQtaBTiP0UnmIPrLbM4No/neMYHE/Rvs3kSdshzQ+m9FP60DW/5w4RLCgZ+FFN9QSevAhW4AiW0hhkKf3pFBoH88rO3O55KjoZm1llfyzzNESPgxr2SNg4GfPftXkMk42lNogOyVbNMspiicYxyl5v+hxZDRu6gvpuH5tEbwKLsKgVp69RQf3L/dsVhYAnElcSUqN0vdV3EumCjhyTE1mrM6CvjEQpdWcbL719JgsvfoD8PyFpUuaPoz/JRMV47eB2yTu8uj36F8V5E+ua4cVY/Dkw2zgKhDPu/fkL83GKJPdZbi1UIJgim837CR5+vRpBfqtf3USWdWvFAJ2rBmdCs4CPbbF/02EaLgtsIFzd1IFgh6lghpUeIK1/5kCCWVVHR4HfXAJYPyF4DglSlY63hYnWpzfvR3GXHP0Si7tfCZxeafK1yi67Od8Hxkq56eQAcZGsrkRqqU3agSpzJCXpEIXew0GANx5wdIOmTa/wOF8X6dhPb+LqZ7nV8SwVyV7EhTzFonCrDEfbLpK/jnBtrlioZSKHGkGR4rHNe5f9yuL6AVYm/C1UwmKBxDeUnyU+YEDhpyMlEwnUQwOPhYQK9MoEIzxwD/b0l2f+E9nv5ekL+r+cDnIw6Et1Iej9maObyfTlU+X27Ulh/CtJjHttib9y3b9zHcNJAv7Q5zcJBlOT8LdJNghVXo3VcYbU6CyzSKh0i06DDocH8Ze5djkU9MTj7yj3hc0kK5+y7bUz41JdPMrW0G6sZSDYxd3JTJM6SqUZbvhatgnZRkTM8LODn940fuLBJOi4NfZ8emzz5KMpLxWyzZYDu1fUDgISohALaD+Ehsz33Cf1PlNcu2L72cPiHy8GTAoxt3ucJlKlfkT+h0xr3qmIqlLmCfcsRPn+RMyCmSREuiM3NWN842j2cY+kRQerVOWimBj9ILG8FicIwvHeA6E2yqhasz3IhgkmaX+EkxVLpsOWnYgE2CZppbN+IHw2DaleuDSXVssnSCs8+JzBJb7/nealjmQQa/fkK7+B1TBz+Idg7bqLwFAdaRshrGOHqGG27Hd2j9avItgnCtDxrarqToGIsO63ppKFqB1RFaB7CSq/AqPT4lLaWSkTPyfy4QKulzqA4RjpEk87gGhBwLAZsDDlWms/BM8Rm5ZwY3nEv+KnkTWzR/INUWUGK0nLeUmhnDb6T0vCqvZ7P3HUpvvd1HAjDpWCvMqDCWhyyuYs1IF7AKtALEha9yB2LNsFDJM8vHEODEW90jsUW1X5V7W3MWGiwOOwRdu66lJvhS0qJPCHlMd5dJueuVL3lJD0iNQi8g5pJDfSXxjbxlftLEviq+A8D2o1oWYythO1s5JRSoH6hwLDMH5ngUI99Tp08anbQWPlC3aRDzGvDI7UpitcDZNXvUFLTkHUn4/LhPLLJSPrpHcSz46KNGxlCLuE9V0zgJOp4n1IhDUO6WL1lytRBemMX66hm212H/64VzUBWseCunMUHIvWXxFaEOmx+4ZXbSMJKV7n19hiP9e5Q6w4Nzp9fVBax37a2Bx3VtvaQGftyWBE9xd+lpFTsnO5rfy2h8PB5Btv/yv1PfBymd+ygsMtbgbKk6VwDRLVC41MqYF4cWQorgbd4ktAcUMd9G4ymK6n54mWWSvvQd6DFdBEBhqJHj4jmylSwsovykfSeXr12zrtYujkUu9X4JZucWv+Y8HU+XWEOqOpiB+Z5BjzpKggpuelgcKrPivvQuB4JgEMn72+ogGDSS0VAUSDbbjsMT9fVP1FMVvyNCqzMxHxx28xrwTYJqhNZqK26F4YnJSENDUU0PJD5SfLnfG9ZdFDSR2BEcSXT7H+nwGpeT1/e39JTOF9u46yUWCI2GzRL5EvsBxO/lH6wQe5k7JPe1vjKvDJV8QsUWzxm1uPiMSHKE+4BUeTYms6nqu6B6TZ7E6qHBq5LwkAAjPB9SW4iRr4Xqbk/Cf9Y7tZuU+LGEIH4KI1TFauuaTJcTCWJGDZG/ZFLxYaDO49Kntoy2c6j9RmODMb95u2Lxmx2WK2gXIDvt0D3g5GZ6hICsSRYB7J/Z/2pA+FOoPWyDvWRt2u4WurcIlLzG0f97bm6gMDwY9hJVoiIgUgB+dar3Rf/HnNskwZ7C7FPIiFSnf1P5pmR/VE0mNsk4ExLRKtGNvbfD30GuMgauMe93WdU6PzfZe0MzfjNWOrrB409dsn+5lrkFn3uWg7Hqee8uoW1WItQ/BYs8ZM2J6yNyXgrS33Cl3jdm5uX4LD07kRUyVO3m0agAZkYldMjs1As2xDhRpZ3kZOVSjTmdngKprpGL6MURRXPNxvUzpuFL2k9T309szZIeQmdvhf3mdBIUFKXbSlyAxM+Ltflyd8QLFhcOZOuEOo52TbkUIKnNn1ipZhahREiQLmEDUWkAWf48E+YB/6xFEovoCenE9ByA/Fg4Vkpa3fO2CfwnRo8UnXjEd3FsyNiaCdDBkdtjqbUBu9nRMdA/k3aENFP+QzvvVGuJZXBippkucNcHLGJqtUMTfrqDNRUdevsvMCEIQXD41pZyaIZus6ArjDk0B6DDLf2GFops2Atcb7XVKN2NHnIHRIepBqUMRG7T8B8JzfpK2HLpMvmn/FuVUklK3uFiV+iNFq2epVyPuWCwrZ/Wc1LK9/S2Lzp5QRPs9d3ghg98Rd1AvmrosGiOsbxnI7O9PfW+0+Zh/AsxWWyxMRdOMGqUr+wcR/wm6suo+Nd+RbNHeWb2+d4wM8X6eopey4dAXFhfBKu305ysnDIwNYQx2JmHT+lc3CRCbmsc4/oy6ZIxh3FKnNu32EELE+bCGBjtiCxsSNsFesTpJapHNV5v7GE4c4pOvtekUTbF05VUuY8X9s12YProQix3RYuYIYhO0GPQrrWghdZ/mfiO9VUmEYJhkZ2WwG0eIn9cM1ftu1Ctd8Gnr+zerM7tBZbY++FRn2cC8QkL+FYKp/yohBYjEzjY3saVGzpyPNvXVVRccdUvAyjEhtEuGNgVopPbpZdi711YxGRLBEefKgXoEniZ0UDHS6+zqL7+Vy4+K7y0+1hgau55rvEPavdtGpzjLuS4cRnZN0CRn51hKJHl4UcMgVr0IjaDvLG13/ZuT829jVCmgGNxhXSRg81BAvWtTKmV048b3trvmRFcYqEOqPIhlddjJQRmfzg01k5FNMS69oSmzawC92nSrSGCDt092arTR02H23Y5/+ATqB/ad2rAQl2jyBVkoNT7tdlrKPecg5HaA9DzFgt14hzjeWslamZpZjCIRBJ3CpYc04BTLHED1ROtLwlHUXYCw4SZDN2/dCDppwwRagstr6EyhZKNhzEEnZBuQs6DXGpaGs7oXnzr7mxZZ5MZ7Qibk8/+qQEJL0++HcvAjjairjryhFbFH/FvZMH5zdR9jEFc5b78s1cRQDd3TIZYhP2PeZnze3fAialJ/R1dR/xH+i8q40lkvhJKcsnwncil+lBHJMSLAeADsM/VWFUqAKHSnr+sA7rulBL5RIouhca1R0/JWGiUhefw+gTeIp2NReYZvid5X/XOv9xaoZgWNd21ZsWRDhE4NgV/Yj9NvasNLF0XO0i9rWke2wnyAKw1bIk7LZ52C0Q4xBzAKmFfLxLPMpU+83Yrx7NBE3B+kkjbT2bsKM5BO6sfYAgs4RMflHGmGJpybLxgODn603+gWip7ufeRBJORohLIgr0oHnZmshJbGUU2fin+K246n031e4ovmFK8yMO3ywJ3z8p6v1YjoVR8qcjTM1Kx3HFYIDybBwcgv7lWVCaAPlpek0Zz0BsRCm82nZzFbNKFj8vn2O3VtBodoRoOAhFS2dAlYEFlXwxsIlG7XbU1WD4tZA1cjTfRx1FdcNim26241s3uG58r3jZab9TIkpA2fzdhYrBEFLHIqUgUrv/t6+bokRngteXixtAH9owj3CR+VP4xCC25041TsQ5gWGXo5l74Lfl7e4OitxSJ3u6Mv14Wm1136MetroQ7dYNSkbozCU4SUqN4ClPdfXQHcAj3IkIq9KH+/zqwBheZajV7g3Ptg1V3NL3eB6GmwUtnzWj63l3NXHZNr3lrHeMW7c+7ji4SWIUqlYCn67U0DpQJfqzgucvph1yp5JpgugWN07WVYLIWfznBRai/IVJq/HV25+30XeviMMhyMgp50xsl0596xBS1BoiI+sjVgWSTnycCypYLHsICdbQIRlccC2AUADkQmjrqbU5UxmHXCN/Rtbeo5cB9wPSneBFiMcvpyYENzgiBFGTlVNmqR7KUbJP33WhiYtWquWC5rIpKSJ3t1L4ArgzLAj5E3Z3cXUkgbV9qVZ076ZowGAE=",
+      "thinking": "I'm checking the root-cause claim: the deploy renamed the metrics port to `http-metrics`, while the ServiceMonitor still selects the endpoint by the old name `metrics`, so nothing matches and the scrape target list comes back empty.\n\nI'm going through the remaining claims: the root cause holds, since the port rename and the mismatched ServiceMonitor selector fit the empty target list. Still unresolved is whether the shop's metrics have resumed, since nothing has come back since 10:04:51 and the fix isn't merged yet.\n\nI'm going through the remaining causal chain: Prometheus had no endpoint to scrape after the revision rolled out, and the rename was part of a port naming change. I'm also checking the ruled-out explanations and the counterfactual about whether anyone checked the scrape config, and nothing in the record shows that check happened.\n\nI'm checking the remaining counterfactuals: no alert fired on the ServiceMonitor selecting no targets, so the fault surfaced only when metrics went absent. Nobody was paged because the change was not linked to an on-call incident, and the fix still needs a person to review and merge it.\n\n",
       "type": "thinking"
-    },
-    {
-      "text": "I found no claims to flag. Every factual claim in the document is backed by the record. There is no went_wrong field, so no placement check applied.\n\n- **Root cause and causal chain:** the deploy diff, the two config files at the running revision, the deploy and rollout rows, and the metrics read all back these. The diff and those two files show the port-name mismatch directly. So stating that Prometheus had nothing to scrape follows from the rows, even though the candidate cause itself is only suspected.\n- **\"No shopper saw anything wrong\":** the record told the writer to cite the three log lines for this without saying what they show, so I counted it as supported.\n- **Contributing factors:** the scrape file's own comment and the \"Nobody was paged\" line back these. I didn't judge the two had_it_been_otherwise statements, since they only say what would have happened, and I didn't judge the action items, since they propose rather than claim.",
-      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01BWbkGcxRSrzYtUUiw1DwYt",
+      "id": "toolu_019nriqd1Md9RZWEX4fKWvMy",
       "input": {
         "flags": [],
         "supported": [
           {
-            "quote": "The deploy renamed the shop's metrics port from `metrics` to `http-metrics` in deploy/values-production.yaml, but left deploy/scrape.yaml's ServiceMonitor selecting its scrape endpoint by the old name `metrics`.",
+            "quote": "The deploy renamed the metrics port to `http-metrics` in deploy/values-production.yaml.",
             "rows": [
-              "D1",
+              "P2",
+              "D1"
+            ]
+          },
+          {
+            "quote": "The ServiceMonitor in deploy/scrape.yaml picks its scrape endpoint by port name and still asked for `metrics`, which no port on the running revision carried.",
+            "rows": [
               "S1",
               "S2"
             ]
           },
           {
-            "quote": "The ServiceMonitor finds that endpoint by port name, and a name that matches no port gives an empty target list rather than an error, so Prometheus had nothing to scrape.",
+            "quote": "The ServiceMonitor's own comment says a name that matches no port gives an empty target list, not an error, so Prometheus silently scraped nothing.",
             "rows": [
               "S1",
-              "S2"
+              "T5"
             ]
           },
           {
-            "quote": "A planned renaming of the shop's network ports changed the name of the port the monitoring collects from, but the monitoring setup still looked for the old name, so it found nothing to collect.",
+            "quote": "A configuration change renamed the label the monitoring system uses to find the shop's measurements, but the monitoring setup was still looking for the old label, so it stopped collecting them.",
             "rows": [
               "D1",
               "S1",
               "S2",
-              "T18"
+              "T5"
             ]
           },
           {
-            "quote": "While the shop's metrics are not arriving, a real fault in the shop could go unnoticed by any alert that relies on those metrics.",
+            "quote": "A failure of the shop could go unnoticed by any alert that relies on its metrics, and a later rename of the metrics port in only one of the two files could stop collection again without any error.",
             "rows": [
-              "No metrics were collected from 2026-11-12T12:34:00Z",
-              "AL1"
+              "the metrics had still not resumed by 2026-12-06T10:04:51Z",
+              "S1",
+              "AI-1"
             ]
           },
           {
-            "quote": "No shopper saw anything wrong; the shop's metrics stopped arriving",
+            "quote": "Nobody using the shop saw anything wrong, but its metrics stopped reaching monitoring",
             "rows": [
               "Gad41",
               "G46bc",
               "Gbac1",
-              "AL1"
+              "AL1",
+              "T5"
             ]
           },
           {
-            "quote": "Nobody using the shop saw anything wrong. What was seen instead: the shop's metrics stopped arriving from the onset minute and had not come back.",
+            "quote": "Nobody using the shop was seen to have anything go wrong.",
             "rows": [
-              "AL1",
-              "T5",
               "Gad41",
               "G46bc",
               "Gbac1"
             ]
           },
           {
-            "quote": "Prometheus had no target to scrape. At the running revision, the shop's ServiceMonitor picks its scrape endpoint by the port name `metrics`, but the values file names the metrics port `http-metrics`. A name that matches no port gives an empty target list, not an error.",
+            "quote": "Instead, the shop's metrics stopped: the series ends after the minute at {T5.2}, and nothing covers the minutes after it.",
+            "rows": [
+              "AL1",
+              "T5"
+            ]
+          },
+          {
+            "quote": "Prometheus had no endpoint to scrape. The ServiceMonitor running at revision c3c36da picks the shop's scrape endpoint by the port name `metrics`, but that revision's values name the metrics port `http-metrics`.",
             "rows": [
               "S1",
               "S2"
             ]
           },
           {
-            "quote": "The port's name changed with the deploy of revision c3c36da at {P2.1}. That deploy renamed every port to the platform's `<protocol>[-<purpose>]` convention, including the metrics port from `metrics` to `http-metrics`. As of {T13.1}, every replica was running that revision.",
+            "quote": "As of {T13.1}, all {T13.2} replicas ran that revision.",
             "rows": [
-              "P2",
-              "D1",
               "T13"
             ]
           },
           {
-            "quote": "The earlier deploy of revision 2c8f731. Metrics were still arriving with it in place, through the minute before the onset.",
+            "quote": "The deploy of revision c3c36da at {P2.1} renamed the metrics port from `metrics` to `http-metrics` in deploy/values-production.yaml, as part of an estate-wide port naming convention.",
+            "rows": [
+              "P2",
+              "D1"
+            ]
+          },
+          {
+            "quote": "The diff lists no change to deploy/scrape.yaml.",
+            "rows": [
+              "D1"
+            ]
+          },
+          {
+            "quote": "The earlier deploy of revision 2c8f731 at {P1.1}: metrics were still collected with it in place, up to the minute at {T5.2}.",
             "rows": [
               "P1",
               "T5"
             ]
           },
           {
-            "quote": "The rename broke scraping because it changed only deploy/values-production.yaml and left deploy/scrape.yaml, which has to name the same port, still selecting `metrics`.",
+            "quote": "The rename broke collection because the scrape config picks the port by a name that is kept in a second file, and the change did not touch that file.",
             "rows": [
               "D1",
-              "S1"
+              "S1",
+              "S2"
             ]
           },
           {
-            "quote": "No check was seen that the port name the ServiceMonitor selects matches the name the values file gives the metrics port. The scrape file itself says nothing checks that the two agree, and a mismatch gives an empty target list rather than an error.",
+            "quote": "No check was seen that the metrics port name in deploy/values-production.yaml matches the endpoint port in the ServiceMonitor. The ServiceMonitor's own comment says nothing checks that the two agree.",
             "rows": [
               "S1"
             ]
           },
           {
-            "quote": "The MetricsAbsent alert on io-shop paged nobody: no on-call incident was linked to it.",
+            "quote": "The operator treats a port name that matches nothing as an empty target list, not an error.",
+            "rows": [
+              "S1"
+            ]
+          },
+          {
+            "quote": "No alert on a ServiceMonitor that selects no targets was seen, and the fault was found only by the alert on metrics going absent.",
+            "rows": [
+              "AL1",
+              "T1"
+            ]
+          },
+          {
+            "quote": "The MetricsAbsent alert on io-shop was not linked to an on-call incident, so nobody was paged.",
             "rows": [
               "Nobody was paged: no on-call incident was linked to this one."
+            ]
+          },
+          {
+            "quote": "the fix needs a person to review and merge it.",
+            "rows": [
+              "AI-1",
+              "T20",
+              "T21"
             ]
           }
         ]
@@ -116,7 +158,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011Cgy3vCmSiiL89AoXQ7WsC",
+  "id": "msg_011ChkHUHMLu35DpqXJWmV38",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -126,15 +168,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 9979
+      "ephemeral_5m_input_tokens": 8373
     },
-    "cache_creation_input_tokens": 9979,
-    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 8373,
+    "cache_read_input_tokens": 2311,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 2101,
+    "output_tokens": 2386,
     "output_tokens_details": {
-      "thinking_tokens": 732
+      "thinking_tokens": 1070
     },
     "service_tier": "standard",
     "speed": "standard"
