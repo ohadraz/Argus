@@ -30,13 +30,14 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Any, Final, Protocol
 
 import httpx2
 from core import AdapterSettings
 from core.models import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from alerting_platform.failures import AlertRuleUnreadable
 from alerting_platform.port import RuleEvaluation
@@ -228,6 +229,152 @@ def fetch_from_grafana(path: str,
     return body
 
 
+class _GrafanasShape(BaseModel):
+    """A slice of one of Grafana's answers as its provisioning API documents
+    it: the fields read here, by Grafana's own names, and nothing else."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+
+# A rule's definition is read for two things that fail apart. Its standing
+# reads the slice below, and a definition out of that shape is a standing
+# nobody can vouch for. The series it watches reads the steps, and a step out
+# of shape is a series not followed - never the standing lost with it.
+
+class _Range(_GrafanasShape):
+    """How far back a step's query looks, in seconds."""
+
+    from_: int = Field(alias=FROM)
+
+
+class _RangedStep(_GrafanasShape):
+    """A step, for the range it looks back over - none for an expression."""
+
+    relative_time_range: _Range | None = Field(default=None, alias=RELATIVE_TIME_RANGE)
+
+
+class _RuleDefinition(_GrafanasShape):
+    """The definition, for what the rule's standing reads of it: where its
+    group is, how long it keeps firing and waits before it fires, and how far
+    back its queries look."""
+
+    folder_uid: str = Field(alias=FOLDER_UID)
+    rule_group: str = Field(alias=RULE_GROUP)
+    keep_firing_for: str | None = Field(default=None, alias=KEEP_FIRING_FOR)
+    pending: str | None = Field(default=None, alias=FOR)
+    data: list[_RangedStep] = Field(default_factory=list, alias=DATA)
+
+
+class _Step(_GrafanasShape):
+    """A step of the definition, for the series: what it is called, what it
+    reads, and its model - read only as the series is followed through it, so
+    a step off the series' path costs nothing whatever its model says."""
+
+    ref_id: str = Field(alias=REF_ID)
+    datasource_uid: str | None = Field(default=None, alias=DATASOURCE_UID)
+    model: JsonValue = Field(default=None, alias=MODEL)
+
+
+class _Steps(_GrafanasShape):
+    """The definition, for the series: its steps, and the one its condition
+    names."""
+
+    condition: str | None = Field(default=None, alias=CONDITION)
+    data: list[_Step] = Field(default_factory=list, alias=DATA)
+
+
+class _Kind(_GrafanasShape):
+    """A step's model, for which kind of step it is - read only off an
+    object."""
+
+    type: JsonValue = Field(default=None, alias=TYPE)
+
+
+class _Reduce(_GrafanasShape):
+    """A reduce step's model: the step it reduces."""
+
+    expression: str = Field(alias=EXPRESSION)
+
+
+class _Evaluator(_GrafanasShape):
+    """What a comparison fires on: its type, and the numbers it compares with -
+    none at all where it names none."""
+
+    type: str = Field(alias=TYPE)
+    params: list[JsonValue] | None = Field(default=None, alias=PARAMS)
+
+
+class _Comparison(_GrafanasShape):
+    """One clause of a threshold."""
+
+    evaluator: _Evaluator = Field(alias=EVALUATOR)
+
+
+class _ConditionQuery(_GrafanasShape):
+    """The query a classic condition's clause compares: the step it reads
+    named first, and anything after it not read."""
+
+    params: list[JsonValue] = Field(alias=PARAMS, min_length=1)
+
+    @property
+    def ref_id(self) -> str | None:
+        """The step the clause reads, or `None` where it names none."""
+        first = self.params[0]
+
+        return first if isinstance(first, str) else None
+
+
+class _ClassicComparison(_Comparison):
+    """One clause of a classic condition, which names its own query."""
+
+    query: _ConditionQuery = Field(alias=QUERY)
+
+
+class _Threshold(_GrafanasShape):
+    """A threshold step's model: the step it compares, and its clauses."""
+
+    expression: str = Field(alias=EXPRESSION)
+    conditions: list[_Comparison] = Field(alias=CONDITIONS)
+
+
+class _ClassicConditions(_GrafanasShape):
+    """A classic condition step's model: its clauses, each naming its query."""
+
+    conditions: list[_ClassicComparison] = Field(alias=CONDITIONS)
+
+
+class _QueryModel(_GrafanasShape):
+    """A query step's model, for its query - checked for text where it is
+    followed to, rather than here."""
+
+    expr: JsonValue = Field(default=None, alias=EXPR)
+
+
+class _Annotations(_GrafanasShape):
+    """The two annotations a rule names its panel by."""
+
+    dashboard_uid: str | None = Field(default=None, alias=DASHBOARD_UID_ANNOTATION)
+    panel_id: str | None = Field(default=None, alias=PANEL_ID_ANNOTATION)
+
+
+class _Linked(_GrafanasShape):
+    """The definition, for the panel it names."""
+
+    annotations: _Annotations = Field(default_factory=_Annotations, alias=ANNOTATIONS)
+
+
+def _where_out_of_shape(error: ValidationError) -> str:
+    """Each place in Grafana's answer that was not in the shape Grafana
+    documents, by Grafana's own names, once each - and none of pydantic's
+    wording, which names this module's models and moves between releases."""
+    places = (
+        ".".join(str(part) for part in problem["loc"]) or "the definition itself"
+        for problem in error.errors(include_url=False, include_input=False)
+    )
+
+    return ", ".join(dict.fromkeys(places))
+
+
 def the_evaluation_of(rule: str, *, fetch: FetchFromGrafana) -> RuleEvaluation:
     """Where `rule` stands now, and how it reads its service - the series it
     watches among it, followed as the metrics read follows it, and the unit its
@@ -235,9 +382,15 @@ def the_evaluation_of(rule: str, *, fetch: FetchFromGrafana) -> RuleEvaluation:
     definition = fetch(RULE_DEFINITION_PATH.format(rule=rule))
 
     try:
-        group = fetch(RULE_GROUP_PATH.format(
-            folder=definition[FOLDER_UID], group=definition[RULE_GROUP]
-        ))
+        read = _RuleDefinition.model_validate(definition)
+    except ValidationError as error:
+        raise AlertRuleUnreadable(
+            f"rule [{rule}]'s definition is not in the shape Grafana documents at "
+            f"{_where_out_of_shape(error)}"
+        ) from error
+
+    try:
+        group = fetch(RULE_GROUP_PATH.format(folder=read.folder_uid, group=read.rule_group))
         state = _the_state_of(rule, fetch(RULE_STATE_PATH.format(rule=rule)))
 
         if state.get(HEALTH) != HEALTHY:
@@ -260,15 +413,15 @@ def the_evaluation_of(rule: str, *, fetch: FetchFromGrafana) -> RuleEvaluation:
             evaluated_at=datetime.fromisoformat(state[LAST_EVALUATION]),
             range_seconds=max(
                 (
-                    int(query[RELATIVE_TIME_RANGE][FROM])
-                    for query in definition.get(DATA, [])
-                    if RELATIVE_TIME_RANGE in query
+                    step.relative_time_range.from_
+                    for step in read.data
+                    if step.relative_time_range is not None
                 ),
                 default=0
             ),
             interval_seconds=int(group[INTERVAL]),
-            keep_firing_for_seconds=_seconds_in(definition.get(KEEP_FIRING_FOR)),
-            pending_seconds=_seconds_in(definition.get(FOR)),
+            keep_firing_for_seconds=_seconds_in(read.keep_firing_for),
+            pending_seconds=_seconds_in(read.pending),
             series=series,
             series_unit=(_the_panels_unit(rule, definition, fetch)
                          if series is not None
@@ -326,19 +479,20 @@ def _the_series_followed_in(definition: dict[str, Any]) -> RuleSeries | None:
     the metrics read and the standing alike. Raises `_QueryNotText` where the
     query it is followed to is not text."""
     try:
-        return _the_series_in(definition)
+        return _the_series_in(_Steps.model_validate(definition))
     # `ArithmeticError` too: a threshold written as a whole number past what a
     # float holds is refused by `float` with an `OverflowError`.
-    except (AttributeError, KeyError, IndexError, TypeError, ArithmeticError):
+    except (ValidationError, ArithmeticError):
         return None
 
 
-def _the_series_in(definition: dict[str, Any]) -> RuleSeries | None:
-    """The series a definition's condition reads, followed step by step."""
-    steps = {step[REF_ID]: step for step in definition.get(DATA, [])}
+def _the_series_in(definition: _Steps) -> RuleSeries | None:
+    """The series a definition's condition reads, followed step by step - each
+    step's model read in its kind's shape only as it is reached."""
+    steps = {step.ref_id: step for step in definition.data}
     queries = [
         step for step in steps.values()
-        if step.get(DATASOURCE_UID) != EXPRESSION_DATASOURCE
+        if step.datasource_uid != EXPRESSION_DATASOURCE
     ]
 
     if len(queries) != 1:
@@ -346,54 +500,72 @@ def _the_series_in(definition: dict[str, Any]) -> RuleSeries | None:
 
     worse_when: WorseWhen | None = None
     line: RuleLine | None = None
-    reference = definition.get(CONDITION)
+    reference = definition.condition
 
     # At most one step each, so a definition whose steps name each other in a
     # circle ends rather than following itself for ever.
     for _ in steps:
-        step = steps.get(reference)
+        step = steps.get(reference) if reference is not None else None
 
-        if step is None or step.get(DATASOURCE_UID) != EXPRESSION_DATASOURCE:
+        if step is None or step.datasource_uid != EXPRESSION_DATASOURCE:
             break
 
-        model = step[MODEL]
-        kind = model.get(TYPE)
+        kind = _Kind.model_validate(step.model).type
 
         if kind == REDUCE:
-            reference = model[EXPRESSION]
-        elif kind in (THRESHOLD, CLASSIC_CONDITIONS) and worse_when is None:
-            # One comparison or none followed: clauses joined by AND or OR fire
-            # on several at once, and no one series is what paged.
-            if len(model[CONDITIONS]) != 1:
+            reference = _Reduce.model_validate(step.model).expression
+        elif kind == THRESHOLD and worse_when is None:
+            threshold = _Threshold.model_validate(step.model)
+            compared = _the_one_comparison_in(threshold.conditions)
+
+            if compared is None:
                 return None
 
-            [condition] = model[CONDITIONS]
-            worse_when = WORSE_WHEN.get(condition[EVALUATOR][TYPE])
+            worse_when, line = compared
+            reference = threshold.expression
+        elif kind == CLASSIC_CONDITIONS and worse_when is None:
+            classic = _ClassicConditions.model_validate(step.model)
+            compared = _the_one_comparison_in(classic.conditions)
 
-            if worse_when is None:
+            if compared is None:
                 return None
 
-            line = _the_line_of(condition[EVALUATOR])
-
-            reference = (
-                model[EXPRESSION]
-                if kind == THRESHOLD
-                else condition[QUERY][PARAMS][0]
-            )
+            worse_when, line = compared
+            reference = classic.conditions[0].query.ref_id
         else:
             return None
 
-    query = steps.get(reference)
+    query = steps.get(reference) if reference is not None else None
 
     if worse_when is None or query is None or query is not queries[0]:
         return None
 
-    expr = query.get(MODEL, {}).get(EXPR)
+    expr = _QueryModel.model_validate(query.model).expr
 
     if expr is not None and not isinstance(expr, str):
         raise _QueryNotText(f"the query of its series is a {type(expr).__name__}, not text")
 
     return RuleSeries(query=SeriesQuery(expr), worse_when=worse_when, line=line) if expr else None
+
+
+def _the_one_comparison_in(
+    conditions: Sequence[_Comparison]
+) -> tuple[WorseWhen, RuleLine | None] | None:
+    """Which way the one clause of a threshold or classic condition is worse,
+    and the line it compares with - or `None` where there is not exactly one
+    clause, or its evaluator has no one bad side."""
+    # One comparison or none followed: clauses joined by AND or OR fire on
+    # several at once, and no one series is what paged.
+    if len(conditions) != 1:
+        return None
+
+    [condition] = conditions
+    worse_when = WORSE_WHEN.get(condition.evaluator.type)
+
+    if worse_when is None:
+        return None
+
+    return worse_when, _the_line_of(condition.evaluator)
 
 
 def _the_panels_unit(rule: str,
@@ -406,9 +578,13 @@ def _the_panels_unit(rule: str,
     Every step of the dashboard is checked for its shape rather than trusted:
     an answer in a shape this does not read costs the unit, and an exception
     out of here would cost the rule's whole standing."""
-    annotations = _an_object(definition.get(ANNOTATIONS))
-    dashboard_uid = annotations.get(DASHBOARD_UID_ANNOTATION)
-    panel_id = annotations.get(PANEL_ID_ANNOTATION)
+    try:
+        linked = _Linked.model_validate(definition).annotations
+    except ValidationError:
+        return None
+
+    dashboard_uid = linked.dashboard_uid
+    panel_id = linked.panel_id
 
     if not dashboard_uid or not panel_id:
         return None
@@ -430,7 +606,7 @@ def _the_panels_unit(rule: str,
         for panel in (top, *_a_list(top.get(PANELS)))
         if isinstance(panel, dict)
     ]
-    found = next((panel for panel in panels if str(panel.get(ID)) == str(panel_id)), {})
+    found = next((panel for panel in panels if str(panel.get(ID)) == panel_id), {})
     unit = _an_object(_an_object(found.get(FIELD_CONFIG)).get(DEFAULTS)).get(UNIT)
 
     return UNITS.get(unit) if isinstance(unit, str) else None
@@ -446,17 +622,17 @@ def _a_list(value: Any) -> list[Any]:
     return value if isinstance(value, list) else []
 
 
-def _the_line_of(evaluator: dict[str, Any]) -> RuleLine | None:
+def _the_line_of(evaluator: _Evaluator) -> RuleLine | None:
     """The threshold an evaluator compares with, or `None` where it names no
     number - a series is still followed without one, and judged by its
     direction alone."""
-    params = evaluator.get(PARAMS) or []
+    params = evaluator.params or []
     at = params[0] if params else None
 
     if isinstance(at, bool) or not isinstance(at, int | float):
         return None
 
-    return RuleLine(at=float(at), fires_on_it=evaluator[TYPE] in FIRES_ON_THE_LINE)
+    return RuleLine(at=float(at), fires_on_it=evaluator.type in FIRES_ON_THE_LINE)
 
 
 def _the_state_of(rule: str, answer: dict[str, Any]) -> dict[str, Any]:
