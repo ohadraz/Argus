@@ -44,6 +44,7 @@ import sys
 import time
 from collections.abc import Callable
 from datetime import timedelta
+from enum import Enum, auto
 from http import HTTPStatus
 from io import TextIOWrapper
 from pathlib import Path
@@ -2246,13 +2247,27 @@ def _the_write_up_is_recorded_afresh(stored: str, afresh: str = _THE_WRITE_UP_AF
         control.post("/double-control/release").raise_for_status()
 
 
+class _CaptureMode(Enum):
+    """What one run records afresh, and what it replays - one mode a run, since
+    each says where the model's answers come from."""
+
+    # The whole walk, from the real model - or, with `from_answer`, the walk
+    # from that answer on.
+    WHOLE = auto()
+    # Every answer from the stored set, and nothing recorded.
+    REPLAY = auto()
+    # The write-up, and the synopsis written from it.
+    POSTMORTEM_ONLY = auto()
+    # The synopsis alone.
+    SYNOPSIS_ONLY = auto()
+    # The grounding judge alone.
+    JUDGE_ONLY = auto()
+
+
 def _capture(recording: _Recording,
              service: str,
-             replaying: bool,
-             postmortem_only: bool = False,
-             synopsis_only: bool = False,
+             mode: _CaptureMode,
              over_a_moved_write_up: bool = False,
-             judge_only: bool = False,
              from_answer: int | None = None,
              dry: bool = False) -> None:
     """Drives the one incident this recording is of, and says what came of it.
@@ -2262,31 +2277,35 @@ def _capture(recording: _Recording,
     in the mapping above, because a run records the world it is in - and the
     same case captured under two modes is two recordings of two different walks.
 
-    `postmortem_only` records the write-up, and the synopsis written from it,
+    `POSTMORTEM_ONLY` records the write-up, and the synopsis written from it,
     and nothing else: the rest of the walk replays its stored answers, rebased
     as the e2e suite rebases them, and the calls left unanswered go to the real
     model. A walk's answers are unchanged by a change to the postmortem alone,
     so paying for all of them again buys nothing but different answers to
     questions already settled.
 
-    `synopsis_only` records the synopsis alone, over the walk and its write-up
+    `SYNOPSIS_ONLY` records the synopsis alone, over the walk and its write-up
     replayed - and refuses, before anything is spent, a run whose write-up was
-    asked anything its recording was not.
+    asked anything its recording was not, unless `over_a_moved_write_up`.
 
-    `judge_only` records the grounding judge alone: the whole walk replays,
+    `JUDGE_ONLY` records the grounding judge alone: the whole walk replays,
     write-up and synopsis included, and only the judge's reading of them goes
     to the real model. Every capture but a plain replay records the judge too,
     since whatever is written afresh is judged afresh.
 
-    `from_answer` records the walk from that answer of its set on, and
-    everything after it: the answers before it replay, and the call none of
-    them answers is held and refused, at no cost, unless each of them was asked
-    what it was recorded to, as the double compares a question, and the call
-    is the one that answer was given to. What is recorded is moved back into
-    the world the set's anchor names, so the set replays as one walk. `dry`
-    stops at the held call - says what was found, refuses it, and puts the
-    set back as it was.
+    `from_answer`, a `WHOLE` capture's alone, records the walk from that answer
+    of its set on, and everything after it: the answers before it replay, and
+    the call none of them answers is held and refused, at no cost, unless each
+    of them was asked what it was recorded to, as the double compares a
+    question, and the call is the one that answer was given to. What is
+    recorded is moved back into the world the set's anchor names, so the set
+    replays as one walk. `dry` stops at the held call - says what was found,
+    refuses it, and puts the set back as it was.
     """
+    replaying = mode is _CaptureMode.REPLAY
+    postmortem_only = mode is _CaptureMode.POSTMORTEM_ONLY
+    synopsis_only = mode is _CaptureMode.SYNOPSIS_ONLY
+    judge_only = mode is _CaptureMode.JUDGE_ONLY
     stored = stored_as(recording.name)
     # Whether the walk's own answers come from its stored set.
     walk_replays = replaying or judge_only
@@ -2741,18 +2760,20 @@ def main() -> int:
              f"the record session, from the list the replay session runs by",
     )
     parser.add_argument("--service", default=THE_SERVICE_NAME)
-    parser.add_argument(
+    # One mode a run: what it records afresh, and what it replays.
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
         "--replay",
         action="store_true",
         help="serve the stored recordings instead of calling the real API",
     )
-    parser.add_argument(
+    modes.add_argument(
         "--postmortem-only",
         action="store_true",
         help="replay each walk's stored answers and record only its write-up, and the "
              "synopsis written from it, afresh",
     )
-    parser.add_argument(
+    modes.add_argument(
         "--synopsis-only",
         action="store_true",
         help="replay each walk and its write-up, and record only its executive synopsis "
@@ -2766,13 +2787,13 @@ def main() -> int:
              "something its recording was not - for a write-up known to have moved before "
              "this change - saying so rather than refusing",
     )
-    parser.add_argument(
+    modes.add_argument(
         "--judge-only",
         action="store_true",
         help="replay each walk, its write-up and its synopsis, and record only what the "
              "grounding judge answers of them",
     )
-    parser.add_argument(
+    modes.add_argument(
         "--from-answer",
         type=int,
         metavar="N",
@@ -2794,11 +2815,11 @@ def main() -> int:
              "the walks left on the record can be read, or recorded against",
     )
     arguments = parser.parse_args()
-
-    if sum((arguments.replay, arguments.postmortem_only, arguments.synopsis_only,
-            arguments.judge_only, arguments.from_answer is not None)) > 1:
-        parser.error("--replay, --postmortem-only, --synopsis-only, --judge-only and "
-                     "--from-answer are one each")
+    mode = (_CaptureMode.REPLAY if arguments.replay
+            else _CaptureMode.POSTMORTEM_ONLY if arguments.postmortem_only
+            else _CaptureMode.SYNOPSIS_ONLY if arguments.synopsis_only
+            else _CaptureMode.JUDGE_ONLY if arguments.judge_only
+            else _CaptureMode.WHOLE)
 
     # The first answer is the whole walk, which a plain capture records.
     if arguments.from_answer is not None and arguments.from_answer < 2:
@@ -2807,6 +2828,9 @@ def main() -> int:
 
     if arguments.dry and arguments.from_answer is None:
         parser.error("--dry is --from-answer's")
+
+    if arguments.over_a_moved_write_up and mode is not _CaptureMode.SYNOPSIS_ONLY:
+        parser.error("--over-a-moved-write-up is --synopsis-only's")
 
     _the_two_declarations_of_a_fix_agree()
 
@@ -2821,11 +2845,8 @@ def main() -> int:
     # it: nothing captured after it could be trusted.
     for position, recording in enumerate(asked_for):
         try:
-            _capture(recording, arguments.service, arguments.replay,
-                     postmortem_only=arguments.postmortem_only,
-                     synopsis_only=arguments.synopsis_only,
+            _capture(recording, arguments.service, mode,
                      over_a_moved_write_up=arguments.over_a_moved_write_up,
-                     judge_only=arguments.judge_only,
                      from_answer=arguments.from_answer,
                      dry=arguments.dry)
         except _AWalkIsStillLive as error:
@@ -2839,7 +2860,7 @@ def main() -> int:
         finally:
             # A synopsis set aside and never recorded over goes back, wherever
             # the capture stopped - nothing, where none was set aside.
-            if arguments.synopsis_only:
+            if mode is _CaptureMode.SYNOPSIS_ONLY:
                 _the_old_synopsis_is_put_back(stored_as(recording.name))
 
     # The stack left quiet, for a `--hold` to be read against and for nothing
