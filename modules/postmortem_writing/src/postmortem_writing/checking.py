@@ -418,14 +418,11 @@ def _a_reading_the_answer_says_otherwise_of(answer: SubmittedPostmortem) -> list
     all, which leaves the document's sentence naming none.
 
     Not asked of an answer that never said, which was recorded before the
-    question was. Nor is the no asked of an answer whose chain reaches no
-    cause: the box is crossed for that already (`reviewing`), so no box is
-    ticked beside the mechanism, and the yes it would be sent back for would
-    add the sentence calling a cause unverified to a root cause naming none."""
+    question was."""
     said = answer.cause_rests_on_an_unrun_reading
     steps = answer.causal_chain or []
 
-    if said is None or (not said and not answer.reaches_a_cause):
+    if said is None:
         return []
 
     if said:
