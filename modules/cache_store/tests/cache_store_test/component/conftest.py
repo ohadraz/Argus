@@ -21,7 +21,7 @@ import pytest
 from argus_testkit import refuse_the_e2e_stacks_project
 from redis import Redis
 
-# The compose service this suite brings up, and stops.
+# The compose service this suite brings up, and takes down.
 _REDIS: Final = "redis"
 
 # The session that gives this suite a compose project of its own.
@@ -37,7 +37,7 @@ def _the_stores_url() -> str:
 
 @pytest.fixture(scope="session")
 def redis_url() -> Iterator[str]:
-    """The store, up for the whole suite and stopped after it, started empty
+    """The store, up for the whole suite and taken down after it, started empty
     rather than adopted from whatever a killed run left. Its healthcheck asks
     it to answer, so `--wait` returns once it will."""
     refuse_the_e2e_stacks_project(_THIS_SUITES_SESSION)
@@ -47,7 +47,7 @@ def redis_url() -> Iterator[str]:
         _empty(_the_stores_url())
         yield _the_stores_url()
     finally:
-        subprocess.run(["docker", "compose", "stop", _REDIS], check=True)
+        subprocess.run(["docker", "compose", "down", _REDIS], check=True)
 
 
 @pytest.fixture

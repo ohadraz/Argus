@@ -38,7 +38,7 @@ from vector_store_qdrant_test.framework.collection import THE_COLLECTION
 LONGEST_WAIT_SECONDS = 60.0
 BETWEEN_POLLS_SECONDS = 0.5
 
-# The compose service this suite brings up, and stops.
+# The compose service this suite brings up, and takes down.
 _QDRANT: Final = "qdrant"
 
 # The session that gives this suite a compose project of its own.
@@ -55,7 +55,7 @@ def _the_stores_url() -> str:
 
 @pytest.fixture(scope="session")
 def qdrant() -> Iterator[str]:
-    """The store, up for the whole suite and stopped after it, started empty
+    """The store, up for the whole suite and taken down after it, started empty
     rather than adopted from whatever a killed run left."""
     refuse_the_e2e_stacks_project(_THIS_SUITES_SESSION)
     subprocess.run(["docker", "compose", "up", "-d", "--wait", _QDRANT], check=True)
@@ -65,7 +65,7 @@ def qdrant() -> Iterator[str]:
         _drop_every_collection(_the_stores_url())
         yield _the_stores_url()
     finally:
-        subprocess.run(["docker", "compose", "stop", _QDRANT], check=True)
+        subprocess.run(["docker", "compose", "down", _QDRANT], check=True)
 
 
 @pytest.fixture

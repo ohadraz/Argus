@@ -24,10 +24,11 @@ distroless, so there is no shell inside it to run a healthcheck with, and
 `up --wait` therefore returns when the container is running - a little before it
 will answer. Polling `/readyz` from outside is what closes that gap.
 
-Both fixtures are refused in the e2e stack's compose project, and each stops
-only the service it brought up. There, the store's emptying and the schema's
-reset would wipe what a running stack's worker is using, and a bare stop would
-take the whole stack down.
+Both fixtures are refused in the e2e stack's compose project, and each takes
+down only the service it brought up - removed, not just stopped, as a stopped
+container keeps its project's network and Docker has only so many to give.
+There, the store's emptying and the schema's reset would wipe what a running
+stack's worker is using, and a bare `down` would take the whole stack down.
 """
 
 from __future__ import annotations
@@ -53,11 +54,11 @@ from vector_store_qdrant.indexing import QdrantIndex
 LONGEST_WAIT_SECONDS = 60.0
 BETWEEN_POLLS_SECONDS = 0.5
 
-# The compose services this suite brings up, and what it stops.
+# The compose services this suite brings up, and what it takes down.
 _QDRANT: Final = "qdrant"
 _POSTGRES: Final = "postgres"
 # What postgres depends on in docker-compose.yml, so `up` starts it with
-# postgres and the stop names it too - or it outlives the suite.
+# postgres and the teardown names it too - or it outlives the suite.
 _ITS_CLOCK: Final = "sim-clock"
 
 # The session that gives this suite a compose project of its own.
@@ -82,7 +83,7 @@ def _the_stores_url() -> str:
 
 @pytest.fixture(scope="session")
 def qdrant() -> Iterator[str]:
-    """The store, up for the whole suite and stopped after it.
+    """The store, up for the whole suite and taken down after it.
 
     Started empty rather than adopted, for the reason the schema is reset: the
     container may be a previous run's, and a run that was killed left its points
@@ -96,12 +97,12 @@ def qdrant() -> Iterator[str]:
         _drop_every_collection(_the_stores_url())
         yield _the_stores_url()
     finally:
-        subprocess.run(["docker", "compose", "stop", _QDRANT], check=True)
+        subprocess.run(["docker", "compose", "down", _QDRANT], check=True)
 
 
 @pytest.fixture(scope="session")
 def postgres() -> Iterator[None]:
-    """The database, up for the whole suite and stopped after it.
+    """The database, up for the whole suite and taken down after it.
 
     Started from an empty schema rather than an adopted one: the container may
     be a previous run's, and a run that was killed left its rows behind.
@@ -115,7 +116,7 @@ def postgres() -> Iterator[None]:
 
         yield
     finally:
-        subprocess.run(["docker", "compose", "stop", _POSTGRES, _ITS_CLOCK], check=True)
+        subprocess.run(["docker", "compose", "down", _POSTGRES, _ITS_CLOCK], check=True)
 
 
 @pytest.fixture

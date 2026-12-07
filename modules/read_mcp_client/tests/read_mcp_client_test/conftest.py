@@ -35,10 +35,10 @@ from mcp_types.version import LATEST_HANDSHAKE_VERSION
 from metrics_source.prometheus_adapter import QUERIES
 from postgres import connect_from_env, reset_schema
 
-# The compose service the read server's database is, and what it stops.
+# The compose service the read server's database is, and what it takes down.
 _POSTGRES: Final = "postgres"
 # What postgres depends on in docker-compose.yml, so `up` starts it with
-# postgres and the stop names it too - or it outlives the suite.
+# postgres and the teardown names it too - or it outlives the suite.
 _ITS_CLOCK: Final = "sim-clock"
 
 # Where the fakes listen: loopback, on whatever port the operating system hands
@@ -240,7 +240,7 @@ class FakeTargetServiceHandler(BaseHTTPRequestHandler):
 @pytest.fixture(scope="session")
 def postgres() -> Iterator[None]:
     """The read server's database, up for the whole suite with the schema
-    applied, and stopped after it.
+    applied, and taken down after it.
 
     The server refuses to start without one: its root opens its pool as it
     starts, and a pool refuses a database with no schema. Nothing here writes a
@@ -256,7 +256,7 @@ def postgres() -> Iterator[None]:
             reset_schema(conn)
         yield
     finally:
-        subprocess.run(["docker", "compose", "stop", _POSTGRES, _ITS_CLOCK], check=True)
+        subprocess.run(["docker", "compose", "down", _POSTGRES, _ITS_CLOCK], check=True)
 
 
 @pytest.fixture

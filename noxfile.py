@@ -995,10 +995,10 @@ def integration(session: nox.Session) -> None:
         for service in reversed(services):
             _stop_service(service)
 
-        # Stopped here as well as by the suite, which stops it only once it
-        # ran: a tier that failed to start never reaches it. What postgres
+        # Taken down here as well as by the suite, which takes it down only once
+        # it ran: a tier that failed to start never reaches it. What postgres
         # depends on is named too, or it outlives the run.
-        subprocess.run(["docker", "compose", "stop", "postgres", "sim-clock"], check=False)
+        subprocess.run(["docker", "compose", "down", "postgres", "sim-clock"], check=False)
 
 # The one eval that costs nothing, named here because nothing else tells it
 # apart. It lives in `tests/eval` with the paid ones - it scores the model's

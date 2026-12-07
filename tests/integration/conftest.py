@@ -24,10 +24,10 @@ from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from postgres import connect_from_env, reset_schema
 from psycopg import sql
 
-# The compose service this suite brings up, and what it stops.
+# The compose service this suite brings up, and what it takes down.
 _POSTGRES: Final = "postgres"
 # What postgres depends on in docker-compose.yml, so `up` starts it with
-# postgres and the stop names it too - or it outlives the suite.
+# postgres and the teardown names it too - or it outlives the suite.
 _ITS_CLOCK: Final = "sim-clock"
 
 # How long a call to a double's control seam may take.
@@ -36,16 +36,17 @@ _REQUEST_TIMEOUT_SECONDS: Final = 30.0
 
 @pytest.fixture(scope="session", autouse=True)
 def postgres() -> Iterator[None]:
-    """The database, up for the whole suite and stopped after it.
+    """The database, up for the whole suite and taken down after it.
 
     The schema is created rather than assumed: a fresh clone has a volume with
     nothing in it, and a suite that required someone to have run the stack once
     before would pass or fail on the history of the machine it ran on.
 
     Refused in the e2e stack's compose project, where the reset would empty the
-    database a running stack's worker is attached to. Stops only the database
-    on the way out, so a project shared by mistake still keeps its other
-    services.
+    database a running stack's worker is attached to. Takes down only the
+    database on the way out - removed, not just stopped, as a stopped container keeps its
+    project's network and Docker has only so many to give - so a
+    project shared by mistake still keeps its other services.
     """
     refuse_the_e2e_stacks_project("integration")
     subprocess.run(["docker", "compose", "up", "-d", "--wait", _POSTGRES], check=True)
@@ -54,7 +55,7 @@ def postgres() -> Iterator[None]:
             reset_schema(conn)
         yield
     finally:
-        subprocess.run(["docker", "compose", "stop", _POSTGRES, _ITS_CLOCK], check=True)
+        subprocess.run(["docker", "compose", "down", _POSTGRES, _ITS_CLOCK], check=True)
 
 
 @pytest.fixture(autouse=True)
