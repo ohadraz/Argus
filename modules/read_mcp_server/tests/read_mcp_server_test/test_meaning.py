@@ -55,6 +55,14 @@ THE_BRANCH_DEPLOYED = "main"
 DONT_CARE_DESCRIPTION = "something the service does"
 SOME_VECTOR = [0.1, 0.2, 0.3]
 
+# What a failing store says. The search decides by the failure's kind and only
+# carries the words on, so no case here reads them.
+DONT_CARE_NO_ROUTE = "no route to the store"
+DONT_CARE_FAILURE = "the store failed for itself"
+DONT_CARE_REFUSAL = "the question was refused"
+# And a repository that could not be asked where a branch points.
+DONT_CARE_NO_ROUTE_TO_THE_REPOSITORY = "no route to the repository"
+
 _THE_DIVISION = "def average_spend(purchases):\n    return total(purchases) / len(purchases)"
 
 
@@ -257,8 +265,8 @@ def test_nothing_near_enough_is_an_answer_rather_than_a_failure() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "failure",
-    [VectorStoreUnreachable("no route to the store"),
-     VectorStoreUnavailable("the store failed for itself")],
+    [VectorStoreUnreachable(DONT_CARE_NO_ROUTE),
+     VectorStoreUnavailable(DONT_CARE_FAILURE)],
     ids=["unreachable", "unavailable"]
 )
 def test_a_store_that_could_not_be_asked_is_not_answered_as_nothing_found(
@@ -293,7 +301,7 @@ def test_a_query_the_store_refused_is_not_said_as_a_store_out_of_reach() -> None
     # refused again. Said as an unreachable index, it sends whoever reads it to
     # look at Qdrant, and tells a model that searching later might work. It
     # reaches the tier's caller as itself, with its type beside it.
-    index = an_index_failing_with(VectorQueryRefused("no such field: path"))
+    index = an_index_failing_with(VectorQueryRefused(DONT_CARE_REFUSAL))
 
     Scenario() \
         .when(
@@ -928,7 +936,7 @@ def a_head_nobody_asks_for() -> Any:
 def a_branch_nobody_can_look_up() -> Any:
     """A repository that could not be asked where its branch points."""
     head_of = create_autospec(HeadOf, instance=True)
-    head_of.side_effect = ConnectionError("no route to the repository")
+    head_of.side_effect = ConnectionError(DONT_CARE_NO_ROUTE_TO_THE_REPOSITORY)
 
     return head_of
 

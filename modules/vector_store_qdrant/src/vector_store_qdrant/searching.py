@@ -175,8 +175,8 @@ def failures_translated() -> Iterator[None]:
     unreachable where no answer could be had - the client wraps a connection
     that could not be made, a request that timed out and an answer it could not
     parse alike, so they are said alike. Recall asks again only after the
-    first, and the read server reports any failure to search as an index it
-    could not reach.
+    first; the read server reports the first and the last as an index it could
+    not reach, and a refusal as itself.
     """
     try:
         yield
