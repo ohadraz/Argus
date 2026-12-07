@@ -437,4 +437,8 @@ jobs:
       - name: test changed modules
         env:
           FASTEMBED_CACHE_PATH: ${{ github.workspace }}/.fastembed
+          # A zone off UTC, so a moment read in the process's zone rather than as
+          # UTC fails here as it does on a developer's machine; on a UTC runner
+          # the two agree and the mistake passes.
+          TZ: Asia/Jerusalem
         run: uv run python -m nox -s "test_module(module='${{ matrix.module }}')"

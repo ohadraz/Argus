@@ -21,14 +21,13 @@ import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
-from email.utils import parsedate_to_datetime
 from functools import partial
 from typing import Any, Final, assert_never
 
 import httpx2
 from core import AdapterSettings
 from core.models import PodPlacement, RolloutProgress
-from http_applying import known_not_applied
+from http_applying import known_not_applied, the_date_on
 
 from deployment_platform.failures import PlatformRefused, PlatformUnreachable
 from deployment_platform.port import (
@@ -179,9 +178,6 @@ AUTOSCALER_VERSION: Final = "v2"
 AUTOSCALER_KIND: Final = "HorizontalPodAutoscaler"
 
 REQUEST_TIMEOUT_SECONDS: Final = 10.0
-
-# HTTP's header for when an answer was given, by the server's own clock.
-_DATE: Final = "Date"
 
 # An application's syncs: the one asked and not yet finished, at the top level,
 # and the last one the controller ran, under `status`. A rollback is a sync, of
@@ -573,9 +569,14 @@ class ArgoCd(_OneServer[ArgoCdSettings]):
         wrong side of.
         """
         answered = self._send("GET", self._settings.argocd_application_path, application)
+        what = f"the date [{application}] was served with"
+        served_at = _parsed(lambda: the_date_on(answered), what)
 
-        return _parsed(lambda: _the_date_on(answered),
-                       f"the date [{application}] was served with")
+        if served_at is None:
+            raise PlatformRefused(f"{what} does not say what was asked: there is none",
+                                  known_not_applied=True)
+
+        return served_at
 
     def sync_operations_of(self, application: str, /) -> SyncOperations:
         """The application's `operation` and its `status.operationState`.
@@ -953,11 +954,14 @@ class ArgoCd(_OneServer[ArgoCdSettings]):
         answered = self._send(method, route, application, params=params, body=body)
 
         try:
-            return _the_date_on(answered)
-        except (KeyError, TypeError, ValueError):
+            written_at = the_date_on(answered)
+        except ValueError:
+            written_at = None
+
+        if written_at is None:
             logger.info("write answered undated", extra={"application": application})
 
-            return None
+        return written_at
 
 
 def _marked(mark: Mark) -> dict[str, Any]:
@@ -1141,15 +1145,6 @@ def _the_node_named_in(pod: dict[str, Any]) -> str | None:
             return str(item[INFO_VALUE])
 
     return None
-
-
-def _the_date_on(answered: httpx2.Response) -> datetime:
-    """The answer's `Date`, in every format RFC 9110 (5.6.7) has a recipient
-    accept; the asctime one names no zone, and HTTP's dates are UTC. Raises
-    where there is none, or none readable - the caller decides what that is."""
-    dated = parsedate_to_datetime(answered.headers[_DATE])
-
-    return dated if dated.tzinfo is not None else dated.replace(tzinfo=UTC)
 
 
 def _parsed[T](read: Callable[[], T], what: str) -> T:

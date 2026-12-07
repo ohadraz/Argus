@@ -32,15 +32,14 @@ import logging
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
-from email.utils import parsedate_to_datetime
+from datetime import datetime
 from itertools import takewhile
 from typing import Any, Final
 
 import httpx2
 from core import AdapterSettings, parse_iso, said_with_its_type, to_iso
 from core.models import FlagChange, FlagState, FlagUndo, flag_state_name
-from http_applying import known_not_applied
+from http_applying import known_not_applied, the_date_on
 from pydantic import Field
 from pydantic_settings import SettingsConfigDict
 
@@ -273,7 +272,7 @@ class Unleash:
 
         with _in_a_shape_this_reads(the_flag_unreadable):
             enabled = self._enabled_here_in(feature)
-            read_at = _the_date_on(response)
+            read_at = the_date_on(response)
 
         if enabled is None:
             raise FlagProviderUnavailable(
@@ -594,37 +593,17 @@ def _when_the_provider_recorded(flag: str, response: httpx2.Response) -> datetim
     not be established - and that is a better answer than a number this process
     made up.
     """
-    dated = response.headers.get(DATE_HEADER)
-
-    if not dated:
-        logger.warning("provider gave no write time", extra={"flag": flag})
-        return None
-
     try:
-        return parsedate_to_datetime(dated)
-    except Exception:
-        logger.warning("provider gave no write time", extra={"flag": flag, "date": dated})
+        written_at = the_date_on(response)
+    except ValueError:
+        logger.warning("provider gave no write time",
+                       extra={"flag": flag, "date": response.headers.get(DATE_HEADER)})
         return None
 
+    if written_at is None:
+        logger.warning("provider gave no write time", extra={"flag": flag})
 
-def _the_date_on(response: httpx2.Response) -> datetime | None:
-    """The provider's own time on an answer, `None` where it gave none, and
-    raising where it gave one that does not read as a moment.
-
-    Neither is ever substituted, unlike a write's: a write's undo has an
-    answer for a moment it does not know, and a plan dated by nothing has
-    nothing to ask the history from. Every format RFC 9110 (5.6.7) has a
-    recipient accept is read, and every HTTP date is GMT - so the asctime one,
-    which names no zone, is UTC rather than this process's zone.
-    """
-    dated = response.headers.get(DATE_HEADER)
-
-    if not dated:
-        return None
-
-    moment = parsedate_to_datetime(dated)
-
-    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+    return written_at
 
 
 def _recorded_order(event: dict[str, Any]) -> int:

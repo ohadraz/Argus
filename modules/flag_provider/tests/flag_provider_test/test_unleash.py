@@ -99,6 +99,9 @@ SOME_READ_AT = datetime(2026, 9, 6, 17, 37, tzinfo=UTC)
 # The same moment in the asctime format RFC 9110 (5.6.7) has a recipient accept,
 # which names no zone - every HTTP date being GMT.
 SOME_READ_AT_IN_ASCTIME = "Sun Sep  6 17:37:00 2026"
+# A `Date` in the IMF-fixdate shape whose year no `datetime` holds: it parses,
+# and its numbers overflow on the way to a moment.
+A_DATE_PAST_ANY_MOMENT = "Sun, 06 Sep 99999999999999999999 17:37:00 GMT"
 
 # What a refused connection says of itself, which is the tail of every message a
 # failure to reach the provider carries.
@@ -799,8 +802,28 @@ def test_the_undo_is_dated_by_the_providers_own_clock() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("dated", [None, "the day before yesterday"],
-                         ids=["no date", "an unreadable date"])
+def test_a_write_dated_naming_no_zone_is_read_as_utc() -> None:
+    # As a read's date is. Kept naive, the undo's moment would be compared with
+    # the provider's aware history and raise, or be read in this process's zone
+    # and move with the machine.
+    some_moment_the_provider_recorded = datetime(2026, 9, 6, 17, 38, tzinfo=UTC)
+    # The asctime format: the day padded to two places, and no zone named.
+    in_asctime = (f"{some_moment_the_provider_recorded:%a %b} "
+                  f"{some_moment_the_provider_recorded.day:2} "
+                  f"{some_moment_the_provider_recorded:%H:%M:%S %Y}")
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting(dated=in_asctime)) \
+        .answering(GET, THE_EVALUATION, _evaluating())
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.set(SOME_FLAG, False).written_at) \
+        .then(the_answer_was(some_moment_the_provider_recorded))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("dated", [None, "the day before yesterday", A_DATE_PAST_ANY_MOMENT],
+                         ids=["no date", "an unreadable date", "a year no moment holds"])
 def test_a_write_the_provider_did_not_date_leaves_the_moment_absent(dated: str | None) -> None:
     # Absent rather than filled in from this process's clock, which would be
     # wrong by whatever the two clocks disagree by. An undo can say it could not

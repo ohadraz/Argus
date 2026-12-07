@@ -4,10 +4,11 @@ version = "0.1.0"
 requires-python = ">=3.14"
 
 # Whether a failed HTTP request is known not to have been applied, read off the
-# client's error. A package of its own rather than a door of the kernel's, so
-# the kernel installs no HTTP client: taken by the two write paths that ask over
-# HTTP - the deployment platform's adapter and the flag provider's - and by
-# nothing else.
+# client's error, and the moment an answer says it was given, read off its
+# `Date`. A package of its own rather than a door of the kernel's, so the
+# kernel installs no HTTP client: taken by two adapters - the deployment
+# platform's and the flag provider's - their writes the first and their reads
+# and writes alike the second, and by nothing else.
 dependencies = [
     "httpx2",
 ]

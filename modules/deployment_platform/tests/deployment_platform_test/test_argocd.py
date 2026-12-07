@@ -166,6 +166,9 @@ THE_MOMENT_RFC_9110_SPELLS = datetime(1994, 11, 6, 8, 49, 37, tzinfo=UTC)
 THE_IMF_FIXDATE = "Sun, 06 Nov 1994 08:49:37 GMT"
 THE_OBSOLETE_RFC_850_DATE = "Sunday, 06-Nov-94 08:49:37 GMT"
 THE_ASCTIME_DATE = "Sun Nov  6 08:49:37 1994"
+# The IMF-fixdate with a year no `datetime` holds: it parses, and its numbers
+# overflow on the way to a moment.
+A_DATE_PAST_ANY_MOMENT = THE_IMF_FIXDATE.replace("1994", "99999999999999999999")
 
 # A sync an application is asked for: the revision it is to, the account that
 # asked, and the history entry a rollback names.
@@ -1431,7 +1434,8 @@ def test_the_platforms_clock_is_read_off_the_date_the_application_is_served_with
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    "date", [None, "not a moment"], ids=["no date", "a date that is not one"]
+    "date", [None, "not a moment", A_DATE_PAST_ANY_MOMENT],
+    ids=["no date", "a date that is not one", "a year no moment holds"]
 )
 def test_an_answer_that_does_not_say_when_it_was_given_is_refused(
     date: str | None
@@ -2132,7 +2136,10 @@ def test_a_write_answers_with_the_moment_the_platform_dated_its_answer(
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("method", "route", "write"), EVERY_WRITE_ARGUS_PUTS_BACK)
-@pytest.mark.parametrize("date", [None, "not a moment"], ids=["no date", "a date that is not one"])
+@pytest.mark.parametrize(
+    "date", [None, "not a moment", A_DATE_PAST_ANY_MOMENT],
+    ids=["no date", "a date that is not one", "a year no moment holds"]
+)
 def test_a_write_whose_answer_does_not_say_when_answers_with_no_moment(
         method: str, route: str, write: Callable[[ArgoCd], datetime | None],
         date: str | None) -> None:

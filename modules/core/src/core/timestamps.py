@@ -52,7 +52,15 @@ def in_real_time(seconds: float) -> float:
 
 
 def to_iso(moment: datetime) -> str:
-    return moment.astimezone(UTC).strftime(TIMESTAMP_FORMAT)
+    """`moment` in wire format: UTC, to the second, a trailing `Z`.
+
+    A naive moment is read as UTC, the rule `parse_iso` reads by, so that a
+    moment written and read back is the one it was. Read in this process's zone
+    instead, it would move with the machine.
+    """
+    utc = moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
+
+    return utc.strftime(TIMESTAMP_FORMAT)
 
 
 def to_iso_minute(moment: datetime) -> str:

@@ -129,6 +129,32 @@ def test_to_iso_converts_an_offset_instant_to_utc() -> None:
 
 
 @pytest.mark.unit
+def test_to_iso_treats_a_naive_instant_as_utc() -> None:
+    # The rule `parse_iso` reads by, so that an instant written and read back is
+    # the one it was. Read in this process's zone instead, it would move with the
+    # machine - and fail only on one that is not set to UTC, which CI is.
+    some_year = 2026
+    some_month = 8
+    some_day = 20
+    some_hour = 11
+    some_minute = 45
+
+    Scenario() \
+        .given(
+            some_naive_instant := datetime(some_year, some_month, some_day, some_hour, some_minute)
+        ) \
+        .when(
+            lambda: to_iso(some_naive_instant)
+        ) \
+        .then(
+            _it_was_written_as(
+                f"{some_year}-{some_month:02d}-{some_day:02d}"
+                f"T{some_hour:02d}:{some_minute:02d}:00Z"
+            )
+        )
+
+
+@pytest.mark.unit
 def test_to_iso_writes_whole_seconds() -> None:
     some_year = 2026
     some_month = 8
