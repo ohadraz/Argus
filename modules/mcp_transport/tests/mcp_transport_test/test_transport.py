@@ -60,6 +60,7 @@ from mcp.types import (
 )
 from mcp_transport import (
     PING_SECONDS,
+    SESSION_IDLE_SECONDS,
     ActionExhausted,
     Asking,
     AskingBound,
@@ -147,6 +148,9 @@ DONT_CARE_TOOL = "say_something"
 # Where a server built here and never served would be served.
 DONT_CARE_HOST = "127.0.0.1"
 DONT_CARE_PORT = 8123
+# Where a server is served, where what it is served on is what is asserted.
+SOME_HOST = "127.0.0.1"
+SOME_PORT = 8124
 # A tool that, once begun, stays open until a second call has arrived - and how
 # long it waits for one before it ends without it: a guard against a hang, never
 # waited out by a case that passes, since the second call arrives in
@@ -1785,14 +1789,33 @@ def test_a_server_is_served_with_its_logging_left_to_the_root() -> None:
     # without it, its records go wherever every other record goes.
     Scenario() \
         .given(
-            a_server := TracedMCPServer("some-server", host="127.0.0.1", port=8123),
+            a_server := TracedMCPServer("some-server", host=SOME_HOST, port=SOME_PORT),
             run := create_autospec(uvicorn.run)
         ) \
         .when(
             lambda: a_server.serve(run=run)
         ) \
         .then(
-            _it_was_served_with_its_logging_left_to_the_root(run, "127.0.0.1", 8123)
+            _it_was_served_with_its_logging_left_to_the_root(run, SOME_HOST, SOME_PORT)
+        )
+
+
+@pytest.mark.unit
+def test_a_session_with_nothing_in_flight_is_let_go_after_the_idle_bound() -> None:
+    # A killed worker never closes its sessions, so a server that kept every
+    # session for ever would hold a dead worker's until it restarted. A live
+    # worker loses nothing by it: a call over a session the server let go is
+    # asked again over a new one.
+    Scenario() \
+        .given(
+            a_server := TracedMCPServer("some-server", host=DONT_CARE_HOST, port=DONT_CARE_PORT),
+            run := create_autospec(uvicorn.run)
+        ) \
+        .when(
+            lambda: a_server.serve(run=run)
+        ) \
+        .then(
+            _sessions_are_let_go_after(a_server, SESSION_IDLE_SECONDS)
         )
 
 
@@ -3309,6 +3332,22 @@ def _it_was_served_with_its_logging_left_to_the_root(run: Any,
                 f"Expected the server's app to be served once on {host}:{port}, with "
                 f"uvicorn's logging config left off, and it was served "
                 f"{run.call_args_list}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _sessions_are_let_go_after(server: TracedMCPServer, seconds: float) -> Assertion[None]:
+    def assertion(_result: None) -> bool:
+        let_go_after = server.session_manager.session_idle_timeout
+
+        if let_go_after != seconds:
+            raise AssertionError(
+                f"Expected a session with nothing in flight over it, no call and no open "
+                f"stream, to be let go after {seconds} seconds, and the server lets one go "
+                f"after [{let_go_after}]."
             )
 
         return True

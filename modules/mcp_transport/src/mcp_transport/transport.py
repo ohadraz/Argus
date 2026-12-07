@@ -124,6 +124,18 @@ SHUTDOWN_SECONDS: Final = 5.0
 # it, would end as lost after sending.
 PING_SECONDS: Final = 5.0
 
+# How long a server keeps a session once no request is in flight over it. The
+# client's open stream counts as one, and a worker reopens its stream when it
+# drops, so a live worker's session is let go only once its stream has given
+# up. The countdown starts when a session's last connection closes, as a killed
+# worker's does, and this is how long a dead worker's sessions outlive it -
+# without it, a server would keep them until it restarted. Hours rather than
+# the SDK's half hour for a live session whose stream gave up after its
+# reconnection attempts, which still keeps its session through a quiet walk.
+# Letting one go costs a live worker nothing: a call over a session the server
+# no longer holds is turned away before it runs, and asked again over a new one.
+SESSION_IDLE_SECONDS: Final = 6 * 60 * 60.0
+
 # How long every request over a session that is not a tool call waits for its
 # answer: the handshake that opens the session, a list of its tools - the
 # client's own or the one the SDK makes after a session's first call to a tool
@@ -1413,14 +1425,15 @@ class TracedMCPServer(MCPServer):
         would have served is served here instead; the app carries the session
         manager's lifespan, which is everything `run` added to it.
 
-        A session is never closed for being idle, as it never was before mcp
-        1.30: a client holds one for the life of its process, and a call it
-        makes after a quiet half hour is a call, not a stranger's.
+        A session is let go once no request has been in flight over it for
+        `SESSION_IDLE_SECONDS`, the client's open stream counting as one - so a
+        live worker's sessions are kept while its stream is open, and a killed
+        worker's outlive it by that long rather than until the server restarts.
 
         `run` defaults to uvicorn's own; a parameter so that what is served,
         and how, can be asserted without serving it.
         """
-        run(self.streamable_http_app(host=self._host, session_idle_timeout=None),
+        run(self.streamable_http_app(host=self._host, session_idle_timeout=SESSION_IDLE_SECONDS),
             host=self._host,
             port=self._port,
             log_config=None)
