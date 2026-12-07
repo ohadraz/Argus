@@ -25,26 +25,26 @@ question this answers. A record filed under the alert alone has nothing left
 without it and is left out of that run, and said to be.
 
 Free: the embedder runs in this process. Rows go to
-`measurements/what_memory_recalls.tsv`.
+`measurements/what_memory_recalls.tsv`. Run as a module from the repository's
+root, since it reads the suite's own measuring helpers:
+
+    uv run python -m scripts.measure_what_memory_recalls
 """
 
 from __future__ import annotations
 
 import json
 import statistics
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from core import get_settings
+from embedding_fastembed import an_embedder
+
+from tests.framework.measuring import the_measurement_of
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO_ROOT))
-
-from core import get_settings  # noqa: E402
-from embedding_fastembed import an_embedder  # noqa: E402
-
-from tests.framework.measuring import the_measurement_of  # noqa: E402
-
 THE_SAMPLE = REPO_ROOT / ".e2e-reports" / "memory-sample.json"
 WHAT_THIS_MEASURES = "what_memory_recalls"
 

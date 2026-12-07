@@ -15,36 +15,38 @@ authored here, because a corpus of searches against this repository cannot suppl
 a question this repository has no code for.
 
 Free: the embedder runs in this process and Qdrant is local. Needs Qdrant up and
-the index built - `nox -s index -- --once`.
+the index built - `nox -s index -- --once`. Run through its session, which runs
+it as a module from the repository's root, since it reads the suite's own
+measuring helpers:
+
+    uv run python -m nox -s measure_retrieval
 """
 
 from __future__ import annotations
 
 import json
 import re
-import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO_ROOT))
-
-from core import get_settings  # noqa: E402
-from embedding_fastembed import an_embedder  # noqa: E402
-from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD  # noqa: E402
-from qdrant_client import QdrantClient  # noqa: E402
-from read_mcp_server.meaning import (  # noqa: E402
+from core import get_settings
+from embedding_fastembed import an_embedder
+from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
+from qdrant_client import QdrantClient
+from read_mcp_server.meaning import (
     MOST_PASSAGES_WORTH_ANSWERING,
     NEAR_ENOUGH_TO_ANSWER,
     IndexReadSettings,
     NearestPassages,
     passages_in,
 )
-from repository_index.indexing import Embedder  # noqa: E402
-from repository_index.store import Found  # noqa: E402
-from vector_store_qdrant import SearchOpenedOnFirstUse  # noqa: E402
-from vector_store_qdrant.settings import QdrantSettings  # noqa: E402
+from repository_index.indexing import Embedder
+from repository_index.store import Found
+from vector_store_qdrant import SearchOpenedOnFirstUse
+from vector_store_qdrant.settings import QdrantSettings
 
-from tests.framework.measuring import the_measurement_of  # noqa: E402
+from tests.framework.measuring import the_measurement_of
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # The file these rows go to, named for the question rather than the run.
 WHAT_THIS_MEASURES = "what_a_description_scores"

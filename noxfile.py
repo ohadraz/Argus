@@ -1082,7 +1082,7 @@ def measure_retrieval(session: nox.Session) -> None:
     itself.
     """
     session.run(
-        "uv", "run", "python", "scripts/measure_what_a_description_scores.py",
+        "uv", "run", "python", "-m", "scripts.measure_what_a_description_scores",
         *session.posargs, external=True
     )
 

@@ -31,14 +31,15 @@ outcome - an incident with none files nothing, and its absence is no miss.
 Free: it reads the stack's postgres and the shop, and spends nothing. Stops on
 Ctrl+C, or by itself once the stack has been gone for `--gone-for` seconds.
 Writes `.e2e-reports/memory-sample.json` after every change, so a run cut short
-keeps what it saw.
+keeps what it saw. Run as a module from the repository's root:
+
+    uv run python -m scripts.capture_what_memory_holds
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import sys
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -46,15 +47,12 @@ from typing import Any
 
 import httpx
 import psycopg
+from core import get_settings
+from incident_memory.composing import VERDICTS_THAT_JUDGE_AN_ACTION
+from incident_memory.describing import what_it_looked_like
+from incident_record.repository import hypotheses, incidents
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO_ROOT))
-
-from core import get_settings  # noqa: E402
-from incident_memory.composing import VERDICTS_THAT_JUDGE_AN_ACTION  # noqa: E402
-from incident_memory.describing import what_it_looked_like  # noqa: E402
-from incident_record.repository import hypotheses, incidents  # noqa: E402
-
 THE_SAMPLE = REPO_ROOT / ".e2e-reports" / "memory-sample.json"
 
 # The shop, where the e2e stack serves it (`tests/e2e/framework/argus.py`).
