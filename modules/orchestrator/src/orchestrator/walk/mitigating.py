@@ -198,6 +198,12 @@ def mitigation_node(
         return _nothing_to_act_on()
 
     replay = Replay(state.incident_id, recorder)
+    collaborators = _AttemptCollaborators(
+        resuming=resuming, take=take, complete_action=complete_action,
+        advance_action=advance_action, owe_a_put_back=owe_a_put_back,
+        record_outcome=record_outcome, still_wanted=still_wanted, acting_for=acting_for,
+        publisher=publisher, now=now, replay=replay
+    )
 
     admission = admit(state.action.proposed_action,
                       alerting_service=state.alert.service,
@@ -214,15 +220,7 @@ def mitigation_node(
             return _not_admitted(state, admission, record_outcome, publisher)
 
         return _the_earlier_attempt_resumed(
-            state,
-            claimed,
-            _Resumption(
-                admission=admission, planned=None, refused=None, resuming=resuming,
-                take=take, complete_action=complete_action, advance_action=advance_action,
-                owe_a_put_back=owe_a_put_back, record_outcome=record_outcome,
-                still_wanted=still_wanted, acting_for=acting_for, publisher=publisher,
-                now=now, replay=replay
-            )
+            state, claimed, collaborators.resumed(admission, planned=None, refused=None)
         )
 
     # Before the claim, so the claim carries what the write will compare the
@@ -278,13 +276,7 @@ def mitigation_node(
         return _the_earlier_attempt_resumed(
             state,
             already_taken(state.incident_id, hypothesis_id=state.cursor.hypothesis.id),
-            _Resumption(
-                admission=admission, planned=planned, refused=refused, resuming=resuming,
-                take=take, complete_action=complete_action, advance_action=advance_action,
-                owe_a_put_back=owe_a_put_back, record_outcome=record_outcome,
-                still_wanted=still_wanted, acting_for=acting_for, publisher=publisher,
-                now=now, replay=replay
-            )
+            collaborators.resumed(admission, planned=planned, refused=refused)
         )
 
     action_id = answered.action_id
@@ -305,11 +297,9 @@ def mitigation_node(
                   else stopped_before_it_was_taken())
     else:
         try:
-            result = _take_on_the_claim(
-                state, take, admission, planned, claimed_at, action_id, acting_for,
-                still_wanted, advance_action, owe_a_put_back, announced, publisher, now,
-                replay
-            )
+            result = _take_on_the_claim(state, collaborators, admission, planned,
+                                        acted_from=claimed_at, action_id=action_id,
+                                        announced=announced)
         except LostAfterSending:
             logger.warning("the action was asked for and its answer was lost",
                            exc_info=True, extra={"incident_id": state.incident_id})
@@ -330,60 +320,50 @@ def mitigation_node(
 
 
 def _take_on_the_claim(state: IncidentState,
-                       take: TakeAction,
+                       collaborators: _AttemptCollaborators,
                        admitted: Admitted[Action],
                        planned: Planned[Any] | None,
+                       *,
                        acted_from: datetime,
                        action_id: str,
-                       acting_for: ActingFor,
-                       still_wanted: IsStillWanted,
-                       advance_action: AdvanceAction,
-                       owe_a_put_back: OweAPutBack,
-                       announced: list[ActionTaken],
-                       publisher: Publisher,
-                       now: Callable[[], datetime],
-                       replay: Replay) -> Outcome:
+                       announced: list[ActionTaken]) -> Outcome:
     """Takes the claimed action on its plan, inside the claim's action, and
     answers with what came of it."""
     # Inside the claim's action, put-back of a refuted change included, so that
     # every write the tier makes for it carries its mark.
-    with acting_for(action_id):
-        return _taken(state, take, admitted, planned, acted_from, still_wanted,
-                      advance_action, owe_a_put_back, announced, publisher, now, replay)
+    with collaborators.acting_for(action_id):
+        return _taken(state, collaborators, admitted, planned, acted_from=acted_from,
+                      announced=announced)
 
 
 def _taken(state: IncidentState,
-           take: TakeAction,
+           collaborators: _AttemptCollaborators,
            admitted: Admitted[Action],
            planned: Planned[Any] | None,
+           *,
            acted_from: datetime,
-           still_wanted: IsStillWanted,
-           advance_action: AdvanceAction,
-           owe_a_put_back: OweAPutBack,
-           announced: list[ActionTaken],
-           publisher: Publisher,
-           now: Callable[[], datetime],
-           replay: Replay) -> Outcome:
+           announced: list[ActionTaken]) -> Outcome:
     """Takes the admitted action on its plan, for whichever claim its caller
     acts for, and answers with what came of it - every call it makes keeping a
     receipt in the incident's `replay`."""
     hypothesis = the_action_in_hand(state).hypothesis
 
-    return take(
+    return collaborators.take(
         admitted,
         # The plan the claim carries - this walk's, or on a resume the
         # earlier claim's - and not one worked out again: the write
         # compares the estate with what the claim recorded.
         plan=planned,
         acted_from=acted_from,
-        replay=replay,
-        **_what_the_wait_is_handed(state, still_wanted, publisher),
+        replay=collaborators.replay,
+        **_what_the_wait_is_handed(state, collaborators.still_wanted,
+                                   collaborators.publisher),
         change_made=partial(
             _the_change_was_made,
-            advance_action,
+            collaborators.advance_action,
             announced,
-            publisher,
-            now,
+            collaborators.publisher,
+            collaborators.now,
             incident_id=state.incident_id,
             hypothesis_id=hypothesis.id,
             candidate_number=hypothesis.number,
@@ -392,7 +372,7 @@ def _taken(state: IncidentState,
         ),
         put_back_owed=partial(
             _the_put_back_is_owed,
-            owe_a_put_back,
+            collaborators.owe_a_put_back,
             incident_id=state.incident_id,
             hypothesis_id=hypothesis.id
         )
@@ -820,7 +800,44 @@ def _the_put_back_is_owed(owe_a_put_back: OweAPutBack,
 
 
 @dataclass(frozen=True)
-class _Resumption:
+class _AttemptCollaborators:
+    """Every collaborator the node was handed that taking the action, or
+    picking an earlier attempt up, can reach - gathered once per walk, so the
+    live walk and a resumed one are handed the same."""
+
+    resuming: Resuming
+    take: TakeAction
+    complete_action: CompleteAction
+    advance_action: AdvanceAction
+    owe_a_put_back: OweAPutBack
+    record_outcome: RecordOutcome
+    still_wanted: IsStillWanted
+    acting_for: ActingFor
+    publisher: Publisher
+    now: Callable[[], datetime]
+    # The incident's receipts, handed to each call the attempt makes out of the
+    # process - the plan, the take, the reads of the estate, the watch and the
+    # put-back.
+    replay: Replay
+
+    def resumed(self,
+                admission: Admitted[Action] | Refusal,
+                planned: Planned[Any] | None,
+                refused: Outcome | None) -> _Resumption:
+        """These collaborators, with what this walk carries into picking the
+        earlier attempt up."""
+        return _Resumption(
+            admission=admission, planned=planned, refused=refused,
+            resuming=self.resuming, take=self.take, complete_action=self.complete_action,
+            advance_action=self.advance_action, owe_a_put_back=self.owe_a_put_back,
+            record_outcome=self.record_outcome, still_wanted=self.still_wanted,
+            acting_for=self.acting_for, publisher=self.publisher, now=self.now,
+            replay=self.replay
+        )
+
+
+@dataclass(frozen=True)
+class _Resumption(_AttemptCollaborators):
     """What a walk refused the claim carries into picking the earlier attempt
     up: the policy's answer for the action, this walk's own plan or the
     refusal of it, and every collaborator the node was handed that a resumed
@@ -836,20 +853,6 @@ class _Resumption:
     admission: Admitted[Action] | Refusal
     planned: Planned[Any] | None
     refused: Outcome | None
-    resuming: Resuming
-    take: TakeAction
-    complete_action: CompleteAction
-    advance_action: AdvanceAction
-    owe_a_put_back: OweAPutBack
-    record_outcome: RecordOutcome
-    still_wanted: IsStillWanted
-    acting_for: ActingFor
-    publisher: Publisher
-    now: Callable[[], datetime]
-    # The incident's receipts, handed to each call the resumed attempt makes
-    # out of the process - the reads of the estate, the watch and the put-back -
-    # as `take` is handed them.
-    replay: Replay
 
 
 def _the_earlier_attempt_resumed(state: IncidentState,
@@ -1069,10 +1072,8 @@ def _the_claim_taken(state: IncidentState,
     try:
         # Dated from the claim, as the live walk dates it: it was written before
         # this write as it was before the one that was lost.
-        result = _taken(state, resumption.take, resumption.admission, planned,
-                        claimed.claimed_at, resumption.still_wanted, resumption.advance_action,
-                        resumption.owe_a_put_back, announced, resumption.publisher,
-                        resumption.now, resumption.replay)
+        result = _taken(state, resumption, resumption.admission, planned,
+                        acted_from=claimed.claimed_at, announced=announced)
     except LostAfterSending:
         # As the live walk handles it: nobody can say whether it was carried out.
         logger.warning("the action was asked for and its answer was lost",
