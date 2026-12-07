@@ -170,6 +170,7 @@ WHAT_THE_PLATFORM_RECORDED = [a_deployment()]
 # unanswered retrieval is about.
 FLAG_PROVIDER_UNREACHABLE = "The Feature Flag provider could not be reached."
 PLATFORM_UNREACHABLE = "The deployment platform could not be reached."
+REGISTER_UNREACHABLE = "The service register could not be reached."
 
 
 @pytest.fixture
@@ -1781,6 +1782,40 @@ def test_a_register_that_could_not_be_read_leaves_nothing_else_within_reach(
 
 
 @pytest.mark.unit
+def test_a_register_that_could_not_be_read_is_said_to_have_gone_unanswered(
+    investigate: MagicMock, record_hypothesis: MagicMock,
+    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+) -> None:
+    # The decision stays as it is - nothing but the alerting service within
+    # reach - and the timeline says why. Unsaid, the gate later refuses an
+    # action as outside what Argus may touch, and a reader looking for the
+    # reason finds a register that seems to have been read and to have listed
+    # nothing.
+    published: Kept[IncidentEvent] = Kept()
+    an_investigating_incident = _an_investigating_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_register_cannot_be_reached(fetch_dependencies)),
+            calling(lambda: _the_investigation_returned(
+                investigate,
+                a_determined_hypothesis(an_investigating_incident.incident_id)))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident,
+                                      investigate=investigate,
+                                      recall_similar=_nothing_like_it_has_happened(),
+                                      record_hypothesis=record_hypothesis,
+                                      fetch_flag_changes=fetch_flag_changes,
+                                      fetch_dependencies=fetch_dependencies,
+                                      publisher=published.take)
+        ) \
+        .then(all_of(
+            _the_retrieval_was_said_to_have_not_answered(published, REGISTER_UNREACHABLE),
+            the_result_at("dependencies", [])))
+
+
+@pytest.mark.unit
 def test_a_flag_history_that_could_not_be_read_is_logged_as_a_warning(
     investigate: MagicMock, record_hypothesis: MagicMock,
     fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock,
@@ -2063,9 +2098,7 @@ def _the_provider_cannot_be_reached(fetch_flag_changes: MagicMock) -> None:
 
 
 def _the_register_cannot_be_reached(fetch_dependencies: MagicMock) -> None:
-    fetch_dependencies.side_effect = RuntimeError(
-        "The service register could not be reached."
-    )
+    fetch_dependencies.side_effect = RuntimeError(REGISTER_UNREACHABLE)
 
 
 def _the_platform_cannot_be_reached(fetch_deployments: MagicMock) -> None:

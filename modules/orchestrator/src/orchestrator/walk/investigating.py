@@ -216,7 +216,8 @@ def investigator_node(
     # instant it asks.
     dependencies = _what_the_register_lists(
         state,
-        receipted(replay, GET_SERVICE_DEPENDENCIES_TOOL, fetch_dependencies, SERVICE_ARGUMENT)
+        receipted(replay, GET_SERVICE_DEPENDENCIES_TOOL, fetch_dependencies, SERVICE_ARGUMENT),
+        publisher
     )
     # What each deployment looked into changed, this round's beside every earlier
     # round's - the first answer about a revision standing, since one deploy
@@ -490,8 +491,8 @@ def _where_the_change_window_ends(state: IncidentState,
 
 
 def _what_the_register_lists(state: IncidentState,
-                             fetch_dependencies: FetchDependencies
-                             ) -> list[ServiceDependency]:
+                             fetch_dependencies: FetchDependencies,
+                             publisher: Publisher) -> list[ServiceDependency]:
     """What the register says the alerting service calls, or nothing at all.
 
     Asked about the service that was paged, because that is the service whose
@@ -506,18 +507,31 @@ def _what_the_register_lists(state: IncidentState,
     estate Argus cannot vouch for, and an estate it cannot vouch for is one it
     does not touch - which is exactly what an empty list already means here.
 
-    Unpublished for the same reason. What a service calls is a fact about how it
-    is built rather than about this incident, and a line on the timeline saying
-    the register was read would be a line every walk carries and nobody reads.
-    What a reader needs to know is the one thing the register decided, and the
-    gate says that where it happens: an action refused for being addressed
-    outside what Argus may touch.
+    A register that answered is unpublished for the same reason. What a service
+    calls is a fact about how it is built rather than about this incident, and a
+    line on the timeline saying the register was read would be a line every walk
+    carries and nobody reads. What a reader needs to know is the one thing the
+    register decided, and the gate says that where it happens: an action
+    refused for being addressed outside what Argus may touch.
+
+    One that did not answer is published, as the flag history's failure is,
+    because the gate's refusal is then the register's silence and not the
+    estate: unsaid, a reader finds a register that seems to have listed
+    nothing, and looks for the cause in the wrong place.
     """
     try:
         return fetch_dependencies(state.alert.service)
-    except Exception:
+    except Exception as unanswered:
         _logger.warning("service register could not be read", exc_info=True,
                         extra={"service": state.alert.service})
+        publish(
+            RetrievalUnanswered(
+                incident_id=state.incident_id,
+                what_was_asked="what the service register lists the service as calling",
+                because=said_in_its_words(unanswered)
+            ),
+            publisher
+        )
 
         return []
 
