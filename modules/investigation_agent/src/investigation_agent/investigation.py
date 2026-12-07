@@ -522,7 +522,6 @@ def investigate(
             incident_id=incident_id,
             earlier_candidates=earlier_candidates,
             most_candidates=settings.investigation_max_candidates,
-            metric_buckets=metric_buckets,
             dispatcher=dispatcher,
             narrator=narrator,
             readings_cover_the_incident=the_incident_was_read,
@@ -554,7 +553,6 @@ class _Investigating:
                  incident_id: str,
                  earlier_candidates: int,
                  most_candidates: int,
-                 metric_buckets: list[MetricBucket],
                  dispatcher: Dispatcher,
                  narrator: Narrator,
                  readings_cover_the_incident: bool,
@@ -569,7 +567,6 @@ class _Investigating:
         self._incident_id = incident_id
         self._earlier_candidates = earlier_candidates
         self._most_candidates = most_candidates
-        self._metric_buckets = metric_buckets
         self._dispatcher = dispatcher
         self._narrator = narrator
         self._readings_cover_the_incident = readings_cover_the_incident
@@ -611,7 +608,7 @@ class _Investigating:
 
         return replace(
             _cut_short(self._alert, self._incident_id, self._earlier_candidates,
-                       self._metric_buckets, self._dispatcher, self._narrator),
+                       self._dispatcher, self._narrator),
             readings_cover_the_incident=self._readings_cover_the_incident,
             placement=self._placement,
             leads_weighed=_the_leads_weighed(self._shown, self._weighed),
@@ -623,7 +620,7 @@ class _Investigating:
 
         return replace(
             _declined(self._alert, self._incident_id, self._earlier_candidates,
-                      self._metric_buckets, self._dispatcher, self._narrator),
+                      self._dispatcher, self._narrator),
             readings_cover_the_incident=self._readings_cover_the_incident,
             placement=self._placement,
             leads_weighed=_the_leads_weighed(self._shown, self._weighed),
@@ -723,7 +720,7 @@ class _Investigating:
             return Ended(replace(
                 _ran_out(
                     self._alert, self._incident_id, self._earlier_candidates,
-                    self._metric_buckets, reached, self._dispatcher, self._narrator
+                    reached, self._dispatcher, self._narrator
                 ),
                 readings_cover_the_incident=self._readings_cover_the_incident,
                 placement=self._placement,
@@ -767,7 +764,7 @@ class _Investigating:
         return replace(
             _ran_out(
                 self._alert, self._incident_id, self._earlier_candidates,
-                self._metric_buckets, with_time, self._dispatcher, self._narrator
+                with_time, self._dispatcher, self._narrator
             ),
             readings_cover_the_incident=self._readings_cover_the_incident,
             placement=self._placement,
@@ -1290,7 +1287,6 @@ _ANSWER_CHECKS: Final = (
 def _ran_out(alert: Alert,
              incident_id: str,
              earlier_candidates: int,
-             metric_buckets: list[MetricBucket],
              reached: list[Bound],
              dispatcher: Dispatcher,
              narrator: Narrator) -> Findings:
@@ -1308,7 +1304,7 @@ def _ran_out(alert: Alert,
     """
     spent = ", ".join(bound.value for bound in reached)
     ended = f"the investigation ran out of {spent} before it identified one"
-    undetermined = _undetermined(alert, incident_id, earlier_candidates, ended, metric_buckets)
+    undetermined = _undetermined(alert, incident_id, earlier_candidates, ended)
     _say_formed(narrator, undetermined)
     narrator.say(ChannelsUnread, channels=dispatcher.channels_unread)
 
@@ -1331,8 +1327,7 @@ def _stopped(alert: Alert,
             alert,
             incident_id,
             earlier_candidates,
-            "the investigation was stopped because the incident is no longer wanted",
-            []
+            "the investigation was stopped because the incident is no longer wanted"
         )],
         already_read=dispatcher.readings,
         stopped=True
@@ -1342,7 +1337,6 @@ def _stopped(alert: Alert,
 def _cut_short(alert: Alert,
                incident_id: str,
                earlier_candidates: int,
-               metric_buckets: list[MetricBucket],
                dispatcher: Dispatcher,
                narrator: Narrator) -> Findings:
     """The outcome when the model's turn ran out of room before it finished.
@@ -1368,8 +1362,7 @@ def _cut_short(alert: Alert,
         incident_id,
         earlier_candidates,
         "the model's turn was cut short before it finished, and asking again "
-        "would put the same question with no more room to answer it",
-        metric_buckets
+        "would put the same question with no more room to answer it"
     )
     _say_formed(narrator, undetermined)
     narrator.say(ChannelsUnread, channels=dispatcher.channels_unread)
@@ -1380,7 +1373,6 @@ def _cut_short(alert: Alert,
 def _declined(alert: Alert,
               incident_id: str,
               earlier_candidates: int,
-              metric_buckets: list[MetricBucket],
               dispatcher: Dispatcher,
               narrator: Narrator) -> Findings:
     """The outcome when the model declined to answer.
@@ -1396,8 +1388,7 @@ def _declined(alert: Alert,
         incident_id,
         earlier_candidates,
         "the model declined to answer, and asking again would put the same "
-        "evidence to it",
-        metric_buckets
+        "evidence to it"
     )
     _say_formed(narrator, undetermined)
     narrator.say(ChannelsUnread, channels=dispatcher.channels_unread)
@@ -1583,8 +1574,7 @@ def _nothing_to_say(alert: Alert,
     """The outcome when nothing gives a minute to look from: the metrics date
     nothing, and the alert did not say when it fired."""
     undetermined = _undetermined(
-        alert, incident_id, earlier_candidates, _reason_nothing_was_found(metric_buckets),
-        metric_buckets
+        alert, incident_id, earlier_candidates, _reason_nothing_was_found(metric_buckets)
     )
     _say_formed(narrator, undetermined)
 
@@ -1635,8 +1625,7 @@ def _the_alarm_was_disproven(alert: Alert,
             f"lasted long enough to be an onset in any of "
             f"{', '.join(disproof.signals_judged)} - so what fired is the rule rather "
             f"than the service"
-        ),
-        metric_buckets
+        )
     )
 
     return Findings(
@@ -1669,8 +1658,7 @@ def _nothing_could_be_read(alert: Alert,
             "the service's metrics could not be read, so nothing here says "
             "whether any minute departed from its baseline - which is not the "
             "same as none having departed"
-        ),
-        []
+        )
     )
     _say_formed(narrator, undetermined)
 
@@ -1680,8 +1668,7 @@ def _nothing_could_be_read(alert: Alert,
 def _undetermined(alert: Alert,
                   incident_id: str,
                   earlier_candidates: int,
-                  reason: str,
-                  metric_buckets: list[MetricBucket]) -> Hypothesis:
+                  reason: str) -> Hypothesis:
     """The honest outcome: no cause, and no confidence to go with it.
 
     Carries no `failure_mode` and no `confidence` at all - a hypothesis refuses

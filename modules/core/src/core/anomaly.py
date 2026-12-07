@@ -266,8 +266,7 @@ def _back_across_the_pauses_it_keeps_taking(departures: Sequence[bool],
     if persisted_from is None:
         return index
 
-    clear_minutes = _clear_minutes_a_recovery_has_to_show(departures[persisted_from:],
-                                                          thresholds)
+    clear_minutes = _clear_minutes_a_recovery_has_to_show(departures[persisted_from:])
 
     while index > persisted_from:
         before = index - 1
@@ -494,7 +493,7 @@ def minutes_a_recovery_must_hold(buckets: Sequence[MetricBucket],
     from and why it is a recurrence rather than a maximum.
     """
     return _clear_minutes_a_recovery_has_to_show(
-        _departures_from_the_incident(buckets, thresholds), thresholds
+        _departures_from_the_incident(buckets, thresholds)
     )
 
 
@@ -801,8 +800,7 @@ def _the_unwell_minutes(buckets: Sequence[MetricBucket],
     return list(still_the_incident)
 
 
-def _clear_minutes_a_recovery_has_to_show(departures: Sequence[bool],
-                                          thresholds: AnomalyThresholds) -> int:
+def _clear_minutes_a_recovery_has_to_show(departures: Sequence[bool]) -> int:
     """How many clear minutes in a row this service has to hold before a
     recovery counts.
 
