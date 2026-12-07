@@ -114,7 +114,7 @@ def _a_postmortem(row: dict[str, Any], shapes: Shapes) -> Postmortem:
                           {column: row[column] for column in DOCUMENT_COLUMNS}, shapes)
 
     if not isinstance(document, dict):
-        raise TypeError(f"the postmortem was brought up as {type(document).__name__}, "
+        raise TypeError(f"the [{POSTMORTEM}] was brought up as {type(document).__name__}, "
                         f"where its columns by name are held")
 
     return Postmortem.model_validate({

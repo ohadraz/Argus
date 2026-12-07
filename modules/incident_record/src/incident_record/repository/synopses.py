@@ -83,7 +83,7 @@ def _a_synopsis(row: dict[str, Any], shapes: Shapes) -> ExecutiveSynopsis:
                           {column: row[column] for column in DOCUMENT_COLUMNS}, shapes)
 
     if not isinstance(synopsis, dict):
-        raise TypeError(f"the synopsis was brought up as {type(synopsis).__name__}, "
+        raise TypeError(f"the [{EXECUTIVE_SYNOPSIS}] was brought up as {type(synopsis).__name__}, "
                         f"where its columns by name are held")
 
     return ExecutiveSynopsis.model_validate({

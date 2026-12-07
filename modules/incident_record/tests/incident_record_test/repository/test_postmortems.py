@@ -324,7 +324,9 @@ def test_a_document_written_in_an_older_shape_is_brought_up_before_it_is_read() 
 def test_a_document_a_step_brought_up_as_no_mapping_is_refused_in_the_repository_s_words() -> None:
     # The model's fields are spread from the columns by name, and a value
     # holding none is refused before it is spread - said as what it was
-    # brought up as, not as whatever spreading it happened to raise.
+    # brought up as, not as whatever spreading it happened to raise. Naming
+    # its kind, as `core.stored` names one, which Python's own words for a
+    # spread of no mapping never do.
     one_step_on = Shapes(upcasters={
         **SHIPPED.upcasters,
         POSTMORTEM: [*SHIPPED.upcasters.get(POSTMORTEM, ()), _a_step_answering_no_mapping]
@@ -343,6 +345,7 @@ def test_a_document_a_step_brought_up_as_no_mapping_is_refused_in_the_repository
             ) \
             .then(all_of(
                 an_error_was_raised(TypeError),
+                the_error_mentioned(POSTMORTEM),
                 the_error_mentioned(type(SOME_ANSWER_THAT_IS_NO_MAPPING).__name__)
             ))
 

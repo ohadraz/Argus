@@ -256,7 +256,8 @@ def test_a_synopsis_written_in_an_older_shape_is_brought_up_before_it_is_read() 
 @pytest.mark.integration
 def test_a_synopsis_a_step_brought_up_as_no_mapping_is_refused_in_the_repository_s_words() -> None:
     # As the postmortem's are: the model's fields are spread from the columns
-    # by name, and a value holding none is refused before it is spread.
+    # by name, and a value holding none is refused before it is spread, naming
+    # its kind.
     one_step_on = Shapes(upcasters={EXECUTIVE_SYNOPSIS: [_a_step_answering_no_mapping]})
 
     with connect_from_env() as conn:
@@ -272,6 +273,7 @@ def test_a_synopsis_a_step_brought_up_as_no_mapping_is_refused_in_the_repository
             ) \
             .then(all_of(
                 an_error_was_raised(TypeError),
+                the_error_mentioned(EXECUTIVE_SYNOPSIS),
                 the_error_mentioned(type(SOME_ANSWER_THAT_IS_NO_MAPPING).__name__)
             ))
 
