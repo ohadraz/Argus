@@ -14,6 +14,7 @@ from core.models import (
     Alert,
     ChangeKind,
     ChannelReading,
+    CitedChange,
     NoTrigger,
     PostmortemDocument,
     Trigger,
@@ -223,13 +224,22 @@ def _a_state_of(trigger: Trigger,
     change read names is said as that change's row says it - short, leading
     where it opens - so the document names one revision one way; any other
     state as `_a_state` says it."""
-    read = next((cited for cited in postmortem.changes_read
-                 if trigger.kind is ChangeKind.DEPLOY and state
-                 and cited.change.reference == state), None)
+    read = (the_deploy_read_as(state, postmortem)
+            if trigger.kind is ChangeKind.DEPLOY and state else None)
     if read is not None:
         return a_reference(read.change, read.short_reference).model_copy(update={"role": role})
 
     return Run(text=_a_state(state, trigger.kind), role=role)
+
+
+def the_deploy_read_as(revision: str, postmortem: PostmortemDocument) -> CitedChange | None:
+    """The change read that deployed `revision`, whose row says it - `None`
+    where no change read did.
+
+    Public because the title names the revision a deployment ran too, and as
+    the row says it: one revision said two ways reads as two."""
+    return next((cited for cited in postmortem.changes_read
+                 if cited.change.reference == revision), None)
 
 
 def _a_state(state: str | None, kind: ChangeKind | None) -> str:

@@ -885,6 +885,7 @@ def test_a_fraction_of_something_is_named() -> None:
     # for [a third]: a fraction is one only where it is of something, or ends
     # the phrase - before a noun it is an ordinal.
     fraction = "a third"
+
     Scenario() \
         .given(
             an_answer_saying_a_fraction_of_something := _an_answer(

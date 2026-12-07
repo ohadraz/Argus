@@ -34,7 +34,13 @@ from postmortem_rendering.head import Head, a_head, a_title, the_day_it_is_dated
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.resolution import Escalation, ReportedResolution
 
-from postmortem_rendering_test.framework.builders import a_marker, a_postmortem, an_alert
+from postmortem_rendering_test.framework.builders import (
+    SOME_DEPLOYED_REVISION,
+    a_deploy_read,
+    a_marker,
+    a_postmortem,
+    an_alert,
+)
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -87,6 +93,38 @@ def test_a_title_names_a_deployment_as_the_service_running_the_revision() -> Non
                                       Run(text="io-shop", role=Role.CODE),
                                       Run(text=" ran "),
                                       Run(text="26f1d7e", role=Role.CODE)))))
+
+
+@pytest.mark.unit
+def test_a_title_names_the_revision_a_deployment_ran_as_the_row_of_its_change_does() -> None:
+    # A short form git lengthens past seven characters to tell the revision
+    # from another: cut at seven, the title would name a revision the row
+    # beneath it does not.
+    a_deploy = a_deploy_read()
+    some_longer_short_form = SOME_DEPLOYED_REVISION[:len(a_deploy.short_reference) + 2]
+    some_symptom = "Checkout failed"
+    some_service = "io-shop"
+    dont_care_subject = "dont-care"
+
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(
+                symptom=some_symptom,
+                trigger=Trigger(subject=dont_care_subject, from_state=None,
+                                to_state=SOME_DEPLOYED_REVISION,
+                                changed_at=None, kind=ChangeKind.DEPLOY),
+                changes_read=[a_deploy.model_copy(
+                    update={"short_reference": some_longer_short_form})])
+        ) \
+        .when(
+            lambda: a_title(some_postmortem, an_alert(service=some_service))
+        ) \
+        .then(
+            the_answer_was(Line(runs=(Run(text=some_symptom),
+                                      Run(text=" while "),
+                                      Run(text=some_service, role=Role.CODE),
+                                      Run(text=" ran "),
+                                      Run(text=some_longer_short_form, role=Role.CODE)))))
 
 
 @pytest.mark.unit

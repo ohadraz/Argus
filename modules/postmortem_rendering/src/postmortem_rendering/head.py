@@ -30,6 +30,7 @@ from postmortem_rendering.formatting import as_revision, on_the_day_and_clock
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.resolution import Escalation, ReportedResolution
 from postmortem_rendering.supporting import OPENED_AS_A_DRAFT
+from postmortem_rendering.trigger import the_deploy_read_as
 
 _THE_AUTHOR: Final = "Argus Postmortem Writer"
 # A postmortem is a snapshot: each part holds as of the end of the work it
@@ -85,13 +86,17 @@ def a_title(postmortem: PostmortemDocument | None, alert: Alert) -> Line:
         return Line(runs=symptom)
 
     # A deployment's subject is the service and its state a revision, so it is
-    # said as the service running that revision rather than as a flag's "was".
+    # said as the service running that revision rather than as a flag's "was" -
+    # and the revision as the row of the change that deployed it says it, so
+    # the document names it one way.
     if trigger.kind is ChangeKind.DEPLOY:
+        read = the_deploy_read_as(trigger.to_state, postmortem)
+        revision = read.short_reference if read is not None else as_revision(trigger.to_state)
         return Line(runs=(*symptom,
                           Run(text=" while "),
                           Run(text=alert.service, role=Role.CODE),
                           Run(text=" ran "),
-                          Run(text=as_revision(trigger.to_state), role=Role.CODE)))
+                          Run(text=revision, role=Role.CODE)))
 
     return Line(runs=(*symptom,
                       Run(text=" while "),
