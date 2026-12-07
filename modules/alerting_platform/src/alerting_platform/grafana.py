@@ -363,12 +363,61 @@ class _Linked(_GrafanasShape):
     annotations: _Annotations = Field(default_factory=_Annotations, alias=ANNOTATIONS)
 
 
-def _where_out_of_shape(error: ValidationError) -> str:
+class _RuleGroup(_GrafanasShape):
+    """The rule's group, for how often its rules are evaluated, in seconds."""
+
+    interval: int = Field(alias=INTERVAL)
+
+
+class _ListedGroup(_GrafanasShape):
+    """A group in the rules API's answer: its rules' entries, each read only
+    once it is found to be the rule's own."""
+
+    rules: list[dict[str, JsonValue]] = Field(default_factory=list, alias=RULES)
+
+
+class _ListedData(_GrafanasShape):
+    """The rules API's answer's groups."""
+
+    groups: list[_ListedGroup] = Field(default_factory=list, alias=GROUPS)
+
+
+class _RulesListing(_GrafanasShape):
+    """The rules API's answer, for the entries in it."""
+
+    data: _ListedData = Field(default_factory=_ListedData, alias=DATA)
+
+
+class _RuleState(_GrafanasShape):
+    """The rule's own entry in the rules API's answer: whether its last
+    evaluation measured anything, what it found, and when. The time stays
+    text, parsed where it is read."""
+
+    health: str | None = Field(default=None, alias=HEALTH)
+    state: str = Field(alias=STATE)
+    last_evaluation: str = Field(alias=LAST_EVALUATION)
+
+
+def _read_as[S: _GrafanasShape](shape: type[S], answer: object, rule: str, what: str) -> S:
+    """One of Grafana's answers about `rule`, read in `shape`, or
+    `AlertRuleUnreadable` naming where it was out of it - `what` is the answer,
+    in the words the failure says it in."""
+    try:
+        return shape.model_validate(answer)
+    except ValidationError as error:
+        raise AlertRuleUnreadable(
+            f"rule [{rule}]'s {what} is not in the shape Grafana documents at "
+            f"{_where_out_of_shape(error, what)}"
+        ) from error
+
+
+def _where_out_of_shape(error: ValidationError, whole: str) -> str:
     """Each place in Grafana's answer that was not in the shape Grafana
     documents, by Grafana's own names, once each - and none of pydantic's
-    wording, which names this module's models and moves between releases."""
+    wording, which names this module's models and moves between releases.
+    `whole` is the answer, for a place that is all of it."""
     places = (
-        ".".join(str(part) for part in problem["loc"]) or "the definition itself"
+        ".".join(str(part) for part in problem["loc"]) or f"the {whole} itself"
         for problem in error.errors(include_url=False, include_input=False)
     )
 
@@ -380,37 +429,35 @@ def the_evaluation_of(rule: str, *, fetch: FetchFromGrafana) -> RuleEvaluation:
     watches among it, followed as the metrics read follows it, and the unit its
     panel shows that series in."""
     definition = fetch(RULE_DEFINITION_PATH.format(rule=rule))
+    read = _read_as(_RuleDefinition, definition, rule, "definition")
 
     try:
-        read = _RuleDefinition.model_validate(definition)
-    except ValidationError as error:
-        raise AlertRuleUnreadable(
-            f"rule [{rule}]'s definition is not in the shape Grafana documents at "
-            f"{_where_out_of_shape(error)}"
-        ) from error
-
-    try:
-        group = fetch(RULE_GROUP_PATH.format(folder=read.folder_uid, group=read.rule_group))
+        group = _read_as(
+            _RuleGroup,
+            fetch(RULE_GROUP_PATH.format(folder=read.folder_uid, group=read.rule_group)),
+            rule,
+            "group"
+        )
         state = _the_state_of(rule, fetch(RULE_STATE_PATH.format(rule=rule)))
 
-        if state.get(HEALTH) != HEALTHY:
+        if state.health != HEALTHY:
             # An evaluation that measured nothing says nothing about the
             # service, and Grafana reports it as `inactive` - which, taken for a
             # rule that stopped firing, would confirm whatever was just done.
             logger.warning("alert rule unhealthy",
-                           extra={"rule": rule, "health": state.get(HEALTH)})
+                           extra={"rule": rule, "health": state.health})
 
             raise AlertRuleUnreadable(
                 f"rule [{rule}]'s last evaluation measured nothing: its health is "
-                f"[{state.get(HEALTH)}]"
+                f"[{state.health}]"
             )
 
         series = _the_series_followed_in(definition)
 
         return RuleEvaluation(
             rule=rule,
-            is_normal=state[STATE] == INACTIVE,
-            evaluated_at=datetime.fromisoformat(state[LAST_EVALUATION]),
+            is_normal=state.state == INACTIVE,
+            evaluated_at=datetime.fromisoformat(state.last_evaluation),
             range_seconds=max(
                 (
                     step.relative_time_range.from_
@@ -419,7 +466,7 @@ def the_evaluation_of(rule: str, *, fetch: FetchFromGrafana) -> RuleEvaluation:
                 ),
                 default=0
             ),
-            interval_seconds=int(group[INTERVAL]),
+            interval_seconds=group.interval,
             keep_firing_for_seconds=_seconds_in(read.keep_firing_for),
             pending_seconds=_seconds_in(read.pending),
             series=series,
@@ -635,13 +682,16 @@ def _the_line_of(evaluator: _Evaluator) -> RuleLine | None:
     return RuleLine(at=float(at), fires_on_it=evaluator.type in FIRES_ON_THE_LINE)
 
 
-def _the_state_of(rule: str, answer: dict[str, Any]) -> dict[str, Any]:
-    """The rule's own entry in the rules API's answer, refused where absent."""
-    for group in answer.get(DATA, {}).get(GROUPS, []):
-        for entry in group.get(RULES, []):
+def _the_state_of(rule: str, answer: dict[str, Any]) -> _RuleState:
+    """The rule's own entry in the rules API's answer, refused where absent -
+    and only that entry read for its shape: another rule's is none of this
+    one's business."""
+    listing = _read_as(_RulesListing, answer, rule, "state")
+
+    for group in listing.data.groups:
+        for entry in group.rules:
             if entry.get(UID) == rule:
-                found: dict[str, Any] = entry
-                return found
+                return _read_as(_RuleState, entry, rule, "state")
 
     raise AlertRuleUnreadable(f"Grafana reports no state for rule [{rule}].")
 
