@@ -6,6 +6,7 @@ requires-python = ">=3.14"
 dependencies = [
     "argus-core",
     "pagerduty>=7.0",
+    "pydantic>=2.0",
 ]
 
 

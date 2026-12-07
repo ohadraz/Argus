@@ -35,7 +35,7 @@ from datetime import datetime
 from typing import Any, Final, Protocol
 
 import httpx2
-from core import AdapterSettings
+from core import AdapterSettings, where_out_of_shape
 from core.models import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
@@ -407,21 +407,8 @@ def _read_as[S: _GrafanasShape](shape: type[S], answer: object, rule: str, what:
     except ValidationError as error:
         raise AlertRuleUnreadable(
             f"rule [{rule}]'s {what} is not in the shape Grafana documents at "
-            f"{_where_out_of_shape(error, what)}"
+            f"{where_out_of_shape(error, what)}"
         ) from error
-
-
-def _where_out_of_shape(error: ValidationError, whole: str) -> str:
-    """Each place in Grafana's answer that was not in the shape Grafana
-    documents, by Grafana's own names, once each - and none of pydantic's
-    wording, which names this module's models and moves between releases.
-    `whole` is the answer, for a place that is all of it."""
-    places = (
-        ".".join(str(part) for part in problem["loc"]) or f"the {whole} itself"
-        for problem in error.errors(include_url=False, include_input=False)
-    )
-
-    return ", ".join(dict.fromkeys(places))
 
 
 def the_evaluation_of(rule: str, *, fetch: FetchFromGrafana) -> RuleEvaluation:

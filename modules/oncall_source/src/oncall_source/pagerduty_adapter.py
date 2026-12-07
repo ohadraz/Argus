@@ -25,10 +25,11 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, Final
 
-from core import parse_iso, said_with_its_type
+from core import parse_iso, said_with_its_type, where_out_of_shape
 from core.models import Lifespan
 from pagerduty import Error as PagerDutyError
 from pagerduty import RestApiV2Client
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from oncall_source.engagement import (
     Acknowledgement,
@@ -111,6 +112,72 @@ RESOLUTION_NOTE_PREFIX: Final = "Resolution Note: "
 _A_SHAPE_THIS_CANNOT_READ: Final = (AttributeError, LookupError, TypeError, ValueError)
 
 
+class _PagerDutysShape(BaseModel):
+    """A slice of one of PagerDuty's answers as its REST API documents it: the
+    fields read here, by PagerDuty's own names, and nothing else.
+
+    No union but `X | None` and no mapping, so `where_out_of_shape` names each
+    place by PagerDuty's names alone."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+
+class _Dated(_PagerDutysShape):
+    """An incident, for when it began and, once resolved, when it ended."""
+
+    created_at: str | None = Field(default=None, alias=CREATED_AT)
+    resolved_at: str | None = Field(default=None, alias=RESOLVED_AT)
+
+
+class _ListedIncident(_Dated):
+    """An incident in the list asked by key: which one it is, and when."""
+
+    id: str = Field(alias=ID)
+
+
+class _Acknowledger(_PagerDutysShape):
+    """Who made an acknowledgement - nobody, where the provider did not name
+    them."""
+
+    id: str | None = Field(default=None, alias=ID)
+
+
+class _Acknowledgement(_PagerDutysShape):
+    """One acknowledgement: when it was made, and by whom. Its moment is read
+    only once its acknowledger is found named."""
+
+    at: str | None = Field(default=None, alias=ACKNOWLEDGED_AT)
+    acknowledger: _Acknowledger = Field(default_factory=_Acknowledger, alias=ACKNOWLEDGER)
+
+
+class _Incident(_Dated):
+    """One incident: whether it is resolved, its last move, and every
+    acknowledgement made of it."""
+
+    status: str | None = Field(default=None, alias=STATUS)
+    last_status_change_at: str | None = Field(default=None, alias=LAST_STATUS_CHANGE_AT)
+    acknowledgements: list[_Acknowledgement] = Field(default_factory=list,
+                                                     alias=ACKNOWLEDGEMENTS)
+
+
+class _Alert(_PagerDutysShape):
+    """One of an incident's alerts, for the key its sender stamped on it."""
+
+    alert_key: str | None = Field(default=None, alias=ALERT_KEY)
+
+
+class _Note(_PagerDutysShape):
+    """One note on an incident, for what it says."""
+
+    content: str | None = Field(default=None, alias=CONTENT)
+
+
+class _User(_PagerDutysShape):
+    """A person, for what they are called."""
+
+    job_title: str | None = Field(default=None, alias=JOB_TITLE)
+
+
 class PagerDuty:
     """The on-call platform, when it is PagerDuty.
 
@@ -182,10 +249,14 @@ def keys_of(incident_id: str,
     """
     try:
         with (_a_client(settings, client_of) as client,
-              _in_a_shape_this_reads("an incident's alerts")):
+              _in_a_shape_this_reads("an incident's alerts", "alert")):
             alerts = client.list_all(ALERTS_OF_AN_INCIDENT.format(incident_id=incident_id))
 
-            return [str(alert[ALERT_KEY]) for alert in alerts if alert.get(ALERT_KEY)]
+            return [
+                key
+                for alert in alerts
+                if (key := _Alert.model_validate(alert).alert_key)
+            ]
     except PagerDutyError as error:
         raise OnCallUnavailable(f"the on-call provider could not be read: {error}") from error
 
@@ -212,18 +283,19 @@ def incidents_for(keys: Iterable[str],
     with _a_client(settings, client_of) as client:
         for key in keys:
             try:
-                with _in_a_shape_this_reads("the incidents under a key"):
+                with _in_a_shape_this_reads("the incidents under a key", "incident"):
                     listed = client.list_all(
                         INCIDENT_LIST, params={INCIDENT_KEY: key, DATE_RANGE: EVERY_DATE}
                     )
 
-                    for incident in listed:
-                        found.setdefault(str(incident[ID]), PagedIncident(
-                            id=str(incident[ID]),
+                    for each in listed:
+                        incident = _ListedIncident.model_validate(each)
+                        found.setdefault(incident.id, PagedIncident(
+                            id=incident.id,
                             lifespan=Lifespan(
                                 began_at=_began_at(incident),
-                                ended_at=(parse_iso(str(incident[RESOLVED_AT]))
-                                          if incident.get(RESOLVED_AT) else None)
+                                ended_at=(parse_iso(incident.resolved_at)
+                                          if incident.resolved_at else None)
                             )
                         ))
             except PagerDutyError as error:
@@ -259,9 +331,9 @@ def resolution_note(incident_id: str,
     with _a_client(settings, client_of) as client:
         notes = _read(client, NOTES_ON_AN_INCIDENT.format(incident_id=incident_id))
 
-    with _in_a_shape_this_reads("an incident's notes"):
+    with _in_a_shape_this_reads("an incident's notes", "note"):
         for note in notes:
-            content = str(note.get(CONTENT) or "")
+            content = _Note.model_validate(note).content or ""
 
             if content.startswith(RESOLUTION_NOTE_PREFIX):
                 return content.removeprefix(RESOLUTION_NOTE_PREFIX).strip() or None
@@ -270,9 +342,11 @@ def resolution_note(incident_id: str,
 
 
 @contextmanager
-def _in_a_shape_this_reads(what: str) -> Iterator[None]:
+def _in_a_shape_this_reads(what: str, one: str) -> Iterator[None]:
     """Reading `what` from an answer the provider gave, or `OnCallUnavailable`
-    where the answer is in a shape this cannot read.
+    where the answer is in a shape this cannot read - said, where one of the
+    `_PagerDutysShape` models refused it, by where in the answer, and `one` is
+    what each of them reads: "incident", "alert", "note".
 
     A listing is asked inside it, because the SDK reads each page as it asks
     for the next, and a page in a shape it cannot read fails there raw. Any
@@ -283,6 +357,11 @@ def _in_a_shape_this_reads(what: str) -> Iterator[None]:
     """
     try:
         yield
+    except ValidationError as error:
+        raise OnCallUnavailable(
+            f"the on-call provider reported {what} in a shape this cannot read: at "
+            f"{where_out_of_shape(error, one)}"
+        ) from error
     except _A_SHAPE_THIS_CANNOT_READ as error:
         raise OnCallUnavailable(
             f"the on-call provider reported {what} in a shape this cannot read: "
@@ -345,12 +424,11 @@ def reported_incident(incident_id: str,
     with _a_client(settings, client_of) as client:
         reported = _read(client, AN_INCIDENT.format(incident_id=incident_id))
 
-        with _in_a_shape_this_reads("the incident"):
-            return _as_an_incident(reported, client)
+        with _in_a_shape_this_reads("the incident", "incident"):
+            return _as_an_incident(_Incident.model_validate(reported), client)
 
 
-def _as_an_incident(reported: Mapping[str, Any],
-                    client: RestApiV2Client) -> ReportedIncident:
+def _as_an_incident(reported: _Incident, client: RestApiV2Client) -> ReportedIncident:
     """One incident as PagerDuty reported it, read into Argus's own object.
 
     Each acknowledgement costs a second request, for the title of the person
@@ -367,15 +445,30 @@ def _as_an_incident(reported: Mapping[str, Any],
         ended_at=_ended_at(reported),
         acknowledgements=[
             Acknowledgement(
-                at=parse_iso(str(acknowledgement[ACKNOWLEDGED_AT])),
-                responder_id=str(acknowledgement[ACKNOWLEDGER][ID]),
-                job_title=_title_held_by(
-                    str(acknowledgement[ACKNOWLEDGER][ID]), client)
+                at=_acknowledged_at(acknowledgement),
+                responder_id=responder_id,
+                job_title=_title_held_by(responder_id, client)
             )
-            for acknowledgement in reported.get(ACKNOWLEDGEMENTS, [])
-            if acknowledgement.get(ACKNOWLEDGER, {}).get(ID)
+            for acknowledgement in reported.acknowledgements
+            if (responder_id := acknowledgement.acknowledger.id)
         ]
     )
+
+
+def _acknowledged_at(acknowledgement: _Acknowledgement) -> datetime:
+    """When the provider says an acknowledgement was made.
+
+    An acknowledgement it named somebody on but gave no moment is one nobody
+    can place against the incident, and the response it is part of cannot be
+    measured - which is "nobody could say", not a responder taken at no time.
+    """
+    if not acknowledgement.at:
+        raise OnCallUnavailable(
+            "the on-call provider reported an acknowledgement with no moment, so "
+            "when its responder took the incident cannot be read"
+        )
+
+    return parse_iso(acknowledgement.at)
 
 
 def _title_held_by(responder_id: str, client: RestApiV2Client) -> str | None:
@@ -390,33 +483,33 @@ def _title_held_by(responder_id: str, client: RestApiV2Client) -> str | None:
     """
     try:
         user = client.rget(A_USER.format(responder_id=responder_id))
-        title = user.get(JOB_TITLE)
+        # A `ValidationError` is a `ValueError`, so a person out of shape is
+        # among the shapes this cannot read.
+        title = _User.model_validate(user).job_title
     except (PagerDutyError, *_A_SHAPE_THIS_CANNOT_READ):
         logger.warning("job title unreadable", exc_info=True,
                        extra={"responder_id": responder_id})
         return None
 
-    return str(title) if title else None
+    return title or None
 
 
-def _began_at(reported: Mapping[str, Any]) -> datetime:
+def _began_at(reported: _Dated) -> datetime:
     """When the provider says the incident began.
 
     Carried rather than computed from: it is what makes the wait before anyone
     acknowledged legible to whoever reads a reported incident.
     """
-    began_at = reported.get(CREATED_AT)
-
-    if not began_at:
+    if not reported.created_at:
         raise OnCallUnavailable(
             "the on-call provider reported an incident with no start, so what "
             "it says about the response cannot be placed against it"
         )
 
-    return parse_iso(str(began_at))
+    return parse_iso(reported.created_at)
 
 
-def _ended_at(reported: Mapping[str, Any]) -> datetime:
+def _ended_at(reported: _Incident) -> datetime:
     """When the provider says the incident ended, which only a resolved one
     has.
 
@@ -431,13 +524,13 @@ def _ended_at(reported: Mapping[str, Any]) -> datetime:
     measure a span against, and saying so is better than dating the incident
     from now.
     """
-    if reported.get(STATUS) != RESOLVED:
+    if reported.status != RESOLVED:
         raise OnCallUnavailable(
             "the on-call provider holds the incident as not yet resolved, so there "
             "is no end to measure a response against"
         )
 
-    ended_at = reported.get(RESOLVED_AT) or reported.get(LAST_STATUS_CHANGE_AT)
+    ended_at = reported.resolved_at or reported.last_status_change_at
 
     if not ended_at:
         raise OnCallUnavailable(
@@ -445,4 +538,4 @@ def _ended_at(reported: Mapping[str, Any]) -> datetime:
             "long anyone was on it cannot be read"
         )
 
-    return parse_iso(str(ended_at))
+    return parse_iso(ended_at)

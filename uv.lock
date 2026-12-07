@@ -1220,6 +1220,7 @@ source = { editable = "modules/oncall_source" }
 dependencies = [
     { name = "argus-core" },
     { name = "pagerduty" },
+    { name = "pydantic" },
 ]
 
 [package.dev-dependencies]
@@ -1235,6 +1236,7 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "pagerduty", specifier = ">=7.0" },
+    { name = "pydantic", specifier = ">=2.0" },
 ]
 
 [package.metadata.requires-dev]

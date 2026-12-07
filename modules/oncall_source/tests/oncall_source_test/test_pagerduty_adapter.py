@@ -271,14 +271,13 @@ def test_a_user_the_provider_will_not_answer_for_is_logged_as_a_warning(
 
 @pytest.mark.unit
 def test_an_acknowledgement_with_no_moment_is_reported_unreadable() -> None:
-    # A shape this cannot read is "nobody could say", as a provider that would
-    # not answer is - never a raw `KeyError`, which nothing above here catches
-    # and which ended the postmortem's step with no write-up at all. Said with
-    # the type of what failed, since the key alone says nothing of what went
-    # wrong.
+    # An acknowledgement with no moment is "nobody could say", as a provider
+    # that would not answer is - never a raw `KeyError`, which nothing above
+    # here catches and which ended the postmortem's step with no write-up at
+    # all. Said as what the provider left out, since a missing key alone says
+    # nothing of what went wrong.
     dont_care_began_at = datetime(2026, 9, 4, 2, 0, tzinfo=UTC)
     dont_care_ended_at = dont_care_began_at + timedelta(hours=1)
-    missing = ACKNOWLEDGED_AT
 
     Scenario() \
         .given(
@@ -298,8 +297,8 @@ def test_an_acknowledgement_with_no_moment_is_reported_unreadable() -> None:
             all_of(
                 _the_source_said_it_could_not_be_read(),
                 _the_source_said(
-                    f"the on-call provider reported the incident in a shape this cannot "
-                    f"read: {KeyError.__name__}: {missing!r}"
+                    "the on-call provider reported an acknowledgement with no moment, so "
+                    "when its responder took the incident cannot be read"
                 )
             )
         )

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pydantic import ValidationError
+
 
 def said_in_its_words(failure: BaseException) -> str:
     """`failure` said by its own words, or by its type where it has none.
@@ -35,3 +37,25 @@ def said_with_its_type(failure: BaseException) -> str:
     words = str(failure).strip()
 
     return f"{kind}: {words}" if words else kind
+
+
+def where_out_of_shape(error: ValidationError, whole: str) -> str:
+    """Each place in a vendor's answer that was not in the shape its vendor
+    documents, by the answer's own names, once each - `data.0.from` - and
+    `the {whole} itself` where it was all of it.
+
+    For an adapter that read an answer through a model and found it out of
+    shape. None of pydantic's own wording: it names the adapter's models, which
+    nobody outside it knows, and it moves between pydantic's releases.
+
+    Only for models that hold no union but `X | None` and no mapping keyed by
+    anything but `str`. pydantic writes its own words into a place for the
+    rest: `value.int` for `int | str`, the member model's name for a union of
+    models, and `[key]` for a key it could not read.
+    """
+    places = (
+        ".".join(str(part) for part in problem["loc"]) or f"the {whole} itself"
+        for problem in error.errors(include_url=False, include_input=False)
+    )
+
+    return ", ".join(dict.fromkeys(places))
