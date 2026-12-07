@@ -426,9 +426,11 @@ def _what_it_returns(operand: ast.expr, text: str, returns: Mapping[str, str]) -
 
 def _the_function_around(node: ast.AST, parents: Parents) -> str | None:
     """The innermost function a node sits in - `None` at a module's top level."""
-    while (node := parents.get(node)) is not None:  # type: ignore[assignment]
-        if isinstance(node, _A_FUNCTION):
-            return node.name
+    parent = parents.get(node)
+    while parent is not None:
+        if isinstance(parent, _A_FUNCTION):
+            return parent.name
+        parent = parents.get(parent)
 
     return None
 
