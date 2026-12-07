@@ -2389,22 +2389,22 @@ def _the_onset_or_an_ending(alert: Alert,
         alert, metric_buckets
     ) or (bool(metric_buckets) and _where_the_rows_stop(metric_buckets, alert) is not None)
 
-    if onset is None and not the_window_cannot_contradict_it and metric_buckets:
-        # The window was read, it holds no departure in any judged signal, and
-        # those signals include whatever the rule that fired was watching - the
-        # five, or its own series where it named one - and it reaches the minute
-        # the alarm fired in. So the window is not short of evidence about this
-        # alarm - it is evidence against it.
-        #
-        # A window with no minutes in it is not that, and falls through. The
-        # retrieval answered and had nothing to say, which is nearer to not
-        # having been able to see than to having seen a well service - and an
-        # alarm closed on an empty window would be closed on no evidence.
-        return _the_alarm_was_disproven(
-            alert, incident_id, earlier_candidates, metric_buckets
-        )
+    if onset is None:
+        if not the_window_cannot_contradict_it and metric_buckets:
+            # The window was read, it holds no departure in any judged signal,
+            # and those signals include whatever the rule that fired was
+            # watching - the five, or its own series where it named one - and it
+            # reaches the minute the alarm fired in. So the window is not short
+            # of evidence about this alarm - it is evidence against it.
+            #
+            # A window with no minutes in it is not that, and falls through. The
+            # retrieval answered and had nothing to say, which is nearer to not
+            # having been able to see than to having seen a well service - and an
+            # alarm closed on an empty window would be closed on no evidence.
+            return _the_alarm_was_disproven(
+                alert, incident_id, earlier_candidates, metric_buckets
+            )
 
-    if onset is None and (the_window_cannot_contradict_it or not metric_buckets):
         # Nothing here contradicts the alarm and nothing dates it: a rule whose
         # subject this window does not carry, or a window with no minutes in it
         # at all - read and empty, or never answered. So the investigation goes
