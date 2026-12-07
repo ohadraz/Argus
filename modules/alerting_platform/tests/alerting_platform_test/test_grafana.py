@@ -87,6 +87,7 @@ from alerting_platform.grafana import (
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 from core.models import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
 
 from alerting_platform_test.framework import FIRING, NO_DATA
@@ -496,7 +497,7 @@ def test_a_credential_is_sent_as_a_bearer_token() -> None:
 
     Scenario() \
         .when(lambda: fetch_from_grafana(DONT_CARE_PATH, a_settings(some_token), get=a_get)) \
-        .then(_it_asked_with_the_credential(a_get, f"Bearer {some_token}"))
+        .then(_it_asked_with_the_credential(a_get, f"{BEARER_SCHEME} {some_token}"))
 
 
 @pytest.mark.unit
@@ -1192,7 +1193,7 @@ def _its_series_is_in(expected: Unit | None) -> Assertion[RuleEvaluation]:
 
 def _it_asked_with_the_credential(get: Any, expected: str | None) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        sent = get.call_args.kwargs.get("headers", {}).get("Authorization")
+        sent = get.call_args.kwargs.get("headers", {}).get(AUTHORIZATION_HEADER)
 
         if sent != expected:
             raise AssertionError(

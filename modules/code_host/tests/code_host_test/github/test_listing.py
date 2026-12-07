@@ -26,12 +26,7 @@ from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
-from code_host.github.headers import (
-    ACCEPT_HEADER,
-    AUTHORIZATION_HEADER,
-    BEARER_SCHEME,
-    GITHUB_MEDIA_TYPE,
-)
+from code_host.github.headers import ACCEPT_HEADER, GITHUB_MEDIA_TYPE
 from code_host.github.listing import (
     CONTENT_FIELD,
     ENTRY_TYPE_FIELD,
@@ -45,6 +40,7 @@ from code_host.github.listing import (
     list_repository_files,
     read_repository_file,
 )
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 
 from code_host_test.framework.settings import some_settings
 

@@ -231,8 +231,8 @@ _A_MEANING = {
     Meaning.OTHER: "nothing to act on"
 }
 
-_HYPOTHESIS_FORMED = "hypothesis-formed"
-_RECOVERY_CHECKED = "recovery-checked"
+_HYPOTHESIS_FORMED: Final[str] = HypothesisFormed.model_fields["kind"].default
+_RECOVERY_CHECKED: Final[str] = RecoveryChecked.model_fields["kind"].default
 
 
 class CandidateLine(BaseModel):

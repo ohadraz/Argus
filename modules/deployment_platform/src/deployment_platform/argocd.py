@@ -25,7 +25,7 @@ from functools import partial
 from typing import Any, Final, assert_never
 
 import httpx2
-from core import AdapterSettings
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME, AdapterSettings
 from core.models import PodPlacement, RolloutProgress
 from http_applying import known_not_applied, the_date_on
 
@@ -1009,7 +1009,7 @@ def _the_images_in(deployment: dict[str, Any]) -> dict[str, str]:
 
 
 def _headers_for(auth_token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {auth_token}"} if auth_token else {}
+    return {AUTHORIZATION_HEADER: f"{BEARER_SCHEME} {auth_token}"} if auth_token else {}
 
 
 def _addressing(autoscaler: Autoscaler) -> dict[str, str]:

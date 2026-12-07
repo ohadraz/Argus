@@ -13,6 +13,7 @@ import base64
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
+from core import AUTHORIZATION_HEADER, BASIC_SCHEME
 from telemetry import Destination, Signal
 from telemetry.langfuse import LangfuseSettings, to_langfuse
 
@@ -24,7 +25,7 @@ def test_langfuse_receives_traces_at_its_otel_path_with_its_key_pair_as_basic_au
     some_base_url = "https://cloud.langfuse.example"
     some_public_key = "pk-lf-some-public-key"
     some_secret_key = "sk-lf-some-secret-key"
-    the_key_pair_as_basic_auth = "Basic " + base64.b64encode(
+    the_key_pair_as_basic_auth = f"{BASIC_SCHEME} " + base64.b64encode(
         f"{some_public_key}:{some_secret_key}".encode()
     ).decode()
 
@@ -43,7 +44,7 @@ def test_langfuse_receives_traces_at_its_otel_path_with_its_key_pair_as_basic_au
             the_answer_was([
                 Destination(signal=Signal.TRACES,
                             endpoint=f"{some_base_url}/api/public/otel/v1/traces",
-                            headers={"Authorization": the_key_pair_as_basic_auth})
+                            headers={AUTHORIZATION_HEADER: the_key_pair_as_basic_auth})
             ])
         )
 

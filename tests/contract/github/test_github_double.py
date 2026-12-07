@@ -33,7 +33,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from code_host import SourceDifference
 from code_host.github import GitHubReads, GitHubReadSettings
-from code_host.github.headers import AUTHORIZATION_HEADER, BEARER_SCHEME
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 from github_double.repository import DEFAULT_BASE_BRANCH, DEFAULT_FILES
 from github_double.server import DEFAULT_BASE_URL
 

@@ -29,8 +29,8 @@ from argus_testkit.assertions import (
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting, calling
 from code_host import PullRequestNotOpened
-from code_host.github.headers import AUTHORIZATION_HEADER, BEARER_SCHEME
 from code_host.github.pull_requests import open_pull_request
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 
 from code_host_test.framework.assertions import the_error_did_not_mention
 from code_host_test.framework.settings import some_repository_settings

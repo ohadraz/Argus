@@ -48,7 +48,7 @@ from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting, calling
 from code_host import BranchNotWritten
 from code_host.github.branching import commit_to_new_branch
-from code_host.github.headers import AUTHORIZATION_HEADER
+from core import AUTHORIZATION_HEADER
 
 from code_host_test.framework.assertions import the_error_did_not_mention
 from code_host_test.framework.github import A_BRANCH_THAT_EXISTS_STATUS

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from core.models import PostmortemDocument
+from core.models import ActionItemStatus, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
 
 from postmortem_rendering.lines import Line, Role, Run
@@ -18,8 +18,8 @@ _HEADINGS: Final = ("Item", "Action", "Type", "Owner", "Tracking", "Status")
 
 
 class ItemRow(BaseModel):
-    """One item. `unassigned` says the owner is nobody yet, for a destination
-    that marks it."""
+    """One item. `unassigned` says the owner is nobody yet, and `done` that the
+    item is done, for a destination that marks either."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -30,6 +30,7 @@ class ItemRow(BaseModel):
     tracking: Line
     status: str
     unassigned: bool = False
+    done: bool = False
 
 
 class ActionItemsSection(BaseModel):
@@ -52,7 +53,8 @@ def the_action_items(postmortem: PostmortemDocument) -> ActionItemsSection:
                          owner=item.owner or "unassigned",
                          tracking=Line(runs=(_where_it_is_tracked(item.tracking, postmortem),)),
                          status=item.status.value,
-                         unassigned=item.owner is None)
+                         unassigned=item.owner is None,
+                         done=item.status is ActionItemStatus.DONE)
                  for item in postmortem.action_items)
 
     # Held as the instruction its action item is, and lowered to go on inside

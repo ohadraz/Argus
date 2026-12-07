@@ -26,8 +26,8 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
 from code_host import RepositoryUnreadable
 from code_host.github import GitHubReadSettings
-from code_host.github.headers import AUTHORIZATION_HEADER, BEARER_SCHEME
 from code_host.github.reading import the_source_at
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 
 SOME_REF = "cbe7bc3"
 SOME_PATH = "src/io_shop/spend_summary.py"

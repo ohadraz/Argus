@@ -13,12 +13,11 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from code_host.github.headers import (
     ACCEPT_HEADER,
-    AUTHORIZATION_HEADER,
-    BEARER_SCHEME,
     GITHUB_MEDIA_TYPE,
     headers_for,
     write_headers_for,
 )
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 
 from code_host_test.framework.settings import some_repository_settings, some_settings
 

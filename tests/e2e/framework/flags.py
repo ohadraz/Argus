@@ -18,6 +18,7 @@ from typing import Any, Final
 import httpx2
 import psycopg
 from argus_testkit import Assertion, eventually
+from core import AUTHORIZATION_HEADER
 from core.anomaly import has_recovered_since
 from core.models import MetricBucket
 from flag_provider.unleash import UnleashSettings
@@ -146,7 +147,7 @@ def switch_flag(flag: str, *, enabled: bool) -> bool:
         f"/api/admin/projects/{settings.project}"
         f"/features/{flag}/environments/{settings.environment}"
         f"/{'on' if enabled else 'off'}",
-        headers={"Authorization": THE_HUMANS_ADMIN_TOKEN},
+        headers={AUTHORIZATION_HEADER: THE_HUMANS_ADMIN_TOKEN},
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
 
@@ -157,7 +158,7 @@ def flags_evaluating_true() -> list[str]:
     settings = UnleashSettings()
     response = httpx2.get(
         f"{settings.base_url}/api/frontend",
-        headers={"Authorization": settings.frontend_token},
+        headers={AUTHORIZATION_HEADER: settings.frontend_token},
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
     response.raise_for_status()
@@ -248,7 +249,7 @@ def _the_flags_the_provider_holds() -> list[str]:
     response = httpx2.get(
         f"{settings.base_url}/api/admin/projects/{settings.project}"
         f"/features",
-        headers={"Authorization": THE_HUMANS_ADMIN_TOKEN},
+        headers={AUTHORIZATION_HEADER: THE_HUMANS_ADMIN_TOKEN},
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
     response.raise_for_status()
@@ -283,7 +284,7 @@ def _delete_flag(flag: str) -> None:
     rounds with this wait did not.
     """
     settings = UnleashSettings()
-    headers = {"Authorization": THE_HUMANS_ADMIN_TOKEN}
+    headers = {AUTHORIZATION_HEADER: THE_HUMANS_ADMIN_TOKEN}
     httpx2.delete(
         f"{settings.base_url}/api/admin/projects/{settings.project}"
         f"/features/{flag}",
@@ -310,7 +311,7 @@ def _archived_in_its_lifecycle(flag: str) -> Assertion[None]:
         response = httpx2.get(
             f"{settings.base_url}/api/admin/projects/{settings.project}"
             f"/features/{flag}/lifecycle",
-            headers={"Authorization": THE_HUMANS_ADMIN_TOKEN},
+            headers={AUTHORIZATION_HEADER: THE_HUMANS_ADMIN_TOKEN},
             timeout=REQUEST_TIMEOUT_SECONDS
         )
         stages = [entry.get("stage") for entry in response.json()] if response.is_success else []
@@ -331,7 +332,7 @@ def _create_flag_if_absent(flag: str) -> None:
     settings = UnleashSettings()
     httpx2.post(
         f"{settings.base_url}/api/admin/projects/{settings.project}/features",
-        headers={"Authorization": THE_HUMANS_ADMIN_TOKEN},
+        headers={AUTHORIZATION_HEADER: THE_HUMANS_ADMIN_TOKEN},
         json={"name": flag, "type": "release"},
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
@@ -340,7 +341,7 @@ def _create_flag_if_absent(flag: str) -> None:
     httpx2.post(
         f"{settings.base_url}/api/admin/projects/{settings.project}"
         f"/features/{flag}/environments/{settings.environment}/strategies",
-        headers={"Authorization": THE_HUMANS_ADMIN_TOKEN},
+        headers={AUTHORIZATION_HEADER: THE_HUMANS_ADMIN_TOKEN},
         json={"name": "flexibleRollout", "parameters": {"rollout": "100"}},
         timeout=REQUEST_TIMEOUT_SECONDS,
     )

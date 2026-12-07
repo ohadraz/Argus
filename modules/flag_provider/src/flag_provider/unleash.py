@@ -37,7 +37,7 @@ from itertools import takewhile
 from typing import Any, Final
 
 import httpx2
-from core import AdapterSettings, parse_iso, said_with_its_type, to_iso
+from core import AUTHORIZATION_HEADER, AdapterSettings, parse_iso, said_with_its_type, to_iso
 from core.models import FlagChange, FlagState, FlagUndo, flag_state_name
 from http_applying import known_not_applied, the_date_on
 from pydantic import Field
@@ -64,9 +64,6 @@ EQUALS_OPERATOR: Final = "IS:"
 # and says nothing of it - which is why a short page never ends a read.
 EVENTS_PAGE_SIZE: Final = 1000
 
-# How a request carries its credential. Unleash takes the token bare, with no
-# scheme in front of it.
-AUTHORIZATION_HEADER: Final = "Authorization"
 # Where the provider's answer says when it was sent - for a write, when the write
 # was made; for the admin read of a flag, when the flag was as it says.
 DATE_HEADER: Final = "Date"
@@ -530,7 +527,9 @@ class Unleash:
 def _a_client(base_url: str,
               token: str,
               transport: httpx2.BaseTransport | None) -> httpx2.Client:
-    """One client carrying what every request under one credential shares."""
+    """One client carrying what every request under one credential shares.
+
+    Unleash takes the token bare, with no scheme in front of it."""
     return httpx2.Client(
         base_url=base_url,
         headers={AUTHORIZATION_HEADER: token},

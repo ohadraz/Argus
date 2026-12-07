@@ -1448,7 +1448,7 @@ def _the_action_items_table(rendered: RenderedPostmortem) -> _Table:
                      (row.type, None, None),
                      (row.owner, _UNOWNED if row.unassigned else None, None),
                      (row.tracking.said, _LINKED if address else None, address),
-                     (row.status, _DONE if row.status == "done" else None, None)])
+                     (row.status, _DONE if row.done else None, None)])
     return _Table(items.headings, rows, widths=(13, 48, 17, 21, 62, 13),
                   landings=[(row.number,) for row in items.rows])
 

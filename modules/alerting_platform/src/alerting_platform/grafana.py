@@ -35,7 +35,7 @@ from datetime import datetime
 from typing import Any, Final, Protocol
 
 import httpx2
-from core import AdapterSettings, where_out_of_shape
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME, AdapterSettings, where_out_of_shape
 from core.models import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
@@ -214,7 +214,7 @@ def fetch_from_grafana(path: str,
     host, error status, unreadable body - becomes `AlertRuleUnreadable`."""
     url = f"{settings.grafana_base_url}{path}"
     headers = (
-        {"Authorization": f"Bearer {settings.grafana_auth_token}"}
+        {AUTHORIZATION_HEADER: f"{BEARER_SCHEME} {settings.grafana_auth_token}"}
         if settings.grafana_auth_token
         else {}
     )

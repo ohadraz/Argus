@@ -32,6 +32,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 from core.models import PodPlacement, RolloutProgress
 from deployment_platform import (
     Autoscaler,
@@ -465,7 +466,7 @@ def test_every_request_carries_the_platform_credential() -> None:
         .given(argo_cd := _argo_cd_over(platform, auth_token=SOME_TOKEN)) \
         .when(lambda: argo_cd.is_syncing_itself(SOME_APPLICATION)) \
         .then(lambda _: _the_last_request_carried(
-            platform, "Authorization", f"Bearer {SOME_TOKEN}"
+            platform, AUTHORIZATION_HEADER, f"{BEARER_SCHEME} {SOME_TOKEN}"
         ))
 
 
@@ -477,7 +478,7 @@ def test_an_empty_credential_sends_no_authorization_header() -> None:
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform, auth_token="")) \
         .when(lambda: argo_cd.is_syncing_itself(SOME_APPLICATION)) \
-        .then(lambda _: _the_last_request_carried_no(platform, "Authorization"))
+        .then(lambda _: _the_last_request_carried_no(platform, AUTHORIZATION_HEADER))
 
 
 @pytest.mark.unit
@@ -493,7 +494,7 @@ def test_the_read_tier_s_requests_carry_its_own_credential(
         .given(argo_cd := _argo_cd_reads_over(platform, read_token=SOME_READ_TOKEN)) \
         .when(lambda: read(argo_cd)) \
         .then(lambda _: _the_last_request_carried(
-            platform, "Authorization", f"Bearer {SOME_READ_TOKEN}"
+            platform, AUTHORIZATION_HEADER, f"{BEARER_SCHEME} {SOME_READ_TOKEN}"
         ))
 
 
@@ -505,7 +506,7 @@ def test_an_empty_read_credential_sends_no_authorization_header() -> None:
     Scenario() \
         .given(argo_cd := _argo_cd_reads_over(platform, read_token="")) \
         .when(lambda: argo_cd.deployments_of(SOME_APPLICATION)) \
-        .then(lambda _: _the_last_request_carried_no(platform, "Authorization"))
+        .then(lambda _: _the_last_request_carried_no(platform, AUTHORIZATION_HEADER))
 
 
 @pytest.mark.unit

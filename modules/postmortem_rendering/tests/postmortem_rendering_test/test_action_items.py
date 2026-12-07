@@ -33,7 +33,7 @@ def test_an_item_done_by_argus_is_a_row_with_its_owner_and_no_tracking() -> None
                                                         role=Role.PROSE),)),
                                     type="mitigate", owner="Argus",
                                     tracking=Line(runs=(Run(text="-"),)),
-                                    status="done"),)))
+                                    status="done", done=True),)))
 
 
 @pytest.mark.unit

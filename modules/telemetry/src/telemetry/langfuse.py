@@ -13,7 +13,7 @@ from __future__ import annotations
 import base64
 from typing import Final
 
-from core import AdapterSettings
+from core import AUTHORIZATION_HEADER, BASIC_SCHEME, AdapterSettings
 from pydantic import Field
 
 from telemetry.destinations import Destination, Signal
@@ -22,11 +22,6 @@ from telemetry.destinations import Destination, Signal
 # self-hosted instance answers on. Langfuse's own path, and the only signal it
 # publishes one for.
 LANGFUSE_TRACES_PATH: Final = "/api/public/otel/v1/traces"
-
-# How a key pair is sent to Langfuse: HTTP Basic auth, the public key as the
-# user and the secret key as the password. The header and scheme are HTTP's.
-AUTHORIZATION_HEADER: Final = "Authorization"
-BASIC_SCHEME: Final = "Basic"
 
 
 class LangfuseSettings(AdapterSettings):
@@ -59,6 +54,8 @@ def to_langfuse(settings: LangfuseSettings) -> list[Destination]:
     if not all(named):
         return []
 
+    # HTTP Basic auth: the public key as the user and the secret key as the
+    # password.
     key_pair = f"{settings.langfuse_public_key}:{settings.langfuse_secret_key}"
     encoded = base64.b64encode(key_pair.encode()).decode()
 

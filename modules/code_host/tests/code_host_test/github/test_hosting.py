@@ -21,7 +21,6 @@ from code_host import SourceDifference
 from code_host.github import GitHub, GitHubReads
 from code_host.github.branching import REF_FIELD, SHA_FIELD, TREE_FIELD
 from code_host.github.comparing import AHEAD, BETWEEN, FILES_FIELD, RELATION_FIELD
-from code_host.github.headers import AUTHORIZATION_HEADER, BEARER_SCHEME
 from code_host.github.listing import CONTENT_FIELD
 from code_host.github.listing import REF_FIELD as THE_REF_PARAMETER
 from code_host.github.pull_requests import (
@@ -32,6 +31,7 @@ from code_host.github.pull_requests import (
     READABLE_AT_FIELD,
     TITLE_FIELD,
 )
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 from core.models import OpenedPullRequest, RevisionSource
 
 from code_host_test.framework.settings import some_repository_settings, some_settings

@@ -5,9 +5,9 @@ two modules both name - a contract kept inside one of the parties is one the
 other installs an agent to read. `core.llm` holds asking a model something.
 What is exported here is the rest: how a process is configured, which claim of
 a run it holds, how an id is minted and how a timestamp is spelled - the
-vocabulary every module uses and none of them owns. Reaching the database is
-`postgres`'s. How a day, a level, a span, an amount
-of money or a revision is said in words is narration's.
+vocabulary every module uses and none of them owns, HTTP's way of carrying a
+credential among it. Reaching the database is `postgres`'s. How a day, a level,
+a span, an amount of money or a revision is said in words is narration's.
 
 Configuration is exported three times over. `Settings` is Argus's own
 configuration, which a process reads once where it starts; `AdapterSettings` is
@@ -38,6 +38,7 @@ from core.config import (
 )
 from core.failures import said_in_its_words, said_with_its_type, where_out_of_shape
 from core.fencing import RUN_LOST_SQLSTATE, Fence, Holding, RunLost, was_lost
+from core.http_credentials import AUTHORIZATION_HEADER, BASIC_SCHEME, BEARER_SCHEME
 from core.ids import UuidStr, new_id
 from core.pytest_naming import is_a_test_file
 from core.timestamps import (
@@ -51,6 +52,9 @@ from core.timestamps import (
 )
 
 __all__ = [
+    "AUTHORIZATION_HEADER",
+    "BASIC_SCHEME",
+    "BEARER_SCHEME",
     "RUN_LOST_SQLSTATE",
     "AdapterSettings",
     "Clock",

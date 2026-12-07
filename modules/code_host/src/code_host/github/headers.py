@@ -12,14 +12,15 @@ from __future__ import annotations
 
 from typing import Final
 
+from core import AUTHORIZATION_HEADER, BEARER_SCHEME
+
 from code_host.github.settings import GitHubReadSettings, GitHubSettings
 
 # The two headers every request carries, and what goes in each: the media type
-# GitHub's REST API answers in, and a token under the scheme GitHub reads.
+# GitHub's REST API answers in, and a token under HTTP's bearer scheme, which is
+# the one GitHub reads.
 ACCEPT_HEADER: Final = "Accept"
 GITHUB_MEDIA_TYPE: Final = "application/vnd.github+json"
-AUTHORIZATION_HEADER: Final = "Authorization"
-BEARER_SCHEME: Final = "Bearer"
 
 
 def headers_for(settings: GitHubReadSettings) -> dict[str, str]:

@@ -46,7 +46,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from core import to_iso
+from core import AUTHORIZATION_HEADER, to_iso
 from core.models import FlagChange, FlagState, FlagUndo, flag_state_name
 from flag_provider import FlagProviderUnavailable, FlagWriteFailed
 from flag_provider.unleash import (
@@ -1618,7 +1618,7 @@ def _every_request_to_carried(provider: _Provider,
             f"{[(request.method, request.url.path) for request in provider.asked]}."
         )
 
-    carried = [request.headers.get("Authorization") for request in asked]
+    carried = [request.headers.get(AUTHORIZATION_HEADER) for request in asked]
 
     if any(each != credential for each in carried):
         raise AssertionError(
