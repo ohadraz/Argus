@@ -225,11 +225,7 @@ def write_postmortem(evidence: IncidentEvidence,
         resolution=resolution_of(evidence),
         hypotheses=hypotheses_of(evidence),
         # Ending at the measured recovery, where the duration beside it ends.
-        timeline=timeline_of(evidence, measured.back_to_normal_at,
-                             back_before_the_action=measured.back_before_the_action,
-                             metrics_stopped_at_onset=measured.metrics_stopped_at is not None,
-                             ended_by_a_report=measured.reported_by is not None,
-                             metrics_resumed=measured.metrics_resumed_at is not None),
+        timeline=timeline_of(evidence, measured),
         # The model's sections. Each empty where unanswered - a section of many
         # has no list to be absent from - and the review says what that costs.
         causal_chain=_the_chain_as_cited(answer, shown),

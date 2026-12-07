@@ -62,8 +62,8 @@ def a_flag_history(toggles: Sequence[tuple[FlagChange, str]]) -> list[FlagToggle
             # about production but the meaning of the record: the provider
             # writes one of these when a flag's state changes, so a flag that
             # arrived ON is a flag that was OFF.
-            was=flag_state_name(not toggle.enabled),
-            now=flag_state_name(toggle.enabled),
+            was=flag_state_name(enabled=not toggle.enabled),
+            now=flag_state_name(enabled=toggle.enabled),
             actor=toggle.actor
         )
         for toggle, read_at in toggles

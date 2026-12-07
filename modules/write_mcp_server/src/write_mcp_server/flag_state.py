@@ -81,7 +81,7 @@ def plan_flag(flag: str, enabled: bool, flags: FlagProviderWrites) -> Planned[Fl
 
     if state.enabled == enabled:
         raise FlagNotSet(
-            an_exhausted_action(f"flag [{flag}] is already {flag_state_name(enabled)}")
+            an_exhausted_action(f"flag [{flag}] is already {flag_state_name(enabled=enabled)}")
         )
 
     return Planned[FlagUndo](descriptor=FlagUndo(flag=flag, was_enabled=state.enabled),
@@ -131,8 +131,8 @@ def set_flag(planned: Planned[FlagUndo], enabled: bool, flags: FlagProviderWrite
 
     if enabled == planned.descriptor.was_enabled:
         raise FlagNotSet(a_refusal_saying_what_it_left(
-            f"flag [{flag}] was planned from {flag_state_name(enabled)}, so setting it "
-            f"{flag_state_name(enabled)} would change nothing"
+            f"flag [{flag}] was planned from {flag_state_name(enabled=enabled)}, so setting it "
+            f"{flag_state_name(enabled=enabled)} would change nothing"
         ))
 
     made = _made_since_the_plan(planned, flags)

@@ -312,7 +312,7 @@ class Unleash:
             response.raise_for_status()
         except Exception as error:
             raise FlagWriteFailed(
-                f"could not set flag [{flag}] {flag_state_name(enabled)} at "
+                f"could not set flag [{flag}] {flag_state_name(enabled=enabled)} at "
                 f"[{self._settings.base_url}{path}]: {error}",
                 known_not_applied=known_not_applied(_THE_WRITE, error)
             ) from error
@@ -444,7 +444,7 @@ class Unleash:
         return f"could not read flag history at [{self._settings.base_url}{EVENTS_PATH}]"
 
     def _wait_until_evaluating(self, flag: str, enabled: bool, undo: FlagUndo) -> None:
-        unconfirmed = f"could not confirm flag [{flag}] is {flag_state_name(enabled)}"
+        unconfirmed = f"could not confirm flag [{flag}] is {flag_state_name(enabled=enabled)}"
 
         for attempt in range(_EVALUATION_ATTEMPTS):
             try:
@@ -467,8 +467,8 @@ class Unleash:
         logger.warning("flag accepted but not evaluating", extra={"flag": flag, "enabled": enabled})
 
         raise FlagWriteFailed(
-            f"flag [{flag}] was accepted as {flag_state_name(enabled)} but still evaluates "
-            f"{flag_state_name(not enabled)}",
+            f"flag [{flag}] was accepted as {flag_state_name(enabled=enabled)} but still evaluates "
+            f"{flag_state_name(enabled=not enabled)}",
             left_behind=undo
         )
 

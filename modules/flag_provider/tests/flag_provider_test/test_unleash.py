@@ -862,7 +862,7 @@ def test_a_write_that_never_left_says_what_it_was_and_where() -> None:
         .given(unleash := _unleash_over(provider)) \
         .when(attempting(lambda: unleash.set(SOME_FLAG, False))) \
         .then(_it_said(
-            f"could not set flag [{SOME_FLAG}] {flag_state_name(False)} at "
+            f"could not set flag [{SOME_FLAG}] {flag_state_name(enabled=False)} at "
             f"[{DONT_CARE_BASE_URL}{_the_toggle_of(SOME_FLAG, False)}]: {REFUSED}"
         ))
 
@@ -884,8 +884,8 @@ def test_a_write_accepted_and_never_seen_in_effect_carries_what_puts_it_back() -
                 flag=SOME_FLAG, was_enabled=True, environment=SOME_ENVIRONMENT,
                 written_at=None
             )),
-            _it_said(f"flag [{SOME_FLAG}] was accepted as {flag_state_name(False)} but still "
-                     f"evaluates {flag_state_name(True)}")
+            _it_said(f"flag [{SOME_FLAG}] was accepted as {flag_state_name(enabled=False)} "
+                     f"but still evaluates {flag_state_name(enabled=True)}")
         ))
 
 
@@ -904,7 +904,7 @@ def test_a_write_accepted_and_then_unconfirmable_carries_what_puts_it_back() -> 
                 flag=SOME_FLAG, was_enabled=True, environment=SOME_ENVIRONMENT,
                 written_at=None
             )),
-            _it_began(f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(False)}: ")
+            _it_began(f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(enabled=False)}: ")
         ))
 
 
@@ -928,7 +928,7 @@ def test_a_write_confirmed_by_an_answer_this_cannot_read_carries_what_puts_it_ba
                 written_at=None
             )),
             _it_said(
-                f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(False)}: "
+                f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(enabled=False)}: "
                 f"an answer in a shape this cannot read: {KeyError.__name__}: {missing!r}"
             )
         ))

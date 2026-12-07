@@ -491,8 +491,9 @@ def _left_as_somebody_set_it(because: str,
     answer claims nothing.
     """
     application = descriptor.application
-    still_suspended = suspension_still_stands(descriptor.was_syncing_itself, application,
-                                              platform, logger)
+    still_suspended = suspension_still_stands(
+        application, platform, logger,
+        was_syncing_itself=descriptor.was_syncing_itself)
 
     if still_suspended is None:
         return _said(_nothing_established(), application)

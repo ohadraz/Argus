@@ -284,8 +284,8 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
     """
     descriptor = planned.descriptor
     application = descriptor.application
-    target_entry, compared = _compared_with_the_plan(planned, platform, mark,
-                                                     bool(argus_account))
+    target_entry, compared = _compared_with_the_plan(
+        planned, platform, mark, knows_argus_s_account=bool(argus_account))
 
     if compared.made:
         logger.info("deployment already rolled back", extra={
@@ -348,7 +348,8 @@ def whether_it_was_made(planned: Planned[DeploymentRollbackUndo],
             f"the rollback of [{planned.descriptor.application}]"
         ))
 
-    _, compared = _compared_with_the_plan(planned, platform, action_id, bool(argus_account))
+    _, compared = _compared_with_the_plan(
+        planned, platform, action_id, knows_argus_s_account=bool(argus_account))
 
     if not compared.made:
         return NotMade[DeploymentRollbackUndo](left_behind=compared.left_behind)
@@ -375,6 +376,7 @@ class _Compared:
 def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
                             platform: DeploymentPlatformWrites,
                             claim: Mark | str,
+                            *,
                             knows_argus_s_account: bool) -> tuple[int, _Compared]:
     """What the platform is now, held against `planned` for `claim` - every
     comparison `roll_back_deployment` makes before it writes, raising as it
@@ -1019,8 +1021,9 @@ def _left_as_somebody_set_it(because: str,
     read, the answer claims nothing.
     """
     application = descriptor.application
-    still_suspended = suspension_still_stands(descriptor.was_syncing_itself, application,
-                                              platform, logger)
+    still_suspended = suspension_still_stands(
+        application, platform, logger,
+        was_syncing_itself=descriptor.was_syncing_itself)
 
     if still_suspended is None:
         return _said(_nothing_established(), application)

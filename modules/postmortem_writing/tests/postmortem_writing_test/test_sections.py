@@ -2593,11 +2593,11 @@ def test_the_timeline_carries_its_four_markers_where_they_happened() -> None:
                 actions=[an_action("revert-feature-flag on monthly-spend-feature",
                                    verdict=Verdict.CONFIRMED,
                                    taken_at=the_mitigation,
-                                   line=1)])
+                                   line=1)]),
+            measured := a_measured_incident(back_to_normal_at=RECOVERED_AT + timedelta(minutes=5))
         ) \
         .when(
-            lambda: [(entry.at, entry.marker) for entry in
-                     timeline_of(evidence, back_to_normal_at=RECOVERED_AT + timedelta(minutes=5))]
+            lambda: [(entry.at, entry.marker) for entry in timeline_of(evidence, measured)]
         ) \
         .then(
             the_answer_was([
@@ -2626,11 +2626,11 @@ def test_the_impact_ends_after_the_action_that_ended_it_at_the_same_moment() -> 
                 timeline=[a_timeline_entry("dont care", at=STARTED_AT),
                           a_timeline_entry("dont care either", at=the_mitigation)],
                 actions=[an_action("dont care", verdict=Verdict.CONFIRMED,
-                                   taken_at=the_mitigation, line=1)])
+                                   taken_at=the_mitigation, line=1)]),
+            measured := a_measured_incident(back_to_normal_at=the_mitigation)
         ) \
         .when(
-            lambda: [entry.marker for entry in
-                     timeline_of(evidence, back_to_normal_at=the_mitigation)]
+            lambda: [entry.marker for entry in timeline_of(evidence, measured)]
         ) \
         .then(
             the_answer_was([
@@ -2649,6 +2649,7 @@ def test_an_end_a_person_reported_is_marked_on_the_line_of_their_report() -> Non
     # word for an end they never showed - and say the report a second time
     # beside the line that already says it, by whom and when.
     the_report = STARTED_AT + timedelta(minutes=3)
+    some_person = "Some Person"
 
     Scenario() \
         .given(
@@ -2658,11 +2659,12 @@ def test_an_end_a_person_reported_is_marked_on_the_line_of_their_report() -> Non
                 timeline=[a_timeline_entry("dont care", at=STARTED_AT),
                           a_timeline_entry("dont care either", at=the_report,
                                            outside_the_walk=True)],
-                resolution=a_resolution(the_report, line=1))
+                resolution=a_resolution(the_report, by=some_person, line=1)),
+            measured := a_measured_incident(back_to_normal_at=the_report,
+                                            reported_by=some_person)
         ) \
         .when(
-            lambda: [(entry.marker, entry.label) for entry in
-                     timeline_of(evidence, back_to_normal_at=the_report, ended_by_a_report=True)]
+            lambda: [(entry.marker, entry.label) for entry in timeline_of(evidence, measured)]
         ) \
         .then(
             the_answer_was([
@@ -2679,6 +2681,7 @@ def test_an_end_a_person_reported_with_no_line_of_theirs_is_a_row_saying_their_r
     # Where the account holds no line of the report, the end still has a row -
     # said as the report it was, by whom, never as back to normal.
     the_report = STARTED_AT + timedelta(minutes=3)
+    the_person = "Some Person"
 
     Scenario() \
         .given(
@@ -2686,15 +2689,16 @@ def test_an_end_a_person_reported_with_no_line_of_theirs_is_a_row_saying_their_r
                 onset_at=ONSET,
                 started_at=STARTED_AT,
                 timeline=[a_timeline_entry("dont care", at=STARTED_AT)],
-                resolution=a_resolution(the_report, by="Some Person"))
+                resolution=a_resolution(the_report, by=the_person)),
+            measured := a_measured_incident(back_to_normal_at=the_report,
+                                            reported_by=the_person)
         ) \
         .when(
-            lambda: [entry.text for entry in
-                     timeline_of(evidence, back_to_normal_at=the_report, ended_by_a_report=True)
+            lambda: [entry.text for entry in timeline_of(evidence, measured)
                      if entry.marker is TimelineMarker.IMPACT_ENDS]
         ) \
         .then(
-            the_answer_was(["Some Person reported the incident resolved"])
+            the_answer_was([f"{the_person} reported the incident resolved"])
         )
 
 
@@ -2714,11 +2718,11 @@ def test_each_line_of_the_narration_is_labelled_as_the_prompt_named_it() -> None
                 timeline=[a_timeline_entry("dont care", at=STARTED_AT),
                           a_timeline_entry("dont care either", at=the_mitigation)],
                 actions=[an_action("dont care", verdict=Verdict.CONFIRMED,
-                                   taken_at=the_mitigation, line=1)])
+                                   taken_at=the_mitigation, line=1)]),
+            measured := a_measured_incident(back_to_normal_at=RECOVERED_AT + timedelta(minutes=5))
         ) \
         .when(
-            lambda: [(entry.marker, entry.label) for entry in
-                     timeline_of(evidence, back_to_normal_at=RECOVERED_AT + timedelta(minutes=5))]
+            lambda: [(entry.marker, entry.label) for entry in timeline_of(evidence, measured)]
         ) \
         .then(
             the_answer_was([
@@ -2745,10 +2749,11 @@ def test_a_line_outside_the_walk_is_labelled_apart_from_the_walks_own() -> None:
                                            at=STARTED_AT + timedelta(minutes=2),
                                            outside_the_walk=True),
                           a_timeline_entry("dont care at all",
-                                           at=STARTED_AT + timedelta(minutes=3))])
+                                           at=STARTED_AT + timedelta(minutes=3))]),
+            measured := a_measured_incident(back_to_normal_at=None)
         ) \
         .when(
-            lambda: [entry.label for entry in timeline_of(evidence, back_to_normal_at=None)
+            lambda: [entry.label for entry in timeline_of(evidence, measured)
                      if entry.marker is None]
         ) \
         .then(
@@ -2766,10 +2771,11 @@ def test_a_line_that_formed_candidates_names_them_by_the_labels_their_rows_go_by
 
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(onset_at=None, timeline=[some_line])
+            evidence := an_evidence_bundle(onset_at=None, timeline=[some_line]),
+            measured := a_measured_incident(back_to_normal_at=None)
         ) \
         .when(
-            lambda: [entry.text for entry in timeline_of(evidence, back_to_normal_at=None)
+            lambda: [entry.text for entry in timeline_of(evidence, measured)
                      if entry.marker is None]
         ) \
         .then(
@@ -2788,10 +2794,11 @@ def test_a_line_acting_for_a_candidate_names_it_by_the_label_its_row_goes_by() -
 
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(onset_at=None, timeline=[some_line])
+            evidence := an_evidence_bundle(onset_at=None, timeline=[some_line]),
+            measured := a_measured_incident(back_to_normal_at=None)
         ) \
         .when(
-            lambda: [entry.text for entry in timeline_of(evidence, back_to_normal_at=None)
+            lambda: [entry.text for entry in timeline_of(evidence, measured)
                      if entry.marker is None]
         ) \
         .then(
@@ -2832,10 +2839,11 @@ def test_a_marker_whose_moment_is_unknown_is_left_out() -> None:
             evidence := an_evidence_bundle(
                 onset_at=None,
                 timeline=[],
-                actions=[an_action("dont care", verdict=Verdict.REFUTED)])
+                actions=[an_action("dont care", verdict=Verdict.REFUTED)]),
+            measured := a_measured_incident(back_to_normal_at=None)
         ) \
         .when(
-            lambda: [entry.marker for entry in timeline_of(evidence, back_to_normal_at=None)]
+            lambda: [entry.marker for entry in timeline_of(evidence, measured)]
         ) \
         .then(
             the_answer_was([TimelineMarker.DETECTED])
@@ -2854,10 +2862,11 @@ def test_the_mitigation_applied_marker_is_the_line_that_took_the_action() -> Non
             evidence := an_evidence_bundle(
                 onset_at=None,
                 timeline=[the_line],
-                actions=[an_action("dont care", verdict=Verdict.CONFIRMED, line=0)])
+                actions=[an_action("dont care", verdict=Verdict.CONFIRMED, line=0)]),
+            measured := a_measured_incident(back_to_normal_at=None)
         ) \
         .when(
-            lambda: [entry for entry in timeline_of(evidence, back_to_normal_at=None)
+            lambda: [entry for entry in timeline_of(evidence, measured)
                      if entry.marker is TimelineMarker.MITIGATION_APPLIED]
         ) \
         .then(
@@ -2879,10 +2888,11 @@ def test_a_marked_line_keeps_its_place_among_lines_said_at_the_same_moment() -> 
                 onset_at=None,
                 timeline=[a_timeline_entry("Called in the Mitigator", at=the_mitigation),
                           a_timeline_entry("Turned the flag off", at=the_mitigation)],
-                actions=[an_action("dont care", verdict=Verdict.CONFIRMED, line=1)])
+                actions=[an_action("dont care", verdict=Verdict.CONFIRMED, line=1)]),
+            measured := a_measured_incident(back_to_normal_at=None)
         ) \
         .when(
-            lambda: [entry.text for entry in timeline_of(evidence, back_to_normal_at=None)
+            lambda: [entry.text for entry in timeline_of(evidence, measured)
                      if entry.at == the_mitigation]
         ) \
         .then(
@@ -2900,10 +2910,11 @@ def test_a_mitigation_no_line_says_is_not_marked() -> None:
             evidence := an_evidence_bundle(
                 onset_at=None,
                 timeline=[a_timeline_entry("dont care", at=STARTED_AT + timedelta(minutes=2))],
-                actions=[an_action("dont care", verdict=Verdict.CONFIRMED, line=None)])
+                actions=[an_action("dont care", verdict=Verdict.CONFIRMED, line=None)]),
+            measured := a_measured_incident(back_to_normal_at=None)
         ) \
         .when(
-            lambda: [entry.marker for entry in timeline_of(evidence, back_to_normal_at=None)
+            lambda: [entry.marker for entry in timeline_of(evidence, measured)
                      if entry.marker is not None]
         ) \
         .then(
@@ -2916,10 +2927,11 @@ def test_the_detected_marker_names_the_alert() -> None:
     Scenario() \
         .given(
             evidence := an_evidence_bundle(onset_at=None, timeline=[],
-                                           alert_title="HighErrorRate on io-shop")
+                                           alert_title="HighErrorRate on io-shop"),
+            measured := a_measured_incident(back_to_normal_at=None)
         ) \
         .when(
-            lambda: timeline_of(evidence, back_to_normal_at=None)
+            lambda: timeline_of(evidence, measured)
         ) \
         .then(
             the_answer_was([TimelineEntry(at=STARTED_AT,
@@ -2936,11 +2948,11 @@ def test_the_detected_marker_is_placed_when_the_alert_fired() -> None:
     Scenario() \
         .given(
             evidence := an_evidence_bundle(onset_at=None, timeline=[], started_at=STARTED_AT,
-                                           alerted_at=some_firing)
+                                           alerted_at=some_firing),
+            measured := a_measured_incident(back_to_normal_at=None)
         ) \
         .when(
-            lambda: [(entry.at, entry.marker) for entry \
-                     in timeline_of(evidence, back_to_normal_at=None)]
+            lambda: [(entry.at, entry.marker) for entry in timeline_of(evidence, measured)]
         ) \
         .then(
             the_answer_was([(some_firing, TimelineMarker.DETECTED)])
@@ -2954,10 +2966,11 @@ def test_the_onset_marker_says_the_incident_began_and_not_how() -> None:
     # service kept answering and answered wrongly.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(onset_at=ONSET, timeline=[])
+            evidence := an_evidence_bundle(onset_at=ONSET, timeline=[]),
+            measured := a_measured_incident(back_to_normal_at=None)
         ) \
         .when(
-            lambda: [entry.text for entry in timeline_of(evidence, back_to_normal_at=None)
+            lambda: [entry.text for entry in timeline_of(evidence, measured)
                      if entry.marker is TimelineMarker.IMPACT_BEGINS]
         ) \
         .then(
@@ -2972,11 +2985,12 @@ def test_an_onset_the_metrics_stopped_at_is_marked_as_where_they_stopped() -> No
     # and "impact begins" would say it was hurt from then.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(onset_at=ONSET, timeline=[])
+            evidence := an_evidence_bundle(onset_at=ONSET, timeline=[]),
+            measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET)
         ) \
         .when(
             lambda: [(entry.at, entry.marker, entry.text) for entry in
-                     timeline_of(evidence, back_to_normal_at=None, metrics_stopped_at_onset=True)
+                     timeline_of(evidence, measured)
                      if entry.marker is not TimelineMarker.DETECTED]
         ) \
         .then(
@@ -2998,12 +3012,12 @@ def test_the_impact_ends_where_the_service_was_back_to_normal(
     # marker says so rather than leave the order to be noticed.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(onset_at=None, timeline=[])
+            evidence := an_evidence_bundle(onset_at=None, timeline=[]),
+            measured := a_measured_incident(back_to_normal_at=RECOVERED_AT,
+                                            back_before_the_action=back_before_the_action)
         ) \
         .when(
-            lambda: [entry.text for entry in
-                     timeline_of(evidence, back_to_normal_at=RECOVERED_AT,
-                                 back_before_the_action=back_before_the_action)
+            lambda: [entry.text for entry in timeline_of(evidence, measured)
                      if entry.marker is TimelineMarker.IMPACT_ENDS]
         ) \
         .then(
@@ -3018,12 +3032,13 @@ def test_an_end_where_the_metrics_resumed_is_said_as_their_resuming() -> None:
     # stretch no level was read in.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(onset_at=ONSET, timeline=[])
+            evidence := an_evidence_bundle(onset_at=ONSET, timeline=[]),
+            measured := a_measured_incident(back_to_normal_at=RECOVERED_AT,
+                                            metrics_stopped_at=ONSET,
+                                            metrics_resumed_at=RECOVERED_AT)
         ) \
         .when(
-            lambda: [entry.text for entry in
-                     timeline_of(evidence, back_to_normal_at=RECOVERED_AT,
-                                 metrics_stopped_at_onset=True, metrics_resumed=True)
+            lambda: [entry.text for entry in timeline_of(evidence, measured)
                      if entry.marker is TimelineMarker.IMPACT_ENDS]
         ) \
         .then(

@@ -821,7 +821,8 @@ def _said_of_action_taken(event: ActionTaken) -> _Said:
     emphasis = event.subject or ""
     text = _an_action_taken(event)
     if event.enabled is not None:
-        moved_from, moved_to = flag_state_name(not event.enabled), flag_state_name(event.enabled)
+        moved_from = flag_state_name(enabled=not event.enabled)
+        moved_to = flag_state_name(enabled=event.enabled)
 
     return _Said(who=who, text=text, emphasis=emphasis, moved_from=moved_from, moved_to=moved_to)
 

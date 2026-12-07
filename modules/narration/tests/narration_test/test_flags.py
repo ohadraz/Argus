@@ -35,7 +35,8 @@ def test_a_flag_that_arrived_on_is_shown_as_having_been_off() -> None:
     Scenario() \
         .given(some_change_that_switched_a_flag_on) \
         .when(lambda: a_flag_history([some_change_that_switched_a_flag_on])) \
-        .then(_the_only_row_moved(was=flag_state_name(False), now=flag_state_name(True)))
+        .then(_the_only_row_moved(was=flag_state_name(enabled=False),
+                                  now=flag_state_name(enabled=True)))
 
 
 @pytest.mark.unit
@@ -47,7 +48,8 @@ def test_a_flag_that_arrived_off_is_shown_as_having_been_on() -> None:
     Scenario() \
         .given(some_change_that_switched_a_flag_off) \
         .when(lambda: a_flag_history([some_change_that_switched_a_flag_off])) \
-        .then(_the_only_row_moved(was=flag_state_name(True), now=flag_state_name(False)))
+        .then(_the_only_row_moved(was=flag_state_name(enabled=True),
+                                  now=flag_state_name(enabled=False)))
 
 
 @pytest.mark.unit

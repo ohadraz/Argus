@@ -910,46 +910,21 @@ def test_the_timeline_ends_where_the_measured_recovery_does() -> None:
     Scenario() \
         .given(
             an_incident_s_evidence := an_evidence_bundle(
-                recorded_recovery_at=some_recorded_recovery)
+                recorded_recovery_at=some_recorded_recovery),
+            a_measurement := a_measured_incident(back_to_normal_at=some_measured_recovery)
         ) \
         .when(
             lambda: write_postmortem(an_incident_s_evidence,
                                      some_sources(),
                                      _dont_care_llm(),
-                                     measure=_measuring_that_returns(
-                                         a_measured_incident(
-                                             back_to_normal_at=some_measured_recovery)),
+                                     measure=_measuring_that_returns(a_measurement),
                                      ask=_asking_that_answers(a_submitted_answer()),
                                      disclose=_disclosing_that_returns([]))
         ) \
         .then(
             _publishes("the timeline",
                        lambda document: document.timeline,
-                       timeline_of(an_incident_s_evidence, some_measured_recovery))
-        )
-
-
-@pytest.mark.unit
-def test_the_timeline_says_the_service_was_back_before_the_action_credited_with_it() -> None:
-    Scenario() \
-        .given(
-            an_incident_s_evidence := an_evidence_bundle()
-        ) \
-        .when(
-            lambda: write_postmortem(an_incident_s_evidence,
-                                     some_sources(),
-                                     _dont_care_llm(),
-                                     measure=_measuring_that_returns(
-                                         a_measured_incident(back_to_normal_at=RECOVERED_AT,
-                                                             back_before_the_action=True)),
-                                     ask=_asking_that_answers(a_submitted_answer()),
-                                     disclose=_disclosing_that_returns([]))
-        ) \
-        .then(
-            _publishes("the timeline",
-                       lambda document: document.timeline,
-                       timeline_of(an_incident_s_evidence, RECOVERED_AT,
-                                   back_before_the_action=True))
+                       timeline_of(an_incident_s_evidence, a_measurement))
         )
 
 

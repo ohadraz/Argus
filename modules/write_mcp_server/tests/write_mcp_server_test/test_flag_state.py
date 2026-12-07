@@ -163,7 +163,7 @@ def test_a_plan_finding_the_flag_already_in_the_state_asked_for_is_refused_as_ex
         .then(all_of(
             it_was_refused_as(FlagNotSet),
             _the_refusal_says_the_action_is_exhausted(),
-            the_error_mentioned(flag_state_name(found)),
+            the_error_mentioned(flag_state_name(enabled=found)),
             _nothing_was_written(flags)
         ))
 
@@ -264,7 +264,7 @@ def test_a_change_to_the_state_the_plan_found_is_refused_before_anything_is_aske
             _it_is_refused_as_changed_since(False),
             what_it_left_is_known(True),
             it_left_behind(None),
-            the_error_mentioned(flag_state_name(enabled)),
+            the_error_mentioned(flag_state_name(enabled=enabled)),
             _nothing_was_asked_of_the_provider(flags)
         ))
 

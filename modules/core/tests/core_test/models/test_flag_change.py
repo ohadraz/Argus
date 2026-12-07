@@ -44,5 +44,5 @@ def test_a_flags_state_is_said_in_capitals(enabled: bool, said: str) -> None:
     # reading as the word "on".
     Scenario() \
         .given(enabled) \
-        .when(lambda: flag_state_name(enabled)) \
+        .when(lambda: flag_state_name(enabled=enabled)) \
         .then(the_answer_was(said))

@@ -46,7 +46,7 @@ class FlagChange(BaseModel):
     made_by_argus: bool | None = None
 
 
-def flag_state_name(enabled: bool) -> str:
+def flag_state_name(*, enabled: bool) -> str:
     """A flag's state, as Argus spells it wherever it names one.
 
     One spelling, because the same state reaches a reader by several roads - the

@@ -1038,20 +1038,15 @@ def the_unproposed_fix_item(evidence: IncidentEvidence) -> str | None:
     return OPEN_THE_UNPROPOSED_FIX.format(branch=evidence.fix_branch_written)
 
 
-def timeline_of(evidence: IncidentEvidence,
-                back_to_normal_at: datetime | None,
-                back_before_the_action: bool = False,
-                metrics_stopped_at_onset: bool = False,
-                ended_by_a_report: bool = False,
-                metrics_resumed: bool = False) -> list[TimelineEntry]:
+def timeline_of(evidence: IncidentEvidence, measured: Measurements) -> list[TimelineEntry]:
     """The narration in order, each line under the label the prompt cited it
     by, with the four markers placed by code.
 
     The onset is marked as where the metrics stopped, where they carry no
-    minute from it on (`metrics_stopped_at_onset`): what it dates then is the
+    minute from it on (`metrics_stopped_at`): what it dates then is the
     metrics stopping, and the service may have gone on serving as before. And
-    where they resumed (`metrics_resumed`), the end is said as that: what showed
-    the service back to normal was the metrics coming back.
+    where they resumed (`metrics_resumed_at`), the end is said as that: what
+    showed the service back to normal was the metrics coming back.
 
     Three of the markers are rows of their own, because nobody said them: the
     onset and the end are properties of the metrics, and the alert is what the
@@ -1059,16 +1054,17 @@ def timeline_of(evidence: IncidentEvidence,
     credited with the recovery, which already says what was done, by whom and
     when - a row of the marker's own would say the same action twice.
 
-    An end a person reported (`ended_by_a_report`) is on the line of their
-    report instead, for the fourth marker's reason - and because a row of its
-    own would say the service was back to normal, which is the metrics' word
-    for an end they never showed.
+    An end a person reported (`reported_by`) is on the line of their report
+    instead, for the fourth marker's reason - and because a row of its own
+    would say the service was back to normal, which is the metrics' word for an
+    end they never showed.
 
-    `back_to_normal_at` is where the service was back to normal rather than the
-    recorded recovery: the document's duration ends there, and a timeline
-    ending somewhere else would contradict the figure beside it. The end says
-    when it came before the action credited with it (`back_before_the_action`),
-    since the order of the two markers is otherwise left to be noticed.
+    The end is where the service was measured back to normal
+    (`back_to_normal_at`) rather than the recorded recovery: the document's
+    duration ends there, and a timeline ending somewhere else would contradict
+    the figure beside it. The end says when it came before the action credited
+    with it (`back_before_the_action`), since the order of the two markers is
+    otherwise left to be noticed.
 
     A marker whose moment is unknown is left out rather than placed near where
     it probably was - and so is the mitigation's where no line says it, since
@@ -1082,19 +1078,20 @@ def timeline_of(evidence: IncidentEvidence,
     end would fall a fraction of a second before the line and sort ahead of it
     again.
     """
-    resolution = evidence.resolution if ended_by_a_report else None
+    back_to_normal_at = measured.back_to_normal_at
+    resolution = evidence.resolution if measured.reported_by is not None else None
     reported = resolution.line if resolution is not None else None
     if resolution is not None:
         ended = f"{resolution.by} reported the incident resolved"
-    elif metrics_resumed:
+    elif measured.metrics_resumed_at is not None:
         ended = "the metrics resumed, showing the service back to normal"
-    elif back_before_the_action:
+    elif measured.back_before_the_action:
         ended = "the service was back to normal, before the action credited with it"
     else:
         ended = "the service was back to normal"
     markers = [
         *([_a_marker(evidence.onset_at, TimelineMarker.METRICS_STOP, "the metrics stopped")
-           if metrics_stopped_at_onset else
+           if measured.metrics_stopped_at is not None else
            _a_marker(evidence.onset_at, TimelineMarker.IMPACT_BEGINS, "the incident began")]
           if evidence.onset_at is not None else []),
         _a_marker(evidence.alerted_at, TimelineMarker.DETECTED,

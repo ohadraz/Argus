@@ -108,10 +108,11 @@ def suspend_where_it_is_to_be(application: str,
         ) from error
 
 
-def suspension_still_stands(was_syncing_itself: bool,
-                            application: str,
+def suspension_still_stands(application: str,
                             platform: DeploymentPlatformWrites,
-                            logger: logging.Logger) -> bool | None:
+                            logger: logging.Logger,
+                            *,
+                            was_syncing_itself: bool) -> bool | None:
     """Whether the reconciliation Argus suspended still stands, for a change
     somebody set since - read from the platform, `None` where the read fails.
 

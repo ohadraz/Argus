@@ -261,7 +261,7 @@ class RevertFeatureFlagKind:
         return Performed(said=self.said(action, planned.descriptor), undo_descriptor=made)
 
     def said(self, action: RevertFeatureFlag, descriptor: FlagUndo, /) -> str:
-        return f"set flag [{action.flag}] {flag_state_name(action.enabled)}"
+        return f"set flag [{action.flag}] {flag_state_name(enabled=action.enabled)}"
 
     def whether_it_was_made(self,
                             action: RevertFeatureFlag,
@@ -285,7 +285,7 @@ class RevertFeatureFlagKind:
         return writes.flag_still_argus_s(planned, descriptor)
 
     def intent(self, action: RevertFeatureFlag, /) -> str:
-        return f"set flag [{action.flag}] {flag_state_name(action.enabled)}"
+        return f"set flag [{action.flag}] {flag_state_name(enabled=action.enabled)}"
 
     def arrival(self, action: RevertFeatureFlag, rollouts: RolloutReader, /) -> HasArrived:
         """Nothing to wait for: the target service reads its flags fresh on every
@@ -382,7 +382,7 @@ class RevertFeatureFlagKind:
                 subject=flag,
                 outcome=Undone.NOT_ESTABLISHED,
                 detail=(
-                    f"could not be put back {flag_state_name(was_enabled)}: "
+                    f"could not be put back {flag_state_name(enabled=was_enabled)}: "
                     f"{said_in_its_words(error)}"
                 ),
             )
@@ -390,11 +390,11 @@ class RevertFeatureFlagKind:
         return UndoAttempt(
             subject=flag,
             outcome=Undone.RESTORED,
-            detail=f"was put back {flag_state_name(was_enabled)}",
+            detail=f"was put back {flag_state_name(enabled=was_enabled)}",
         )
 
     def put_back_as(self, descriptor: FlagUndo, /) -> str:
-        return flag_state_name(descriptor.was_enabled)
+        return flag_state_name(enabled=descriptor.was_enabled)
 
 
 class RestartServiceKind:
@@ -563,8 +563,8 @@ class RollBackDeploymentKind:
             )
 
         return _only_partly_put_back(application, "the revision it was running",
-                                     restored.revision_put_back,
-                                     restored.automated_sync_put_back)
+                                     its_own_half_put_back=restored.revision_put_back,
+                                     automated_sync_put_back=restored.automated_sync_put_back)
 
     def put_back_as(self, descriptor: DeploymentRollbackUndo, /) -> str:
         return f"to revision [{descriptor.was_on_revision}]"
@@ -718,8 +718,8 @@ class ScaleOutKind:
             )
 
         return _only_partly_put_back(application, "the number of replicas it was running",
-                                     restored.count_put_back,
-                                     restored.automated_sync_put_back)
+                                     its_own_half_put_back=restored.count_put_back,
+                                     automated_sync_put_back=restored.automated_sync_put_back)
 
     def put_back_as(self, descriptor: ReplicaUndo, /) -> str:
         return (f"to [{descriptor.was_replicas}] "
@@ -840,8 +840,8 @@ class PinAutoscalerKind:
             )
 
         return _only_partly_put_back(application, "the floor its autoscaler was holding",
-                                     restored.floor_put_back,
-                                     restored.automated_sync_put_back)
+                                     its_own_half_put_back=restored.floor_put_back,
+                                     automated_sync_put_back=restored.automated_sync_put_back)
 
     def put_back_as(self, descriptor: AutoscalerUndo, /) -> str:
         return (
@@ -992,8 +992,8 @@ class PinToAcceleratorKind:
             )
 
         return _only_partly_put_back(application, "the card its pods are held to",
-                                     restored.pin_put_back,
-                                     restored.automated_sync_put_back)
+                                     its_own_half_put_back=restored.pin_put_back,
+                                     automated_sync_put_back=restored.automated_sync_put_back)
 
     def put_back_as(self, descriptor: AcceleratorPinUndo, /) -> str:
         # Two endings, and a sentence saying "let go" for both would report
@@ -1246,6 +1246,7 @@ def _left_as_somebody_set_it(subject: str,
 
 def _only_partly_put_back(subject: str,
                           its_own_half: str,
+                          *,
                           its_own_half_put_back: bool,
                           automated_sync_put_back: bool) -> UndoAttempt:
     """The answer for a change the write tier put back only half of, naming the
