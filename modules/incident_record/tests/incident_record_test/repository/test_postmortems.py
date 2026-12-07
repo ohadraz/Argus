@@ -6,7 +6,16 @@ from typing import Any
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+    the_answer_was,
+    the_error_mentioned,
+)
 from core import utc_now
 from core.models import (
     Alert,
@@ -39,6 +48,8 @@ from incident_record_test.framework.builders import (
 # step: a value nothing here is written with, so a row carrying it was brought
 # up through the step and not read as it was stored.
 SOME_CAUSE_A_STEP_WROTE = "written by the step to the next shape"
+# What a step answers that holds no columns by name.
+SOME_ANSWER_THAT_IS_NO_MAPPING: Stored = ["written", "by", "the", "step"]
 # Where the impact column holds what a gap's log reads were narrowed to - the
 # gap, then the field, mirroring `Impact.logs_in_the_gap` and
 # `LogsInTheGap.narrowed_to` - which the first shape had no field for.
@@ -310,6 +321,33 @@ def test_a_document_written_in_an_older_shape_is_brought_up_before_it_is_read() 
 
 
 @pytest.mark.integration
+def test_a_document_a_step_brought_up_as_no_mapping_is_refused_in_the_repository_s_words() -> None:
+    # The model's fields are spread from the columns by name, and a value
+    # holding none is refused before it is spread - said as what it was
+    # brought up as, not as whatever spreading it happened to raise.
+    one_step_on = Shapes(upcasters={
+        **SHIPPED.upcasters,
+        POSTMORTEM: [*SHIPPED.upcasters.get(POSTMORTEM, ()), _a_step_answering_no_mapping]
+    })
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, _an_alert())
+
+        Scenario() \
+            .given(
+                calling(lambda: postmortems.record(conn, incident_id, a_postmortem_document(),
+                                                   at=utc_now()))
+            ) \
+            .when(
+                attempting(lambda: postmortems.get_by_incident(conn, incident_id, one_step_on))
+            ) \
+            .then(all_of(
+                an_error_was_raised(TypeError),
+                the_error_mentioned(type(SOME_ANSWER_THAT_IS_NO_MAPPING).__name__)
+            ))
+
+
+@pytest.mark.integration
 def test_a_gap_written_before_log_reads_could_be_narrowed_reads_as_narrowed_to_nothing() -> None:
     # Written in the first shape, whose gap in the logs said nothing of what
     # its reads were narrowed to: every read then asked for every line.
@@ -559,6 +597,11 @@ def _a_step_writing_the_cause(raw: Stored) -> Stored:
         return raw
 
     return {**raw, "root_cause": SOME_CAUSE_A_STEP_WROTE}
+
+
+def _a_step_answering_no_mapping(_: Stored) -> Stored:
+    """A step that answers, for any row, a value holding no columns by name."""
+    return SOME_ANSWER_THAT_IS_NO_MAPPING
 
 
 def _a_gap_in_the_logs() -> LogsInTheGap:

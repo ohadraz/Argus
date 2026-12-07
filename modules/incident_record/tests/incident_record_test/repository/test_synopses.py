@@ -6,7 +6,15 @@ from typing import Any
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, calling
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+    the_error_mentioned,
+)
 from core import utc_now
 from core.models import Alert, ExecutiveSynopsis, ExecutiveSynopsisDocument, TitleCost
 from core.stored import EXECUTIVE_SYNOPSIS, Shapes, Stored
@@ -21,6 +29,8 @@ from incident_record_test.framework.builders import an_incident_created_for
 # step: a value nothing here is written with, so a row carrying it was brought
 # up through the step and not read as it was stored.
 SOME_OVERVIEW_A_STEP_WROTE = "written by the step to the next shape"
+# What a step answers that holds no columns by name.
+SOME_ANSWER_THAT_IS_NO_MAPPING: Stored = ["written", "by", "the", "step"]
 
 
 @pytest.mark.integration
@@ -243,6 +253,29 @@ def test_a_synopsis_written_in_an_older_shape_is_brought_up_before_it_is_read() 
             )
 
 
+@pytest.mark.integration
+def test_a_synopsis_a_step_brought_up_as_no_mapping_is_refused_in_the_repository_s_words() -> None:
+    # As the postmortem's are: the model's fields are spread from the columns
+    # by name, and a value holding none is refused before it is spread.
+    one_step_on = Shapes(upcasters={EXECUTIVE_SYNOPSIS: [_a_step_answering_no_mapping]})
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, _an_alert())
+
+        Scenario() \
+            .given(
+                calling(lambda: synopses.record(conn, incident_id, _a_synopsis(),
+                                                at=utc_now()))
+            ) \
+            .when(
+                attempting(lambda: synopses.get_by_incident(conn, incident_id, one_step_on))
+            ) \
+            .then(all_of(
+                an_error_was_raised(TypeError),
+                the_error_mentioned(type(SOME_ANSWER_THAT_IS_NO_MAPPING).__name__)
+            ))
+
+
 @pytest.mark.unit
 def test_the_columns_written_are_the_documents_fields() -> None:
     # Named in the repository rather than read off the model, so a field
@@ -421,6 +454,11 @@ def _a_step_writing_the_overview(raw: Stored) -> Stored:
         return raw
 
     return {**raw, "overview": SOME_OVERVIEW_A_STEP_WROTE}
+
+
+def _a_step_answering_no_mapping(_: Stored) -> Stored:
+    """A step that answers, for any row, a value holding no columns by name."""
+    return SOME_ANSWER_THAT_IS_NO_MAPPING
 
 
 def _its_overview_is(expected: str) -> Assertion[ExecutiveSynopsis | None]:

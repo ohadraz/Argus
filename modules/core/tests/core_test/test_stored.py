@@ -36,6 +36,8 @@ from core.stored import (
 SOME_KIND = "some-kind"
 ANOTHER_KIND = "another-kind"
 SOME_ROW: Stored = {"said": "something"}
+# A row holding no fields by name - nothing a shipped step can write a field to.
+SOME_ROW_THAT_IS_NO_MAPPING: Stored = ["said", "something"]
 # The kinds a log read narrowed to the lines containing a text added a field
 # to: the request for the logs and the read that answered it, each by its
 # event's own `kind`, and the postmortem, whose gap in the logs says what the
@@ -142,6 +144,19 @@ def test_a_kind_a_field_was_added_to_is_written_past_its_first_shape(kind: str) 
         .given(kind) \
         .when(lambda: SHIPPED.current(kind)) \
         .then(_past_its_first_shape(kind))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kind", THE_KINDS_A_NARROWED_READ_ADDED_A_FIELD_TO,
+                         ids=["the-request", "the-read", "the-postmortem"])
+def test_a_row_that_is_no_mapping_is_passed_through_a_shipped_step_as_it_stands(kind: str) -> None:
+    # Not refused by the step: a step that raised over it would say so in its
+    # own words, where the model the row is read as refuses it in the
+    # validator's, as it refuses any row it cannot read.
+    Scenario() \
+        .given(kind) \
+        .when(lambda: up_to_date(kind, FIRST_SHAPE, SOME_ROW_THAT_IS_NO_MAPPING)) \
+        .then(the_answer_was(SOME_ROW_THAT_IS_NO_MAPPING))
 
 
 @pytest.mark.unit

@@ -51,7 +51,7 @@ from core.models.rollout import RolloutAccount
 from core.models.service_dependency import ServiceDependency
 from core.models.thread_message import Standing
 from core.models.undone import Undone
-from core.stored import SHIPPED, NewerShape, Shapes, Unreadable, up_to_date
+from core.stored import SHIPPED, NewerShape, Shapes, Stored, Unreadable, up_to_date
 from core.telemetry import ARGUS_INCIDENT_ID
 from core.timestamps import utc_now
 
@@ -1378,18 +1378,19 @@ _KINDS: frozenset[str] = frozenset(
 )
 
 
-def parse_event(row: dict[str, Any]) -> IncidentEvent:
+def parse_event(row: Stored) -> IncidentEvent:
     """Reads a stored event back as the type it was published as.
 
     Discriminated on `kind`, so a reader holds a `LogsRetrieved` rather than a
-    dictionary it has to match on strings to interpret.
+    dictionary it has to match on strings to interpret. A row that is no
+    mapping is refused as one that does not validate.
     """
     return _events.validate_python(row)
 
 
 def parse_stored_event(kind: str,
                        shape: int,
-                       row: dict[str, Any],
+                       row: Stored,
                        shapes: Shapes = SHIPPED) -> IncidentEvent:
     """Reads an event as the log stored it - its `kind` and the `shape` it was
     written in beside it - brought up to the shape its kind is at now.
@@ -1403,13 +1404,7 @@ def parse_stored_event(kind: str,
     if kind not in _KINDS:
         raise NewerShape(f"event kind [{kind}], which this reader does not know")
 
-    event = up_to_date(kind, shape, row, shapes)
-
-    if not isinstance(event, dict):
-        raise TypeError(f"the [{kind}] event was brought up as {type(event).__name__}, "
-                        f"where its fields by name are held")
-
-    return parse_event(event)
+    return parse_event(up_to_date(kind, shape, row, shapes))
 
 
 def the_escalations(recorded: Sequence[IncidentEvent]) -> list[StatusChanged]:
