@@ -17,6 +17,8 @@ from typing import Final
 
 from core.models import Standing, ToolDefinition
 
+from investigation_agent.tools.answer import ANSWER_TOOL
+
 WEIGH_TOOL: Final = "weigh_lead"
 
 LEAD_ARG: Final = "lead"
@@ -34,7 +36,7 @@ def weigh_lead_tool() -> ToolDefinition:
         description=(
             "Say where a lead - something a person wrote in the incident's thread - "
             "stands against what you have read. Weigh every lead you are shown in the "
-            "same turn as you call final_answer, against the answer you give; a lead "
+            f"same turn as you call {ANSWER_TOOL}, against the answer you give; a lead "
             "weighed again keeps the later weighing. "
             "supported: something you read agrees with it, and it is evidence like "
             "any other - cite it. refuted: something you read contradicts it, and it "

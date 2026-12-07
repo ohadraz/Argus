@@ -207,6 +207,10 @@ THE_ASK_TO_WEIGH_AGAIN = "again in the turn"
 # after it to weigh in.
 THE_LAST_TURN_ASK_TO_WEIGH = "every lead"
 
+# What a validation library says of an answer it refused and the model cannot
+# act on: its report's heading, its own name, and the input it echoes back.
+PYDANTIC_S_OWN_WORDS = ["validation error", "pydantic", "input_value"]
+
 # The two turns that are not turns, as the incident record has to say them. A
 # human picking up an escalation acts differently on "it was cut off" than on
 # "it said no", so the distinction has to survive as far as the summary.
@@ -2888,6 +2892,68 @@ def test_an_answer_whose_subject_is_more_than_one_name_is_refused() -> None:
             _what_the_model_saw_on_turn(investigation.model, turn=1,
                                         mentions=loosely_worded),
             _the_subject_is(some_key)
+        ))
+
+
+@pytest.mark.unit
+def test_an_unreadable_answer_is_sent_back_in_the_validators_words_naming_the_explanation() -> None:
+    # The sentence the model can correct from, placed in the explanation it is
+    # about - not a library's report of the dictionary it sent, which names a
+    # model the model never heard of and echoes the input back at it.
+    second = 2
+    # The cause-and-confidence validator's own sentence, as `Hypothesis` says it.
+    the_validators_words = "a hypothesis has both a cause and a confidence, or neither"
+    investigation = an_investigation(a_model_that_says(
+        a_turn_answering(an_explanation(),
+                         an_explanation(failure_mode=None, confidence=0.8)),
+        a_turn_answering(an_explanation())
+    ))
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=2),
+            _what_the_model_saw_on_turn(investigation.model, turn=1,
+                                        mentions=f"explanation {second}: "
+                                                 f"{the_validators_words}"),
+            *[_what_the_model_saw_on_turn_avoids(investigation.model, turn=1, forbidden=words)
+              for words in PYDANTIC_S_OWN_WORDS]
+        ))
+
+
+@pytest.mark.unit
+def test_each_unreadable_explanation_is_sent_back_naming_the_field_it_is_in() -> None:
+    # Every kept explanation's problems in one refusal, so one turn corrects
+    # them all - each at its place in the explanation, a cited fact's by where
+    # it is in the evidence.
+    first, second = 1, 2
+    some_confidence_past_certain = 1.5
+    # A day no month has, written as an instant: kept as one, and refused.
+    some_day_that_does_not_exist = "2026-02-30T10:00:00Z"
+    dont_care_claim = "dont care"
+    investigation = an_investigation(a_model_that_says(
+        a_turn_answering(
+            an_explanation(confidence=some_confidence_past_certain),
+            an_explanation() | {"supporting_evidence": [
+                {"claim": dont_care_claim, "at": some_day_that_does_not_exist}
+            ]}
+        ),
+        a_turn_answering(an_explanation())
+    ))
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=2),
+            _what_the_model_saw_on_turn(investigation.model, turn=1,
+                                        mentions=f"explanation {first}: confidence"),
+            _what_the_model_saw_on_turn(investigation.model, turn=1,
+                                        mentions=f"explanation {second}: "
+                                                 f"supporting_evidence.0.at"),
+            *[_what_the_model_saw_on_turn_avoids(investigation.model, turn=1, forbidden=words)
+              for words in PYDANTIC_S_OWN_WORDS]
         ))
 
 

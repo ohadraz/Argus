@@ -135,14 +135,14 @@ from investigation_agent.tools.weighing import (
 # It lives with the loop rather than with the adapter because it describes this
 # loop's job - what the tools are for and what ends the conversation - and an
 # adapter that carried it would be describing a caller it does not have.
-BRIEF: Final = """\
+BRIEF: Final = f"""\
 You are the Investigator in an autonomous incident-response system. One \
 production incident is described below. Find what caused it.
 
 You have six ways to read evidence and one way to finish. Ask for whatever \
 you need, in whatever order, over whatever windows look worth reading - that \
 judgement is the reason you are here rather than a fixed sequence of reads. \
-When you have seen enough, call final_answer.
+When you have seen enough, call {ANSWER_TOOL}.
 
 Three of the six answer about something other than a stretch of time, and are \
 easy to leave unread for that reason. One says what this service calls and whose \
@@ -239,17 +239,25 @@ _ONE_INSTANT: Final = re.compile(
     r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?"
 )
 
+# Pydantic's name for an error a validator raised as a `ValueError`, and the key
+# of its context the raised error is held under - the validator's own sentence.
+_PYDANTIC_VALUE_ERROR: Final = "value_error"
+_PYDANTIC_RAISED_ERROR: Final = "error"
+
+# Where an explanation's evidence is, as the answer tool names it.
+_SUPPORTING_EVIDENCE: Final = "supporting_evidence"
+
 logger = logging.getLogger(__name__)
 
 
 _A_TURN_THAT_ANSWERED_NOTHING: Final = (
     "That turn asked for nothing and answered nothing. Ask for the evidence you need, "
-    "or call final_answer with what you have."
+    f"or call {ANSWER_TOOL} with what you have."
 )
 
 ONE_TURN_LEFT: Final = (
     "This is your last turn: there is no budget for another retrieval. Answer now, "
-    "with final_answer, from what you have already read."
+    f"with {ANSWER_TOOL}, from what you have already read."
 )
 
 # What the last turn adds where a lead has been shown: there is no turn after
@@ -845,13 +853,14 @@ def _the_answer_in(answering: ToolCall,
     try:
         hypotheses = _hypotheses_in(answering, incident_id, earlier_candidates,
                                     most_candidates)
-    except (ValidationError, TypeError, AttributeError) as malformed:
+    except _UnreadableAnswer as malformed:
         logger.warning("answer could not be read", exc_info=True)
 
         return ToolResult(
             call_id=answering.id,
             content=(
-                f"that answer could not be read: {malformed}. Call final_answer again "
+                f"that answer could not be read: {'; '.join(malformed.problems)}. "
+                f"Call {ANSWER_TOOL} again "
                 f"with one entry per explanation, each carrying a summary, a failure_mode "
                 f"and confidence that are both null or both set, its supporting "
                 f"evidence, a subject, and a from_state and to_state that are both "
@@ -899,28 +908,112 @@ def _hypotheses_in(answering: ToolCall,
     be writing when its line runs out. Here rather than in a view: this claim
     reaches a page, a postmortem and whoever is paged, and a repair living in
     one of those is missing from the other two.
+
+    Raises `_UnreadableAnswer` with every kept explanation's problems, not the
+    first one's: the model corrects them all in one turn, where told one at a
+    time it would spend a turn on each.
     """
-    return [
-        Hypothesis(
+    read = [
+        _an_explanation_read(explanation, incident_id, rank, earlier_candidates + rank)
+        for rank, explanation in enumerate(
+            answering.arguments[HYPOTHESES_ARG][:most_candidates], start=1
+        )
+    ]
+
+    unread = [each for each in read if isinstance(each, _Unread)]
+    if unread:
+        raise _UnreadableAnswer(
+            [problem for each in unread for problem in each.problems]
+        ) from unread[0].failure
+
+    return [each for each in read if isinstance(each, Hypothesis)]
+
+
+class _UnreadableAnswer(ValueError):
+    """An answer some kept explanation of which could not be read, with what
+    is wrong in each - said in the validator's own words and placed in the
+    explanation it is in, so the model is told what to correct rather than
+    shown a library's report of the dictionary it sent.
+    """
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__("; ".join(problems))
+        self.problems = problems
+
+
+class _Unread(NamedTuple):
+    """One explanation that could not be read: what is wrong with it, and the
+    first failure that said so, which the log keeps."""
+
+    problems: list[str]
+    failure: ValidationError
+
+
+def _an_explanation_read(explanation: dict[str, Any],
+                         incident_id: str,
+                         rank: int,
+                         number: int) -> Hypothesis | _Unread:
+    """One explanation as the candidate it names, or what is wrong with it.
+
+    Its evidence is read first, each cited fact on its own, so every fact that
+    could not be read is named. An explanation whose evidence could not all be
+    read is not read further: checked against only the facts that could, it
+    could be refused for a lack the model's answer does not have.
+    """
+    facts: list[Evidence] = []
+    problems: list[str] = []
+    failures: list[ValidationError] = []
+
+    for place, cited in enumerate(explanation.get(_SUPPORTING_EVIDENCE) or []):
+        try:
+            facts.append(_a_cited_fact(cited))
+        except ValidationError as failure:
+            problems.extend(_the_problems(rank, failure, (_SUPPORTING_EVIDENCE, place)))
+            failures.append(failure)
+
+    if failures:
+        return _Unread(problems, failures[0])
+
+    try:
+        return Hypothesis(
             incident_id=incident_id,
             summary=on_one_line(explanation["summary"]),
             failure_mode=explanation["failure_mode"],
             confidence=explanation["confidence"],
-            supporting_evidence=[
-                _a_cited_fact(cited)
-                for cited in explanation.get("supporting_evidence") or []
-            ],
+            supporting_evidence=facts,
             subject=explanation.get("subject"),
             from_state=explanation.get("from_state"),
             to_state=explanation.get("to_state"),
             faulting_service=explanation.get("faulting_service"),
             rank=rank,
-            number=earlier_candidates + rank
+            number=number
         )
-        for rank, explanation in enumerate(
-            answering.arguments[HYPOTHESES_ARG][:most_candidates], start=1
-        )
-    ]
+    except ValidationError as failure:
+        return _Unread(_the_problems(rank, failure), failure)
+
+
+def _the_problems(rank: int,
+                  failure: ValidationError,
+                  within: tuple[str | int, ...] = ()) -> list[str]:
+    """What `failure` found wrong with explanation `rank`, one problem for each
+    error, in the order the validator found them.
+
+    A validator's own `ValueError` is said in its own sentence; anything else
+    in pydantic's short message, after the place it is at - `within` the
+    explanation, then the field. Never its model's name, the input it echoes or
+    a link to its documentation: none is anything the model can correct.
+    """
+    problems = []
+
+    for error in failure.errors(include_url=False, include_input=False):
+        place = ".".join(str(part) for part in (*within, *error["loc"]))
+        words = (str(error.get("ctx", {})[_PYDANTIC_RAISED_ERROR])
+                 if error["type"] == _PYDANTIC_VALUE_ERROR else error["msg"])
+
+        problems.append(f"explanation {rank}: {place}: {words}" if place
+                        else f"explanation {rank}: {words}")
+
+    return problems
 
 
 def _a_cited_fact(cited: dict[str, Any]) -> Evidence:
