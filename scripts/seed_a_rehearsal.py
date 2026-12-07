@@ -32,7 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Final
 
@@ -98,6 +98,33 @@ def _the_two_names_share_a_mode(borrowed_from: str, stored_as: str) -> None:
         )
 
 
+def _each_call_rewritten(was: dict[str, Any],
+                         tool: str,
+                         rewritten: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:
+    """One borrowed answer, each call it makes to `tool` replaced by what
+    `rewritten` makes of it and every other block kept as recorded.
+
+    Handed only an answer that makes such a call: `_write` asks before it
+    rewrites anything, and refuses a walk in which no answer makes one.
+    """
+    return {
+        **was,
+        CONTENT_KEY: [
+            rewritten(block) if _is_a_call_to(block, tool) else block
+            for block in was[CONTENT_KEY]
+        ]
+    }
+
+
+def _is_a_call_to(block: dict[str, Any], tool: str) -> bool:
+    return block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == tool
+
+
+def _calls(answer: dict[str, Any], tool: str) -> bool:
+    """Whether one borrowed answer makes a call to `tool`."""
+    return any(_is_a_call_to(block, tool) for block in answer[CONTENT_KEY])
+
+
 # The dependency the register marks as this organisation's own, and the host
 # the shop's log names. Two spellings of one thing, and both are load-bearing:
 # the address is what a restart is sent to, and the host is what the model
@@ -124,75 +151,62 @@ def _a_failing_internal_dependency(was: dict[str, Any]) -> dict[str, Any]:
     corpus carries an address, because until this scenario no mitigation could
     be aimed anywhere but the service that alerted.
     """
-    answered = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
-            block = {
-                **block,
-                INPUT_KEY: {
-                    "hypotheses": [
-                        {
-                            "confidence": 0.74,
-                            "failure_mode": "internal-dependency-failure",
-                            "faulting_service": THE_FAILING_DEPENDENCY,
-                            "subject": THE_HOST_THE_TIME_WENT_TO,
-                            "summary": (
-                                f"Every quantile climbed together while the "
-                                f"error rate stayed flat and the deploy history "
-                                f"is empty, which rules out the release the "
-                                f"shape suggests. The shop's own log names "
-                                f"where the time went: each account page render "
-                                f"waits on {THE_HOST_THE_TIME_WENT_TO}, and the "
-                                f"register says that host is "
-                                f"{THE_FAILING_DEPENDENCY}, a service this "
-                                f"organisation runs. Nothing is wrong with the "
-                                f"shop - it is waiting on a dependency that has "
-                                f"become an order of magnitude slower to answer."
-                            ),
-                            "supporting_evidence": [
-                                {
-                                    "at": "2026-09-24T09:16:00Z",
-                                    "claim": (
-                                        f"WARN io-shop: pricing lookup to "
-                                        f"{THE_HOST_THE_TIME_WENT_TO} took "
-                                        f"1489ms"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-24T09:16:00Z",
-                                    "claim": (
-                                        "p50 44ms -> 1546ms, p95 224ms -> "
-                                        "1716ms, p99 379ms -> 1881ms with the "
-                                        "error rate unmoved - a wait added to "
-                                        "every request rather than a slow "
-                                        "revision multiplying it"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-24T09:16:00Z",
-                                    "claim": (
-                                        "the deploy history is empty over the "
-                                        "whole window, so nothing was released"
-                                    )
-                                }
-                            ]
-                        }
-                    ]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            INPUT_KEY: {
+                "hypotheses": [
+                    {
+                        "confidence": 0.74,
+                        "failure_mode": "internal-dependency-failure",
+                        "faulting_service": THE_FAILING_DEPENDENCY,
+                        "subject": THE_HOST_THE_TIME_WENT_TO,
+                        "summary": (
+                            f"Every quantile climbed together while the "
+                            f"error rate stayed flat and the deploy history "
+                            f"is empty, which rules out the release the "
+                            f"shape suggests. The shop's own log names "
+                            f"where the time went: each account page render "
+                            f"waits on {THE_HOST_THE_TIME_WENT_TO}, and the "
+                            f"register says that host is "
+                            f"{THE_FAILING_DEPENDENCY}, a service this "
+                            f"organisation runs. Nothing is wrong with the "
+                            f"shop - it is waiting on a dependency that has "
+                            f"become an order of magnitude slower to answer."
+                        ),
+                        "supporting_evidence": [
+                            {
+                                "at": "2026-09-24T09:16:00Z",
+                                "claim": (
+                                    f"WARN io-shop: pricing lookup to "
+                                    f"{THE_HOST_THE_TIME_WENT_TO} took "
+                                    f"1489ms"
+                                )
+                            },
+                            {
+                                "at": "2026-09-24T09:16:00Z",
+                                "claim": (
+                                    "p50 44ms -> 1546ms, p95 224ms -> "
+                                    "1716ms, p99 379ms -> 1881ms with the "
+                                    "error rate unmoved - a wait added to "
+                                    "every request rather than a slow "
+                                    "revision multiplying it"
+                                )
+                            },
+                            {
+                                "at": "2026-09-24T09:16:00Z",
+                                "claim": (
+                                    "the deploy history is empty over the "
+                                    "whole window, so nothing was released"
+                                )
+                            }
+                        ]
+                    }
+                ]
             }
-            answered = True
+        }
 
-        content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_ANSWERS}] answer to "
-            f"rewrite, so it records an investigation that never concluded"
-        )
-
-    return {**was, CONTENT_KEY: content}
+    return _each_call_rewritten(was, THE_TOOL_THAT_ANSWERS, rewritten)
 
 
 def _a_cache_serving_figures_the_ledger_moved_past(
@@ -229,78 +243,65 @@ def _a_cache_serving_figures_the_ledger_moved_past(
     subject cap counts is the *action's* subject, which is the service the alert
     named, so the two do not have to agree and should not.
     """
-    answered = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
-            block = {
-                **block,
-                INPUT_KEY: {
-                    "hypotheses": [
-                        {
-                            "confidence": 0.81,
-                            "failure_mode": "state-divergence",
-                            "subject": THE_PROMOTED_CACHE,
-                            "summary": (
-                                f"Nothing is failing and nothing is slow - every "
-                                f"series the monitoring watches is flat across "
-                                f"the whole window, which is why no rule fired "
-                                f"and the shop's own data check is what paged. "
-                                f"What the check found is that the summary cache "
-                                f"holds spend figures the purchases behind them "
-                                f"have moved past. The shop's log records it "
-                                f"reconnecting to a new primary for "
-                                f"{THE_PROMOTED_CACHE}, which is a promotion: "
-                                f"the standby that took over had stopped being "
-                                f"replicated to some hours earlier, so it is "
-                                f"serving whatever it last managed to copy. The "
-                                f"ledger is intact and was never written wrongly "
-                                f"- only the copy in front of it is behind."
-                            ),
-                            "supporting_evidence": [
-                                {
-                                    "at": "2026-09-30T21:10:00Z",
-                                    "claim": (
-                                        "the shop's data check reports stored "
-                                        "summary figures disagreeing with the "
-                                        "purchases they were derived from, with "
-                                        "each disagreeing entry named"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-30T21:10:00Z",
-                                    "claim": (
-                                        f"INFO io-shop: summary cache "
-                                        f"reconnected to a new primary at "
-                                        f"{THE_PROMOTED_CACHE}"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-30T21:10:00Z",
-                                    "claim": (
-                                        "error rate, p50, p95, p99, heap and "
-                                        "replica count are unmoved over the "
-                                        "whole window - nothing a monitor "
-                                        "watches departed at any minute"
-                                    )
-                                }
-                            ]
-                        }
-                    ]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            INPUT_KEY: {
+                "hypotheses": [
+                    {
+                        "confidence": 0.81,
+                        "failure_mode": "state-divergence",
+                        "subject": THE_PROMOTED_CACHE,
+                        "summary": (
+                            f"Nothing is failing and nothing is slow - every "
+                            f"series the monitoring watches is flat across "
+                            f"the whole window, which is why no rule fired "
+                            f"and the shop's own data check is what paged. "
+                            f"What the check found is that the summary cache "
+                            f"holds spend figures the purchases behind them "
+                            f"have moved past. The shop's log records it "
+                            f"reconnecting to a new primary for "
+                            f"{THE_PROMOTED_CACHE}, which is a promotion: "
+                            f"the standby that took over had stopped being "
+                            f"replicated to some hours earlier, so it is "
+                            f"serving whatever it last managed to copy. The "
+                            f"ledger is intact and was never written wrongly "
+                            f"- only the copy in front of it is behind."
+                        ),
+                        "supporting_evidence": [
+                            {
+                                "at": "2026-09-30T21:10:00Z",
+                                "claim": (
+                                    "the shop's data check reports stored "
+                                    "summary figures disagreeing with the "
+                                    "purchases they were derived from, with "
+                                    "each disagreeing entry named"
+                                )
+                            },
+                            {
+                                "at": "2026-09-30T21:10:00Z",
+                                "claim": (
+                                    f"INFO io-shop: summary cache "
+                                    f"reconnected to a new primary at "
+                                    f"{THE_PROMOTED_CACHE}"
+                                )
+                            },
+                            {
+                                "at": "2026-09-30T21:10:00Z",
+                                "claim": (
+                                    "error rate, p50, p95, p99, heap and "
+                                    "replica count are unmoved over the "
+                                    "whole window - nothing a monitor "
+                                    "watches departed at any minute"
+                                )
+                            }
+                        ]
+                    }
+                ]
             }
-            answered = True
+        }
 
-        content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_ANSWERS}] answer to "
-            f"rewrite, so it records an investigation that never concluded"
-        )
-
-    return {**was, CONTENT_KEY: content}
+    return _each_call_rewritten(was, THE_TOOL_THAT_ANSWERS, rewritten)
 
 
 def _a_deployment_that_is_too_small(was: dict[str, Any]) -> dict[str, Any]:
@@ -322,80 +323,67 @@ def _a_deployment_that_is_too_small(was: dict[str, Any]) -> dict[str, Any]:
     reached at - naming the shop there would be offering a dependency that does
     not exist.
     """
-    answered = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
-            block = {
-                **block,
-                INPUT_KEY: {
-                    "hypotheses": [
-                        {
-                            "confidence": 0.78,
-                            "failure_mode": "demand-saturation",
-                            "subject": "io-shop CPU (cpu_used_cores at a 3.0 core limit)",
-                            "summary": (
-                                "Request volume climbed from 1200 to 5400 a "
-                                "minute and stayed there, and CPU rose with it "
-                                "until it reached the deployment's 3.0 cores and "
-                                "stopped - a gauge pinned at its ceiling while "
-                                "every quantile went on climbing. The heap is "
-                                "flat, the error rate never stirred, and neither "
-                                "the deploy history nor the flag provider records "
-                                "a change. Nothing is wrong with the shop: the "
-                                "load has outgrown the capacity it was sized for."
-                            ),
-                            "supporting_evidence": [
-                                {
-                                    "at": "2026-09-24T09:16:00Z",
-                                    "claim": (
-                                        "cpu_used_cores 0.74 -> 3.00 against a "
-                                        "cpu_limit_cores of 3.00, flat at the "
-                                        "ceiling for the last nine minutes"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-24T09:16:00Z",
-                                    "claim": (
-                                        "request_volume 1200 -> 5400 over the "
-                                        "same minutes, so the consumption moved "
-                                        "with the traffic rather than "
-                                        "independently of it"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-24T09:16:00Z",
-                                    "claim": (
-                                        "memory_used_bytes unchanged at ~440MiB "
-                                        "and the error rate at baseline, which "
-                                        "rules out a leak"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-24T09:16:00Z",
-                                    "claim": (
-                                        "the deploy history is empty over the "
-                                        "whole window and no flag changed, so "
-                                        "nothing was released or toggled"
-                                    )
-                                }
-                            ]
-                        }
-                    ]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            INPUT_KEY: {
+                "hypotheses": [
+                    {
+                        "confidence": 0.78,
+                        "failure_mode": "demand-saturation",
+                        "subject": "io-shop CPU (cpu_used_cores at a 3.0 core limit)",
+                        "summary": (
+                            "Request volume climbed from 1200 to 5400 a "
+                            "minute and stayed there, and CPU rose with it "
+                            "until it reached the deployment's 3.0 cores and "
+                            "stopped - a gauge pinned at its ceiling while "
+                            "every quantile went on climbing. The heap is "
+                            "flat, the error rate never stirred, and neither "
+                            "the deploy history nor the flag provider records "
+                            "a change. Nothing is wrong with the shop: the "
+                            "load has outgrown the capacity it was sized for."
+                        ),
+                        "supporting_evidence": [
+                            {
+                                "at": "2026-09-24T09:16:00Z",
+                                "claim": (
+                                    "cpu_used_cores 0.74 -> 3.00 against a "
+                                    "cpu_limit_cores of 3.00, flat at the "
+                                    "ceiling for the last nine minutes"
+                                )
+                            },
+                            {
+                                "at": "2026-09-24T09:16:00Z",
+                                "claim": (
+                                    "request_volume 1200 -> 5400 over the "
+                                    "same minutes, so the consumption moved "
+                                    "with the traffic rather than "
+                                    "independently of it"
+                                )
+                            },
+                            {
+                                "at": "2026-09-24T09:16:00Z",
+                                "claim": (
+                                    "memory_used_bytes unchanged at ~440MiB "
+                                    "and the error rate at baseline, which "
+                                    "rules out a leak"
+                                )
+                            },
+                            {
+                                "at": "2026-09-24T09:16:00Z",
+                                "claim": (
+                                    "the deploy history is empty over the "
+                                    "whole window and no flag changed, so "
+                                    "nothing was released or toggled"
+                                )
+                            }
+                        ]
+                    }
+                ]
             }
-            answered = True
+        }
 
-        content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_ANSWERS}] answer to "
-            f"rewrite, so it records an investigation that never concluded"
-        )
-
-    return {**was, CONTENT_KEY: content}
+    return _each_call_rewritten(was, THE_TOOL_THAT_ANSWERS, rewritten)
 
 
 def _a_controller_that_will_not_settle(was: dict[str, Any]) -> dict[str, Any]:
@@ -419,92 +407,79 @@ def _a_controller_that_will_not_settle(was: dict[str, Any]) -> dict[str, Any]:
     `faulting_service`: the fault is this deployment's own controller, and that
     field names a service somebody else's outage is reached at.
     """
-    answered = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
-            block = {
-                **block,
-                INPUT_KEY: {
-                    "hypotheses": [
-                        {
-                            "confidence": 0.76,
-                            "failure_mode": "autoscaling-pathology",
-                            "subject": (
-                                "io-shop's horizontal pod autoscaler "
-                                "(cpu_limit_cores moving between 3.0 and 6.0)"
-                            ),
-                            "summary": (
-                                "The deployment is a different size every few "
-                                "minutes: cpu_limit_cores takes two values across "
-                                "this window rather than one, so the capacity is "
-                                "not a number the load outgrew but a number that "
-                                "will not settle. Two minutes in every three are "
-                                "served at the floor and saturate; the third runs "
-                                "at the ceiling, reports a fraction of its CPU "
-                                "target, and the controller answers by taking the "
-                                "replicas straight back. The heap is flat, the "
-                                "error rate never stirred, and neither the deploy "
-                                "history nor the flag provider records a change. "
-                                "Adding capacity is undone within a minute here - "
-                                "what ends it is taking away the controller's room "
-                                "to scale down."
-                            ),
-                            "supporting_evidence": [
-                                {
-                                    "at": "2026-09-24T09:16:00Z",
-                                    "claim": (
-                                        "cpu_limit_cores alternates 3.00 -> 6.00 "
-                                        "-> 3.00 across the window, which is the "
-                                        "one series that separates this from "
-                                        "demand saturation, where it holds a "
-                                        "single value throughout"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-24T09:16:00Z",
-                                    "claim": (
-                                        "p95 alternates with it - about 1700ms in "
-                                        "the minutes served at 3.0 cores against "
-                                        "about 215ms in the minutes served at 6.0 "
-                                        "- so the service is starved in some "
-                                        "minutes and comfortable in others"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-24T09:16:00Z",
-                                    "claim": (
-                                        "request_volume is flat at its plateau "
-                                        "across both kinds of minute, so what "
-                                        "changes between them is the capacity and "
-                                        "not the load"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-24T09:16:00Z",
-                                    "claim": (
-                                        "the deploy history is empty over the "
-                                        "whole window and no flag changed, so "
-                                        "nothing was released or toggled"
-                                    )
-                                }
-                            ]
-                        }
-                    ]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            INPUT_KEY: {
+                "hypotheses": [
+                    {
+                        "confidence": 0.76,
+                        "failure_mode": "autoscaling-pathology",
+                        "subject": (
+                            "io-shop's horizontal pod autoscaler "
+                            "(cpu_limit_cores moving between 3.0 and 6.0)"
+                        ),
+                        "summary": (
+                            "The deployment is a different size every few "
+                            "minutes: cpu_limit_cores takes two values across "
+                            "this window rather than one, so the capacity is "
+                            "not a number the load outgrew but a number that "
+                            "will not settle. Two minutes in every three are "
+                            "served at the floor and saturate; the third runs "
+                            "at the ceiling, reports a fraction of its CPU "
+                            "target, and the controller answers by taking the "
+                            "replicas straight back. The heap is flat, the "
+                            "error rate never stirred, and neither the deploy "
+                            "history nor the flag provider records a change. "
+                            "Adding capacity is undone within a minute here - "
+                            "what ends it is taking away the controller's room "
+                            "to scale down."
+                        ),
+                        "supporting_evidence": [
+                            {
+                                "at": "2026-09-24T09:16:00Z",
+                                "claim": (
+                                    "cpu_limit_cores alternates 3.00 -> 6.00 "
+                                    "-> 3.00 across the window, which is the "
+                                    "one series that separates this from "
+                                    "demand saturation, where it holds a "
+                                    "single value throughout"
+                                )
+                            },
+                            {
+                                "at": "2026-09-24T09:16:00Z",
+                                "claim": (
+                                    "p95 alternates with it - about 1700ms in "
+                                    "the minutes served at 3.0 cores against "
+                                    "about 215ms in the minutes served at 6.0 "
+                                    "- so the service is starved in some "
+                                    "minutes and comfortable in others"
+                                )
+                            },
+                            {
+                                "at": "2026-09-24T09:16:00Z",
+                                "claim": (
+                                    "request_volume is flat at its plateau "
+                                    "across both kinds of minute, so what "
+                                    "changes between them is the capacity and "
+                                    "not the load"
+                                )
+                            },
+                            {
+                                "at": "2026-09-24T09:16:00Z",
+                                "claim": (
+                                    "the deploy history is empty over the "
+                                    "whole window and no flag changed, so "
+                                    "nothing was released or toggled"
+                                )
+                            }
+                        ]
+                    }
+                ]
             }
-            answered = True
+        }
 
-        content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_ANSWERS}] answer to "
-            f"rewrite, so it records an investigation that never concluded"
-        )
-
-    return {**was, CONTENT_KEY: content}
+    return _each_call_rewritten(was, THE_TOOL_THAT_ANSWERS, rewritten)
 
 
 # The two revisions serving at once, as the platform's deploy history names them.
@@ -536,102 +511,89 @@ def _a_rollout_that_stopped_half_way(was: dict[str, Any]) -> dict[str, Any]:
     fault, and what a rollback achieves is that one of them is serving alone. No
     `faulting_service`: nothing outside the shop is involved.
     """
-    answered = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
-            block = {
-                **block,
-                INPUT_KEY: {
-                    "hypotheses": [
-                        {
-                            "confidence": 0.81,
-                            "failure_mode": "in-flight-compatibility-break",
-                            "subject": "src/io_shop/summary_cache.py (the stored entry's shape)",
-                            "from_state": THE_REVISION_STILL_SERVING,
-                            "to_state": THE_REVISION_ROLLING_OUT,
-                            "summary": (
-                                f"The rolling update of "
-                                f"{THE_REVISION_ROLLING_OUT} is paused with three "
-                                f"of six replicas on it, so two revisions are "
-                                f"serving at once. That revision changed what a "
-                                f"summary-cache entry is - a figure became a "
-                                f"figure and the purchases behind it - and kept "
-                                f"no read path for the old shape, which is the "
-                                f"expand step of a migration nobody performed. An "
-                                f"account page fails when a replica still on "
-                                f"{THE_REVISION_STILL_SERVING} draws an entry a "
-                                f"newer replica wrote, which is about one request "
-                                f"in five and is why the error rate steps while "
-                                f"every quantile holds where it was. Neither "
-                                f"revision is at fault and both pass the shop's "
-                                f"own tests; what is wrong is that both are "
-                                f"running. Returning the deployment ends it by "
-                                f"leaving one shape being read and written, not "
-                                f"by removing anything that was broken."
-                            ),
-                            "supporting_evidence": [
-                                {
-                                    "at": "2026-09-28T07:03:00Z",
-                                    "claim": (
-                                        f"deployed revision "
-                                        f"{THE_REVISION_ROLLING_OUT}, from deploy"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-28T07:03:00Z",
-                                    "claim": (
-                                        "the rolling update reports 3 of 6 "
-                                        "replicas updated and paused, so the "
-                                        "revision above and the one before it are "
-                                        "both serving"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-28T07:03:00Z",
-                                    "claim": (
-                                        "error_rate 0.010 -> 0.197 from the deploy "
-                                        "minute onward with p50, p95 and p99 "
-                                        "unmoved - requests that fail outright "
-                                        "rather than a revision that made every "
-                                        "request slower"
-                                    )
-                                },
-                                {
-                                    "at": None,
-                                    "claim": (
-                                        "the diff stores `{\"figure\": ..., "
-                                        "\"purchases\": [...]}` where the revision "
-                                        "before it stored the figure alone, and no "
-                                        "reader of the older shape was kept"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-28T07:08:00Z",
-                                    "claim": (
-                                        "no flag changed over the whole window and "
-                                        "the cache answers at its usual nine "
-                                        "lookups in ten, which rules out a toggle "
-                                        "and a cache that stopped working"
-                                    )
-                                }
-                            ]
-                        }
-                    ]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            INPUT_KEY: {
+                "hypotheses": [
+                    {
+                        "confidence": 0.81,
+                        "failure_mode": "in-flight-compatibility-break",
+                        "subject": "src/io_shop/summary_cache.py (the stored entry's shape)",
+                        "from_state": THE_REVISION_STILL_SERVING,
+                        "to_state": THE_REVISION_ROLLING_OUT,
+                        "summary": (
+                            f"The rolling update of "
+                            f"{THE_REVISION_ROLLING_OUT} is paused with three "
+                            f"of six replicas on it, so two revisions are "
+                            f"serving at once. That revision changed what a "
+                            f"summary-cache entry is - a figure became a "
+                            f"figure and the purchases behind it - and kept "
+                            f"no read path for the old shape, which is the "
+                            f"expand step of a migration nobody performed. An "
+                            f"account page fails when a replica still on "
+                            f"{THE_REVISION_STILL_SERVING} draws an entry a "
+                            f"newer replica wrote, which is about one request "
+                            f"in five and is why the error rate steps while "
+                            f"every quantile holds where it was. Neither "
+                            f"revision is at fault and both pass the shop's "
+                            f"own tests; what is wrong is that both are "
+                            f"running. Returning the deployment ends it by "
+                            f"leaving one shape being read and written, not "
+                            f"by removing anything that was broken."
+                        ),
+                        "supporting_evidence": [
+                            {
+                                "at": "2026-09-28T07:03:00Z",
+                                "claim": (
+                                    f"deployed revision "
+                                    f"{THE_REVISION_ROLLING_OUT}, from deploy"
+                                )
+                            },
+                            {
+                                "at": "2026-09-28T07:03:00Z",
+                                "claim": (
+                                    "the rolling update reports 3 of 6 "
+                                    "replicas updated and paused, so the "
+                                    "revision above and the one before it are "
+                                    "both serving"
+                                )
+                            },
+                            {
+                                "at": "2026-09-28T07:03:00Z",
+                                "claim": (
+                                    "error_rate 0.010 -> 0.197 from the deploy "
+                                    "minute onward with p50, p95 and p99 "
+                                    "unmoved - requests that fail outright "
+                                    "rather than a revision that made every "
+                                    "request slower"
+                                )
+                            },
+                            {
+                                "at": None,
+                                "claim": (
+                                    "the diff stores `{\"figure\": ..., "
+                                    "\"purchases\": [...]}` where the revision "
+                                    "before it stored the figure alone, and no "
+                                    "reader of the older shape was kept"
+                                )
+                            },
+                            {
+                                "at": "2026-09-28T07:08:00Z",
+                                "claim": (
+                                    "no flag changed over the whole window and "
+                                    "the cache answers at its usual nine "
+                                    "lookups in ten, which rules out a toggle "
+                                    "and a cache that stopped working"
+                                )
+                            }
+                        ]
+                    }
+                ]
             }
-            answered = True
+        }
 
-        content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_ANSWERS}] answer to "
-            f"rewrite, so it records an investigation that never concluded"
-        )
-
-    return {**was, CONTENT_KEY: content}
+    return _each_call_rewritten(was, THE_TOOL_THAT_ANSWERS, rewritten)
 
 
 # The two changes that moved in the control-plane scenario's window, as the
@@ -677,117 +639,104 @@ def _a_deployment_ranked_above_a_flag(was: dict[str, Any]) -> dict[str, Any]:
     fabricated set says the walk narrows correctly *given* the ranking, and never
     that the ranking is what a model returns.
     """
-    answered = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
-            block = {
-                **block,
-                INPUT_KEY: {
-                    "hypotheses": [
-                        {
-                            "confidence": 0.71,
-                            "failure_mode": "bad-deployment",
-                            "faulting_service": None,
-                            "from_state": THE_REVISION_BEFORE_IT,
-                            "subject": (
-                                f"revision {THE_REVISION_THAT_WENT_OUT} "
-                                f"(the month boundary the average divides by)"
-                            ),
-                            "summary": (
-                                f"Two changes reached the account page in the "
-                                f"same window and this is the one that owns the "
-                                f"failing path: revision "
-                                f"{THE_REVISION_THAT_WENT_OUT} went out at the "
-                                f"onset minute and moves the boundary deciding "
-                                f"which purchases fall in this month, which is "
-                                f"the divisor the monthly average divides by. "
-                                f"The error rate steps "
-                                f"from the shop's 1% baseline to a third while "
-                                f"every quantile and both resource gauges hold "
-                                f"flat, which is a code path that fails rather "
-                                f"than one that slows. Returning the deployment "
-                                f"to {THE_REVISION_BEFORE_IT} puts the boundary "
-                                f"back."
-                            ),
-                            "supporting_evidence": [
-                                {
-                                    "at": "2026-09-28T21:38:00Z",
-                                    "claim": (
-                                        f"deployed revision "
-                                        f"{THE_REVISION_THAT_WENT_OUT}, from "
-                                        f"deploy"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-28T21:38:00Z",
-                                    "claim": (
-                                        "account page request failed - "
-                                        "ZeroDivisionError: division by zero at "
-                                        "src/io_shop/spend_summary.py:47"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-28T21:39:00Z",
-                                    "claim": (
-                                        "error rate 0.01 -> 0.33 with p50/p95/p99 "
-                                        "and cpu_used_cores unmoved"
-                                    )
-                                }
-                            ],
-                            "to_state": THE_REVISION_THAT_WENT_OUT
-                        },
-                        {
-                            "confidence": 0.63,
-                            "failure_mode": "feature-flag-toggle",
-                            "faulting_service": None,
-                            "from_state": "off",
-                            "subject": THE_FLAG_THAT_WENT_ON,
-                            "summary": (
-                                f"The runner-up, and the same symptom from the "
-                                f"other direction: {THE_FLAG_THAT_WENT_ON} was "
-                                f"switched on for two in five account pages in "
-                                f"the same window, and the shop's own "
-                                f"evaluations move with the failures. It is "
-                                f"ranked second because it explains which pages "
-                                f"reach the failing path and not why that path "
-                                f"fails: the flag exposed code the deploy had "
-                                f"just changed. Switching it back off ends the "
-                                f"incident either way."
-                            ),
-                            "supporting_evidence": [
-                                {
-                                    "at": "2026-09-28T21:38:00Z",
-                                    "claim": (
-                                        f"feature flag {THE_FLAG_THAT_WENT_ON} "
-                                        f"was switched on"
-                                    )
-                                },
-                                {
-                                    "at": "2026-09-28T21:39:00Z",
-                                    "claim": (
-                                        f"{THE_FLAG_THAT_WENT_ON}=off 120 / on "
-                                        f"80 - 200 evaluations"
-                                    )
-                                }
-                            ],
-                            "to_state": "on"
-                        }
-                    ]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            INPUT_KEY: {
+                "hypotheses": [
+                    {
+                        "confidence": 0.71,
+                        "failure_mode": "bad-deployment",
+                        "faulting_service": None,
+                        "from_state": THE_REVISION_BEFORE_IT,
+                        "subject": (
+                            f"revision {THE_REVISION_THAT_WENT_OUT} "
+                            f"(the month boundary the average divides by)"
+                        ),
+                        "summary": (
+                            f"Two changes reached the account page in the "
+                            f"same window and this is the one that owns the "
+                            f"failing path: revision "
+                            f"{THE_REVISION_THAT_WENT_OUT} went out at the "
+                            f"onset minute and moves the boundary deciding "
+                            f"which purchases fall in this month, which is "
+                            f"the divisor the monthly average divides by. "
+                            f"The error rate steps "
+                            f"from the shop's 1% baseline to a third while "
+                            f"every quantile and both resource gauges hold "
+                            f"flat, which is a code path that fails rather "
+                            f"than one that slows. Returning the deployment "
+                            f"to {THE_REVISION_BEFORE_IT} puts the boundary "
+                            f"back."
+                        ),
+                        "supporting_evidence": [
+                            {
+                                "at": "2026-09-28T21:38:00Z",
+                                "claim": (
+                                    f"deployed revision "
+                                    f"{THE_REVISION_THAT_WENT_OUT}, from "
+                                    f"deploy"
+                                )
+                            },
+                            {
+                                "at": "2026-09-28T21:38:00Z",
+                                "claim": (
+                                    "account page request failed - "
+                                    "ZeroDivisionError: division by zero at "
+                                    "src/io_shop/spend_summary.py:47"
+                                )
+                            },
+                            {
+                                "at": "2026-09-28T21:39:00Z",
+                                "claim": (
+                                    "error rate 0.01 -> 0.33 with p50/p95/p99 "
+                                    "and cpu_used_cores unmoved"
+                                )
+                            }
+                        ],
+                        "to_state": THE_REVISION_THAT_WENT_OUT
+                    },
+                    {
+                        "confidence": 0.63,
+                        "failure_mode": "feature-flag-toggle",
+                        "faulting_service": None,
+                        "from_state": "off",
+                        "subject": THE_FLAG_THAT_WENT_ON,
+                        "summary": (
+                            f"The runner-up, and the same symptom from the "
+                            f"other direction: {THE_FLAG_THAT_WENT_ON} was "
+                            f"switched on for two in five account pages in "
+                            f"the same window, and the shop's own "
+                            f"evaluations move with the failures. It is "
+                            f"ranked second because it explains which pages "
+                            f"reach the failing path and not why that path "
+                            f"fails: the flag exposed code the deploy had "
+                            f"just changed. Switching it back off ends the "
+                            f"incident either way."
+                        ),
+                        "supporting_evidence": [
+                            {
+                                "at": "2026-09-28T21:38:00Z",
+                                "claim": (
+                                    f"feature flag {THE_FLAG_THAT_WENT_ON} "
+                                    f"was switched on"
+                                )
+                            },
+                            {
+                                "at": "2026-09-28T21:39:00Z",
+                                "claim": (
+                                    f"{THE_FLAG_THAT_WENT_ON}=off 120 / on "
+                                    f"80 - 200 evaluations"
+                                )
+                            }
+                        ],
+                        "to_state": "on"
+                    }
+                ]
             }
-            answered = True
+        }
 
-        content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_ANSWERS}] answer to "
-            f"rewrite, so it records an investigation that never concluded"
-        )
-
-    return {**was, CONTENT_KEY: content}
+    return _each_call_rewritten(was, THE_TOOL_THAT_ANSWERS, rewritten)
 
 
 # The tool Code-Fix ends with when it finds nothing to change - what the borrowed
@@ -834,64 +783,51 @@ def _a_rename_the_monitoring_did_not_follow(was: dict[str, Any]) -> dict[str, An
     recorded for it, so a walk that passed to it would roll back - and what the
     rehearsal exercises is that it does not.
     """
-    answered = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
-            block = {
-                **block,
-                INPUT_KEY: {
-                    "hypotheses": [
-                        {
-                            "confidence": 0.8,
-                            "failure_mode": "monitoring-configuration-drift",
-                            "faulting_service": None,
-                            "subject": "metrics.portName",
-                            "summary": (
-                                "The revision at the onset renamed every port in "
-                                "io-shop's values to one convention - web to "
-                                "http, admin to http-admin, metrics to "
-                                "http-metrics - and states the convention in a "
-                                "comment. The rename was meant. The scrape still "
-                                "selects the old name, so collection stopped "
-                                "while the logs show the shop serving normally. "
-                                "What is behind is the scrape configuration."
-                            ),
-                            "supporting_evidence": [
-                                {
-                                    "at": None,
-                                    "claim": (
-                                        "-    portName: metrics\n"
-                                        "+    portName: http-metrics"
-                                    )
-                                }
-                            ]
-                        },
-                        {
-                            "confidence": 0.3,
-                            "failure_mode": "bad-deployment",
-                            "faulting_service": None,
-                            "subject": "io-shop revision",
-                            "summary": (
-                                "The same revision read as a mistake to return."
-                            ),
-                            "supporting_evidence": []
-                        }
-                    ]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            INPUT_KEY: {
+                "hypotheses": [
+                    {
+                        "confidence": 0.8,
+                        "failure_mode": "monitoring-configuration-drift",
+                        "faulting_service": None,
+                        "subject": "metrics.portName",
+                        "summary": (
+                            "The revision at the onset renamed every port in "
+                            "io-shop's values to one convention - web to "
+                            "http, admin to http-admin, metrics to "
+                            "http-metrics - and states the convention in a "
+                            "comment. The rename was meant. The scrape still "
+                            "selects the old name, so collection stopped "
+                            "while the logs show the shop serving normally. "
+                            "What is behind is the scrape configuration."
+                        ),
+                        "supporting_evidence": [
+                            {
+                                "at": None,
+                                "claim": (
+                                    "-    portName: metrics\n"
+                                    "+    portName: http-metrics"
+                                )
+                            }
+                        ]
+                    },
+                    {
+                        "confidence": 0.3,
+                        "failure_mode": "bad-deployment",
+                        "faulting_service": None,
+                        "subject": "io-shop revision",
+                        "summary": (
+                            "The same revision read as a mistake to return."
+                        ),
+                        "supporting_evidence": []
+                    }
+                ]
             }
-            answered = True
+        }
 
-        content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_ANSWERS}] answer to "
-            f"rewrite, so it records an investigation that never concluded"
-        )
-
-    return {**was, CONTENT_KEY: content}
+    return _each_call_rewritten(was, THE_TOOL_THAT_ANSWERS, rewritten)
 
 
 def _the_scrape_rolled_forward() -> str:
@@ -914,46 +850,32 @@ def _a_fix_of_the_scrape_configuration(was: dict[str, Any]) -> dict[str, Any]:
     The envelope kept as recorded, for the reason every rewrite here keeps it; the
     block's name and input are the fabrication.
     """
-    answered = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if (block.get(TYPE_FIELD) == TOOL_USE_TYPE
-                and block.get(NAME_KEY) == THE_TOOL_THAT_FINDS_NOTHING):
-            block = {
-                **block,
-                NAME_KEY: THE_TOOL_THAT_SUBMITS_A_FIX,
-                INPUT_KEY: {
-                    "summary": "Select the metrics port by the name the convention gave it",
-                    "explanation": (
-                        "The revision named every port for its protocol, and the "
-                        "scrape configuration still selects the metrics port as "
-                        "'metrics'. It now selects 'http-metrics', the name the "
-                        "values file gives it; the rename is kept."
-                    ),
-                    "files": [
-                        {
-                            "path": THE_SCRAPE_CONFIGURATION,
-                            "content": _the_scrape_rolled_forward()
-                        },
-                        {
-                            "path": THE_TEST_OF_THE_SCRAPE,
-                            "content": THE_TEST_OF_THE_SCRAPE_READS
-                        }
-                    ]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            NAME_KEY: THE_TOOL_THAT_SUBMITS_A_FIX,
+            INPUT_KEY: {
+                "summary": "Select the metrics port by the name the convention gave it",
+                "explanation": (
+                    "The revision named every port for its protocol, and the "
+                    "scrape configuration still selects the metrics port as "
+                    "'metrics'. It now selects 'http-metrics', the name the "
+                    "values file gives it; the rename is kept."
+                ),
+                "files": [
+                    {
+                        "path": THE_SCRAPE_CONFIGURATION,
+                        "content": _the_scrape_rolled_forward()
+                    },
+                    {
+                        "path": THE_TEST_OF_THE_SCRAPE,
+                        "content": THE_TEST_OF_THE_SCRAPE_READS
+                    }
+                ]
             }
-            answered = True
+        }
 
-        content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_FINDS_NOTHING}] answer to "
-            f"rewrite, so its Code-Fix did not end by finding nothing"
-        )
-
-    return {**was, CONTENT_KEY: content}
+    return _each_call_rewritten(was, THE_TOOL_THAT_FINDS_NOTHING, rewritten)
 
 
 # The categoriser upgrade and the commit before it, as the demo app's `scenarios.py`
@@ -996,75 +918,62 @@ def _a_model_upgrade_that_files_worse(was: dict[str, Any]) -> dict[str, Any]:
     One hypothesis, for the reason the rewrites above give: the mode is what this
     rehearsal exercises and what it cannot judge.
     """
-    answered = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
-            block = {
-                **block,
-                INPUT_KEY: {
-                    "hypotheses": [
-                        {
-                            "confidence": 0.84,
-                            "failure_mode": "output-quality-degradation",
-                            "faulting_service": None,
-                            "from_state": THE_REVISION_BEFORE_THE_UPGRADE,
-                            "subject": (
-                                f"revision {THE_REVISION_THAT_UPGRADED_THE_CATEGORISER} "
-                                f"(categoriser.model v1 -> v2)"
-                            ),
-                            "summary": (
-                                f"Revision {THE_REVISION_THAT_UPGRADED_THE_CATEGORISER} "
-                                f"moved the shop's categoriser from v1 to v2 at the "
-                                f"onset minute, and from that minute the share of "
-                                f"purchases filed with confidence falls from about "
-                                f"nine in ten to under half while the error rate, "
-                                f"every latency quantile, memory and CPU hold "
-                                f"where they were. The requests still succeed; "
-                                f"what they produce is worse. v2 takes words "
-                                f"exactly as given where v1 folded their case, so "
-                                f"a capitalised title matches nothing and is filed "
-                                f"under General. Returning the deployment loads v1 "
-                                f"again."
-                            ),
-                            "supporting_evidence": [
-                                {
-                                    "at": None,
-                                    "claim": (
-                                        f"deployed revision "
-                                        f"{THE_REVISION_THAT_UPGRADED_THE_CATEGORISER}, "
-                                        f"from deploy"
-                                    )
-                                },
-                                {
-                                    "at": None,
-                                    "claim": "categoriser loaded model v2"
-                                },
-                                {
-                                    "at": None,
-                                    "claim": (
-                                        "-  model: v1\n"
-                                        "+  model: v2"
-                                    )
-                                }
-                            ],
-                            "to_state": THE_REVISION_THAT_UPGRADED_THE_CATEGORISER
-                        }
-                    ]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            INPUT_KEY: {
+                "hypotheses": [
+                    {
+                        "confidence": 0.84,
+                        "failure_mode": "output-quality-degradation",
+                        "faulting_service": None,
+                        "from_state": THE_REVISION_BEFORE_THE_UPGRADE,
+                        "subject": (
+                            f"revision {THE_REVISION_THAT_UPGRADED_THE_CATEGORISER} "
+                            f"(categoriser.model v1 -> v2)"
+                        ),
+                        "summary": (
+                            f"Revision {THE_REVISION_THAT_UPGRADED_THE_CATEGORISER} "
+                            f"moved the shop's categoriser from v1 to v2 at the "
+                            f"onset minute, and from that minute the share of "
+                            f"purchases filed with confidence falls from about "
+                            f"nine in ten to under half while the error rate, "
+                            f"every latency quantile, memory and CPU hold "
+                            f"where they were. The requests still succeed; "
+                            f"what they produce is worse. v2 takes words "
+                            f"exactly as given where v1 folded their case, so "
+                            f"a capitalised title matches nothing and is filed "
+                            f"under General. Returning the deployment loads v1 "
+                            f"again."
+                        ),
+                        "supporting_evidence": [
+                            {
+                                "at": None,
+                                "claim": (
+                                    f"deployed revision "
+                                    f"{THE_REVISION_THAT_UPGRADED_THE_CATEGORISER}, "
+                                    f"from deploy"
+                                )
+                            },
+                            {
+                                "at": None,
+                                "claim": "categoriser loaded model v2"
+                            },
+                            {
+                                "at": None,
+                                "claim": (
+                                    "-  model: v1\n"
+                                    "+  model: v2"
+                                )
+                            }
+                        ],
+                        "to_state": THE_REVISION_THAT_UPGRADED_THE_CATEGORISER
+                    }
+                ]
             }
-            answered = True
+        }
 
-        content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_ANSWERS}] answer to "
-            f"rewrite, so it records an investigation that never concluded"
-        )
-
-    return {**was, CONTENT_KEY: content}
+    return _each_call_rewritten(was, THE_TOOL_THAT_ANSWERS, rewritten)
 
 
 def _the_shops_own(path: str, must_hold: str) -> str:
@@ -1088,54 +997,40 @@ def _a_fix_of_the_categoriser(was: dict[str, Any]) -> dict[str, Any]:
 
     The envelope kept as recorded, for the reason every rewrite here keeps it.
     """
-    answered = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if (block.get(TYPE_FIELD) == TOOL_USE_TYPE
-                and block.get(NAME_KEY) == THE_TOOL_THAT_SUBMITS_A_FIX):
-            block = {
-                **block,
-                INPUT_KEY: {
-                    "summary": "Fold a title's case before the categoriser looks it up",
-                    "explanation": (
-                        "v2's tokeniser moved into its training pipeline, which "
-                        "lowercases titles before the vocabulary is built, so the "
-                        "model takes words exactly as given. `categorise` handed it "
-                        "the title as the catalogue wrote it, and a capitalised "
-                        "word matched nothing. The title is now folded before any "
-                        "model sees it; v1, which folded its own input, files "
-                        "exactly as it did."
-                    ),
-                    "files": [
-                        {
-                            "path": THE_CATEGORISER,
-                            "content": _the_shops_own(
-                                THE_CATEGORISER, THE_TITLE_HANDED_OVER_AS_GIVEN
-                            ).replace(
-                                THE_TITLE_HANDED_OVER_AS_GIVEN, THE_TITLE_FOLDED_FIRST, 1
-                            )
-                        },
-                        {
-                            "path": THE_TEST_OF_THE_CATEGORISER,
-                            "content": _the_shops_own(
-                                THE_TEST_OF_THE_CATEGORISER, "def test_"
-                            ) + THE_TEST_OF_THE_FOLDING
-                        }
-                    ]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            INPUT_KEY: {
+                "summary": "Fold a title's case before the categoriser looks it up",
+                "explanation": (
+                    "v2's tokeniser moved into its training pipeline, which "
+                    "lowercases titles before the vocabulary is built, so the "
+                    "model takes words exactly as given. `categorise` handed it "
+                    "the title as the catalogue wrote it, and a capitalised "
+                    "word matched nothing. The title is now folded before any "
+                    "model sees it; v1, which folded its own input, files "
+                    "exactly as it did."
+                ),
+                "files": [
+                    {
+                        "path": THE_CATEGORISER,
+                        "content": _the_shops_own(
+                            THE_CATEGORISER, THE_TITLE_HANDED_OVER_AS_GIVEN
+                        ).replace(
+                            THE_TITLE_HANDED_OVER_AS_GIVEN, THE_TITLE_FOLDED_FIRST, 1
+                        )
+                    },
+                    {
+                        "path": THE_TEST_OF_THE_CATEGORISER,
+                        "content": _the_shops_own(
+                            THE_TEST_OF_THE_CATEGORISER, "def test_"
+                        ) + THE_TEST_OF_THE_FOLDING
+                    }
+                ]
             }
-            answered = True
+        }
 
-        content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_SUBMITS_A_FIX}] answer to "
-            f"rewrite, so its Code-Fix proposed nothing"
-        )
-
-    return {**was, CONTENT_KEY: content}
+    return _each_call_rewritten(was, THE_TOOL_THAT_SUBMITS_A_FIX, rewritten)
 
 
 # The two cards, as the shop's `accelerators.py` names them and a node advertises
@@ -1177,66 +1072,53 @@ def _a_replica_on_a_card_that_rounds(was: dict[str, Any]) -> dict[str, Any]:
 
     One hypothesis, for the reason the rewrites above give.
     """
-    answered = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
-            block = {
-                **block,
-                INPUT_KEY: {
-                    "hypotheses": [
-                        {
-                            "confidence": 0.82,
-                            "failure_mode": "accelerator-heterogeneity",
-                            "faulting_service": None,
-                            "from_state": THE_FLEETS_CARD,
-                            "subject": (
-                                f"the io-shop replica placed on {THE_CARD_THAT_ROUNDS}"
-                            ),
-                            "summary": (
-                                f"One of io-shop's pods started at the onset on a "
-                                f"node carrying {THE_CARD_THAT_ROUNDS}, where every "
-                                f"pod before it ran on {THE_FLEETS_CARD}, and from "
-                                f"that minute the share of purchases held for "
-                                f"review rises from about one in twenty to nearly "
-                                f"one in five while the error rate, every latency "
-                                f"quantile, memory and CPU hold where they were. "
-                                f"Nothing was deployed. The fraud scorer allows "
-                                f"TF32, which the A100 runs its arithmetic in, so "
-                                f"the replica on it answers differently. Holding "
-                                f"the deployment to {THE_FLEETS_CARD} puts every "
-                                f"replica back where the scorer answers as it did."
-                            ),
-                            "supporting_evidence": [
-                                {
-                                    "at": None,
-                                    "claim": (
-                                        f"a pod started at the onset on "
-                                        f"{THE_CARD_THAT_ROUNDS}"
-                                    )
-                                },
-                                {
-                                    "at": None,
-                                    "claim": "no deploy in the window"
-                                }
-                            ],
-                            "to_state": THE_CARD_THAT_ROUNDS
-                        }
-                    ]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            INPUT_KEY: {
+                "hypotheses": [
+                    {
+                        "confidence": 0.82,
+                        "failure_mode": "accelerator-heterogeneity",
+                        "faulting_service": None,
+                        "from_state": THE_FLEETS_CARD,
+                        "subject": (
+                            f"the io-shop replica placed on {THE_CARD_THAT_ROUNDS}"
+                        ),
+                        "summary": (
+                            f"One of io-shop's pods started at the onset on a "
+                            f"node carrying {THE_CARD_THAT_ROUNDS}, where every "
+                            f"pod before it ran on {THE_FLEETS_CARD}, and from "
+                            f"that minute the share of purchases held for "
+                            f"review rises from about one in twenty to nearly "
+                            f"one in five while the error rate, every latency "
+                            f"quantile, memory and CPU hold where they were. "
+                            f"Nothing was deployed. The fraud scorer allows "
+                            f"TF32, which the A100 runs its arithmetic in, so "
+                            f"the replica on it answers differently. Holding "
+                            f"the deployment to {THE_FLEETS_CARD} puts every "
+                            f"replica back where the scorer answers as it did."
+                        ),
+                        "supporting_evidence": [
+                            {
+                                "at": None,
+                                "claim": (
+                                    f"a pod started at the onset on "
+                                    f"{THE_CARD_THAT_ROUNDS}"
+                                )
+                            },
+                            {
+                                "at": None,
+                                "claim": "no deploy in the window"
+                            }
+                        ],
+                        "to_state": THE_CARD_THAT_ROUNDS
+                    }
+                ]
             }
-            answered = True
+        }
 
-        content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_ANSWERS}] answer to "
-            f"rewrite, so it records an investigation that never concluded"
-        )
-
-    return {**was, CONTENT_KEY: content}
+    return _each_call_rewritten(was, THE_TOOL_THAT_ANSWERS, rewritten)
 
 
 def _a_fix_of_the_scorer(was: dict[str, Any]) -> dict[str, Any]:
@@ -1245,52 +1127,38 @@ def _a_fix_of_the_scorer(was: dict[str, Any]) -> dict[str, Any]:
 
     The envelope kept as recorded, for the reason every rewrite here keeps it.
     """
-    answered = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if (block.get(TYPE_FIELD) == TOOL_USE_TYPE
-                and block.get(NAME_KEY) == THE_TOOL_THAT_SUBMITS_A_FIX):
-            block = {
-                **block,
-                INPUT_KEY: {
-                    "summary": "Refuse TF32 in the fraud scorer",
-                    "explanation": (
-                        "The scorer's two largest weights are of opposite sign and "
-                        "almost cancel, so its whole opinion of a purchase is in "
-                        "the small difference between them. TF32 rounds both to "
-                        "about three significant digits, which leaves a logit that "
-                        "is mostly rounding error on any card that runs it. The "
-                        "scorer now refuses TF32, so it answers the same on every "
-                        "card and the deployment need not be held to one."
-                    ),
-                    "files": [
-                        {
-                            "path": THE_SCORER,
-                            "content": _the_shops_own(THE_SCORER, TF32_ALLOWED).replace(
-                                TF32_ALLOWED, TF32_REFUSED, 1
-                            )
-                        },
-                        {
-                            "path": THE_TEST_OF_THE_SCORER,
-                            "content": _the_shops_own(
-                                THE_TEST_OF_THE_SCORER, "def test_"
-                            ) + THE_TEST_OF_THE_REFUSAL
-                        }
-                    ]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            INPUT_KEY: {
+                "summary": "Refuse TF32 in the fraud scorer",
+                "explanation": (
+                    "The scorer's two largest weights are of opposite sign and "
+                    "almost cancel, so its whole opinion of a purchase is in "
+                    "the small difference between them. TF32 rounds both to "
+                    "about three significant digits, which leaves a logit that "
+                    "is mostly rounding error on any card that runs it. The "
+                    "scorer now refuses TF32, so it answers the same on every "
+                    "card and the deployment need not be held to one."
+                ),
+                "files": [
+                    {
+                        "path": THE_SCORER,
+                        "content": _the_shops_own(THE_SCORER, TF32_ALLOWED).replace(
+                            TF32_ALLOWED, TF32_REFUSED, 1
+                        )
+                    },
+                    {
+                        "path": THE_TEST_OF_THE_SCORER,
+                        "content": _the_shops_own(
+                            THE_TEST_OF_THE_SCORER, "def test_"
+                        ) + THE_TEST_OF_THE_REFUSAL
+                    }
+                ]
             }
-            answered = True
+        }
 
-        content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_SUBMITS_A_FIX}] answer to "
-            f"rewrite, so its Code-Fix proposed nothing"
-        )
-
-    return {**was, CONTENT_KEY: content}
+    return _each_call_rewritten(was, THE_TOOL_THAT_SUBMITS_A_FIX, rewritten)
 
 
 # The lead's label as the incident gives it, the tool the Investigator weighs it
@@ -1313,13 +1181,13 @@ def _the_lead_weighed_beside_the_answer(was: dict[str, Any]) -> dict[str, Any]:
     answer rather than as a turn of its own - which keeps the numbering, and the
     queue, exactly as long as the borrowed walk's.
 
-    Supported, because the lead names the flag this answer reverts.
+    Supported, because the lead names the flag this answer reverts. Handed
+    only an answer that makes the call, as `_each_call_rewritten` is.
     """
-    answered = False
     content = []
 
     for block in was[CONTENT_KEY]:
-        if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == THE_TOOL_THAT_ANSWERS:
+        if _is_a_call_to(block, THE_TOOL_THAT_ANSWERS):
             content.append({
                 TYPE_FIELD: TOOL_USE_TYPE,
                 ID_KEY: f"{block[ID_KEY]}_weighed",
@@ -1333,15 +1201,8 @@ def _the_lead_weighed_beside_the_answer(was: dict[str, Any]) -> dict[str, Any]:
                     )
                 }
             })
-            answered = True
 
         content.append(block)
-
-    if not answered:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_ANSWERS}] answer to weigh the "
-            f"lead beside"
-        )
 
     return {**was, CONTENT_KEY: content}
 
@@ -1353,33 +1214,29 @@ def _a_postmortem_that_answers_the_lead(was: dict[str, Any]) -> dict[str, Any]:
     each lead, whether it changed what was done - and the borrowed walk had no
     lead to say anything about.
     """
-    submitted = False
-    content = []
-
-    for block in was[CONTENT_KEY]:
-        if (block.get(TYPE_FIELD) == TOOL_USE_TYPE
-                and block.get(NAME_KEY) == THE_TOOL_THAT_WRITES_UP):
-            block = {
-                **block,
-                INPUT_KEY: {
-                    **block[INPUT_KEY],
-                    "lead_effects": [{
-                        "lead": THE_ONE_LEAD,
-                        "effect": "It named the flag that was put back first."
-                    }]
-                }
+    def rewritten(call: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **call,
+            INPUT_KEY: {
+                **call[INPUT_KEY],
+                "lead_effects": [{
+                    "lead": THE_ONE_LEAD,
+                    "effect": "It named the flag that was put back first."
+                }]
             }
-            submitted = True
+        }
 
-        content.append(block)
+    return _each_call_rewritten(was, THE_TOOL_THAT_WRITES_UP, rewritten)
 
-    if not submitted:
-        raise SystemExit(
-            f"the borrowed walk has no [{THE_TOOL_THAT_WRITES_UP}] answer to rewrite, "
-            f"so it was never written up"
-        )
 
-    return {**was, CONTENT_KEY: content}
+# What a borrowed walk that never called each tool a rewrite replaces is, for
+# `_write`'s refusal of a walk with no such call to rewrite.
+_A_WALK_WITHOUT_A_CALL_TO: Final[Mapping[str, str]] = {
+    THE_TOOL_THAT_ANSWERS: "it records an investigation that never concluded",
+    THE_TOOL_THAT_SUBMITS_A_FIX: "its Code-Fix proposed nothing",
+    THE_TOOL_THAT_FINDS_NOTHING: "its Code-Fix did not end by finding nothing",
+    THE_TOOL_THAT_WRITES_UP: "it was never written up"
+}
 
 
 # Which answers have to be rewritten, by the set being fabricated, and which tool
@@ -1508,16 +1365,42 @@ def _write(borrowed: list[Path], stored_as: str) -> list[Path]:
 
     Numbered exactly as the source was, because the double serves a queue in
     order and a gap in the numbering is a walk that stops one answer early.
+
+    Refused, before anything is written, where no borrowed answer calls a tool
+    the set rewrites - saying what that absence means about the borrowed walk.
+    A rewrite with nothing to rewrite would store the walk unchanged under a
+    name that claims it differs.
+
+    Every answer is rewritten before any is written, so a rewrite that refuses
+    - a shop whose checkout no longer holds what a fix assumes - refuses before
+    anything is written too. Written answer by answer, a refusal on the fix
+    late in a walk would leave the answers before it stored under the new name,
+    beside whatever an earlier fabrication of the set had stored after them: one
+    queue holding two fabrications.
     """
     differs = _THE_ANSWERS_THAT_HAVE_TO_DIFFER.get(stored_as, ())
-    written = []
+    answers = [json.loads(path.read_text(encoding="utf-8")) for path in borrowed]
 
-    for index, path in enumerate(borrowed, start=1):
-        now = json.loads(path.read_text(encoding="utf-8"))
+    for tool, _ in differs:
+        if not any(_calls(answer, tool) for answer in answers):
+            raise SystemExit(
+                f"the borrowed walk has no [{tool}] answer to rewrite, so "
+                f"{_A_WALK_WITHOUT_A_CALL_TO[tool]}"
+            )
+
+    rewritten_answers = []
+
+    for answer in answers:
+        now = answer
 
         for tool, rewrite in differs:
-            if any(block.get(NAME_KEY) == tool for block in now[CONTENT_KEY]):
+            if _calls(now, tool):
                 now = rewrite(now)
+        rewritten_answers.append(now)
+
+    written = []
+
+    for index, now in enumerate(rewritten_answers, start=1):
         destination = RECORDINGS_DIR / (
             f"{stored_as}.json" if index == 1 else f"{stored_as}-{index}.json"
         )
