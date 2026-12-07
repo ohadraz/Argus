@@ -14,7 +14,7 @@ from core.models import ImpactExtent
 from postmortem_writing.measuring import Measurements
 
 
-def the_extent(measured: Measurements, disproven: bool) -> ImpactExtent:
+def the_extent(measured: Measurements, *, disproven: bool) -> ImpactExtent:
     """The stretch `measured` describes, or that there was none.
 
     Metrics that stopped come first: whatever else is known of the end, the

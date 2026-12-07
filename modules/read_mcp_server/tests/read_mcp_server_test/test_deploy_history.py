@@ -372,7 +372,7 @@ def a_deployment_of(revision: str,
                     initiated_by: str | None = "kuki",
                     repo_url: str | None = "https://github.com/kuki/k8s-configs",
                     path: str | None = "apps/target-service/production",
-                    made_by_argus: bool | None = None
+                    *, made_by_argus: bool | None = None
                     ) -> DeploymentRecord:
     return DeploymentRecord(
         history_id=12,

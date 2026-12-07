@@ -310,7 +310,7 @@ def test_the_figures_measured_are_the_figures_published() -> None:
                 states_the_estimate_is_in(SOME_CURRENCY),
                 reports_engineer_minutes(an_engagement.minutes),
                 reports_responders(an_engagement.responders),
-                reports_paged(True),
+                reports_paged(expected=True),
                 reports_the_titles(SOME_TITLE, SOME_OTHER_TITLE)
             )
         )
@@ -392,7 +392,7 @@ def test_an_incident_nobody_could_measure_reports_no_response() -> None:
         .then(
             all_of(
                 reports_no_engineer_minutes(),
-                reports_paged(None)
+                reports_paged(expected=None)
             )
         )
 
@@ -420,7 +420,7 @@ def test_an_incident_nobody_was_paged_for_reports_no_minutes_spent() -> None:
             all_of(
                 reports_engineer_minutes(0),
                 reports_responders(0),
-                reports_paged(False)
+                reports_paged(expected=False)
             )
         )
 
@@ -554,7 +554,7 @@ def test_the_review_is_handed_what_the_judge_doubts_by_the_answer_s_words_apart_
 @pytest.mark.unit
 @pytest.mark.parametrize("reaches_a_cause", [True, False], ids=["reaches", "stops"])
 def test_the_review_is_told_whether_the_answer_says_its_chain_reaches_a_cause(
-        reaches_a_cause: bool) -> None:
+        *, reaches_a_cause: bool) -> None:
     # The model's own word on its chain, and the review's only source for it:
     # nothing in the document as written says whether a step got past the
     # change that set the incident off.
@@ -576,7 +576,7 @@ def test_the_review_is_told_whether_the_answer_says_its_chain_reaches_a_cause(
                                      review=a_reviewer)
         ) \
         .then(
-            _reviewed_knowing(a_reviewer, reaches_a_cause)
+            _reviewed_knowing(a_reviewer, reaches_a_cause=reaches_a_cause)
         )
 
 
@@ -584,7 +584,7 @@ def test_the_review_is_told_whether_the_answer_says_its_chain_reaches_a_cause(
 @pytest.mark.parametrize("rests_on_an_unrun_reading", [True, False],
                          ids=["rests on a reading", "rests on more"])
 def test_the_review_is_told_whether_the_answer_says_its_cause_rests_on_an_unrun_reading(
-        rests_on_an_unrun_reading: bool) -> None:
+        *, rests_on_an_unrun_reading: bool) -> None:
     # The model's own word, and the review's only source for it: whether a
     # line cited beside the reading shows the mechanism is a judgement of what
     # both say.
@@ -606,8 +606,9 @@ def test_the_review_is_told_whether_the_answer_says_its_cause_rests_on_an_unrun_
                                      review=a_reviewer)
         ) \
         .then(
-            _reviewed_knowing_whether_it_rests_on_a_reading(a_reviewer,
-                                                            rests_on_an_unrun_reading)
+            _reviewed_knowing_whether_it_rests_on_a_reading(
+                a_reviewer, rests_on_an_unrun_reading=rests_on_an_unrun_reading
+            )
         )
 
 
@@ -1850,7 +1851,7 @@ def test_an_incident_argus_acted_on_itself_owes_nobody_an_action() -> None:
 @pytest.mark.parametrize(("disproven", "disproven_at"), [(True, ENDED_AT), (False, None)],
                          ids=["disproven", "any-other-ending"])
 def test_a_disproven_alarm_is_published_as_closed_at_the_incident_s_close(
-        disproven: bool, disproven_at: datetime | None) -> None:
+        *, disproven: bool, disproven_at: datetime | None) -> None:
     # Every part that says how an incident ended reads it. The close is the
     # disproof's moment: nothing moves an incident on from disproven.
     Scenario() \
@@ -1965,7 +1966,7 @@ def test_the_answer_is_read_by_the_judge_the_document_was_handed() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("outage_ends_it", [True, False], ids=["last-try", "tries-left"])
-def test_the_answer_is_asked_for_saying_whether_an_outage_ends_it(outage_ends_it: bool) -> None:
+def test_the_answer_is_asked_for_saying_whether_an_outage_ends_it(*, outage_ends_it: bool) -> None:
     # Whether this is the run's last try is the caller's to know; the asking
     # is only told what it comes to.
     an_asker = _asking_that_answers(a_submitted_answer())
@@ -1981,7 +1982,7 @@ def test_the_answer_is_asked_for_saying_whether_an_outage_ends_it(outage_ends_it
                                      disclose=_disclosing_that_returns([]))
         ) \
         .then(
-            _asked_with_an_outage_ending_it(an_asker, outage_ends_it)
+            _asked_with_an_outage_ending_it(an_asker, expected=outage_ends_it)
         )
 
 
@@ -2248,7 +2249,7 @@ def _reviewed_doubting(reviewing: MagicMock,
 
 
 def _reviewed_knowing(reviewing: MagicMock,
-                      reaches_a_cause: bool) -> Assertion[PostmortemDocument]:
+                      *, reaches_a_cause: bool) -> Assertion[PostmortemDocument]:
     """The review was told what the answer said of its own chain."""
     def assertion(dont_care_document: PostmortemDocument) -> bool:
         told = reviewing.call_args.kwargs.get("reaches_a_cause")
@@ -2264,7 +2265,7 @@ def _reviewed_knowing(reviewing: MagicMock,
 
 
 def _reviewed_knowing_whether_it_rests_on_a_reading(
-        reviewing: MagicMock, rests_on_an_unrun_reading: bool) -> Assertion[PostmortemDocument]:
+        reviewing: MagicMock, *, rests_on_an_unrun_reading: bool) -> Assertion[PostmortemDocument]:
     """The review was told whether the answer says its cause rests on a reading
     of the source nothing ran."""
     def assertion(dont_care_document: PostmortemDocument) -> bool:
@@ -2318,7 +2319,7 @@ def _judged_by(asking: MagicMock, judge: LLMClient) -> Assertion[PostmortemDocum
 
 
 def _asked_with_an_outage_ending_it(asking: MagicMock,
-                                    expected: bool) -> Assertion[PostmortemDocument]:
+                                    *, expected: bool) -> Assertion[PostmortemDocument]:
     """The answer was asked for saying whether an outage ends the asking."""
     def assertion(dont_care_document: PostmortemDocument) -> bool:
         handed = asking.call_args.kwargs.get("outage_ends_it")

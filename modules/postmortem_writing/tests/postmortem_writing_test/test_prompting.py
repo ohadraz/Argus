@@ -885,7 +885,7 @@ def test_a_reading_of_a_branch_that_does_not_hold_what_ran_says_what_merging_it_
 @pytest.mark.unit
 @pytest.mark.parametrize("holds_what_ran", [True, None], ids=["holds-it", "not-established"])
 def test_a_reading_whose_branch_holds_what_ran_or_is_not_known_to_says_nothing(
-        holds_what_ran: bool | None) -> None:
+        *, holds_what_ran: bool | None) -> None:
     # The ordinary case says nothing, and so does one nobody established: the
     # note would be a claim the record does not make.
     Scenario() \
@@ -2129,7 +2129,7 @@ def test_an_alert_under_a_minute_after_its_rule_s_wait_is_told_as_coming_when_it
     (None, "")
 ], ids=["held", "did-not-hold", "unread"])
 def test_an_alert_sooner_than_its_rule_s_wait_is_told_as_the_page_says_it(
-        held: bool | None, said: str) -> None:
+        *, held: bool | None, said: str) -> None:
     # Told it came "as soon as that wait ended", the model would read an alert
     # sooner than the wait as one on time - when the condition held before the
     # measured onset, which the page says beside the gap.
@@ -2801,7 +2801,7 @@ def test_an_incident_none_of_whose_metrics_could_be_read_is_told_its_unread_depl
 ])
 def test_an_incident_that_line_is_false_of_is_never_told_there_was_nothing_to_look_back_from(
         why: Unmeasured, onset_at: datetime | None, anchored_at: datetime | None,
-        escalated: bool, deploys: ChannelReading, logs: ChannelReading) -> None:
+        *, escalated: bool, deploys: ChannelReading, logs: ChannelReading) -> None:
     # The line says four things - no minute of metrics, nothing else to date or
     # anchor the walk, no deploys or logs read, and an escalation - and of an
     # incident where any one is untrue, it is false. A walk anchored on the
@@ -4149,7 +4149,7 @@ def test_the_service_is_said_to_be_seen_through_the_log_lines_reaching_into_a_me
     ([f"{to_iso(ONSET - timedelta(minutes=10))} WARN io-shop: some warning"], False)
 ], ids=["a-line-reaches-in", "no-line-reaches-in"])
 def test_an_error_rate_the_metrics_did_not_measure_over_a_gap_points_to_the_logs_in_it(
-        log_lines: list[str], pointed_to: bool) -> None:
+        log_lines: list[str], *, pointed_to: bool) -> None:
     # "Not measured by the metrics" alone, and a model wrote that the error rate
     # over the gap could not be measured - of a gap the shop's own logged rate
     # covered. Pointed to only where a line does reach in.

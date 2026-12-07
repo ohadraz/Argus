@@ -107,7 +107,7 @@ def test_a_split_fleet_running_its_deployment_s_size_says_no_size_beside_it() ->
 
 @pytest.mark.unit
 @pytest.mark.parametrize("on_record", [True, False], ids=["named", "not-on-record"])
-def test_a_converged_deployment_of_one_replica_is_said_in_the_singular(on_record: bool) -> None:
+def test_a_converged_deployment_of_one_replica_is_said_in_the_singular(*, on_record: bool) -> None:
     # "all 1 replicas are running" is the line a reader stops at.
     Scenario() \
         .given(platform := a_platform_reporting(RolloutAccount(
@@ -273,7 +273,7 @@ def test_a_platform_nobody_can_reach_publishes_nothing_read() -> None:
         .then(_nothing_read_was_published(published))
 
 
-def a_half_updated_progress(paused: bool = False) -> RolloutProgress:
+def a_half_updated_progress(*, paused: bool = False) -> RolloutProgress:
     """Six replicas, three on the revision being rolled out."""
     return RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
                            replicas_serving=SOME_FLEET_SIZE,
@@ -298,7 +298,7 @@ def a_deploy_still_serving() -> ChangeEvent:
                        reference=THE_REVISION_STILL_SERVING, summary="dont care")
 
 
-def a_split_fleet(paused: bool = False) -> RolloutAccount:
+def a_split_fleet(*, paused: bool = False) -> RolloutAccount:
     """Half the fleet on the revision going out, half on the one before it."""
     return RolloutAccount(progress=a_half_updated_progress(paused=paused),
                           going_out=a_deploy_being_rolled_out(),

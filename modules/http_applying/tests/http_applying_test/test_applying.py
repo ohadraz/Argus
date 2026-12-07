@@ -44,7 +44,7 @@ def test_a_change_that_never_left_the_process_is_known_not_applied(
     # No connection was had, so nothing was sent and nothing was done.
     Scenario() \
         .when(lambda: known_not_applied("POST", failure)) \
-        .then(the_answer_was(True))
+        .then(the_answer_was(expected=True))
 
 
 @pytest.mark.unit
@@ -62,7 +62,7 @@ def test_a_change_whose_answer_was_lost_may_have_been_applied(failure: Exception
     # what became of it.
     Scenario() \
         .when(lambda: known_not_applied("POST", failure)) \
-        .then(the_answer_was(False))
+        .then(the_answer_was(expected=False))
 
 
 @pytest.mark.unit
@@ -74,7 +74,7 @@ def test_a_change_the_server_answered_it_did_not_handle_is_known_not_applied(
     # not handle the request at all (RFC 9110, 15.6.4).
     Scenario() \
         .when(lambda: known_not_applied("POST", _answered("POST", status))) \
-        .then(the_answer_was(True))
+        .then(the_answer_was(expected=True))
 
 
 @pytest.mark.unit
@@ -84,7 +84,7 @@ def test_a_change_the_server_failed_part_way_may_have_been_applied(status: int) 
     # the answer from behind it: neither says the change was not made.
     Scenario() \
         .when(lambda: known_not_applied("POST", _answered("POST", status))) \
-        .then(the_answer_was(False))
+        .then(the_answer_was(expected=False))
 
 
 @pytest.mark.unit
@@ -98,7 +98,7 @@ def test_a_read_that_failed_applied_nothing(method: str, failure: Exception) -> 
     # A read changes nothing, however its answer went missing.
     Scenario() \
         .when(lambda: known_not_applied(method, failure)) \
-        .then(the_answer_was(True))
+        .then(the_answer_was(expected=True))
 
 
 @pytest.mark.unit
@@ -107,4 +107,4 @@ def test_a_failure_that_is_not_the_transports_may_have_been_applied() -> None:
     # what the server did, so it is not taken to say the change was not made.
     Scenario() \
         .when(lambda: known_not_applied("POST", ValueError("some bug"))) \
-        .then(the_answer_was(False))
+        .then(the_answer_was(expected=False))

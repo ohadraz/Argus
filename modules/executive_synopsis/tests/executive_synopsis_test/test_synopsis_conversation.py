@@ -370,7 +370,7 @@ def _the_overview_from(llm: LLMClient,
                        said: Mapping[str, str] = SOME_FIGURES_SAID,
                        judge: LLMClient | None = None,
                        grounding_for: GroundingFor = Grounding,
-                       outage_ends_it: bool = False) -> Overview:
+                       *, outage_ends_it: bool = False) -> Overview:
     return the_overview(llm, service="io-shop", symptom="Checkout failed",
                         cause="A flag change turned off the path checkout relies on.",
                         figures=SOME_FIGURES, said=said, paging=Paging.ANSWERED,

@@ -67,7 +67,7 @@ def test_a_prepared_database_is_accepted() -> None:
             dont_care_connection := _a_connection()
         ) \
         .when(attempting(lambda: require_schema(
-            dont_care_connection, present=_answering(A_PREPARED_DATABASE)
+            dont_care_connection, present=_answering(present=A_PREPARED_DATABASE)
         ))) \
         .then(_nothing_was_raised())
 
@@ -82,7 +82,7 @@ def test_a_database_with_no_schema_is_refused() -> None:
             dont_care_connection := _a_connection()
         ) \
         .when(attempting(lambda: require_schema(
-            dont_care_connection, present=_answering(A_DATABASE_WITH_NO_SCHEMA)
+            dont_care_connection, present=_answering(present=A_DATABASE_WITH_NO_SCHEMA)
         ))) \
         .then(all_of(
             an_error_was_raised(SchemaNotApplied),
@@ -100,7 +100,7 @@ def test_the_database_asked_about_is_the_one_the_process_holds() -> None:
             the_connection := _a_connection()
         ) \
         .when(lambda: require_schema(
-            the_connection, present=_recording(asked_about, A_PREPARED_DATABASE)
+            the_connection, present=_recording(asked_about, present=A_PREPARED_DATABASE)
         )) \
         .then(lambda _: _it_was_asked_about(asked_about, the_connection))
 
@@ -115,7 +115,7 @@ def test_the_schema_is_found_on_a_connection_handing_out_rows_by_name(postgres: 
             lambda: _asked_on_a_connection_handing_out_rows_by_name()
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 
@@ -224,12 +224,12 @@ def _a_connection() -> psycopg.Connection:
     return connection
 
 
-def _answering(present: bool) -> SchemaPresent:
+def _answering(*, present: bool) -> SchemaPresent:
     """The database's answer, stated rather than asked for."""
     return lambda _: present
 
 
-def _recording(asked_about: list[psycopg.Connection], present: bool) -> SchemaPresent:
+def _recording(asked_about: list[psycopg.Connection], *, present: bool) -> SchemaPresent:
     """The same answer, and a note of what it was asked about."""
     def answer(connection: psycopg.Connection) -> bool:
         asked_about.append(connection)

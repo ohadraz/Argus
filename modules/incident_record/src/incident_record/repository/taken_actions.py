@@ -231,8 +231,8 @@ def complete(
     hypothesis_id: str,
     outcome: Verdict,
     undo_descriptor: UndoDescriptor | None,
-    performed: bool = True,
     *,
+    performed: bool = True,
     left_behind_known: bool,
     undone: Undone | None = None,
     automated_sync_put_back: bool | None = None
@@ -526,8 +526,8 @@ def record(
     outcome: Verdict,
     undo_descriptor: UndoDescriptor | None,
     at: datetime,
-    performed: bool = True,
     *,
+    performed: bool = True,
     left_behind_known: bool,
     undone: Undone | None = None,
     automated_sync_put_back: bool | None = None,
@@ -555,7 +555,7 @@ def record(
             f"claimed: {answered!r}"
         )
 
-    complete(conn, incident_id, hypothesis_id, outcome, undo_descriptor, performed,
+    complete(conn, incident_id, hypothesis_id, outcome, undo_descriptor, performed=performed,
              left_behind_known=left_behind_known, undone=undone,
              automated_sync_put_back=automated_sync_put_back)
 

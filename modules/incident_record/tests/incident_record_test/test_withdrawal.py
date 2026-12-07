@@ -64,7 +64,7 @@ def test_a_withdrawal_that_took_effect_is_published_with_who_reported_it(
                                       publisher_for=_into(published))
         ) \
         .then(all_of(
-            _it_reports(True),
+            _it_reports(expected=True),
             _the_incident_was_published_as_withdrawn(published, incident_id, SOME_REPORT)
         ))
 
@@ -96,7 +96,7 @@ def test_a_withdrawal_that_changed_nothing_publishes_nothing(a_clean_database: N
                                       publisher_for=_into(published))
         ) \
         .then(all_of(
-            _it_reports(False),
+            _it_reports(expected=False),
             _nothing_was_published(published)
         ))
 
@@ -218,7 +218,7 @@ def test_a_withdrawal_whose_account_fails_still_withdraws(a_clean_database: None
                                       publisher_for=failing_on_its_connection)
         ) \
         .then(all_of(
-            _it_reports(True),
+            _it_reports(expected=True),
             _the_incident_is(incident_id, IncidentStatus.WITHDRAWN)
         ))
 
@@ -233,7 +233,7 @@ def _into(published: list[IncidentEvent]) -> PublisherFor:
 
 def _it_ended_when_it_was_said_to(published: list[IncidentEvent],
                                   incident_id: str) -> Assertion[bool]:
-    def assertion(_ended: bool) -> bool:
+    def assertion(_ended: object) -> bool:
         said_at = [event.at for event in published
                    if isinstance(event, StatusChanged)
                    and event.to_status == IncidentStatus.WITHDRAWN]
@@ -261,8 +261,8 @@ def _nobody_is_listening(_conn: psycopg.Connection) -> Publisher:
     return publisher
 
 
-def _it_reports(expected: bool) -> Assertion[bool]:
-    def assertion(withdrawn: bool) -> bool:
+def _it_reports(*, expected: bool) -> Assertion[bool]:
+    def assertion(withdrawn: object) -> bool:
         if withdrawn != expected:
             raise AssertionError(
                 f"Expected the withdrawal to report that it "
@@ -278,7 +278,7 @@ def _it_reports(expected: bool) -> Assertion[bool]:
 def _the_incident_was_published_as_withdrawn(
     published: list[IncidentEvent], incident_id: str, reported: Report
 ) -> Assertion[bool]:
-    def assertion(_withdrawn: bool) -> bool:
+    def assertion(_withdrawn: object) -> bool:
         withdrawals = [
             event for event in published
             if isinstance(event, StatusChanged)
@@ -309,7 +309,7 @@ def _the_incident_was_published_as_withdrawn(
 
 
 def _nothing_was_published(published: list[IncidentEvent]) -> Assertion[bool]:
-    def assertion(_withdrawn: bool) -> bool:
+    def assertion(_withdrawn: object) -> bool:
         if published:
             raise AssertionError(
                 f"Expected nothing to be published, got "
@@ -322,7 +322,7 @@ def _nothing_was_published(published: list[IncidentEvent]) -> Assertion[bool]:
 
 
 def _the_incident_is(incident_id: str, status: IncidentStatus) -> Assertion[bool]:
-    def assertion(_withdrawn: bool) -> bool:
+    def assertion(_withdrawn: object) -> bool:
         with connect_from_env() as conn:
             incident = incidents.get(conn, incident_id)
 

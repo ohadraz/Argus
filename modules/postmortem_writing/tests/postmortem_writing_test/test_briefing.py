@@ -60,7 +60,7 @@ def test_the_postmortem_is_asked_for_one_tool_call_per_turn() -> None:
             lambda: postmortem_policy(dont_care_model, dont_care_effort).one_tool_call_per_turn
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 

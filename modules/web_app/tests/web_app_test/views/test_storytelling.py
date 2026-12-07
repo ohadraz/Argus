@@ -274,7 +274,7 @@ def test_a_change_channel_that_answered_nothing_still_counts_as_read() -> None:
     Scenario() \
         .given(it_was_asked_and_had_nothing := [_changes_showing_nothing()]) \
         .when(lambda: build_story(it_was_asked_and_had_nothing)) \
-        .then(_the_changes_were_read(True))
+        .then(_the_changes_were_read(expected=True))
 
 
 @pytest.mark.unit
@@ -286,7 +286,7 @@ def test_a_change_channel_nobody_asked_is_not_reported_as_read() -> None:
     Scenario() \
         .given(nobody_asked_about_changes := [_metrics_showing(SOME_MINUTE, 0.5)]) \
         .when(lambda: build_story(nobody_asked_about_changes)) \
-        .then(_the_changes_were_read(False))
+        .then(_the_changes_were_read(expected=False))
 
 
 @pytest.mark.unit
@@ -716,7 +716,7 @@ def _the_flag_moves_were_made(expected: list[str]) -> Assertion[Story]:
     return assertion
 
 
-def _the_changes_were_read(expected: bool) -> Assertion[Story]:
+def _the_changes_were_read(*, expected: bool) -> Assertion[Story]:
     def assertion(story: Story) -> bool:
         if story.read_changes is not expected:
             raise AssertionError(

@@ -1490,7 +1490,7 @@ def test_a_branch_that_could_not_be_asked_says_nothing_and_does_not_end_the_work
     (True, SOME_REVISION_THAT_RAN, True, None)
 ], ids=["not-contained", "contained", "nothing-ran", "could-not-be-asked"])
 def test_a_proposal_comes_back_saying_whether_the_branch_read_holds_what_ran(
-        containing: bool, deployed: str | None, unreachable: bool, held: bool | None) -> None:
+        *, containing: bool, deployed: str | None, unreachable: bool, held: bool | None) -> None:
     # The write-up reads it too. A fix written against a branch that does not
     # hold what ran changes nothing that runs once merged - not until a deploy
     # carries it - and only the opening ever knew. `None` where nothing was
@@ -1511,7 +1511,7 @@ def test_a_proposal_comes_back_saying_whether_the_branch_read_holds_what_ran(
                 **repository.ports()
             )
         ) \
-        .then(_it_held_what_ran(held))
+        .then(_it_held_what_ran(expected=held))
 
 
 @pytest.mark.unit
@@ -1531,7 +1531,7 @@ def test_nothing_to_change_comes_back_saying_whether_the_branch_read_holds_what_
                 **a_repository(containing_what_ran=False).ports()
             )
         ) \
-        .then(_it_held_what_ran(False))
+        .then(_it_held_what_ran(expected=False))
 
 
 @pytest.mark.unit
@@ -3082,7 +3082,9 @@ def test_a_walk_whose_patches_never_bring_a_test_opens_nothing() -> None:
     ("tests/io_shop/spend_summary_test.py", False),
     ("tests/io_shop/conftest.py", True)
 ], ids=["test-prefix", "test-suffix", "conftest-alone"])
-def test_a_test_is_known_by_the_name_pytest_collects_it_under(path: str, sent_back: bool) -> None:
+def test_a_test_is_known_by_the_name_pytest_collects_it_under(
+    path: str, *, sent_back: bool
+) -> None:
     # Both of pytest's own patterns, and nothing else: a file beside the tests
     # that the runner never collects is not one, so a patch whose only such file
     # is a conftest is sent back, and the rewrite bringing a test is the one
@@ -3540,7 +3542,7 @@ def test_the_fix_proposed_carries_what_the_code_outside_its_patch_does_with_it()
 @pytest.mark.parametrize("needs_code_outside", [False, True],
                          ids=["opened", "needs-code-outside"])
 def test_the_uses_outside_the_patch_come_back_saying_whether_their_files_ran_as_read(
-        needs_code_outside: bool) -> None:
+        *, needs_code_outside: bool) -> None:
     # Compared once the model has answered, as the files its reading names are,
     # whichever way it answered: the write-up applies these lines to what ran
     # only where their files ran as the branch holds them.
@@ -3675,7 +3677,7 @@ def test_a_patch_file_that_is_not_python_is_proposed_as_it_arrived() -> None:
     ("open_pull_request", True)
 ], ids=["the-branch", "the-pull-request"])
 def test_a_repository_that_refused_the_work_is_not_reported_as_a_proposal(
-        refusing: str, left_on_a_branch: bool) -> None:
+        refusing: str, *, left_on_a_branch: bool) -> None:
     # Raised rather than answered with nothing. "No fix was found" and "the fix
     # could not be pushed" reach the same human and only one of them would be
     # true - and the second is a thing somebody can go and fix.
@@ -3715,13 +3717,13 @@ def test_a_repository_that_refused_the_work_is_not_reported_as_a_proposal(
                 an_error_was_raised(FixNotProposed),
                 the_error_mentioned("the repository refused the work"),
                 _the_reading_carried_was(some_reading),
-                _the_branch_carried_was(repository, left_on_a_branch)
+                _the_branch_carried_was(repository, left_on_a_branch=left_on_a_branch)
             )
         )
 
 
 def _the_branch_carried_was(repository: _Repository,
-                            left_on_a_branch: bool) -> Assertion[Exception | None]:
+                            *, left_on_a_branch: bool) -> Assertion[Exception | None]:
     """The branch the fix was written to where the write landed, and none where
     it did not."""
     def assertion(error: Exception | None) -> bool:
@@ -4764,7 +4766,7 @@ def _it_explained(explanation: str) -> Assertion[ProposedFix]:
     return assertion
 
 
-def _it_held_what_ran(expected: bool | None) -> Assertion[ProposedFix]:
+def _it_held_what_ran(*, expected: bool | None) -> Assertion[ProposedFix]:
     def assertion(came_back: ProposedFix) -> bool:
         if came_back.holds_what_ran is not expected:
             raise AssertionError(
@@ -5232,7 +5234,7 @@ class _Repository:
                  found: list[str],
                  reading_like: list[str],
                  whose_index_says: str,
-                 containing_what_ran: bool,
+                 *, containing_what_ran: bool,
                  serving: list[ToolDefinition],
                  whose_code_outside_is: CodeOutsideThePatch) -> None:
         self.read_tier_tools: Any = create_autospec(
@@ -5302,7 +5304,7 @@ def a_repository(holding: list[str] | None = None,
                  where: list[str] | None = None,
                  reading_like: list[str] | None = None,
                  whose_index_says: str = "",
-                 containing_what_ran: bool = True,
+                 *, containing_what_ran: bool = True,
                  serving: list[ToolDefinition] | None = None,
                  whose_code_outside_is: CodeOutsideThePatch | None = None) -> _Repository:
     """The repository as the loop sees it - indexed, and current unless said.
@@ -5324,9 +5326,9 @@ def a_repository(holding: list[str] | None = None,
             f"{SOME_PATH}:4-9\n{SOME_SOURCE}"
         ],
         whose_index_says,
-        containing_what_ran,
-        serving or [],
-        whose_code_outside_is or CodeOutsideThePatch(uses=[], defined={})
+        containing_what_ran=containing_what_ran,
+        serving=serving or [],
+        whose_code_outside_is=whose_code_outside_is or CodeOutsideThePatch(uses=[], defined={})
     )
 
 

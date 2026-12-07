@@ -1375,7 +1375,7 @@ def test_a_message_that_bore_on_nothing_is_not_on_the_timeline(meaning: Meaning,
                 _no_line_of_the_timeline_says("some words"),
                 _no_line_of_the_timeline_says("Classified the message"),
                 _no_line_of_the_timeline_says("some answer"),
-                _says_people_wrote(False)
+                _says_people_wrote(expected=False)
             ))
 
 
@@ -1405,7 +1405,7 @@ def test_a_lead_the_investigation_weighed_is_on_the_timeline(standing: Standing,
             .then(all_of(
                 _the_timeline_holds("A person",
                                     "Wrote in the incident's thread: the cache was flushed"),
-                _says_people_wrote(True)
+                _says_people_wrote(expected=True)
             ))
 
 
@@ -1881,7 +1881,7 @@ def test_an_incident_watched_and_never_seen_to_recover_says_so(a_clean_database:
             ) \
             .then(all_of(
                 _carries_no_recovery(),
-                _was_watched_and_never_recovered(True)
+                _was_watched_and_never_recovered(expected=True)
             ))
 
 
@@ -1903,7 +1903,7 @@ def test_a_recovery_confirmed_without_a_minute_is_not_said_never_to_have_come(
                                                        recovered_minute=None))
             ) \
             .then(
-                _was_watched_and_never_recovered(False)
+                _was_watched_and_never_recovered(expected=False)
             )
 
 
@@ -1921,7 +1921,7 @@ def test_an_incident_nobody_watched_is_not_said_never_to_have_recovered(
                 lambda: gather_evidence(conn, incident_id)
             ) \
             .then(
-                _was_watched_and_never_recovered(False)
+                _was_watched_and_never_recovered(expected=False)
             )
 
 
@@ -1942,7 +1942,7 @@ def test_an_incident_argus_escalated_is_said_to_have_been_handed_to_a_person(
                 lambda: _the_evidence_after_publishing(conn, incident_id, the_escalation)
             ) \
             .then(
-                _was_escalated(True)
+                _was_escalated(expected=True)
             )
 
 
@@ -1952,7 +1952,7 @@ def test_an_incident_argus_escalated_is_said_to_have_been_handed_to_a_person(
     (IncidentStatus.ESCALATED, False)
 ], ids=["disproven", "any-other-ending"])
 def test_an_incident_argus_closed_as_disproven_is_said_to_have_been(
-        ending: IncidentStatus, disproven: bool, a_clean_database: None) -> None:
+        ending: IncidentStatus, *, disproven: bool, a_clean_database: None) -> None:
     # How the incident ended, off its row: measured as an incident, an alarm
     # there was none of read as a service broken from the alert and never back.
     with connect_from_env() as conn:
@@ -1964,7 +1964,7 @@ def test_an_incident_argus_closed_as_disproven_is_said_to_have_been(
                 lambda: gather_evidence(conn, incident_id)
             ) \
             .then(
-                _was_disproven(disproven)
+                _was_disproven(expected=disproven)
             )
 
 
@@ -1980,7 +1980,7 @@ def test_an_incident_argus_never_escalated_is_not_said_to_have_been_handed_over(
                 lambda: gather_evidence(conn, incident_id)
             ) \
             .then(
-                _was_escalated(False)
+                _was_escalated(expected=False)
             )
 
 
@@ -2174,7 +2174,7 @@ def test_an_action_says_whether_the_walk_put_it_back(
     outcome: Verdict,
     undo: UndoDescriptor | None,
     undone: Undone | None,
-    put_back: bool,
+    *, put_back: bool,
     a_clean_database: None
 ) -> None:
     # As a fact, not only in the standing's words: the write-up is asked what
@@ -2436,7 +2436,7 @@ def test_an_action_with_no_way_back_is_said_to_leave_nothing_to_put_back(
 ])
 def test_an_action_standing_with_automatic_sync_stopped_says_whose(
     outcome: Verdict,
-    was_syncing_itself: bool,
+    *, was_syncing_itself: bool,
     undone: Undone | None,
     paused: str | None,
     a_clean_database: None
@@ -2494,7 +2494,7 @@ def test_an_action_is_said_in_words(a_clean_database: None) -> None:
 @pytest.mark.component
 @pytest.mark.parametrize("announced", [True, False], ids=["off-its-line", "off-its-row"])
 def test_a_pin_is_said_with_the_card_it_held_the_pods_to(a_clean_database: None,
-                                                         announced: bool) -> None:
+                                                         *, announced: bool) -> None:
     # Said without it, an overview that also spoke of purchases held for
     # review read "held the pods" as a pause. Off the account's line where
     # there is one, and off the row's undo descriptor where there is none.
@@ -2941,7 +2941,7 @@ def test_the_evidence_carries_which_branch_code_fix_read_off_the_reading_that_st
                 lambda: gather_evidence(conn, incident_id)
             ) \
             .then(
-                _carries_what_code_fix_read("main", False)
+                _carries_what_code_fix_read("main", holds_what_ran=False)
             )
 
 
@@ -2955,7 +2955,7 @@ def test_the_evidence_carries_which_branch_code_fix_read_off_the_reading_that_st
      False)
 ], ids=["not-opened", "not-warranted", "proposed"])
 def test_the_evidence_carries_whether_the_fix_that_stands_needs_code_outside(
-    outcome: FixOutcome, pull_request: OpenedPullRequest | None, needs_code_outside: bool,
+    outcome: FixOutcome, pull_request: OpenedPullRequest | None, *, needs_code_outside: bool,
     a_clean_database: None
 ) -> None:
     # A fix needing code outside the repository was written and not kept, and
@@ -2974,7 +2974,7 @@ def test_the_evidence_carries_whether_the_fix_that_stands_needs_code_outside(
                 lambda: gather_evidence(conn, incident_id)
             ) \
             .then(
-                _carries_a_fix_needing_code_outside(needs_code_outside)
+                _carries_a_fix_needing_code_outside(expected=needs_code_outside)
             )
 
 
@@ -2985,7 +2985,7 @@ def test_the_evidence_carries_whether_the_fix_that_stands_needs_code_outside(
     (False, None)
 ], ids=["left-on-a-branch", "on-no-branch", "nothing-written"])
 def test_the_evidence_carries_a_fix_code_fix_wrote_and_could_not_propose(
-    unproposed: bool, branch: str | None, a_clean_database: None
+    *, unproposed: bool, branch: str | None, a_clean_database: None
 ) -> None:
     # GitHub answered 500 to the pull request, and the fix stayed on the branch
     # it had been written to with nothing saying so: no item opened its pull
@@ -3003,7 +3003,7 @@ def test_the_evidence_carries_a_fix_code_fix_wrote_and_could_not_propose(
                 lambda: gather_evidence(conn, incident_id)
             ) \
             .then(
-                _carries_a_fix_unproposed_on(unproposed, branch)
+                _carries_a_fix_unproposed_on(unproposed=unproposed, branch=branch)
             )
 
 
@@ -3751,7 +3751,7 @@ def _an_action_taken(conn: psycopg.Connection,
                      outcome: Verdict,
                      undo_descriptor: UndoDescriptor | None,
                      summary: str = "dont care",
-                     performed: bool = True,
+                     *, performed: bool = True,
                      left_behind_known: bool = True,
                      number: int = 1,
                      undone: Undone | None = None,
@@ -4063,7 +4063,7 @@ def _carries_no_report() -> Assertion[IncidentEvidence]:
     return assertion
 
 
-def _was_escalated(expected: bool) -> Assertion[IncidentEvidence]:
+def _was_escalated(*, expected: bool) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
         if evidence.escalated != expected:
             raise AssertionError(
@@ -4076,7 +4076,7 @@ def _was_escalated(expected: bool) -> Assertion[IncidentEvidence]:
     return assertion
 
 
-def _was_disproven(expected: bool) -> Assertion[IncidentEvidence]:
+def _was_disproven(*, expected: bool) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
         if evidence.disproven != expected:
             raise AssertionError(
@@ -4113,7 +4113,7 @@ def _names_whose_service_failed(expected: ServiceDependency) -> Assertion[Incide
     return assertion
 
 
-def _was_watched_and_never_recovered(expected: bool) -> Assertion[IncidentEvidence]:
+def _was_watched_and_never_recovered(*, expected: bool) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
         if evidence.watched_and_never_recovered != expected:
             raise AssertionError(
@@ -4257,7 +4257,7 @@ def _carries_the_uses_outside(expected: list[CodeUse]) -> Assertion[IncidentEvid
 
 
 def _carries_what_code_fix_read(branch: str | None,
-                                holds_what_ran: bool | None) -> Assertion[IncidentEvidence]:
+                                *, holds_what_ran: bool | None) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
         read = (evidence.fix_branch_read, evidence.fix_holds_what_ran)
 
@@ -4271,7 +4271,7 @@ def _carries_what_code_fix_read(branch: str | None,
     return assertion
 
 
-def _carries_a_fix_unproposed_on(unproposed: bool,
+def _carries_a_fix_unproposed_on(*, unproposed: bool,
                                  branch: str | None) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
         if (evidence.fix_unproposed is not unproposed
@@ -4286,7 +4286,7 @@ def _carries_a_fix_unproposed_on(unproposed: bool,
     return assertion
 
 
-def _carries_a_fix_needing_code_outside(expected: bool) -> Assertion[IncidentEvidence]:
+def _carries_a_fix_needing_code_outside(*, expected: bool) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
         if evidence.fix_needs_code_outside is not expected:
             raise AssertionError(
@@ -4625,7 +4625,7 @@ def _told_in_its_thread(conn: psycopg.Connection,
     return assertion
 
 
-def _says_people_wrote(expected: bool) -> Assertion[IncidentEvidence]:
+def _says_people_wrote(*, expected: bool) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
         if evidence.people_wrote != expected:
             raise AssertionError(
@@ -4858,11 +4858,11 @@ def test_whether_a_line_may_support_a_rule_out_reaches_the_timeline(
                 lambda: _the_evidence_after_publishing(conn, incident_id, some_request)
             ) \
             .then(
-                _the_timeline_closes_on_a_line_that_may_rule_out(some_request.may_rule_out)
+                _the_timeline_closes_on_a_line_that_may_rule_out(expected=some_request.may_rule_out)
             )
 
 
-def _the_timeline_closes_on_a_line_that_may_rule_out(expected: bool
+def _the_timeline_closes_on_a_line_that_may_rule_out(*, expected: bool
                                                      ) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
         last = evidence.timeline[-1] if evidence.timeline else None
@@ -5197,7 +5197,7 @@ def test_a_refuted_action_s_sync_is_said_stopped_unless_its_put_back_resumed_it(
     pytest.param(None, A_ROLLBACK_THAT_SUSPENDED_SYNC.application, id="nobody-can-say")
 ])
 def test_a_put_back_not_established_names_a_stopped_sync_only_where_it_did_not_come_back(
-    sync_put_back: bool | None,
+    *, sync_put_back: bool | None,
     paused: str | None,
     a_clean_database: None
 ) -> None:

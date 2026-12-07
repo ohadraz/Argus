@@ -322,7 +322,7 @@ def test_no_flag_change_proposes_nothing() -> None:
         )
 
 
-def _the_action_proposed_sets(flag: str, enabled: bool) -> Assertion[Action | None]:
+def _the_action_proposed_sets(flag: str, *, enabled: bool) -> Assertion[Action | None]:
     def assertion(action: Action | None) -> bool:
         if not isinstance(action, RevertFeatureFlag):
             raise AssertionError(
@@ -341,7 +341,7 @@ def _the_action_proposed_sets(flag: str, enabled: bool) -> Assertion[Action | No
     return assertion
 
 
-def _the_undo_records(flag: str, was_enabled: bool) -> Assertion[Action | None]:
+def _the_undo_records(flag: str, *, was_enabled: bool) -> Assertion[Action | None]:
     def assertion(action: Action | None) -> bool:
         if not isinstance(action, RevertFeatureFlag):
             raise AssertionError(

@@ -258,7 +258,7 @@ def test_a_delivery_of_something_argus_does_not_act_on_is_irrelevant(stand_up: _
     pytest.param(THE_SECRET, True, id="altered-after-it-was-signed")
 ])
 def test_a_delivery_the_platform_did_not_sign_as_it_arrived_is_unverified(
-    stand_up: _StandsUp, pagerduty: str, signed_with: str, altered: bool
+    stand_up: _StandsUp, pagerduty: str, signed_with: str, *, altered: bool
 ) -> None:
     # What a forged "a person resolved this" looks like. Believed, it would end
     # an incident nobody ended.

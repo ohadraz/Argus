@@ -152,7 +152,7 @@ def test_whether_a_branch_holds_a_revision_compares_the_revision_to_the_branch()
     Scenario() \
         .when(lambda: GitHubReads(some_settings(), get).contains(SOME_BRANCH, SOME_REVISION)) \
         .then(all_of(
-            the_answer_was(True),
+            the_answer_was(expected=True),
             _a_request_ended_with(get, f"/compare/{SOME_REVISION}{BETWEEN}{SOME_BRANCH}")
         ))
 

@@ -238,7 +238,7 @@ def test_a_withdrawn_incident_is_neither_moved_nor_said_to_have_moved(
             )
         ) \
         .then(all_of(
-            _the_transition_reported(False),
+            _the_transition_reported(expected=False),
             _the_incident_is(incident_id, IncidentStatus.WITHDRAWN),
             _the_stream_never_said(incident_id, SOME_STATUS)
         ))
@@ -393,7 +393,7 @@ def test_a_verdict_keeps_whether_its_put_back_restored_the_sync(
             )
         ) \
         .then(
-            _the_action_keeps_its_sync_as(incident_id, a_candidate.id, True)
+            _the_action_keeps_its_sync_as(incident_id, a_candidate.id, expected=True)
         )
 
 
@@ -1063,7 +1063,7 @@ def _the_incident_is(incident_id: str, status: IncidentStatus) -> Assertion[None
 
 
 def _the_incident_ended_at(incident_id: str, moment: datetime) -> Assertion[bool]:
-    def assertion(_moved: bool) -> bool:
+    def assertion(_moved: object) -> bool:
         with connect_from_env() as conn:
             incident = incidents.get(conn, incident_id)
 
@@ -1221,7 +1221,7 @@ def _the_action_records_the_outcome(incident_id: str,
 
 def _the_action_keeps_its_sync_as(incident_id: str,
                                   hypothesis_id: str,
-                                  expected: bool | None) -> Assertion[None]:
+                                  *, expected: bool | None) -> Assertion[None]:
     def assertion(_result: None) -> bool:
         with connect_from_env() as conn:
             taken = taken_actions.get_action_for_hypothesis(conn, incident_id, hypothesis_id)
@@ -1348,8 +1348,8 @@ def _the_narration_reports_the_verdict(incident_id: str,
     return assertion
 
 
-def _the_transition_reported(expected: bool) -> Assertion[bool]:
-    def assertion(moved: bool) -> bool:
+def _the_transition_reported(*, expected: bool) -> Assertion[bool]:
+    def assertion(moved: object) -> bool:
         if moved != expected:
             raise AssertionError(
                 f"Expected the transition to report that it "
@@ -1364,7 +1364,7 @@ def _the_transition_reported(expected: bool) -> Assertion[bool]:
 
 def _the_stream_never_said(incident_id: str,
                            status: IncidentStatus) -> Assertion[bool]:
-    def assertion(_result: bool) -> bool:
+    def assertion(_result: object) -> bool:
         with connect_from_env() as conn:
             narrated = events.get_by_incident(conn, incident_id)
 
@@ -1562,7 +1562,7 @@ def test_this_walk_s_plan_is_on_a_claim_written_with_none_for_anybody_who_reads_
 )
 def test_this_walk_s_plan_leaves_a_planned_or_moved_on_row_as_it_was(
     a_plan_already_on_it: Planned[UndoDescriptor] | None,
-    moved_on: bool,
+    *, moved_on: bool,
     a_clean_database: None
 ) -> None:
     # A plan already on a claim is the one its write compares with, and a row
@@ -1762,7 +1762,7 @@ def test_no_action_is_on_file_for_an_incident_that_announced_none(
             lambda: records.action_announced(incident_id, a_candidate.id)
         ) \
         .then(
-            _the_answers_were(False)
+            _the_answers_were(expected=False)
         )
 
 
@@ -1798,7 +1798,7 @@ def test_a_step_run_again_takes_back_what_its_interrupted_attempt_wrote_and_says
                                                             a_step_run_again)
         ) \
         .then(all_of(
-            the_answer_was(True),
+            the_answer_was(expected=True),
             _the_candidates_are(incident_id, [an_earlier_candidate.id]),
             _the_lines_are(incident_id, [an_earlier_line.id, a_step_run_again.id]),
             _the_candidates_are(another_incident_id, [another_incidents_candidate.id]),
@@ -1829,7 +1829,7 @@ def test_a_step_whose_interrupted_attempt_wrote_nothing_is_run_again_without_a_w
                                                             a_step_run_again)
         ) \
         .then(all_of(
-            the_answer_was(False),
+            the_answer_was(expected=False),
             _the_candidates_are(incident_id, [an_earlier_candidate.id]),
             _the_lines_are(incident_id, [an_earlier_line.id])
         ))
@@ -1945,7 +1945,7 @@ def _a_publisher_that_counts_the_candidates(seen: list[list[str]],
 
 
 def _outside_still_saw(seen: list[list[str]], expected: list[str]) -> Assertion[bool]:
-    def assertion(dont_care_answer: bool) -> bool:
+    def assertion(dont_care_answer: object) -> bool:
         if seen != [expected]:
             raise AssertionError(
                 f"Expected a reader outside the discard to see the candidates {expected} "

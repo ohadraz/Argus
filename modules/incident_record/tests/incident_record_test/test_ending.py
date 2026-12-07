@@ -151,12 +151,12 @@ def test_an_incident_nobody_ended_is_still_wanted() -> None:
             nobody_ended_it := _an_ending_of(None)
         ) \
         .when(
-            lambda: wanted_until_a_person_ends_it(nobody_ended_it, _held(True))(
+            lambda: wanted_until_a_person_ends_it(nobody_ended_it, _held(still=True))(
                 DONT_CARE_INCIDENT_ID
             )
         ) \
         .then(
-            _it_is_wanted(True)
+            _it_is_wanted(expected=True)
         )
 
 
@@ -171,12 +171,12 @@ def test_an_incident_a_person_ended_is_no_longer_wanted(ending: IncidentStatus) 
             a_person_ended_it := _an_ending_of(ending)
         ) \
         .when(
-            lambda: wanted_until_a_person_ends_it(a_person_ended_it, _held(True))(
+            lambda: wanted_until_a_person_ends_it(a_person_ended_it, _held(still=True))(
                 DONT_CARE_INCIDENT_ID
             )
         ) \
         .then(
-            _it_is_wanted(False)
+            _it_is_wanted(expected=False)
         )
 
 
@@ -185,7 +185,7 @@ def test_an_incident_a_person_ended_is_no_longer_wanted(ending: IncidentStatus) 
                          [(IncidentStatus.RESOLVED, True), (IncidentStatus.WITHDRAWN, False)],
                          ids=["resolved", "withdrawn"])
 def test_a_step_only_a_withdrawal_stops_is_still_wanted_after_a_resolution(
-    ending: IncidentStatus, wanted: bool
+    ending: IncidentStatus, *, wanted: bool
 ) -> None:
     # The investigation's question. A person who reported the incident
     # resolved is owed the write-up, and its cause is what the investigation
@@ -196,13 +196,13 @@ def test_a_step_only_a_withdrawal_stops_is_still_wanted_after_a_resolution(
             a_person_ended_it := _an_ending_of(ending)
         ) \
         .when(
-            lambda: wanted_until_a_person_ends_it(a_person_ended_it, _held(True),
+            lambda: wanted_until_a_person_ends_it(a_person_ended_it, _held(still=True),
                                                   stops_for=frozenset({IncidentStatus.WITHDRAWN}))(
                 DONT_CARE_INCIDENT_ID
             )
         ) \
         .then(
-            _it_is_wanted(wanted)
+            _it_is_wanted(expected=wanted)
         )
 
 
@@ -215,7 +215,7 @@ def test_the_question_asks_about_the_incident_it_was_asked_about() -> None:
             recording := _an_ending_recording_who_it_asks_about(asked)
         ) \
         .when(
-            lambda: wanted_until_a_person_ends_it(recording, _held(True))("some-incident")
+            lambda: wanted_until_a_person_ends_it(recording, _held(still=True))("some-incident")
         ) \
         .then(
             _it_asked_about(asked, "some-incident")
@@ -230,7 +230,7 @@ def test_an_incident_whose_run_was_taken_back_is_not_answered_but_told_lost() ->
     Scenario() \
         .given(
             nobody_ended_it := _an_ending_of(None),
-            taken_back := _held(False)
+            taken_back := _held(still=False)
         ) \
         .when(attempting(
             lambda: wanted_until_a_person_ends_it(nobody_ended_it, taken_back)(
@@ -245,7 +245,7 @@ def test_an_incident_whose_run_was_taken_back_is_not_answered_but_told_lost() ->
 @pytest.mark.component
 @pytest.mark.parametrize("taken_back", [False, True], ids=["still-its-claim", "taken-back"])
 def test_a_run_is_still_held_while_its_claim_is_the_one_the_run_is_at(
-    taken_back: bool, a_clean_database: None
+    *, taken_back: bool, a_clean_database: None
 ) -> None:
     holding = Holding()
 
@@ -258,7 +258,7 @@ def test_a_run_is_still_held_while_its_claim_is_the_one_the_run_is_at(
             lambda: _asked_while_holding(holding, held, still_held_via(connect_from_env, holding))
         ) \
         .then(
-            _it_is_held(not taken_back)
+            _it_is_held(expected=not taken_back)
         )
 
 
@@ -274,11 +274,11 @@ def test_a_process_holding_no_run_has_none_to_lose() -> None:
             lambda: still_held_via(_no_connections_at_all, holding)()
         ) \
         .then(
-            _it_is_held(True)
+            _it_is_held(expected=True)
         )
 
 
-def _held(still: bool) -> StillHeld:
+def _held(*, still: bool) -> StillHeld:
     def still_held() -> bool:
         return still
 
@@ -314,8 +314,8 @@ def _no_connections_at_all() -> Any:
     raise AssertionError("Expected nothing asked of the database, and it was.")
 
 
-def _it_is_held(expected: bool) -> Assertion[bool]:
-    def assertion(held: bool) -> bool:
+def _it_is_held(*, expected: bool) -> Assertion[bool]:
+    def assertion(held: object) -> bool:
         if held is not expected:
             raise AssertionError(
                 f"Expected the run {"still" if expected else "no longer"} held by this "
@@ -342,8 +342,8 @@ def _an_ending_recording_who_it_asks_about(asked: list[str]) -> EndedByAPerson:
     return ended_by_a_person
 
 
-def _it_is_wanted(expected: bool) -> Assertion[bool]:
-    def assertion(wanted: bool) -> bool:
+def _it_is_wanted(*, expected: bool) -> Assertion[bool]:
+    def assertion(wanted: object) -> bool:
         if wanted is not expected:
             raise AssertionError(
                 f"Expected the incident {"still" if expected else "no longer"} wanted, "
@@ -356,7 +356,7 @@ def _it_is_wanted(expected: bool) -> Assertion[bool]:
 
 
 def _it_asked_about(asked: list[str], incident_id: str) -> Assertion[bool]:
-    def assertion(dont_care_wanted: bool) -> bool:
+    def assertion(dont_care_wanted: object) -> bool:
         if asked != [incident_id]:
             raise AssertionError(
                 f"Expected one question about [{incident_id}], got {asked}."

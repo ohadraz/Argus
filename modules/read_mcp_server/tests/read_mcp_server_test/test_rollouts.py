@@ -199,7 +199,7 @@ def test_a_platform_that_did_not_answer_is_not_counted_as_converged(
         .then(an_error_was_raised(RolloutUnreadable))
 
 
-def a_fleet_half_updated(paused: bool = False) -> RolloutProgress:
+def a_fleet_half_updated(*, paused: bool = False) -> RolloutProgress:
     """Six replicas, three on the revision being rolled out."""
     return RolloutProgress(
         replicas_wanted=SOME_FLEET_SIZE,

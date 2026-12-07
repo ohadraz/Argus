@@ -288,7 +288,7 @@ def test_the_history_is_every_deployment_in_the_order_the_platform_serves_it(
                          EVERY_WAY_WHOSE_A_CHANGE_IS_TOLD)
 def test_whose_a_deployment_is_is_told_by_the_account_that_started_it(
     stand_up: _StandsUpToRead, configured: str | None, recorded: str | None,
-    made_by_argus: bool | None
+    *, made_by_argus: bool | None
 ) -> None:
     started = HistoryEntry(history_id=THE_ENTRY_RUNNING.history_id, revision=SOME_REVISION,
                            deployed_at=THE_ENTRY_RUNNING.deployed_at, initiated_by=recorded)

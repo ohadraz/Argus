@@ -122,7 +122,7 @@ def synopsis_policy(model: str, effort: Reasoning) -> ModelPolicy:
     return ModelPolicy(model=model, effort=effort, one_tool_call_per_turn=True)
 
 
-def paging_of(paged: bool | None, responders: int | None) -> Paging:
+def paging_of(*, paged: bool | None, responders: int | None) -> Paging:
     """Why the response has figures or none, read off whether a page went out
     and how many answered it - the count alone is nobody both for a page
     nobody acknowledged and for no page."""
@@ -147,6 +147,7 @@ def overview_ask(service: str,
                  cause: str | None,
                  figures: Mapping[str, str],
                  paging: Paging,
+                 *,
                  disproven: bool,
                  resolution: Sequence[str]) -> Transcript:
     """The finished incident in one message, and what the overview must and

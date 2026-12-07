@@ -268,7 +268,7 @@ def judged_as(stored: str) -> str:
 
 def argus_is_triggered_with_alert(
     payload: dict[str, Any],
-    a_false_alarm: bool = False
+    *, a_false_alarm: bool = False
 ) -> Callable[[], httpx2.Response]:
     """Fires the alert, and waits for everything it starts.
 
@@ -898,7 +898,8 @@ def the_model_answers_from(recording: str,
         with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL,
                            timeout=REQUEST_TIMEOUT_SECONDS) as control:
             control.post("/double-control/reset").raise_for_status()
-            _seed_the_answers(control, recording, less_code_fix, less_postmortem)
+            _seed_the_answers(control, recording, less_code_fix=less_code_fix,
+                              less_postmortem=less_postmortem)
         if not less_postmortem:
             _seed_the_judge(recording)
 
@@ -941,7 +942,7 @@ def the_held_model_answers_from(recording: str, *,
         _seed_the_judge(recording)
         with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL,
                            timeout=REQUEST_TIMEOUT_SECONDS) as control:
-            _seed_the_answers(control, recording, less_code_fix)
+            _seed_the_answers(control, recording, less_code_fix=less_code_fix)
             control.post("/double-control/release").raise_for_status()
 
         return True
@@ -980,7 +981,7 @@ def the_held_call_arrived() -> None:
 
 def _seed_the_answers(control: httpx2.Client,
                       recording: str,
-                      less_code_fix: bool,
+                      *, less_code_fix: bool,
                       less_postmortem: bool = False) -> None:
     """Queues every answer recorded for this case, in order, each once."""
     stored = stored_as(recording)

@@ -1459,7 +1459,7 @@ def _an_incident_was_opened_by(service: str,
                                alert_name: str | None,
                                rule_uid: str | None,
                                scenario: str | None,
-                               a_false_alarm: bool) -> str:
+                               *, a_false_alarm: bool) -> str:
     """Fires the alert and returns the incident the webhook wrote down.
 
     Two ways in, and which one is used is the recording's to say. A named alert
@@ -1889,7 +1889,7 @@ def _the_old_walk_is_put_back(stored: str) -> None:
 def _the_held_call_is_the_answer(stored: str,
                                  answer: int,
                                  shift: timedelta | None,
-                                 dry: bool) -> None:
+                                 *, dry: bool) -> None:
     """Refuses the held call, at no cost, unless every answer before it was
     asked what it was recorded to, as the double compares a question, and it
     is the call the set's `answer`th answer was given to - offered the tools
@@ -2052,7 +2052,7 @@ def _moved_back(name: str, shift: timedelta) -> None:
         save_arrival(name, arrived - shift)
 
 
-def _the_write_up_was_asked_nothing_new(stored: str, refusing: bool = True) -> None:
+def _the_write_up_was_asked_nothing_new(stored: str, *, refusing: bool = True) -> None:
     """Refuses, at no cost, a run whose write-up was asked a question other
     than the one its recording answered.
 
@@ -2089,7 +2089,7 @@ def _the_write_up_was_asked_nothing_new(stored: str, refusing: bool = True) -> N
     )
 
 
-def _the_walk_is_taken_from(source: str, stored: str, whole: bool = False) -> None:
+def _the_walk_is_taken_from(source: str, stored: str, *, whole: bool = False) -> None:
     """Makes `stored` the walk `source` recorded, less Code-Fix's answers
     unless `whole`, with `source`'s write-up and anchor beside it.
 
@@ -2267,7 +2267,7 @@ class _CaptureMode(Enum):
 def _capture(recording: _Recording,
              service: str,
              mode: _CaptureMode,
-             over_a_moved_write_up: bool = False,
+             *, over_a_moved_write_up: bool = False,
              from_answer: int | None = None,
              dry: bool = False) -> None:
     """Drives the one incident this recording is of, and says what came of it.
@@ -2393,7 +2393,7 @@ def _capture(recording: _Recording,
 
         incident_id = _an_incident_was_opened_by(
             service, recording.alert_name, staged.rule_uid, recording.scenario,
-            recording.a_false_alarm
+            a_false_alarm=recording.a_false_alarm
         )
     except BaseException:
         if from_answer is not None:
@@ -2437,7 +2437,7 @@ def _capture(recording: _Recording,
         if from_answer is not None:
             _the_write_up_was_asked_for(incident_id, recording.may_take_seconds,
                                         what=f"answer [{from_answer}]")
-            _the_held_call_is_the_answer(stored, from_answer, shift, dry)
+            _the_held_call_is_the_answer(stored, from_answer, shift, dry=dry)
 
             if dry:
                 return

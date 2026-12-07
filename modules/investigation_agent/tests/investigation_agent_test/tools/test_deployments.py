@@ -273,7 +273,7 @@ def test_the_channel_records_no_reading() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize("lists_every_file", [True, False], ids=["whole", "short"])
 def test_what_the_deployment_changed_is_published_as_it_was_read(
-        lists_every_file: bool) -> None:
+        *, lists_every_file: bool) -> None:
     # Under the revision the model named, every line unedited: the write-up
     # names the deploy that carried a change by what its own diff shows, and a
     # summary of the diff would leave it nothing to find that in. And whether
@@ -292,7 +292,8 @@ def test_what_the_deployment_changed_is_published_as_it_was_read(
             )
         ) \
         .then(_what_was_read_was_published(
-            published, THE_REVISION_DEPLOYED, WHAT_THE_READ_TIER_READ, lists_every_file
+            published, THE_REVISION_DEPLOYED, WHAT_THE_READ_TIER_READ,
+            lists_every_file=lists_every_file
         ))
 
 
@@ -383,7 +384,7 @@ def a_call_about(revision: str) -> ToolCall:
     )
 
 
-def a_deployment_that_changed(changes: DeploymentChanges, lists_every_file: bool = True,
+def a_deployment_that_changed(changes: DeploymentChanges, *, lists_every_file: bool = True,
                               comparison: DeploymentComparison = DeploymentComparison.COMPARED
                               ) -> Any:
     the_read_tier = create_autospec(DeploymentDiffFetcher, instance=True)
@@ -482,7 +483,7 @@ def _nothing_was_recorded_as_read() -> Assertion[Any]:
 def _what_was_read_was_published(published: list[IncidentEvent],
                                  revision: str,
                                  changes: DeploymentChanges,
-                                 lists_every_file: bool) -> Assertion[Any]:
+                                 *, lists_every_file: bool) -> Assertion[Any]:
     def assertion(dont_care_answer: Any) -> bool:
         read = [(event.revision, event.said, event.sides, event.lists_every_file)
                 for event in published if isinstance(event, DeploymentChangesRead)]

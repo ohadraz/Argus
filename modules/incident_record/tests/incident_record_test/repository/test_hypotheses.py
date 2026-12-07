@@ -852,7 +852,7 @@ def _the_candidates_read_back_are(conn: psycopg.Connection,
 def _the_candidate_ranked(conn: psycopg.Connection,
                           incident_id: str,
                           rank: int,
-                          tested: bool,
+                          *, tested: bool,
                           result: str | None) -> Assertion[Any]:
     def assertion(_result: Any) -> bool:
         candidate = next(

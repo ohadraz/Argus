@@ -134,7 +134,7 @@ THE_SUSPENSION = AcceleratorPinUndo(
 
 
 def a_platform(pinned_to: str | None = None,
-               reconciling_itself: bool = True,
+               *, reconciling_itself: bool = True,
                marked: Mapping[MarkedObject, str | MarkFound] | None = None) -> Any:
     """A platform whose pods are held to `pinned_to`, its objects carrying the
     claims `marked` names by object - none, unless a case says so."""
@@ -157,7 +157,7 @@ def a_platform(pinned_to: str | None = None,
 
 
 def a_platform_as_the_pin_left_it(pinned_to: str | None = THE_FLEETS_CARD,
-                                  reconciling_itself: bool = False) -> Any:
+                                  *, reconciling_itself: bool = False) -> Any:
     """A platform a pin of Argus's has been through: the pods held to the card
     the pin named unless a case names another, and not syncing itself, because
     the pin suspended that, unless a case says somebody turned it back on."""
@@ -313,8 +313,8 @@ def test_a_card_the_platform_would_not_name_is_known_to_have_changed_nothing() -
         )) \
         .then(all_of(
             it_was_refused_as(AcceleratorPinRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -332,8 +332,8 @@ def test_asking_whether_it_syncs_itself_is_a_read_and_changes_nothing() -> None:
             lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)
         )) \
         .then(all_of(
-            it_is_refused_as_unreachable(True),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=True),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -412,7 +412,7 @@ def test_a_pin_replacing_another_card_where_the_plan_found_it_is_written() -> No
 @pytest.mark.parametrize("was_syncing_itself", [True, False],
                          ids=["argus-suspended-the-sync", "the-sync-was-already-off"])
 def test_a_pin_this_claim_already_made_is_answered_as_made_and_writes_nothing(
-    was_syncing_itself: bool
+    *, was_syncing_itself: bool
 ) -> None:
     # The same write asked again - a reply lost on the way back, a walk resumed
     # after its worker died. The pods are held to the card asked for and the
@@ -450,7 +450,7 @@ def test_pods_on_the_card_the_plan_named_without_this_claims_mark_are_changed_si
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             it_left_behind(None),
             _nothing_was_changed(platform)
         ))
@@ -476,7 +476,7 @@ def test_pods_under_this_claims_mark_but_not_on_its_card_are_changed_since(
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(True),
+            its_change_is_said_performed(expected=True),
             it_left_behind(a_plan.descriptor),
             _nothing_was_changed(platform)
         ))
@@ -498,8 +498,8 @@ def test_a_pin_somebody_changed_since_the_plan_is_refused_before_anything_is_wri
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
-            it_is_refused_as_unreachable(False),
+            its_change_is_said_performed(expected=False),
+            it_is_refused_as_unreachable(expected=False),
             it_left_behind(None),
             _nothing_was_changed(platform)
         ))
@@ -519,7 +519,7 @@ def test_pods_somebody_moved_under_this_claims_suspension_leave_the_suspension()
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             it_left_behind(a_plan.descriptor),
             _nothing_was_changed(platform)
         ))
@@ -547,8 +547,8 @@ def test_a_plan_pinning_the_pods_where_it_found_them_is_refused_by_the_write(
         .when(attempting(lambda: pin_to_accelerator(pinning_where_found, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(AcceleratorPinRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _nothing_was_changed(platform)
         ))
@@ -587,7 +587,7 @@ def test_a_sync_suspended_since_the_plan_without_this_claims_mark_is_changed_sin
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             _nothing_was_changed(platform)
         ))
 
@@ -604,7 +604,7 @@ def test_a_sync_running_again_under_this_claims_mark_is_changed_since() -> None:
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             _nothing_was_changed(platform)
         ))
 
@@ -620,7 +620,7 @@ def test_a_sync_turned_on_since_a_plan_that_found_it_off_is_changed_since() -> N
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             _nothing_was_changed(platform)
         ))
 
@@ -638,7 +638,7 @@ def test_a_pin_that_could_not_read_what_is_there_now_writes_nothing(read: str) -
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(AcceleratorPinRefused),
-            what_it_left_is_known(True),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _nothing_was_changed(platform)
         ))
@@ -693,8 +693,8 @@ def test_a_suspension_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(AcceleratorPinRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(False),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=False),
             it_left_behind(None)
         ))
 
@@ -709,8 +709,8 @@ def test_a_pin_rejected_after_sync_was_suspended_says_the_suspension_is_left() -
         .given(a_plan := _a_plan(was_syncing_itself=True)) \
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(THE_SUSPENSION)
         ))
 
@@ -728,8 +728,8 @@ def test_a_pin_whose_answer_was_lost_carries_the_suspension_and_no_more() -> Non
         .given(a_plan := _a_plan(was_syncing_itself=True)) \
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(False),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=False),
             it_left_behind(THE_SUSPENSION)
         ))
 
@@ -890,7 +890,7 @@ def test_a_pin_somebody_changed_since_is_left_as_they_set_it(somebody_s: str | N
     ]
 )
 def test_a_pin_left_as_somebody_set_it_says_whether_argus_s_suspension_still_stands(
-    was_syncing_itself: bool, syncing_now: bool, still_suspended: bool
+    *, was_syncing_itself: bool, syncing_now: bool, still_suspended: bool
 ) -> None:
     # Read from the platform, because only it knows: a person who reverted in
     # git and turned sync back on has ended Argus's suspension themselves, and
@@ -903,7 +903,7 @@ def test_a_pin_left_as_somebody_set_it_says_whether_argus_s_suspension_still_sta
         .when(lambda: restore_accelerator_pin(descriptor, platform, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
-            the_suspension_is_said_to_stand(still_suspended)
+            the_suspension_is_said_to_stand(expected=still_suspended)
         ))
 
 
@@ -1045,7 +1045,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
 
 
 def _a_descriptor(was_pinned_to: str | None = None,
-                  was_syncing_itself: bool = True) -> AcceleratorPinUndo:
+                  *, was_syncing_itself: bool = True) -> AcceleratorPinUndo:
     return AcceleratorPinUndo(
         application=SOME_APPLICATION,
         was_pinned_to=was_pinned_to,
@@ -1055,9 +1055,9 @@ def _a_descriptor(was_pinned_to: str | None = None,
 
 
 def _a_plan(was_pinned_to: str | None = None,
-            was_syncing_itself: bool = True) -> Planned[AcceleratorPinUndo]:
+            *, was_syncing_itself: bool = True) -> Planned[AcceleratorPinUndo]:
     """The plan a pin to the fleet's card makes, from the card it found."""
-    return Planned(descriptor=_a_descriptor(was_pinned_to, was_syncing_itself),
+    return Planned(descriptor=_a_descriptor(was_pinned_to, was_syncing_itself=was_syncing_itself),
                    since=DONT_CARE_SINCE)
 
 
@@ -1258,7 +1258,7 @@ def _it_is_not_reported_as_an_unreachable_platform() -> Assertion[Exception | No
     return assertion
 
 
-def _it_reports_restored(pin: bool,
+def _it_reports_restored(*, pin: bool,
                          automated_sync: bool) -> Assertion[AcceleratorPinRestored]:
     def assertion(restored: AcceleratorPinRestored) -> bool:
         reported = (restored.pin_put_back, restored.automated_sync_put_back)
@@ -1329,7 +1329,7 @@ MARKED_BY_THIS_CLAIM = {MarkedObject.DEPLOYMENT: THIS_CLAIM,
     ]
 )
 def test_a_pin_to_a_card_as_argus_left_it_is_still_argus_s(
-    was_syncing_itself: bool, marked: dict[MarkedObject, str]
+    *, was_syncing_itself: bool, marked: dict[MarkedObject, str]
 ) -> None:
     # The pods on the card it named under this claim's mark, and the sync off -
     # under this claim's mark where it suspended it, as it was found where it
@@ -1394,7 +1394,7 @@ def test_pods_on_the_card_named_without_this_claims_mark_are_a_change_since(
     ]
 )
 def test_a_sync_running_again_since_the_pin_to_a_card_is_a_change_since(
-    was_syncing_itself: bool, marked: dict[MarkedObject, str]
+    *, was_syncing_itself: bool, marked: dict[MarkedObject, str]
 ) -> None:
     # The pods are still on the card, and the platform is reconciling the
     # application again - it re-applies the declared template, selector

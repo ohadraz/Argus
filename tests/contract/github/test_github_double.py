@@ -88,7 +88,7 @@ def test_a_comparison_reads_the_same_from_the_double_as_from_github() -> None:
     pytest.param(True, id="after-to-before")
 ])
 def test_every_staged_deployment_reads_exactly_as_github_compares_it(
-    pair: DeploymentPair, backwards: bool
+    pair: DeploymentPair, *, backwards: bool
 ) -> None:
     # Exactly, unlike the case above: the same two commits, so the same files
     # in the same order with the same statuses and patches, the same standing

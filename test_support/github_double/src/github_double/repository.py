@@ -362,7 +362,7 @@ class Repository:
 
         return self.write_tree({**self._trees[base_tree], **files})
 
-    def propose(self, title: str, body: str, head: str, base: str, draft: bool) -> Proposal:
+    def propose(self, title: str, body: str, head: str, base: str, *, draft: bool) -> Proposal:
         """Opens a pull request, numbered as the repository would number it.
 
         One counter for the whole repository, climbing and never reused - the

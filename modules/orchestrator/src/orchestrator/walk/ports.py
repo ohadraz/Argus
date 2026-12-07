@@ -123,7 +123,7 @@ class RecordHypothesis(Protocol):
 
 
 class RecordOutcome(Protocol):
-    def __call__(self, hypothesis_id: str, tested: bool, result: str) -> None: ...
+    def __call__(self, hypothesis_id: str, *, tested: bool, result: str) -> None: ...
 
 
 class FetchFlagChanges(Protocol):
@@ -354,8 +354,8 @@ class CompleteAction(Protocol):
         outcome: Verdict,
         undo_descriptor: UndoDescriptor | None,
         narrating: IncidentEvent,
-        performed: bool = True,
         *,
+        performed: bool = True,
         left_behind_known: bool,
         undone: Undone | None = None,
         automated_sync_put_back: bool | None = None

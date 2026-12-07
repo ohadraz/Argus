@@ -37,8 +37,8 @@ def test_an_index_describing_the_deployed_commit_is_current() -> None:
         .when(lambda: Freshness(indexed_sha=some_sha, deployed_sha=some_sha)) \
         .then(
             all_of(
-                _it_reads_as_current(True),
-                _it_reads_as_never_indexed(False)
+                _it_reads_as_current(expected=True),
+                _it_reads_as_never_indexed(expected=False)
             )
         )
 
@@ -54,8 +54,8 @@ def test_an_index_describing_an_earlier_commit_is_behind() -> None:
         ) \
         .then(
             all_of(
-                _it_reads_as_current(False),
-                _it_reads_as_never_indexed(False)
+                _it_reads_as_current(expected=False),
+                _it_reads_as_never_indexed(expected=False)
             )
         )
 
@@ -75,8 +75,8 @@ def test_an_index_that_was_never_built_is_not_current() -> None:
         ) \
         .then(
             all_of(
-                _it_reads_as_current(False),
-                _it_reads_as_never_indexed(True)
+                _it_reads_as_current(expected=False),
+                _it_reads_as_never_indexed(expected=True)
             )
         )
 
@@ -149,7 +149,7 @@ def test_an_index_that_was_never_built_says_so_rather_than_naming_a_commit() -> 
         .then(_it_mentions("nothing has been indexed"))
 
 
-def _it_reads_as_current(expected: bool) -> Assertion[Freshness]:
+def _it_reads_as_current(*, expected: bool) -> Assertion[Freshness]:
     def reads_as_current(freshness: Freshness) -> bool:
         if freshness.is_current != expected:
             raise AssertionError(
@@ -164,7 +164,7 @@ def _it_reads_as_current(expected: bool) -> Assertion[Freshness]:
     return reads_as_current
 
 
-def _it_reads_as_never_indexed(expected: bool) -> Assertion[Freshness]:
+def _it_reads_as_never_indexed(*, expected: bool) -> Assertion[Freshness]:
     def reads_as_never_indexed(freshness: Freshness) -> bool:
         if freshness.has_never_been_indexed != expected:
             raise AssertionError(

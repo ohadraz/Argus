@@ -166,7 +166,7 @@ def test_an_onset_the_alert_stated_where_the_metrics_stopped_keeps_its_lesson() 
          "alert-sooner-than-the-wait", "line-read-and-never-passed"])
 def test_a_gap_that_cannot_be_weighed_is_no_lesson(
         onset_at: datetime | None, after_the_onset: timedelta, rule_waits: timedelta | None,
-        unread: bool, line_read: bool) -> None:
+        *, unread: bool, line_read: bool) -> None:
     # The first five the page's Detection section already says. The last is a
     # series that does not bear out when the rule could fire - often the
     # minute it passed was not yet read - and weighed from the onset instead it

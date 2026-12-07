@@ -1218,7 +1218,7 @@ def what_became_of(taken_action: TakenAction) -> str:
     if not taken_action.has_a_way_back:
         # In the words the page's Kind column says it, which the table reads
         # to say it once.
-        return whether_it_can_be_put_back(False, left_behind_known=True)
+        return whether_it_can_be_put_back(has_a_way_back=False, left_behind_known=True)
 
     # Refuted, and left as somebody else had since set it: not put back, and a
     # reader told it was would take the subject for Argus's again.

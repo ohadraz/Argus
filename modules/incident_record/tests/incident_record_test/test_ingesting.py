@@ -45,7 +45,7 @@ def test_a_message_ingested_is_recorded_on_the_incident_with_who_and_what(
         .when(lambda: ingest_a_message(incident_id, SOME_MESSAGE, SOME_PERSON, SOME_WORDS,
                                        connect_from_env)) \
         .then(all_of(
-            _it_reports(True),
+            _it_reports(expected=True),
             _the_incident_ingested(incident_id, [(SOME_PERSON, SOME_WORDS)])
         ))
 
@@ -92,7 +92,7 @@ def test_a_message_ingested_again_is_recorded_once(a_clean_database: None) -> No
         .when(lambda: ingest_a_message(incident_id, SOME_MESSAGE, SOME_PERSON, SOME_WORDS,
                                        connect_from_env)) \
         .then(all_of(
-            _it_reports(False),
+            _it_reports(expected=False),
             _the_incident_ingested(incident_id, [(SOME_PERSON, SOME_WORDS)])
         ))
 
@@ -118,7 +118,7 @@ def test_a_message_whose_arrival_could_not_be_recorded_can_be_ingested_again(
                                        connect_from_env)) \
         .then(all_of(
             _the_failed_attempt_reached_the_event_log(an_event_log_that_refuses),
-            _it_reports(True),
+            _it_reports(expected=True),
             _the_incident_ingested(incident_id, [(SOME_PERSON, SOME_WORDS)])
         ))
 
@@ -126,7 +126,7 @@ def test_a_message_whose_arrival_could_not_be_recorded_can_be_ingested_again(
 def _the_failed_attempt_reached_the_event_log(event_log: Mock) -> Assertion[bool]:
     """That the first attempt failed where it was meant to - after the message
     was written - rather than before writing anything, which proves nothing."""
-    def assertion(_ingested: bool) -> bool:
+    def assertion(_ingested: object) -> bool:
         if event_log.call_count != 1:
             raise AssertionError(
                 f"Expected the failed attempt to reach the event log once, and it was "
@@ -144,8 +144,8 @@ def _an_incident() -> str:
                                 at=utc_now())
 
 
-def _it_reports(expected: bool) -> Assertion[bool]:
-    def assertion(ingested: bool) -> bool:
+def _it_reports(*, expected: bool) -> Assertion[bool]:
+    def assertion(ingested: object) -> bool:
         if ingested != expected:
             raise AssertionError(
                 f"Expected ingesting to report that the message was "
@@ -159,7 +159,7 @@ def _it_reports(expected: bool) -> Assertion[bool]:
 
 def _the_incident_ingested(incident_id: str,
                            expected: list[tuple[str, str]]) -> Assertion[bool]:
-    def assertion(_ingested: bool) -> bool:
+    def assertion(_ingested: object) -> bool:
         with connect_from_env() as conn:
             recorded = events.get_by_incident(conn, incident_id)
 
@@ -177,7 +177,7 @@ def _the_incident_ingested(incident_id: str,
 
 
 def _the_account_is_dated(incident_id: str, expected: datetime) -> Assertion[bool]:
-    def assertion(_ingested: bool) -> bool:
+    def assertion(_ingested: object) -> bool:
         with connect_from_env() as conn:
             recorded = events.get_by_incident(conn, incident_id)
 
@@ -195,7 +195,7 @@ def _the_account_is_dated(incident_id: str, expected: datetime) -> Assertion[boo
 
 
 def _the_record_holds(expected: ThreadMessage) -> Assertion[bool]:
-    def assertion(_ingested: bool) -> bool:
+    def assertion(_ingested: object) -> bool:
         with connect_from_env() as conn:
             kept = conversation.get(conn, expected.message)
 

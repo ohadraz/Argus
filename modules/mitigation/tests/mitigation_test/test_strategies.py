@@ -649,7 +649,7 @@ def test_corruption_naming_a_file_one_deploy_changed_is_answered_by_rolling_it_b
     ([(SOME_REVISION, IN_THE_ONSET_S_MINUTE)], False)
 ], ids=["two-deploys-changed-it", "changed-only-after-the-onset", "a-deploy-nobody-recorded"])
 def test_corruption_naming_a_file_no_one_recorded_deploy_carried_proposes_nothing(
-        deploys: list[tuple[str, str]], recorded: bool) -> None:
+        deploys: list[tuple[str, str]], *, recorded: bool) -> None:
     # Two deploys, and the diffs cannot say which to undo; one made after the
     # incident began did not begin it; and one the platform did not record is
     # not the deploy a rollback of the service returns. Each would be a
@@ -1233,7 +1233,7 @@ def _a_diff_changing(path: str) -> DeploymentChanges:
 
 
 def _circumstances_where_the_file_was_changed_by(deploys: list[tuple[str, str]],
-                                                 recorded: bool = True) -> Circumstances:
+                                                 *, recorded: bool = True) -> Circumstances:
     """The alerting service's round, where each of `deploys` - a revision, and
     when it went out - changed `SOME_FILE`, and the platform recorded every one
     of them unless `recorded` is false."""

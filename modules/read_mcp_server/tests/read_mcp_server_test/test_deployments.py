@@ -549,7 +549,7 @@ def test_a_deploy_back_to_a_revision_holding_the_same_files_changed_no_file() ->
     (MOST_FILES_NAMED, 1, False, False)
 ], ids=["listed", "nothing", "cut-off", "more-than-named", "both-sides-past-named"])
 def test_the_answer_says_whether_it_lists_every_file_the_two_revisions_differ_in(
-        brought: int, taken_away: int, cut_off: bool, lists_every_file: bool) -> None:
+        brought: int, taken_away: int, *, cut_off: bool, lists_every_file: bool) -> None:
     # Where it does, a file it does not name is as it was at the revision it
     # compares against - which the write-up says, and may only say there.
     code = a_code_host_finding(
@@ -584,7 +584,7 @@ def test_a_deployment_with_nothing_before_it_lists_no_file() -> None:
                 code=a_code_host_finding()
             ).lists_every_file
         ) \
-        .then(the_answer_was(False))
+        .then(the_answer_was(expected=False))
 
 
 @pytest.mark.unit

@@ -450,7 +450,7 @@ def test_an_event_published_while_a_run_is_held_for_a_change_is_not_held_back() 
                                            the_start_of_the_log,
                                            A_GENEROUS_BATCH)) \
             .then(all_of(
-                _the_run_was_held_for_the_change(still_held),
+                _the_run_was_held_for_the_change(still_held=still_held),
                 _the_batch_reads([some_event.kind])
             ))
 
@@ -813,7 +813,7 @@ def _a_claim_on_a_run_for(conn: psycopg.Connection, incident_id: str) -> Fence:
     return Fence(run_id=claimed.id, epoch=claimed.epoch)
 
 
-def _the_run_was_held_for_the_change(still_held: bool) -> Assertion[Any]:
+def _the_run_was_held_for_the_change(*, still_held: bool) -> Assertion[Any]:
     """The hold was had - without it, nothing was held and an event delivered
     says nothing about a hold."""
     def assertion(_delivered: Any) -> bool:

@@ -70,7 +70,7 @@ _EVENTS_TABLE = "events"
 _TOGGLE_EVENT_TYPES = ("feature-environment-enabled", "feature-environment-disabled")
 
 
-def the_flag_provider_reports(flag: str, enabled: bool) -> Assertion[Any]:
+def the_flag_provider_reports(flag: str, *, enabled: bool) -> Assertion[Any]:
     """Read over the provider's evaluation API, which is what the Target
     Service itself reads - so this asserts what the service sees, not merely
     what the provider's admin side recorded."""
@@ -139,7 +139,7 @@ def another_flag_was_toggled_on(flag: str) -> Callable[[], bool]:
     return step
 
 
-def switch_flag(flag: str, enabled: bool) -> bool:
+def switch_flag(flag: str, *, enabled: bool) -> bool:
     settings = UnleashSettings()
     response = httpx2.post(
         f"{settings.base_url}"

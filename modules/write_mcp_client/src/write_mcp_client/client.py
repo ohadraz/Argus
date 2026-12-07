@@ -150,7 +150,7 @@ class WriteTier:
                  traceback: TracebackType | None) -> None:
         self._session.close()
 
-    def plan_flag(self, flag: str, enabled: bool) -> Planned[FlagUndo]:
+    def plan_flag(self, flag: str, *, enabled: bool) -> Planned[FlagUndo]:
         """Plans setting a feature flag on or off: the state the provider holds it
         in, and the provider's own time for that read.
 
@@ -170,7 +170,7 @@ class WriteTier:
             enabled=enabled
         )
 
-    def set_feature_flag(self, planned: Planned[FlagUndo], enabled: bool) -> UndoDescriptor:
+    def set_feature_flag(self, planned: Planned[FlagUndo], *, enabled: bool) -> UndoDescriptor:
         """Sets the planned feature flag on or off, returning the undo descriptor
         for the change.
 

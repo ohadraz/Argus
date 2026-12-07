@@ -180,7 +180,7 @@ class FlagPlanner(Protocol):
     read: it changes nothing, and refuses as spent a flag already as asked.
     """
 
-    def __call__(self, flag: str, enabled: bool, /) -> Planned[FlagUndo]: ...
+    def __call__(self, flag: str, /, *, enabled: bool) -> Planned[FlagUndo]: ...
 
 
 class PlannedFlagSetter(Protocol):
@@ -193,7 +193,7 @@ class PlannedFlagSetter(Protocol):
     the flag since.
     """
 
-    def __call__(self, planned: Planned[FlagUndo], enabled: bool, /) -> UndoDescriptor: ...
+    def __call__(self, planned: Planned[FlagUndo], /, *, enabled: bool) -> UndoDescriptor: ...
 
 
 class RollbackPlanner(Protocol):

@@ -534,9 +534,12 @@ def figures_of(evidence: IncidentEvidence, measured: Measurements) -> dict[str, 
     if levels is not None:
         unit = measured.rule_series_unit
         the_error_rate = measured.rule_series_is_the_error_rate
-        figures[SERIES_BEFORE_FIGURE] = _a_level(levels.baseline, unit, the_error_rate)
-        figures[SERIES_WHILE_BROKEN_FIGURE] = _a_level(levels.while_broken, unit, the_error_rate)
-        figures[SERIES_AT_WORST_FIGURE] = _a_level(levels.at_its_worst, unit, the_error_rate)
+        figures[SERIES_BEFORE_FIGURE] = _a_level(levels.baseline, unit,
+                                                 is_the_error_rate=the_error_rate)
+        figures[SERIES_WHILE_BROKEN_FIGURE] = _a_level(levels.while_broken, unit,
+                                                       is_the_error_rate=the_error_rate)
+        figures[SERIES_AT_WORST_FIGURE] = _a_level(levels.at_its_worst, unit,
+                                                   is_the_error_rate=the_error_rate)
 
     # Only where the brief tells it, as the action's time is.
     for latency in the_latency_told(evidence, measured):
@@ -1485,7 +1488,7 @@ def _a_share(rate: float) -> Figure:
     return Figure(given=said, written=said)
 
 
-def _a_level(level: float, unit: Unit | None, is_the_error_rate: bool) -> Figure:
+def _a_level(level: float, unit: Unit | None, *, is_the_error_rate: bool) -> Figure:
     """A level in the unit the paging rule's series is in, where anything named
     one - given as measured, and written as a person says it: as the error
     rate is written, where the series is the error rate, since the page says

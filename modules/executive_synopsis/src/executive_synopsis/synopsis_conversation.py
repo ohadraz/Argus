@@ -103,7 +103,8 @@ def the_overview(llm: LLMClient,
     `grounding_for` is how the judge is called on: a seam, so this module's suite
     holds what the judge is handed and when, and leaves the grounding to its own.
     """
-    asked = overview_ask(service, symptom, cause, figures, paging, disproven, resolution)
+    asked = overview_ask(service, symptom, cause, figures, paging, disproven=disproven,
+                         resolution=resolution)
     grounding = _the_grounding(grounding_for, judge, asked, document, labels, incident_id)
     try:
         submitted = llm.converse(asked, [SUBMIT_EXECUTIVE_OVERVIEW])

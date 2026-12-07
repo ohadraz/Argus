@@ -32,7 +32,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any, cast
+from typing import Any, Protocol, cast
 from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
@@ -273,18 +273,19 @@ EVERY_KIND_OF_UNPLANNED_WRITE = [
 EVERY_KIND_OF_PLAN = [
     pytest.param(RevertFeatureFlagKind(),
                  lambda: an_action_setting(SOME_FLAG, enabled=THE_STATE_THE_FLAG_IS_ASKED_INTO),
-                 "plan_flag", FlagPlanner, (SOME_FLAG, THE_STATE_THE_FLAG_IS_ASKED_INTO),
+                 "plan_flag", FlagPlanner,
+                 call(SOME_FLAG, enabled=THE_STATE_THE_FLAG_IS_ASKED_INTO),
                  id="flag"),
     pytest.param(RollBackDeploymentKind(), lambda: RollBackDeployment(application=SOME_APPLICATION),
-                 "plan_rollback", RollbackPlanner, (SOME_APPLICATION,), id="rollback"),
+                 "plan_rollback", RollbackPlanner, call(SOME_APPLICATION), id="rollback"),
     pytest.param(ScaleOutKind(), lambda: ScaleOut(application=SOME_APPLICATION),
-                 "plan_scale_out", ScaleOutPlanner, (SOME_APPLICATION,), id="scale-out"),
+                 "plan_scale_out", ScaleOutPlanner, call(SOME_APPLICATION), id="scale-out"),
     pytest.param(PinAutoscalerKind(), lambda: PinAutoscaler(application=SOME_APPLICATION),
-                 "plan_autoscaler_pin", AutoscalerPinPlanner, (SOME_APPLICATION,),
+                 "plan_autoscaler_pin", AutoscalerPinPlanner, call(SOME_APPLICATION),
                  id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(), lambda: a_pin_to(THE_CARD_IT_WAS_HELD_TO),
                  "plan_accelerator_pin", AcceleratorPinPlanner,
-                 (SOME_APPLICATION, THE_CARD_IT_WAS_HELD_TO), id="card-pin")
+                 call(SOME_APPLICATION, THE_CARD_IT_WAS_HELD_TO), id="card-pin")
 ]
 
 # Every kind of action, with what it says it would have done. The words are the
@@ -458,6 +459,22 @@ EVERY_ANSWER_BUT_A_RESTORE = [
                  id="card-pin-left-as-found")
 ]
 
+
+class _ADescriptorFoundSyncing(Protocol):
+    """A descriptor of a change, Argus having found it syncing itself or not."""
+
+    def __call__(self, *, syncing: bool) -> UndoDescriptor:
+        ...
+
+
+class _AnAnswerLeavingIt(Protocol):
+    """A restore's answer that left the change as found, saying what it found
+    and whether Argus's suspension still stands."""
+
+    def __call__(self, found: str, *, suspended: bool) -> object:
+        ...
+
+
 # Every kind of change a write tier can find somebody else's since: the kind,
 # a descriptor of it Argus found syncing itself or not, the part of the way back
 # that answers, and that part's answer where it left the change as found -
@@ -467,25 +484,26 @@ EVERY_CHANGE_SOMEBODY_COULD_MAKE_THEIR_OWN = [
                  lambda syncing: a_rollback_descriptor_for(SOME_APPLICATION,
                                                            was_syncing_itself=syncing),
                  "restore_deployment", DeploymentRestorer,
-                 lambda found, suspended: _a_deployment_left(found, suspended),
+                 lambda found, suspended: _a_deployment_left(found, still_suspended=suspended),
                  id="rollback"),
     pytest.param(ScaleOutKind(),
                  lambda syncing: a_resize_descriptor_for(SOME_APPLICATION,
                                                          was_syncing_itself=syncing),
                  "restore_capacity", CapacityRestorer,
-                 lambda found, suspended: _a_capacity_left(found, suspended),
+                 lambda found, suspended: _a_capacity_left(found, still_suspended=suspended),
                  id="scale-out"),
     pytest.param(PinAutoscalerKind(),
                  lambda syncing: a_pin_descriptor_for(SOME_APPLICATION,
                                                       was_syncing_itself=syncing),
                  "restore_autoscaling", AutoscalingRestorer,
-                 lambda found, suspended: _an_autoscaling_left(found, suspended),
+                 lambda found, suspended: _an_autoscaling_left(found, still_suspended=suspended),
                  id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(),
                  lambda syncing: a_card_pin_descriptor_for(SOME_APPLICATION,
                                                            was_syncing_itself=syncing),
                  "restore_accelerator_pin", AcceleratorPinRestorer,
-                 lambda found, suspended: _an_accelerator_pin_left(found, suspended),
+                 lambda found, suspended: _an_accelerator_pin_left(found,
+                                                                   still_suspended=suspended),
                  id="card-pin")
 ]
 
@@ -536,7 +554,7 @@ def test_each_kind_of_change_is_put_back_by_the_kind_that_made_it(
 @pytest.mark.parametrize(("kind", "an_action", "planner", "spec", "expected"), EVERY_KIND_OF_PLAN)
 def test_each_kind_is_planned_by_the_write_tier_for_what_its_action_names(
     kind: UndoableKind[Any], an_action: Callable[[], Action], planner: str, spec: type,
-    expected: tuple[object, ...]
+    expected: object
 ) -> None:
     # Through the write tier, which is where the write that is handed the plan
     # compares the estate with it: one port for the read and the compare, and
@@ -552,7 +570,7 @@ def test_each_kind_is_planned_by_the_write_tier_for_what_its_action_names(
             lambda: kind.plan(an_action(), the_writes(**{planner: planning}))
         ) \
         .then(all_of(
-            _the_planner_was_asked(planning, *expected),
+            _the_planner_was_asked(planning, expected),
             _it_is_the_plan(the_plan_answered)
         ))
 
@@ -634,7 +652,7 @@ def test_a_flag_revert_sets_the_flag_to_the_state_it_names_from_its_plan() -> No
             )
         ) \
         .then(all_of(
-            _the_write_was_asked(set_state, the_plan, not some_old_state),
+            _the_write_was_asked(set_state, the_plan, enabled=(not some_old_state)),
             _it_says(f"set flag [{SOME_FLAG}] ON"),
             _it_leaves(what_it_left)
         ))
@@ -2129,8 +2147,8 @@ def test_an_accelerator_pin_restorer_that_raises_leaves_the_pin_not_established(
 @pytest.mark.parametrize(("kind", "a_descriptor", "write", "spec", "an_answer"),
                          EVERY_CHANGE_SOMEBODY_COULD_MAKE_THEIR_OWN)
 def test_a_change_somebody_made_their_own_while_argus_s_suspension_stands_is_left_standing(
-    kind: UndoableKind[Any], a_descriptor: Callable[[bool], UndoDescriptor], write: str,
-    spec: type, an_answer: Callable[[str, bool], object]
+    kind: UndoableKind[Any], a_descriptor: _ADescriptorFoundSyncing, write: str,
+    spec: type, an_answer: _AnAnswerLeavingIt
 ) -> None:
     # Neither put back nor simply left: the subject is theirs now, and the
     # reconciliation Argus suspended is still suspended - resuming it would
@@ -2139,18 +2157,18 @@ def test_a_change_somebody_made_their_own_while_argus_s_suspension_stands_is_lef
     Scenario() \
         .given(
             putting_back := the_way_back(**{
-                write: _a_collaborator_answering(spec, an_answer(SOME_FINDING, True))
+                write: _a_collaborator_answering(spec, an_answer(SOME_FINDING, suspended=True))
             })
         ) \
         .when(
-            lambda: kind.undo(a_descriptor(True), putting_back)
+            lambda: kind.undo(a_descriptor(syncing=True), putting_back)
         ) \
         .then(all_of(
             _it_reports(Undone.LEFT_STANDING),
             _it_says_what_is_still_changed(SOME_FINDING),
             _it_says_what_is_still_changed("left as they set it"),
             _it_says_what_is_still_changed("suspended still stands"),
-            _its_sync_was_put_back(False)
+            _its_sync_was_put_back(expected=False)
         ))
 
 
@@ -2160,8 +2178,8 @@ def test_a_change_somebody_made_their_own_while_argus_s_suspension_stands_is_lef
 @pytest.mark.parametrize("was_syncing_itself", [True, False],
                          ids=["argus-suspended-sync", "sync-was-off-before-argus"])
 def test_a_change_somebody_made_their_own_with_nothing_of_argus_s_standing_is_left_as_found(
-    kind: UndoableKind[Any], a_descriptor: Callable[[bool], UndoDescriptor], write: str,
-    spec: type, an_answer: Callable[[str, bool], object], was_syncing_itself: bool
+    kind: UndoableKind[Any], a_descriptor: _ADescriptorFoundSyncing, write: str,
+    spec: type, an_answer: _AnAnswerLeavingIt, *, was_syncing_itself: bool
 ) -> None:
     # Whatever Argus found: sync off before Argus came was never Argus's to
     # resume, and a person who reverted in git and turned sync back on has
@@ -2172,16 +2190,16 @@ def test_a_change_somebody_made_their_own_with_nothing_of_argus_s_standing_is_le
     Scenario() \
         .given(
             putting_back := the_way_back(**{
-                write: _a_collaborator_answering(spec, an_answer(SOME_FINDING, False))
+                write: _a_collaborator_answering(spec, an_answer(SOME_FINDING, suspended=False))
             })
         ) \
         .when(
-            lambda: kind.undo(a_descriptor(was_syncing_itself), putting_back)
+            lambda: kind.undo(a_descriptor(syncing=was_syncing_itself), putting_back)
         ) \
         .then(all_of(
             _it_reports(Undone.LEFT_AS_FOUND),
             _it_says_exactly(f"was left as found: {SOME_FINDING}"),
-            _its_sync_was_put_back(True)
+            _its_sync_was_put_back(expected=True)
         ))
 
 
@@ -2233,7 +2251,7 @@ def test_a_change_the_write_tier_could_not_read_is_not_established(
 def test_a_change_only_partly_put_back_keeps_whether_its_sync_came_back(
     kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
     a_restorer_putting_back: Callable[[bool, bool], MagicMock],
-    change_put_back: bool, sync_put_back: bool
+    *, change_put_back: bool, sync_put_back: bool
 ) -> None:
     # Either half failing is not established, and that alone cannot say which
     # half remains. A change whose own half failed while its sync was resumed
@@ -2250,7 +2268,7 @@ def test_a_change_only_partly_put_back_keeps_whether_its_sync_came_back(
         ) \
         .then(all_of(
             _it_reports(Undone.NOT_ESTABLISHED),
-            _its_sync_was_put_back(sync_put_back)
+            _its_sync_was_put_back(expected=sync_put_back)
         ))
 
 
@@ -2270,7 +2288,7 @@ def test_a_change_put_back_whole_keeps_that_its_sync_came_back(
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
-            _its_sync_was_put_back(True)
+            _its_sync_was_put_back(expected=True)
         ))
 
 
@@ -2292,7 +2310,7 @@ def test_a_restore_that_raised_says_nothing_of_whether_its_sync_came_back(
         ) \
         .then(all_of(
             _it_reports(Undone.NOT_ESTABLISHED),
-            _its_sync_was_put_back(None)
+            _its_sync_was_put_back(expected=None)
         ))
 
 
@@ -2300,7 +2318,7 @@ def test_a_restore_that_raised_says_nothing_of_whether_its_sync_came_back(
 @pytest.mark.parametrize("was_syncing_itself", [True, False],
                          ids=["argus-suspended-sync", "sync-was-off-before-argus"])
 def test_a_count_left_to_its_autoscaler_is_put_back_and_says_so(
-    was_syncing_itself: bool
+    *, was_syncing_itself: bool
 ) -> None:
     # The count is the controller's, and was never Argus's to write back: what
     # was Argus's is the sync, and that was put back where it was suspended. So
@@ -2508,7 +2526,7 @@ def test_a_flag_left_as_found_is_logged(caplog: pytest.LogCaptureFixture) -> Non
 class _ARecordAskedAbout:
     """The question the undo asked, kept so a test can assert on it."""
 
-    def __init__(self, answering: bool) -> None:
+    def __init__(self, *, answering: bool) -> None:
         self.asked_about: tuple[str, datetime] | None = None
         self._answer = answering
 
@@ -2533,7 +2551,7 @@ def an_undated_flag_change_for(flag: str) -> FlagUndo:
     return FlagUndo(flag=flag, was_enabled=True, environment="production")
 
 
-def a_planned_flag_change_for(flag: str, was_enabled: bool) -> FlagUndo:
+def a_planned_flag_change_for(flag: str, *, was_enabled: bool) -> FlagUndo:
     """A flag change as a plan holds it: the state found, and no moment of a
     write - nothing has been written yet - and no environment, which only the
     provider's answer to a write names."""
@@ -2548,7 +2566,7 @@ def _as_written(planned: FlagUndo) -> FlagUndo:
 
 
 def a_rollback_descriptor_for(application: str,
-                              was_syncing_itself: bool = True) -> DeploymentRollbackUndo:
+                              *, was_syncing_itself: bool = True) -> DeploymentRollbackUndo:
     return DeploymentRollbackUndo(
         application=application,
         was_on_history_id=2,
@@ -2559,7 +2577,7 @@ def a_rollback_descriptor_for(application: str,
 
 
 def a_resize_descriptor_for(application: str,
-                            was_syncing_itself: bool = True,
+                            *, was_syncing_itself: bool = True,
                             was_replicas: int = THE_COUNT_IT_WAS_RUNNING) -> ReplicaUndo:
     return ReplicaUndo(
         application=application,
@@ -2570,7 +2588,7 @@ def a_resize_descriptor_for(application: str,
 
 
 def a_pin_descriptor_for(application: str,
-                         was_syncing_itself: bool = True,
+                         *, was_syncing_itself: bool = True,
                          was_min_replicas: int = THE_FLOOR_IT_WAS_HOLDING) -> AutoscalerUndo:
     return AutoscalerUndo(
         application=application,
@@ -2582,7 +2600,7 @@ def a_pin_descriptor_for(application: str,
 
 def a_card_pin_descriptor_for(application: str,
                               was_pinned_to: str | None = None,
-                              was_syncing_itself: bool = True) -> AcceleratorPinUndo:
+                              *, was_syncing_itself: bool = True) -> AcceleratorPinUndo:
     return AcceleratorPinUndo(
         application=application,
         was_pinned_to=was_pinned_to,
@@ -2591,25 +2609,25 @@ def a_card_pin_descriptor_for(application: str,
     )
 
 
-def _a_deployment_left(found: str, still_suspended: bool) -> DeploymentRestored:
+def _a_deployment_left(found: str, *, still_suspended: bool) -> DeploymentRestored:
     """A rollback the write tier left as somebody set it: nothing written."""
     return DeploymentRestored(revision_put_back=False, automated_sync_put_back=False,
                               left_because=found, sync_still_suspended=still_suspended)
 
 
-def _a_capacity_left(found: str, still_suspended: bool) -> CapacityRestored:
+def _a_capacity_left(found: str, *, still_suspended: bool) -> CapacityRestored:
     """A scale-out the write tier left as somebody set it: nothing written."""
     return CapacityRestored(count_put_back=False, automated_sync_put_back=False,
                             left_because=found, sync_still_suspended=still_suspended)
 
 
-def _an_autoscaling_left(found: str, still_suspended: bool) -> AutoscalingRestored:
+def _an_autoscaling_left(found: str, *, still_suspended: bool) -> AutoscalingRestored:
     """An autoscaler pin the write tier left as somebody set it: nothing written."""
     return AutoscalingRestored(floor_put_back=False, automated_sync_put_back=False,
                                left_because=found, sync_still_suspended=still_suspended)
 
 
-def _an_accelerator_pin_left(found: str, still_suspended: bool) -> AcceleratorPinRestored:
+def _an_accelerator_pin_left(found: str, *, still_suspended: bool) -> AcceleratorPinRestored:
     """A pin to a card the write tier left as somebody set it: nothing written."""
     return AcceleratorPinRestored(pin_put_back=False, automated_sync_put_back=False,
                                   left_because=found, sync_still_suspended=still_suspended)
@@ -2692,8 +2710,8 @@ def _a_card_pinner_returning(descriptor: AcceleratorPinUndo) -> MagicMock:
     return pin
 
 
-def _a_record_asked_about(answering: bool) -> _ARecordAskedAbout:
-    return _ARecordAskedAbout(answering)
+def _a_record_asked_about(*, answering: bool) -> _ARecordAskedAbout:
+    return _ARecordAskedAbout(answering=answering)
 
 
 def _it_is_a(expected: type) -> Assertion[object]:
@@ -2708,14 +2726,15 @@ def _it_is_a(expected: type) -> Assertion[object]:
     return assertion
 
 
-def _the_write_was_asked(write: MagicMock, *expected: object) -> Assertion[Performed]:
+def _the_write_was_asked(write: MagicMock, *expected: object,
+                         **named: object) -> Assertion[Performed]:
     """`call_args_list` compared directly rather than `assert_called_once_with`:
     an autospec of a `Protocol` keeps `self` in its signature, and the assertion
     methods then fail on calls that print identically."""
     def assertion(dont_care_performed: Performed) -> bool:
-        if write.call_args_list != [call(*expected)]:
+        if write.call_args_list != [call(*expected, **named)]:
             raise AssertionError(
-                f"Expected the write to be asked once for {list(expected)}, got "
+                f"Expected the write to be asked once for {call(*expected, **named)}, got "
                 f"{write.call_args_list}"
             )
 
@@ -2724,13 +2743,13 @@ def _the_write_was_asked(write: MagicMock, *expected: object) -> Assertion[Perfo
     return assertion
 
 
-def _the_planner_was_asked(planner: MagicMock, *expected: object) -> Assertion[Planned[Any]]:
+def _the_planner_was_asked(planner: MagicMock, expected: object) -> Assertion[Planned[Any]]:
     """`call_args_list` compared directly, for the reason `_the_write_was_asked`
     gives."""
     def assertion(dont_care_plan: Planned[Any]) -> bool:
-        if planner.call_args_list != [call(*expected)]:
+        if planner.call_args_list != [expected]:
             raise AssertionError(
-                f"Expected the plan to be asked for once for {list(expected)}, got "
+                f"Expected the plan to be asked for once as {expected}, got "
                 f"{planner.call_args_list}"
             )
 
@@ -2827,7 +2846,7 @@ def _it_reports(expected: Undone) -> Assertion[UndoAttempt]:
     return assertion
 
 
-def _its_sync_was_put_back(expected: bool | None) -> Assertion[UndoAttempt]:
+def _its_sync_was_put_back(*, expected: bool | None) -> Assertion[UndoAttempt]:
     def assertion(attempt: UndoAttempt) -> bool:
         if attempt.automated_sync_put_back is not expected:
             raise AssertionError(
@@ -2842,10 +2861,10 @@ def _its_sync_was_put_back(expected: bool | None) -> Assertion[UndoAttempt]:
 
 def _the_flag_was_set_to(set_state: MagicMock,
                          flag: str,
-                         enabled: bool) -> Assertion[UndoAttempt]:
+                         *, enabled: bool) -> Assertion[UndoAttempt]:
     """Written once, from a plan of `flag`, to `enabled`."""
     def assertion(_attempt: UndoAttempt) -> bool:
-        written = [(asked.args[0].descriptor.flag, asked.args[1])
+        written = [(asked.args[0].descriptor.flag, asked.kwargs["enabled"])
                    for asked in set_state.call_args_list]
 
         if written != [(flag, enabled)]:
@@ -2899,7 +2918,7 @@ def _it_was_asked_from(asked: _ARecordAskedAbout,
     return assertion
 
 
-def _a_restorer_that_puts_back(revision: bool = True,
+def _a_restorer_that_puts_back(*, revision: bool = True,
                                automated_sync: bool = True) -> MagicMock:
     restore: MagicMock = create_autospec(DeploymentRestorer, instance=True)
     restore.return_value = DeploymentRestored(
@@ -2975,7 +2994,7 @@ def _it_does_not_name_its_subject() -> Assertion[UndoAttempt]:
 
 
 def _an_autoscaling_restorer_that_puts_back(
-    floor: bool = True,
+    *, floor: bool = True,
     automated_sync: bool = True
 ) -> MagicMock:
     restore: MagicMock = create_autospec(AutoscalingRestorer, instance=True)
@@ -2986,7 +3005,7 @@ def _an_autoscaling_restorer_that_puts_back(
     return restore
 
 
-def _a_capacity_restorer_that_puts_back(count: bool = True,
+def _a_capacity_restorer_that_puts_back(*, count: bool = True,
                                         automated_sync: bool = True) -> MagicMock:
     restore: MagicMock = create_autospec(CapacityRestorer, instance=True)
     restore.return_value = CapacityRestored(
@@ -2997,7 +3016,7 @@ def _a_capacity_restorer_that_puts_back(count: bool = True,
 
 
 def _an_accelerator_pin_restorer_that_puts_back(
-    pin: bool = True,
+    *, pin: bool = True,
     automated_sync: bool = True
 ) -> MagicMock:
     restore: MagicMock = create_autospec(AcceleratorPinRestorer, instance=True)
@@ -3034,7 +3053,7 @@ def _a_collaborator_raising(spec: type, failure: Exception | None = None) -> Mag
 def _a_rollout_of(wanted: int,
                   serving: int,
                   updated: int,
-                  paused: bool = False,
+                  *, paused: bool = False,
                   failed: bool = False) -> RolloutProgress:
     return RolloutProgress(
         replicas_wanted=wanted,
@@ -3048,11 +3067,11 @@ def _a_rollout_of(wanted: int,
 def _a_rollout_reporting(wanted: int,
                          serving: int,
                          updated: int,
-                         paused: bool = False,
+                         *, paused: bool = False,
                          failed: bool = False) -> MagicMock:
     """A platform answering with one rollout's counts, however often it is asked."""
     rollouts: MagicMock = create_autospec(RolloutReader, instance=True)
-    rollouts.return_value = _a_rollout_of(wanted, serving, updated, paused, failed)
+    rollouts.return_value = _a_rollout_of(wanted, serving, updated, paused=paused, failed=failed)
 
     return rollouts
 

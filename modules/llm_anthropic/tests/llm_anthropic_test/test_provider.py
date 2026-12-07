@@ -87,7 +87,7 @@ def test_two_providers_reached_the_same_way_are_the_same_provider() -> None:
             lambda: a_provider == AnthropicProvider(settings_that_reach_no_api())
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 
@@ -105,7 +105,7 @@ def test_providers_differing_only_in_the_sdk_they_hold_are_the_same_provider() -
             lambda: a_provider == AnthropicProvider(settings_that_reach_no_api())
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 
@@ -128,7 +128,7 @@ def test_a_provider_a_root_opens_talks_through_an_sdk_built_from_its_settings() 
     pytest.param(False, id="the-root-stopped"),
     pytest.param(True, id="the-root-failed")
 ])
-def test_the_sdk_a_provider_holds_is_closed_when_the_root_lets_it_go(failing: bool) -> None:
+def test_the_sdk_a_provider_holds_is_closed_when_the_root_lets_it_go(*, failing: bool) -> None:
     # Its connection pool is a resource the process holds, so it is closed on
     # the way out however the process got there.
     Scenario() \
@@ -191,7 +191,7 @@ class _TheRootFailed(Exception):
 
 
 def _the_sdk_held_by(opened: AbstractContextManager[AnthropicProvider],
-                     failing: bool = False) -> anthropic.Anthropic | None:
+                     *, failing: bool = False) -> anthropic.Anthropic | None:
     """The SDK client the provider `opened` held, once it was let go - after a
     failure inside the hold when `failing`."""
     held = None

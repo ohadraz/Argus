@@ -404,7 +404,7 @@ def test_a_provider_that_could_not_be_asked_is_an_error_rather_than_nothing_enab
     Scenario() \
         .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE, flags)) \
         .when(lambda: _asked(read_tier, THE_ENABLED_FLAGS).is_error) \
-        .then(the_answer_was(True))
+        .then(the_answer_was(expected=True))
 
 
 @pytest.mark.unit

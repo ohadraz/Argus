@@ -47,7 +47,7 @@ def test_a_timeline_line_stored_before_it_said_whether_it_may_rule_out_is_not_kn
                 {"at": DONT_CARE_MOMENT, "who": None, "text": "dont care"}).may_rule_out
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 
@@ -174,7 +174,7 @@ def test_what_became_of_a_cause_holding_neither_is_said_to_be_broken() -> None:
         "not-known-whether-tried", "no-verdict-recorded", "refuted"])
 @pytest.mark.unit
 def test_a_cause_was_never_tried_only_where_nobody_reached_it_or_its_action_was_not_taken(
-        became: WhatBecame, never_tried: bool) -> None:
+        became: WhatBecame, *, never_tried: bool) -> None:
     # A cause whose action may have changed the service, or did, was tried, or
     # may have been - and a review counting it as never tried would say none was.
     Scenario() \
@@ -242,7 +242,7 @@ def test_a_row_stored_before_what_became_of_its_cause_was_a_value_is_read_withou
 ], ids=["at-what-was-accounted-for", "a-second-past-it"])
 @pytest.mark.unit
 def test_an_alert_is_within_what_was_accounted_for_to_the_second(
-        gap: timedelta, within: bool) -> None:
+        gap: timedelta, *, within: bool) -> None:
     Scenario() \
         .when(
             lambda: within_what_was_accounted_for(DetectionLesson(

@@ -391,7 +391,7 @@ def test_a_rollback_goes_to_the_entry_its_plan_named_and_no_other() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
-def test_a_flag_is_set_from_its_plan_to_the_state_asked_for(enabled: bool) -> None:
+def test_a_flag_is_set_from_its_plan_to_the_state_asked_for(*, enabled: bool) -> None:
     # The plan and the state cross the wire, and the provider is asked for the
     # flag the plan names in the state the call asked for.
     flags = _a_provider_nobody_changed_anything_on()
@@ -406,7 +406,7 @@ def test_a_flag_is_set_from_its_plan_to_the_state_asked_for(enabled: bool) -> No
                            enabled=enabled)
         ) \
         .then(
-            _the_flag_was_set(flags, SOME_FLAG, enabled)
+            _the_flag_was_set(flags, SOME_FLAG, enabled=enabled)
         )
 
 
@@ -416,7 +416,7 @@ def test_a_flag_is_set_from_its_plan_to_the_state_asked_for(enabled: bool) -> No
     pytest.param(SOME_PERSON, True, id="somebody-else-s")
 ])
 def test_a_rollback_is_answered_as_made_only_where_the_account_it_was_handed_made_the_newest_entry(
-    newest_by: str, changed_since: bool
+    newest_by: str, *, changed_since: bool
 ) -> None:
     # The rollback asked again after its answer was lost. The account Argus
     # signs in as is the server's to hand the write, as it is the restore's:
@@ -436,7 +436,7 @@ def test_a_rollback_is_answered_as_made_only_where_the_account_it_was_handed_mad
                            planned=_a_rollback_plan().model_dump(mode="json"))
         ) \
         .then(all_of(
-            _it_was_refused_as_changed_since(changed_since),
+            _it_was_refused_as_changed_since(expected=changed_since),
             lambda _: _nothing_was_written_to(platform)
         ))
 
@@ -467,7 +467,7 @@ def test_a_marked_tool_writes_under_the_action_its_call_named() -> None:
     pytest.param(SOME_PERSON, False, id="somebody-else-s")
 ])
 def test_a_rollback_is_put_back_only_where_the_account_it_was_handed_made_the_newest_entry(
-    newest_by: str, resumed: bool
+    newest_by: str, *, resumed: bool
 ) -> None:
     # The account Argus signs in to the platform as is the server's to hand the
     # restore: nothing in the call names it, and a restore told any other name
@@ -485,7 +485,7 @@ def test_a_rollback_is_put_back_only_where_the_account_it_was_handed_made_the_ne
                            descriptor=_a_rollback_descriptor().model_dump(mode="json"))
         ) \
         .then(
-            lambda _: _it_was_resumed(platform, resumed)
+            lambda _: _it_was_resumed(platform, expected=resumed)
         )
 
 
@@ -557,13 +557,13 @@ def test_a_history_the_provider_could_not_give_is_an_error_rather_than_empty() -
     Scenario() \
         .given(server := _a_server(flags)) \
         .when(lambda: _asked(server, THE_HISTORY, None, since=to_iso(SOME_MOMENT)).is_error) \
-        .then(the_answer_was(True))
+        .then(the_answer_was(expected=True))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("answer", [True, False, None], ids=["yes", "no", "nobody can say"])
 def test_whether_anybody_else_changed_a_flag_is_the_providers_answer(
-    answer: bool | None
+    *, answer: bool | None
 ) -> None:
     # And here `None` told as `False` is an undo overwriting a person's change.
     flags = _a_provider()
@@ -574,7 +574,7 @@ def test_whether_anybody_else_changed_a_flag_is_the_providers_answer(
         .when(lambda: _the_answer_to(server, WHETHER_ANYBODY_ELSE_CHANGED_IT,
                                      flag=SOME_FLAG, since=to_iso(SOME_MOMENT))) \
         .then(all_of(
-            _it_answered(answer),
+            _it_answered(expected=answer),
             lambda _: _the_provider_was_asked(flags.others_changed_since,
                                               (SOME_FLAG, SOME_MOMENT))
         ))
@@ -596,7 +596,7 @@ def _a_provider_nobody_changed_anything_on() -> Mock:
     return flags
 
 
-def _a_flag_plan(was_enabled: bool) -> Planned[FlagUndo]:
+def _a_flag_plan(*, was_enabled: bool) -> Planned[FlagUndo]:
     return Planned[FlagUndo](descriptor=FlagUndo(flag=SOME_FLAG, was_enabled=was_enabled),
                              since=SOME_MOMENT)
 
@@ -790,7 +790,7 @@ def _the_code_host_was_asked(asked: Mock, expected: tuple[object, ...]) -> bool:
     return True
 
 
-def _it_was_resumed(platform: Mock, expected: bool) -> bool:
+def _it_was_resumed(platform: Mock, *, expected: bool) -> bool:
     if platform.resume_sync.called is not expected:
         raise AssertionError(
             f"Expected the sync Argus suspended resumed [{expected}], and the platform "
@@ -874,7 +874,7 @@ def _refused_as_changed_since(result: CallToolResult) -> bool:
             and refusal.kind is ToolRefusalKind.CHANGED_SINCE)
 
 
-def _it_was_refused_as_changed_since(expected: bool) -> Assertion[CallToolResult]:
+def _it_was_refused_as_changed_since(*, expected: bool) -> Assertion[CallToolResult]:
     """Refused as a change made since the plan, or answered - `expected` says
     which."""
     def assertion(result: CallToolResult) -> bool:
@@ -941,7 +941,7 @@ def _it_rolled_back_to(platform: Mock, history_id: int) -> Assertion[CallToolRes
 
 
 def _the_flag_was_never_set(flags: Mock) -> bool:
-    written = [call.args for call in flags.set.call_args_list]
+    written = [(call.args, call.kwargs) for call in flags.set.call_args_list]
 
     if written:
         raise AssertionError(f"Expected no flag set, and the provider was asked {written}.")
@@ -949,11 +949,11 @@ def _the_flag_was_never_set(flags: Mock) -> bool:
     return True
 
 
-def _the_flag_was_set(flags: Mock, flag: str, enabled: bool) -> Assertion[CallToolResult]:
+def _the_flag_was_set(flags: Mock, flag: str, *, enabled: bool) -> Assertion[CallToolResult]:
     def assertion(result: CallToolResult) -> bool:
-        asked = [call.args for call in flags.set.call_args_list]
+        asked = [(call.args, call.kwargs) for call in flags.set.call_args_list]
 
-        if asked != [(flag, enabled)]:
+        if asked != [((flag,), {"enabled": enabled})]:
             raise AssertionError(
                 f"Expected the provider asked once to set [{flag}] to [{enabled}], and it "
                 f"was asked {asked} (the call answered [{result.content}])."
@@ -964,7 +964,7 @@ def _the_flag_was_set(flags: Mock, flag: str, enabled: bool) -> Assertion[CallTo
     return assertion
 
 
-def _it_answered(expected: bool | None) -> Assertion[Any]:
+def _it_answered(*, expected: bool | None) -> Assertion[Any]:
     """`is` rather than `==`: `None` and `False` are the whole distinction here."""
     def assertion(answered: Any) -> bool:
         if answered is not expected:
@@ -1111,7 +1111,7 @@ def test_a_platform_change_as_argus_left_it_is_found_so_holding_no_run_and_writi
                                    descriptor=a_change_argus_made().model_dump(mode="json"))
         ) \
         .then(all_of(
-            _it_found_it_still_argus_s(True),
+            _it_found_it_still_argus_s(expected=True),
             lambda _: _nothing_was_written_to(platform)
         ))
 
@@ -1137,7 +1137,7 @@ def test_a_flag_as_argus_left_it_is_found_so_from_the_plans_read() -> None:
             )
         ) \
         .then(all_of(
-            _it_found_it_still_argus_s(True),
+            _it_found_it_still_argus_s(expected=True),
             lambda _: _the_provider_was_asked(flags.changes_since, (SOME_MOMENT,)),
             lambda _: _the_flag_was_never_set(flags)
         ))
@@ -1171,7 +1171,7 @@ def test_a_marked_change_is_found_argus_s_only_for_the_claim_its_call_names(
     a_change_argus_made: Callable[[], BaseModel],
     a_platform_marked_by: Callable[[str], Mock],
     meta: dict[str, Any] | None,
-    still_argus_s: bool | None
+    *, still_argus_s: bool | None
 ) -> None:
     # The claim travels in `_meta`, as a marked write's does, and reaches the
     # check: the objects carry `SOME_ACTION_ID`'s mark, so the call naming that
@@ -1188,7 +1188,7 @@ def test_a_marked_change_is_found_argus_s_only_for_the_claim_its_call_names(
                                    descriptor=a_change_argus_made().model_dump(mode="json"))
         ) \
         .then(
-            _it_found_it_still_argus_s(still_argus_s)
+            _it_found_it_still_argus_s(expected=still_argus_s)
         )
 
 
@@ -1198,7 +1198,7 @@ def test_a_marked_change_is_found_argus_s_only_for_the_claim_its_call_names(
     pytest.param(SOME_PERSON, False, id="somebody-else-s")
 ])
 def test_a_rollback_is_found_argus_s_only_where_the_account_it_was_handed_made_the_newest_entry(
-    newest_by: str, still_argus_s: bool
+    newest_by: str, *, still_argus_s: bool
 ) -> None:
     # The account Argus signs in as is the server's to hand the check, as it is
     # the rollback's and the restore's: a check told any other name would take
@@ -1214,7 +1214,7 @@ def test_a_rollback_is_found_argus_s_only_where_the_account_it_was_handed_made_t
                                    descriptor=_a_rollback_descriptor().model_dump(mode="json"))
         ) \
         .then(
-            _it_found_it_still_argus_s(still_argus_s)
+            _it_found_it_still_argus_s(expected=still_argus_s)
         )
 
 
@@ -1297,7 +1297,7 @@ def _what_it_found(server: FencedMCPServer,
     )
 
 
-def _it_found_it_still_argus_s(expected: bool | None) -> Assertion[ChangeFound]:
+def _it_found_it_still_argus_s(*, expected: bool | None) -> Assertion[ChangeFound]:
     """`is` rather than `==`: `None` and `False` are the whole distinction here."""
     def assertion(found: ChangeFound) -> bool:
         if found.still_argus_s is not expected:

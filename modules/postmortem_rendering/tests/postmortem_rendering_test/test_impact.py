@@ -549,7 +549,7 @@ def test_the_logs_reaching_into_the_stretch_the_metrics_missed_are_named_with_ho
     (False, "They do not show the service serving as it had before the metrics stopped.")
 ], ids=["serving-as-before", "not-as-before"])
 def test_whether_the_logs_show_the_service_serving_as_before_follows_how_far_they_reach(
-        serving_as_before: bool, said: str) -> None:
+        *, serving_as_before: bool, said: str) -> None:
     # Said by the document rather than by the model: told to bound the claim, a
     # write-up bounded it in one sentence and said it unbounded in the next.
     Scenario() \
@@ -776,7 +776,7 @@ def test_the_section_names_its_duration_its_peak_and_its_loss_by_what_they_are()
 
 @pytest.mark.unit
 @pytest.mark.parametrize("rose", [False, None], ids=["no-rise", "not-told-apart"])
-def test_the_section_names_no_peak_where_no_rise_was_measured(rose: bool | None) -> None:
+def test_the_section_names_no_peak_where_no_rise_was_measured(*, rose: bool | None) -> None:
     # One card says there was no rise, or none anybody can tell: a peak named
     # beside it is a figure the page does not show.
     Scenario() \
@@ -871,7 +871,7 @@ def test_an_error_rate_nobody_could_say_rose_or_not_is_one_card_saying_so() -> N
 @pytest.mark.unit
 @pytest.mark.parametrize("rose", [False, None], ids=["no-rise", "not-told-apart"])
 def test_a_series_that_is_the_error_rate_has_no_card_where_no_rise_was_measured(
-        rose: bool | None) -> None:
+        *, rose: bool | None) -> None:
     # The error rate's card says its levels already; beside it as what the
     # alert watches, got worse, they read as the harm that card says they were
     # not. The series is the rate itself, so its levels are the rate's.

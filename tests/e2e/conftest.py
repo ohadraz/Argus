@@ -106,9 +106,9 @@ def the_divergence_report() -> _DivergenceReport:
         path.write_text("", encoding="utf-8")
     except (OSError, subprocess.CalledProcessError) as failure:
         warnings.warn(f"The divergence report was not begun: {failure!r}.", stacklevel=1)
-        return _DivergenceReport(path, mode, None, False)
+        return _DivergenceReport(path, mode, None, clean=False)
 
-    return _DivergenceReport(path, mode, commit, changed == "")
+    return _DivergenceReport(path, mode, commit, clean=changed == "")
 
 
 def _git(*arguments: str) -> str:

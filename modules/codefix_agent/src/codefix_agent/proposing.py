@@ -986,7 +986,7 @@ class _Writing:
         )
 
 
-def _the_postscript(one_call_left: bool, news: str = "") -> str:
+def _the_postscript(*, one_call_left: bool, news: str = "") -> str:
     """What rides on the reply to one turn's requests: the news, and the warning
     if it is due.
 

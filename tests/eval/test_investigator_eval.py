@@ -1907,43 +1907,48 @@ THE_THINKING_ARM_IDS = ["thinking-not-sent-back", "thinking-sent-back"]
 @pytest.mark.eval
 @needs_the_real_api
 @pytest.mark.parametrize("sent_back", THE_THINKING_ARMS, ids=THE_THINKING_ARM_IDS)
-def test_a_lead_written_mid_investigation_whether_thinking_is_sent_back(sent_back: bool) -> None:
+def test_a_lead_written_mid_investigation_whether_thinking_is_sent_back(*, sent_back: bool) -> None:
     some_incident = the_same_incident_with_a_lead_written_later_naming(THE_FALLBACK_FLAG)
 
     Scenario() \
         .given(some_incident) \
-        .when(lambda: _the_real_model_investigates_repeatedly(some_incident, sent_back)) \
-        .then(_scored_sending_thinking(sent_back, CASE_A_LEAD_WRITTEN_MID_INVESTIGATION,
-                                       MUST_WEIGH_A_LEAD_WRITTEN_MID_INVESTIGATION,
-                                       all_of(_a_run_where(_the_flag_named_was(THE_FALLBACK_FLAG)),
+        .when(lambda: _the_real_model_investigates_repeatedly(some_incident,
+                                                              send_thinking_back=sent_back)) \
+        .then(_scored_sending_thinking(sent_back=sent_back,
+                                       case=CASE_A_LEAD_WRITTEN_MID_INVESTIGATION,
+                                       bar=MUST_WEIGH_A_LEAD_WRITTEN_MID_INVESTIGATION,
+                                       satisfy=all_of(_a_run_where(_the_flag_named_was(THE_FALLBACK_FLAG)),
                                               _the_lead_was_weighed())))
 
 
 @pytest.mark.eval
 @needs_the_real_api
 @pytest.mark.parametrize("sent_back", THE_THINKING_ARMS, ids=THE_THINKING_ARM_IDS)
-def test_a_second_round_whether_thinking_is_sent_back(sent_back: bool) -> None:
+def test_a_second_round_whether_thinking_is_sent_back(*, sent_back: bool) -> None:
     some_incident = an_incident_where_reverting_the_feature_did_not_help()
 
     Scenario() \
         .given(some_incident) \
-        .when(lambda: _the_real_model_investigates_repeatedly(some_incident, sent_back)) \
-        .then(_scored_sending_thinking(sent_back, CASE_A_SECOND_ROUND,
-                                       MUST_NOT_NAME_THE_REFUTED_FLAG_FIRST,
-                                       _a_run_where(_the_flag_named_was_not(THE_FEATURE_FLAG))))
+        .when(lambda: _the_real_model_investigates_repeatedly(some_incident,
+                                                              send_thinking_back=sent_back)) \
+        .then(_scored_sending_thinking(sent_back=sent_back, case=CASE_A_SECOND_ROUND,
+                                       bar=MUST_NOT_NAME_THE_REFUTED_FLAG_FIRST,
+                                       satisfy=_a_run_where(_the_flag_named_was_not(THE_FEATURE_FLAG))))
 
 
 @pytest.mark.eval
 @needs_the_real_api
 @pytest.mark.parametrize("sent_back", THE_THINKING_ARMS, ids=THE_THINKING_ARM_IDS)
-def test_the_leak_whether_thinking_is_sent_back(sent_back: bool) -> None:
+def test_the_leak_whether_thinking_is_sent_back(*, sent_back: bool) -> None:
     some_incident = an_incident_where_a_heap_filled_without_the_traffic()
 
     Scenario() \
         .given(some_incident) \
-        .when(lambda: _the_real_model_investigates_repeatedly(some_incident, sent_back)) \
-        .then(_scored_sending_thinking(sent_back, CASE_THE_LEAK, MUST_IDENTIFY_THE_LEAK,
-                                       _a_run_where(the_cause_was_identified_as(
+        .when(lambda: _the_real_model_investigates_repeatedly(some_incident,
+                                                              send_thinking_back=sent_back)) \
+        .then(_scored_sending_thinking(sent_back=sent_back, case=CASE_THE_LEAK,
+                                       bar=MUST_IDENTIFY_THE_LEAK,
+                                       satisfy=_a_run_where(the_cause_was_identified_as(
                                            FailureMode.RESOURCE_LEAK))))
 
 
@@ -3285,7 +3290,7 @@ def a_fleet_replaced_at(offset_minutes: int,
 
 def a_flag_switched_at(offset_minutes: int,
                        flag: str,
-                       enabled: bool,
+                       *, enabled: bool,
                        actor: str = WHOEVER_SWITCHED_IT) -> ChangeEvent:
     """One flag switched, as the change channel serves it: the flag provider's
     change, said in the channel's own words by the function production says it
@@ -3668,7 +3673,7 @@ def _the_default_log_window_opens_at() -> str:
 
 
 def _the_real_model_investigates_repeatedly(incident: Incident,
-                                            send_thinking_back: bool = False) -> list[Run]:
+                                            *, send_thinking_back: bool = False) -> list[Run]:
     """Investigates the same incident `RUNS_PER_CASE` times, `AT_ONCE` at a time.
 
     Concurrently because a whole tool-use investigation at high effort is
@@ -3969,7 +3974,7 @@ def _scored(case: str, bar: Fraction, satisfy: Assertion[Run]) -> Assertion[list
     return assertion
 
 
-def _scored_sending_thinking(sent_back: bool,
+def _scored_sending_thinking(*, sent_back: bool,
                              case: str,
                              bar: Fraction,
                              satisfy: Assertion[Run]) -> Assertion[list[Run]]:

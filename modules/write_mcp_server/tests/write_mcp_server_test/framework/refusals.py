@@ -54,7 +54,7 @@ def its_kind_is(expected: ToolRefusalKind) -> Assertion[object]:
     return assertion
 
 
-def its_change_is_said_performed(expected: bool) -> Assertion[object]:
+def its_change_is_said_performed(*, expected: bool) -> Assertion[object]:
     """Whether a changed-since refusal says this claim's own change - the value,
     under this claim's mark - had landed before somebody overtook it. The walk
     records the action performed where it had and not performed where it had not,
@@ -74,7 +74,7 @@ def its_change_is_said_performed(expected: bool) -> Assertion[object]:
     return assertion
 
 
-def it_is_refused_as_unreachable(expected: bool) -> Assertion[object]:
+def it_is_refused_as_unreachable(*, expected: bool) -> Assertion[object]:
     def assertion(raised: object) -> bool:
         refusal = _the_refusal_of(raised)
         unreachable = refusal.kind is ToolRefusalKind.PLATFORM_UNREACHABLE
@@ -91,7 +91,7 @@ def it_is_refused_as_unreachable(expected: bool) -> Assertion[object]:
     return assertion
 
 
-def what_it_left_is_known(expected: bool) -> Assertion[object]:
+def what_it_left_is_known(*, expected: bool) -> Assertion[object]:
     """Known for every refusal but one that cannot vouch for the estate."""
     def assertion(raised: object) -> bool:
         refusal = _the_refusal_of(raised)

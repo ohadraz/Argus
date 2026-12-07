@@ -35,7 +35,7 @@ DONT_CARE_DURATION = timedelta(minutes=6)
     pytest.param(ImpactExtent.METRICS_RESUMED, False, False, id="resumed-not-showing-it-back")
 ])
 def test_the_impact_ended_where_the_extent_says_so_and_the_marker_only_where_it_cannot(
-        extent: ImpactExtent, marked: bool, expected: bool) -> None:
+        extent: ImpactExtent, *, marked: bool, expected: bool) -> None:
     # The extent knows wherever the metrics held; where they stopped, only the
     # timeline's end marker says whether a person's report or the rows they
     # came back with ended it - so a marker beside any other extent changes
@@ -55,7 +55,7 @@ def test_the_impact_ended_where_the_extent_says_so_and_the_marker_only_where_it_
 @pytest.mark.unit
 @pytest.mark.parametrize("marked", [True, False], ids=["marked", "unmarked"])
 def test_a_document_that_measured_no_impact_ended_where_its_timeline_marks_an_end(
-        marked: bool) -> None:
+        *, marked: bool) -> None:
     Scenario() \
         .given(
             a_document := _a_document(impact=None, marked=marked)
@@ -78,7 +78,7 @@ def test_a_document_that_measured_no_impact_ended_where_its_timeline_marks_an_en
     pytest.param(ImpactExtent.DISPROVEN, False, id="disproven")
 ])
 def test_the_metrics_stopped_wherever_the_stretch_was_one_they_did_not_cover(
-        extent: ImpactExtent, expected: bool) -> None:
+        extent: ImpactExtent, *, expected: bool) -> None:
     # Read off the extent rather than a marker: with no onset measured there is
     # no marker to place where they stopped, and the gap is still there.
     Scenario() \
@@ -103,7 +103,7 @@ def test_a_document_that_measured_no_impact_saw_no_metrics_stop() -> None:
             lambda: a_document.the_metrics_stopped()
         ) \
         .then(
-            the_answer_was(False)
+            the_answer_was(expected=False)
         )
 
 
@@ -111,7 +111,7 @@ def _an_impact(extent: ImpactExtent) -> Impact:
     return Impact(duration=DONT_CARE_DURATION, extent=extent, peak_error_rate=None)
 
 
-def _a_document(impact: Impact | None, marked: bool) -> PostmortemDocument:
+def _a_document(impact: Impact | None, *, marked: bool) -> PostmortemDocument:
     """A document with nothing in it but `impact`, and an end marker on its
     timeline where `marked`."""
     return PostmortemDocument(

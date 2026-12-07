@@ -804,9 +804,10 @@ def _the_whole_incident(evidence: IncidentEvidence, measured: Measurements) -> s
         # loss said beside it as unmeasured reads as a fault nobody measured.
         *([] if evidence.disproven else [
             *_what_the_error_rate_did(measured.error_rates, measured.error_rates_unmeasured,
-                                      measured.metrics_stopped_at is not None,
-                                      measured.metrics_resumed_at is not None,
-                                      _the_logs_reaching_in(evidence, measured), figures),
+                                      metrics_stopped=measured.metrics_stopped_at is not None,
+                                      metrics_resumed=measured.metrics_resumed_at is not None,
+                                      logs_reaching_in=_the_logs_reaching_in(evidence, measured),
+                                      figures=figures),
             *([_NOTHING_TO_LOOK_BACK_FROM]
               if _nothing_was_looked_back_from(evidence, measured) else []),
             *_what_the_rules_series_did(measured.rule_series, measured.rule_series_query,
@@ -815,7 +816,7 @@ def _the_whole_incident(evidence: IncidentEvidence, measured: Measurements) -> s
                                         is_the_error_rate=measured.rule_series_is_the_error_rate,
                                         latency_told=bool(latency_told)),
             *_how_long_requests_took(latency_told, figures,
-                                     _the_series_is_the_harm(measured)),
+                                     the_series_is_the_harm=_the_series_is_the_harm(measured)),
             _what_customers_lost(measured, figures)
         ]),
         *(line
@@ -1483,7 +1484,7 @@ def _how_long_it_was_broken(measured: Measurements,
     it was broken from the alert for at least the seconds Argus held it, a
     model was told of a fault the window had just ruled out.
     """
-    extent = the_extent(measured, evidence.disproven)
+    extent = the_extent(measured, disproven=evidence.disproven)
     if extent is ImpactExtent.DISPROVEN:
         return [
             "Not broken: the alarm was disproven - no minute of the window Argus read "
@@ -1772,6 +1773,7 @@ _NONE_UNTIL_THE_METRICS_RESUMED: Final = (
 
 def _what_the_error_rate_did(rates: ErrorRates | None,
                              unmeasured: Unmeasured | None,
+                             *,
                              metrics_stopped: bool,
                              metrics_resumed: bool,
                              logs_reaching_in: Sequence[str],
@@ -2103,7 +2105,7 @@ def _the_alert_against_its_wait(evidence: IncidentEvidence,
                 "onset - a whole minute - can tell.")
 
     shorter = shorter_than_the_rules_wait(_shown(RULE_WAITS_FIGURE, figures),
-                                          measured.rule_held_before_the_onset)
+                                          held_before_the_onset=measured.rule_held_before_the_onset)
 
     return f" The time from the onset to the alert is {shorter}."
 
@@ -2114,6 +2116,7 @@ def _what_the_rules_series_did(levels: RuleSeriesLevels | None,
                                evidence: IncidentEvidence,
                                rates: ErrorRates | None,
                                figures: Mapping[str, Figure],
+                               *,
                                is_the_error_rate: bool,
                                latency_told: bool) -> list[str]:
     """The series the alert rule evaluates, at the error rate's levels.
@@ -2170,17 +2173,19 @@ def _what_the_rules_series_did(levels: RuleSeriesLevels | None,
         f"{_shown(SERIES_WHILE_BROKEN_FIGURE, figures)} on average while it was "
         f"broken, and {_shown(SERIES_AT_WORST_FIGURE, figures)} at its worst."
         f"{no_unit}{in_words}",
-        *_what_it_meant(levels, rates, is_the_error_rate, latency_told)
+        *_what_it_meant(levels, rates, is_the_error_rate=is_the_error_rate,
+                        latency_told=latency_told)
     ]
 
 
 def _what_it_meant(levels: RuleSeriesLevels, rates: ErrorRates | None,
+                   *,
                    is_the_error_rate: bool, latency_told: bool) -> list[str]:
     """What the model is asked of the series beyond its levels: nothing where it
     held or is the error rate itself, and what it meant for the people using the
     service where it got worse - as the harm itself where the failed requests
     did not rise, beside how much longer requests took where that is told."""
-    if not _is_the_harm(levels, rates, is_the_error_rate):
+    if not _is_the_harm(levels, rates, is_the_error_rate=is_the_error_rate):
         if levels.got_worse and not is_the_error_rate:
             return ["Failed requests rose as well, as a share of traffic - say also what "
                     "this series getting worse meant for the people using the service."]
@@ -2205,10 +2210,11 @@ def _the_series_is_the_harm(measured: Measurements) -> bool:
     levels = measured.rule_series
 
     return levels is not None and _is_the_harm(levels, measured.error_rates,
-                                               measured.rule_series_is_the_error_rate)
+                                               is_the_error_rate=measured.rule_series_is_the_error_rate)
 
 
 def _is_the_harm(levels: RuleSeriesLevels, rates: ErrorRates | None,
+                 *,
                  is_the_error_rate: bool) -> bool:
     """Whether a series is reported as the harm: got worse, is not the error
     rate, and no rise in failed requests was measured beside it."""
@@ -2222,6 +2228,7 @@ _HOW_MUCH_LONGER_REQUESTS_TOOK: Final = "how much longer requests took"
 
 def _how_long_requests_took(latency: list[LatencyLevels],
                             figures: Mapping[str, Figure],
+                            *,
                             the_series_is_the_harm: bool) -> list[str]:
     """How long requests took at each quantile `the_latency_told` tells, at the
     error rate's levels - and, where the rule's series is not already reported

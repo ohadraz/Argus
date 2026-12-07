@@ -163,7 +163,7 @@ def test_a_timestamp_is_recognised_as_one() -> None:
     Scenario() \
         .given(some_instant) \
         .when(lambda: is_a_moment(some_instant)) \
-        .then(_it_is(True))
+        .then(_it_is(expected=True))
 
 
 @pytest.mark.unit
@@ -175,7 +175,7 @@ def test_the_first_word_of_a_message_is_not_a_timestamp() -> None:
     Scenario() \
         .given(some_word_a_line_opens_with) \
         .when(lambda: is_a_moment(some_word_a_line_opens_with)) \
-        .then(_it_is(False))
+        .then(_it_is(expected=False))
 
 
 @pytest.mark.unit
@@ -327,8 +327,8 @@ def test_a_window_with_no_ends_at_all_says_so() -> None:
         .then(the_answer_was("over no particular window"))
 
 
-def _it_is(expected: bool) -> Assertion[bool]:
-    def assertion(answered: bool) -> bool:
+def _it_is(*, expected: bool) -> Assertion[bool]:
+    def assertion(answered: object) -> bool:
         if answered is not expected:
             raise AssertionError(f"Expected [{expected}], got [{answered}].")
 

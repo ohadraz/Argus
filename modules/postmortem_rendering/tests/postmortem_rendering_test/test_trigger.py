@@ -111,7 +111,7 @@ def test_a_deployment_s_states_are_revisions() -> None:
             lambda: the_trigger(some_postmortem, an_alert()).states_are_revisions
         ) \
         .then(
-            the_answer_was(True))
+            the_answer_was(expected=True))
 
 
 @pytest.mark.unit
@@ -266,7 +266,7 @@ def test_whether_the_trigger_is_suspected_is_said_on_its_own() -> None:
             lambda: the_trigger(some_postmortem, an_alert()).suspected
         ) \
         .then(
-            the_answer_was(True))
+            the_answer_was(expected=True))
 
 
 @pytest.mark.unit

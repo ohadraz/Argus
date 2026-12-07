@@ -325,7 +325,7 @@ def test_a_service_that_returns_to_baseline_confirms_the_hypothesis() -> None:
         .then(all_of(
             the_verdict_is(Verdict.CONFIRMED),
             # The descriptor is the tier's own account of the change it made.
-            _what_it_left_is_known(True)
+            _what_it_left_is_known(expected=True)
         ))
 
 
@@ -436,7 +436,7 @@ def test_an_action_withdrawn_mid_wait_reaches_no_verdict() -> None:
             # for a later round to read.
             _the_reason_is(None),
             # The change was made, so the candidate was tried all the same.
-            _it_says_it_was_performed(True)
+            _it_says_it_was_performed(expected=True)
         ))
 
 
@@ -469,8 +469,8 @@ def test_an_action_withdrawn_before_it_was_taken_is_never_taken() -> None:
             the_verdict_is(Verdict.STOPPED),
             _the_flag_was_never_set(set_state),
             _it_carries_nothing_to_put_back(),
-            _it_says_it_was_performed(False),
-            _what_it_left_is_known(True),
+            _it_says_it_was_performed(expected=False),
+            _what_it_left_is_known(expected=True),
             # A person's ending is said by its own line, so no tier's reason.
             _why_it_was_not_performed_is(None),
             # The agent holds a yes-or-no and cannot tell a withdrawal from a
@@ -904,14 +904,14 @@ def test_a_look_with_no_minute_since_the_action_says_it_saw_none() -> None:
             )
         ) \
         .then(
-            _the_looks_saw_no_minute(published, True, False)
+            _the_looks_saw_no_minute(published, expected=(True, False))
         )
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("some_old_state", [False, True])
 def test_a_refuted_action_is_undone_in_whichever_direction_it_went(
-        some_old_state: bool) -> None:
+        *, some_old_state: bool) -> None:
     # The flag was not the cause, so leaving it changed means production state
     # was altered for nothing and the next person to look finds an environment
     # Argus quietly changed. Undoing a switch-off means switching it back off.
@@ -1334,7 +1334,7 @@ def test_a_refuted_change_put_back_as_its_undo_told_it_ends_as_the_undo_said() -
 @pytest.mark.parametrize("sync_put_back", [True, False],
                          ids=["its-sync-came-back", "its-sync-did-not"])
 def test_whether_a_refuted_change_s_sync_came_back_travels_on_the_outcome(
-    undone: Undone, sync_put_back: bool
+    undone: Undone, *, sync_put_back: bool
 ) -> None:
     # Two halves put back, and either failing is not established - which alone
     # cannot say whether the sync Argus suspended is still suspended. The row
@@ -1362,7 +1362,7 @@ def test_whether_a_refuted_change_s_sync_came_back_travels_on_the_outcome(
             )
         ) \
         .then(
-            _whether_its_sync_came_back_is_carried_as(sync_put_back)
+            _whether_its_sync_came_back_is_carried_as(expected=sync_put_back)
         )
 
 
@@ -1482,7 +1482,7 @@ def test_each_look_at_the_service_is_published_with_what_it_saw() -> None:
             )
         ) \
         .then(
-            _each_look_reported(published, True)
+            _each_look_reported(published, recoveries=(True,))
         )
 
 
@@ -1713,7 +1713,7 @@ def test_a_read_that_could_not_be_answered_costs_one_pass_and_not_the_incident()
             _the_unanswered_read_was_said(
                 published, _THE_FIRST_WHOLE_MINUTE_AFTER
             ),
-            _each_look_reported(published, True)
+            _each_look_reported(published, recoveries=(True,))
         ))
 
 
@@ -1761,7 +1761,7 @@ def test_a_wait_that_never_read_the_service_reaches_no_verdict() -> None:
         .then(all_of(
             the_verdict_is(Verdict.ESCALATED),
             _it_says_nothing_was_judged(),
-            _it_says_it_was_performed(True),
+            _it_says_it_was_performed(expected=True),
             _nothing_was_put_back_through(undo),
             _the_undo_carried_is(an_undo_descriptor_for(some_flag, was_enabled=some_old_state))
         ))
@@ -2127,7 +2127,7 @@ def test_a_service_that_has_not_recovered_yet_is_published_as_not_recovered() ->
             )
         ) \
         .then(
-            _each_look_reported(published, False)
+            _each_look_reported(published, recoveries=(False,))
         )
 
 
@@ -2231,7 +2231,7 @@ def test_a_recovery_the_rule_confirmed_is_recorded_after_the_minute_the_incident
                 publisher=published.append,
                 rule=SOME_RULE,
                 read_rule=_a_rule_reading(
-                    _a_rule_standing(True, evaluated_at=the_rule_was_normal_at)
+                    _a_rule_standing(is_normal=True, evaluated_at=the_rule_was_normal_at)
                 ),
                 incident_began=the_incident_began
             )
@@ -2551,11 +2551,11 @@ def test_an_autoscaler_with_no_room_left_is_not_attempted_rather_than_escalated(
         .then(all_of(
             the_verdict_is(Verdict.NOT_ATTEMPTED),
             _it_says_nothing_was_judged(),
-            _it_says_it_was_performed(False),
+            _it_says_it_was_performed(expected=False),
             _the_detail_mentions(f"did not {some_intent} - "),
             _the_detail_mentions(THE_AUTOSCALER_HAS_NO_ROOM_LEFT),
             _there_is_nothing_to_put_back(),
-            _what_it_left_is_known(True),
+            _what_it_left_is_known(expected=True),
             _why_it_was_not_performed_is(THE_AUTOSCALER_HAS_NO_ROOM_LEFT)
         ))
 
@@ -2599,7 +2599,7 @@ def test_a_pin_refused_otherwise_than_as_exhausted_still_escalates() -> None:
         .then(all_of(
             the_verdict_is(Verdict.ESCALATED),
             _it_says_nothing_was_judged(),
-            _it_says_it_was_performed(False),
+            _it_says_it_was_performed(expected=False),
             _the_detail_mentions(f"could not {some_intent}: "),
             _the_detail_mentions(THE_PATCH_WAS_REFUSED),
             _there_is_nothing_to_put_back()
@@ -2643,10 +2643,10 @@ def test_a_rollback_whose_platform_was_not_there_is_neither_escalated_nor_exhaus
         .then(all_of(
             the_verdict_is(Verdict.PLATFORM_UNREACHABLE),
             _it_says_nothing_was_judged(),
-            _it_says_it_was_performed(False),
+            _it_says_it_was_performed(expected=False),
             _the_detail_mentions(THE_PLATFORM_DID_NOT_ANSWER),
             _there_is_nothing_to_put_back(),
-            _what_it_left_is_known(True),
+            _what_it_left_is_known(expected=True),
             # Named with the platform, as the tier names it to whoever reads it.
             _why_it_was_not_performed_is(f"{DEPLOYMENT_PLATFORM} {THE_PLATFORM_DID_NOT_ANSWER}")
         ))
@@ -2682,7 +2682,7 @@ def test_a_rollback_refused_by_a_platform_that_answered_still_escalates() -> Non
             the_verdict_is(Verdict.ESCALATED),
             _the_detail_mentions(THE_ROLLBACK_WAS_REFUSED),
             _there_is_nothing_to_put_back(),
-            _what_it_left_is_known(False)
+            _what_it_left_is_known(expected=False)
         ))
 
 
@@ -2713,8 +2713,8 @@ def test_a_rollback_refused_before_anything_changed_says_nothing_was_changed() -
         ) \
         .then(all_of(
             the_verdict_is(Verdict.ESCALATED),
-            _it_says_it_was_performed(False),
-            _what_it_left_is_known(True),
+            _it_says_it_was_performed(expected=False),
+            _what_it_left_is_known(expected=True),
             _there_is_nothing_to_put_back(),
             _the_detail_mentions(THE_ROLLBACK_WAS_REFUSED)
         ))
@@ -2747,7 +2747,7 @@ def test_a_rollback_refused_after_the_suspension_carries_what_it_left() -> None:
         ) \
         .then(all_of(
             the_verdict_is(Verdict.ESCALATED),
-            _what_it_left_is_known(True),
+            _what_it_left_is_known(expected=True),
             _it_carries_back(WHAT_THE_ROLLBACK_LEFT),
             _the_detail_mentions(THE_ROLLBACK_WAS_REFUSED)
         ))
@@ -2779,7 +2779,7 @@ def test_a_rollback_whose_answer_was_lost_carries_the_suspension_and_is_not_know
         ) \
         .then(all_of(
             the_verdict_is(Verdict.ESCALATED),
-            _what_it_left_is_known(False),
+            _what_it_left_is_known(expected=False),
             _it_carries_back(WHAT_THE_ROLLBACK_LEFT)
         ))
 
@@ -2810,7 +2810,7 @@ def test_a_write_that_failed_outside_the_tier_is_not_known_to_have_changed_nothi
         ) \
         .then(all_of(
             the_verdict_is(Verdict.ESCALATED),
-            _what_it_left_is_known(False),
+            _what_it_left_is_known(expected=False),
             _there_is_nothing_to_put_back()
         ))
 
@@ -2986,8 +2986,8 @@ def test_a_change_made_since_the_plan_escalates_without_a_verdict() -> None:
         .then(all_of(
             the_verdict_is(Verdict.ESCALATED),
             _it_says_nothing_was_judged(),
-            _it_says_it_was_performed(False),
-            _what_it_left_is_known(True),
+            _it_says_it_was_performed(expected=False),
+            _what_it_left_is_known(expected=True),
             _there_is_nothing_to_put_back(),
             _why_it_was_not_performed_is(SOMEBODY_SCALED_IT),
             _the_detail_mentions(SOMEBODY_SCALED_IT),
@@ -3000,7 +3000,7 @@ def test_a_change_made_since_the_plan_escalates_without_a_verdict() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize("performed", [False, True], ids=["not-landed", "landed"])
 def test_what_a_person_reads_of_a_change_made_since_is_the_refusal_s_words(
-    performed: bool
+    *, performed: bool
 ) -> None:
     # The refusal's kind classified it, and the descriptor and whether this
     # claim's own change landed ride on the same failure: none of them belongs
@@ -3066,8 +3066,8 @@ def test_a_change_made_since_with_only_this_claims_suspension_standing_carries_i
         ) \
         .then(all_of(
             the_verdict_is(Verdict.ESCALATED),
-            _it_says_it_was_performed(False),
-            _what_it_left_is_known(True),
+            _it_says_it_was_performed(expected=False),
+            _what_it_left_is_known(expected=True),
             _it_carries_back(what_an_earlier_asking_left),
             _no_change_was_told(happened)
         ))
@@ -3110,8 +3110,8 @@ def test_a_change_made_since_this_claims_own_change_landed_is_recorded_as_perfor
         .then(all_of(
             the_verdict_is(Verdict.ESCALATED),
             _it_says_nothing_was_judged(),
-            _it_says_it_was_performed(True),
-            _what_it_left_is_known(True),
+            _it_says_it_was_performed(expected=True),
+            _what_it_left_is_known(expected=True),
             _it_carries_back(what_an_earlier_asking_left),
             _why_it_was_not_performed_is(None),
             _the_change_was_told_once_as_made(happened, what_an_earlier_asking_left),
@@ -3191,8 +3191,8 @@ def test_a_plan_refused_as_spent_is_not_attempted_as_a_spent_write_was(
             _the_plan_was_refused(),
             the_verdict_is(Verdict.NOT_ATTEMPTED),
             _it_says_nothing_was_judged(),
-            _it_says_it_was_performed(False),
-            _what_it_left_is_known(True),
+            _it_says_it_was_performed(expected=False),
+            _what_it_left_is_known(expected=True),
             _there_is_nothing_to_put_back(),
             _why_it_was_not_performed_is(refusal),
             _the_detail_mentions(f"did not {intent} - ")
@@ -3223,7 +3223,7 @@ def test_a_plan_whose_platform_was_not_there_narrows_the_walk_as_a_write_s_did()
             _the_plan_was_refused(),
             the_verdict_is(Verdict.PLATFORM_UNREACHABLE),
             _it_says_nothing_was_judged(),
-            _it_says_it_was_performed(False),
+            _it_says_it_was_performed(expected=False),
             _there_is_nothing_to_put_back(),
             _why_it_was_not_performed_is(f"{DEPLOYMENT_PLATFORM} {THE_PLATFORM_DID_NOT_ANSWER}")
         ))
@@ -3255,8 +3255,8 @@ def test_a_plan_that_failed_otherwise_escalates_knowing_it_left_nothing(
             _the_plan_was_refused(),
             the_verdict_is(Verdict.ESCALATED),
             _it_says_nothing_was_judged(),
-            _it_says_it_was_performed(False),
-            _what_it_left_is_known(True),
+            _it_says_it_was_performed(expected=False),
+            _what_it_left_is_known(expected=True),
             _there_is_nothing_to_put_back(),
             _the_detail_mentions(THE_ROLLBACK_WAS_REFUSED)
         ))
@@ -3798,7 +3798,7 @@ def test_the_look_that_sees_a_blind_spot_read_again_is_said_with_when_its_rows_r
         ) \
         .then(all_of(
             the_verdict_is(Verdict.CONFIRMED),
-            _each_look_reported(published, False, True),
+            _each_look_reported(published, recoveries=(False, True)),
             _the_last_look_saw_the_rows_back_at(published, the_minute_the_rows_resumed)
         ))
 
@@ -3835,7 +3835,7 @@ def test_the_wait_on_a_blind_spot_waits_for_its_metrics_to_be_read_again() -> No
             )
         ) \
         .then(
-            _the_wait_waits_for_its_metrics_to_be_read_again(published, True)
+            _the_wait_waits_for_its_metrics_to_be_read_again(published, expected=True)
         )
 
 
@@ -3851,7 +3851,7 @@ def test_the_wait_on_a_service_that_was_watched_waits_for_a_level() -> None:
             )
         ) \
         .then(
-            _the_wait_waits_for_its_metrics_to_be_read_again(published, False)
+            _the_wait_waits_for_its_metrics_to_be_read_again(published, expected=False)
         )
 
 
@@ -4147,11 +4147,11 @@ def _a_restarter_bringing_up(service: str) -> MagicMock:
     return restart
 
 
-def _a_flag_setter_changing_from(flag: str, was_enabled: bool) -> MagicMock:
+def _a_flag_setter_changing_from(flag: str, *, was_enabled: bool) -> MagicMock:
     """Answers as the real write does - with the descriptor that would put the
     change back."""
     set_state: MagicMock = create_autospec(PlannedFlagSetter, instance=True)
-    set_state.return_value = an_undo_descriptor_for(flag, was_enabled)
+    set_state.return_value = an_undo_descriptor_for(flag, was_enabled=was_enabled)
 
     return set_state
 
@@ -4217,7 +4217,7 @@ def _an_undo_that_restores(flag: str) -> MagicMock:
 
 
 def _an_undo_answering(outcome: Undone,
-                       automated_sync_put_back: bool | None = None) -> MagicMock:
+                       *, automated_sync_put_back: bool | None = None) -> MagicMock:
     """An undo that found this, about a change whose subject nothing reads."""
     undo: MagicMock = create_autospec(UndoChange, instance=True)
     undo.return_value = UndoAttempt(
@@ -4805,14 +4805,15 @@ def _no_undo_was_asked_for(undo: MagicMock) -> Assertion[Outcome]:
 
 def _the_flag_was_set_to(set_state: MagicMock,
                          flag: str,
-                         enabled: bool) -> Assertion[Outcome]:
+                         *, enabled: bool) -> Assertion[Outcome]:
     def assertion(_outcome: Outcome) -> bool:
-        planned, written = set_state.call_args.args
+        (planned,) = set_state.call_args.args
+        written = set_state.call_args.kwargs["enabled"]
 
         if (planned.descriptor.flag, written) != (flag, enabled):
             raise AssertionError(
                 f"Expected flag [{flag}] to be set to [{enabled}], "
-                f"got {set_state.call_args.args}."
+                f"got {set_state.call_args}."
             )
 
         return True
@@ -4822,15 +4823,15 @@ def _the_flag_was_set_to(set_state: MagicMock,
 
 def _the_flag_was_written_from(set_state: MagicMock,
                                plan: Planned[Any],
-                               enabled: bool) -> Assertion[Outcome]:
+                               *, enabled: bool) -> Assertion[Outcome]:
     """The action's own write, last: handed the plan the claim carries and the
     state asked for - where `_the_flag_was_set_to` is a put-back, handed a plan
     of the flag worked out as it is put back, and the state it is put back to."""
     def assertion(_outcome: Outcome) -> bool:
-        if set_state.call_args.args != (plan, enabled):
+        if set_state.call_args != call(plan, enabled=enabled):
             raise AssertionError(
                 f"Expected the flag written from [{plan}] to [{enabled}], "
-                f"got {set_state.call_args.args}."
+                f"got {set_state.call_args}."
             )
 
         return True
@@ -4922,7 +4923,7 @@ def _putting_it_back_is_carried_as(expected: Undone,
     return assertion
 
 
-def _whether_its_sync_came_back_is_carried_as(expected: bool | None) -> Assertion[Outcome]:
+def _whether_its_sync_came_back_is_carried_as(*, expected: bool | None) -> Assertion[Outcome]:
     """What the undo said of the sync Argus suspended, carried for the action's
     row, which keeps which half of a put-back came back."""
     def assertion(outcome: Outcome) -> bool:
@@ -5125,7 +5126,7 @@ def _the_wait_allowed(published: list[IncidentEvent],
 
 
 def _the_wait_waits_for_its_metrics_to_be_read_again(published: list[IncidentEvent],
-                                                    expected: bool) -> Assertion[Outcome]:
+                                                    *, expected: bool) -> Assertion[Outcome]:
     def assertion(_outcome: Outcome) -> bool:
         announced = next(
             event for event in published if isinstance(event, AwaitingRecovery)
@@ -5172,7 +5173,7 @@ def _the_wait_said(published: list[IncidentEvent],
 
 
 def _each_look_reported(published: list[IncidentEvent],
-                        *recoveries: bool) -> Assertion[Outcome]:
+                        *, recoveries: tuple[bool, ...]) -> Assertion[Outcome]:
     def assertion(_outcome: Outcome) -> bool:
         checked = [event for event in published if isinstance(event, RecoveryChecked)]
         reported = tuple(event.recovered for event in checked)
@@ -5188,7 +5189,7 @@ def _each_look_reported(published: list[IncidentEvent],
 
 
 def _the_looks_saw_no_minute(published: list[IncidentEvent],
-                             *expected: bool) -> Assertion[Outcome]:
+                             *, expected: tuple[bool, ...]) -> Assertion[Outcome]:
     def assertion(_outcome: Outcome) -> bool:
         saw = tuple(event.saw_no_minute for event in published
                     if isinstance(event, RecoveryChecked))
@@ -5304,7 +5305,7 @@ def _a_rollback_of(application: str) -> RollBackDeployment:
 
 
 def _a_rollback_descriptor_for(application: str,
-                               was_syncing_itself: bool = True) -> DeploymentRollbackUndo:
+                               *, was_syncing_itself: bool = True) -> DeploymentRollbackUndo:
     return DeploymentRollbackUndo(
         application=application,
         was_on_history_id=2,
@@ -5389,7 +5390,7 @@ def _a_scale_out_planner_answering(plan: Planned[ReplicaUndo]) -> MagicMock:
 
 def _a_scaler_finding_it_changed_since(finding: str,
                                        left_behind: UndoDescriptor | None = None,
-                                       performed: bool = False) -> MagicMock:
+                                       *, performed: bool = False) -> MagicMock:
     """Answers as the transport does when the write tier found the estate
     changed since the plan: its own exception, carrying what this claim's marks
     show already landed - `None` where nothing of this claim's did - and
@@ -5561,7 +5562,7 @@ def _a_roller_failing_with_what_it_left(failure: str,
     return roll_back
 
 
-def _what_it_left_is_known(expected: bool) -> Assertion[Outcome]:
+def _what_it_left_is_known(*, expected: bool) -> Assertion[Outcome]:
     def assertion(outcome: Outcome) -> bool:
         if outcome.left_behind_known is not expected:
             raise AssertionError(
@@ -5688,7 +5689,7 @@ def _nothing_was_put_back_through(undo: MagicMock) -> Assertion[Outcome]:
     return assertion
 
 
-def _it_says_it_was_performed(expected: bool) -> Assertion[Outcome]:
+def _it_says_it_was_performed(*, expected: bool) -> Assertion[Outcome]:
     """Whether the action was performed - what says a candidate was tried where
     nothing was judged. A person's ending stops a test before the write and
     during the wait alike, and only the second tried the candidate."""
@@ -5858,7 +5859,7 @@ def test_a_rule_still_firing_when_the_time_runs_out_refutes_the_action() -> None
 @pytest.mark.unit
 @pytest.mark.parametrize("is_normal", [False, True], ids=["firing", "quiet"])
 def test_a_rule_evaluated_only_over_minutes_before_the_action_reaches_no_verdict(
-        is_normal: bool) -> None:
+        *, is_normal: bool) -> None:
     # An evaluation whose range began before the action says nothing about the
     # action. A quiet one may have gone quiet in a lull the action had no part
     # in, and a firing one may be firing on minutes the action never touched. A
@@ -5925,7 +5926,7 @@ def test_the_wait_is_read_off_the_rule() -> None:
         .then(all_of(
             the_verdict_is(Verdict.REFUTED),
             _the_wait_allowed(published, the_wait),
-            _each_look_reported(published, False, False)
+            _each_look_reported(published, recoveries=(False, False))
         ))
 
 
@@ -6168,14 +6169,14 @@ def test_a_rule_still_firing_is_read_again_until_it_stops() -> None:
         ) \
         .then(all_of(
             the_verdict_is(Verdict.CONFIRMED),
-            _each_look_reported(published, False, True)
+            _each_look_reported(published, recoveries=(False, True))
         ))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("is_normal", [False, True], ids=["firing", "quiet"])
 def test_a_rule_evaluated_over_minutes_before_the_change_is_said_to_have_read_none_since(
-        is_normal: bool) -> None:
+        *, is_normal: bool) -> None:
     # A look a second after a revert said the service was "still at the
     # incident's level", and write-ups read it as a verdict reached too soon.
     # The rule's evaluation still spanned minutes from before the change, so it
@@ -6202,7 +6203,7 @@ def test_a_rule_evaluated_over_minutes_before_the_change_is_said_to_have_read_no
             )
         ) \
         .then(
-            _the_looks_saw_no_minute(published, True, False)
+            _the_looks_saw_no_minute(published, expected=(True, False))
         )
 
 
@@ -6569,7 +6570,7 @@ def test_the_rules_deadline_is_read_off_its_first_reading() -> None:
         ) \
         .then(all_of(
             the_verdict_is(Verdict.REFUTED),
-            _each_look_reported(published, False, False)
+            _each_look_reported(published, recoveries=(False, False))
         ))
 
 
@@ -6616,7 +6617,7 @@ def _an_action_judged_by_the_rule(read_rule: RuleReader,
     )
 
 
-def _a_rule_standing(is_normal: bool,
+def _a_rule_standing(*, is_normal: bool,
                      evaluated_at: datetime,
                      range_seconds: int = _A_MINUTE_IN_SECONDS,
                      interval_seconds: int = _A_MINUTE_IN_SECONDS,
@@ -7162,7 +7163,7 @@ def test_a_refuted_change_the_incident_ended_before_it_was_put_back_stays_owed_a
             _nothing_was_put_back_through(undo),
             _it_was_not_put_back_and_says(IT_WAS_NOT_PUT_BACK),
             _it_carries_back(some_change),
-            _it_says_it_was_performed(True),
+            _it_says_it_was_performed(expected=True),
             _it_was_judged()
         ))
 
@@ -7538,7 +7539,7 @@ def test_what_the_write_tier_found_of_a_claim_s_change_tells_nobody_it_was_made(
                  id="not-landed")
 ])
 def test_a_claim_s_change_made_since_is_answered_as_the_live_write_s_refusal_is(
-    performed: bool,
+    *, performed: bool,
     told: Callable[[list[tuple[str, UndoDescriptor | None]], UndoDescriptor],
                    Assertion[Outcome]]
 ) -> None:
@@ -7704,7 +7705,7 @@ def _a_made_read_raising(failure: Exception) -> MagicMock:
 
 
 def _a_change_made_since_by_somebody(left_behind: UndoDescriptor,
-                                     performed: bool) -> ChangedSince:
+                                     *, performed: bool) -> ChangedSince:
     """The write's own changed-since refusal, as the read raises it: somebody
     has scaled it since, carrying what this claim's marks show landed, and
     whether this claim's own change was among it."""

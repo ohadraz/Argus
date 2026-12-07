@@ -94,7 +94,7 @@ def test_a_proposed_fix_is_opened_as_a_draft() -> None:
         ) \
         .then(
             all_of(
-                _the_request_body_said(repository, "draft", True)
+                _the_request_body_said(repository, "draft", expected=True)
             )
         )
 

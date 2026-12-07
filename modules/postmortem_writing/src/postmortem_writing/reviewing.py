@@ -93,7 +93,8 @@ def review_of(document: PostmortemDocument,
     own reasons. Never a fault the checks found, which a cross would say.
     """
     short = _what_the_analysis_lacks(document, faults, stopped, reaches_a_cause=reaches_a_cause)
-    unrun = (_the_readings_it_rests_on(document, rests_on_an_unrun_reading)
+    unrun = (_the_readings_it_rests_on(document,
+                                       rests_on_an_unrun_reading=rests_on_an_unrun_reading)
              if not short else [])
 
     if unrun:
@@ -102,7 +103,7 @@ def review_of(document: PostmortemDocument,
         said_beside_the_cause = bool(rests_on_an_unrun_reading and document.root_cause)
         analysis = ReviewCriterion(criterion=ANALYSIS_COMPLETE, met=None,
                                    because=_what_would_confirm(document, unrun,
-                                                               said_beside_the_cause))
+                                                               said_beside_the_cause=said_beside_the_cause))
     elif NONE_TRIED in short and (held := _the_leader_s_refusal(document)) is not None:
         because = _what_would_confirm_a_held_test(document, held)
         analysis = (ReviewCriterion(criterion=ANALYSIS_COMPLETE, met=None, because=because)
@@ -237,6 +238,7 @@ def _a_criterion(criterion: str, lacks: list[str]) -> ReviewCriterion:
 
 
 def _the_readings_it_rests_on(document: PostmortemDocument,
+                              *,
                               rests_on_an_unrun_reading: bool | None) -> list[str]:
     """The readings of the source the cause rests on, where it rests on one
     nothing ran: every one the chain cites where the answer says so, none where
@@ -270,6 +272,7 @@ def _readings_resting_alone(document: PostmortemDocument) -> list[str]:
 
 
 def _what_would_confirm(document: PostmortemDocument, readings: list[str],
+                        *,
                         said_beside_the_cause: bool) -> str:
     """What the cause rests on, and - where a fix was proposed - what would
     confirm it and the item a person does it under. What it rests on only where

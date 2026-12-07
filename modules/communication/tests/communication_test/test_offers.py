@@ -97,7 +97,7 @@ def test_a_move_past_any_resolution_takes_the_offer_to_resolve_away(
     Scenario() \
         .given(an_incident_ending) \
         .when(lambda: the_offers_in(an_incident_ending)) \
-        .then(_it_retires_the_offer(CHAT_RESOLUTION_OFFER, True))
+        .then(_it_retires_the_offer(CHAT_RESOLUTION_OFFER, expected=True))
 
 
 @pytest.mark.unit
@@ -117,7 +117,7 @@ def test_a_move_that_still_takes_a_resolution_leaves_the_offer_to_resolve(
     Scenario() \
         .given(an_incident_moving) \
         .when(lambda: the_offers_in(an_incident_moving)) \
-        .then(_it_retires_the_offer(CHAT_RESOLUTION_OFFER, False))
+        .then(_it_retires_the_offer(CHAT_RESOLUTION_OFFER, expected=False))
 
 
 @pytest.mark.unit
@@ -137,7 +137,7 @@ def test_a_move_to_any_ending_takes_the_offer_to_withdraw_away(
     Scenario() \
         .given(an_incident_ending) \
         .when(lambda: the_offers_in(an_incident_ending)) \
-        .then(_it_retires_the_offer(CHAT_WITHDRAWAL_OFFER, True))
+        .then(_it_retires_the_offer(CHAT_WITHDRAWAL_OFFER, expected=True))
 
 
 @pytest.mark.unit
@@ -152,7 +152,7 @@ def test_a_move_argus_is_still_working_through_leaves_the_offer_to_withdraw(
     Scenario() \
         .given(an_incident_moving) \
         .when(lambda: the_offers_in(an_incident_moving)) \
-        .then(_it_retires_the_offer(CHAT_WITHDRAWAL_OFFER, False))
+        .then(_it_retires_the_offer(CHAT_WITHDRAWAL_OFFER, expected=False))
 
 
 @pytest.mark.unit
@@ -233,7 +233,7 @@ def _it_retires(expected: frozenset[str]) -> Assertion[OfferFacts]:
     return assertion
 
 
-def _it_retires_the_offer(kind: str, expected: bool) -> Assertion[OfferFacts]:
+def _it_retires_the_offer(kind: str, *, expected: bool) -> Assertion[OfferFacts]:
     def assertion(offers: OfferFacts) -> bool:
         if (kind in offers.retires) != expected:
             said = "take away" if expected else "leave"

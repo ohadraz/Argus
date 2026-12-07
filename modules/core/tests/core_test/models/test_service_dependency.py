@@ -37,8 +37,8 @@ def test_a_dependency_the_organisation_owns_is_one_argus_may_act_on() -> None:
         .given(ours := a_dependency(Ownership.INTERNAL)) \
         .when(lambda: ours) \
         .then(all_of(
-            _it_is_ours(True),
-            _it_is_a_word_argus_knows(True)
+            _it_is_ours(expected=True),
+            _it_is_a_word_argus_knows(expected=True)
         ))
 
 
@@ -51,8 +51,8 @@ def test_a_third_partys_service_is_not_one_argus_may_act_on() -> None:
         .given(theirs := a_dependency(Ownership.THIRD_PARTY)) \
         .when(lambda: theirs) \
         .then(all_of(
-            _it_is_ours(False),
-            _it_is_a_word_argus_knows(True)
+            _it_is_ours(expected=False),
+            _it_is_a_word_argus_knows(expected=True)
         ))
 
 
@@ -73,13 +73,13 @@ def test_an_ownership_nobody_here_declared_is_not_read_as_permission() -> None:
         .given(unheard_of := a_dependency("shared-with-a-partner")) \
         .when(lambda: unheard_of) \
         .then(all_of(
-            _it_is_ours(False),
-            _it_is_a_word_argus_knows(False),
+            _it_is_ours(expected=False),
+            _it_is_a_word_argus_knows(expected=False),
             _the_word_the_register_used_survives("shared-with-a-partner")
         ))
 
 
-def _it_is_ours(expected: bool) -> Assertion[ServiceDependency]:
+def _it_is_ours(*, expected: bool) -> Assertion[ServiceDependency]:
     def assertion(dependency: ServiceDependency) -> bool:
         if dependency.is_ours is not expected:
             raise AssertionError(
@@ -93,7 +93,7 @@ def _it_is_ours(expected: bool) -> Assertion[ServiceDependency]:
     return assertion
 
 
-def _it_is_a_word_argus_knows(expected: bool) -> Assertion[ServiceDependency]:
+def _it_is_a_word_argus_knows(*, expected: bool) -> Assertion[ServiceDependency]:
     def assertion(dependency: ServiceDependency) -> bool:
         if dependency.is_recognised is not expected:
             raise AssertionError(

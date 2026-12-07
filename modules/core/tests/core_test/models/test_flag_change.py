@@ -39,7 +39,7 @@ def test_a_toggle_recorded_without_saying_whose_it_was_reads_as_nobody_can_say()
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("enabled", "said"), [(True, "ON"), (False, "OFF")], ids=["on", "off"])
-def test_a_flags_state_is_said_in_capitals(enabled: bool, said: str) -> None:
+def test_a_flags_state_is_said_in_capitals(*, enabled: bool, said: str) -> None:
     # Capitals, so a state stands out from the prose around it rather than
     # reading as the word "on".
     Scenario() \

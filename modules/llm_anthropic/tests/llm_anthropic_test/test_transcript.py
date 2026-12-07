@@ -318,7 +318,7 @@ def _the_results_answer(call_ids: list[str]) -> Assertion[list[dict[str, Any]]]:
     return assertion
 
 
-def _the_result_for(call_id: str, failed: bool) -> Assertion[list[dict[str, Any]]]:
+def _the_result_for(call_id: str, *, failed: bool) -> Assertion[list[dict[str, Any]]]:
     """Whether one result is offered as a failure to recover from."""
     def assertion(messages: list[dict[str, Any]]) -> bool:
         for message in messages:

@@ -177,7 +177,7 @@ def test_a_series_neither_the_platform_nor_its_name_says_the_unit_of_has_none() 
     (Measure.OTHER, False, False)
 ], ids=["the-error-rate", "a-latency", "something-else"])
 def test_the_standing_says_what_the_metrics_source_says_its_series_measures(
-        measures: Measure, the_error_rate: bool, a_latency: bool) -> None:
+        measures: Measure, *, the_error_rate: bool, a_latency: bool) -> None:
     # Then what the rule watched is a figure every reader is already given, and
     # whoever says both would say it twice.
     Scenario() \
@@ -309,7 +309,7 @@ def _its_series_is_in(expected: Unit | None) -> Assertion[AlertRuleStanding]:
     return assertion
 
 
-def _it_watches(the_error_rate: bool, a_latency: bool) -> Assertion[AlertRuleStanding]:
+def _it_watches(*, the_error_rate: bool, a_latency: bool) -> Assertion[AlertRuleStanding]:
     def assertion(standing: AlertRuleStanding) -> bool:
         said = (standing.series_is_the_error_rate, standing.series_is_a_latency)
 
@@ -397,7 +397,7 @@ def _an_expression(ref_id: str, model: dict[str, Any]) -> dict[str, Any]:
     return {REF_ID: ref_id, DATASOURCE_UID: EXPRESSION_DATASOURCE, MODEL: {REF_ID: ref_id, **model}}
 
 
-def _the_series_reads(query: str, unit: Unit, the_error_rate: bool,
+def _the_series_reads(query: str, unit: Unit, *, the_error_rate: bool,
                       a_latency: bool) -> Assertion[AlertRuleStanding]:
     """The standing's series, every part of it at once: a composition that lost
     two parts reports both."""

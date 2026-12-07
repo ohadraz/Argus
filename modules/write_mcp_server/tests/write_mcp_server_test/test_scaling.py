@@ -171,7 +171,7 @@ def _running(replicas: int) -> RolloutProgress:
 
 
 def a_platform(replicas: int = THE_COUNT_RUNNING,
-               reconciling_itself: bool = True,
+               *, reconciling_itself: bool = True,
                autoscaler: Autoscaler | None = None,
                marked: Mapping[MarkedObject, str | MarkFound] | None = None) -> Any:
     """A platform running `replicas`, its objects carrying the claims `marked`
@@ -196,7 +196,7 @@ def a_platform(replicas: int = THE_COUNT_RUNNING,
 
 
 def a_platform_as_the_scale_out_left_it(replicas: int = TWICE_THAT,
-                                        reconciling_itself: bool = False,
+                                        *, reconciling_itself: bool = False,
                                         autoscaler: Autoscaler | None = None) -> Any:
     """A platform a scale-out of Argus's has been through: running the count it
     asked for unless a case names another, and not syncing itself, because the
@@ -228,7 +228,7 @@ def test_a_plan_records_the_policy_it_found() -> None:
     Scenario() \
         .given(platform) \
         .when(lambda: plan_scale_out(SOME_APPLICATION, platform)) \
-        .then(_the_plan_records_sync_was(True))
+        .then(_the_plan_records_sync_was(syncing=True))
 
 
 @pytest.mark.unit
@@ -241,7 +241,7 @@ def test_a_plan_records_sync_as_it_was_found_off() -> None:
     Scenario() \
         .given(platform) \
         .when(lambda: plan_scale_out(SOME_APPLICATION, platform)) \
-        .then(_the_plan_records_sync_was(False))
+        .then(_the_plan_records_sync_was(syncing=False))
 
 
 @pytest.mark.unit
@@ -400,8 +400,8 @@ def test_a_count_the_platform_would_not_give_is_known_to_have_changed_nothing() 
         .when(attempting(lambda: plan_scale_out(SOME_APPLICATION, platform))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -417,8 +417,8 @@ def test_asking_whether_it_syncs_itself_is_a_read_and_changes_nothing() -> None:
         .given(platform) \
         .when(attempting(lambda: plan_scale_out(SOME_APPLICATION, platform))) \
         .then(all_of(
-            it_is_refused_as_unreachable(True),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=True),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -502,7 +502,7 @@ def test_a_count_where_the_plan_found_it_under_another_claims_mark_is_written() 
 @pytest.mark.parametrize("was_syncing_itself", [True, False],
                          ids=["argus-suspended-the-sync", "the-sync-was-already-off"])
 def test_a_scale_out_this_claim_already_made_is_answered_as_made_and_writes_nothing(
-    was_syncing_itself: bool
+    *, was_syncing_itself: bool
 ) -> None:
     # The same write asked again - a reply lost on the way back, a walk resumed
     # after its worker died. The count is the one asked for and the Deployment
@@ -539,7 +539,7 @@ def test_a_count_at_what_the_plan_asked_for_without_this_claims_mark_is_changed_
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             it_left_behind(None),
             _nothing_was_changed(platform)
         ))
@@ -564,7 +564,7 @@ def test_a_count_under_this_claims_mark_but_not_what_it_asked_for_is_changed_sin
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(True),
+            its_change_is_said_performed(expected=True),
             it_left_behind(a_plan.descriptor),
             _nothing_was_changed(platform)
         ))
@@ -581,8 +581,8 @@ def test_a_count_somebody_set_since_the_plan_is_refused_before_anything_is_writt
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
-            it_is_refused_as_unreachable(False),
+            its_change_is_said_performed(expected=False),
+            it_is_refused_as_unreachable(expected=False),
             it_left_behind(None),
             _nothing_was_changed(platform)
         ))
@@ -602,7 +602,7 @@ def test_a_count_somebody_set_under_this_claims_suspension_leaves_the_suspension
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             it_left_behind(a_plan.descriptor),
             _nothing_was_changed(platform)
         ))
@@ -647,8 +647,8 @@ def test_a_plan_asking_for_anything_but_the_doubling_is_refused_by_the_write(
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _nothing_was_changed(platform)
         ))
@@ -687,7 +687,7 @@ def test_a_sync_suspended_since_the_plan_without_this_claims_mark_is_changed_sin
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             _nothing_was_changed(platform)
         ))
 
@@ -704,7 +704,7 @@ def test_a_sync_running_again_under_this_claims_mark_is_changed_since() -> None:
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             _nothing_was_changed(platform)
         ))
 
@@ -720,7 +720,7 @@ def test_a_sync_turned_on_since_a_plan_that_found_it_off_is_changed_since() -> N
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             _nothing_was_changed(platform)
         ))
 
@@ -780,7 +780,7 @@ def test_a_re_ask_whose_autoscaler_reached_the_ceiling_still_carries_the_suspens
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
-            what_it_left_is_known(True),
+            what_it_left_is_known(expected=True),
             it_left_behind(a_plan.descriptor),
             _nothing_was_changed(platform)
         ))
@@ -826,7 +826,7 @@ def test_a_scale_out_that_could_not_read_what_is_there_now_writes_nothing(read: 
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
-            what_it_left_is_known(True),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _nothing_was_changed(platform)
         ))
@@ -968,7 +968,7 @@ def test_a_count_somebody_set_since_is_left_as_they_set_it() -> None:
     ]
 )
 def test_a_count_left_as_somebody_set_it_says_whether_argus_s_suspension_still_stands(
-    was_syncing_itself: bool, syncing_now: bool, still_suspended: bool
+    *, was_syncing_itself: bool, syncing_now: bool, still_suspended: bool
 ) -> None:
     # Read from the platform, because only it knows: a person who reverted in
     # git and turned sync back on has ended Argus's suspension themselves, and
@@ -981,7 +981,7 @@ def test_a_count_left_as_somebody_set_it_says_whether_argus_s_suspension_still_s
         .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
-            the_suspension_is_said_to_stand(still_suspended)
+            the_suspension_is_said_to_stand(expected=still_suspended)
         ))
 
 
@@ -1140,8 +1140,8 @@ def test_a_suspension_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(False),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=False),
             it_left_behind(None)
         ))
 
@@ -1157,8 +1157,8 @@ def test_a_scale_out_rejected_after_sync_was_suspended_says_the_suspension_is_le
         .given(a_plan := _a_plan(was_syncing_itself=True)) \
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(THE_SUSPENSION)
         ))
 
@@ -1175,8 +1175,8 @@ def test_a_scale_out_whose_answer_was_lost_carries_the_suspension_and_no_more() 
         .given(a_plan := _a_plan(was_syncing_itself=True)) \
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(False),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=False),
             it_left_behind(THE_SUSPENSION)
         ))
 
@@ -1358,7 +1358,7 @@ def _the_refusal_says_the_action_is_exhausted() -> Assertion[Exception | None]:
     return assertion
 
 
-def _a_descriptor(was_syncing_itself: bool) -> ReplicaUndo:
+def _a_descriptor(*, was_syncing_itself: bool) -> ReplicaUndo:
     return ReplicaUndo(
         application=SOME_APPLICATION,
         was_replicas=THE_COUNT_RUNNING,
@@ -1367,9 +1367,10 @@ def _a_descriptor(was_syncing_itself: bool) -> ReplicaUndo:
     )
 
 
-def _a_plan(was_syncing_itself: bool) -> Planned[ReplicaUndo]:
+def _a_plan(*, was_syncing_itself: bool) -> Planned[ReplicaUndo]:
     """The plan a scale-out of the running count makes: from three to six."""
-    return Planned(descriptor=_a_descriptor(was_syncing_itself), since=DONT_CARE_SINCE)
+    return Planned(descriptor=_a_descriptor(was_syncing_itself=was_syncing_itself),
+                   since=DONT_CARE_SINCE)
 
 
 def _a_plan_asking_for(replicas: int) -> Planned[ReplicaUndo]:
@@ -1409,7 +1410,7 @@ def _the_plan_records_the_count(replicas: int) -> Assertion[Planned[ReplicaUndo]
     return assertion
 
 
-def _the_plan_records_sync_was(syncing: bool) -> Assertion[Planned[ReplicaUndo]]:
+def _the_plan_records_sync_was(*, syncing: bool) -> Assertion[Planned[ReplicaUndo]]:
     def assertion(plan: Planned[ReplicaUndo]) -> bool:
         if plan.descriptor.was_syncing_itself != syncing:
             raise AssertionError(
@@ -1574,7 +1575,7 @@ def _nothing_was_changed(platform: Any) -> Assertion[Exception | None]:
     return assertion
 
 
-def _it_reports_restored(count: bool,
+def _it_reports_restored(*, count: bool,
                          automated_sync: bool) -> Assertion[CapacityRestored]:
     def assertion(restored: CapacityRestored) -> bool:
         reported = (restored.count_put_back, restored.automated_sync_put_back)
@@ -1649,7 +1650,7 @@ MARKED_BY_THIS_CLAIM = {MarkedObject.DEPLOYMENT: THIS_CLAIM,
     ]
 )
 def test_a_scale_out_as_argus_left_it_is_still_argus_s(
-    was_syncing_itself: bool, marked: dict[MarkedObject, str]
+    *, was_syncing_itself: bool, marked: dict[MarkedObject, str]
 ) -> None:
     # The count it asked for under this claim's mark, and the sync off - under
     # this claim's mark where it suspended it, as it was found where it was
@@ -1724,7 +1725,7 @@ def test_the_count_asked_for_without_this_claims_mark_is_a_change_since(
     ]
 )
 def test_a_sync_running_again_since_the_scale_out_is_a_change_since(
-    was_syncing_itself: bool, marked: dict[MarkedObject, str]
+    *, was_syncing_itself: bool, marked: dict[MarkedObject, str]
 ) -> None:
     # The count is still the one asked for, and the platform is reconciling the
     # application again - it puts a live count straight back at its next pass,
@@ -1934,7 +1935,7 @@ def test_a_scale_out_whose_suspension_alone_landed_has_nothing_landed_carrying_i
     ]
 )
 def test_a_scale_out_changed_since_its_plan_is_refused_as_the_write_refuses_it(
-    replicas: int, reconciling_itself: bool, marked: dict[MarkedObject, str]
+    replicas: int, *, reconciling_itself: bool, marked: dict[MarkedObject, str]
 ) -> None:
     # The same estate, the same answer: changed since, saying whether this
     # claim's count landed, and leaving behind what the write would.

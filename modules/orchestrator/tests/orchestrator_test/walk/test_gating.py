@@ -953,7 +953,7 @@ def _a_mitigating_incident(proposing: Action | None = None,
                            already_tried: list[Attempt] | None = None,
                            listing: list[ServiceDependency] | None = None,
                            dated_by_the_alert: datetime | None = None,
-                           whose_minutes_were_read: bool = True,
+                           *, whose_minutes_were_read: bool = True,
                            whose_mode_has_no_mitigation: bool = False,
                            whose_flag_record_reads: list[FlagChange] | None = None
                            ) -> IncidentState:

@@ -392,7 +392,7 @@ def test_a_loop_nobody_stops_is_wanted_throughout() -> None:
 
 
 def _it_answered_wanted() -> Assertion[bool]:
-    def assertion(wanted: bool) -> bool:
+    def assertion(wanted: object) -> bool:
         if wanted is not True:
             raise AssertionError(
                 f"Expected a loop nobody stops to be wanted, got [{wanted!r}]."

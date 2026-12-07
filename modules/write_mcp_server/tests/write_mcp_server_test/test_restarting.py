@@ -227,7 +227,7 @@ def test_a_platform_that_never_received_the_action_is_unreachable() -> None:
         .when(attempting(lambda: _restarting(platform))) \
         .then(all_of(
             _it_is_reported_as_an_unreachable_platform(),
-            what_it_left_is_known(True)
+            what_it_left_is_known(expected=True)
         ))
 
 
@@ -242,8 +242,8 @@ def test_a_platform_that_refused_the_read_is_known_to_have_changed_nothing() -> 
         .when(attempting(lambda: _restarting(platform))) \
         .then(all_of(
             it_was_refused_as(ServiceNotRestarted),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -260,8 +260,8 @@ def test_a_restart_the_platform_rejected_is_known_to_have_changed_nothing() -> N
         .given(platform) \
         .when(attempting(lambda: _restarting(platform))) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -277,8 +277,8 @@ def test_a_restart_whose_answer_was_lost_is_not_said_to_have_changed_nothing() -
         .given(platform) \
         .when(attempting(lambda: _restarting(platform))) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(False)
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=False)
         ))
 
 
@@ -290,7 +290,7 @@ def test_a_restart_that_could_not_be_confirmed_is_not_said_to_have_changed_nothi
     Scenario() \
         .given(platform) \
         .when(attempting(lambda: _restarting(platform))) \
-        .then(what_it_left_is_known(False))
+        .then(what_it_left_is_known(expected=False))
 
 
 @pytest.mark.unit

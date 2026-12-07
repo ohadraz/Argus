@@ -337,10 +337,12 @@ def _compared(descriptor: AcceleratorPinUndo, found: _Found, claim: Mark | str) 
     off as much as one somebody moved - is changed since."""
     pin_landed = is_this_claim_s(found.pin_marked_by, claim)
     left_behind = descriptor if pin_landed or this_claim_s_suspension_stands(
-        descriptor.was_syncing_itself, found.syncing_now, found.switch_marked_by, claim
+        was_syncing_itself=descriptor.was_syncing_itself, syncing_now=found.syncing_now,
+        marked_by=found.switch_marked_by, claim=claim
     ) else None
-    switch = the_switch(descriptor.was_syncing_itself, found.syncing_now,
-                        found.switch_marked_by, claim)
+    switch = the_switch(was_syncing_itself=descriptor.was_syncing_itself,
+                        syncing_now=found.syncing_now,
+                        marked_by=found.switch_marked_by, claim=claim)
     made = pin_landed and found.held_to == descriptor.pinned_to
     still_as_found = not pin_landed and found.held_to == descriptor.was_pinned_to
     changed_since = switch is Switch.CHANGED_SINCE or not (made or still_as_found) or (

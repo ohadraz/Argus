@@ -757,7 +757,7 @@ def test_the_action_row_records_the_undo_descriptor_the_write_returned(
 @pytest.mark.unit
 @pytest.mark.parametrize("performed", [True, False], ids=["performed", "never-performed"])
 def test_the_action_row_records_whether_the_action_was_performed(
-    performed: bool,
+    *, performed: bool,
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,
@@ -790,13 +790,14 @@ def test_the_action_row_records_whether_the_action_was_performed(
                                       already_taken=already_taken,
                                       acting_for=acting_for,
                                       still_wanted=still_wanted)) \
-        .then(_the_action_row_records_whether_it_was_performed(performed, complete_action))
+        .then(_the_action_row_records_whether_it_was_performed(expected=performed,
+                                                               complete_action=complete_action))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("left_behind_known", [True, False], ids=["known", "not-known"])
 def test_the_action_row_records_whether_what_the_attempt_left_is_known(
-    left_behind_known: bool,
+    *, left_behind_known: bool,
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,
@@ -830,8 +831,9 @@ def test_the_action_row_records_whether_what_the_attempt_left_is_known(
                                       already_taken=already_taken,
                                       acting_for=acting_for,
                                       still_wanted=still_wanted)) \
-        .then(_the_action_row_records_whether_what_it_left_is_known(left_behind_known,
-                                                                    complete_action))
+        .then(_the_action_row_records_whether_what_it_left_is_known(
+            expected=left_behind_known, complete_action=complete_action
+        ))
 
 
 @pytest.mark.unit
@@ -927,7 +929,7 @@ def test_the_action_row_and_its_line_keep_what_putting_it_back_did(
 @pytest.mark.parametrize("sync_put_back", [True, False, None],
                          ids=["its-sync-came-back", "its-sync-did-not", "nobody-can-say"])
 def test_the_action_row_keeps_whether_putting_it_back_restored_its_sync(
-    sync_put_back: bool | None,
+    *, sync_put_back: bool | None,
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,
@@ -967,7 +969,8 @@ def test_the_action_row_keeps_whether_putting_it_back_restored_its_sync(
                                       acting_for=acting_for,
                                       still_wanted=still_wanted)) \
         .then(
-            _whether_its_sync_came_back_was_kept_as(sync_put_back, complete_action)
+            _whether_its_sync_came_back_was_kept_as(expected=sync_put_back,
+                                                    complete_action=complete_action)
         )
 
 
@@ -1265,7 +1268,7 @@ def test_the_verdict_on_a_change_made_says_it_was_made(
 @pytest.mark.unit
 @pytest.mark.parametrize("judged", [True, False], ids=["read", "never-read"])
 def test_the_verdict_says_whether_the_action_was_judged(
-    judged: bool,
+    *, judged: bool,
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,
@@ -1298,7 +1301,7 @@ def test_the_verdict_says_whether_the_action_was_judged(
                                       acting_for=acting_for,
                                       still_wanted=still_wanted)) \
         .then(
-            _the_verdict_says_it_was_judged(judged, complete_action)
+            _the_verdict_says_it_was_judged(expected=judged, complete_action=complete_action)
         )
 
 
@@ -1521,7 +1524,8 @@ def test_a_plan_refused_is_recorded_as_the_attempt_and_the_action_is_not_taken(
             _the_action_was_not_taken(take),
             _the_claim_carries(None, record_action),
             _the_action_row_records_the_outcome(verdict, complete_action),
-            _the_action_row_records_whether_it_was_performed(False, complete_action),
+            _the_action_row_records_whether_it_was_performed(expected=False,
+                                                             complete_action=complete_action),
             _the_verdict_names_the_action_not_done(an_action_taking_incident, complete_action),
             _the_ending_reported_is(ending),
             _no_action_was_announced(published),
@@ -1762,7 +1766,8 @@ def test_a_plan_refused_after_a_person_ended_the_incident_is_recorded_as_the_sto
         .then(all_of(
             _the_action_was_not_taken(take),
             _the_action_row_records_the_outcome(Verdict.STOPPED, complete_action),
-            _the_action_row_records_whether_it_was_performed(False, complete_action),
+            _the_action_row_records_whether_it_was_performed(expected=False,
+                                                             complete_action=complete_action),
             _the_walk_goes_on()
         ))
 
@@ -2607,7 +2612,8 @@ def test_the_graph_says_which_way_it_moved_the_flag(
                                       acting_for=acting_for,
                                       still_wanted=still_wanted,
                                       publisher=published.append)) \
-        .then(_the_announced_action_moved_the_flag(the_action.enabled, published))
+        .then(_the_announced_action_moved_the_flag(expected=the_action.enabled,
+                                                   published=published))
 
 
 @pytest.mark.unit
@@ -3196,7 +3202,7 @@ def _an_action_with_an_undo_descriptor() -> RevertFeatureFlag:
 def _the_action_came_back(take: MagicMock,
                           verdict: Verdict,
                           undo_descriptor: UndoDescriptor | None = None,
-                          judged: bool = True,
+                          *, judged: bool = True,
                           because: str | None = None,
                           performed: bool = True,
                           left_behind_known: bool = True,
@@ -3589,7 +3595,8 @@ def test_a_resumed_walk_the_autonomy_policy_now_refuses_does_not_take_the_claime
         .then(all_of(
             _it_was_asked_whether_made_on(A_ROLLBACK_NOBODY_LISTED, its_plan, resuming),
             _the_action_was_not_taken(take),
-            _the_action_row_records_whether_it_was_performed(False, complete_action),
+            _the_action_row_records_whether_it_was_performed(expected=False,
+                                                             complete_action=complete_action),
             _the_verdict_s_line_says_why_it_was_not_performed(WHY_IT_WAS_OUT_OF_REACH,
                                                               complete_action),
             _the_candidate_was_left_untested_because(some_candidate, WHY_IT_WAS_OUT_OF_REACH,
@@ -4164,7 +4171,7 @@ def _the_verdict_names_the_action_done(state: IncidentState,
 
 def _the_verdict_names(state: IncidentState,
                        complete_action: MagicMock,
-                       performed: bool) -> Assertion[StateDelta]:
+                       *, performed: bool) -> Assertion[StateDelta]:
     """The verdict's line names the action it was reached about, and whether it
     was done - for an attempt that ended before its write, the only line that
     says what was reached for."""
@@ -4182,7 +4189,7 @@ def _the_verdict_names(state: IncidentState,
     return assertion
 
 
-def _the_verdict_says_it_was_judged(expected: bool,
+def _the_verdict_says_it_was_judged(*, expected: bool,
                                       complete_action: MagicMock) -> Assertion[StateDelta]:
     def assertion(dont_care_result: StateDelta) -> bool:
         said = _the_completion(complete_action)["narrating"].judged
@@ -4347,7 +4354,7 @@ def _the_claim_was_not_advanced(advance_action: MagicMock) -> Assertion[StateDel
     return assertion
 
 
-def _the_action_row_records_whether_it_was_performed(expected: bool,
+def _the_action_row_records_whether_it_was_performed(*, expected: bool,
                                                      complete_action: MagicMock
                                                      ) -> Assertion[StateDelta]:
     def assertion(dont_care_result: StateDelta) -> bool:
@@ -4363,7 +4370,7 @@ def _the_action_row_records_whether_it_was_performed(expected: bool,
     return assertion
 
 
-def _the_action_row_records_whether_what_it_left_is_known(expected: bool,
+def _the_action_row_records_whether_what_it_left_is_known(*, expected: bool,
                                                          complete_action: MagicMock
                                                          ) -> Assertion[StateDelta]:
     def assertion(dont_care_result: StateDelta) -> bool:
@@ -4468,7 +4475,7 @@ def _putting_it_back_was_kept_as(expected: Undone,
     return assertion
 
 
-def _whether_its_sync_came_back_was_kept_as(expected: bool | None,
+def _whether_its_sync_came_back_was_kept_as(*, expected: bool | None,
                                             complete_action: MagicMock
                                             ) -> Assertion[StateDelta]:
     def assertion(dont_care_result: StateDelta) -> bool:
@@ -4698,7 +4705,7 @@ def _the_verdict_was_for_candidate(number: int,
     return assertion
 
 
-def _the_announced_action_moved_the_flag(expected: bool,
+def _the_announced_action_moved_the_flag(*, expected: bool,
                                          published: list[IncidentEvent]
                                          ) -> Assertion[StateDelta]:
     def assertion(dont_care_result: StateDelta) -> bool:
@@ -6322,7 +6329,8 @@ def test_a_claimed_change_found_changed_since_is_recorded_as_the_live_write_s_re
         .then(all_of(
             _the_action_row_records_the_outcome(Verdict.ESCALATED, complete_action),
             _the_action_row_records_the_way_back(THE_WAY_BACK_THE_ROW_KEPT, complete_action),
-            _the_action_row_records_whether_it_was_performed(True, complete_action),
+            _the_action_row_records_whether_it_was_performed(expected=True,
+                                                             complete_action=complete_action),
             _the_ending_reported_is(Escalated()),
             _the_action_was_not_taken(take),
             _it_was_not_watched(resuming)
@@ -6346,7 +6354,7 @@ def _the_read_tells_of_the_change(dont_care_action: Action,
     pytest.param(True, [], id="already-announced")
 ])
 def test_a_claimed_change_the_read_tells_of_is_put_on_the_claim_as_the_live_walk_puts_it(
-    on_file: bool,
+    *, on_file: bool,
     announced_at: list[datetime],
     take: MagicMock,
     record_action: MagicMock,
@@ -6653,7 +6661,8 @@ def test_a_claim_s_suspension_left_out_there_is_recorded_when_the_metrics_cannot
         .then(all_of(
             _the_action_was_not_taken(take),
             _the_action_row_records_the_way_back(ITS_PLAN.descriptor, complete_action),
-            _the_action_row_records_whether_what_it_left_is_known(True, complete_action)
+            _the_action_row_records_whether_what_it_left_is_known(expected=True,
+                                                                  complete_action=complete_action)
         ))
 
 
@@ -6661,7 +6670,7 @@ def test_a_claim_s_suspension_left_out_there_is_recorded_when_the_metrics_cannot
 @pytest.mark.parametrize(("verdict", "wanted"), EVERY_WAY_TAKING_IT_ENDS_UNMADE)
 def test_a_claim_s_suspension_left_out_there_is_recorded_when_taking_it_ends_unmade(
     verdict: Verdict,
-    wanted: bool,
+    *, wanted: bool,
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,
@@ -6700,7 +6709,8 @@ def test_a_claim_s_suspension_left_out_there_is_recorded_when_taking_it_ends_unm
                                       now=_the_clock_at(SOME_NOW))) \
         .then(all_of(
             _the_action_row_records_the_way_back(ITS_PLAN.descriptor, complete_action),
-            _the_action_row_records_whether_what_it_left_is_known(True, complete_action)
+            _the_action_row_records_whether_what_it_left_is_known(expected=True,
+                                                                  complete_action=complete_action)
         ))
 
 
@@ -6752,7 +6762,8 @@ def test_a_claim_s_suspension_left_out_there_is_recorded_when_taking_it_again_is
         .then(all_of(
             _the_action_was_not_taken(take),
             _the_action_row_records_the_way_back(ITS_CLAIM_S_PLAN.descriptor, complete_action),
-            _the_action_row_records_whether_what_it_left_is_known(True, complete_action)
+            _the_action_row_records_whether_what_it_left_is_known(expected=True,
+                                                                  complete_action=complete_action)
         ))
 
 
@@ -6797,7 +6808,8 @@ def test_a_claim_nothing_of_which_landed_records_nothing_left_when_nobody_wants_
                                       now=_the_clock_at(SOME_NOW))) \
         .then(all_of(
             _the_action_row_records_the_way_back(nothing_left, complete_action),
-            _the_action_row_records_whether_what_it_left_is_known(True, complete_action)
+            _the_action_row_records_whether_what_it_left_is_known(expected=True,
+                                                                  complete_action=complete_action)
         ))
 
 
@@ -7307,7 +7319,7 @@ def test_a_change_told_as_made_whose_read_found_the_run_lost_stops_the_walk(
     pytest.param(None, NOBODY_CAN_SAY_IT_STILL_STANDS, id="nobody-can-say")
 ])
 def test_a_change_told_as_made_and_found_not_argus_s_is_announced_before_it_is_handed_over(
-    change_found: bool | None,
+    *, change_found: bool | None,
     words: str,
     take: MagicMock,
     record_action: MagicMock,
@@ -7587,7 +7599,7 @@ def test_a_row_not_performed_with_no_outcome_is_handed_over_as_unaccountable(
     pytest.param(False, Verdict.STOPPED, id="nobody-wants-it-any-more")
 ])
 def test_a_claim_with_no_plan_whose_fresh_plan_is_refused_records_the_refusal(
-    wanted: bool,
+    *, wanted: bool,
     recorded: Verdict,
     take: MagicMock,
     record_action: MagicMock,
@@ -7627,7 +7639,8 @@ def test_a_claim_with_no_plan_whose_fresh_plan_is_refused_records_the_refusal(
             _the_action_was_not_taken(take),
             _nothing_was_read_of_the_estate(resuming),
             _the_action_row_records_the_outcome(recorded, complete_action),
-            _the_action_row_records_whether_it_was_performed(False, complete_action)
+            _the_action_row_records_whether_it_was_performed(expected=False,
+                                                             complete_action=complete_action)
         ))
 
 
@@ -7882,7 +7895,7 @@ def test_a_change_told_as_made_is_watched_while_the_metrics_reach_back_to_the_ve
 @pytest.mark.unit
 @pytest.mark.parametrize("on_file", [False, True], ids=["none-on-file", "one-on-file"])
 def test_a_change_told_as_made_is_announced_only_where_no_announcement_is_on_file(
-    on_file: bool,
+    *, on_file: bool,
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,

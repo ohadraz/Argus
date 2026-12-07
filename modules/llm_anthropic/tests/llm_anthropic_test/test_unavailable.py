@@ -354,7 +354,7 @@ def _an_error_event_in_a_stream(error_type: str,
 
 
 def _what_was_raised_by(client: AnthropicLLMClient,
-                        streamed: bool = False) -> Exception | None:
+                        *, streamed: bool = False) -> Exception | None:
     """Runs the turn and hands back whatever came out of it - returned rather
     than allowed to escape, so what was raised can be read. Streamed where
     asked, by asking for more room than an unstreamed answer may have."""

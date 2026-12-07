@@ -127,6 +127,7 @@ _A_COMMENT: Final = re.compile(
 
 def detection_of(evidence: IncidentEvidence,
                  rule_waits: timedelta | None = None,
+                 *,
                  rule_wait_unread: bool = False,
                  held_before_the_onset: bool | None = None) -> Detection:
     """When the alert fired, which rule fired it, and how long after the onset.
@@ -174,6 +175,7 @@ def the_alert_labelled(evidence: IncidentEvidence) -> list[CitedEvidence]:
 
 def logs_in_the_gap_of(evidence: IncidentEvidence,
                        measured: Measurements,
+                       *,
                        serving_as_before: bool | None = None) -> LogsInTheGap | None:
     """What the service's own logs show of the stretch its metrics missed -
     `None` where they never stopped.
@@ -234,7 +236,7 @@ def impact_of(measured: Measurements,
     Whether any minute of the metrics came back at all, for the review: a
     window that came back empty is one Argus can collect no more of.
     """
-    extent = the_extent(measured, disproven)
+    extent = the_extent(measured, disproven=disproven)
     if extent is ImpactExtent.DISPROVEN:
         return Impact(duration=timedelta(0),
                       extent=extent,

@@ -580,7 +580,7 @@ def test_an_ordinary_refusal_is_not_read_as_a_lost_run(
     ids=["suspension-alone", "change-landed"]
 )
 def test_a_refusal_the_server_gave_as_changed_since_says_so_with_what_it_left(
-    tool: str, performed: bool
+    tool: str, *, performed: bool
 ) -> None:
     """A tool refusing because somebody else changed the estate since the plan.
 
@@ -598,9 +598,9 @@ def test_a_refusal_the_server_gave_as_changed_since_says_so_with_what_it_left(
             .when(_asking(double, _refusing_with(tool))) \
             .then(all_of(
                 _what_was_raised_was(ChangedSince),
-                _what_it_left_behind_is_known(True),
+                _what_it_left_behind_is_known(expected=True),
                 _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND),
-                _its_change_is_said_performed(performed)
+                _its_change_is_said_performed(expected=performed)
             ))
 
 
@@ -1402,7 +1402,7 @@ def test_a_refusal_saying_it_left_nothing_is_known_to_have_changed_nothing() -> 
                 _what_was_raised_was(McpToolError),
                 _what_was_raised_was_not(ActionExhausted),
                 _what_was_raised_was_not(PlatformUnreachable),
-                _what_it_left_behind_is_known(True),
+                _what_it_left_behind_is_known(expected=True),
                 _it_left_nothing_behind()
             ))
 
@@ -1421,7 +1421,7 @@ def test_a_refusal_saying_what_it_left_carries_it_and_is_known() -> None:
             .then(all_of(
                 _what_was_raised_was(McpToolError),
                 _what_was_raised_was_not(PlatformUnreachable),
-                _what_it_left_behind_is_known(True),
+                _what_it_left_behind_is_known(expected=True),
                 _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND)
             ))
 
@@ -1442,7 +1442,7 @@ def test_a_refusal_that_may_have_changed_more_still_carries_what_it_knows_it_lef
             .then(all_of(
                 _what_was_raised_was(McpToolError),
                 _what_was_raised_was_not(PlatformUnreachable),
-                _what_it_left_behind_is_known(False),
+                _what_it_left_behind_is_known(expected=False),
                 _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND)
             ))
 
@@ -1457,7 +1457,7 @@ def test_an_ordinary_refusal_is_not_known_to_have_changed_nothing(
         .given(running_double) \
         .when(_asking(running_double, _refusing_once_and_counting)) \
         .then(all_of(
-            _what_it_left_behind_is_known(False),
+            _what_it_left_behind_is_known(expected=False),
             _it_left_nothing_behind()
         ))
 
@@ -1475,7 +1475,7 @@ def test_a_refusal_of_its_own_kind_is_known_to_say_what_it_left(tool: str) -> No
         Scenario() \
             .given(double) \
             .when(_asking(double, _refusing_with(tool))) \
-            .then(_what_it_left_behind_is_known(True))
+            .then(_what_it_left_behind_is_known(expected=True))
 
 
 @pytest.mark.unit
@@ -1508,7 +1508,7 @@ def test_a_refusal_no_client_can_read_is_one_nobody_accounted_for(
             _what_was_raised_was(McpToolError),
             _what_was_raised_was_not(ActionExhausted),
             _what_was_raised_was_not(PlatformUnreachable),
-            _what_it_left_behind_is_known(False),
+            _what_it_left_behind_is_known(expected=False),
             _it_left_nothing_behind(),
             _what_was_said_names(AN_UNREADABLE_REFUSAL_SAYS),
             one_record_was_logged(caplog, "mcp_transport.transport", logging.WARNING,
@@ -2982,7 +2982,7 @@ def _refusing_with(tool: str) -> Callable[[McpClient], _Attempt]:
     return ask
 
 
-def _what_it_left_behind_is_known(expected: bool) -> Assertion[_Attempt]:
+def _what_it_left_behind_is_known(*, expected: bool) -> Assertion[_Attempt]:
     """Whether the failure says it carries the whole of what it left behind."""
     def assertion(attempt: _Attempt) -> bool:
         if not isinstance(attempt.raised, McpToolError):
@@ -3003,7 +3003,7 @@ def _what_it_left_behind_is_known(expected: bool) -> Assertion[_Attempt]:
     return assertion
 
 
-def _its_change_is_said_performed(expected: bool) -> Assertion[_Attempt]:
+def _its_change_is_said_performed(*, expected: bool) -> Assertion[_Attempt]:
     """Whether a changed-since refusal arrived saying the action's own change had
     landed before somebody overtook it."""
     def assertion(attempt: _Attempt) -> bool:

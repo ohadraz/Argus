@@ -81,7 +81,7 @@ def the_detection(postmortem: PostmortemDocument, alert: Alert) -> DetectionSect
                                   if said is not None else None))
 
 
-def _the_rules_wait(detection: Detection, weighed: bool) -> str:
+def _the_rules_wait(detection: Detection, *, weighed: bool) -> str:
     """How long the rule's condition must hold before it fires, said beside the
     gap and never inside it - and nothing where no rule paged, or where the
     lesson on detection weighs the gap against it (`weighed`), with every other
@@ -111,7 +111,7 @@ def _the_rules_wait(detection: Detection, weighed: bool) -> str:
 
     if detection.gap is not None and timedelta(0) <= detection.gap < waits:
         shorter = shorter_than_the_rules_wait(said_as_a_span(waits),
-                                              detection.held_before_the_onset)
+                                              held_before_the_onset=detection.held_before_the_onset)
         return f" - {shorter}"
 
     if weighed:

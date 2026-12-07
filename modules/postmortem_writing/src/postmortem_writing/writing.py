@@ -214,7 +214,8 @@ def write_postmortem(evidence: IncidentEvidence,
         # the metrics stopped, from the model's yes or no, never its prose.
         impact=impact_of(measured,
                          logs_in_the_gap=logs_in_the_gap_of(
-                             evidence, measured, answer.logs_show_serving_as_before),
+                             evidence, measured,
+                             serving_as_before=answer.logs_show_serving_as_before),
                          latency_told=the_latency_told(evidence, measured),
                          disproven=evidence.disproven),
         detection=detection_of(evidence, measured.rule_waits,

@@ -210,6 +210,7 @@ class McpToolError(RuntimeError):
 
     def __init__(self, said: str,
                  undo_descriptor: UndoDescriptor | None = None,
+                 *,
                  left_behind_known: bool = False) -> None:
         super().__init__(said)
         self.undo_descriptor = undo_descriptor
@@ -336,6 +337,7 @@ class ChangedSince(McpToolError):
 
     def __init__(self, said: str,
                  undo_descriptor: UndoDescriptor | None = None,
+                 *,
                  performed: bool = False) -> None:
         super().__init__(said, undo_descriptor=undo_descriptor, left_behind_known=True)
         self.performed = performed
@@ -509,6 +511,7 @@ def with_what_it_left(said: str, left_behind: UndoDescriptor | None) -> ToolRefu
 
 def a_change_made_since(said: str,
                         left_behind: UndoDescriptor | None = None,
+                        *,
                         performed: bool = False) -> ToolRefusal:
     """A refusal of a change somebody else made since the plan.
 

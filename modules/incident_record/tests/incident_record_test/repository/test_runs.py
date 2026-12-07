@@ -439,7 +439,7 @@ def test_a_run_is_held_by_a_claim_only_while_the_run_is_still_at_it(since: str) 
                 lambda: runs.is_held(conn, Fence(run_id=held.id, epoch=held.epoch))
             ) \
             .then(
-                _it_says_held(since == "nothing")
+                _it_says_held(expected=since == "nothing")
             )
 
 
@@ -469,7 +469,7 @@ def test_a_change_is_held_for_a_claim_only_while_the_run_is_still_at_it(since: s
                 ))
             ) \
             .then(
-                _it_says_held(since == "nothing")
+                _it_says_held(expected=since == "nothing")
             )
 
 
@@ -505,7 +505,7 @@ def test_a_run_held_for_a_change_is_not_taken_back_until_the_change_is_done(
                 lambda: runs.claim(conn, dont_care_worker, A_GENEROUS_LEASE)
             ) \
             .then(
-                _taken_back(change == "done")
+                _taken_back(expected=change == "done")
             )
 
 
@@ -541,7 +541,7 @@ def test_a_run_requeued_while_held_for_a_change_is_not_taken_again_until_the_cha
                 lambda: runs.claim(conn, dont_care_worker, A_GENEROUS_LEASE)
             ) \
             .then(
-                _taken_again(change == "done")
+                _taken_again(expected=change == "done")
             )
 
 
@@ -571,7 +571,7 @@ def test_a_run_held_for_a_change_under_its_id_in_upper_case_is_not_taken_back() 
                 lambda: runs.claim(conn, dont_care_worker, A_GENEROUS_LEASE)
             ) \
             .then(
-                _taken_back(False)
+                _taken_back(expected=False)
             )
 
 
@@ -617,7 +617,7 @@ def test_a_hold_that_waits_behind_a_claim_says_the_run_is_no_longer_held() -> No
                 lambda: _the_claim_committed_under(the_next_workers_conn, the_hold, answered)
             ) \
             .then(
-                _it_says_held(False)
+                _it_says_held(expected=False)
             )
 
 
@@ -794,7 +794,7 @@ def test_a_run_requeued_by_the_claim_holding_it_waits_unheld_and_says_so() -> No
                 lambda: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS)
             ) \
             .then(all_of(
-                _it_says_the_run_was_requeued(True),
+                _it_says_the_run_was_requeued(expected=True),
                 _the_run_waits_unheld_after_retries(conn, held.id, retries=1)
             ))
 
@@ -871,7 +871,7 @@ def test_a_run_waiting_to_be_tried_again_is_taken_at_once_only_once_its_incident
                 lambda: runs.claim(conn, "worker-looking-for-something-to-do", A_GENEROUS_LEASE)
             ) \
             .then(
-                _taken_at_once(ended == "withdrawn")
+                _taken_at_once(expected=ended == "withdrawn")
             )
 
 
@@ -918,7 +918,7 @@ def test_a_run_taken_back_is_not_requeued_by_the_claim_it_replaced() -> None:
                 lambda: runs.try_again_later(conn, the_lost_claim, A_WAIT_ALREADY_OVER)
             ) \
             .then(all_of(
-                _it_says_the_run_was_requeued(False),
+                _it_says_the_run_was_requeued(expected=False),
                 _the_run_is_as_its_holder_left_it(conn, the_new_claim)
             ))
 
@@ -965,7 +965,7 @@ def _the_run_waits_unheld_after_retries(conn: psycopg.Connection,
     return assertion
 
 
-def _it_says_the_run_was_requeued(expected: bool) -> Assertion[Any]:
+def _it_says_the_run_was_requeued(*, expected: bool) -> Assertion[Any]:
     def assertion(requeued: Any) -> bool:
         if requeued is not expected:
             raise AssertionError(
@@ -978,7 +978,7 @@ def _it_says_the_run_was_requeued(expected: bool) -> Assertion[Any]:
     return assertion
 
 
-def _taken_at_once(expected: bool) -> Assertion[Any]:
+def _taken_at_once(*, expected: bool) -> Assertion[Any]:
     def assertion(claimed: Any) -> bool:
         if (claimed is not None) is not expected:
             raise AssertionError(
@@ -1170,7 +1170,7 @@ def _the_write_was_made() -> Assertion[Exception | None]:
     return assertion
 
 
-def _taken_back(expected: bool) -> Assertion[Any]:
+def _taken_back(*, expected: bool) -> Assertion[Any]:
     def assertion(claimed: Any) -> bool:
         if (claimed is not None) is not expected:
             raise AssertionError(
@@ -1184,7 +1184,7 @@ def _taken_back(expected: bool) -> Assertion[Any]:
     return assertion
 
 
-def _taken_again(expected: bool) -> Assertion[Any]:
+def _taken_again(*, expected: bool) -> Assertion[Any]:
     def assertion(claimed: Any) -> bool:
         if (claimed is not None) is not expected:
             raise AssertionError(
@@ -1207,7 +1207,7 @@ def _and_since(conn: psycopg.Connection, held: runs.Run, since: str) -> None:
         conn.commit()
 
 
-def _it_says_held(expected: bool) -> Assertion[Any]:
+def _it_says_held(*, expected: bool) -> Assertion[Any]:
     def assertion(held: Any) -> bool:
         if held is not expected:
             raise AssertionError(

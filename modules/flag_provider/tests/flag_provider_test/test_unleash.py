@@ -242,11 +242,11 @@ def _the_feature(flag: str) -> str:
     return f"/api/admin/projects/{SOME_PROJECT}/features/{flag}"
 
 
-def _the_toggle_of(flag: str, enabled: bool) -> str:
+def _the_toggle_of(flag: str, *, enabled: bool) -> str:
     return f"{_the_feature(flag)}/environments/{SOME_ENVIRONMENT}/{'on' if enabled else 'off'}"
 
 
-def _a_toggle(name: str, enabled: bool = True) -> dict[str, Any]:
+def _a_toggle(name: str, *, enabled: bool = True) -> dict[str, Any]:
     return {"name": name, "enabled": enabled, "variant": {"name": "disabled"}}
 
 
@@ -371,14 +371,14 @@ def test_a_flag_is_set_with_the_admin_credential() -> None:
     # The write tier exists to hold this one. A change authenticating with the
     # evaluation credential fails against a real provider.
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting()) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
         .answering(GET, THE_EVALUATION, _evaluating())
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, False)) \
+        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
         .then(lambda _: _every_request_to_carried(
-            provider, POST, _the_toggle_of(SOME_FLAG, False), SOME_ADMIN_TOKEN
+            provider, POST, _the_toggle_of(SOME_FLAG, enabled=False), SOME_ADMIN_TOKEN
         ))
 
 
@@ -387,12 +387,12 @@ def test_a_flag_set_is_confirmed_with_the_evaluation_credential() -> None:
     # Confirmed as the service sees it: the evaluation the Target Service reads
     # is answered to the evaluation credential.
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting()) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
         .answering(GET, THE_EVALUATION, _evaluating())
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, False)) \
+        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
         .then(lambda _: _every_request_to_carried(
             provider, GET, THE_EVALUATION, SOME_FRONTEND_TOKEN
         ))
@@ -552,7 +552,7 @@ def test_an_unavailable_provider_says_where_it_was_asked() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
 def test_a_flags_state_is_read_as_the_provider_holds_it_and_dated_by_its_own_clock(
-    enabled: bool
+    *, enabled: bool
 ) -> None:
     # Both directions, since a change is planned from whichever the flag is in.
     # Dated by the answer's own `Date`, not this process's clock: the history a
@@ -588,7 +588,7 @@ def test_a_date_naming_no_zone_is_read_as_utc() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
-def test_a_flags_state_is_read_in_the_configured_environment_alone(enabled: bool) -> None:
+def test_a_flags_state_is_read_in_the_configured_environment_alone(*, enabled: bool) -> None:
     # The answer lists every environment the flag can be used in, and the one
     # listed first is not the one asked about. A flag read in an environment
     # nobody is looking at is a change planned from the wrong state.
@@ -615,7 +615,7 @@ def test_a_flags_state_is_never_read_from_the_evaluation() -> None:
         .given(unleash := _unleash_over(provider)) \
         .when(lambda: unleash.state_of(SOME_FLAG).enabled) \
         .then(all_of(
-            the_answer_was(False),
+            the_answer_was(expected=False),
             lambda _: _it_was_asked_once(provider, GET, _the_feature(SOME_FLAG)),
             lambda _: _evaluation_was_read(provider, times=0)
         ))
@@ -708,18 +708,19 @@ def test_a_flag_state_in_a_shape_this_cannot_read_is_said_with_the_type_of_what_
 
 @pytest.mark.unit
 @pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
-def test_setting_a_flag_addresses_it_in_the_configured_environment(enabled: bool) -> None:
+def test_setting_a_flag_addresses_it_in_the_configured_environment(*, enabled: bool) -> None:
     # Both directions, because an incident can be caused by a flag being
     # withdrawn - a fallback disabled - and an agent that could only turn flags
     # off could not mitigate it.
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, enabled), _accepting()) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=enabled), _accepting()) \
         .answering(GET, THE_EVALUATION, _evaluating(*([SOME_FLAG] if enabled else [])))
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled)) \
-        .then(lambda _: _it_was_asked_once(provider, POST, _the_toggle_of(SOME_FLAG, enabled)))
+        .when(lambda: unleash.set(SOME_FLAG, enabled=enabled)) \
+        .then(lambda _: _it_was_asked_once(provider, POST, _the_toggle_of(SOME_FLAG,
+                                                                          enabled=enabled)))
 
 
 @pytest.mark.unit
@@ -729,25 +730,25 @@ def test_setting_a_flag_off_returns_only_once_it_evaluates_off() -> None:
     # refutes a hypothesis that was right. Two stale answers and then the new
     # one: fewer reads returned early, more kept asking after it caught up.
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting()) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
         .answering(GET, THE_EVALUATION,
                    _evaluating(SOME_FLAG), _evaluating(SOME_FLAG), _evaluating())
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, False)) \
+        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
         .then(lambda _: _evaluation_was_read(provider, times=3))
 
 
 @pytest.mark.unit
 def test_setting_a_flag_on_returns_only_once_it_evaluates_on() -> None:
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, True), _accepting()) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=True), _accepting()) \
         .answering(GET, THE_EVALUATION, _evaluating(), _evaluating(), _evaluating(SOME_FLAG))
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, True)) \
+        .when(lambda: unleash.set(SOME_FLAG, enabled=True)) \
         .then(lambda _: _evaluation_was_read(provider, times=3))
 
 
@@ -757,12 +758,12 @@ def test_switching_a_flag_off_records_that_it_had_been_on_where_it_was_set() -> 
     # and the environment it was changed in - a flag restored in an environment
     # nobody touched leaves the incident's own as the mitigation left it.
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting()) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
         .answering(GET, THE_EVALUATION, _evaluating())
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, False)) \
+        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
         .then(the_answer_was(FlagUndo(
             flag=SOME_FLAG, was_enabled=True, environment=SOME_ENVIRONMENT, written_at=None
         )))
@@ -774,13 +775,13 @@ def test_switching_a_flag_on_records_that_it_had_been_off() -> None:
     # as true here would have the undo leave the flag in the state that caused
     # the incident.
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, True), _accepting()) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=True), _accepting()) \
         .answering(GET, THE_EVALUATION, _evaluating(SOME_FLAG))
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, True).was_enabled) \
-        .then(the_answer_was(False))
+        .when(lambda: unleash.set(SOME_FLAG, enabled=True).was_enabled) \
+        .then(the_answer_was(expected=False))
 
 
 @pytest.mark.unit
@@ -790,14 +791,14 @@ def test_the_undo_is_dated_by_the_providers_own_clock() -> None:
     # The write's own response carries the provider's.
     some_moment_the_provider_recorded = datetime(2026, 9, 6, 17, 38, tzinfo=UTC)
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting(
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting(
             dated=format_datetime(some_moment_the_provider_recorded, usegmt=True)
         )) \
         .answering(GET, THE_EVALUATION, _evaluating())
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, False).written_at) \
+        .when(lambda: unleash.set(SOME_FLAG, enabled=False).written_at) \
         .then(the_answer_was(some_moment_the_provider_recorded))
 
 
@@ -812,12 +813,13 @@ def test_a_write_dated_naming_no_zone_is_read_as_utc() -> None:
                   f"{some_moment_the_provider_recorded.day:2} "
                   f"{some_moment_the_provider_recorded:%H:%M:%S %Y}")
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting(dated=in_asctime)) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False),
+                   _accepting(dated=in_asctime)) \
         .answering(GET, THE_EVALUATION, _evaluating())
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, False).written_at) \
+        .when(lambda: unleash.set(SOME_FLAG, enabled=False).written_at) \
         .then(the_answer_was(some_moment_the_provider_recorded))
 
 
@@ -829,12 +831,12 @@ def test_a_write_the_provider_did_not_date_leaves_the_moment_absent(dated: str |
     # wrong by whatever the two clocks disagree by. An undo can say it could not
     # establish the state, which is one of its answers.
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting(dated=dated)) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting(dated=dated)) \
         .answering(GET, THE_EVALUATION, _evaluating())
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, False).written_at) \
+        .when(lambda: unleash.set(SOME_FLAG, enabled=False).written_at) \
         .then(the_answer_was(None))
 
 
@@ -848,11 +850,11 @@ def test_a_write_the_provider_did_not_date_leaves_the_moment_absent(dated: str |
 def test_a_write_the_provider_never_took_is_known_not_applied(answer: _Answer) -> None:
     # Nothing was sent, or what was sent was read and refused: the flag is as it
     # was, and the failure says so.
-    provider = _Provider().answering(POST, _the_toggle_of(SOME_FLAG, False), answer)
+    provider = _Provider().answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), answer)
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, False))) \
+        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
         .then(_it_failed_the_write(known_not_applied=True, left_behind=None))
 
 
@@ -867,26 +869,26 @@ def test_a_write_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
 ) -> None:
     # The provider may have flipped it. A failure saying it left nothing would
     # have the record say the flag is as it was.
-    provider = _Provider().answering(POST, _the_toggle_of(SOME_FLAG, False), answer)
+    provider = _Provider().answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), answer)
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, False))) \
+        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
         .then(_it_failed_the_write(known_not_applied=False, left_behind=None))
 
 
 @pytest.mark.unit
 def test_a_write_that_never_left_says_what_it_was_and_where() -> None:
     provider = _Provider().answering(
-        POST, _the_toggle_of(SOME_FLAG, False), _failing_with(httpx2.ConnectError(REFUSED))
+        POST, _the_toggle_of(SOME_FLAG, enabled=False), _failing_with(httpx2.ConnectError(REFUSED))
     )
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, False))) \
+        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
         .then(_it_said(
             f"could not set flag [{SOME_FLAG}] {flag_state_name(enabled=False)} at "
-            f"[{DONT_CARE_BASE_URL}{_the_toggle_of(SOME_FLAG, False)}]: {REFUSED}"
+            f"[{DONT_CARE_BASE_URL}{_the_toggle_of(SOME_FLAG, enabled=False)}]: {REFUSED}"
         ))
 
 
@@ -896,12 +898,12 @@ def test_a_write_accepted_and_never_seen_in_effect_carries_what_puts_it_back() -
     # says yet - and recorded nowhere else, it is a flag no withdrawal would put
     # back.
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting()) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
         .answering(GET, THE_EVALUATION, _evaluating(SOME_FLAG))
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, False))) \
+        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
         .then(all_of(
             _it_failed_the_write(known_not_applied=False, left_behind=FlagUndo(
                 flag=SOME_FLAG, was_enabled=True, environment=SOME_ENVIRONMENT,
@@ -916,12 +918,12 @@ def test_a_write_accepted_and_never_seen_in_effect_carries_what_puts_it_back() -
 def test_a_write_accepted_and_then_unconfirmable_carries_what_puts_it_back() -> None:
     # The same change taken, and the evaluation read gone with it.
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting()) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
         .answering(GET, THE_EVALUATION, _failing_with(httpx2.ConnectError(REFUSED)))
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, False))) \
+        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
         .then(all_of(
             _it_failed_the_write(known_not_applied=False, left_behind=FlagUndo(
                 flag=SOME_FLAG, was_enabled=True, environment=SOME_ENVIRONMENT,
@@ -938,13 +940,13 @@ def test_a_write_confirmed_by_an_answer_this_cannot_read_carries_what_puts_it_ba
     # nothing of what went wrong.
     missing = "name"
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting()) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
         .answering(GET, THE_EVALUATION,
                    _evaluating_toggles(_without(_a_toggle(SOME_FLAG), missing)))
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, False))) \
+        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
         .then(all_of(
             _it_failed_the_write(known_not_applied=False, left_behind=FlagUndo(
                 flag=SOME_FLAG, was_enabled=True, environment=SOME_ENVIRONMENT,
@@ -964,12 +966,12 @@ def test_a_write_the_provider_did_not_date_is_logged_as_a_warning(
     # The undo this leaves can only answer that it could not establish the
     # state, and whoever reads that answer later needs to know why.
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting()) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
         .answering(GET, THE_EVALUATION, _evaluating())
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, False)) \
+        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
         .then(one_record_was_logged(caplog, "flag_provider.unleash", logging.WARNING,
                                     "provider gave no write time",
                                     values={"flag": SOME_FLAG}))
@@ -983,13 +985,13 @@ def test_a_write_the_provider_dated_unreadably_is_logged_as_a_warning(
     # is the one thing that says which.
     some_unreadable_date = "the day before yesterday"
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False),
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False),
                    _accepting(dated=some_unreadable_date)) \
         .answering(GET, THE_EVALUATION, _evaluating())
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, False)) \
+        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
         .then(one_record_was_logged(caplog, "flag_provider.unleash", logging.WARNING,
                                     "provider gave no write time",
                                     values={"flag": SOME_FLAG, "date": some_unreadable_date}))
@@ -1003,12 +1005,12 @@ def test_a_flag_that_never_evaluates_as_set_is_logged_as_a_warning(
     # should the provider catch up later, production ends up in a state Argus
     # reported it had not reached.
     provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, False), _accepting()) \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
         .answering(GET, THE_EVALUATION, _evaluating(SOME_FLAG))
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, False))) \
+        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
         .then(one_record_was_logged(caplog, "flag_provider.unleash", logging.WARNING,
                                     "flag accepted but not evaluating",
                                     values={"flag": SOME_FLAG, "enabled": False}))
@@ -1391,7 +1393,7 @@ def test_the_history_is_read_where_no_actor_is_configured(
     ids=["argus", "argus in another case", "somebody else", "nobody recorded"]
 )
 def test_whether_argus_made_a_change_is_read_off_who_the_provider_says_made_it(
-    created_by: str | None, expected: bool
+    created_by: str | None, *, expected: bool
 ) -> None:
     # Argus writes under a name of its own, so the author is what tells its own
     # revert from a human's. The case is ignored because the name is seeded in
@@ -1444,7 +1446,7 @@ def test_no_change_is_said_to_be_argus_own_or_not_where_no_actor_is_configured()
          "nothing changed"]
 )
 def test_whether_anybody_else_changed_a_flag_since_a_moment(recorded: list[dict[str, Any]],
-                                                            expected: bool) -> None:
+                                                            *, expected: bool) -> None:
     # What an undo consults before it writes: a change made after Argus's own is
     # somebody's deliberate decision, and putting the flag back would overwrite
     # it. A change nobody is recorded for counts as somebody else's - a flag left
@@ -1454,7 +1456,7 @@ def test_whether_anybody_else_changed_a_flag_since_a_moment(recorded: list[dict[
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
         .when(lambda: unleash.others_changed_since(SOME_FLAG, SINCE)) \
-        .then(_it_answered(expected))
+        .then(_it_answered(expected=expected))
 
 
 @pytest.mark.unit
@@ -1473,7 +1475,7 @@ def test_whether_anybody_else_changed_a_flag_is_not_answered_where_no_actor_is_c
     Scenario() \
         .given(unleash := _unleash_over(provider, actor=NO_ACTOR)) \
         .when(lambda: unleash.others_changed_since(SOME_FLAG, SINCE)) \
-        .then(_it_answered(None))
+        .then(_it_answered(expected=None))
 
 
 @pytest.mark.unit
@@ -1489,7 +1491,7 @@ def test_whether_anybody_else_changed_a_flag_is_not_answered_where_the_history_c
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
         .when(lambda: unleash.others_changed_since(SOME_FLAG, SINCE)) \
-        .then(_it_answered(None))
+        .then(_it_answered(expected=None))
 
 
 @pytest.mark.unit
@@ -1679,9 +1681,9 @@ def _evaluation_was_read(provider: _Provider, times: int) -> bool:
     return True
 
 
-def _it_answered(expected: bool | None) -> Assertion[bool | None]:
+def _it_answered(*, expected: bool | None) -> Assertion[bool | None]:
     """`is` rather than `==`: `None` and `False` are the whole distinction here."""
-    def assertion(answer: bool | None) -> bool:
+    def assertion(answer: object) -> bool:
         if answer is not expected:
             raise AssertionError(f"Expected the answer [{expected}], got [{answer}].")
 
@@ -1712,7 +1714,7 @@ def _it_began(expected: str) -> Assertion[Exception | None]:
     return assertion
 
 
-def _it_failed_the_write(known_not_applied: bool,
+def _it_failed_the_write(*, known_not_applied: bool,
                          left_behind: FlagUndo | None) -> Assertion[Exception | None]:
     """The write's failure, and both things it says of the flag: whether the
     write is known not to have landed, and what puts it back if it did.

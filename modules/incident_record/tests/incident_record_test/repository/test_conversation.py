@@ -76,7 +76,7 @@ def test_a_first_write_of_a_message_says_it_wrote() -> None:
 
         Scenario() \
             .when(lambda: conversation.write(conn, _a_message_in(some_incident, SOME_WORDS))) \
-            .then(_it_wrote(True))
+            .then(_it_wrote(expected=True))
 
 
 @pytest.mark.integration
@@ -94,7 +94,7 @@ def test_a_message_written_again_says_it_wrote_nothing_and_keeps_the_first() -> 
                 conn, _a_message_in(some_incident, "some other words")
             )) \
             .then(all_of(
-                _it_wrote(False),
+                _it_wrote(expected=False),
                 _the_record_holds(conn, the_first)
             ))
 
@@ -405,7 +405,7 @@ def test_a_message_whose_time_to_be_tried_again_has_come_is_found() -> None:
 @pytest.mark.parametrize(("counted", "so_far"), [(True, 1), (False, 0)],
                          ids=["counted", "the-models"])
 def test_a_first_failure_to_understand_says_it_is_the_first_and_when_it_was(
-        counted: bool, so_far: int) -> None:
+        *, counted: bool, so_far: int) -> None:
     # The model's failures are kept - they start the day the message is given
     # up on after - and not counted, since every message meets them alike.
     with connect_from_env() as conn:
@@ -548,7 +548,7 @@ def test_a_question_whose_time_to_be_answered_again_has_come_is_found() -> None:
 @pytest.mark.parametrize(("counted", "so_far"), [(True, 1), (False, 0)],
                          ids=["counted", "the-models"])
 def test_a_first_failure_to_answer_says_it_is_the_first_and_when_it_was(
-        counted: bool, so_far: int) -> None:
+        *, counted: bool, so_far: int) -> None:
     with connect_from_env() as conn:
         some_incident = an_incident_created_for(conn, _an_alert())
         written = _a_message_in(some_incident, SOME_WORDS)
@@ -614,7 +614,7 @@ def test_the_first_write_answering_a_question_says_it_answered_and_it_awaits_no_
             ) \
             .when(lambda: conversation.answered(conn, SOME_MESSAGE)) \
             .then(all_of(
-                _it_wrote(True),
+                _it_wrote(expected=True),
                 _nothing_awaits_an_answer(conn)
             ))
 
@@ -634,7 +634,7 @@ def test_a_question_answered_again_says_it_answered_nothing() -> None:
                 calling(lambda: conversation.answered(conn, SOME_MESSAGE))
             ) \
             .when(lambda: conversation.answered(conn, SOME_MESSAGE)) \
-            .then(_it_wrote(False))
+            .then(_it_wrote(expected=False))
 
 
 @pytest.mark.integration
@@ -649,7 +649,7 @@ def test_a_message_that_is_no_question_answered_says_it_answered_nothing() -> No
                 calling(lambda: _understood_as(conn, Meaning.INFORMATION, written))
             ) \
             .when(lambda: conversation.answered(conn, SOME_MESSAGE)) \
-            .then(_it_wrote(False))
+            .then(_it_wrote(expected=False))
 
 
 @pytest.mark.integration
@@ -883,8 +883,8 @@ def _an_ending_stored_by_hand(conn: psycopg.Connection, ending: IncidentStatus) 
     conn.commit()
 
 
-def _it_wrote(expected: bool) -> Assertion[bool]:
-    def assertion(wrote: bool) -> bool:
+def _it_wrote(*, expected: bool) -> Assertion[bool]:
+    def assertion(wrote: object) -> bool:
         if wrote != expected:
             raise AssertionError(
                 f"Expected the write to report that it {'wrote' if expected else 'wrote nothing'}, "
@@ -897,7 +897,7 @@ def _it_wrote(expected: bool) -> Assertion[bool]:
 
 
 def _the_record_holds(conn: psycopg.Connection, expected: ThreadMessage) -> Assertion[bool]:
-    def assertion(_wrote: bool) -> bool:
+    def assertion(_wrote: object) -> bool:
         return _the_message_found_is(expected)(conversation.get(conn, expected.message))
 
     return assertion

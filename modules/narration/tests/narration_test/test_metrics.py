@@ -43,7 +43,7 @@ def test_a_minute_over_the_threshold_is_marked() -> None:
     Scenario() \
         .given(some_bad_minute := _a_bucket(error_rate=a_rate_over_the_threshold)) \
         .when(lambda: a_bucket_row(some_bad_minute)) \
-        .then(_it_is_marked(True))
+        .then(_it_is_marked(expected=True))
 
 
 @pytest.mark.unit
@@ -55,7 +55,7 @@ def test_a_minute_under_the_threshold_is_not_marked() -> None:
     Scenario() \
         .given(some_quiet_minute := _a_bucket(error_rate=a_rate_under_the_threshold)) \
         .when(lambda: a_bucket_row(some_quiet_minute)) \
-        .then(_it_is_marked(False))
+        .then(_it_is_marked(expected=False))
 
 
 @pytest.mark.unit
@@ -70,7 +70,7 @@ def test_a_minute_exactly_at_the_threshold_is_marked() -> None:
             )
         ) \
         .when(lambda: a_bucket_row(a_minute_right_on_the_line)) \
-        .then(_it_is_marked(True))
+        .then(_it_is_marked(expected=True))
 
 
 @pytest.mark.unit
@@ -285,7 +285,7 @@ def _a_bucket(error_rate: float = 0.01,
     )
 
 
-def _it_is_marked(expected: bool) -> Assertion[BucketRow]:
+def _it_is_marked(*, expected: bool) -> Assertion[BucketRow]:
     def assertion(row: BucketRow) -> bool:
         if row.elevated is not expected:
             raise AssertionError(

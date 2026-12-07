@@ -414,17 +414,19 @@ def _as_its_markdown_sets_it(text: str, shorts: dict[str, str],
         if mark is left_over:
             continue
 
-        runs += _words(said[written:mark.start()], strong, shorts, addresses)
+        runs += _words(said[written:mark.start()], strong=strong, shorts=shorts,
+                       addresses=addresses)
         if mark.group(1) is not None:
             runs.append(Run(text=mark.group(1), role=Role.CODE))
         else:
             strong = not strong
         written = mark.end()
 
-    return Line(runs=(*runs, *_words(said[written:], strong, shorts, addresses)))
+    return Line(runs=(*runs, *_words(said[written:], strong=strong, shorts=shorts,
+                                     addresses=addresses)))
 
 
-def _words(said: str, strong: bool, shorts: dict[str, str],
+def _words(said: str, *, strong: bool, shorts: dict[str, str],
            addresses: dict[str, str]) -> tuple[Run, ...]:
     """Code-Fix's words between two marks, strong or not, each revision in them
     said short and leading to its commit."""

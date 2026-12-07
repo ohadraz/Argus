@@ -2025,7 +2025,7 @@ def what_the_action_does(action_type: ActionType, subject: str) -> str:
     assert_never(action_type)
 
 
-def what_was_tried(action_type: ActionType, subject: str, enabled: bool | None) -> str:
+def what_was_tried(action_type: ActionType, subject: str, *, enabled: bool | None) -> str:
     """An action already taken on this incident and refuted, said for a later
     round of the investigation.
 

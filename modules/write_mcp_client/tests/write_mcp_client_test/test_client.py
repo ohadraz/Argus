@@ -170,7 +170,7 @@ EVERY_WRITE_NOT_TO_BE_ASKED_TWICE = [
 # and answers a second asking as made.
 EVERY_WRITE_ASKED_AGAIN_AS_MADE = [
     pytest.param(lambda tier: tier.set_feature_flag(
-        DONT_CARE_PLANNED_FLAG, not DONT_CARE_PLANNED_FLAG.descriptor.was_enabled),
+        DONT_CARE_PLANNED_FLAG, enabled=not DONT_CARE_PLANNED_FLAG.descriptor.was_enabled),
                  id="flag"),
     pytest.param(lambda tier: tier.roll_back_deployment(
         Planned(descriptor=THE_ROLLBACK_PLANNED, since=THE_PLATFORM_S_TIME)),
@@ -210,7 +210,7 @@ DONT_CARE_PLANNED_AUTOSCALER_PIN = Planned(descriptor=THE_AUTOSCALER_PIN_PLANNED
 DONT_CARE_PLANNED_ACCELERATOR_PIN = Planned(descriptor=THE_ACCELERATOR_PIN_PLANNED,
                                             since=THE_PLATFORM_S_TIME)
 EVERY_READ_OF_THE_WRITE_TIER = [
-    pytest.param(lambda tier: tier.plan_flag(SOME_FLAG, False), id="plan-flag"),
+    pytest.param(lambda tier: tier.plan_flag(SOME_FLAG, enabled=False), id="plan-flag"),
     pytest.param(lambda tier: tier.plan_rollback(SOME_APPLICATION),
                  id="plan-rollback"),
     pytest.param(lambda tier: tier.plan_scale_out(SOME_APPLICATION),
@@ -321,7 +321,7 @@ def test_switching_a_flag_off_reaches_the_provider_through_the_real_write_server
             calling(the_provider_has_enabled(running_write_mcp, SOME_FLAG))
         ) \
         .when(
-            _asking_the_server(lambda tier: _setting(SOME_FLAG, False, tier))
+            _asking_the_server(lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier))
         ) \
         .then(all_of(
             the_undo_descriptor_says_it_had_been(enabled=True),
@@ -340,7 +340,7 @@ def test_switching_a_flag_on_reaches_the_provider_through_the_real_write_server(
             calling(the_provider_has_enabled(running_write_mcp))
         ) \
         .when(
-            _asking_the_server(lambda tier: _setting(SOME_FLAG, True, tier))
+            _asking_the_server(lambda tier: _setting(SOME_FLAG, enabled=True, tier=tier))
         ) \
         .then(all_of(
             the_undo_descriptor_says_it_had_been(enabled=False),
@@ -415,13 +415,13 @@ def test_asking_whether_others_changed_a_flag_reaches_the_provider_through_the_r
                 SOME_FLAG, parse_iso(SINCE)))
         ) \
         .then(
-            _the_answer_is(True)
+            _the_answer_is(expected=True)
         )
 
 
-def _the_answer_is(expected: bool | None) -> Assertion[bool | None]:
+def _the_answer_is(*, expected: bool | None) -> Assertion[bool | None]:
     """`is` rather than `==`: `None` and `False` are the whole distinction here."""
-    def assertion(answer: bool | None) -> bool:
+    def assertion(answer: object) -> bool:
         if answer is not expected:
             raise AssertionError(f"Expected the answer [{expected}], got [{answer}].")
 
@@ -448,7 +448,7 @@ def test_a_change_the_client_made_can_be_undone_through_the_same_calls(
         ) \
         .when(
             _asking_the_server(lambda tier: _undoing(
-                _setting(SOME_FLAG, False, tier), SOME_FLAG, tier
+                _setting(SOME_FLAG, enabled=False, tier=tier), SOME_FLAG, tier
             ))
         ) \
         .then(
@@ -490,7 +490,7 @@ def test_restarting_a_service_reaches_the_platform_through_the_real_write_server
 def test_a_platform_plan_survives_the_wire_and_changes_nothing(
     running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler],
     ask: Callable[[WriteTier], Planned[Any]],
-    with_an_autoscaler: bool,
+    *, with_an_autoscaler: bool,
     planned: UndoDescriptor
 ) -> None:
     # Asked holding no run, because the walk plans before it claims. What comes
@@ -501,7 +501,7 @@ def test_a_platform_plan_survives_the_wire_and_changes_nothing(
 
     Scenario() \
         .given(
-            calling(_an_autoscaler_staged_on(handler, with_an_autoscaler))
+            calling(_an_autoscaler_staged_on(handler, staged=with_an_autoscaler))
         ) \
         .when(
             _asking_the_server_as(None, ask)
@@ -671,7 +671,7 @@ def test_pinning_an_autoscaler_from_its_plan_reaches_the_platform_through_the_re
 
     Scenario() \
         .given(
-            calling(_an_autoscaler_staged_on(handler, True))
+            calling(_an_autoscaler_staged_on(handler, staged=True))
         ) \
         .when(
             _asking_the_server(lambda tier: tier.pin_autoscaler(
@@ -882,7 +882,7 @@ def test_a_platform_write_asked_again_for_the_same_action_is_answered_as_made_an
     running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler],
     plan: Callable[[WriteTier], Planned[Any]],
     write: Callable[[Planned[Any], WriteTier], UndoDescriptor],
-    with_an_autoscaler: bool,
+    *, with_an_autoscaler: bool,
     planned: UndoDescriptor
 ) -> None:
     # What the transport's second asking of a write is, as the tier hears it:
@@ -894,7 +894,7 @@ def test_a_platform_write_asked_again_for_the_same_action_is_answered_as_made_an
 
     Scenario() \
         .given(
-            calling(_an_autoscaler_staged_on(handler, with_an_autoscaler))
+            calling(_an_autoscaler_staged_on(handler, staged=with_an_autoscaler))
         ) \
         .when(
             _asking_the_server(_asked_twice(handler, plan, write))
@@ -956,7 +956,7 @@ def test_a_change_for_a_claim_the_run_moved_past_arrives_as_a_lost_run_and_chang
         ) \
         .when(attempting(
             _asking_the_server_as(A_CLAIM_THE_RUN_MOVED_PAST,
-                                  lambda tier: _setting(SOME_FLAG, False, tier))
+                                  lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier))
         )) \
         .then(all_of(
             an_error_was_raised(RunLost),
@@ -975,7 +975,7 @@ def test_a_change_made_while_no_run_is_held_is_refused_and_changes_nothing(
             calling(the_provider_has_enabled(running_write_mcp, SOME_FLAG))
         ) \
         .when(attempting(
-            _asking_the_server_as(None, lambda tier: _setting(SOME_FLAG, False, tier))
+            _asking_the_server_as(None, lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier))
         )) \
         .then(all_of(
             an_error_was_raised(McpToolError),
@@ -984,10 +984,10 @@ def test_a_change_made_while_no_run_is_held_is_refused_and_changes_nothing(
         ))
 
 
-def _setting(flag: str, enabled: bool, tier: WriteTier) -> UndoDescriptor:
+def _setting(flag: str, *, enabled: bool, tier: WriteTier) -> UndoDescriptor:
     """`flag` planned and then set to `enabled` from its plan, as the walk
     makes a change: two calls over one session."""
-    return tier.set_feature_flag(tier.plan_flag(flag, enabled), enabled)
+    return tier.set_feature_flag(tier.plan_flag(flag, enabled=enabled), enabled=enabled)
 
 
 def _undoing(undo_descriptor: UndoDescriptor,
@@ -995,7 +995,7 @@ def _undoing(undo_descriptor: UndoDescriptor,
              tier: WriteTier) -> UndoDescriptor:
     assert isinstance(undo_descriptor, FlagUndo)
 
-    return _setting(flag, undo_descriptor.was_enabled, tier)
+    return _setting(flag, enabled=undo_descriptor.was_enabled, tier=tier)
 
 
 def _planned_and_then_toggled_by_somebody(handler: type[FakeUnleashHandler],
@@ -1003,13 +1003,13 @@ def _planned_and_then_toggled_by_somebody(handler: type[FakeUnleashHandler],
     """The flag planned to go off, then switched off and back on by somebody
     after the plan's read - the provider's history says so, its state does not
     - then set from the plan."""
-    planned = tier.plan_flag(SOME_FLAG, False)
+    planned = tier.plan_flag(SOME_FLAG, enabled=False)
     handler.events = [
         a_disabling_of(SOME_FLAG, at=to_iso(AFTER_THE_PROVIDER_S_PLAN), by=SOME_HUMAN),
         an_enabling_of(SOME_FLAG, at=to_iso(AFTER_THE_PROVIDER_S_PLAN), by=SOME_HUMAN)
     ]
 
-    return tier.set_feature_flag(planned, False)
+    return tier.set_feature_flag(planned, enabled=False)
 
 
 def _rolling_back(tier: WriteTier) -> DeploymentRollbackUndo:
@@ -1045,7 +1045,7 @@ def _planned_and_then_deployed_over_after_a_suspension(
 
 
 def _an_autoscaler_staged_on(handler: type[FakeDeploymentPlatformHandler],
-                             staged: bool) -> Callable[[], None]:
+                             *, staged: bool) -> Callable[[], None]:
     """An autoscaler beside the Deployment at its declared floor, where
     `staged` - and none, as the platform starts, where not."""
     def step() -> None:
@@ -1326,13 +1326,13 @@ def _set_and_asked_again(handler: type[FakeUnleashHandler],
     assert recorded.written_at is not None
 
     asked = not recorded.was_enabled
-    planned = tier.plan_flag(recorded.flag, asked)
-    tier.set_feature_flag(planned, asked)
+    planned = tier.plan_flag(recorded.flag, enabled=asked)
+    tier.set_feature_flag(planned, enabled=asked)
     the_provider_recorded(handler, [
         a_disabling_of(recorded.flag, at=to_iso(recorded.written_at), by=THE_ARGUS_ACTOR)
     ])()
 
-    return tier.set_feature_flag(planned, asked)
+    return tier.set_feature_flag(planned, enabled=asked)
 
 
 def _answered_as_exactly(expected: UndoDescriptor) -> Assertion[UndoDescriptor]:
@@ -1424,7 +1424,7 @@ def an_enabling_of(flag: str, at: str, by: str = DONT_CARE_ACTOR) -> dict[str, A
     }
 
 
-def the_undo_descriptor_says_it_had_been(enabled: bool) -> Assertion[UndoDescriptor]:
+def the_undo_descriptor_says_it_had_been(*, enabled: bool) -> Assertion[UndoDescriptor]:
     def assertion(undo_descriptor: UndoDescriptor) -> bool:
         if not isinstance(undo_descriptor, FlagUndo):
             raise AssertionError(
@@ -1580,7 +1580,7 @@ def the_platform_was_rolled_back_to(
 
 
 def the_descriptor_records_what_it_came_from(
-    history_id: int, revision: str, was_syncing_itself: bool
+    history_id: int, revision: str, *, was_syncing_itself: bool
 ) -> Assertion[DeploymentRollbackUndo]:
     """Both pieces of prior state, carried back through the round trip.
 
@@ -2001,12 +2001,12 @@ def _an_autoscaler_pinned_on(handler: type[FakeDeploymentPlatformHandler],
                              tier: WriteTier) -> AutoscalerUndo:
     """An autoscaler staged beside the Deployment, then pinned from its plan, as
     the walk makes a change: two calls over one session."""
-    _an_autoscaler_staged_on(handler, True)()
+    _an_autoscaler_staged_on(handler, staged=True)()
 
     return tier.pin_autoscaler(tier.plan_autoscaler_pin(SOME_APPLICATION))
 
 
-def _it_was_found(still_argus_s: bool | None,
+def _it_was_found(*, still_argus_s: bool | None,
                   mentioning: str | None = None) -> Assertion[ChangeFound]:
     """The answer crossed the wire as itself - `is` rather than `==`, since
     `None` and `False` are the whole distinction - saying what was found, where
@@ -2299,7 +2299,7 @@ def _a_flag_planned_off(handler: type[FakeUnleashHandler],
     nothing written."""
     the_provider_has_enabled(handler, SOME_FLAG)()
 
-    return tier.plan_flag(SOME_FLAG, False)
+    return tier.plan_flag(SOME_FLAG, enabled=False)
 
 
 def _a_flag_switched_off_by_argus(handler: type[FakeUnleashHandler],
@@ -2310,7 +2310,7 @@ def _a_flag_switched_off_by_argus(handler: type[FakeUnleashHandler],
     `recorded_at` - which the stand-in leaves a case to stage. The plan, as the
     claim carries it."""
     planned = _a_flag_planned_off(handler, tier)
-    tier.set_feature_flag(planned, False)
+    tier.set_feature_flag(planned, enabled=False)
     the_provider_recorded(handler, [
         a_disabling_of(SOME_FLAG, at=to_iso(recorded_at), by=THE_ARGUS_ACTOR)
     ])()
@@ -2337,7 +2337,7 @@ def _planned_and_made[D](planned: Planned[D],
 def _an_autoscaler_planned_on(handler: type[FakeDeploymentPlatformHandler],
                               tier: WriteTier) -> Planned[AutoscalerUndo]:
     """An autoscaler staged beside the Deployment, and its pin planned."""
-    _an_autoscaler_staged_on(handler, True)()
+    _an_autoscaler_staged_on(handler, staged=True)()
 
     return tier.plan_autoscaler_pin(SOME_APPLICATION)
 

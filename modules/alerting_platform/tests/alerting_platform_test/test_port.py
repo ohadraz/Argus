@@ -99,7 +99,7 @@ EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
     pytest.param("below", None, id="below-no-line")
 ])
 def test_an_evaluation_is_the_rule_as_the_platform_keeps_it(
-    stand_up: _StandsUp, is_normal: bool, worse_when: WorseWhen, line: RuleLine | None
+    stand_up: _StandsUp, *, is_normal: bool, worse_when: WorseWhen, line: RuleLine | None
 ) -> None:
     # Another rule held first, so an adapter answering the first rule it holds
     # would be caught.
@@ -150,7 +150,7 @@ def test_a_rule_with_no_series_has_no_unit_whatever_its_panel_shows(
     pytest.param(SOME_RULE, True, True, id="a platform nothing reaches")
 ])
 def test_an_evaluation_the_platform_cannot_vouch_for_is_refused_rather_than_normal(
-    stand_up: _StandsUp, rule: str, measured: bool, unreachable: bool
+    stand_up: _StandsUp, rule: str, *, measured: bool, unreachable: bool
 ) -> None:
     # Normal, as held: an adapter that answered at all would answer normal.
     Scenario() \
@@ -169,7 +169,7 @@ def test_an_evaluation_the_platform_cannot_vouch_for_is_refused_rather_than_norm
     pytest.param(False, id="measured-nothing")
 ])
 def test_the_series_a_rule_watches_is_its_own_whatever_its_last_evaluation_measured(
-    stand_up: _StandsUp, measured: bool
+    stand_up: _StandsUp, *, measured: bool
 ) -> None:
     # Another rule, watching another series, held first.
     Scenario() \
@@ -189,7 +189,7 @@ def test_the_series_a_rule_watches_is_its_own_whatever_its_last_evaluation_measu
     pytest.param(SOME_RULE, True, id="a platform nothing reaches")
 ])
 def test_a_series_that_cannot_be_said_is_none_rather_than_refused(
-    stand_up: _StandsUp, rule: str, unreachable: bool
+    stand_up: _StandsUp, rule: str, *, unreachable: bool
 ) -> None:
     Scenario() \
         .given(platform := stand_up(_a_platform_holding(

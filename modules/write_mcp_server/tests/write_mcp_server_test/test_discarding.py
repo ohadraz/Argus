@@ -177,7 +177,7 @@ def test_a_cache_that_could_not_be_reached_raises_and_says_which_one() -> None:
             an_error_was_raised(EntriesNotDiscarded),
             _it_named(SOME_ENDPOINT),
             _it_was_refused_as_the_platform_unreachable(),
-            what_it_left_is_known(True)
+            what_it_left_is_known(expected=True)
         ))
 
 
@@ -198,8 +198,8 @@ def test_a_cache_lost_once_the_discard_was_asked_for_is_not_said_to_have_changed
         .then(all_of(
             an_error_was_raised(EntriesNotDiscarded),
             _it_named(SOME_ENDPOINT),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(False)
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=False)
         ))
 
 
@@ -227,8 +227,8 @@ def test_a_discard_naming_no_keys_never_reaches_the_store() -> None:
         .then(all_of(
             an_error_was_raised(EntriesNotDiscarded),
             _it_never_asked(store),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True)
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True)
         ))
 
 

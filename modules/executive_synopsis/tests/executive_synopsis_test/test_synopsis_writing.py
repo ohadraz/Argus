@@ -149,7 +149,7 @@ def test_the_overview_is_asked_of_the_postmortem_and_judged_against_it() -> None
 
 @pytest.mark.unit
 @pytest.mark.parametrize("outage_ends_it", [True, False], ids=["last-try", "tries-left"])
-def test_the_overview_is_asked_saying_whether_an_outage_ends_it(outage_ends_it: bool) -> None:
+def test_the_overview_is_asked_saying_whether_an_outage_ends_it(*, outage_ends_it: bool) -> None:
     # Whether this is the run's last try is the caller's to know; the
     # conversation is only told what it comes to.
     asked: Kept[dict[str, Any]] = Kept()
@@ -163,7 +163,7 @@ def test_the_overview_is_asked_saying_whether_an_outage_ends_it(outage_ends_it: 
                                      outage_ends_it=outage_ends_it)
         ) \
         .then(
-            _asked_with_an_outage_ending_it(asked, outage_ends_it)
+            _asked_with_an_outage_ending_it(asked, expected=outage_ends_it)
         )
 
 
@@ -173,7 +173,7 @@ def test_the_overview_is_asked_saying_whether_an_outage_ends_it(outage_ends_it: 
     (True, 0, Paging.UNACKNOWLEDGED),
     (None, None, Paging.NOT_KNOWN)
 ], ids=["nobody-paged", "page-unacknowledged", "not-read"])
-def test_the_overview_is_asked_saying_why_nobody_responded(paged: bool | None,
+def test_the_overview_is_asked_saying_why_nobody_responded(*, paged: bool | None,
                                                           responders: int | None,
                                                           paging: Paging) -> None:
     # Read off the postmortem's record of whether a page went out, not off the
@@ -229,7 +229,7 @@ def test_the_response_is_carried_as_priced() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize("shared", [True, False], ids=["shared", "not-shared"])
 def test_a_response_shared_with_other_incidents_is_said_in_the_postmortem_s_words(
-    shared: bool
+    *, shared: bool
 ) -> None:
     # The postmortem says it beside its minutes, and the synopsis beside its
     # cost - in the same words, taken from the postmortem rather than said again.
@@ -251,7 +251,7 @@ def test_a_response_shared_with_other_incidents_is_said_in_the_postmortem_s_word
 def _the_synopsis_of(postmortem: PostmortemDocument,
                      overview_of: Overviewing | None = None,
                      judge: LLMClient | None = None,
-                     outage_ends_it: bool = False) -> ExecutiveSynopsisDocument:
+                     *, outage_ends_it: bool = False) -> ExecutiveSynopsisDocument:
     """The synopsis of `postmortem`, the two seniors' response priced."""
     return write_executive_synopsis(
         postmortem, incident_id=SOME_INCIDENT_ID, service=SOME_SERVICE, cost=THEIR_COST,
@@ -357,7 +357,7 @@ def _asked_with(asked: Kept[dict[str, Any]],
 
 
 def _asked_with_an_outage_ending_it(asked: Kept[dict[str, Any]],
-                                    expected: bool) -> Assertion[ExecutiveSynopsisDocument]:
+                                    *, expected: bool) -> Assertion[ExecutiveSynopsisDocument]:
     def assertion(_: ExecutiveSynopsisDocument) -> bool:
         handed = asked.only()["outage_ends_it"]
         if handed is not expected:

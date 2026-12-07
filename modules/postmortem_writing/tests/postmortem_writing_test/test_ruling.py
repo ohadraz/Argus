@@ -95,7 +95,7 @@ FRALFS_SECOND_ASK, FRALFS_SECOND_READ, FRALFS_SECOND_ROLLOUT_READ = "T29", "T30"
 
 def _a_row(who: str, text: str, kind: str | None = None, rules_out: str = "",
            channel: RetrievalChannel | None = None,
-           outside_the_walk: bool = False,
+           *, outside_the_walk: bool = False,
            may_rule_out: bool = MAY_RULE_OUT) -> TimelineEntry:
     """A row of the timeline, dated by where `_in_order` puts it."""
     return TimelineEntry(at=SOME_MOMENT, who=who, text=text, kind=kind, rules_out=rules_out,
@@ -611,7 +611,7 @@ def test_a_rule_out_on_rows_that_rule_nothing_out_naming_nothing_outside_is_drop
     (ACTION_TAKEN, RULES_NOTHING_OUT, False)
 ], ids=["a-kind-once-listed-saying-it-may", "a-kind-never-listed-saying-it-never-does"])
 def test_whether_a_rule_out_on_a_line_is_dropped_is_what_the_line_says_not_its_kind(
-        kind: str, may_rule_out: bool, kept: bool) -> None:
+        kind: str, *, may_rule_out: bool, kept: bool) -> None:
     # The line says whether a rule-out may rest on it, as its event's kind said
     # when it was narrated. Read off the line rather than matched against a list
     # of kinds here, a list a new kind of event would never have been added to.
@@ -641,7 +641,7 @@ def test_a_rule_out_resting_on_argus_s_read_is_said_by_code() -> None:
             lambda: is_said_by_code(a_rule_out, SOME_ROWS, SOME_OUTSIDE)
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 
@@ -656,7 +656,7 @@ def test_a_rule_out_code_drops_is_said_by_code() -> None:
             lambda: is_said_by_code(a_rule_out, SOME_ROWS, SOME_OUTSIDE)
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 
@@ -670,7 +670,7 @@ def test_a_rule_out_resting_on_an_action_is_the_model_s_own() -> None:
             lambda: is_said_by_code(a_rule_out, SOME_ROWS, SOME_OUTSIDE)
         ) \
         .then(
-            the_answer_was(False)
+            the_answer_was(expected=False)
         )
 
 

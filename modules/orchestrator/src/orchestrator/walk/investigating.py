@@ -201,13 +201,15 @@ def investigator_node(
     # receipt under this incident.
     replay = Replay(state.incident_id, recorder)
     flag_changes = _what_the_provider_recorded(
-        state, findings.readings_cover_the_incident, fetch_flag_changes, publisher, replay
+        state, readings_cover_the_incident=findings.readings_cover_the_incident,
+        fetch_flag_changes=fetch_flag_changes, publisher=publisher, replay=replay
     )
     # And the platform's account of what was deployed, over the same window: a
     # mode that names the damage rather than the change is answered by undoing
     # whichever of the two sits at the onset, so the two are read as one.
     deployments = _what_the_platform_recorded(
-        state, findings.readings_cover_the_incident, fetch_deployments, publisher, replay
+        state, readings_cover_the_incident=findings.readings_cover_the_incident,
+        fetch_deployments=fetch_deployments, publisher=publisher, replay=replay
     )
     # The estate this incident is allowed to reach into, read in the same
     # breath. Nothing in this round uses it: it is read here because it is
@@ -372,6 +374,7 @@ def investigator_node(
 
 
 def _what_the_provider_recorded(state: IncidentState,
+                                *,
                                 readings_cover_the_incident: bool,
                                 fetch_flag_changes: FetchFlagChanges,
                                 publisher: Publisher,
@@ -399,7 +402,8 @@ def _what_the_provider_recorded(state: IncidentState,
     """
     try:
         history = fetch_flag_changes(
-            onset=_where_the_change_window_ends(state, readings_cover_the_incident),
+            onset=_where_the_change_window_ends(state,
+                                                readings_cover_the_incident=readings_cover_the_incident),
             replay=replay
         )
     except Exception as unanswered:
@@ -430,6 +434,7 @@ def _what_the_provider_recorded(state: IncidentState,
 
 
 def _what_the_platform_recorded(state: IncidentState,
+                                *,
                                 readings_cover_the_incident: bool,
                                 fetch_deployments: FetchDeployments | None,
                                 publisher: Publisher,
@@ -452,7 +457,8 @@ def _what_the_platform_recorded(state: IncidentState,
     try:
         return fetch_deployments(
             service=state.alert.service,
-            onset=_where_the_change_window_ends(state, readings_cover_the_incident),
+            onset=_where_the_change_window_ends(state,
+                                                readings_cover_the_incident=readings_cover_the_incident),
             replay=replay
         )
     except Exception as unanswered:
@@ -471,6 +477,7 @@ def _what_the_platform_recorded(state: IncidentState,
 
 
 def _where_the_change_window_ends(state: IncidentState,
+                                  *,
                                   readings_cover_the_incident: bool
                                   ) -> datetime | None:
     """The onset a change history's window ends with, or `None` for the present.

@@ -82,7 +82,7 @@ def test_a_change_for_the_claim_holding_the_run_is_made() -> None:
 
     Scenario() \
         .given(
-            server := _a_tier_making(made, _a_hold_answering(True, asked))
+            server := _a_tier_making(made, _a_hold_answering(still_held=True, asked=asked))
         ) \
         .when(
             lambda: _asked(server, "make_a_change", _sent(SOME_FENCE))
@@ -100,7 +100,7 @@ def test_a_change_for_a_claim_the_run_moved_past_is_refused_as_a_lost_run_and_no
 
     Scenario() \
         .given(
-            server := _a_tier_making(made, _a_hold_answering(False))
+            server := _a_tier_making(made, _a_hold_answering(still_held=False))
         ) \
         .when(
             lambda: _asked(server, "make_a_change", _sent(SOME_FENCE))
@@ -126,7 +126,7 @@ def test_a_change_naming_no_run_is_refused_but_not_as_a_lost_run(
 
     Scenario() \
         .given(
-            server := _a_tier_making(made, _a_hold_answering(True, asked))
+            server := _a_tier_making(made, _a_hold_answering(still_held=True, asked=asked))
         ) \
         .when(
             lambda: _asked(server, "make_a_change", meta)
@@ -318,7 +318,7 @@ def test_a_change_refused_for_a_lost_run_is_said_inside_the_call_it_refused(
 
     Scenario() \
         .given(
-            server := _a_tier_making(made, _a_hold_answering(False))
+            server := _a_tier_making(made, _a_hold_answering(still_held=False))
         ) \
         .when(
             lambda: _asked(server, "make_a_change", _sent(SOME_FENCE))
@@ -364,7 +364,7 @@ def test_a_marked_change_naming_its_action_is_made() -> None:
 
     Scenario() \
         .given(
-            server := _a_tier_making(made, _a_hold_answering(True, asked))
+            server := _a_tier_making(made, _a_hold_answering(still_held=True, asked=asked))
         ) \
         .when(
             lambda: _asked(server, "make_a_marked_change",
@@ -395,7 +395,7 @@ def test_a_marked_change_naming_no_action_is_refused_before_the_run_is_asked_aft
 
     Scenario() \
         .given(
-            server := _a_tier_making(made, _a_hold_answering(True, asked))
+            server := _a_tier_making(made, _a_hold_answering(still_held=True, asked=asked))
         ) \
         .when(
             lambda: _asked(server, "make_a_marked_change", meta)
@@ -416,7 +416,7 @@ def test_an_unmarked_change_naming_no_action_is_made() -> None:
 
     Scenario() \
         .given(
-            server := _a_tier_making(made, _a_hold_answering(True))
+            server := _a_tier_making(made, _a_hold_answering(still_held=True))
         ) \
         .when(
             lambda: _asked(server, "make_a_change", _sent(SOME_FENCE))
@@ -431,7 +431,7 @@ def test_an_unmarked_change_naming_no_action_is_made() -> None:
 def test_only_the_changes_registered_as_marked_are_marked() -> None:
     Scenario() \
         .given(
-            server := _a_tier_making([], _a_hold_answering(True))
+            server := _a_tier_making([], _a_hold_answering(still_held=True))
         ) \
         .when(
             lambda: server.marked
@@ -450,7 +450,7 @@ def test_a_read_is_answered_without_asking_after_any_run() -> None:
 
     Scenario() \
         .given(
-            server := _a_tier_making(made, _a_hold_answering(True, asked))
+            server := _a_tier_making(made, _a_hold_answering(still_held=True, asked=asked))
         ) \
         .when(
             lambda: _asked(server, "read_something", None)
@@ -614,7 +614,7 @@ def _a_hold_kept_for_one_change_at_a_time(made: list[str]) -> HoldForAChange:
     return hold
 
 
-def _a_hold_answering(still_held: bool, asked: list[Fence] | None = None) -> HoldForAChange:
+def _a_hold_answering(*, still_held: bool, asked: list[Fence] | None = None) -> HoldForAChange:
     """A run held or not by whichever claim asks - each asked about kept in
     `asked`, where it is given."""
     @contextmanager
@@ -683,15 +683,16 @@ class _FenceRefusal(NamedTuple):
 def _refused_by_the_fence_for(refusal: str) -> _FenceRefusal:
     """Each way the fence refuses a change, by the name a case gives it."""
     refusals = {
-        "no-run": _FenceRefusal(_a_hold_answering(True), "make_a_change", None, False),
-        "no-action": _FenceRefusal(_a_hold_answering(True), "make_a_marked_change",
-                                   _sent(SOME_FENCE), False),
-        "lost-run": _FenceRefusal(_a_hold_answering(False), "make_a_change",
-                                  _sent(SOME_FENCE), True),
+        "no-run": _FenceRefusal(_a_hold_answering(still_held=True), "make_a_change", None,
+                                as_a_lost_run=False),
+        "no-action": _FenceRefusal(_a_hold_answering(still_held=True), "make_a_marked_change",
+                                   _sent(SOME_FENCE), as_a_lost_run=False),
+        "lost-run": _FenceRefusal(_a_hold_answering(still_held=False), "make_a_change",
+                                  _sent(SOME_FENCE), as_a_lost_run=True),
         "change-in-flight": _FenceRefusal(_a_hold_with_a_change_in_flight(), "make_a_change",
-                                          _sent(SOME_FENCE), False),
+                                          _sent(SOME_FENCE), as_a_lost_run=False),
         "run-unaskable": _FenceRefusal(_a_hold_that_cannot_be_had(), "make_a_change",
-                                       _sent(SOME_FENCE), False)
+                                       _sent(SOME_FENCE), as_a_lost_run=False)
     }
 
     return refusals[refusal]
@@ -788,7 +789,7 @@ def _the_kind_in(result: CallToolResult) -> ToolRefusalKind | None:
     return refusal.kind if refusal is not None else None
 
 
-def _refused(as_a_lost_run: bool) -> Assertion[CallToolResult]:
+def _refused(*, as_a_lost_run: bool) -> Assertion[CallToolResult]:
     def assertion(result: CallToolResult) -> bool:
         kind = _the_kind_in(result)
 

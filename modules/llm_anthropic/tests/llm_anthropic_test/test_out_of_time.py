@@ -479,7 +479,7 @@ def _asked(client: AnthropicLLMClient, within: float | None) -> Turn:
 
 def _raised_by(client: AnthropicLLMClient,
                within: float | None,
-               streamed: bool = False) -> Exception | None:
+               *, streamed: bool = False) -> Exception | None:
     dont_care_transcript = [Ask(text="dont care what was asked")]
     dont_care_tool = ToolDefinition(name="dont_care", description="dont care",
                                     properties={}, required=[])

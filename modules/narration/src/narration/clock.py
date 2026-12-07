@@ -127,7 +127,7 @@ def _the_same_day(value: str, other: str) -> bool:
         return True
 
 
-def _reformatted(value: str, clock: str, dated: bool) -> str:
+def _reformatted(value: str, clock: str, *, dated: bool) -> str:
     """`value` in UTC as `clock` says it, after the kernel's day where `dated`
     - or `value` itself where it is not a time.
 

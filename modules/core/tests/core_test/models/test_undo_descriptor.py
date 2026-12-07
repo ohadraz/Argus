@@ -235,7 +235,7 @@ def test_a_rollback_descriptor_records_both_things_it_changed() -> None:
         ) \
         .then(all_of(
             _it_returns_to(THE_REVISION_IT_WAS_ON, history_id=THE_ENTRY_IT_WAS_ON),
-            _it_restores_automated_sync_to(True)
+            _it_restores_automated_sync_to(syncing=True)
         ))
 
 
@@ -328,7 +328,7 @@ def test_a_rollback_descriptor_keeps_sync_off_where_it_was_found_off() -> None:
             lambda: parse_undo_descriptor(a_rollback)
         ) \
         .then(
-            _it_restores_automated_sync_to(False)
+            _it_restores_automated_sync_to(syncing=False)
         )
 
 
@@ -400,7 +400,7 @@ def test_a_scale_out_descriptor_records_both_things_it_changed() -> None:
         ) \
         .then(all_of(
             _it_restores_the_count(THE_COUNT_IT_WAS_RUNNING),
-            _it_restores_automated_sync_to(True)
+            _it_restores_automated_sync_to(syncing=True)
         ))
 
 
@@ -448,7 +448,7 @@ def test_a_scale_out_descriptor_keeps_sync_off_where_it_was_found_off() -> None:
             lambda: parse_undo_descriptor(a_scale_out)
         ) \
         .then(
-            _it_restores_automated_sync_to(False)
+            _it_restores_automated_sync_to(syncing=False)
         )
 
 
@@ -515,7 +515,7 @@ def test_an_accelerator_pin_descriptor_records_the_selector_it_replaced() -> Non
         .then(all_of(
             _it_is_a(AcceleratorPinUndo),
             _it_puts_the_selector_back_to(None),
-            _it_restores_automated_sync_to(True)
+            _it_restores_automated_sync_to(syncing=True)
         ))
 
 
@@ -588,7 +588,7 @@ def _it_puts_the_selector_back_to(card: str | None) -> Assertion[UndoDescriptor]
     return assertion
 
 
-def _the_wire_shape_of_a_rollback(was_syncing_itself: bool) -> dict[str, Any]:
+def _the_wire_shape_of_a_rollback(*, was_syncing_itself: bool) -> dict[str, Any]:
     """One rollback as the write tier reports it, before anything has read it."""
     return {
         "kind": A_CONFIG_ROLLBACK,
@@ -602,7 +602,7 @@ def _the_wire_shape_of_a_rollback(was_syncing_itself: bool) -> dict[str, Any]:
     }
 
 
-def _the_wire_shape_of_a_scale_out(was_syncing_itself: bool) -> dict[str, Any]:
+def _the_wire_shape_of_a_scale_out(*, was_syncing_itself: bool) -> dict[str, Any]:
     """One scale-out as the write tier reports it, before anything has read it."""
     return {
         "kind": A_RESIZE,
@@ -614,7 +614,7 @@ def _the_wire_shape_of_a_scale_out(was_syncing_itself: bool) -> dict[str, Any]:
     }
 
 
-def _the_wire_shape_of_a_write(flag: str, was_enabled: bool) -> dict[str, Any]:
+def _the_wire_shape_of_a_write(flag: str, *, was_enabled: bool) -> dict[str, Any]:
     """One write as the write tier reports it, before anything has read it."""
     return {
         "kind": A_FLAG_CHANGE,
@@ -625,7 +625,7 @@ def _the_wire_shape_of_a_write(flag: str, was_enabled: bool) -> dict[str, Any]:
     }
 
 
-def _it_restores(flag: str, to_state: bool) -> Assertion[UndoDescriptor]:
+def _it_restores(flag: str, *, to_state: bool) -> Assertion[UndoDescriptor]:
     def assertion(descriptor: UndoDescriptor) -> bool:
         if not isinstance(descriptor, FlagUndo):
             raise AssertionError(
@@ -704,7 +704,7 @@ def _it_returns_to(revision: str, history_id: int) -> Assertion[UndoDescriptor]:
     return assertion
 
 
-def _it_restores_automated_sync_to(syncing: bool) -> Assertion[UndoDescriptor]:
+def _it_restores_automated_sync_to(*, syncing: bool) -> Assertion[UndoDescriptor]:
     """Whichever kind of change suspended the platform's own reconciliation.
 
     Two of the three do - a rollback and a resize both change live state a

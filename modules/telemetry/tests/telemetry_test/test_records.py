@@ -210,8 +210,8 @@ def _a_record_of_a_failure(message: str, extra: dict[str, Any]) -> logging.LogRe
 
 
 def _it_carries(name: str, expected: Any) -> Assertion[logging.LogRecord | bool]:
-    def assertion(returned: logging.LogRecord | bool) -> bool:
-        actual = getattr(_handed_back(returned), name, None)
+    def assertion(returned: object) -> bool:
+        actual = getattr(_handed_back(returned=returned), name, None)
 
         if actual != expected:
             raise AssertionError(
@@ -225,8 +225,8 @@ def _it_carries(name: str, expected: Any) -> Assertion[logging.LogRecord | bool]
 
 
 def _it_carries_none_of(names: list[str]) -> Assertion[logging.LogRecord | bool]:
-    def assertion(returned: logging.LogRecord | bool) -> bool:
-        record = _handed_back(returned)
+    def assertion(returned: object) -> bool:
+        record = _handed_back(returned=returned)
         carried = {name: getattr(record, name) for name in names if hasattr(record, name)}
 
         if carried:
@@ -239,7 +239,7 @@ def _it_carries_none_of(names: list[str]) -> Assertion[logging.LogRecord | bool]
     return assertion
 
 
-def _handed_back(returned: logging.LogRecord | bool) -> logging.LogRecord:
+def _handed_back(*, returned: object) -> logging.LogRecord:
     """The record a filter returned, which is how a filter says it changed one."""
     if not isinstance(returned, logging.LogRecord):
         raise AssertionError(

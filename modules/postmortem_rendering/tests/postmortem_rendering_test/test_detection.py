@@ -150,7 +150,7 @@ def test_an_unknown_onset_is_said_to_be_and_no_gap_is_given() -> None:
         "shorter-than-the-wait-and-did-not-hold", "shorter-than-the-wait-and-unknown",
         "no-wait", "unread"])
 def test_detection_says_the_rules_wait_beside_the_gap(
-        gap: timedelta, rule_waits: timedelta | None, rule_wait_unread: bool,
+        gap: timedelta, rule_waits: timedelta | None, *, rule_wait_unread: bool,
         held: bool | None, said: str) -> None:
     # Beside the gap and never inside it. A gap shorter than the wait says the
     # condition held before the measured onset only where the minutes before it

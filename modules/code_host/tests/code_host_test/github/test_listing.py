@@ -443,7 +443,7 @@ def _the_request_accepted(repository: _Repository, media_type: str) -> Assertion
 
 def _a_tree_answer(blobs: list[str],
                    trees: list[str] | None = None,
-                   truncated: bool = False) -> httpx2.Response:
+                   *, truncated: bool = False) -> httpx2.Response:
     return httpx2.Response(
         status_code=200,
         json={

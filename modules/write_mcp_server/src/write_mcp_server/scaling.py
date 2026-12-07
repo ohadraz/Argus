@@ -448,10 +448,12 @@ def _compared(descriptor: ReplicaUndo,
     since."""
     count_landed = is_this_claim_s(found.count_marked_by, claim)
     left_behind = descriptor if count_landed or this_claim_s_suspension_stands(
-        descriptor.was_syncing_itself, found.syncing_now, found.switch_marked_by, claim
+        was_syncing_itself=descriptor.was_syncing_itself, syncing_now=found.syncing_now,
+        marked_by=found.switch_marked_by, claim=claim
     ) else None
-    switch = the_switch(descriptor.was_syncing_itself, found.syncing_now,
-                        found.switch_marked_by, claim)
+    switch = the_switch(was_syncing_itself=descriptor.was_syncing_itself,
+                        syncing_now=found.syncing_now,
+                        marked_by=found.switch_marked_by, claim=claim)
     under_an_autoscaler = found.autoscaler is not None
     made = count_landed and (under_an_autoscaler or found.running == asked_for)
     still_as_found = not count_landed and (

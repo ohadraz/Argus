@@ -60,7 +60,7 @@ def test_a_flag_toggle_is_offered_as_a_change() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("enabled", "direction"), [(True, "on"), (False, "off")])
-def test_a_flag_switch_says_which_way_it_went(enabled: bool, direction: str) -> None:
+def test_a_flag_switch_says_which_way_it_went(*, enabled: bool, direction: str) -> None:
     some_flag_was_switched = _a_flag_change(enabled=enabled)
 
     Scenario() \
@@ -206,7 +206,7 @@ def test_a_toggle_keeps_the_actor_the_provider_named() -> None:
 
 
 def _a_flag_change(flag: str = DONT_CARE_FLAG,
-                   enabled: bool = True,
+                   *, enabled: bool = True,
                    at: str = "2026-08-29T21:00:00Z",
                    actor: str | None = "a-human") -> FlagChange:
     return FlagChange(flag=flag, enabled=enabled, occurred_at=at, actor=actor)

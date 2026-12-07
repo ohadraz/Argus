@@ -67,7 +67,7 @@ def the_unit_its_name_carries(query: str) -> Unit | None:
     inner, in_a_histogram = query.strip(), False
 
     while True:
-        unwrapped = _unwrapped(inner, in_a_histogram)
+        unwrapped = _unwrapped(inner, in_a_histogram=in_a_histogram)
 
         if unwrapped is None:
             break
@@ -92,7 +92,7 @@ def the_unit_its_name_carries(query: str) -> Unit | None:
                 None)
 
 
-def _unwrapped(query: str, in_a_histogram: bool) -> tuple[str, bool] | None:
+def _unwrapped(query: str, *, in_a_histogram: bool) -> tuple[str, bool] | None:
     """What one unit-keeping wrapper wraps, and whether it was a histogram's
     quantile - or `None` where `query` is wrapped in nothing this keeps."""
     aggregated = _an_aggregations_argument(query)

@@ -43,7 +43,7 @@ def test_a_fleet_whose_every_replica_arrived_has_converged() -> None:
             )
         ) \
         .then(all_of(
-            _it_reports_converged(True),
+            _it_reports_converged(expected=True),
             _it_reports_outstanding(0)
         ))
 
@@ -66,7 +66,7 @@ def test_a_fleet_with_replicas_still_on_the_old_revision_has_not_converged() -> 
             )
         ) \
         .then(all_of(
-            _it_reports_converged(False),
+            _it_reports_converged(expected=False),
             _it_reports_outstanding(SOME_FLEET_SIZE - HALF_OF_IT)
         ))
 
@@ -91,7 +91,7 @@ def test_more_replicas_updated_than_serving_has_still_converged() -> None:
             )
         ) \
         .then(all_of(
-            _it_reports_converged(True),
+            _it_reports_converged(expected=True),
             _it_reports_outstanding(0)
         ))
 
@@ -121,8 +121,8 @@ def test_a_deployment_still_short_of_the_replicas_it_was_told_to_run() -> None:
             )
         ) \
         .then(all_of(
-            _it_has_every_replica_it_asked_for(False),
-            _it_reports_converged(True)
+            _it_has_every_replica_it_asked_for(expected=False),
+            _it_reports_converged(expected=True)
         ))
 
 
@@ -144,7 +144,7 @@ def test_a_deployment_running_every_replica_it_was_told_to_has_them_all() -> Non
             )
         ) \
         .then(
-            _it_has_every_replica_it_asked_for(True)
+            _it_has_every_replica_it_asked_for(expected=True)
         )
 
 
@@ -180,9 +180,9 @@ def test_a_rolling_update_the_platform_has_stopped_says_so() -> None:
             )
         ) \
         .then(all_of(
-            _it_is_paused(True),
-            _it_reports_converged(True),
-            _it_has_every_replica_it_asked_for(False)
+            _it_is_paused(expected=True),
+            _it_reports_converged(expected=True),
+            _it_has_every_replica_it_asked_for(expected=False)
         ))
 
 
@@ -205,7 +205,7 @@ def test_a_rollout_nobody_stopped_is_not_reported_as_paused() -> None:
             )
         ) \
         .then(
-            _it_is_paused(False)
+            _it_is_paused(expected=False)
         )
 
 
@@ -233,8 +233,8 @@ def test_a_deployment_the_platform_cannot_finish_says_so() -> None:
             )
         ) \
         .then(all_of(
-            _it_has_failed(True),
-            _it_is_paused(False)
+            _it_has_failed(expected=True),
+            _it_is_paused(expected=False)
         ))
 
 
@@ -256,7 +256,7 @@ def test_a_deployment_nobody_reported_failing_has_not_failed() -> None:
             )
         ) \
         .then(
-            _it_has_failed(False)
+            _it_has_failed(expected=False)
         )
 
 
@@ -284,7 +284,7 @@ def test_a_count_the_platform_gave_as_negative_is_refused() -> None:
         )
 
 
-def _it_is_paused(expected: bool) -> Assertion[RolloutProgress]:
+def _it_is_paused(*, expected: bool) -> Assertion[RolloutProgress]:
     """That the model reports whether the platform has stopped converging it."""
     def it_is_paused(progress: RolloutProgress) -> bool:
         if progress.is_paused is not expected:
@@ -298,7 +298,7 @@ def _it_is_paused(expected: bool) -> Assertion[RolloutProgress]:
     return it_is_paused
 
 
-def _it_has_failed(expected: bool) -> Assertion[RolloutProgress]:
+def _it_has_failed(*, expected: bool) -> Assertion[RolloutProgress]:
     """That the model reports whether the platform says it cannot finish."""
     def it_has_failed(progress: RolloutProgress) -> bool:
         if progress.has_failed is not expected:
@@ -312,7 +312,7 @@ def _it_has_failed(expected: bool) -> Assertion[RolloutProgress]:
     return it_has_failed
 
 
-def _it_reports_converged(expected: bool) -> Assertion[RolloutProgress]:
+def _it_reports_converged(*, expected: bool) -> Assertion[RolloutProgress]:
     """That the model's answer about the revision arriving came back this way."""
     def it_reports_converged(progress: RolloutProgress) -> bool:
         if progress.has_converged is not expected:
@@ -327,7 +327,7 @@ def _it_reports_converged(expected: bool) -> Assertion[RolloutProgress]:
     return it_reports_converged
 
 
-def _it_has_every_replica_it_asked_for(expected: bool) -> Assertion[RolloutProgress]:
+def _it_has_every_replica_it_asked_for(*, expected: bool) -> Assertion[RolloutProgress]:
     """That the model's answer about the capacity arriving came back this way.
 
     A different question from `_it_reports_converged` and asserted separately,

@@ -76,7 +76,7 @@ def the_detection_lesson_said(lesson: DetectionLesson,
     return f"The alert came {came}{against} accounted for by {by}.{unknown}"
 
 
-def shorter_than_the_rules_wait(waits_said: str, held_before_the_onset: bool | None) -> str:
+def shorter_than_the_rules_wait(waits_said: str, *, held_before_the_onset: bool | None) -> str:
     """An alert that came sooner after the onset than its rule's condition
     must hold, said with what the series bore out - in the words every place
     showing it uses.

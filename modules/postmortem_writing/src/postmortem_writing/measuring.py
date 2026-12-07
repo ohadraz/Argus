@@ -278,10 +278,10 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
         found_back = _when_the_service_came_back(
             evidence.recorded_recovery_at,
             evidence.resolution.at if evidence.resolution is not None else None,
-            evidence.watched_and_never_recovered,
-            recent,
-            sources.thresholds,
-            began
+            watched_and_never_recovered=evidence.watched_and_never_recovered,
+            metrics=recent,
+            thresholds=sources.thresholds,
+            began=began
         )
         back_to_normal_at, back_before_the_action = _found_back_before(found_back, evidence)
         # The read has to end somewhere even when nothing says the service came
@@ -451,6 +451,7 @@ def _the_minute_starting_at_or_after(instant: datetime) -> datetime:
 
 def _when_the_service_came_back(recorded: datetime | None,
                                 reported: datetime | None,
+                                *,
                                 watched_and_never_recovered: bool,
                                 metrics: list[MetricBucket],
                                 thresholds: AnomalyThresholds,

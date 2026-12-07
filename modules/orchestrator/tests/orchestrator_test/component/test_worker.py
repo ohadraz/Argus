@@ -778,7 +778,7 @@ def test_a_walk_the_model_could_not_answer_for_now_is_requeued_to_try_again(
                          [(0, False), (SOME_TRYING_AGAIN.attempts - 1, True)],
                          ids=["tries-left", "last-try"])
 def test_a_walk_is_told_whether_it_is_its_run_s_last_try(
-    retries_before: int, last_try: bool, a_clean_database: None
+    retries_before: int, *, last_try: bool, a_clean_database: None
 ) -> None:
     # Asked by the write-up, through the process's holding: on the last try a
     # model out of reach ends the write-up, since no later try will write it.
@@ -1590,7 +1590,7 @@ def test_a_failed_run_whose_ending_cannot_be_read_is_logged_with_what_failed(
 @pytest.mark.component
 @pytest.mark.parametrize("walked", [False, True])
 def test_a_withdrawn_incident_is_logged_as_it_is_unwound(
-    walked: bool, a_clean_database: None, caplog: pytest.LogCaptureFixture
+    *, walked: bool, a_clean_database: None, caplog: pytest.LogCaptureFixture
 ) -> None:
     # Withdrawn before the walk, or during it: the same line, saying which,
     # because "never investigated" and "stopped partway" send a reader to
@@ -1854,7 +1854,7 @@ def test_a_walk_told_its_run_was_lost_is_neither_put_back_nor_settled(
 @pytest.mark.component
 @pytest.mark.parametrize("withdrawn", [False, True], ids=["walk-failed", "withdrawn"])
 def test_an_unwind_told_its_run_was_lost_settles_nothing_and_says_so_once(
-    withdrawn: bool, a_clean_database: None, caplog: pytest.LogCaptureFixture
+    *, withdrawn: bool, a_clean_database: None, caplog: pytest.LogCaptureFixture
 ) -> None:
     # The put-back's own write refused: a lost run, not changes that could not
     # be put back - and no escalation follows it.
@@ -1954,7 +1954,7 @@ def test_a_run_is_held_by_the_process_for_as_long_as_it_is_worked_and_no_longer(
 @pytest.mark.component
 @pytest.mark.parametrize("lost", [False, True], ids=["settled", "lost"])
 def test_the_workers_own_connection_writes_for_no_run_once_its_run_is_over(
-    lost: bool, a_clean_database: None
+    *, lost: bool, a_clean_database: None
 ) -> None:
     # The fence came down whether the run was settled under it or lost from
     # under it: a write on the connection between runs is a worker's write for
@@ -2063,7 +2063,7 @@ def _held_while_worked_and_not_after(conn: psycopg.Connection,
                                      times_asked: int) -> Assertion[bool]:
     """The run as its claim holds it, each time the walk or the unwind looked,
     and nothing once the run was over."""
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         run = runs.get_run_for_incident(conn, incident_id)
         expected = [None if run is None else Fence(run_id=run.id, epoch=run.epoch)] * times_asked
         held_after = holding.current()
@@ -2195,7 +2195,7 @@ def test_a_withdrawn_incident_s_changes_stop_being_open_when_its_run_fails(
 @pytest.mark.component
 @pytest.mark.parametrize("fails", [False, True], ids=["finished", "failed"])
 def test_a_settle_stops_only_the_changes_with_no_way_back_being_open(
-    fails: bool, a_clean_database: None
+    *, fails: bool, a_clean_database: None
 ) -> None:
     # The incident goes on - mitigated, escalated - and its flag change stands
     # until it is put back or a person resolves it. A restart leaves nothing
@@ -2325,7 +2325,7 @@ def _a_change_made_on(conn: psycopg.Connection,
                                            if action_type == REVERT_FEATURE_FLAG else None))
 
 
-def _a_walk_that_changes_a_flag_and_restarts(fails: bool) -> Callable[[str], None]:
+def _a_walk_that_changes_a_flag_and_restarts(*, fails: bool) -> Callable[[str], None]:
     """A walk that switched a flag off and restarted the service, and stopped
     before judging either - finishing, or failing where `fails`."""
     def walk(incident_id: str) -> None:
@@ -2365,7 +2365,7 @@ def _a_later_claim_on(action_type: ActionType,
     """What a claim on `subject`, by an incident of its own made afterwards,
     finds on a connection of its own: refused, naming the incident
     `is_refused_for` - or claimed, where that is `NOBODY`."""
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         dont_care_alert = Alert(service="nuki-service", alert_name="HighErrorRate")
 
         with unit_of_work(connect_from_env) as conn:
@@ -2406,7 +2406,7 @@ def _resolved_by_a_person(incident_id: str) -> None:
 
 
 def _nothing_was_put_back(unwound: list[str]) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         if unwound:
             raise AssertionError(f"Expected nothing put back, got {unwound}.")
 
@@ -2425,7 +2425,7 @@ def _an_unwind_told_its_run_was_lost() -> Callable[[str], None]:
 def _the_run_is_held_by(conn: psycopg.Connection,
                         incident_id: str,
                         holder: str) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         run = runs.get_run_for_incident(conn, incident_id)
 
         if run is None or run.state != runs.RunState.RUNNING or run.claimed_by != holder:
@@ -2441,7 +2441,7 @@ def _the_run_is_held_by(conn: psycopg.Connection,
 
 def _the_incident_was_not_escalated(conn: psycopg.Connection,
                                     incident_id: str) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         incident = incidents.get(conn, incident_id)
 
         if incident is None or incident.status is IncidentStatus.ESCALATED:
@@ -2456,7 +2456,7 @@ def _the_incident_was_not_escalated(conn: psycopg.Connection,
 
 
 def _it_was_never_logged(caplog: pytest.LogCaptureFixture, message: str) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         if any(record.getMessage() == message for record in caplog.records):
             raise AssertionError(f"Expected a lost run never to log [{message}], and it did.")
 
@@ -2472,7 +2472,7 @@ def _no_second_worker_took_the_run(taken: list[str]) -> Assertion[bool]:
     renewal that moved the deadline but not far enough would satisfy a test
     reading the column and still hand the run away.
     """
-    def assertion(dont_care_took_work: bool) -> bool:
+    def assertion(dont_care_took_work: object) -> bool:
         if taken:
             raise AssertionError(
                 f"Expected the run to stay claimed while it was walked; a second "
@@ -2487,7 +2487,7 @@ def _no_second_worker_took_the_run(taken: list[str]) -> Assertion[bool]:
 def _the_run_is_failed(conn: psycopg.Connection,
                        incident_id: str,
                        reason: str) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         run = runs.get_run_for_incident(conn, incident_id)
 
         if run is None:
@@ -2520,7 +2520,7 @@ def _the_incident_is(conn: psycopg.Connection,
     passes for every status including the one this exists to refuse - an
     incident left in the phase its walk died in.
     """
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         incident = incidents.get(conn, incident_id)
 
         if incident is None:
@@ -2541,7 +2541,7 @@ def _the_incident_is(conn: psycopg.Connection,
 
 def _the_incident_was_not_called_resolved(conn: psycopg.Connection,
                                           incident_id: str) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         incident = incidents.get(conn, incident_id)
 
         if incident is None:
@@ -2559,7 +2559,7 @@ def _the_incident_was_not_called_resolved(conn: psycopg.Connection,
 
 
 def _the_worker_reports_it_took_work() -> Assertion[bool]:
-    def assertion(took_work: bool) -> bool:
+    def assertion(took_work: object) -> bool:
         if took_work is not True:
             raise AssertionError(
                 f"Expected the worker to report it took a run, got [{took_work!r}]."
@@ -2571,7 +2571,7 @@ def _the_worker_reports_it_took_work() -> Assertion[bool]:
 
 
 def _the_worker_reports_it_found_nothing() -> Assertion[bool]:
-    def assertion(took_work: bool) -> bool:
+    def assertion(took_work: object) -> bool:
         if took_work is not False:
             raise AssertionError(
                 f"Expected the worker to report an empty queue, got [{took_work!r}]."
@@ -2583,7 +2583,7 @@ def _the_worker_reports_it_found_nothing() -> Assertion[bool]:
 
 
 def _the_incident_walked_was(walked: list[str], incident_id: str) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         if walked != [incident_id]:
             raise AssertionError(
                 f"Expected the worker to walk incident [{incident_id}] exactly "
@@ -2596,7 +2596,7 @@ def _the_incident_walked_was(walked: list[str], incident_id: str) -> Assertion[b
 
 
 def _the_run_is_done(conn: psycopg.Connection, incident_id: str) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         run = runs.get_run_for_incident(conn, incident_id)
 
         if run is None:
@@ -2674,7 +2674,7 @@ def _the_run_waits_to_be_tried_again(conn: psycopg.Connection,
                                      retries: int) -> Assertion[bool]:
     """Back in line after being requeued `retries` times, held by nobody, and not
     to be taken yet."""
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         run = runs.get_run_for_incident(conn, incident_id)
         found = None if run is None else (run.state, run.retries, run.claimed_by)
         waiting = run is not None and run.not_before is not None and run.not_before > utc_now()
@@ -2696,7 +2696,7 @@ def _the_run_waits_about(conn: psycopg.Connection,
                          wait: timedelta) -> Assertion[bool]:
     """Not to be taken for `wait` from the moment it was requeued, as the
     database's own clock reads it - give or take the moments this test took."""
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         with conn.cursor() as cursor:
             cursor.execute("SELECT not_before - now() FROM incident_run WHERE incident_id = %s",
                            (incident_id,))
@@ -2718,7 +2718,7 @@ def _its_actions_are_seen_as(incident_id: str,
                              expected: list[ActionProgress]) -> Assertion[bool]:
     """How far each of the incident's actions got, as a connection of its own
     reads them - which only a committed settling shows."""
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         with connect_from_env() as conn:
             seen = [taken.progress for taken in taken_actions.get_by_incident(conn, incident_id)]
 
@@ -2739,7 +2739,7 @@ def _an_unwind_recording_what_it_was_given(unwound: list[str]) -> Callable[[str]
 
 
 def _nothing_was_walked(walked: list[str]) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         if walked:
             raise AssertionError(
                 f"Expected a withdrawn incident not to be walked, got {walked}."
@@ -2752,7 +2752,7 @@ def _nothing_was_walked(walked: list[str]) -> Assertion[bool]:
 
 def _the_incident_unwound_was(unwound: list[str],
                               incident_id: str) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         if unwound != [incident_id]:
             raise AssertionError(
                 f"Expected incident [{incident_id}] to be unwound exactly once, "
@@ -2765,7 +2765,7 @@ def _the_incident_unwound_was(unwound: list[str],
 
 
 def _nothing_was_unwound(unwound: list[str]) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         if unwound:
             raise AssertionError(
                 f"Expected nothing to be put back for an incident a person "
@@ -2819,7 +2819,7 @@ def _an_unwind_that_must_not_be_called() -> Callable[[str], None]:
 
 
 def _only_one_run_exists(conn: psycopg.Connection) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         with conn.cursor() as cursor:
             cursor.execute("SELECT count(*) FROM incident_run")
             row = cursor.fetchone()
@@ -2836,7 +2836,7 @@ def _only_one_run_exists(conn: psycopg.Connection) -> Assertion[bool]:
 
 
 def _only_one_incident_exists(conn: psycopg.Connection) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         with conn.cursor() as cursor:
             cursor.execute("SELECT count(*) FROM incident")
             row = cursor.fetchone()
@@ -2855,7 +2855,7 @@ def _only_one_incident_exists(conn: psycopg.Connection) -> Assertion[bool]:
 def _the_run_continued_the_trace_its_incident_kept(observed: Observed,
                                                     conn: psycopg.Connection,
                                                     incident_id: str) -> Assertion[bool]:
-    def assertion(dont_care_took_work: bool) -> bool:
+    def assertion(dont_care_took_work: object) -> bool:
         run = runs.get_run_for_incident(conn, incident_id)
         worked = [span for span in observed.spans() if span.name == "run"]
         said = [
@@ -2884,7 +2884,7 @@ def _the_run_continued_the_trace_its_incident_kept(observed: Observed,
 def _the_walk_saw_its_incident_and_run(seen: list[dict[str, object]],
                                        conn: psycopg.Connection,
                                        incident_id: str) -> Assertion[bool]:
-    def assertion(dont_care_took_work: bool) -> bool:
+    def assertion(dont_care_took_work: object) -> bool:
         run = runs.get_run_for_incident(conn, incident_id)
         expected = {ARGUS_INCIDENT_ID: incident_id, ARGUS_RUN_ID: run.id if run else None}
         saw = [
@@ -2904,7 +2904,7 @@ def _the_walk_saw_its_incident_and_run(seen: list[dict[str, object]],
 
 
 def _the_walk_found_no_transaction_open(seen: list[TransactionStatus]) -> Assertion[bool]:
-    def assertion(dont_care_took_work: bool) -> bool:
+    def assertion(dont_care_took_work: object) -> bool:
         if seen != [TransactionStatus.IDLE]:
             raise AssertionError(
                 f"Expected the walk to run once with nothing open on the worker's "
@@ -2919,7 +2919,7 @@ def _the_walk_found_no_transaction_open(seen: list[TransactionStatus]) -> Assert
 def _it_ended_when_the_account_says_it_was(conn: psycopg.Connection,
                                            incident_id: str,
                                            status: IncidentStatus) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         said_at = [event.at for event in events.get_by_incident(conn, incident_id)
                    if isinstance(event, StatusChanged) and event.to_status == status]
         incident = incidents.get(conn, incident_id)
@@ -2939,7 +2939,7 @@ def _it_ended_when_the_account_says_it_was(conn: psycopg.Connection,
 def _the_account_never_said_it_was(conn: psycopg.Connection,
                                    incident_id: str,
                                    status: IncidentStatus) -> Assertion[bool]:
-    def assertion(_took_work: bool) -> bool:
+    def assertion(_took_work: object) -> bool:
         moves = [event.to_status
                  for event in events.get_by_incident(conn, incident_id)
                  if isinstance(event, StatusChanged)]

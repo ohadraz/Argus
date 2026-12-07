@@ -58,13 +58,13 @@ def test_the_lesson_on_detection_says_each_span_as_whoever_shows_it_says_one(
 ], ids=["held", "did-not-hold", "unread"])
 @pytest.mark.unit
 def test_an_alert_sooner_than_its_rule_s_wait_is_said_with_what_the_series_bore_out(
-        held: bool | None, said: str) -> None:
+        *, held: bool | None, said: str) -> None:
     # The page beside the gap and the brief the model writes from both say it,
     # and two spellings of one fact read as two facts. The wait comes in as
     # each says a span - the page's own way, the brief's with the figure's name.
     Scenario() \
         .when(
-            lambda: shorter_than_the_rules_wait("5m 0s", held)
+            lambda: shorter_than_the_rules_wait("5m 0s", held_before_the_onset=held)
         ) \
         .then(
             the_answer_was(f"shorter than the 5m 0s its rule's condition must hold before it "

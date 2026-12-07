@@ -197,6 +197,7 @@ def build_incident_detail(
 
 def _an_attempt(taken_action: TakenAction,
                 account: Sequence[IncidentEvent],
+                *,
                 still_worked: bool) -> Attempt:
     """One action row, as a reader sees it.
 

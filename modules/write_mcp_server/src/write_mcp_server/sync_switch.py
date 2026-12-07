@@ -47,7 +47,8 @@ class Switch(Enum):
     CHANGED_SINCE = auto()
 
 
-def the_switch(was_syncing_itself: bool,
+def the_switch(*,
+               was_syncing_itself: bool,
                syncing_now: bool,
                marked_by: MarkFound | None,
                claim: Mark | str) -> Switch:
@@ -66,7 +67,8 @@ def the_switch(was_syncing_itself: bool,
     return Switch.AS_NEEDED if this_claim_s else Switch.CHANGED_SINCE
 
 
-def this_claim_s_suspension_stands(was_syncing_itself: bool,
+def this_claim_s_suspension_stands(*,
+                                   was_syncing_itself: bool,
                                    syncing_now: bool,
                                    marked_by: MarkFound | None,
                                    claim: Mark | str) -> bool:

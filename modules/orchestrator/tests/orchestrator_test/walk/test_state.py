@@ -629,7 +629,7 @@ def test_the_action_in_hand_is_the_candidate_under_test_and_the_action_proposed_
 @pytest.mark.parametrize(("under_test", "proposed"), [(False, True), (True, False), (False, False)],
                          ids=["no-candidate", "no-action", "neither"])
 def test_a_state_missing_what_an_action_is_taken_for_is_said_to_be_broken(
-        under_test: bool, proposed: bool) -> None:
+        *, under_test: bool, proposed: bool) -> None:
     # Every step that takes, watches or records an action is reached only past
     # a check that both are there. One reached without them says so by name,
     # and says which incident: an `assert` would be gone under `python -O`.
@@ -718,7 +718,7 @@ def _nothing_was_assumed_about(*fields: tuple[str, str]) -> Assertion[IncidentSt
 def _an_incident(cursor: CandidateCursor | None = None,
                  history: WhatWasLearnt | None = None,
                  ending: Ending | None = None,
-                 fix_found: bool | None = None,
+                 *, fix_found: bool | None = None,
                  action: ActionInFlight | None = None) -> IncidentState:
     dont_care_alert = Alert(service="kuki", alert_name="HighErrorRate")
 

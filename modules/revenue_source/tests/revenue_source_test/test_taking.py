@@ -251,7 +251,7 @@ def _could_not_be_read() -> Assertion[Any]:
 def _a_charge(of: Decimal,
               refunded: Decimal = Decimal(0),
               currency: str = SOME_CURRENCY,
-              succeeded: bool = True) -> Charge:
+              *, succeeded: bool = True) -> Charge:
     """One charge as the port carries it - money rather than minor units, and
     a refunded total on the charge itself rather than as a separate object."""
     return Charge(succeeded=succeeded,

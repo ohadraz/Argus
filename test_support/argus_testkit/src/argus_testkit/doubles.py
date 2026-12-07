@@ -12,10 +12,13 @@ and none of that is any particular system's business.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Final
 from unittest.mock import Mock
 
 from argus_testkit.collecting import Kept
+
+# What a factory that must not be called keeps once it is: that it was reached.
+_REACHED: Final = True
 
 
 def dont_care_sleep(seconds: float) -> None:
@@ -38,7 +41,7 @@ def a_factory_that_must_not_be_called(kept: Kept[bool]) -> Any:
     about - that nobody asked - rather than the crash.
     """
     def factory(*dont_care_args: Any, **dont_care_kwargs: Any) -> Any:
-        kept.take(True)
+        kept.take(_REACHED)
 
         raise AssertionError("A factory that must not be called was called.")
 

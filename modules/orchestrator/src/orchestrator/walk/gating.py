@@ -137,8 +137,8 @@ def tier_gate_node(
         # than measured from the service's own series, and whether any reading
         # covers the incident's minutes - both properties of the evidence, and
         # neither a judgement about the action.
-        state.alert.stated_onset is not None,
-        state.evidence.readings_cover_the_incident
+        dated_by_the_alert=state.alert.stated_onset is not None,
+        readings_cover_the_incident=state.evidence.readings_cover_the_incident
     )
 
     if refusal is None:
@@ -265,6 +265,7 @@ def _why_the_action_cannot_proceed(action: Action | None,
                                    attempts_per_subject: int,
                                    hypothesis: Hypothesis | None,
                                    circumstances: Circumstances | None,
+                                   *,
                                    dated_by_the_alert: bool,
                                    readings_cover_the_incident: bool) -> Refusal | None:
     """Which refusal this is, or `None` when there is none to give.

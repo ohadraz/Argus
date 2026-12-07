@@ -488,7 +488,7 @@ def test_what_the_unwind_did_with_a_change_is_kept_on_its_row(
 @pytest.mark.parametrize("sync_put_back", [True, False, None],
                          ids=["its-sync-came-back", "its-sync-did-not", "nobody-can-say"])
 def test_whether_the_unwind_restored_a_change_s_sync_is_kept_on_its_row(
-    sync_put_back: bool | None, undo: MagicMock
+    *, sync_put_back: bool | None, undo: MagicMock
 ) -> None:
     # A put-back with two halves is not established where either fails, and
     # the outcome alone cannot say which remains: kept beside it, so the
@@ -791,16 +791,16 @@ def _happened_in_order(happened: list[str], expected: list[str]) -> Assertion[No
     return assertion
 
 
-def _kept_nowhere(dont_care_action_id: str, dont_care_said: ChangeUndone,
-                  dont_care_sync_put_back: bool | None) -> None:
+def _kept_nowhere(dont_care_action_id: str, dont_care_said: ChangeUndone, /, *,
+                  automated_sync_put_back: bool | None) -> None:
     """Where a case about neither the row nor the line keeps what the unwind
     did."""
 
 
 def _saying_into(published: list[IncidentEvent]) -> unwinding.RecordUndone:
     """Where a case about what is said keeps the line, and nothing else."""
-    def record_undone(dont_care_action_id: str, said: ChangeUndone,
-                      dont_care_sync_put_back: bool | None) -> None:
+    def record_undone(dont_care_action_id: str, said: ChangeUndone, /, *,
+                      automated_sync_put_back: bool | None) -> None:
         published.append(said)
 
     return record_undone
@@ -808,8 +808,8 @@ def _saying_into(published: list[IncidentEvent]) -> unwinding.RecordUndone:
 
 def _keeping(kept: list[tuple[str, Undone]]) -> unwinding.RecordUndone:
     """Where a case about the row keeps which row, and what it was kept as."""
-    def record_undone(action_id: str, said: ChangeUndone,
-                      dont_care_sync_put_back: bool | None) -> None:
+    def record_undone(action_id: str, said: ChangeUndone, /, *,
+                      automated_sync_put_back: bool | None) -> None:
         kept.append((action_id, said.outcome))
 
     return record_undone
@@ -820,7 +820,7 @@ def _keeping_whether_its_sync_came_back(
 ) -> unwinding.RecordUndone:
     """Where a case about the row keeps which row, what it was kept as, and
     whether the sync Argus suspended was said to have come back."""
-    def record_undone(action_id: str, said: ChangeUndone,
+    def record_undone(action_id: str, said: ChangeUndone, /, *,
                       automated_sync_put_back: bool | None) -> None:
         kept.append((action_id, said.outcome, automated_sync_put_back))
 
@@ -1009,7 +1009,7 @@ def _restored(flag: str) -> UndoAttempt:
     )
 
 
-def _an_undo_descriptor_for(flag: str, was_enabled: bool = True) -> UndoDescriptor:
+def _an_undo_descriptor_for(flag: str, *, was_enabled: bool = True) -> UndoDescriptor:
     return FlagUndo(
         flag=flag,
         was_enabled=was_enabled,

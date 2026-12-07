@@ -1118,7 +1118,7 @@ def test_a_cause_the_answer_says_rests_on_more_than_a_reading_is_judged_on_the_r
         )
 
 
-def _says(criterion: str, met: bool | None) -> Assertion[list[ReviewCriterion]]:
+def _says(criterion: str, *, met: bool | None) -> Assertion[list[ReviewCriterion]]:
     def assertion(review: list[ReviewCriterion]) -> bool:
         said = [entry.met for entry in review if entry.criterion == criterion]
 
@@ -1131,7 +1131,7 @@ def _says(criterion: str, met: bool | None) -> Assertion[list[ReviewCriterion]]:
     return assertion
 
 
-def _says_because(criterion: str, met: bool | None,
+def _says_because(criterion: str, *, met: bool | None,
                   because: str | None) -> Assertion[list[ReviewCriterion]]:
     def assertion(review: list[ReviewCriterion]) -> bool:
         said = [(entry.met, entry.because) for entry in review if entry.criterion == criterion]

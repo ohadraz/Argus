@@ -86,8 +86,9 @@ def test_argus_recognises_the_change_it_made_and_no_other(
     # change to the demo flag - and only the demo flag is then set.
     Scenario() \
         .given(
-            the_fallback_s_plan := write_tier.plan_flag(THE_FALLBACK_FLAG, False),
-            the_demo_flag_s_plan := _planned_and_set_by_argus(THE_DEMO_FLAG, True, write_tier)
+            the_fallback_s_plan := write_tier.plan_flag(THE_FALLBACK_FLAG, enabled=False),
+            the_demo_flag_s_plan := _planned_and_set_by_argus(THE_DEMO_FLAG, enabled=True,
+                                                              tier=write_tier)
         ) \
         .when(
             _answered_or_refused(
@@ -113,13 +114,13 @@ def _answered_or_refused(step: Callable[[], object]) -> Callable[[], object]:
 
 
 def _planned_and_set_by_argus(flag: str,
-                              enabled: bool,
+                              *, enabled: bool,
                               tier: WriteTier) -> Planned[FlagUndo]:
     """A change made through Argus's own write path from its plan, so the
     provider attributes it exactly as it would during an incident - and the
     plan, as the claim carries it."""
-    planned = tier.plan_flag(flag, enabled)
-    tier.set_feature_flag(planned, enabled)
+    planned = tier.plan_flag(flag, enabled=enabled)
+    tier.set_feature_flag(planned, enabled=enabled)
 
     return planned
 

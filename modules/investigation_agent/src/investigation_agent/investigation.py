@@ -412,8 +412,8 @@ def investigate(
         narrator, replay, sleep
     )
     the_onset = _the_onset_or_an_ending(
-        alert, incident_id, earlier_candidates, metric_buckets, metrics_answered,
-        thresholds, established_onset, narrator
+        alert, incident_id, earlier_candidates, metric_buckets, metrics_answered=metrics_answered,
+        thresholds=thresholds, established_onset=established_onset, narrator=narrator
     )
 
     if isinstance(the_onset, Findings):
@@ -747,7 +747,8 @@ class _Investigating:
             self._spend.room_after(turn),
             weighed={read.call_id for read in reads},
             postscript=_leads_written_since(written_since, first_new),
-            notice=_the_notice(self._spend.is_on_its_last_call(), leads_shown=bool(self._shown))
+            notice=_the_notice(one_turn_left=self._spend.is_on_its_last_call(),
+                               leads_shown=bool(self._shown))
         )
         self._dispatcher.settle(sent.withheld)
 
@@ -786,6 +787,7 @@ def _the_placement_recorded(service: str,
                             fetch_placements: PlacementFetcher,
                             narrator: Narrator,
                             replay: Replay,
+                            *,
                             against_the_alarm: bool = False) -> RecordedPlacement | None:
     """Where the service's pods are running, recorded against the onset - or
     against the alarm's minute where nothing dated the incident - or `None`
@@ -1040,7 +1042,7 @@ def _a_cited_fact(cited: dict[str, Any]) -> Evidence:
     return validated.model_copy(update={"claim": on_one_line(validated.claim)})
 
 
-def _the_notice(one_turn_left: bool, leads_shown: bool) -> str:
+def _the_notice(*, one_turn_left: bool, leads_shown: bool) -> str:
     """What Argus tells the model after its results, before its next turn
     (`told_next`): that it is its last, where it is - or nothing.
 
@@ -1734,6 +1736,7 @@ def _the_opening_message(alert: Alert,
                          metric_buckets: list[MetricBucket],
                          already_refuted: Sequence[Attempt],
                          already_read: Sequence[Reading],
+                         *,
                          opened_already_elevated: bool,
                          how_the_minute_is_known: HowTheMinuteIsKnown,
                          rows_stop_at: str | None = None,
@@ -1763,7 +1766,7 @@ def _the_opening_message(alert: Alert,
     named as the shape of the fault, in the same breath as the minute it cannot be
     seen at.
     """
-    no_minute = _what_no_minute_means(metric_buckets, metrics_answered)
+    no_minute = _what_no_minute_means(metric_buckets, metrics_answered=metrics_answered)
     said = [
         "## Alert",
         f"service: {alert.service}",
@@ -1870,7 +1873,7 @@ def _an_attempt_as_a_line(attempt: Attempt) -> str:
     showed the incident at all - different evidence about the cause."""
     tried = what_was_tried(attempt.identity.action_type,
                            attempt.identity.subject,
-                           attempt.enabled)
+                           enabled=attempt.enabled)
 
     return f"- {tried} at {attempt.occurred_at}: {attempt.refuted_because or 'refuted'}"
 
@@ -1973,6 +1976,7 @@ def _where_the_rows_stop(metric_buckets: list[MetricBucket],
 
 
 def _what_no_minute_means(metric_buckets: list[MetricBucket],
+                          *,
                           metrics_answered: bool) -> str | None:
     """Why the opening message has no minute of metrics to show, where it has
     none - `None` where it has some.
@@ -2354,6 +2358,7 @@ def _the_onset_or_an_ending(alert: Alert,
                             incident_id: str,
                             earlier_candidates: int,
                             metric_buckets: list[MetricBucket],
+                            *,
                             metrics_answered: bool,
                             thresholds: AnomalyThresholds,
                             established_onset: EstablishedOnset | None,

@@ -255,12 +255,12 @@ def test_where_the_alarm_was_not_disproven_the_ask_says_nothing_of_it() -> None:
 ], ids=["answered", "page-unacknowledged", "nobody-paged", "source-unread",
         "zero-with-paging-unknown"])
 def test_the_paging_is_read_off_whether_a_page_went_out_and_who_answered_it(
-        paged: bool | None, responders: int | None, expected: Paging) -> None:
+        *, paged: bool | None, responders: int | None, expected: Paging) -> None:
     # Zero responders alone says neither: a page nobody acknowledged and no
     # page at all both count nobody.
     Scenario() \
         .when(
-            lambda: paging_of(paged, responders)
+            lambda: paging_of(paged=paged, responders=responders)
         ) \
         .then(
             the_answer_was(expected)
@@ -311,7 +311,7 @@ def test_the_overview_is_asked_under_no_brief_of_the_postmortem_s() -> None:
 
 def _an_ask(figures: dict[str, str],
             paging: Paging = Paging.ANSWERED,
-            disproven: bool = False) -> Transcript:
+            *, disproven: bool = False) -> Transcript:
     return overview_ask(service="io-shop",
                         symptom=SOME_SYMPTOM,
                         cause=SOME_CAUSE,

@@ -222,7 +222,7 @@ def test_a_rule_s_series_the_source_cannot_read_leaves_the_window_served_without
     pytest.param(True, id="unreachable")
 ])
 def test_a_query_the_source_cannot_read_measures_something_else_in_no_unit(
-    stand_up: _StandsUpAClassifier, unreachable: bool
+    stand_up: _StandsUpAClassifier, *, unreachable: bool
 ) -> None:
     # Never raised: whatever the source says, a query is classified.
     Scenario() \

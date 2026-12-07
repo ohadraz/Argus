@@ -17,4 +17,4 @@ def test_either_failure_is_a_flag_provider_error(failure: type[FlagProviderError
     Scenario() \
         .given(failure) \
         .when(lambda: issubclass(failure, FlagProviderError)) \
-        .then(the_answer_was(True))
+        .then(the_answer_was(expected=True))

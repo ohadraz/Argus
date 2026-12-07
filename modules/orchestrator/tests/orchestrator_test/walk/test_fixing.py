@@ -99,7 +99,7 @@ def test_an_agent_with_no_fix_to_offer_is_reported_as_finding_none() -> None:
             lambda: codefix_node(an_incident_being_fixed, an_agent_with_nothing)
         ) \
         .then(all_of(
-            the_updates_carry("fix_found", False),
+            the_updates_carry("fix_found", expected=False),
             _the_work_was_narrated()
         ))
 
@@ -115,7 +115,7 @@ def test_a_fix_the_agent_proposed_is_reported_as_found() -> None:
             lambda: codefix_node(an_incident_being_fixed, an_agent_with_a_fix)
         ) \
         .then(all_of(
-            the_updates_carry("fix_found", True),
+            the_updates_carry("fix_found", expected=True),
             _the_work_was_narrated()
         ))
 
@@ -157,7 +157,7 @@ def test_a_proposal_that_could_not_be_made_does_not_fail_the_walk() -> None:
             lambda: codefix_node(an_incident_being_fixed, an_agent_that_could_not)
         ) \
         .then(all_of(
-            the_updates_carry("fix_found", False),
+            the_updates_carry("fix_found", expected=False),
             _the_work_was_narrated()
         ))
 
@@ -253,7 +253,7 @@ def test_a_fix_that_was_not_warranted_is_published_as_the_finding_it_is() -> Non
 @pytest.mark.unit
 @pytest.mark.parametrize("proposed", [True, False], ids=["proposed", "not-warranted"])
 def test_what_code_fix_said_of_the_code_is_published_with_what_came_of_it(
-        proposed: bool) -> None:
+        *, proposed: bool) -> None:
     # Its account of the code - why this change, or why no change - is the one
     # thing the walk learns of the mechanism, and a write-up never told it
     # hedges a cause Code-Fix read off the source.
@@ -279,7 +279,7 @@ def test_what_code_fix_said_of_the_code_is_published_with_what_came_of_it(
 @pytest.mark.parametrize("holds_what_ran", [True, False, None],
                          ids=["holds-it", "does-not", "not-established"])
 def test_the_attempt_keeps_which_branch_code_fix_read_and_whether_it_holds_what_ran(
-        holds_what_ran: bool | None) -> None:
+        *, holds_what_ran: bool | None) -> None:
     # The write-up reads the attempt, not the agent. A fix written against a
     # branch that does not hold what ran changes nothing that runs once merged -
     # not until a deploy carries it - and only Code-Fix's opening ever knew.
@@ -289,14 +289,15 @@ def test_the_attempt_keeps_which_branch_code_fix_read_and_whether_it_holds_what_
     Scenario() \
         .given(
             an_incident_being_fixed := _an_incident_in(IncidentStatus.MITIGATED),
-            an_agent := _an_agent_that_read(some_branch, holds_what_ran)
+            an_agent := _an_agent_that_read(some_branch, holds_what_ran=holds_what_ran)
         ) \
         .when(
             lambda: codefix_node(an_incident_being_fixed, an_agent,
                                  publisher=published.append)
         ) \
         .then(
-            _the_attempt_says_it_read(some_branch, holds_what_ran, published)
+            _the_attempt_says_it_read(some_branch, holds_what_ran=holds_what_ran,
+                                      published=published)
         )
 
 
@@ -365,7 +366,7 @@ def test_a_fix_that_needs_code_outside_is_published_as_written_and_not_opened() 
         ) \
         .then(all_of(
             _exactly_one_attempt_was_announced(FixOutcome.NOT_OPENED, None, published),
-            the_updates_carry("fix_found", False)
+            the_updates_carry("fix_found", expected=False)
         ))
 
 
@@ -510,7 +511,7 @@ def test_an_agent_that_never_answered_is_not_reported_as_having_found_nothing() 
             _exactly_one_attempt_was_announced(
                 FixOutcome.NOT_ANSWERED, None, published
             ),
-            the_updates_carry("fix_found", False)
+            the_updates_carry("fix_found", expected=False)
         ))
 
 
@@ -540,7 +541,7 @@ def test_a_model_that_declined_is_not_reported_as_a_repository_that_refused() ->
             _exactly_one_attempt_was_announced(
                 FixOutcome.DECLINED, None, published
             ),
-            the_updates_carry("fix_found", False)
+            the_updates_carry("fix_found", expected=False)
         ))
 
 
@@ -608,7 +609,7 @@ def test_the_move_after_a_failed_fix_says_what_failed_and_why(error: Exception,
     (True, "the fix Code-Fix wrote helps only once code outside the repository changes as well")
 ], ids=["not-warranted", "not-opened"])
 def test_the_move_after_a_fix_left_unopened_says_why_and_not_that_a_person_has_it(
-        holds_back: bool, the_move_says: str) -> None:
+        *, holds_back: bool, the_move_says: str) -> None:
     # The move is the hand-over, and wherever it is read - its own line, the
     # postmortem's "Ended by" after "escalated to a person" - that is said
     # already. The reason says only why, in words that stand without the
@@ -649,7 +650,7 @@ def test_a_failure_in_somebody_elses_service_asks_code_fix_nothing() -> None:
                                  publisher=published.append)
         ) \
         .then(all_of(
-            the_updates_carry("fix_found", False),
+            the_updates_carry("fix_found", expected=False),
             _the_agent_was_never_asked(the_agent),
             _no_attempt_was_announced(published)
         ))
@@ -851,7 +852,7 @@ def test_a_node_nobody_is_listening_to_still_does_its_work() -> None:
         .when(
             lambda: codefix_node(an_incident_being_fixed, an_agent_with_a_fix)
         ) \
-        .then(the_updates_carry("fix_found", True))
+        .then(the_updates_carry("fix_found", expected=True))
 
 
 @pytest.mark.unit
@@ -1110,7 +1111,7 @@ def _an_agent_offering(proposal: OpenedPullRequest | None,
     return propose
 
 
-def _an_agent_that_read(branch: str, holds_what_ran: bool | None) -> ProposeFix:
+def _an_agent_that_read(branch: str, *, holds_what_ran: bool | None) -> ProposeFix:
     """Code-Fix, having proposed a fix from `branch`, which held what ran or not."""
     def propose(dont_care_hypothesis: Hypothesis | None,
                 dont_care_incident_id: str,
@@ -1460,7 +1461,7 @@ def _the_attempt_explains(explanation: str,
 
 
 def _the_attempt_says_it_read(branch: str,
-                              holds_what_ran: bool | None,
+                              *, holds_what_ran: bool | None,
                               published: list[IncidentEvent]) -> Assertion[StateDelta]:
     """Which branch Code-Fix read, and whether it held what ran, on the attempt."""
     def assertion(dont_care_result: StateDelta) -> bool:

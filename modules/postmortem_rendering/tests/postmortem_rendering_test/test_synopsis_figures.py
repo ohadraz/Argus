@@ -195,7 +195,7 @@ def test_what_was_not_measured_is_not_named() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("rose", [False, None], ids=["no-rise", "not-told-apart"])
-def test_a_peak_where_no_rise_was_measured_is_not_named(rose: bool | None) -> None:
+def test_a_peak_where_no_rise_was_measured_is_not_named(*, rose: bool | None) -> None:
     # The page shows the error rate's levels on one card there, not its peak:
     # named, the peak reads as a rise the page says nobody measured.
     dont_care_before = 0.0105
@@ -266,7 +266,7 @@ def test_prose_says_each_figure_the_tiles_name_and_no_other() -> None:
 ], ids=["measured", "still-not-back", "metrics-missing", "metrics-missing-reported-over",
         "metrics-resumed-not-back"])
 def test_prose_says_the_duration_in_words_and_a_floor_as_a_floor(extent: ImpactExtent,
-                                                                 ended: bool,
+                                                                 *, ended: bool,
                                                                  said: str) -> None:
     # "For 7m 12s" reads as a machine wrote it; "at least" is the figure
     # wherever the tile says it - a stretch cut short with nothing ending it,
@@ -335,7 +335,7 @@ def test_prose_says_no_minutes_as_none_and_says_nothing_of_a_page() -> None:
     (ImpactExtent.METRICS_MISSING, True, ""),
     (ImpactExtent.METRICS_RESUMED, False, " so far")
 ], ids=["measured", "a-floor", "metrics-missing-reported-over", "metrics-resumed-not-back"])
-def test_prose_says_no_loss_as_an_amount(extent: ImpactExtent, ended: bool, said: str) -> None:
+def test_prose_says_no_loss_as_an_amount(extent: ImpactExtent, *, ended: bool, said: str) -> None:
     # The tile's "none so far" written into an amount's slot read "the cost to
     # the shop's takings at none so far". "So far" wherever nothing ended the
     # incident, the takings still counting where the read stopped.

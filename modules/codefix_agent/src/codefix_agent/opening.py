@@ -112,7 +112,7 @@ def the_opening_message(hypothesis: Hypothesis | None,
         *_and_what_it_already_wrote(hypothesis),
         *_and_what_people_wrote(leads, done),
         *_what_the_repository_holds(listing),
-        *_whether_it_contains_what_ran(settings, deployed, holds_what_ran),
+        *_whether_it_contains_what_ran(settings, deployed, holds_what_ran=holds_what_ran),
         *_what_is_known_about_the_index(settings, read_at, index_notice),
         "",
         f"{_how_to_start_looking(settings)} Then call {SUBMIT_TOOL_NAME} with "
@@ -405,6 +405,7 @@ def whether_it_holds_what_ran(read_at: str,
 
 def _whether_it_contains_what_ran(settings: FixSettings,
                                   deployed: str | None,
+                                  *,
                                   holds_what_ran: bool | None) -> list[str]:
     """That the commit read does not contain the revision that ran, or nothing.
 

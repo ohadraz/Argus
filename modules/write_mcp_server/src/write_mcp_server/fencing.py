@@ -138,7 +138,7 @@ class FencedMCPServer(TracedMCPServer):
         for, by name."""
         return frozenset(self._marked)
 
-    def change[F: Callable[..., Any]](self, marked: bool = False) -> Callable[[F], F]:
+    def change[F: Callable[..., Any]](self, *, marked: bool = False) -> Callable[[F], F]:
         """Registers a tool, as `tool()` does, as one that changes the world -
         and, `marked`, as one made only for a call naming the action it is for."""
         register = self.tool()

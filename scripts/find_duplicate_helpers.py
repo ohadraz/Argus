@@ -213,7 +213,7 @@ def duplicated_constants() -> dict[tuple[str, str], list[str]]:
     return {what: files for what, files in seen.items() if len({*files}) > 1}
 
 
-def classify(files: list[str], fixture: bool, needs: set[str]) -> tuple[str, str]:
+def classify(files: list[str], *, fixture: bool, needs: set[str]) -> tuple[str, str]:
     """Where a shared copy could live, and the one-line reason."""
     owners = {owning_module(f) for f in files}
 
@@ -248,7 +248,7 @@ def main() -> int:
         for _, _, _, package in entries:
             needs |= package
 
-        bucket, destination = classify(files, fixture, needs)
+        bucket, destination = classify(files, fixture=fixture, needs=needs)
         buckets[bucket].append((name, files, destination))
 
     headings = {

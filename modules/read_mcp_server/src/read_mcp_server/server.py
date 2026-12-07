@@ -239,6 +239,7 @@ def _register_telemetry(mcp: TracedMCPServer,
     def get_change_events(service: str,
                           window_start: str,
                           window_end: str,
+                          *,
                           excluding_argus_s_own: bool = False) -> list[ChangeEvent]:
         """Returns what changed on a service within one window.
 

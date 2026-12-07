@@ -28,7 +28,7 @@ def test_an_investigation_whose_every_candidate_names_nothing_named_no_cause() -
             lambda: named_no_cause(evidence)
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 
@@ -53,5 +53,5 @@ def test_an_investigation_that_named_a_cause_disproved_the_alarm_or_never_ran_di
             lambda: named_no_cause(evidence)
         ) \
         .then(
-            the_answer_was(False)
+            the_answer_was(expected=False)
         )

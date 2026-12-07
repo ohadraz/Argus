@@ -864,7 +864,8 @@ def _a_table(pdf: _Sheet, headings: Sequence[str] | None, rows: Sequence[Sequenc
     pdf.set_line_width(0.26)
     aligned = list(align) if align else ["L"] * len(widths)
     rows = [_cited_cells(pdf, cells) for cells in rows]
-    pieces = _as_the_pages_hold_them(pdf, rows, widths, headings is not None, under_a_heading)
+    pieces = _as_the_pages_hold_them(pdf, rows, widths, under_headings=headings is not None,
+                                     under_a_heading=under_a_heading)
     starts = list(accumulate((len(each) for each in pieces[:-1]), initial=0))
     rows = [piece for each in pieces for piece in each]
     layout = _RuledAcross(pdf, {(place, column): (cell, widths[column])
@@ -904,6 +905,7 @@ def _a_table(pdf: _Sheet, headings: Sequence[str] | None, rows: Sequence[Sequenc
 
 def _as_the_pages_hold_them(pdf: _Sheet, rows: Sequence[Sequence[_Cell]],
                             widths: Sequence[float],
+                            *,
                             under_headings: bool,
                             under_a_heading: float = 0.0) -> list[list[list[_Cell]]]:
     """Each row as the rows the pages hold it in: itself, where it fits on the

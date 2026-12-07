@@ -526,7 +526,7 @@ def test_a_notification_of_resolved_alerts_alone_reports_only_resolutions() -> N
             lambda: reports_only_resolutions(payload)
         ) \
         .then(
-            _it_reports_only_resolutions(True)
+            _it_reports_only_resolutions(expected=True)
         )
 
 
@@ -548,7 +548,7 @@ def test_a_notification_with_one_alert_still_firing_reports_more_than_resolution
             lambda: reports_only_resolutions(payload)
         ) \
         .then(
-            _it_reports_only_resolutions(False)
+            _it_reports_only_resolutions(expected=False)
         )
 
 
@@ -565,7 +565,7 @@ def test_a_notification_of_no_alerts_reports_only_resolutions(payload: dict[str,
             lambda: reports_only_resolutions(payload)
         ) \
         .then(
-            _it_reports_only_resolutions(True)
+            _it_reports_only_resolutions(expected=True)
         )
 
 
@@ -815,8 +815,8 @@ def _the_two_name_no_firing_alike() -> Assertion[tuple[Alert, Alert]]:
     return assertion
 
 
-def _it_reports_only_resolutions(expected: bool) -> Assertion[bool]:
-    def assertion(only_resolutions: bool) -> bool:
+def _it_reports_only_resolutions(*, expected: bool) -> Assertion[bool]:
+    def assertion(only_resolutions: object) -> bool:
         if only_resolutions is not expected:
             raise AssertionError(
                 f"Expected the notification to report only resolutions [{expected}], "

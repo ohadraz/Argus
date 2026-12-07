@@ -293,7 +293,7 @@ def _a_deployment(history_id: int,
                   revision: str,
                   deployed_at: datetime = BEFORE_THE_PLAN,
                   initiated_by: str | None = None,
-                  made_by_argus: bool | None = None) -> DeploymentRecord:
+                  *, made_by_argus: bool | None = None) -> DeploymentRecord:
     """Landed before any plan here was read, unless a case says otherwise -
     and stamped as the platform stamps it, whose it is included."""
     return DeploymentRecord(
@@ -335,7 +335,7 @@ def _argus_s_rollback_since_the_plan() -> DeploymentRecord:
                          made_by_argus=True)
 
 
-def _a_plan(was_syncing_itself: bool) -> Planned[DeploymentRollbackUndo]:
+def _a_plan(*, was_syncing_itself: bool) -> Planned[DeploymentRollbackUndo]:
     """The plan for rolling the two deployments back, read at the platform's
     `SOME_PLATFORM_TIME`."""
     return Planned(descriptor=_a_descriptor(was_syncing_itself=was_syncing_itself),
@@ -385,7 +385,7 @@ def _a_platform_where_somebody_terminated_this_rollback() -> Any:
 
 def a_platform_as_the_rollback_left_it(newest: DeploymentRecord | None = None,
                                        images_running: dict[str, str] | None = None,
-                                       syncing_itself: bool = False,
+                                       *, syncing_itself: bool = False,
                                        operations: SyncOperations = NO_SYNC_ASKED_OR_RUN
                                        ) -> Any:
     """A platform a rollback of Argus's has been through: the history it found,
@@ -418,7 +418,7 @@ def _two_deployments() -> list[DeploymentRecord]:
 
 
 def _a_platform_holding(history: list[DeploymentRecord] | None,
-                        syncing_itself: bool,
+                        *, syncing_itself: bool,
                         operations: SyncOperations = NO_SYNC_ASKED_OR_RUN) -> Any:
     platform = create_autospec(DeploymentPlatformWrites, instance=True)
     platform.deployments_of.return_value = (
@@ -431,14 +431,14 @@ def _a_platform_holding(history: list[DeploymentRecord] | None,
 
 
 def a_platform(history: list[DeploymentRecord] | None = None,
-               syncing_itself: bool = True,
+               *, syncing_itself: bool = True,
                marked_by: str | None = None,
                operations: SyncOperations = NO_SYNC_ASKED_OR_RUN) -> Any:
     """A platform a plan or a rollback is made against: its clock answering
     with `SOME_PLATFORM_TIME`, the application carrying the mark of the action
     `marked_by` names - none unless a case names one - and no sync asked or run
     unless a case says otherwise."""
-    platform = _a_platform_holding(history, syncing_itself, operations)
+    platform = _a_platform_holding(history, syncing_itself=syncing_itself, operations=operations)
     platform.now.return_value = SOME_PLATFORM_TIME
     # The Application is the one object a rollback marks: its sync switch.
     platform.mark_on.side_effect = (
@@ -471,7 +471,7 @@ def test_a_plan_returns_to_the_entry_before_the_one_running() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("syncing_itself", [True, False])
-def test_a_plan_records_whether_the_platform_was_syncing_itself(syncing_itself: bool) -> None:
+def test_a_plan_records_whether_the_platform_was_syncing_itself(*, syncing_itself: bool) -> None:
     # Only the plan ever reads it before anything changes. A withdrawal hours
     # later can put back exactly as much as this records, and the rollback holds
     # the switch to it.
@@ -480,7 +480,7 @@ def test_a_plan_records_whether_the_platform_was_syncing_itself(syncing_itself: 
     Scenario() \
         .given(platform) \
         .when(lambda: plan_rollback(SOME_APPLICATION, platform)) \
-        .then(_the_plan_records_sync_was(syncing_itself))
+        .then(_the_plan_records_sync_was(syncing=syncing_itself))
 
 
 @pytest.mark.unit
@@ -656,8 +656,8 @@ def test_a_history_the_platform_would_not_give_is_known_to_have_changed_nothing(
         .when(attempting(lambda: plan_rollback(SOME_APPLICATION, platform))) \
         .then(all_of(
             it_was_refused_as(RollbackRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -675,8 +675,8 @@ def test_asking_whether_it_syncs_itself_is_a_read_and_changes_nothing() -> None:
         .given(platform) \
         .when(attempting(lambda: plan_rollback(SOME_APPLICATION, platform))) \
         .then(all_of(
-            it_is_refused_as_unreachable(True),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=True),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -859,8 +859,8 @@ def test_a_sync_another_account_asked_for_still_being_run_is_a_change_since() ->
         )) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
-            what_it_left_is_known(True),
+            its_change_is_said_performed(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _no_write_was_asked(platform)
         ))
@@ -881,8 +881,8 @@ def test_a_rollback_is_not_asked_while_the_platform_runs_a_sync_of_its_own() -> 
         )) \
         .then(all_of(
             it_was_refused_as(RollbackRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _no_write_was_asked(platform)
         ))
@@ -903,7 +903,7 @@ def test_a_rollback_re_asked_mid_sync_still_carries_the_suspension_it_made() -> 
         )) \
         .then(all_of(
             it_was_refused_as(RollbackRefused),
-            what_it_left_is_known(True),
+            what_it_left_is_known(expected=True),
             it_left_behind(THE_SUSPENSION),
             _no_write_was_asked(platform)
         ))
@@ -924,7 +924,7 @@ def test_a_rollback_whose_sync_somebody_is_terminating_is_a_change_since() -> No
         )) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(True),
+            its_change_is_said_performed(expected=True),
             it_left_behind(THE_SUSPENSION),
             _no_write_was_asked(platform)
         ))
@@ -944,7 +944,7 @@ def test_a_rollback_whose_sync_somebody_terminated_is_a_change_since() -> None:
         )) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(True),
+            its_change_is_said_performed(expected=True),
             it_left_behind(THE_SUSPENSION),
             _no_write_was_asked(platform)
         ))
@@ -976,7 +976,7 @@ def test_a_sync_another_account_started_since_the_plan_is_a_change_since(
         )) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             it_left_behind(None),
             _no_write_was_asked(platform)
         ))
@@ -1012,7 +1012,7 @@ def test_a_rollback_under_way_when_somebody_deployed_is_said_performed(
         )) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(True),
+            its_change_is_said_performed(expected=True),
             it_left_behind(THE_SUSPENSION),
             _no_write_was_asked(platform)
         ))
@@ -1054,8 +1054,8 @@ def test_a_plan_the_tier_s_own_rule_does_not_give_is_refused_by_the_write(
         )) \
         .then(all_of(
             it_was_refused_as(RollbackRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _no_write_was_asked(platform)
         ))
@@ -1095,7 +1095,7 @@ def test_a_rollback_with_no_account_to_look_for_is_unanswerable_once_somebody_na
         )) \
         .then(all_of(
             it_was_refused_as(RollbackRefused),
-            what_it_left_is_known(False),
+            what_it_left_is_known(expected=False),
             it_left_behind(THE_SUSPENSION),
             _no_write_was_asked(platform)
         ))
@@ -1122,7 +1122,7 @@ def test_the_revision_rolled_back_to_reached_other_than_by_this_rollback_is_a_ch
         )) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             it_left_behind(THE_SUSPENSION),
             _no_write_was_asked(platform)
         ))
@@ -1149,7 +1149,7 @@ def test_argus_s_rollback_since_undone_by_somebody_is_not_made_again() -> None:
         )) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(True),
+            its_change_is_said_performed(expected=True),
             it_left_behind(THE_SUSPENSION),
             _no_write_was_asked(platform)
         ))
@@ -1175,7 +1175,7 @@ def test_a_revision_somebody_deployed_under_this_action_s_suspension_leaves_the_
         )) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             it_left_behind(THE_SUSPENSION),
             _no_write_was_asked(platform)
         ))
@@ -1217,9 +1217,9 @@ def test_a_revision_somebody_deployed_since_the_plan_is_not_rolled_back() -> Non
         )) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            its_change_is_said_performed(expected=False),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _no_write_was_asked(platform)
         ))
@@ -1247,8 +1247,8 @@ def test_a_person_s_deploy_since_the_plan_is_a_change_since_even_back_at_the_rev
         )) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
-            what_it_left_is_known(True),
+            its_change_is_said_performed(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _no_write_was_asked(platform)
         ))
@@ -1258,7 +1258,7 @@ def test_a_person_s_deploy_since_the_plan_is_a_change_since_even_back_at_the_rev
 @pytest.mark.parametrize(("was_syncing_itself", "syncing_now", "marked_by"),
                          EVERY_WAY_THE_SYNC_CHANGED_SINCE)
 def test_a_sync_switch_changed_since_the_plan_refuses_the_rollback(
-    was_syncing_itself: bool, syncing_now: bool, marked_by: str | None
+    *, was_syncing_itself: bool, syncing_now: bool, marked_by: str | None
 ) -> None:
     # Somebody's switch, every way: suspending what they turned on - or turned
     # back on after this action suspended it - or rolling back under a
@@ -1274,9 +1274,9 @@ def test_a_sync_switch_changed_since_the_plan_refuses_the_rollback(
         )) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            its_change_is_said_performed(expected=False),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _no_write_was_asked(platform)
         ))
@@ -1315,8 +1315,8 @@ def test_a_rollback_that_could_not_read_the_platform_writes_nothing(read: str) -
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
         .then(all_of(
-            it_is_refused_as_unreachable(True),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=True),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _no_write_was_asked(platform)
         ))
@@ -1531,7 +1531,7 @@ def test_a_put_back_somebody_terminated_is_left_as_they_set_it(phase: SyncPhase)
         .then(all_of(
             _nothing_was_written(platform),
             it_was_left_because(THE_REVISION_RUNNING),
-            the_suspension_is_said_to_stand(True)
+            the_suspension_is_said_to_stand(expected=True)
         ))
 
 
@@ -1549,7 +1549,7 @@ def test_a_restore_while_somebody_is_terminating_argus_s_rollback_leaves_it_as_t
         .then(all_of(
             _nothing_was_written(platform),
             it_was_left_because(THE_REVISION_BEFORE_IT),
-            the_suspension_is_said_to_stand(True)
+            the_suspension_is_said_to_stand(expected=True)
         ))
 
 
@@ -1741,7 +1741,7 @@ def test_a_rollback_put_back_with_no_account_to_look_for_is_not_written_over() -
 )
 def test_a_rollback_left_as_somebody_set_it_says_whether_argus_s_suspension_still_stands(
     a_platform_somebody_changed: Callable[[bool], Any],
-    was_syncing_itself: bool, syncing_now: bool, still_suspended: bool
+    *, was_syncing_itself: bool, syncing_now: bool, still_suspended: bool
 ) -> None:
     # Read from the platform, because only it knows: a person who reverted in
     # git and turned sync back on has ended Argus's suspension themselves, and
@@ -1753,7 +1753,7 @@ def test_a_rollback_left_as_somebody_set_it_says_whether_argus_s_suspension_stil
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
-            the_suspension_is_said_to_stand(still_suspended)
+            the_suspension_is_said_to_stand(expected=still_suspended)
         ))
 
 
@@ -1877,8 +1877,8 @@ def test_a_suspension_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
         )) \
         .then(all_of(
             it_was_refused_as(RollbackRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(False),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=False),
             it_left_behind(None)
         ))
 
@@ -1898,8 +1898,8 @@ def test_a_rollback_rejected_after_sync_was_suspended_says_the_suspension_is_lef
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(THE_SUSPENSION)
         ))
 
@@ -1919,8 +1919,8 @@ def test_a_rollback_whose_answer_was_lost_carries_the_suspension_and_no_more() -
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(False),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=False),
             it_left_behind(THE_SUSPENSION)
         ))
 
@@ -2081,7 +2081,7 @@ def _it_is_not_reported_as_an_unreachable_platform() -> Assertion[Exception | No
     return assertion
 
 
-def _a_descriptor(was_syncing_itself: bool) -> DeploymentRollbackUndo:
+def _a_descriptor(*, was_syncing_itself: bool) -> DeploymentRollbackUndo:
     """The plan for rolling the two deployments back: from the one running to
     the one before it - which is also the record a restore puts back from."""
     return DeploymentRollbackUndo(
@@ -2141,7 +2141,7 @@ def _it_answered_with(expected: DeploymentRollbackUndo) -> Assertion[DeploymentR
     return assertion
 
 
-def _the_plan_records_sync_was(syncing: bool) -> Assertion[Planned[DeploymentRollbackUndo]]:
+def _the_plan_records_sync_was(*, syncing: bool) -> Assertion[Planned[DeploymentRollbackUndo]]:
     def assertion(planned: Planned[DeploymentRollbackUndo]) -> bool:
         if planned.descriptor.was_syncing_itself is not syncing:
             raise AssertionError(
@@ -2295,7 +2295,7 @@ def _nothing_was_changed(platform: Any) -> Assertion[Exception | None]:
     return assertion
 
 
-def _it_reports_restored(revision: bool,
+def _it_reports_restored(*, revision: bool,
                          automated_sync: bool) -> Assertion[DeploymentRestored]:
     def assertion(restored: DeploymentRestored) -> bool:
         if (restored.revision_put_back,
@@ -2604,7 +2604,7 @@ def test_a_restore_while_argus_s_own_rollback_is_under_way_writes_nothing(
 @pytest.mark.unit
 @pytest.mark.parametrize("was_syncing_itself", [True, False],
                          ids=["argus-suspended-the-sync", "the-sync-was-already-off"])
-def test_a_rollback_as_argus_left_it_is_still_argus_s(was_syncing_itself: bool) -> None:
+def test_a_rollback_as_argus_left_it_is_still_argus_s(*, was_syncing_itself: bool) -> None:
     # Argus's entry, running its images, and the platform not reconciling the
     # application - suspended by the rollback, or off as it was found.
     platform = a_platform_as_the_rollback_left_it()
@@ -2636,7 +2636,7 @@ def test_whose_an_entry_is_is_the_platform_s_to_say_whatever_case_names_the_acco
                          ids=["somebody-resumed-what-argus-suspended",
                               "somebody-turned-on-a-sync-found-off"])
 def test_a_rollback_the_platform_reconciles_again_is_a_change_since(
-    was_syncing_itself: bool
+    *, was_syncing_itself: bool
 ) -> None:
     # Argus's entry is still the newest, and the platform is reconciling the
     # application: it re-applies git at its next pass, so the rollback is not
@@ -2730,7 +2730,7 @@ def test_a_deployment_already_back_where_argus_found_it_is_a_change_since() -> N
 @pytest.mark.parametrize("syncing_now", [True, False],
                          ids=["syncing-again", "still-suspended"])
 def test_a_rollback_somebody_changed_since_is_a_change_since(
-    a_platform_somebody_changed: Callable[[bool], Any], syncing_now: bool
+    a_platform_somebody_changed: Callable[[bool], Any], *, syncing_now: bool
 ) -> None:
     platform = a_platform_somebody_changed(syncing_now)
 

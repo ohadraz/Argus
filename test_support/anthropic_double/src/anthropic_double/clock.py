@@ -122,5 +122,5 @@ def _moved_or_refused(found: re.Match[str], shift: timedelta) -> str:
             f"{found['zone'] or ''}")
 
 
-def _a_time_of_day(moment: datetime, with_seconds: bool) -> str:
+def _a_time_of_day(moment: datetime, *, with_seconds: bool) -> str:
     return moment.strftime("%H:%M:%S" if with_seconds else "%H:%M")

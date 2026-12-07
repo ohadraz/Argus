@@ -96,7 +96,7 @@ LEAKING_MEMORY_BYTES = CALM_MEMORY_BYTES * 3
 
 
 def an_undo_descriptor_for(flag: str,
-                           was_enabled: bool = True,
+                           *, was_enabled: bool = True,
                            written_at: datetime = ACTION_TIME) -> FlagUndo:
     return FlagUndo(
         flag=flag,
@@ -159,7 +159,7 @@ def a_deployment() -> ChangeEvent:
     )
 
 
-def an_action_setting(flag: str, enabled: bool) -> RevertFeatureFlag:
+def an_action_setting(flag: str, *, enabled: bool) -> RevertFeatureFlag:
     return RevertFeatureFlag(
         flag=flag,
         enabled=enabled,
@@ -705,7 +705,7 @@ def the_way_back(set_state: PlannedFlagSetter | None = None,
 def a_flag_planner() -> MagicMock:
     """The write tier planning whichever flag it is asked to put in a state: the
     flag held in the other state, read at `PLANNED_AT`."""
-    def planning(flag: str, enabled: bool, /) -> Planned[FlagUndo]:
+    def planning(flag: str, /, *, enabled: bool) -> Planned[FlagUndo]:
         return a_plan_of(FlagUndo(flag=flag, was_enabled=not enabled))
 
     planner: MagicMock = create_autospec(FlagPlanner, instance=True)

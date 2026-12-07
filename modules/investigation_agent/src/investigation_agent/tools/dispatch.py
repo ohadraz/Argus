@@ -105,6 +105,7 @@ class Dispatcher:
                  # Whether any reading covers the minutes from the onset on.
                  # Defaulted to the covered case so that every construction which
                  # does not say otherwise keeps the window it had.
+                 *,
                  readings_cover_the_incident: bool = True,
                  # The rule that paged, whose series a metrics read carries
                  # beside the five. `None` for an alert naming no rule, which is
@@ -286,8 +287,9 @@ class Dispatcher:
             ),
             CHANGES_TOOL: lambda call: read_changes(
                 call, self._service, self._onset, self._alert_time,
-                self._readings_cover_the_incident, self._fetch_change_events,
-                self._readings, narrator, self._settings
+                readings_cover_the_incident=self._readings_cover_the_incident,
+                fetch_change_events=self._fetch_change_events,
+                already_read=self._readings, narrator=narrator, settings=self._settings
             ),
             DEPENDENCIES_TOOL: lambda call: read_dependencies(
                 call, self._service, self._fetch_dependencies, narrator

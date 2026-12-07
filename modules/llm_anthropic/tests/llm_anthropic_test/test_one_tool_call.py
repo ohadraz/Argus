@@ -103,7 +103,7 @@ def test_an_agent_whose_answers_must_stream_is_held_to_one_tool_call_too() -> No
         )
 
 
-def _asked_for_at_most_one_tool_call(api: Mock, streamed: bool = False) -> Assertion[Turn]:
+def _asked_for_at_most_one_tool_call(api: Mock, *, streamed: bool = False) -> Assertion[Turn]:
     def assertion(_: Turn) -> bool:
         asking = api.messages.stream if streamed else api.messages.create
         asked = asking.call_args.kwargs.get(TOOL_CHOICE_KEY)

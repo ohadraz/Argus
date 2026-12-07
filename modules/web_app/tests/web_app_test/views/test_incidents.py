@@ -124,7 +124,7 @@ def test_a_candidate_the_walk_never_reached_is_shown_as_untried() -> None:
             attempts=NOTHING_WAS_TRIED,
             account=NOTHING_WAS_SAID
         )) \
-        .then(all_of(_the_first_candidate_was_tested(False),
+        .then(all_of(_the_first_candidate_was_tested(expected=False),
                      _the_first_candidate_resulted_in(None),
                      _the_attempts_shown_per_candidate_are([("never reached", [])])))
 
@@ -491,7 +491,7 @@ def _an_attempt(incident_id: str,
                 outcome: Verdict | None,
                 undone: Undone | None = None,
                 progress: ActionProgress = ActionProgress.PERFORMED,
-                has_a_way_back: bool = True) -> TakenAction:
+                *, has_a_way_back: bool = True) -> TakenAction:
     """A flag revert, made - unless a case says how far it got, or that it
     was of a kind that leaves nothing to put back."""
     return TakenAction(
@@ -590,7 +590,7 @@ def _the_unattributed_attempts_are(expected: list[str | None]) -> Assertion[Inci
     return assertion
 
 
-def _the_first_candidate_was_tested(expected: bool) -> Assertion[IncidentDetail]:
+def _the_first_candidate_was_tested(*, expected: bool) -> Assertion[IncidentDetail]:
     def assertion(detail: IncidentDetail) -> bool:
         tested = _the_first(detail).tested
 
@@ -742,7 +742,7 @@ def test_an_attempt_refuted_and_never_put_back_is_shown_as_not_put_back(
         outcome: Verdict | None,
         undone: Undone | None,
         progress: ActionProgress,
-        has_a_way_back: bool,
+        *, has_a_way_back: bool,
         not_put_back: bool) -> None:
     # A refutation the incident was ended before is a change of Argus's still
     # standing, and shown as "refuted" alone it read as one put back. Told by

@@ -1017,7 +1017,7 @@ def test_an_investigation_whose_window_stops_says_the_incident_was_never_read() 
             )
         ) \
         .then(
-            _the_readings_cover_the_incident(False)
+            _the_readings_cover_the_incident(expected=False)
         )
 
 
@@ -1037,7 +1037,7 @@ def test_an_investigation_whose_window_was_read_throughout_says_so() -> None:
             lambda: investigation.investigate(alert=an_alert(stated_onset=A_STATED_ONSET))
         ) \
         .then(
-            _the_readings_cover_the_incident(True)
+            _the_readings_cover_the_incident(expected=True)
         )
 
 
@@ -1061,7 +1061,7 @@ def test_an_onset_measured_before_a_stated_absence_leaves_the_incident_unread() 
             )
         ) \
         .then(
-            _the_readings_cover_the_incident(False)
+            _the_readings_cover_the_incident(expected=False)
         )
 
 
@@ -2642,7 +2642,7 @@ def test_an_investigation_nobody_told_anything_is_not_offered_a_way_to_weigh_a_l
     Scenario() \
         .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
         .when(lambda: investigation.investigate()) \
-        .then(_the_model_was_offered_on_turn(investigation.model, 0, WEIGH_TOOL, False))
+        .then(_the_model_was_offered_on_turn(investigation.model, 0, WEIGH_TOOL, expected=False))
 
 
 @pytest.mark.unit
@@ -2654,7 +2654,7 @@ def test_an_investigation_shown_a_lead_is_offered_a_way_to_weigh_it() -> None:
     Scenario() \
         .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
         .when(lambda: investigation.investigate(leads=lambda: [_a_lead("some lead")])) \
-        .then(_the_model_was_offered_on_turn(investigation.model, 0, WEIGH_TOOL, True))
+        .then(_the_model_was_offered_on_turn(investigation.model, 0, WEIGH_TOOL, expected=True))
 
 
 @pytest.mark.unit
@@ -2675,8 +2675,8 @@ def test_the_model_is_offered_what_the_read_tier_serves_on_every_turn() -> None:
                calling(investigation.the_read_tier_served([some_served]))) \
         .when(lambda: investigation.investigate()) \
         .then(all_of(
-            _the_model_was_offered_on_turn(investigation.model, 0, some_served.name, True),
-            _the_model_was_offered_on_turn(investigation.model, 1, some_served.name, True)
+            _the_model_was_offered_on_turn(investigation.model, 0, some_served.name, expected=True),
+            _the_model_was_offered_on_turn(investigation.model, 1, some_served.name, expected=True)
         ))
 
 
@@ -2715,8 +2715,8 @@ def test_a_lead_written_while_the_model_reads_reaches_it_with_its_next_result() 
         .then(all_of(
             _what_was_asked_first_avoids(investigation.model, some_words),
             _what_the_model_saw_on_turn(investigation.model, turn=1, mentions=some_words),
-            _the_model_was_offered_on_turn(investigation.model, 0, WEIGH_TOOL, False),
-            _the_model_was_offered_on_turn(investigation.model, 1, WEIGH_TOOL, True)
+            _the_model_was_offered_on_turn(investigation.model, 0, WEIGH_TOOL, expected=False),
+            _the_model_was_offered_on_turn(investigation.model, 1, WEIGH_TOOL, expected=True)
         ))
 
 
@@ -3449,7 +3449,7 @@ THE_REFUSAL_FOR_NO_DEPENDENCY_NAMED = (
          "no-dependency-named"]
 )
 def test_an_answer_failing_more_than_one_check_is_sent_back_for_the_first(
-    explanations: list[dict[str, Any]], weighed_beside: bool, refused_with: str
+    explanations: list[dict[str, Any]], *, weighed_beside: bool, refused_with: str
 ) -> None:
     # One refusal per answer, and which one is the model's next turn: a lead
     # unweighed first, then a subject worded loosely, then an upstream failure
@@ -3457,7 +3457,7 @@ def test_an_answer_failing_more_than_one_check_is_sent_back_for_the_first(
     # - the ask to weigh the lead beside the next answer, or nothing - is
     # pinned with it.
     investigation = an_investigation(a_model_that_says(
-        _an_answer_sent_back_as(explanations, weighed_beside),
+        _an_answer_sent_back_as(explanations, weighed_beside=weighed_beside),
         _a_turn_of(a_turn_weighing("L1", Standing.SUPPORTED), a_turn_answering(an_explanation()))
     ))
 
@@ -3683,7 +3683,7 @@ def _the_reply_to(model: Mock, call_id: str, mentions: str) -> Assertion[Finding
     return assertion
 
 
-def _an_answer_sent_back_as(explanations: list[dict[str, Any]], weighed_beside: bool) -> Turn:
+def _an_answer_sent_back_as(explanations: list[dict[str, Any]], *, weighed_beside: bool) -> Turn:
     """A turn answering with `explanations` under `THE_ANSWER_SENT_BACK`, with
     the one lead weighed beside it where `weighed_beside` says so."""
     answering = a_turn_answering(*explanations, call_id=THE_ANSWER_SENT_BACK)
@@ -3816,7 +3816,7 @@ def _a_thread_holding(at_first: list[ThreadMessage],
 def _the_model_was_offered_on_turn(model: Mock,
                                    turn: int,
                                    tool: str,
-                                   expected: bool) -> Assertion[Findings]:
+                                   *, expected: bool) -> Assertion[Findings]:
     def assertion(dont_care_findings: Findings) -> bool:
         if len(model.call_args_list) <= turn:
             raise AssertionError(
@@ -4030,7 +4030,7 @@ def _the_metrics_were_first_read_for(reader: Mock,
     return assertion
 
 
-def _the_readings_cover_the_incident(expected: bool) -> Assertion[Findings]:
+def _the_readings_cover_the_incident(*, expected: bool) -> Assertion[Findings]:
     """Whether the findings report any reading of the incident's own minutes.
 
     The gate decides confirmability on this and cannot work it out: it holds the

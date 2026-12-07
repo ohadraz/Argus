@@ -228,7 +228,7 @@ def test_a_person_may_withdraw_an_incident_still_being_worked_on(
             lambda: withdrawable.accepts_withdrawal()
         ) \
         .then(
-            _a_person_may_withdraw_it(True)
+            _a_person_may_withdraw_it(expected=True)
         )
 
 
@@ -253,7 +253,7 @@ def test_a_person_may_not_withdraw_an_incident_that_has_ended(ended: IncidentSta
             lambda: ended.accepts_withdrawal()
         ) \
         .then(
-            _a_person_may_withdraw_it(False)
+            _a_person_may_withdraw_it(expected=False)
         )
 
 
@@ -268,7 +268,7 @@ def test_a_person_may_not_withdraw_an_incident_that_has_ended(ended: IncidentSta
     (Meaning.OTHER, IncidentStatus.INVESTIGATING, False)
 ])
 def test_what_a_person_asked_for_is_accepted_only_where_its_ending_still_is(
-        meaning: Meaning, status: IncidentStatus, accepted: bool) -> None:
+        meaning: Meaning, status: IncidentStatus, *, accepted: bool) -> None:
     # A message that asks for an ending asks the question that ending asks of
     # the status - a resolution's of a mitigated incident gets a yes, a
     # withdrawal's a no - and one that asks for no ending is accepted nowhere,
@@ -281,7 +281,7 @@ def test_what_a_person_asked_for_is_accepted_only_where_its_ending_still_is(
             lambda: status.accepts_what_was_asked(meaning)
         ) \
         .then(
-            _it_is_accepted(accepted)
+            _it_is_accepted(expected=accepted)
         )
 
 
@@ -298,7 +298,7 @@ def test_a_person_writes_this_ending(ending: IncidentStatus) -> None:
             lambda: ending.is_a_persons_ending()
         ) \
         .then(
-            _a_person_wrote_it(True)
+            _a_person_wrote_it(expected=True)
         )
 
 
@@ -317,12 +317,12 @@ def test_the_walk_writes_every_other_status(status: IncidentStatus) -> None:
             lambda: status.is_a_persons_ending()
         ) \
         .then(
-            _a_person_wrote_it(False)
+            _a_person_wrote_it(expected=False)
         )
 
 
-def _a_person_wrote_it(expected: bool) -> Assertion[bool]:
-    def assertion(written_by_a_person: bool) -> bool:
+def _a_person_wrote_it(*, expected: bool) -> Assertion[bool]:
+    def assertion(written_by_a_person: object) -> bool:
         if written_by_a_person is not expected:
             raise AssertionError(
                 f"Expected a status {"a person" if expected else "the walk"} writes, "
@@ -334,8 +334,8 @@ def _a_person_wrote_it(expected: bool) -> Assertion[bool]:
     return assertion
 
 
-def _it_is_accepted(expected: bool) -> Assertion[bool]:
-    def assertion(accepts: bool) -> bool:
+def _it_is_accepted(*, expected: bool) -> Assertion[bool]:
+    def assertion(accepts: object) -> bool:
         if accepts is not expected:
             raise AssertionError(
                 f"Expected what was asked {'' if expected else 'not '}to be accepted, "
@@ -347,8 +347,8 @@ def _it_is_accepted(expected: bool) -> Assertion[bool]:
     return assertion
 
 
-def _a_person_may_withdraw_it(expected: bool) -> Assertion[bool]:
-    def assertion(accepts: bool) -> bool:
+def _a_person_may_withdraw_it(*, expected: bool) -> Assertion[bool]:
+    def assertion(accepts: object) -> bool:
         if accepts is not expected:
             raise AssertionError(
                 f"Expected a status {"a person" if expected else "nobody"} may withdraw, "
@@ -361,7 +361,7 @@ def _a_person_may_withdraw_it(expected: bool) -> Assertion[bool]:
 
 
 def _a_person_may_resolve_it() -> Assertion[bool]:
-    def assertion(accepts: bool) -> bool:
+    def assertion(accepts: object) -> bool:
         if accepts is not True:
             raise AssertionError(f"Expected a status a person may resolve, got [{accepts!r}].")
 
@@ -371,7 +371,7 @@ def _a_person_may_resolve_it() -> Assertion[bool]:
 
 
 def _nobody_may_resolve_it() -> Assertion[bool]:
-    def assertion(accepts: bool) -> bool:
+    def assertion(accepts: object) -> bool:
         if accepts is not False:
             raise AssertionError(f"Expected a status nobody may resolve, got [{accepts!r}].")
 
@@ -388,7 +388,7 @@ def _nothing_more_is_coming() -> Assertion[bool]:
     directly, and a method that returned some truthy object instead would
     satisfy a looser check while serialising as something no page can read.
     """
-    def assertion(terminal: bool) -> bool:
+    def assertion(terminal: object) -> bool:
         if terminal is not True:
             raise AssertionError(f"Expected a status nothing follows, got [{terminal!r}].")
 
@@ -400,7 +400,7 @@ def _nothing_more_is_coming() -> Assertion[bool]:
 def _there_is_more_to_come() -> Assertion[bool]:
     """The other half, and the one whose failure is quieter: a status wrongly
     called terminal ends a walk early rather than leaving a page polling."""
-    def assertion(terminal: bool) -> bool:
+    def assertion(terminal: object) -> bool:
         if terminal is not False:
             raise AssertionError(f"Expected a status still to be worked on, got [{terminal!r}].")
 

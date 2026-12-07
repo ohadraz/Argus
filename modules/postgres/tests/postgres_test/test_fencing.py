@@ -100,7 +100,7 @@ def test_a_write_for_a_run_already_settled_is_refused_as_a_lost_run(
 @pytest.mark.integration
 @pytest.mark.parametrize("cleared", [False, True], ids=["never-fenced", "fence-cleared"])
 def test_a_workers_write_that_names_no_run_is_refused(
-    cleared: bool, a_clean_database: None
+    *, cleared: bool, a_clean_database: None
 ) -> None:
     # A connection a worker forgot to fence, and one whose fence was taken down
     # after its run: either is a walk writing for no run at all, which is a bug
@@ -193,7 +193,7 @@ def test_a_lost_runs_refused_write_is_recognised_inside_whatever_raised_it(
             lambda: was_lost(error)
         ) \
         .then(
-            _the_answer_is(True)
+            _the_answer_is(expected=True)
         )
 
 
@@ -432,7 +432,7 @@ def _only_these_are_unfenced(expected: set[str]) -> Assertion[Any]:
     return assertion
 
 
-def _the_answer_is(expected: bool) -> Assertion[Any]:
+def _the_answer_is(*, expected: bool) -> Assertion[Any]:
     def assertion(answer: Any) -> bool:
         if answer is not expected:
             raise AssertionError(f"Expected [{expected}], got [{answer}].")

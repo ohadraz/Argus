@@ -324,7 +324,7 @@ def test_a_rise_is_beyond_the_rate_s_own_variation_only_above_how_high_it_goes_a
     while_broken: float,
     at_its_worst: float,
     usual: tuple[float | None, float | None],
-    rose: bool | None,
+    *, rose: bool | None,
     peaked: bool | None
 ) -> None:
     Scenario() \
@@ -349,7 +349,7 @@ def test_a_rise_is_beyond_the_rate_s_own_variation_only_above_how_high_it_goes_a
     pytest.param(0.30, None, False, id="variation-unknown")
 ])
 def test_a_rise_in_failed_requests_is_measured_only_above_the_baseline_and_beyond_its_variation(
-        while_broken: float, usual_ceiling: float | None, measured: bool) -> None:
+        while_broken: float, usual_ceiling: float | None, *, measured: bool) -> None:
     # A rise nobody can tell from the rate's own noise is no rise measured, and
     # nor is one whose noise nobody could measure, nor a stretch better than the
     # calm before it. Both the brief and the impact cards say "no rise" from
@@ -400,7 +400,7 @@ def test_the_calm_s_worst_minute_is_carried_however_few_stretches_it_holds() -> 
     pytest.param(0.02, 0.03, None, None, id="within-the-calm-s-worst-minute")
 ])
 def test_a_rise_above_every_minute_of_a_calm_too_short_to_vary_in_is_beyond_its_variation(
-    while_broken: float, at_its_worst: float, rose: bool | None, peaked: bool | None
+    while_broken: float, at_its_worst: float, *, rose: bool | None, peaked: bool | None
 ) -> None:
     # No stretch averages above its own worst minute, so a broken stretch above
     # every calm minute read went higher than any stretch as long of the calm
@@ -427,7 +427,7 @@ def test_a_rise_above_every_minute_of_a_calm_too_short_to_vary_in_is_beyond_its_
     pytest.param(0.30, None, None, id="variation-unknown")
 ])
 def test_whether_failed_requests_rose_is_unknown_only_above_the_baseline_and_its_variation_unknown(
-        while_broken: float, usual_ceiling: float | None, rose: bool | None) -> None:
+        while_broken: float, usual_ceiling: float | None, *, rose: bool | None) -> None:
     # "No rise" is a claim. A stretch no worse than the calm before it makes it,
     # and so does one within the rate's own variation; one above the calm, with
     # nobody able to say how high the rate goes alone, does not.
@@ -728,7 +728,7 @@ def test_a_rules_series_whose_line_could_not_be_read_carries_none() -> None:
     pytest.param("below", 0.90, False, id="held")
 ])
 def test_a_series_got_worse_only_where_it_sat_on_its_rule_s_worse_side_of_before(
-        worse_when: WorseWhen, while_broken: float, got_worse: bool) -> None:
+        worse_when: WorseWhen, while_broken: float, *, got_worse: bool) -> None:
     # On average while broken, and by the rule's own direction: a share of
     # confident answers is worse lower, a latency worse higher. No band of
     # usual variation, as the error rate has - the rule fired on this series,
@@ -881,7 +881,7 @@ def test_a_rule_held_before_the_onset_where_each_minute_of_its_wait_was_past_its
                                                timedelta(minutes=5))
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 
@@ -902,7 +902,7 @@ def test_a_rule_did_not_hold_where_a_minute_of_its_wait_fell_short_of_its_line()
                                                timedelta(minutes=5))
         ) \
         .then(
-            the_answer_was(False)
+            the_answer_was(expected=False)
         )
 
 
@@ -925,7 +925,7 @@ def test_the_minute_the_rules_wait_begins_inside_is_one_it_reaches_back_to() -> 
                                                timedelta(minutes=5))
         ) \
         .then(
-            the_answer_was(False)
+            the_answer_was(expected=False)
         )
 
 
@@ -1023,7 +1023,7 @@ def test_a_minute_past_its_line_outside_the_onset_to_the_alert_is_not_where_it_p
     (-timedelta(minutes=1), True, False)
 ], ids=["a-line-from-the-onset-to-the-alert", "no-line", "a-line-before-the-onset"])
 def test_a_line_was_read_where_a_minute_from_the_onset_to_the_alert_carries_one(
-        at: timedelta, with_its_line: bool, read: bool) -> None:
+        at: timedelta, *, with_its_line: bool, read: bool) -> None:
     # Told apart from a line never passed: a series read with its line and never
     # past it before the alert does not bear out when the rule could fire, and
     # one with no line read says nothing of it either way.
@@ -1208,7 +1208,7 @@ def test_latency_past_the_calm_by_no_more_than_two_of_its_own_steps_has_not_depa
             lambda: latency_over(buckets, INCIDENT_START, INCIDENT_END)[0].departed
         ) \
         .then(
-            the_answer_was(False)
+            the_answer_was(expected=False)
         )
 
 
@@ -1218,7 +1218,7 @@ def test_latency_past_the_calm_by_no_more_than_two_of_its_own_steps_has_not_depa
     pytest.param(0.30, True, id="beyond-them")
 ])
 def test_failed_requests_past_the_calm_by_no_more_than_two_of_its_own_steps_did_not_rise(
-        while_broken: float, rose: bool) -> None:
+        while_broken: float, *, rose: bool) -> None:
     # A rate read over a few hundred requests moves in half-percent steps, and one
     # minute landing a step higher lifted a stretch's mean past how high the
     # calm's went: told as a rise, the summary and the impact blamed the incident

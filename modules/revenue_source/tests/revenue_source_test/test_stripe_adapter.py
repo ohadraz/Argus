@@ -526,7 +526,7 @@ def _a_provider_recording_its_http_client_into(handed: Kept[object]) -> Any:
 
 
 def _the_charge_at(position: int,
-                   went_through: bool | None = None,
+                   *, went_through: bool | None = None,
                    was_for: Decimal | None = None,
                    had_refunded: Decimal | None = None) -> Assertion[Any]:
     """One charge out of the listing, checked on whichever facts were named."""

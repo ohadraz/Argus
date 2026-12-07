@@ -364,7 +364,7 @@ def _the_finished(running: list[_RunningSuite]) -> list[_RunningSuite]:
     return finished
 
 
-def _run_every_suite(workers: int, stop_at_first_failure: bool) -> dict[str, _Verdict]:
+def _run_every_suite(workers: int, *, stop_at_first_failure: bool) -> dict[str, _Verdict]:
     """Runs every module's suite, at most `workers` at once, and says what
     became of each one that started.
 
@@ -1112,6 +1112,9 @@ _EXTENDED_LIMIT_INFORMATION: Final = 9
 # stop it anyway.
 _PROCESS_SET_QUOTA: Final = 0x0100
 _PROCESS_TERMINATE: Final = 0x0001
+# `OpenProcess`'s `bInheritHandle`: no process this one starts is handed a copy
+# of the handle.
+_NOT_INHERITED: Final = False
 
 
 class _BasicLimits(ctypes.Structure):
@@ -1283,7 +1286,7 @@ def _held_by_this_process(pid: int) -> None:
 
     kernel32 = _kernel32()
     handle = kernel32.OpenProcess(
-        _PROCESS_SET_QUOTA | _PROCESS_TERMINATE, False, pid
+        _PROCESS_SET_QUOTA | _PROCESS_TERMINATE, _NOT_INHERITED, pid
     )
 
     if not handle:
@@ -2347,7 +2350,7 @@ _THE_MODEL_AT_ITS_DOUBLES: Final = {
 }
 
 
-def _the_services_for(slack_stands_in: bool,
+def _the_services_for(*, slack_stands_in: bool,
                       github_stands_in: bool,
                       pagerduty_stands_in: bool,
                       model_stands_in: bool) -> list[tuple[str, list[str], str | None]]:
@@ -2451,7 +2454,7 @@ def _run_against_the_stack(
     test_paths: list[str],
     service_env: dict[str, dict[str, str]] | None = None,
     command: list[str] | None = None,
-    slack_stands_in: bool = True,
+    *, slack_stands_in: bool = True,
     github_stands_in: bool = True,
     pagerduty_stands_in: bool = True,
     model_stands_in: bool = False,
@@ -2552,7 +2555,8 @@ def _run_against_the_stack(
             env=_THE_SCHEMA_MAY_BE_DESTROYED, external=True
         )
         services = _the_services_for(
-            slack_stands_in, github_stands_in, pagerduty_stands_in, model_stands_in
+            slack_stands_in=slack_stands_in, github_stands_in=github_stands_in,
+            pagerduty_stands_in=pagerduty_stands_in, model_stands_in=model_stands_in
         )
         # The stand-ins before the index, because the index reads a repository
         # and for a suite the repository is the GitHub double. A pass made

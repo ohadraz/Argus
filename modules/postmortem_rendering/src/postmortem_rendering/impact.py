@@ -118,10 +118,10 @@ def the_impact(postmortem: PostmortemDocument, alert: Alert) -> ImpactSection:
     # judged on: a failure rate, a count and a loss of an incident that never
     # happened read as figures nobody measured.
     disproven = impact is not None and impact.extent is ImpactExtent.DISPROVEN
-    duration = _the_duration(impact, start, ended)
+    duration = _the_duration(impact, start, ended=ended)
     no_rise = _no_rise_measured(impact, start)
     peak, failed = _the_peak_and_count(impact)
-    loss = _the_loss(postmortem, a_lower_bound)
+    loss = _the_loss(postmortem, a_lower_bound=a_lower_bound)
 
     return ImpactSection(
         cards=((duration, *_the_rules_series_before_the_alert(impact))
@@ -159,7 +159,7 @@ def _no_onset_was_measured(postmortem: PostmortemDocument) -> bool:
     return postmortem.detection is not None and postmortem.detection.onset_at is None
 
 
-def _the_metrics_missing(start: str, resumed: bool, ended: bool) -> str:
+def _the_metrics_missing(start: str, *, resumed: bool, ended: bool) -> str:
     """What a duration the metrics carry no minute of measures, said under it:
     what was missing is the metrics, not sight of the service - its logs and
     its takings may well cover the stretch, and the cause and the loss say what
@@ -181,7 +181,7 @@ def _before_and_while_broken(start: str) -> str:
     return f"before {start} and while broken on average"
 
 
-def _the_duration(impact: Impact | None, start: str, ended: bool) -> Card:
+def _the_duration(impact: Impact | None, start: str, *, ended: bool) -> Card:
     """How long, said by where it ends. Back to normal only where it got back:
     a failure still going when the metrics ran out, and metrics still missing
     when the incident closed, are each a floor - labelled as ending back
@@ -419,7 +419,7 @@ def _the_rules_series_before_the_alert(impact: Impact | None) -> tuple[Card, ...
                  note=f"the rule's line is {said(read.line)}" if read.line is not None else None),)
 
 
-def _the_loss(postmortem: PostmortemDocument, a_lower_bound: bool) -> Card:
+def _the_loss(postmortem: PostmortemDocument, *, a_lower_bound: bool) -> Card:
     """What customers' failures cost, to the cent, in its currency.
 
     No loss is said as none rather than as an amount: "at least 0.00" is true

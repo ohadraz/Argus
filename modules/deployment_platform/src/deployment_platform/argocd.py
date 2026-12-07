@@ -900,7 +900,7 @@ class ArgoCd(_OneServer[ArgoCdSettings]):
             })
         )
 
-    def _set_sync(self, application: str, reconciling: bool, mark: Mark) -> None:
+    def _set_sync(self, application: str, *, reconciling: bool, mark: Mark) -> None:
         """A merge patch of the switch alone, beside the mark, on the application
         route.
 

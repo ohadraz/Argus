@@ -130,22 +130,22 @@ def test_a_setting_of_separators_alone_names_no_prefix() -> None:
 
 
 def _the_path_was_in_scope() -> Assertion[bool]:
-    return _path_in_scope(True)
+    return _path_in_scope(expected=True)
 
 
 def _the_path_was_out_of_scope() -> Assertion[bool]:
-    return _path_in_scope(False)
+    return _path_in_scope(expected=False)
 
 
-def _path_in_scope(expected: bool) -> Assertion[bool]:
-    def judged(in_scope: bool) -> str:
+def _path_in_scope(*, expected: bool) -> Assertion[bool]:
+    def judged(*, in_scope: object) -> str:
         return "the service's own" if in_scope else "out of scope"
 
-    def answered(actual: bool) -> bool:
+    def answered(actual: object) -> bool:
         if actual != expected:
             raise AssertionError(
-                f"Expected the path to be judged {judged(expected)}, "
-                f"and it was judged {judged(actual)}."
+                f"Expected the path to be judged {judged(in_scope=expected)}, "
+                f"and it was judged {judged(in_scope=actual)}."
             )
 
         return True

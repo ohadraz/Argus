@@ -21,7 +21,9 @@ from core import is_a_test_file
     ("src/io_shop/spend_summary.py", False),
     ("tests/io_shop/test_data.json", False)
 ], ids=["test-prefix", "test-suffix", "at-the-root", "conftest", "source", "not-python"])
-def test_a_test_is_known_by_the_name_pytest_collects_it_under(path: str, is_a_test: bool) -> None:
+def test_a_test_is_known_by_the_name_pytest_collects_it_under(
+    path: str, *, is_a_test: bool
+) -> None:
     Scenario() \
         .when(
             lambda: is_a_test_file(path)

@@ -548,7 +548,7 @@ def test_an_action_with_nothing_to_undo_is_recorded_without_a_descriptor() -> No
                          [(True, ActionProgress.PERFORMED),
                           (False, ActionProgress.NOT_PERFORMED)],
                          ids=["performed", "never-performed"])
-def test_a_completed_action_says_whether_it_was_performed(performed: bool,
+def test_a_completed_action_says_whether_it_was_performed(*, performed: bool,
                                                           progress: ActionProgress) -> None:
     # What says the candidate was tried where nothing was measured: a person's
     # ending stops a test before the write and during the wait alike, and no
@@ -587,7 +587,7 @@ def test_a_completed_action_says_whether_it_was_performed(performed: bool,
 @pytest.mark.integration
 @pytest.mark.parametrize("left_behind_known", [True, False], ids=["known", "not-known"])
 def test_a_completed_action_says_whether_what_it_left_is_known(
-        left_behind_known: bool) -> None:
+        *, left_behind_known: bool) -> None:
     # Two refusals that changed nothing anybody recorded, and only one of them
     # may be written up as having changed nothing: the tier that said it asked
     # for no change, against the one whose change request's answer was lost.
@@ -618,7 +618,7 @@ def test_a_completed_action_says_whether_what_it_left_is_known(
                 )
             ) \
             .then(
-                _what_it_left_is_read_back_as_known(conn, incident_id, left_behind_known)
+                _what_it_left_is_read_back_as_known(conn, incident_id, expected=left_behind_known)
             )
 
 
@@ -694,7 +694,7 @@ def test_what_the_cleanup_did_with_a_change_is_kept_on_its_row() -> None:
 @pytest.mark.parametrize("sync_put_back", [True, False, None],
                          ids=["its-sync-came-back", "its-sync-did-not", "nobody-can-say"])
 def test_a_completed_action_keeps_whether_its_own_putting_back_restored_its_sync(
-        sync_put_back: bool | None) -> None:
+        *, sync_put_back: bool | None) -> None:
     # A put-back with two halves is not established where either fails, and
     # the outcome alone cannot say which half remains - so the row keeps
     # whether the sync Argus suspended came back, as the undo said it.
@@ -726,7 +726,8 @@ def test_a_completed_action_keeps_whether_its_own_putting_back_restored_its_sync
                 )
             ) \
             .then(
-                _whether_its_sync_came_back_is_read_back_as(conn, incident_id, sync_put_back)
+                _whether_its_sync_came_back_is_read_back_as(conn, incident_id,
+                                                            expected=sync_put_back)
             )
 
 
@@ -760,7 +761,7 @@ def test_an_action_nothing_put_back_says_nothing_of_whether_its_sync_came_back()
                 )
             ) \
             .then(
-                _whether_its_sync_came_back_is_read_back_as(conn, incident_id, None)
+                _whether_its_sync_came_back_is_read_back_as(conn, incident_id, expected=None)
             )
 
 
@@ -768,7 +769,7 @@ def test_an_action_nothing_put_back_says_nothing_of_whether_its_sync_came_back()
 @pytest.mark.parametrize("sync_put_back", [True, False],
                          ids=["its-sync-came-back", "its-sync-did-not"])
 def test_whether_the_cleanup_restored_a_change_s_sync_is_kept_on_its_row(
-        sync_put_back: bool) -> None:
+        *, sync_put_back: bool) -> None:
     # The cleanup's put-back has the same two halves as the walk's own, and the
     # same row keeps which came back.
     some_alert = Alert(service="buki-service", alert_name="HighErrorRate")
@@ -792,7 +793,8 @@ def test_whether_the_cleanup_restored_a_change_s_sync_is_kept_on_its_row(
             ) \
             .then(all_of(
                 _what_was_undone_is_read_back_as(conn, incident_id, Undone.NOT_ESTABLISHED),
-                _whether_its_sync_came_back_is_read_back_as(conn, incident_id, sync_put_back)
+                _whether_its_sync_came_back_is_read_back_as(conn, incident_id,
+                                                            expected=sync_put_back)
             ))
 
 
@@ -804,7 +806,7 @@ def test_whether_the_cleanup_restored_a_change_s_sync_is_kept_on_its_row(
     pytest.param(False, None, False, id="not-back-then-a-put-back-that-raised")
 ])
 def test_a_sync_s_return_once_known_is_kept_and_any_answer_is_kept_over_none(
-    earlier_answer: bool, later_answer: bool | None, kept: bool
+    *, earlier_answer: bool, later_answer: bool | None, kept: bool
 ) -> None:
     # No put-back suspends sync, so a sync once resumed stays resumed: a later
     # pass that resumed nothing - the sync an earlier pass resumed, still coming
@@ -838,7 +840,7 @@ def test_a_sync_s_return_once_known_is_kept_and_any_answer_is_kept_over_none(
                                                     automated_sync_put_back=later_answer)
             ) \
             .then(
-                _whether_its_sync_came_back_is_read_back_as(conn, incident_id, kept)
+                _whether_its_sync_came_back_is_read_back_as(conn, incident_id, expected=kept)
             )
 
 
@@ -869,7 +871,7 @@ def test_an_action_only_claimed_is_not_known_to_have_left_nothing() -> None:
                 )
             ) \
             .then(
-                _what_it_left_is_read_back_as_known(conn, incident_id, False)
+                _what_it_left_is_read_back_as_known(conn, incident_id, expected=False)
             )
 
 
@@ -879,7 +881,7 @@ def test_an_action_only_claimed_is_not_known_to_have_left_nothing() -> None:
                           (False, ActionProgress.NOT_PERFORMED)],
                          ids=["performed", "never-performed"])
 def test_the_action_claimed_for_a_candidate_says_how_far_it_got(
-        performed: bool, progress: ActionProgress) -> None:
+        *, performed: bool, progress: ActionProgress) -> None:
     # The other read of the row - the one a resumed walk makes - maps the column
     # back too.
     some_alert = Alert(service="buki-service", alert_name="HighErrorRate")
@@ -996,7 +998,7 @@ def test_a_change_made_is_recorded_with_what_puts_it_back_before_any_verdict() -
                          [(True, ActionProgress.PERFORMED),
                           (False, ActionProgress.NOT_PERFORMED)],
                          ids=["performed", "never-performed"])
-def test_an_action_already_completed_is_not_moved_back(performed: bool,
+def test_an_action_already_completed_is_not_moved_back(*, performed: bool,
                                                        progress: ActionProgress) -> None:
     # Only a claim moves on. A completion is the whole account of the
     # attempt, and a later write about a claim - a resumed walk that could
@@ -1675,7 +1677,7 @@ def _the_action_read_back_changed(conn: psycopg.Connection,
 
 def _what_it_left_is_read_back_as_known(conn: psycopg.Connection,
                                         incident_id: str,
-                                        expected: bool) -> Assertion[object]:
+                                        *, expected: bool) -> Assertion[object]:
     def assertion(_result: object) -> bool:
         read_back = [action.left_behind_known
                      for action in taken_actions.get_by_incident(conn, incident_id)]
@@ -1732,7 +1734,7 @@ def _what_was_undone_is_read_back_as(conn: psycopg.Connection,
 
 def _whether_its_sync_came_back_is_read_back_as(conn: psycopg.Connection,
                                                 incident_id: str,
-                                                expected: bool | None) -> Assertion[object]:
+                                                *, expected: bool | None) -> Assertion[object]:
     def assertion(_result: object) -> bool:
         read_back = [action.automated_sync_put_back
                      for action in taken_actions.get_by_incident(conn, incident_id)]
@@ -2531,7 +2533,7 @@ def _unknown(conn: psycopg.Connection, incident_id: str, hypothesis_id: str) -> 
 
 def _completed(outcome: Verdict,
                undone: Undone | None,
-               performed: bool = True,
+               *, performed: bool = True,
                undo_descriptor: UndoDescriptor | None = THE_WAY_BACK,
                left_behind_known: bool = True
                ) -> Callable[[psycopg.Connection, str, str], None]:
@@ -2939,7 +2941,7 @@ def test_only_the_rows_of_kinds_with_no_way_back_stop_being_open_at_a_settle() -
     pytest.param(False, id="not-withdrawn")
 ])
 def test_every_row_of_a_withdrawn_incident_and_none_of_another_stops_being_open(
-        withdrawn: bool) -> None:
+        *, withdrawn: bool) -> None:
     # A withdrawn incident is neither resolved nor withdrawn again, so what its
     # unwind left standing would hold its subjects open for ever. Asked of the
     # incident's status in the write itself.

@@ -76,7 +76,7 @@ class TheWalksWrites(Protocol):
         ...
 
     def complete(self, incident_id: str, /, hypothesis_id: str, outcome: Verdict,
-                 undo_descriptor: UndoDescriptor | None, performed: bool = True, *,
+                 undo_descriptor: UndoDescriptor | None, *, performed: bool = True,
                  left_behind_known: bool, undone: Undone | None = None,
                  automated_sync_put_back: bool | None = None) -> None:
         """Records what came of a claimed action."""
@@ -153,7 +153,7 @@ class _OnAConnection:
                                    planned=planned)
 
     def complete(self, incident_id: str, /, hypothesis_id: str, outcome: Verdict,
-                 undo_descriptor: UndoDescriptor | None, performed: bool = True, *,
+                 undo_descriptor: UndoDescriptor | None, *, performed: bool = True,
                  left_behind_known: bool, undone: Undone | None = None,
                  automated_sync_put_back: bool | None = None) -> None:
         taken_actions.complete(self._conn, incident_id, hypothesis_id=hypothesis_id,

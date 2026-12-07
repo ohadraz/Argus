@@ -1652,7 +1652,7 @@ def test_the_postmortem_header_counts_the_action_items_already_done() -> None:
 
 @pytest.mark.component
 @pytest.mark.parametrize(("met", "said"), [(None, "Not reviewed yet."), (True, "Reviewed.")])
-def test_the_postmortem_header_says_whether_a_person_has_reviewed_it(met: bool | None,
+def test_the_postmortem_header_says_whether_a_person_has_reviewed_it(*, met: bool | None,
                                                                      said: str) -> None:
     # A box only a person can tick, left unticked, is a document nobody who
     # could disagree with it has read yet.
@@ -3189,7 +3189,7 @@ def test_a_revision_a_candidate_names_opens_its_commit_in_the_timeline_and_the_w
     (True, "action not taken")
 ], ids=["held-back", "not-taken"])
 def test_a_revision_the_reason_a_candidate_went_untested_names_opens_its_commit_in_the_walk(
-        attempted: bool, lead_in: str
+        *, attempted: bool, lead_in: str
 ) -> None:
     # Named whole and leading nowhere in why the candidate went untested,
     # beside its subject and findings naming the same revision short and
@@ -3839,7 +3839,7 @@ def _an_attempt_taken_for(conn: psycopg.Connection,
                           hypothesis_id: str,
                           outcome: Verdict,
                           undone: Undone | None = None,
-                          performed: bool = True) -> None:
+                          *, performed: bool = True) -> None:
     taken_actions.record(
         conn,
         incident_id,

@@ -224,7 +224,8 @@ def test_with_no_reading_or_no_revision_nothing_is_read(reading: str | None,
     ({}, {SOME_PATH: SOME_CONTENT}, False)
 ], ids=["the-same", "different", "not-read-at-the-revision", "not-read-at-the-commit-read"])
 def test_a_use_outside_the_patch_says_whether_its_file_ran_as_the_commit_read_holds_it(
-        at_the_commit_read: dict[str, str], at_the_revision: dict[str, str], as_read: bool) -> None:
+        at_the_commit_read: dict[str, str], at_the_revision: dict[str, str], *,
+        as_read: bool) -> None:
     # The lines outside the patch are read at the commit read, and a write-up
     # applied them to what ran - true only where their file ran as it holds it.
     # A file not read on both sides is never said to have.

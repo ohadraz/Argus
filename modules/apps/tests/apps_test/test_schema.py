@@ -48,7 +48,7 @@ DESTROYING_IT = "dropping and applying the schema"
 @pytest.mark.parametrize("may_be_destroyed", [SOMEBODY_MAY_MIND_LOSING_IT, NOBODY_MINDS_LOSING_IT],
                          ids=["kept-data", "development"])
 def test_the_schema_is_applied_without_a_drop_unless_destroying_is_asked_for(
-        may_be_destroyed: bool) -> None:
+        *, may_be_destroyed: bool) -> None:
     # Whatever the environment allows: what a deployment that keeps its data
     # runs is the job with no flag, and a development stack allowed to destroy
     # still destroys nothing it was not asked to.

@@ -101,7 +101,7 @@ def test_a_reader_at_an_incident_s_first_line_has_passed_it(
             calling(lambda: place_for(connect_from_env, A_READER).move_to(its_first_line))
         ) \
         .when(lambda: has_passed(connect_from_env, A_READER, incident_id)) \
-        .then(_it_has_passed(True))
+        .then(_it_has_passed(expected=True))
 
 
 @pytest.mark.component
@@ -124,7 +124,7 @@ def test_a_reader_at_a_later_line_of_the_incident_has_passed_its_first(
             calling(lambda: place_for(connect_from_env, A_READER).move_to(its_last_line))
         ) \
         .when(lambda: has_passed(connect_from_env, A_READER, incident_id)) \
-        .then(_it_has_passed(True))
+        .then(_it_has_passed(expected=True))
 
 
 @pytest.mark.component
@@ -148,7 +148,7 @@ def test_a_reader_short_of_an_incident_s_first_line_has_not_passed_it(
                 the_earlier_incident_s_line))
         ) \
         .when(lambda: has_passed(connect_from_env, A_READER, incident_id)) \
-        .then(_it_has_passed(False))
+        .then(_it_has_passed(expected=False))
 
 
 @pytest.mark.component
@@ -165,7 +165,7 @@ def test_a_reader_that_never_looked_has_not_passed_an_incident(
 
     Scenario() \
         .when(lambda: has_passed(connect_from_env, A_READER, incident_id)) \
-        .then(_it_has_passed(False))
+        .then(_it_has_passed(expected=False))
 
 
 @pytest.mark.component
@@ -180,7 +180,7 @@ def test_an_incident_that_published_nothing_has_been_passed(
 
     Scenario() \
         .when(lambda: has_passed(connect_from_env, A_READER, incident_id)) \
-        .then(_it_has_passed(True))
+        .then(_it_has_passed(expected=True))
 
 
 def _publish(conn: psycopg.Connection, *published: IncidentEvent) -> None:
@@ -234,8 +234,8 @@ def _its_last_line(conn: psycopg.Connection) -> int:
     return read_back[-1].seq
 
 
-def _it_has_passed(expected: bool) -> Assertion[bool]:
-    def assertion(passed: bool) -> bool:
+def _it_has_passed(*, expected: bool) -> Assertion[bool]:
+    def assertion(passed: object) -> bool:
         if passed is not expected:
             raise AssertionError(
                 f"Expected the reader to have passed the incident's first line: "

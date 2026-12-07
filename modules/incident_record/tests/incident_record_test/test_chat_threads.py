@@ -223,7 +223,7 @@ def test_a_press_on_an_offer_that_expired_is_not_accepted_and_names_the_incident
 def _a_message_offered(ending: OfferedEnding,
                        named: str | None,
                        of: str = SOME_ARGUS_INCIDENT,
-                       expired: bool = False) -> ThreadMessage:
+                       *, expired: bool = False) -> ThreadMessage:
     """SOME_MESSAGE, written by SOME_PERSON on incident `of`, kept with the
     ending offered back to them."""
     meaning = Meaning.RESOLVE if ending == IncidentStatus.RESOLVED else Meaning.WITHDRAW

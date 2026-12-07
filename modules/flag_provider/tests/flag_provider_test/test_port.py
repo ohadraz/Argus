@@ -75,8 +75,8 @@ LATER_IN_THE_WINDOW = SINCE + timedelta(minutes=9, seconds=12, milliseconds=581)
 
 
 def _a_toggle(flag: str,
-              enabled: bool,
               *,
+              enabled: bool,
               at: datetime,
               actor: str = SOMEBODY_ELSE) -> RecordedToggle:
     """One change the provider recorded - here rather than among the helpers
@@ -183,7 +183,7 @@ def test_a_provider_nothing_reaches_is_unavailable_rather_than_nothing_on(
 @EVERY_ADAPTER
 @EVERY_DIRECTION
 def test_a_flags_state_is_what_the_provider_holds_dated_by_its_own_clock_to_the_second(
-    stand_up: _StandsUp, enabled: bool
+    stand_up: _StandsUp, *, enabled: bool
 ) -> None:
     Scenario() \
         .given(provider := stand_up(_a_provider_holding((SOME_FLAG, enabled)))) \
@@ -198,7 +198,7 @@ def test_a_flags_state_is_what_the_provider_holds_dated_by_its_own_clock_to_the_
     pytest.param(SOME_FLAG, True, id="a provider nothing reaches")
 ])
 def test_a_flags_state_the_provider_cannot_give_is_unavailable(
-    stand_up: _StandsUp, flag: str, unreachable: bool
+    stand_up: _StandsUp, flag: str, *, unreachable: bool
 ) -> None:
     Scenario() \
         .given(provider := stand_up(_a_provider_holding((SOME_FLAG, True)),
@@ -211,10 +211,10 @@ def test_a_flags_state_the_provider_cannot_give_is_unavailable(
 @EVERY_ADAPTER
 @EVERY_DIRECTION
 def test_a_set_answers_with_what_restores_the_flag_and_both_reads_then_agree_with_it(
-    stand_up: _StandsUp, enabled: bool
+    stand_up: _StandsUp, *, enabled: bool
 ) -> None:
     def set_then_read() -> tuple[FlagUndo, bool, bool]:
-        undo = provider.set(SOME_FLAG, enabled)
+        undo = provider.set(SOME_FLAG, enabled=enabled)
 
         return (undo, SOME_FLAG in provider.enabled(), provider.state_of(SOME_FLAG).enabled)
 
@@ -236,12 +236,12 @@ def test_a_set_answers_with_what_restores_the_flag_and_both_reads_then_agree_wit
     pytest.param(SOME_FLAG, True, id="a provider nothing reaches")
 ])
 def test_a_set_the_provider_never_took_is_known_not_applied_and_left_nothing(
-    stand_up: _StandsUp, flag: str, unreachable: bool
+    stand_up: _StandsUp, flag: str, *, unreachable: bool
 ) -> None:
     Scenario() \
         .given(provider := stand_up(_a_provider_holding((SOME_FLAG, True)),
                                     unreachable=unreachable)) \
-        .when(attempting(lambda: provider.set(flag, False))) \
+        .when(attempting(lambda: provider.set(flag, enabled=False))) \
         .then(_it_failed_the_write(known_not_applied=True, left_behind=None))
 
 
@@ -252,7 +252,7 @@ def test_a_set_taken_and_never_evaluated_carries_what_puts_it_back(
 ) -> None:
     # The provider holds the new state, and evaluation still says the old one.
     def set_then_read() -> tuple[Exception | None, bool, list[str]]:
-        failure = attempting(lambda: provider.set(SOME_FLAG, False))()
+        failure = attempting(lambda: provider.set(SOME_FLAG, enabled=False))()
 
         return (failure, provider.state_of(SOME_FLAG).enabled, provider.enabled())
 
@@ -278,14 +278,14 @@ def test_the_changes_since_a_moment_are_those_at_or_after_it_oldest_first(
     # millisecond, kept. Recorded oldest first, read oldest first.
     Scenario() \
         .given(provider := stand_up(_a_provider_holding((SOME_FLAG, True), history=(
-            _a_toggle(SOME_FLAG, True, at=JUST_BEFORE_SINCE),
-            _a_toggle(SOME_FLAG, False, at=SINCE),
-            _a_toggle(SOME_FLAG, True, at=INSIDE_THE_WINDOW)
+            _a_toggle(SOME_FLAG, enabled=True, at=JUST_BEFORE_SINCE),
+            _a_toggle(SOME_FLAG, enabled=False, at=SINCE),
+            _a_toggle(SOME_FLAG, enabled=True, at=INSIDE_THE_WINDOW)
         )))) \
         .when(lambda: provider.changes_since(SINCE)) \
         .then(the_answer_was([
-            _as_said(_a_toggle(SOME_FLAG, False, at=SINCE), made_by_argus=False),
-            _as_said(_a_toggle(SOME_FLAG, True, at=INSIDE_THE_WINDOW), made_by_argus=False)
+            _as_said(_a_toggle(SOME_FLAG, enabled=False, at=SINCE), made_by_argus=False),
+            _as_said(_a_toggle(SOME_FLAG, enabled=True, at=INSIDE_THE_WINDOW), made_by_argus=False)
         ]))
 
 
@@ -298,8 +298,8 @@ def test_two_changes_at_one_moment_keep_the_order_they_were_recorded_in(
     # ended off.
     Scenario() \
         .given(provider := stand_up(_a_provider_holding((SOME_FLAG, False), history=(
-            _a_toggle(SOME_FLAG, True, at=INSIDE_THE_WINDOW),
-            _a_toggle(SOME_FLAG, False, at=INSIDE_THE_WINDOW)
+            _a_toggle(SOME_FLAG, enabled=True, at=INSIDE_THE_WINDOW),
+            _a_toggle(SOME_FLAG, enabled=False, at=INSIDE_THE_WINDOW)
         )))) \
         .when(lambda: [(change.flag, change.enabled)
                        for change in provider.changes_since(SINCE)]) \
@@ -312,19 +312,19 @@ def test_argus_s_own_set_is_among_the_changes_after_it_as_argus_s(stand_up: _Sta
     # Recorded under the name the provider knows Argus's credential by, spelled
     # as the provider spells it - which is still told as Argus's.
     def set_then_read() -> list[FlagChange]:
-        provider.set(SOME_FLAG, False)
+        provider.set(SOME_FLAG, enabled=False)
 
         return provider.changes_since(SINCE)
 
     Scenario() \
         .given(provider := stand_up(_a_provider_holding(
             (SOME_FLAG, True),
-            history=(_a_toggle(SOME_FLAG, True, at=INSIDE_THE_WINDOW),),
+            history=(_a_toggle(SOME_FLAG, enabled=True, at=INSIDE_THE_WINDOW),),
             signed_in_as=AS_THE_PROVIDER_RECORDS_IT
         ))) \
         .when(set_then_read) \
         .then(the_answer_was([
-            _as_said(_a_toggle(SOME_FLAG, True, at=INSIDE_THE_WINDOW), made_by_argus=False),
+            _as_said(_a_toggle(SOME_FLAG, enabled=True, at=INSIDE_THE_WINDOW), made_by_argus=False),
             FlagChange(flag=SOME_FLAG, enabled=False, occurred_at=to_iso(SOME_MOMENT),
                        actor=AS_THE_PROVIDER_RECORDS_IT, made_by_argus=True)
         ]))
@@ -334,7 +334,7 @@ def test_argus_s_own_set_is_among_the_changes_after_it_as_argus_s(stand_up: _Sta
 @EVERY_ADAPTER
 def test_a_set_to_the_state_the_flag_holds_records_no_change(stand_up: _StandsUp) -> None:
     def set_then_read() -> list[FlagChange]:
-        provider.set(SOME_FLAG, True)
+        provider.set(SOME_FLAG, enabled=True)
 
         return provider.changes_since(SINCE)
 
@@ -355,11 +355,11 @@ def test_a_set_to_the_state_the_flag_holds_records_no_change(stand_up: _StandsUp
     pytest.param(None, THE_NAME_ARGUS_WRITES_UNDER, None, id="no-name-configured")
 ])
 def test_whose_a_change_is_is_told_by_the_name_the_provider_recorded_it_under(
-    stand_up: _StandsUp, configured: str | None, recorded: str, made_by_argus: bool | None
+    stand_up: _StandsUp, configured: str | None, recorded: str, *, made_by_argus: bool | None
 ) -> None:
     Scenario() \
         .given(provider := stand_up(_a_provider_holding(
-            (SOME_FLAG, True), history=(_a_toggle(SOME_FLAG, True, at=INSIDE_THE_WINDOW,
+            (SOME_FLAG, True), history=(_a_toggle(SOME_FLAG, enabled=True, at=INSIDE_THE_WINDOW,
                                                   actor=recorded),)
         ), argus_actor=configured)) \
         .when(lambda: provider.changes_since(SINCE)[0].made_by_argus) \
@@ -369,28 +369,28 @@ def test_whose_a_change_is_is_told_by_the_name_the_provider_recorded_it_under(
 @pytest.mark.unit
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("history", "others_changed"), [
-    pytest.param((_a_toggle(SOME_FLAG, False, at=INSIDE_THE_WINDOW,
+    pytest.param((_a_toggle(SOME_FLAG, enabled=False, at=INSIDE_THE_WINDOW,
                             actor=THE_NAME_ARGUS_WRITES_UNDER),
-                  _a_toggle(SOME_FLAG, True, at=LATER_IN_THE_WINDOW,
+                  _a_toggle(SOME_FLAG, enabled=True, at=LATER_IN_THE_WINDOW,
                             actor=THE_NAME_ARGUS_WRITES_UNDER)),
                  False, id="only argus changed it"),
-    pytest.param((_a_toggle(SOME_FLAG, False, at=INSIDE_THE_WINDOW,
+    pytest.param((_a_toggle(SOME_FLAG, enabled=False, at=INSIDE_THE_WINDOW,
                             actor=THE_NAME_ARGUS_WRITES_UNDER),
-                  _a_toggle(SOME_FLAG, True, at=LATER_IN_THE_WINDOW, actor=SOMEBODY_ELSE)),
+                  _a_toggle(SOME_FLAG, enabled=True, at=LATER_IN_THE_WINDOW, actor=SOMEBODY_ELSE)),
                  True, id="somebody else changed it later"),
-    pytest.param((_a_toggle(SOME_OTHER_FLAG, True, at=INSIDE_THE_WINDOW,
+    pytest.param((_a_toggle(SOME_OTHER_FLAG, enabled=True, at=INSIDE_THE_WINDOW,
                             actor=SOMEBODY_ELSE),),
                  False, id="somebody else changed another flag")
 ])
 def test_whether_anybody_else_changed_a_flag_is_read_off_whose_each_change_was(
-    stand_up: _StandsUp, history: tuple[RecordedToggle, ...], others_changed: bool
+    stand_up: _StandsUp, history: tuple[RecordedToggle, ...], *, others_changed: bool
 ) -> None:
     Scenario() \
         .given(provider := stand_up(_a_provider_holding((SOME_FLAG, True),
                                                         (SOME_OTHER_FLAG, False),
                                                         history=history))) \
         .when(lambda: provider.others_changed_since(SOME_FLAG, SINCE)) \
-        .then(_it_answered(others_changed))
+        .then(_it_answered(expected=others_changed))
 
 
 @pytest.mark.unit
@@ -400,17 +400,17 @@ def test_whether_anybody_else_changed_a_flag_is_read_off_whose_each_change_was(
     pytest.param(THE_NAME_ARGUS_WRITES_UNDER, True, id="a provider nothing reaches")
 ])
 def test_whether_anybody_else_changed_a_flag_is_not_answered_where_nobody_can_say(
-    stand_up: _StandsUp, argus_actor: str | None, unreachable: bool
+    stand_up: _StandsUp, argus_actor: str | None, *, unreachable: bool
 ) -> None:
     # Somebody else's change in the window, so an adapter that answered at all
     # would answer `True`.
     Scenario() \
         .given(provider := stand_up(_a_provider_holding(
             (SOME_FLAG, True),
-            history=(_a_toggle(SOME_FLAG, True, at=INSIDE_THE_WINDOW, actor=SOMEBODY_ELSE),)
+            history=(_a_toggle(SOME_FLAG, enabled=True, at=INSIDE_THE_WINDOW, actor=SOMEBODY_ELSE),)
         ), argus_actor=argus_actor, unreachable=unreachable)) \
         .when(lambda: provider.others_changed_since(SOME_FLAG, SINCE)) \
-        .then(_it_answered(None))
+        .then(_it_answered(expected=None))
 
 
 @pytest.mark.unit
@@ -433,9 +433,10 @@ def test_a_person_s_change_followed_by_a_hundred_others_still_counts(
     # answers with - so a read of the newest alone would see Argus's changes and
     # nothing else, and answer that nobody else changed the flag.
     as_many_as_a_capped_log_answers = 100
-    somebodys = _a_toggle(SOME_FLAG, False, at=INSIDE_THE_WINDOW, actor=SOMEBODY_ELSE)
+    somebodys = _a_toggle(SOME_FLAG, enabled=False, at=INSIDE_THE_WINDOW, actor=SOMEBODY_ELSE)
     argus_s = tuple(
-        _a_toggle(SOME_FLAG, count % 2 == 1, at=INSIDE_THE_WINDOW + timedelta(seconds=count),
+        _a_toggle(SOME_FLAG, enabled=count % 2 == 1,
+                  at=INSIDE_THE_WINDOW + timedelta(seconds=count),
                   actor=THE_NAME_ARGUS_WRITES_UNDER)
         for count in range(1, as_many_as_a_capped_log_answers + 1)
     )
@@ -463,9 +464,9 @@ def _as_said(toggle: RecordedToggle, *, made_by_argus: bool | None) -> FlagChang
                       made_by_argus=made_by_argus)
 
 
-def _it_answered(expected: bool | None) -> Assertion[bool | None]:
+def _it_answered(*, expected: bool | None) -> Assertion[bool | None]:
     """`is` rather than `==`: `None` and `False` are the whole distinction here."""
-    def assertion(answer: bool | None) -> bool:
+    def assertion(answer: object) -> bool:
         if answer is not expected:
             raise AssertionError(f"Expected the answer [{expected}], got [{answer}].")
 
@@ -474,7 +475,7 @@ def _it_answered(expected: bool | None) -> Assertion[bool | None]:
     return assertion
 
 
-def _it_failed_the_write(known_not_applied: bool,
+def _it_failed_the_write(*, known_not_applied: bool,
                          left_behind: FlagUndo | None) -> Assertion[Exception | None]:
     """The write's failure, and both things it says of the flag, every wrong
     one reported together."""

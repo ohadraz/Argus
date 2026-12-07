@@ -607,7 +607,7 @@ def _github_s_heads_are(handler: type[FakeTargetServiceHandler],
 
 
 def _the_branch_contains_it() -> Assertion[bool]:
-    def assertion(contained: bool) -> bool:
+    def assertion(contained: object) -> bool:
         if contained is not True:
             raise AssertionError(
                 f"Expected the branch to contain the revision, and the caller got {contained}."

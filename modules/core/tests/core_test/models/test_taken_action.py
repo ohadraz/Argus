@@ -241,7 +241,7 @@ def _it_planned(expected: Planned[UndoDescriptor] | None) -> Assertion[TakenActi
     pytest.param(ActionProgress.UNKNOWN, None, id="unknown")
 ])
 def test_how_far_an_action_got_says_whether_its_change_was_made(progress: ActionProgress,
-                                                                made: bool | None) -> None:
+                                                                *, made: bool | None) -> None:
     # One answer every reader asks, so a step added later cannot fall through
     # a comparison some reader made with the steps it knew. A change owing its
     # put-back was made; a claim and a claim nobody answered may have been.
@@ -253,7 +253,7 @@ def test_how_far_an_action_got_says_whether_its_change_was_made(progress: Action
             lambda: progress.its_change_was_made()
         ) \
         .then(
-            _whether_it_was_made_is(made)
+            _whether_it_was_made_is(expected=made)
         )
 
 
@@ -272,7 +272,7 @@ def test_a_row_says_whether_its_change_was_made_as_its_progress_does(
             lambda: TakenAction(**a_row).its_change_was_made()
         ) \
         .then(
-            _whether_it_was_made_is(progress.its_change_was_made())
+            _whether_it_was_made_is(expected=progress.its_change_was_made())
         )
 
 
@@ -316,8 +316,8 @@ def test_a_row_claimed_and_never_moved_on_knows_neither_when_it_was_made_nor_why
         )
 
 
-def _whether_it_was_made_is(expected: bool | None) -> Assertion[bool | None]:
-    def assertion(made: bool | None) -> bool:
+def _whether_it_was_made_is(*, expected: bool | None) -> Assertion[bool | None]:
+    def assertion(made: object) -> bool:
         # `is`, because `None` and `False` are the two answers this keeps
         # apart, and `0 == False`.
         if made is not expected:

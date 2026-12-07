@@ -133,7 +133,7 @@ class Records:
 
         return taken_back > 0
 
-    def outcome(self, hypothesis_id: str, tested: bool, result: str) -> None:
+    def outcome(self, hypothesis_id: str, *, tested: bool, result: str) -> None:
         with unit_of_work(self._connections) as conn:
             the_walks_writes_on(conn).outcome(hypothesis_id, tested=tested, result=result)
 
@@ -201,8 +201,8 @@ class Records:
         outcome: Verdict,
         undo_descriptor: UndoDescriptor | None,
         narrating: IncidentEvent,
-        performed: bool = True,
         *,
+        performed: bool = True,
         left_behind_known: bool,
         undone: Undone | None = None,
         automated_sync_put_back: bool | None = None

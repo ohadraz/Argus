@@ -68,7 +68,7 @@ class InMemoryFlagProvider:
 
         return FlagState(enabled=self._held[flag], read_at=self._now())
 
-    def set(self, flag: str, enabled: bool, /) -> FlagUndo:
+    def set(self, flag: str, /, *, enabled: bool) -> FlagUndo:
         """Recorded only where the flag moved: the provider stores a change of
         a flag's state and nothing for a write that left it as it was."""
         if self._unreachable:

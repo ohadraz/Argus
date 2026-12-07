@@ -411,7 +411,7 @@ def _a_press(action_id: str,
 def _signed(body: bytes,
             secret: str = SOME_SECRET,
             at: datetime = NOW,
-            form: bool = False,
+            *, form: bool = False,
             timestamp: str | None = None) -> dict[str, str]:
     """Slack's signature over `body`, under `SOME_SECRET` at `NOW` unless told
     otherwise."""

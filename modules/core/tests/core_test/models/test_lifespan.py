@@ -31,7 +31,7 @@ A_MINUTE = timedelta(minutes=1)
 def test_two_lives_that_share_a_moment_overlap(one: Lifespan, other: Lifespan) -> None:
     Scenario() \
         .when(lambda: one.overlaps(other)) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
 @pytest.mark.unit
@@ -47,7 +47,7 @@ def test_a_life_that_ended_before_another_began_does_not_overlap_it(one: Lifespa
     # is about another incident, however many keys the two share.
     Scenario() \
         .when(lambda: one.overlaps(other)) \
-        .then(_the_answer_is(False))
+        .then(_the_answer_is(expected=False))
 
 
 @pytest.mark.unit
@@ -62,7 +62,7 @@ def test_lives_that_touch_overlap(one: Lifespan, other: Lifespan) -> None:
     # apart, and an incident and its page are stamped by two clocks.
     Scenario() \
         .when(lambda: one.overlaps(other)) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
 @pytest.mark.unit
@@ -77,7 +77,7 @@ def test_a_life_still_going_overlaps_one_that_ended_after_it_began(one: Lifespan
     # An incident Argus is still on has no end yet, and is going on now.
     Scenario() \
         .when(lambda: one.overlaps(other)) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
 @pytest.mark.unit
@@ -93,7 +93,7 @@ def test_a_life_still_going_does_not_overlap_one_that_ended_before_it_began(
     # not going on at the same time.
     Scenario() \
         .when(lambda: one.overlaps(other)) \
-        .then(_the_answer_is(False))
+        .then(_the_answer_is(expected=False))
 
 
 @pytest.mark.unit
@@ -103,11 +103,11 @@ def test_two_lives_still_going_overlap() -> None:
 
     Scenario() \
         .when(lambda: one.overlaps(other)) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
-def _the_answer_is(expected: bool) -> Assertion[bool]:
-    def assertion(overlaps: bool) -> bool:
+def _the_answer_is(*, expected: bool) -> Assertion[bool]:
+    def assertion(overlaps: object) -> bool:
         if overlaps is not expected:
             raise AssertionError(
                 f"Expected the two lives to {'overlap' if expected else 'not overlap'}, "

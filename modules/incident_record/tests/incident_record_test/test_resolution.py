@@ -75,7 +75,7 @@ def test_a_resolution_that_took_effect_is_published_with_who_reported_it(
                                      publisher_for=_into(published))
         ) \
         .then(all_of(
-            _it_reports(True),
+            _it_reports(expected=True),
             _the_incident_was_published_as_resolved(published, incident_id, SOME_REPORT)
         ))
 
@@ -102,7 +102,7 @@ def test_a_resolution_that_changed_nothing_publishes_nothing(a_clean_database: N
                                      publisher_for=_into(published))
         ) \
         .then(all_of(
-            _it_reports(False),
+            _it_reports(expected=False),
             _nothing_was_published(published)
         ))
 
@@ -254,7 +254,7 @@ def test_a_resolution_whose_account_fails_still_resolves(a_clean_database: None)
                                      publisher_for=failing_on_its_connection)
         ) \
         .then(all_of(
-            _it_reports(True),
+            _it_reports(expected=True),
             _the_incident_is(incident_id, IncidentStatus.RESOLVED)
         ))
 
@@ -291,7 +291,7 @@ def _a_later_claim_on(flag: str, *, is_refused_for: str | None) -> Assertion[boo
     """What a claim on `flag`, by an incident of its own made afterwards,
     finds: refused, naming the incident `is_refused_for` - or claimed, where
     that is `NOBODY`."""
-    def assertion(_resolved: bool) -> bool:
+    def assertion(_resolved: object) -> bool:
         dont_care_alert = Alert(service="tuki-service", alert_name="HighErrorRate")
 
         with connect_from_env() as conn:
@@ -322,7 +322,7 @@ def _a_later_claim_on(flag: str, *, is_refused_for: str | None) -> Assertion[boo
 
 def _it_ended_when_it_was_said_to(published: list[IncidentEvent],
                                   incident_id: str) -> Assertion[bool]:
-    def assertion(_ended: bool) -> bool:
+    def assertion(_ended: object) -> bool:
         said_at = [event.at for event in published
                    if isinstance(event, StatusChanged)
                    and event.to_status == IncidentStatus.RESOLVED]
@@ -350,8 +350,8 @@ def _nobody_is_listening(_conn: psycopg.Connection) -> Publisher:
     return publisher
 
 
-def _it_reports(expected: bool) -> Assertion[bool]:
-    def assertion(resolved: bool) -> bool:
+def _it_reports(*, expected: bool) -> Assertion[bool]:
+    def assertion(resolved: object) -> bool:
         if resolved != expected:
             raise AssertionError(
                 f"Expected the resolution to report that it "
@@ -367,7 +367,7 @@ def _it_reports(expected: bool) -> Assertion[bool]:
 def _the_incident_was_published_as_resolved(
     published: list[IncidentEvent], incident_id: str, reported: Report
 ) -> Assertion[bool]:
-    def assertion(_resolved: bool) -> bool:
+    def assertion(_resolved: object) -> bool:
         resolutions = [
             event for event in published
             if isinstance(event, StatusChanged)
@@ -398,7 +398,7 @@ def _the_incident_was_published_as_resolved(
 
 
 def _nothing_was_published(published: list[IncidentEvent]) -> Assertion[bool]:
-    def assertion(_resolved: bool) -> bool:
+    def assertion(_resolved: object) -> bool:
         if published:
             raise AssertionError(
                 f"Expected nothing to be published, got "
@@ -411,7 +411,7 @@ def _nothing_was_published(published: list[IncidentEvent]) -> Assertion[bool]:
 
 
 def _the_incident_is(incident_id: str, status: IncidentStatus) -> Assertion[bool]:
-    def assertion(_resolved: bool) -> bool:
+    def assertion(_resolved: object) -> bool:
         with connect_from_env() as conn:
             incident = incidents.get(conn, incident_id)
 

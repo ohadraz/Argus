@@ -248,13 +248,13 @@ class RevertFeatureFlagKind:
     """Setting a flag to a state, and setting it back."""
 
     def plan(self, action: RevertFeatureFlag, writes: PerformingWrites, /) -> Planned[FlagUndo]:
-        return writes.plan_flag(action.flag, action.enabled)
+        return writes.plan_flag(action.flag, enabled=action.enabled)
 
     def perform(self,
                 action: RevertFeatureFlag,
                 planned: Planned[FlagUndo],
                 writes: PerformingWrites, /) -> Performed:
-        made = writes.set_state(planned, action.enabled)
+        made = writes.set_state(planned, enabled=action.enabled)
 
         # Said off the plan's flag rather than the write's answer, which the
         # setter types as any change: a flag's sentence reads only the action.
@@ -363,13 +363,13 @@ class RevertFeatureFlagKind:
 
         try:
             try:
-                planned = putting_back.plan_flag(flag, was_enabled)
+                planned = putting_back.plan_flag(flag, enabled=was_enabled)
             except ActionExhausted:
                 # Already back, and by nobody but Argus: put back, as asked.
                 planned = None
 
             if planned is not None:
-                putting_back.set_state(planned, was_enabled)
+                putting_back.set_state(planned, enabled=was_enabled)
         except Exception as error:
             # A lost run is no failure to put this back: the incident is another
             # claim's walk, and the change is that walk's to put back or keep.
@@ -548,7 +548,7 @@ class RollBackDeploymentKind:
 
         if restored.left_because is not None:
             return _left_as_somebody_set_it(application, restored.left_because,
-                                            restored.sync_still_suspended)
+                                            sync_still_suspended=restored.sync_still_suspended)
 
         if restored.revision_put_back and restored.automated_sync_put_back:
             return UndoAttempt(
@@ -687,7 +687,7 @@ class ScaleOutKind:
 
         if restored.left_because is not None:
             return _left_as_somebody_set_it(application, restored.left_because,
-                                            restored.sync_still_suspended)
+                                            sync_still_suspended=restored.sync_still_suspended)
 
         if (restored.count_put_back and restored.automated_sync_put_back
                 and restored.count_left_to_its_autoscaler):
@@ -825,7 +825,7 @@ class PinAutoscalerKind:
 
         if restored.left_because is not None:
             return _left_as_somebody_set_it(application, restored.left_because,
-                                            restored.sync_still_suspended)
+                                            sync_still_suspended=restored.sync_still_suspended)
 
         if restored.floor_put_back and restored.automated_sync_put_back:
             return UndoAttempt(
@@ -978,7 +978,7 @@ class PinToAcceleratorKind:
 
         if restored.left_because is not None:
             return _left_as_somebody_set_it(application, restored.left_because,
-                                            restored.sync_still_suspended)
+                                            sync_still_suspended=restored.sync_still_suspended)
 
         if restored.pin_put_back and restored.automated_sync_put_back:
             return UndoAttempt(
@@ -1205,6 +1205,7 @@ def arrival_of(action: Action,
 
 def _left_as_somebody_set_it(subject: str,
                              found: str,
+                             *,
                              sync_still_suspended: bool) -> UndoAttempt:
     """A change to a deployment the write tier found somebody else's since, and
     so wrote nothing to - said in the tier's own words for what it found, and

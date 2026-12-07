@@ -154,7 +154,7 @@ def test_a_message_that_failed_is_said_kept_and_the_look_goes_on_to_the_next(
     (ConnectionError("the database could not be reached"), True)
 ], ids=["unavailable", "rejected", "anything-else"])
 def test_a_failure_is_kept_counted_unless_the_models_and_to_be_tried_again_a_while_later(
-        look: _Look, dont_care_failing: str, failure: Exception, counted: bool) -> None:
+        look: _Look, dont_care_failing: str, failure: Exception, *, counted: bool) -> None:
     written = _a_person_writing("some words")
     kept: list[_Kept] = []
     given_up_on: list[ThreadMessage] = []

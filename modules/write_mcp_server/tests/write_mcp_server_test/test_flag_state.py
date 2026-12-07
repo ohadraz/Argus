@@ -125,7 +125,7 @@ SOME_LAST_ARGUS_CHANGE_AT = SOME_OTHER_CHANGE_AT + timedelta(minutes=1)
 NOTHING_CHANGED: list[FlagChange] = []
 
 
-def _a_change(flag: str, by: bool | None, at: datetime,
+def _a_change(flag: str, *, by: bool | None, at: datetime,
               to: bool = THE_STATE_ASKED_FOR) -> FlagChange:
     """One change in the provider's history, as its adapter reads it: which flag,
     which state it moved the flag `to`, when by the provider's clock, and whether
@@ -138,28 +138,28 @@ def _a_change(flag: str, by: bool | None, at: datetime,
 
 @pytest.mark.unit
 @pytest.mark.parametrize("found", [False, True], ids=["off", "on"])
-def test_a_plan_records_the_state_the_admin_read_found(found: bool) -> None:
+def test_a_plan_records_the_state_the_admin_read_found(*, found: bool) -> None:
     # The state the flag is in, never the opposite of the one asked for: a flag
     # somebody already moved is planned from where it is, and put back there.
     # Nothing is written, so nothing is dated.
     Scenario() \
-        .given(flags := _a_provider_reading(found)) \
-        .when(lambda: plan_flag(SOME_FLAG, not found, flags)) \
-        .then(_the_plan_puts_back(SOME_FLAG, found))
+        .given(flags := _a_provider_reading(enabled=found)) \
+        .when(lambda: plan_flag(SOME_FLAG, enabled=not found, flags=flags)) \
+        .then(_the_plan_puts_back(SOME_FLAG, was_enabled=found))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("found", [False, True], ids=["off", "on"])
 def test_a_plan_finding_the_flag_already_in_the_state_asked_for_is_refused_as_exhausted(
-        found: bool) -> None:
+        *, found: bool) -> None:
     # A flag already where it was asked to go has nothing left to change.
     # Refused rather than planned as a no-op: a caller told it was done would
     # record a mitigation that never happened and judge the service against it,
     # and the action spent is what lets the walk move on to another candidate.
     # The state is named as Argus names it everywhere else.
     Scenario() \
-        .given(flags := _a_provider_reading(found)) \
-        .when(attempting(lambda: plan_flag(SOME_FLAG, found, flags))) \
+        .given(flags := _a_provider_reading(enabled=found)) \
+        .when(attempting(lambda: plan_flag(SOME_FLAG, enabled=found, flags=flags))) \
         .then(all_of(
             it_was_refused_as(FlagNotSet),
             _the_refusal_says_the_action_is_exhausted(),
@@ -174,8 +174,8 @@ def test_a_plan_is_dated_by_the_providers_own_time_for_the_read() -> None:
     # made over is stamped by the provider, and two clocks compared hide
     # whatever they disagree by.
     Scenario() \
-        .given(flags := _a_provider_reading(DONT_CARE_ENABLED, read_at=SOME_READ_AT)) \
-        .when(lambda: plan_flag(DONT_CARE_FLAG, not DONT_CARE_ENABLED, flags)) \
+        .given(flags := _a_provider_reading(enabled=DONT_CARE_ENABLED, read_at=SOME_READ_AT)) \
+        .when(lambda: plan_flag(DONT_CARE_FLAG, enabled=not DONT_CARE_ENABLED, flags=flags)) \
         .then(_the_plan_is_dated(SOME_READ_AT))
 
 
@@ -184,8 +184,8 @@ def test_a_plan_reads_the_flag_through_the_admin_api_and_not_the_evaluation() ->
     # Evaluation is cached and says only which flags are on; the admin read is
     # the provider's own record of the flag.
     Scenario() \
-        .given(flags := _a_provider_reading(DONT_CARE_ENABLED)) \
-        .when(lambda: plan_flag(SOME_FLAG, not DONT_CARE_ENABLED, flags)) \
+        .given(flags := _a_provider_reading(enabled=DONT_CARE_ENABLED)) \
+        .when(lambda: plan_flag(SOME_FLAG, enabled=not DONT_CARE_ENABLED, flags=flags)) \
         .then(all_of(
             _the_admin_read_was_asked_for(flags, SOME_FLAG),
             _the_evaluation_was_never_read(flags)
@@ -195,8 +195,8 @@ def test_a_plan_reads_the_flag_through_the_admin_api_and_not_the_evaluation() ->
 @pytest.mark.unit
 def test_a_plan_changes_nothing() -> None:
     Scenario() \
-        .given(flags := _a_provider_reading(DONT_CARE_ENABLED)) \
-        .when(lambda: plan_flag(DONT_CARE_FLAG, not DONT_CARE_ENABLED, flags)) \
+        .given(flags := _a_provider_reading(enabled=DONT_CARE_ENABLED)) \
+        .when(lambda: plan_flag(DONT_CARE_FLAG, enabled=not DONT_CARE_ENABLED, flags=flags)) \
         .then(_nothing_was_written(flags))
 
 
@@ -208,10 +208,12 @@ def test_a_plan_whose_read_failed_is_refused_as_having_changed_nothing() -> None
         .given(flags := _a_provider_whose_read_fails(
             FlagProviderUnavailable(SOME_PROVIDER_WORDS)
         )) \
-        .when(attempting(lambda: plan_flag(DONT_CARE_FLAG, DONT_CARE_ENABLED, flags))) \
+        .when(attempting(
+            lambda: plan_flag(DONT_CARE_FLAG, enabled=DONT_CARE_ENABLED, flags=flags)
+        )) \
         .then(all_of(
             it_was_refused_as(FlagNotSet),
-            what_it_left_is_known(True),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             the_error_mentioned(SOME_PROVIDER_WORDS),
             _nothing_was_written(flags)
@@ -221,20 +223,21 @@ def test_a_plan_whose_read_failed_is_refused_as_having_changed_nothing() -> None
 @pytest.mark.unit
 @pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
 def test_a_flag_nobody_changed_since_the_plan_is_asked_of_the_provider_in_the_state_asked_for(
-        enabled: bool) -> None:
+        *, enabled: bool) -> None:
     # Both directions, one tool: a flag causes an incident by changing, and the
     # damaging direction is not always "on".
     Scenario() \
         .given(flags := _a_provider_whose_history_since_the_plan_is(NOTHING_CHANGED)) \
-        .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=not enabled), enabled, flags)) \
-        .then(lambda _: _the_provider_was_asked_to_set(flags, SOME_FLAG, enabled))
+        .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=not enabled), enabled=enabled,
+                               flags=flags)) \
+        .then(lambda _: _the_provider_was_asked_to_set(flags, SOME_FLAG, enabled=enabled))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("by", [BY_SOMEBODY_ELSE, BY_NOBODY_ANYONE_CAN_NAME],
                          ids=["somebody-else", "nobody-anyone-can-name"])
 def test_a_change_to_another_flag_since_the_plan_does_not_hold_the_write_back(
-        by: bool | None) -> None:
+        *, by: bool | None) -> None:
     # The history is the environment's, every flag in it; only the flag being
     # changed has a say in whether its plan still stands.
     Scenario() \
@@ -242,14 +245,15 @@ def test_a_change_to_another_flag_since_the_plan_does_not_hold_the_write_back(
             _a_change(SOME_OTHER_FLAG, by=by, at=SOME_OTHER_CHANGE_AT)
         ])) \
         .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND),
-                               THE_STATE_ASKED_FOR, flags)) \
-        .then(lambda _: _the_provider_was_asked_to_set(flags, SOME_FLAG, THE_STATE_ASKED_FOR))
+                               enabled=THE_STATE_ASKED_FOR, flags=flags)) \
+        .then(lambda _: _the_provider_was_asked_to_set(flags, SOME_FLAG,
+                                                       enabled=THE_STATE_ASKED_FOR))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
 def test_a_change_to_the_state_the_plan_found_is_refused_before_anything_is_asked(
-        enabled: bool) -> None:
+        *, enabled: bool) -> None:
     # The plan refuses a change to where the flag already is, and the write does
     # not take it on the caller's word: written, it would change nothing and be
     # answered as a mitigation made. Refused before the history is read, so the
@@ -257,12 +261,12 @@ def test_a_change_to_the_state_the_plan_found_is_refused_before_anything_is_aske
     Scenario() \
         .given(flags := _a_provider_whose_history_since_the_plan_is(NOTHING_CHANGED)) \
         .when(attempting(lambda: set_flag(
-            _a_plan(DONT_CARE_FLAG, was_enabled=enabled), enabled, flags
+            _a_plan(DONT_CARE_FLAG, was_enabled=enabled), enabled=enabled, flags=flags
         ))) \
         .then(all_of(
             it_was_refused_as(FlagNotSet),
-            _it_is_refused_as_changed_since(False),
-            what_it_left_is_known(True),
+            _it_is_refused_as_changed_since(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             the_error_mentioned(flag_state_name(enabled=enabled)),
             _nothing_was_asked_of_the_provider(flags)
@@ -277,7 +281,7 @@ def test_what_comes_back_is_the_undo_the_providers_write_produced() -> None:
         .given(flags := _a_provider_whose_history_since_the_plan_is(NOTHING_CHANGED,
                                                                     answering=SOME_UNDO)) \
         .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND),
-                               THE_STATE_ASKED_FOR, flags)) \
+                               enabled=THE_STATE_ASKED_FOR, flags=flags)) \
         .then(the_answer_was(SOME_UNDO))
 
 
@@ -296,10 +300,10 @@ def test_a_flag_argus_alone_changed_since_the_plan_is_answered_as_made_and_not_w
             _a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_LATER_ARGUS_CHANGE_AT)
         ])) \
         .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND),
-                               THE_STATE_ASKED_FOR, flags)) \
+                               enabled=THE_STATE_ASKED_FOR, flags=flags)) \
         .then(all_of(
             _nothing_was_written(flags),
-            _it_puts_back(SOME_FLAG, SOME_STATE_FOUND, written_at=SOME_ARGUS_CHANGE_AT)
+            _it_puts_back(SOME_FLAG, was_enabled=SOME_STATE_FOUND, written_at=SOME_ARGUS_CHANGE_AT)
         ))
 
 
@@ -307,7 +311,7 @@ def test_a_flag_argus_alone_changed_since_the_plan_is_answered_as_made_and_not_w
 @pytest.mark.parametrize("by", [BY_ARGUS, BY_SOMEBODY_ELSE, BY_NOBODY_ANYONE_CAN_NAME],
                          ids=["argus", "somebody-else", "nobody-anyone-can-name"])
 def test_a_change_to_the_state_the_plan_found_within_its_second_does_not_hold_the_write_back(
-        by: bool | None) -> None:
+        *, by: bool | None) -> None:
     # The provider dates its read to the whole second, so a change made a moment
     # before the read sits in the history after it. It is the state the plan
     # read, not a move off it: a put-back made in the second Argus's own change
@@ -320,8 +324,9 @@ def test_a_change_to_the_state_the_plan_found_within_its_second_does_not_hold_th
             _a_change(SOME_FLAG, by=by, at=a_moment_before_the_read, to=SOME_STATE_FOUND)
         ])) \
         .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND),
-                               THE_STATE_ASKED_FOR, flags)) \
-        .then(lambda _: _the_provider_was_asked_to_set(flags, SOME_FLAG, THE_STATE_ASKED_FOR))
+                               enabled=THE_STATE_ASKED_FOR, flags=flags)) \
+        .then(lambda _: _the_provider_was_asked_to_set(flags, SOME_FLAG,
+                                                       enabled=THE_STATE_ASKED_FOR))
 
 
 @pytest.mark.unit
@@ -336,10 +341,10 @@ def test_argus_s_change_to_the_state_the_plan_found_before_its_flip_dates_the_fl
             _a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_ARGUS_CHANGE_AT)
         ])) \
         .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND),
-                               THE_STATE_ASKED_FOR, flags)) \
+                               enabled=THE_STATE_ASKED_FOR, flags=flags)) \
         .then(all_of(
             _nothing_was_written(flags),
-            _it_puts_back(SOME_FLAG, SOME_STATE_FOUND, written_at=SOME_ARGUS_CHANGE_AT)
+            _it_puts_back(SOME_FLAG, was_enabled=SOME_STATE_FOUND, written_at=SOME_ARGUS_CHANGE_AT)
         ))
 
 
@@ -354,8 +359,9 @@ def test_a_flip_argus_s_own_change_put_back_is_written_again() -> None:
             _a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_LATER_ARGUS_CHANGE_AT, to=SOME_STATE_FOUND)
         ])) \
         .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND),
-                               THE_STATE_ASKED_FOR, flags)) \
-        .then(lambda _: _the_provider_was_asked_to_set(flags, SOME_FLAG, THE_STATE_ASKED_FOR))
+                               enabled=THE_STATE_ASKED_FOR, flags=flags)) \
+        .then(lambda _: _the_provider_was_asked_to_set(flags, SOME_FLAG,
+                                                       enabled=THE_STATE_ASKED_FOR))
 
 
 @pytest.mark.unit
@@ -372,10 +378,11 @@ def test_a_flip_argus_made_again_after_its_own_put_back_is_answered_as_made_date
             _a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_LAST_ARGUS_CHANGE_AT)
         ])) \
         .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND),
-                               THE_STATE_ASKED_FOR, flags)) \
+                               enabled=THE_STATE_ASKED_FOR, flags=flags)) \
         .then(all_of(
             _nothing_was_written(flags),
-            _it_puts_back(SOME_FLAG, SOME_STATE_FOUND, written_at=SOME_LAST_ARGUS_CHANGE_AT)
+            _it_puts_back(SOME_FLAG, was_enabled=SOME_STATE_FOUND,
+                          written_at=SOME_LAST_ARGUS_CHANGE_AT)
         ))
 
 
@@ -405,7 +412,7 @@ def test_a_flip_argus_made_again_after_its_own_put_back_is_answered_as_made_date
     ids=["alone", "after-argus", "before-argus", "put-back-after-argus", "away-and-back"]
 )
 def test_a_flag_somebody_else_changed_since_the_plan_is_refused_as_changed_since(
-        history: list[FlagChange], left_behind: FlagUndo | None, performed: bool) -> None:
+        history: list[FlagChange], left_behind: FlagUndo | None, *, performed: bool) -> None:
     # Somebody's decision, made after Argus read the flag - whichever side of
     # Argus's own change it landed. Writing over it would overwrite them. Where
     # Argus's own flip landed too, that change is what the refusal leaves
@@ -418,14 +425,14 @@ def test_a_flag_somebody_else_changed_since_the_plan_is_refused_as_changed_since
         .given(flags := _a_provider_whose_history_since_the_plan_is(history)) \
         .when(attempting(lambda: set_flag(
             _a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND, since=SOME_READ_AT),
-            THE_STATE_ASKED_FOR, flags
+            enabled=THE_STATE_ASKED_FOR, flags=flags
         ))) \
         .then(all_of(
             it_was_refused_as(FlagNotSet),
-            _it_is_refused_as_changed_since(True),
-            what_it_left_is_known(True),
+            _it_is_refused_as_changed_since(expected=True),
+            what_it_left_is_known(expected=True),
             it_left_behind(left_behind),
-            its_change_is_said_performed(performed),
+            its_change_is_said_performed(expected=performed),
             _nothing_was_written(flags)
         ))
 
@@ -441,12 +448,13 @@ def test_a_flag_whose_change_nobody_could_attribute_is_refused_as_changing_nothi
                       to=DONT_CARE_ENABLED)
         ])) \
         .when(attempting(lambda: set_flag(
-            _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), DONT_CARE_ENABLED, flags
+            _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), enabled=DONT_CARE_ENABLED,
+            flags=flags
         ))) \
         .then(all_of(
             it_was_refused_as(FlagNotSet),
-            _it_is_refused_as_changed_since(False),
-            what_it_left_is_known(True),
+            _it_is_refused_as_changed_since(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _nothing_was_written(flags)
         ))
@@ -462,11 +470,12 @@ def test_a_flag_whose_history_could_not_be_read_is_refused_as_changing_nothing()
             FlagProviderUnavailable(SOME_PROVIDER_WORDS)
         )) \
         .when(attempting(lambda: set_flag(
-            _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), DONT_CARE_ENABLED, flags
+            _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), enabled=DONT_CARE_ENABLED,
+            flags=flags
         ))) \
         .then(all_of(
             it_was_refused_as(FlagNotSet),
-            what_it_left_is_known(True),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             the_error_mentioned(SOME_PROVIDER_WORDS),
             _nothing_was_written(flags)
@@ -482,7 +491,7 @@ def test_the_history_is_read_once_from_the_plans_read_and_before_the_write() -> 
     Scenario() \
         .given(flags := _a_provider_whose_history_since_the_plan_is(NOTHING_CHANGED)) \
         .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND, since=SOME_READ_AT),
-                               THE_STATE_ASKED_FOR, flags)) \
+                               enabled=THE_STATE_ASKED_FOR, flags=flags)) \
         .then(_the_history_was_read_once_before_the_write(flags, SOME_READ_AT))
 
 
@@ -492,7 +501,7 @@ def test_a_change_is_never_made_over_the_evaluation() -> None:
     Scenario() \
         .given(flags := _a_provider_whose_history_since_the_plan_is(NOTHING_CHANGED)) \
         .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND),
-                               THE_STATE_ASKED_FOR, flags)) \
+                               enabled=THE_STATE_ASKED_FOR, flags=flags)) \
         .then(_the_evaluation_was_never_read(flags))
 
 
@@ -505,11 +514,12 @@ def test_a_write_the_provider_never_took_is_refused_as_having_changed_nothing() 
             FlagWriteFailed(SOME_PROVIDER_WORDS, known_not_applied=True)
         )) \
         .when(attempting(lambda: set_flag(
-            _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), DONT_CARE_ENABLED, flags
+            _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), enabled=DONT_CARE_ENABLED,
+            flags=flags
         ))) \
         .then(all_of(
             it_was_refused_as(FlagNotSet),
-            what_it_left_is_known(True),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -523,11 +533,12 @@ def test_a_write_whose_answer_was_lost_is_not_said_to_have_changed_nothing() -> 
             FlagWriteFailed(SOME_PROVIDER_WORDS, known_not_applied=False)
         )) \
         .when(attempting(lambda: set_flag(
-            _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), DONT_CARE_ENABLED, flags
+            _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), enabled=DONT_CARE_ENABLED,
+            flags=flags
         ))) \
         .then(all_of(
             it_was_refused_as(FlagNotSet),
-            what_it_left_is_known(False),
+            what_it_left_is_known(expected=False),
             it_left_behind(None)
         ))
 
@@ -541,10 +552,10 @@ def test_a_write_taken_and_never_seen_in_effect_is_refused_carrying_what_puts_it
             FlagWriteFailed(SOME_PROVIDER_WORDS, left_behind=SOME_UNDO)
         )) \
         .when(attempting(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND),
-                                          THE_STATE_ASKED_FOR, flags))) \
+                                          enabled=THE_STATE_ASKED_FOR, flags=flags))) \
         .then(all_of(
             it_was_refused_as(FlagNotSet),
-            what_it_left_is_known(True),
+            what_it_left_is_known(expected=True),
             it_left_behind(SOME_UNDO)
         ))
 
@@ -556,7 +567,8 @@ def test_a_refusal_carries_what_the_provider_said() -> None:
     Scenario() \
         .given(flags := _a_provider_whose_write_fails(FlagWriteFailed(SOME_PROVIDER_WORDS))) \
         .when(attempting(lambda: set_flag(
-            _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), DONT_CARE_ENABLED, flags
+            _a_plan(DONT_CARE_FLAG, was_enabled=not DONT_CARE_ENABLED), enabled=DONT_CARE_ENABLED,
+            flags=flags
         ))) \
         .then(the_error_mentioned(SOME_PROVIDER_WORDS))
 
@@ -571,20 +583,20 @@ def test_a_flag_set_is_logged(caplog: pytest.LogCaptureFixture) -> None:
             flags := _a_provider_whose_history_since_the_plan_is(NOTHING_CHANGED)
         ) \
         .when(lambda: set_flag(_a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND),
-                               THE_STATE_ASKED_FOR, flags)) \
+                               enabled=THE_STATE_ASKED_FOR, flags=flags)) \
         .then(one_record_was_logged(caplog, "write_mcp_server.flag_state", logging.INFO,
                                     "flag set",
                                     values={"flag": SOME_FLAG, "enabled": THE_STATE_ASKED_FOR}))
 
 
-def _a_plan(flag: str, was_enabled: bool, since: datetime = SOME_READ_AT) -> Planned[FlagUndo]:
+def _a_plan(flag: str, *, was_enabled: bool, since: datetime = SOME_READ_AT) -> Planned[FlagUndo]:
     """A plan as `plan_flag` makes it: what the flag was found in, nothing
     written yet to date or place it, and the provider's time for the read."""
     return Planned[FlagUndo](descriptor=FlagUndo(flag=flag, was_enabled=was_enabled),
                              since=since)
 
 
-def _a_provider_reading(enabled: bool, read_at: datetime = SOME_READ_AT) -> Mock:
+def _a_provider_reading(*, enabled: bool, read_at: datetime = SOME_READ_AT) -> Mock:
     flags: Mock = create_autospec(FlagProviderWrites, instance=True)
     flags.state_of.return_value = FlagState(enabled=enabled, read_at=read_at)
 
@@ -622,7 +634,7 @@ def _a_provider_whose_write_fails(failure: FlagWriteFailed) -> Mock:
     return flags
 
 
-def _the_plan_puts_back(flag: str, was_enabled: bool) -> Assertion[Planned[FlagUndo]]:
+def _the_plan_puts_back(flag: str, *, was_enabled: bool) -> Assertion[Planned[FlagUndo]]:
     def assertion(plan: Planned[FlagUndo]) -> bool:
         wanted = {"flag": flag, "was_enabled": was_enabled, "written_at": None}
         wrong = {
@@ -655,7 +667,7 @@ def _the_plan_is_dated(since: datetime) -> Assertion[Planned[FlagUndo]]:
     return assertion
 
 
-def _it_puts_back(flag: str, was_enabled: bool, written_at: datetime) -> Assertion[FlagUndo]:
+def _it_puts_back(flag: str, *, was_enabled: bool, written_at: datetime) -> Assertion[FlagUndo]:
     """What a put-back does, and the time its history is later asked from."""
     def assertion(undo: FlagUndo) -> bool:
         wanted = {"flag": flag, "was_enabled": was_enabled, "written_at": written_at}
@@ -676,7 +688,7 @@ def _it_puts_back(flag: str, was_enabled: bool, written_at: datetime) -> Asserti
     return assertion
 
 
-def _it_is_refused_as_changed_since(expected: bool) -> Assertion[object]:
+def _it_is_refused_as_changed_since(*, expected: bool) -> Assertion[object]:
     """Both ways: a refusal of a change nobody could attribute is not a change
     somebody else made, and the walk does something different with each."""
     def assertion(raised: object) -> bool:
@@ -763,7 +775,7 @@ def _the_evaluation_was_never_read(flags: Mock) -> Assertion[object]:
 
 def _nothing_was_written(flags: Mock) -> Assertion[object]:
     def assertion(dont_care_answer: object) -> bool:
-        written = [call.args for call in flags.set.call_args_list]
+        written = [(call.args, call.kwargs) for call in flags.set.call_args_list]
 
         if written:
             raise AssertionError(f"Expected nothing written, and the provider was asked {written}.")
@@ -787,12 +799,12 @@ def _nothing_was_asked_of_the_provider(flags: Mock) -> Assertion[object]:
     return assertion
 
 
-def _the_provider_was_asked_to_set(flags: Mock, flag: str, enabled: bool) -> bool:
+def _the_provider_was_asked_to_set(flags: Mock, flag: str, *, enabled: bool) -> bool:
     """Read off `call_args` rather than through `assert_called_with`, which does
     not survive a spec built from a `Protocol`: `self` is left on the signature."""
-    asked = [call.args for call in flags.set.call_args_list]
+    asked = [(call.args, call.kwargs) for call in flags.set.call_args_list]
 
-    if asked != [(flag, enabled)]:
+    if asked != [((flag,), {"enabled": enabled})]:
         raise AssertionError(
             f"Expected the provider to be asked once to set [{flag}] to [{enabled}], "
             f"and it was asked {asked}."
@@ -1060,7 +1072,7 @@ def test_a_flag_changed_since_the_plan_by_anybody_else_is_refused_as_the_write_r
         .then(all_of(
             it_was_refused_as(FlagNotSet),
             it_refused_as_the_write_does(
-                lambda: set_flag(THE_CLAIM_S_PLAN, THE_STATE_ASKED_FOR, flags)
+                lambda: set_flag(THE_CLAIM_S_PLAN, enabled=THE_STATE_ASKED_FOR, flags=flags)
             ),
             _nothing_was_written(flags)
         ))
@@ -1076,7 +1088,7 @@ def test_a_flag_whose_history_could_not_be_read_is_refused_as_the_write_refuses_
         .then(all_of(
             it_was_refused_as(FlagNotSet),
             it_refused_as_the_write_does(
-                lambda: set_flag(THE_CLAIM_S_PLAN, THE_STATE_ASKED_FOR, flags)
+                lambda: set_flag(THE_CLAIM_S_PLAN, enabled=THE_STATE_ASKED_FOR, flags=flags)
             ),
             _nothing_was_written(flags)
         ))

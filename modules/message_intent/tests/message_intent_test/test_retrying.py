@@ -39,7 +39,7 @@ A_MOMENT = timedelta(seconds=1)
     (ConnectionError("the database could not be reached"), False),
     (ValueError("a fault in Argus"), False)
 ], ids=["unavailable", "rejected", "the-database", "a-fault"])
-def test_only_the_models_failures_are_the_models(failure: Exception, the_models: bool) -> None:
+def test_only_the_models_failures_are_the_models(failure: Exception, *, the_models: bool) -> None:
     Scenario() \
         .when(lambda: is_the_models(failure)) \
         .then(the_answer_was(the_models))
@@ -58,7 +58,7 @@ def test_a_message_that_failed_is_tried_again_a_while_later() -> None:
     (MOST_COUNTED_FAILURES, True)
 ], ids=["one-short", "enough"])
 def test_a_message_is_given_up_on_after_enough_counted_failures(counted: int,
-                                                                given_up_on: bool) -> None:
+                                                                *, given_up_on: bool) -> None:
     Scenario() \
         .when(lambda: given_up(FailedSoFar(counted=counted, since=SOME_NOW), SOME_NOW)) \
         .then(the_answer_was(given_up_on))
@@ -70,7 +70,7 @@ def test_a_message_is_given_up_on_after_enough_counted_failures(counted: int,
     (LONGEST_TRIED, True)
 ], ids=["a-moment-short", "a-day"])
 def test_a_message_is_given_up_on_a_day_after_its_first_failure_whatever_failed(
-        failing_for: timedelta, given_up_on: bool) -> None:
+        failing_for: timedelta, *, given_up_on: bool) -> None:
     # Counting none: every failure the model's, which alone never gives it up.
     Scenario() \
         .when(lambda: given_up(FailedSoFar(counted=0, since=SOME_NOW - failing_for), SOME_NOW)) \

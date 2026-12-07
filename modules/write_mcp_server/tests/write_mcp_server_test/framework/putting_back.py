@@ -64,7 +64,7 @@ def it_was_left_because(*mentioning: str) -> Assertion[AnAnswerToAPutBack]:
     return assertion
 
 
-def the_suspension_is_said_to_stand(expected: bool) -> Assertion[AnAnswerToAPutBack]:
+def the_suspension_is_said_to_stand(*, expected: bool) -> Assertion[AnAnswerToAPutBack]:
     """Whether the restore said the reconciliation Argus suspended is still
     suspended - read off the platform where the change was left."""
     def assertion(restored: AnAnswerToAPutBack) -> bool:

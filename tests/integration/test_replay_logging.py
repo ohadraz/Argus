@@ -157,7 +157,7 @@ def _recorded_calls(conn: psycopg.Connection, incident_id: str) -> list[ReplayEn
 def _the_replay_log_holds(conn: psycopg.Connection,
                           incident_id: str,
                           at_least: int,
-                          exactly: bool = False) -> Assertion[object]:
+                          *, exactly: bool = False) -> Assertion[object]:
     def assertion(_result: object) -> bool:
         held = len(_recorded_calls(conn, incident_id))
 

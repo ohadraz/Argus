@@ -11,7 +11,7 @@ from web_app_test.framework.senders import ONLY_RESOLVED
 
 def an_alert_delivery(service: str = "kukibuki",
                       rule: str | None = None,
-                      resolved: bool = False) -> dict[str, Any]:
+                      *, resolved: bool = False) -> dict[str, Any]:
     """One alert about `service`, as the suite's stand-in sender is sent it - or,
     where `resolved`, a delivery saying only that its rule stopped firing.
 

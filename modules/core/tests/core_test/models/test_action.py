@@ -253,7 +253,7 @@ def test_a_rollback_leaves_something_a_withdrawal_has_to_put_back() -> None:
     Scenario() \
         .given(ROLL_BACK_DEPLOYMENT) \
         .when(lambda: leaves_something_to_put_back(ROLL_BACK_DEPLOYMENT)) \
-        .then(_it_leaves_something_to_put_back(True))
+        .then(_it_leaves_something_to_put_back(expected=True))
 
 
 @pytest.mark.unit
@@ -261,7 +261,7 @@ def test_a_restart_leaves_nothing_to_put_back() -> None:
     Scenario() \
         .given(RESTART_SERVICE) \
         .when(lambda: leaves_something_to_put_back(RESTART_SERVICE)) \
-        .then(_it_leaves_something_to_put_back(False))
+        .then(_it_leaves_something_to_put_back(expected=False))
 
 
 @pytest.mark.unit
@@ -322,7 +322,7 @@ def test_a_scale_out_leaves_something_a_withdrawal_has_to_put_back() -> None:
     Scenario() \
         .given(SCALE_OUT) \
         .when(lambda: leaves_something_to_put_back(SCALE_OUT)) \
-        .then(_it_leaves_something_to_put_back(True))
+        .then(_it_leaves_something_to_put_back(expected=True))
 
 
 @pytest.mark.unit
@@ -452,7 +452,7 @@ def test_a_discard_leaves_nothing_to_put_back() -> None:
     Scenario() \
         .given(DISCARD_CACHE_ENTRIES) \
         .when(lambda: leaves_something_to_put_back(DISCARD_CACHE_ENTRIES)) \
-        .then(_it_leaves_something_to_put_back(False))
+        .then(_it_leaves_something_to_put_back(expected=False))
 
 
 @pytest.mark.unit
@@ -586,7 +586,7 @@ def test_a_pin_to_an_accelerator_leaves_something_to_put_back() -> None:
     Scenario() \
         .given(PIN_TO_ACCELERATOR) \
         .when(lambda: leaves_something_to_put_back(PIN_TO_ACCELERATOR)) \
-        .then(_it_leaves_something_to_put_back(True))
+        .then(_it_leaves_something_to_put_back(expected=True))
 
 
 @pytest.mark.unit
@@ -873,7 +873,7 @@ def _a_scale_out_of(application: str) -> ScaleOut:
 
 
 def _it_has_no_direction() -> Assertion[bool | None]:
-    def assertion(direction: bool | None) -> bool:
+    def assertion(direction: object) -> bool:
         if direction is not None:
             raise AssertionError(
                 f"Expected an action with no direction to move in, and it "
@@ -898,8 +898,8 @@ def _it_names_the_accelerator(expected: str | None) -> Assertion[str | None]:
     return assertion
 
 
-def _it_leaves_something_to_put_back(expected: bool) -> Assertion[bool]:
-    def assertion(leaves: bool) -> bool:
+def _it_leaves_something_to_put_back(*, expected: bool) -> Assertion[bool]:
+    def assertion(leaves: object) -> bool:
         if leaves != expected:
             raise AssertionError(
                 f"Expected leaving something to put back to be [{expected}], "

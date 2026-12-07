@@ -287,7 +287,7 @@ class Unleash:
 
         return FlagState(enabled=enabled, read_at=read_at)
 
-    def set(self, flag: str, enabled: bool, /) -> FlagUndo:
+    def set(self, flag: str, /, *, enabled: bool) -> FlagUndo:
         """Sets `flag` on or off in the configured environment and waits until it is.
 
         Returns the undo descriptor: the state that existed before, which is what
@@ -304,7 +304,7 @@ class Unleash:
         and nobody saw evaluating has flipped it, so the failure carries what puts
         it back.
         """
-        path = self._toggle_path(flag, enabled)
+        path = self._toggle_path(flag, enabled=enabled)
 
         try:
             response = self._admin.post(path)
@@ -323,7 +323,7 @@ class Unleash:
             written_at=_when_the_provider_recorded(flag, response)
         )
 
-        self._wait_until_evaluating(flag, enabled, undo)
+        self._wait_until_evaluating(flag, enabled=enabled, undo=undo)
 
         return undo
 
@@ -442,7 +442,7 @@ class Unleash:
         """How a history this could not read begins saying so: where it was asked."""
         return f"could not read flag history at [{self._settings.base_url}{EVENTS_PATH}]"
 
-    def _wait_until_evaluating(self, flag: str, enabled: bool, undo: FlagUndo) -> None:
+    def _wait_until_evaluating(self, flag: str, *, enabled: bool, undo: FlagUndo) -> None:
         unconfirmed = f"could not confirm flag [{flag}] is {flag_state_name(enabled=enabled)}"
 
         for attempt in range(_EVALUATION_ATTEMPTS):
@@ -474,10 +474,10 @@ class Unleash:
     def _feature_path(self, flag: str) -> str:
         return f"/api/admin/projects/{self._settings.project}/features/{flag}"
 
-    def _toggle_path(self, flag: str, enabled: bool) -> str:
+    def _toggle_path(self, flag: str, *, enabled: bool) -> str:
         return (
             f"{self._feature_path(flag)}"
-            f"/environments/{self._settings.environment}/{_state_name(enabled)}"
+            f"/environments/{self._settings.environment}/{_state_name(enabled=enabled)}"
         )
 
     def _enabled_here_in(self, feature: dict[str, Any]) -> bool | None:
@@ -620,7 +620,7 @@ def _recorded_order(event: dict[str, Any]) -> int:
     return int(event[EVENT_ID])
 
 
-def _state_name(enabled: bool) -> str:
+def _state_name(*, enabled: bool) -> str:
     """The path segment that sets a state, in the provider's spelling. Not how
     a state is said: that is `flag_state_name`'s, in every sentence alike."""
     return "on" if enabled else "off"

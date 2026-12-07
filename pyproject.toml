@@ -109,7 +109,8 @@ select = [
     "I",   # Isort (import statement ordering/grouping)
     "UP",  # pyUPgrade (flags old-style syntax and suggests newer Python features)
     "B",   # flake8-Bugbear (common bug-prone patterns)
-    "SIM"  # flake8-SIMplify (flags code that could be written more simply)
+    "SIM", # flake8-SIMplify (flags code that could be written more simply)
+    "FBT"  # flake8-boolean-trap (a bool passed by position says nothing at the call)
 ]
 
 

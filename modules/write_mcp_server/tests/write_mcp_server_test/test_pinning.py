@@ -161,7 +161,7 @@ THE_SUSPENSION = AutoscalerUndo(
 
 def a_platform(floor: int = THE_FLOOR,
                ceiling: int = THE_CEILING,
-               reconciling_itself: bool = True,
+               *, reconciling_itself: bool = True,
                holding_an_autoscaler: bool = True,
                marked: Mapping[MarkedObject, str | MarkFound] | None = None) -> Any:
     """A platform whose autoscaler holds `floor`, its objects carrying the claims
@@ -190,7 +190,7 @@ def a_platform(floor: int = THE_FLOOR,
 
 
 def a_platform_as_the_pin_left_it(floor: int = THE_CEILING,
-                                  reconciling_itself: bool = False,
+                                  *, reconciling_itself: bool = False,
                                   holding_an_autoscaler: bool = True) -> Any:
     """A platform a pin of Argus's has been through: its autoscaler held at the
     floor the pin asked for unless a case names another, and not syncing
@@ -268,7 +268,7 @@ def test_a_plan_records_the_floor_and_the_policy_it_found() -> None:
         .when(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform)) \
         .then(all_of(
             _the_plan_records_the_floor(THE_FLOOR),
-            _the_plan_records_sync_was(True)
+            _the_plan_records_sync_was(syncing=True)
         ))
 
 
@@ -282,7 +282,7 @@ def test_a_plan_records_sync_as_it_was_found_off() -> None:
     Scenario() \
         .given(platform) \
         .when(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform)) \
-        .then(_the_plan_records_sync_was(False))
+        .then(_the_plan_records_sync_was(syncing=False))
 
 
 @pytest.mark.unit
@@ -458,8 +458,8 @@ def test_bounds_the_platform_would_not_give_are_known_to_have_changed_nothing() 
         .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -475,8 +475,8 @@ def test_asking_whether_it_syncs_itself_is_a_read_and_changes_nothing() -> None:
         .given(platform) \
         .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform))) \
         .then(all_of(
-            it_is_refused_as_unreachable(True),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=True),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -556,7 +556,7 @@ def test_a_floor_where_the_plan_found_it_under_another_claims_mark_is_raised() -
 @pytest.mark.parametrize("was_syncing_itself", [True, False],
                          ids=["argus-suspended-the-sync", "the-sync-was-already-off"])
 def test_a_pin_this_claim_already_made_is_answered_as_made_and_writes_nothing(
-    was_syncing_itself: bool
+    *, was_syncing_itself: bool
 ) -> None:
     # The same write asked again - a reply lost on the way back, a walk resumed
     # after its worker died. The floor is the one asked for and the autoscaler
@@ -593,7 +593,7 @@ def test_a_floor_at_what_the_plan_asked_for_without_this_claims_mark_is_changed_
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             it_left_behind(None),
             _nothing_was_changed(platform)
         ))
@@ -618,7 +618,7 @@ def test_a_floor_under_this_claims_mark_but_not_what_it_asked_for_is_changed_sin
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(True),
+            its_change_is_said_performed(expected=True),
             it_left_behind(a_plan.descriptor),
             _nothing_was_changed(platform)
         ))
@@ -635,8 +635,8 @@ def test_a_floor_somebody_set_since_the_plan_is_refused_before_anything_is_writt
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
-            it_is_refused_as_unreachable(False),
+            its_change_is_said_performed(expected=False),
+            it_is_refused_as_unreachable(expected=False),
             it_left_behind(None),
             _nothing_was_changed(platform)
         ))
@@ -656,7 +656,7 @@ def test_a_floor_somebody_set_under_this_claims_suspension_leaves_the_suspension
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             it_left_behind(a_plan.descriptor),
             _nothing_was_changed(platform)
         ))
@@ -717,8 +717,8 @@ def test_a_plan_asking_for_no_higher_floor_than_it_found_is_refused_by_the_write
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _nothing_was_changed(platform)
         ))
@@ -738,7 +738,7 @@ def test_a_re_ask_past_a_ceiling_lowered_since_still_carries_the_suspension() ->
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
-            what_it_left_is_known(True),
+            what_it_left_is_known(expected=True),
             it_left_behind(a_plan.descriptor),
             _nothing_was_changed(platform)
         ))
@@ -755,7 +755,7 @@ def test_an_autoscaler_removed_since_the_plan_is_changed_since() -> None:
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             _nothing_was_changed(platform)
         ))
 
@@ -793,7 +793,7 @@ def test_a_sync_suspended_since_the_plan_without_this_claims_mark_is_changed_sin
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             _nothing_was_changed(platform)
         ))
 
@@ -810,7 +810,7 @@ def test_a_sync_running_again_under_this_claims_mark_is_changed_since() -> None:
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             _nothing_was_changed(platform)
         ))
 
@@ -826,7 +826,7 @@ def test_a_sync_turned_on_since_a_plan_that_found_it_off_is_changed_since() -> N
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            its_change_is_said_performed(False),
+            its_change_is_said_performed(expected=False),
             _nothing_was_changed(platform)
         ))
 
@@ -845,7 +845,7 @@ def test_a_pin_that_could_not_read_what_is_there_now_writes_nothing(read: str) -
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
-            what_it_left_is_known(True),
+            what_it_left_is_known(expected=True),
             it_left_behind(None),
             _nothing_was_changed(platform)
         ))
@@ -904,7 +904,7 @@ def test_a_restore_asks_again_where_the_autoscaler_is() -> None:
     ]
 )
 def test_an_autoscaler_somebody_removed_since_is_left_removed(
-    was_syncing_itself: bool, syncing_now: bool, still_suspended: bool
+    *, was_syncing_itself: bool, syncing_now: bool, still_suspended: bool
 ) -> None:
     # Argus pinned an autoscaler that is no longer there, so somebody took it
     # away - a change of theirs like any other. Nothing is written, and sync is
@@ -920,7 +920,7 @@ def test_an_autoscaler_somebody_removed_since_is_left_removed(
         .then(all_of(
             _nothing_was_written(platform),
             it_was_left_because("no autoscaler"),
-            the_suspension_is_said_to_stand(still_suspended)
+            the_suspension_is_said_to_stand(expected=still_suspended)
         ))
 
 
@@ -1035,7 +1035,7 @@ def test_a_floor_somebody_set_since_is_left_as_they_set_it() -> None:
     ]
 )
 def test_a_floor_left_as_somebody_set_it_says_whether_argus_s_suspension_still_stands(
-    was_syncing_itself: bool, syncing_now: bool, still_suspended: bool
+    *, was_syncing_itself: bool, syncing_now: bool, still_suspended: bool
 ) -> None:
     # Read from the platform, because only it knows: a person who reverted in
     # git and turned sync back on has ended Argus's suspension themselves, and
@@ -1048,7 +1048,7 @@ def test_a_floor_left_as_somebody_set_it_says_whether_argus_s_suspension_still_s
         .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
-            the_suspension_is_said_to_stand(still_suspended)
+            the_suspension_is_said_to_stand(expected=still_suspended)
         ))
 
 
@@ -1157,8 +1157,8 @@ def test_a_suspension_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(False),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=False),
             it_left_behind(None)
         ))
 
@@ -1174,8 +1174,8 @@ def test_a_pin_rejected_after_sync_was_suspended_says_the_suspension_is_left() -
         .given(a_plan := _a_plan(was_syncing_itself=True)) \
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(THE_SUSPENSION)
         ))
 
@@ -1193,8 +1193,8 @@ def test_a_pin_whose_answer_was_lost_carries_the_suspension_and_no_more() -> Non
         .given(a_plan := _a_plan(was_syncing_itself=True)) \
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(False),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=False),
             it_left_behind(THE_SUSPENSION)
         ))
 
@@ -1375,7 +1375,7 @@ def _the_refusal_says_the_action_is_exhausted() -> Assertion[Exception | None]:
     return assertion
 
 
-def _a_descriptor(was_syncing_itself: bool) -> AutoscalerUndo:
+def _a_descriptor(*, was_syncing_itself: bool) -> AutoscalerUndo:
     return AutoscalerUndo(
         application=SOME_APPLICATION,
         was_min_replicas=THE_FLOOR,
@@ -1384,9 +1384,10 @@ def _a_descriptor(was_syncing_itself: bool) -> AutoscalerUndo:
     )
 
 
-def _a_plan(was_syncing_itself: bool) -> Planned[AutoscalerUndo]:
+def _a_plan(*, was_syncing_itself: bool) -> Planned[AutoscalerUndo]:
     """The plan a pin of the fixture's autoscaler makes: its floor to its ceiling."""
-    return Planned(descriptor=_a_descriptor(was_syncing_itself), since=DONT_CARE_SINCE)
+    return Planned(descriptor=_a_descriptor(was_syncing_itself=was_syncing_itself),
+                   since=DONT_CARE_SINCE)
 
 
 def _a_plan_asking_for(floor: int) -> Planned[AutoscalerUndo]:
@@ -1426,7 +1427,7 @@ def _the_plan_records_the_floor_it_asks_for(floor: int) -> Assertion[Planned[Aut
     return assertion
 
 
-def _the_plan_records_sync_was(syncing: bool) -> Assertion[Planned[AutoscalerUndo]]:
+def _the_plan_records_sync_was(*, syncing: bool) -> Assertion[Planned[AutoscalerUndo]]:
     def assertion(plan: Planned[AutoscalerUndo]) -> bool:
         if plan.descriptor.was_syncing_itself != syncing:
             raise AssertionError(
@@ -1611,7 +1612,7 @@ def _nothing_was_changed(platform: Any) -> Assertion[Exception | None]:
     return assertion
 
 
-def _it_reports_restored(floor: bool,
+def _it_reports_restored(*, floor: bool,
                          automated_sync: bool) -> Assertion[AutoscalingRestored]:
     def assertion(restored: AutoscalingRestored) -> bool:
         reported = (restored.floor_put_back, restored.automated_sync_put_back)
@@ -1687,7 +1688,7 @@ MARKED_BY_THIS_CLAIM = {MarkedObject.AUTOSCALER: THIS_CLAIM,
     ]
 )
 def test_a_pin_as_argus_left_it_is_still_argus_s(
-    was_syncing_itself: bool, marked: dict[MarkedObject, str]
+    *, was_syncing_itself: bool, marked: dict[MarkedObject, str]
 ) -> None:
     # The floor it asked for under this claim's mark, and the sync off - under
     # this claim's mark where it suspended it, as it was found where it was
@@ -1756,7 +1757,7 @@ def test_an_autoscaler_taken_away_since_the_pin_is_a_change_since() -> None:
     ]
 )
 def test_a_sync_running_again_since_the_pin_is_a_change_since(
-    was_syncing_itself: bool, marked: dict[MarkedObject, str]
+    *, was_syncing_itself: bool, marked: dict[MarkedObject, str]
 ) -> None:
     # The floor is still the one asked for, and the platform is reconciling the
     # application again - it re-applies the declared floor at its next pass, so

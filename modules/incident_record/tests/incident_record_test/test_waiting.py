@@ -79,7 +79,7 @@ def test_an_incident_nobody_wrote_about_is_not_waited_on() -> None:
         .given(a_clock) \
         .when(lambda: _a_wait(_reading([]), a_clock, happened)(new_id())) \
         .then(all_of(_it_did_not_wait(a_clock), _nothing_was_expired(happened),
-                     _the_walk_is_told_to_ask_again(False)))
+                     _the_walk_is_told_to_ask_again(expected=False)))
 
 
 @pytest.mark.unit
@@ -98,7 +98,7 @@ def test_a_message_that_asks_for_no_ending_is_not_waited_on(meaning: Meaning) ->
             a_clock, happened
         )(some_incident)) \
         .then(all_of(_it_did_not_wait(a_clock), _nothing_was_expired(happened),
-                     _the_walk_is_told_to_ask_again(False)))
+                     _the_walk_is_told_to_ask_again(expected=False)))
 
 
 @pytest.mark.unit
@@ -119,7 +119,7 @@ def test_a_message_not_yet_classified_is_waited_on_until_it_is() -> None:
             a_clock, happened
         )(some_incident)) \
         .then(all_of(_it_waited(a_clock), _nothing_was_expired(happened),
-                     _the_walk_is_told_to_ask_again(True)))
+                     _the_walk_is_told_to_ask_again(expected=True)))
 
 
 @pytest.mark.unit
@@ -140,7 +140,7 @@ def test_an_offer_is_waited_on_until_a_person_ends_the_incident(ending: Incident
             ended_by_a_person=_ended_after(2, ending)
         )(some_incident)) \
         .then(all_of(_it_waited(a_clock), _nothing_was_expired(happened),
-                     _the_walk_is_told_to_ask_again(True)))
+                     _the_walk_is_told_to_ask_again(expected=True)))
 
 
 @pytest.mark.unit
@@ -159,7 +159,7 @@ def test_a_request_to_stand_down_is_waited_on_until_the_person_withdraws_the_inc
             ended_by_a_person=_ended_after(2, IncidentStatus.WITHDRAWN)
         )(some_incident)) \
         .then(all_of(_it_waited(a_clock), _nothing_was_expired(happened),
-                     _the_walk_is_told_to_ask_again(True)))
+                     _the_walk_is_told_to_ask_again(expected=True)))
 
 
 @pytest.mark.unit
@@ -178,7 +178,7 @@ def test_a_withdrawal_offer_nobody_pressed_expires_as_a_resolution_offer_does() 
             _these_were_expired(happened, [SOME_MESSAGE]),
             _the_clock_reads_no_earlier_than(a_clock,
                                              SOME_MOMENT + HOW_LONG_A_PERSON_IS_WAITED_FOR),
-            _the_walk_is_told_to_ask_again(True)
+            _the_walk_is_told_to_ask_again(expected=True)
         ))
 
 
@@ -213,7 +213,7 @@ def test_a_message_asking_for_an_ending_the_incident_no_longer_accepts_is_not_wa
         .when(lambda: _a_wait(_reading([asking]), a_clock, happened,
                               status=status)(some_incident)) \
         .then(all_of(_it_did_not_wait(a_clock), _nothing_was_expired(happened),
-                     _the_walk_is_told_to_ask_again(False)))
+                     _the_walk_is_told_to_ask_again(expected=False)))
 
 
 @pytest.mark.unit
@@ -252,7 +252,7 @@ def test_an_offer_nobody_pressed_expires_once_the_person_has_had_long_enough() -
             _these_were_expired(happened, [SOME_MESSAGE]),
             _the_clock_reads_no_earlier_than(a_clock,
                                              SOME_MOMENT + HOW_LONG_A_PERSON_IS_WAITED_FOR),
-            _the_walk_is_told_to_ask_again(True)
+            _the_walk_is_told_to_ask_again(expected=True)
         ))
 
 
@@ -315,7 +315,7 @@ def test_an_offer_that_already_expired_is_not_waited_on_again() -> None:
             a_clock, happened
         )(some_incident)) \
         .then(all_of(_it_did_not_wait(a_clock), _nothing_was_expired(happened),
-                     _the_walk_is_told_to_ask_again(False)))
+                     _the_walk_is_told_to_ask_again(expected=False)))
 
 
 @pytest.mark.unit
@@ -474,10 +474,10 @@ def _withdrawal_offered_on(incident_id: str, message: Reference, at: datetime) -
     })
 
 
-def _the_walk_is_told_to_ask_again(expected: bool) -> Assertion[bool]:
+def _the_walk_is_told_to_ask_again(*, expected: bool) -> Assertion[bool]:
     """Whether the wait tells the walk something happened it has to ask about -
     a person waited on, or the incident ended."""
-    def assertion(told: bool) -> bool:
+    def assertion(told: object) -> bool:
         if told is not expected:
             raise AssertionError(
                 f"Expected the walk {'' if expected else 'not '}told to ask again how "

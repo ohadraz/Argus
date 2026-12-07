@@ -265,7 +265,7 @@ def _nothing_was_sent_as_a_system_prompt(api: Mock) -> Assertion[Turn]:
 
 
 def _what_was_sent_as_the_system_prompt(api: Mock,
-                                       streamed: bool = False) -> list[dict[str, object]]:
+                                       *, streamed: bool = False) -> list[dict[str, object]]:
     """The system blocks of the turn just taken, or none at all.
 
     Read as blocks rather than as a string, because the breakpoint is a field

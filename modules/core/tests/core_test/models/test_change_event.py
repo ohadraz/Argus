@@ -159,7 +159,7 @@ def test_a_kind_outside_the_taxonomy_is_rejected() -> None:
 @pytest.mark.parametrize("made_by_argus", [True, False, None],
                          ids=["argus", "somebody else", "nobody can say"])
 def test_a_flag_toggle_offered_as_a_change_never_says_whether_argus_made_it(
-    made_by_argus: bool | None
+    *, made_by_argus: bool | None
 ) -> None:
     # A change is evidence put to a model, and whether Argus made a toggle is a
     # fact code acts on - a model told it would weigh Argus's own revert as a

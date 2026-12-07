@@ -60,7 +60,7 @@ class FlagNotSet(ToolRefused):
     """
 
 
-def plan_flag(flag: str, enabled: bool, flags: FlagProviderWrites) -> Planned[FlagUndo]:
+def plan_flag(flag: str, *, enabled: bool, flags: FlagProviderWrites) -> Planned[FlagUndo]:
     """Plans setting `flag` on or off: the state the provider holds it in, which
     is what puts it back, dated by the provider's own time for the read.
 
@@ -88,7 +88,7 @@ def plan_flag(flag: str, enabled: bool, flags: FlagProviderWrites) -> Planned[Fl
                              since=state.read_at)
 
 
-def set_flag(planned: Planned[FlagUndo], enabled: bool, flags: FlagProviderWrites) -> FlagUndo:
+def set_flag(planned: Planned[FlagUndo], *, enabled: bool, flags: FlagProviderWrites) -> FlagUndo:
     """Sets the planned flag on or off through the provider, where nobody has
     changed it since the plan, and returns the undo its write produced.
 
@@ -143,7 +143,7 @@ def set_flag(planned: Planned[FlagUndo], enabled: bool, flags: FlagProviderWrite
         return made
 
     try:
-        undo = flags.set(flag, enabled)
+        undo = flags.set(flag, enabled=enabled)
     except FlagWriteFailed as failure:
         said = str(failure)
 

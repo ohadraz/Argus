@@ -550,7 +550,7 @@ def _none_of_them_is_irreversible() -> Assertion[dict[ActionType, Leaves]]:
 
 
 def _it_is_a_declared_kind() -> Assertion[bool]:
-    def assertion(declared: bool) -> bool:
+    def assertion(declared: object) -> bool:
         if not declared:
             raise AssertionError(
                 "Expected the action to be of a kind Argus may take unasked, "
@@ -563,7 +563,7 @@ def _it_is_a_declared_kind() -> Assertion[bool]:
 
 
 def _it_is_not_a_declared_kind() -> Assertion[bool]:
-    def assertion(declared: bool) -> bool:
+    def assertion(declared: object) -> bool:
         if declared:
             raise AssertionError(
                 "Expected the action to be refused as one nobody declared, "
@@ -589,7 +589,7 @@ def _the_set_is(expected: set[ActionType]) -> Assertion[set[ActionType]]:
 
 
 def _it_is_within_reach() -> Assertion[bool]:
-    def assertion(within: bool) -> bool:
+    def assertion(within: object) -> bool:
         if not within:
             raise AssertionError(
                 "Expected the action's subject to be within the estate Argus "
@@ -602,7 +602,7 @@ def _it_is_within_reach() -> Assertion[bool]:
 
 
 def _it_is_out_of_reach() -> Assertion[bool]:
-    def assertion(within: bool) -> bool:
+    def assertion(within: object) -> bool:
         if within:
             raise AssertionError(
                 "Expected the action's subject to be outside what Argus may "

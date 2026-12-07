@@ -409,7 +409,8 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
     # running or done, or in the history.
     requested, last_run = operations.requested, operations.last_run
     suspension_stands = this_claim_s_suspension_stands(
-        descriptor.was_syncing_itself, syncing_now, switch_marked_by, claim
+        was_syncing_itself=descriptor.was_syncing_itself, syncing_now=syncing_now,
+        marked_by=switch_marked_by, claim=claim
     )
     asked = _asked_by_argus(operations, target_revision)
     run = _run_by_argus_since(operations, target_revision, planned.since)
@@ -486,7 +487,8 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
     )
     running = history[-1].revision if history else None
 
-    switch = the_switch(descriptor.was_syncing_itself, syncing_now, switch_marked_by, claim)
+    switch = the_switch(was_syncing_itself=descriptor.was_syncing_itself, syncing_now=syncing_now,
+                        marked_by=switch_marked_by, claim=claim)
     nobody_else_s = not somebody_s and not somebody_asked and not somebody_ran
     made = nobody_else_s and (
         (bool(this_rollback_s) and running == target_revision)

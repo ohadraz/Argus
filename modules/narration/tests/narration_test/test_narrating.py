@@ -1467,7 +1467,7 @@ def test_an_action_already_tried_is_said_as_the_action_it_was(action_type: Actio
     # model and the record read one action.
     Scenario() \
         .given(SOME_SUBJECT) \
-        .when(lambda: what_was_tried(action_type, SOME_SUBJECT, None)) \
+        .when(lambda: what_was_tried(action_type, SOME_SUBJECT, enabled=None)) \
         .then(the_answer_was(said))
 
 
@@ -1476,14 +1476,14 @@ def test_an_action_already_tried_is_said_as_the_action_it_was(action_type: Actio
     (False, f"tried reverting {SOME_FLAG}, leaving it off"),
     (True, f"tried reverting {SOME_FLAG}, leaving it on")
 ])
-def test_a_flag_already_tried_is_said_with_the_state_it_was_left_in(enabled: bool,
+def test_a_flag_already_tried_is_said_with_the_state_it_was_left_in(*, enabled: bool,
                                                                      said: str) -> None:
     # A flag is reverted by switching it off and a withdrawn fallback by
     # switching it on, and a model told only that one was reverted cannot say
     # which state is now in effect.
     Scenario() \
         .given(SOME_FLAG) \
-        .when(lambda: what_was_tried(REVERT_FEATURE_FLAG, SOME_FLAG, enabled)) \
+        .when(lambda: what_was_tried(REVERT_FEATURE_FLAG, SOME_FLAG, enabled=enabled)) \
         .then(the_answer_was(said))
 
 
@@ -2340,7 +2340,7 @@ def test_a_move_to_a_candidate_goes_on_in_a_sentence_as_having_moved_on() -> Non
      "the service was still at the incident's level"),
     (True, "its metrics can be read again", "its metrics could be read again")
 ], ids=["still-at-the-incident-s-level", "metrics-readable-again"])
-def test_a_wait_goes_on_in_a_sentence_as_having_waited(until_read_again: bool,
+def test_a_wait_goes_on_in_a_sentence_as_having_waited(*, until_read_again: bool,
                                                        waiting_for: str,
                                                        waited_for: str) -> None:
     # Under way as its line is written, and what it waits for in the present:
@@ -2731,7 +2731,7 @@ def test_an_answer_is_marked_as_written_in_markdown() -> None:
     Scenario() \
         .given(some_answering) \
         .when(lambda: build_narration([some_answering])) \
-        .then(_the_only_line_is_in_markdown(True))
+        .then(_the_only_line_is_in_markdown(expected=True))
 
 
 @pytest.mark.unit
@@ -2747,7 +2747,7 @@ def test_a_line_of_the_walk_s_own_is_not_marked_as_markdown() -> None:
     Scenario() \
         .given(some_restore) \
         .when(lambda: build_narration([some_restore])) \
-        .then(_the_only_line_is_in_markdown(False))
+        .then(_the_only_line_is_in_markdown(expected=False))
 
 
 @pytest.mark.unit
@@ -2790,7 +2790,7 @@ def test_a_line_written_outside_the_walk_says_so(event: IncidentEvent) -> None:
     Scenario() \
         .given(event) \
         .when(lambda: build_narration([event])) \
-        .then(_the_only_line_is_outside_the_walk(True))
+        .then(_the_only_line_is_outside_the_walk(expected=True))
 
 
 @pytest.mark.unit
@@ -2805,7 +2805,7 @@ def test_a_line_the_walk_wrote_says_so(event: IncidentEvent) -> None:
     Scenario() \
         .given(event) \
         .when(lambda: build_narration([event])) \
-        .then(_the_only_line_is_outside_the_walk(False))
+        .then(_the_only_line_is_outside_the_walk(expected=False))
 
 
 @pytest.mark.unit
@@ -4344,7 +4344,7 @@ def _does_not_say(unwanted: str) -> Assertion[str]:
     return assertion
 
 
-def _the_only_line_is_outside_the_walk(expected: bool) -> Assertion[list[NarrationLine]]:
+def _the_only_line_is_outside_the_walk(*, expected: bool) -> Assertion[list[NarrationLine]]:
     def assertion(narration: list[NarrationLine]) -> bool:
         line = _the_only(narration)
 
@@ -4359,7 +4359,7 @@ def _the_only_line_is_outside_the_walk(expected: bool) -> Assertion[list[Narrati
     return assertion
 
 
-def _the_only_line_is_in_markdown(expected: bool) -> Assertion[list[NarrationLine]]:
+def _the_only_line_is_in_markdown(*, expected: bool) -> Assertion[list[NarrationLine]]:
     def assertion(narration: list[NarrationLine]) -> bool:
         line = _the_only(narration)
 
@@ -4638,7 +4638,7 @@ def test_a_rollout_read_rules_out_a_rollout_under_way_only_where_it_finished(
     (SOME_TIME_AFTER_THE_ONSET, True, RULES_OUT_NOTHING)
 ], ids=["all-after-the-onset", "one-long-before-it", "against-the-alarm"])
 def test_a_placement_rules_out_a_restart_only_where_every_replica_started_after_the_onset(
-        started_at: datetime, against_the_alarm: bool, ruled_out: str) -> None:
+        started_at: datetime, *, against_the_alarm: bool, ruled_out: str) -> None:
     # Against the alarm, nothing dated the incident, so nothing started after it.
     some_placement = PlacementRecorded(
         incident_id=new_id(),

@@ -403,7 +403,7 @@ def test_transition_says_that_it_took_effect() -> None:
                                              at=utc_now())
             ) \
             .then(
-                _the_transition_reported(True)
+                _the_transition_reported(expected=True)
             )
 
 
@@ -428,7 +428,7 @@ def test_a_withdrawn_incident_is_not_moved_by_a_transition(to_status: IncidentSt
                 lambda: incidents.transition(conn, incident_id, to_status, at=utc_now())
             ) \
             .then(all_of(
-                _the_transition_reported(False),
+                _the_transition_reported(expected=False),
                 the_incident_is(IncidentStatus.WITHDRAWN, incident_id=incident_id)
             ))
 
@@ -455,7 +455,7 @@ def test_a_resolved_incident_is_not_moved_by_a_transition(to_status: IncidentSta
                 lambda: incidents.transition(conn, incident_id, to_status, at=utc_now())
             ) \
             .then(all_of(
-                _the_transition_reported(False),
+                _the_transition_reported(expected=False),
                 the_incident_is(IncidentStatus.RESOLVED, incident_id=incident_id)
             ))
 
@@ -484,7 +484,7 @@ def test_an_incident_still_being_worked_is_escalated_when_its_walk_stopped(
                 lambda: incidents.escalate_unless_ended(conn, incident_id, at=some_moment)
             ) \
             .then(all_of(
-                _the_transition_reported(True),
+                _the_transition_reported(expected=True),
                 the_incident_is(IncidentStatus.ESCALATED, incident_id=incident_id),
                 the_incident_ended_at(incident_id, some_moment)
             ))
@@ -515,7 +515,7 @@ def test_an_incident_that_already_ended_is_not_escalated_when_its_walk_stopped(
                 lambda: incidents.escalate_unless_ended(conn, incident_id, at=utc_now())
             ) \
             .then(all_of(
-                _the_transition_reported(False),
+                _the_transition_reported(expected=False),
                 the_incident_is(ending, incident_id=incident_id),
                 the_incident_still_ended_at(incident_id, ended_at)
             ))
@@ -591,7 +591,7 @@ def test_withdrawing_says_that_it_took_effect() -> None:
                 lambda: incidents.withdraw(conn, incident_id, at=utc_now())
             ) \
             .then(
-                _it_reported(True)
+                _it_reported(expected=True)
             )
 
 
@@ -613,7 +613,7 @@ def test_an_incident_that_already_ended_is_not_withdrawn() -> None:
                 lambda: incidents.withdraw(conn, incident_id, at=utc_now())
             ) \
             .then(all_of(
-                _it_reported(False),
+                _it_reported(expected=False),
                 the_incident_is(IncidentStatus.RESOLVED, incident_id=incident_id)
             ))
 
@@ -640,7 +640,7 @@ def test_withdrawing_twice_changes_nothing_the_second_time() -> None:
                 lambda: incidents.withdraw(conn, incident_id, at=utc_now())
             ) \
             .then(all_of(
-                _it_reported(False),
+                _it_reported(expected=False),
                 the_incident_is(IncidentStatus.WITHDRAWN, incident_id=incident_id),
                 the_incident_still_ended_at(incident_id, first_ended_at)
             ))
@@ -664,7 +664,7 @@ def test_a_running_incident_can_be_resolved() -> None:
                 lambda: incidents.resolve(conn, incident_id, at=utc_now())
             ) \
             .then(all_of(
-                _the_resolution_reported(True),
+                _the_resolution_reported(expected=True),
                 the_incident_is(IncidentStatus.RESOLVED, incident_id=incident_id),
                 the_incident_records_an_end(incident_id)
             ))
@@ -694,7 +694,7 @@ def test_resolving_an_incident_argus_had_ended_keeps_its_end(ending: IncidentSta
                 lambda: incidents.resolve(conn, incident_id, at=utc_now())
             ) \
             .then(all_of(
-                _the_resolution_reported(True),
+                _the_resolution_reported(expected=True),
                 the_incident_is(IncidentStatus.RESOLVED, incident_id=incident_id),
                 the_incident_still_ended_at(incident_id, argus_ended_it_at)
             ))
@@ -720,7 +720,7 @@ def test_an_incident_a_resolution_would_contradict_is_not_resolved(ending: Incid
                 lambda: incidents.resolve(conn, incident_id, at=utc_now())
             ) \
             .then(all_of(
-                _the_resolution_reported(False),
+                _the_resolution_reported(expected=False),
                 the_incident_is(ending, incident_id=incident_id)
             ))
 
@@ -1459,8 +1459,8 @@ def _an_incident_ended_as(conn: psycopg.Connection, alert: Alert, ending: Incide
     return incident_id
 
 
-def _the_resolution_reported(expected: bool) -> Assertion[bool]:
-    def assertion(resolved: bool) -> bool:
+def _the_resolution_reported(*, expected: bool) -> Assertion[bool]:
+    def assertion(resolved: object) -> bool:
         if resolved != expected:
             raise AssertionError(
                 f"Expected the resolution to report that it "
@@ -1480,8 +1480,8 @@ def _a_withdrawn_incident_for(conn: psycopg.Connection, alert: Alert) -> str:
     return incident_id
 
 
-def _it_reported(expected: bool) -> Assertion[bool]:
-    def assertion(withdrawn: bool) -> bool:
+def _it_reported(*, expected: bool) -> Assertion[bool]:
+    def assertion(withdrawn: object) -> bool:
         if withdrawn != expected:
             raise AssertionError(
                 f"Expected the withdrawal to report that it "
@@ -1494,8 +1494,8 @@ def _it_reported(expected: bool) -> Assertion[bool]:
     return assertion
 
 
-def _the_transition_reported(expected: bool) -> Assertion[bool]:
-    def assertion(moved: bool) -> bool:
+def _the_transition_reported(*, expected: bool) -> Assertion[bool]:
+    def assertion(moved: object) -> bool:
         if moved != expected:
             raise AssertionError(
                 f"Expected the transition to report that it "
@@ -1563,7 +1563,7 @@ def _the_incident_still_ended_at(conn: psycopg.Connection,
     that re-stamped it would stretch that figure by however long it took
     somebody to press the button twice.
     """
-    def assertion(_withdrawn: bool) -> bool:
+    def assertion(_withdrawn: object) -> bool:
         incident = incidents.get(conn, incident_id)
 
         if incident is None:

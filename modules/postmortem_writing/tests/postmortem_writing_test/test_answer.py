@@ -651,7 +651,7 @@ def test_a_submission_carrying_nothing_usable_is_empty_rather_than_refused() -> 
     (None, False)
 ], ids=["yes", "no", "a word", "a number", "null"])
 def test_only_a_plain_yes_reads_as_a_chain_that_reaches_a_cause(answered: object,
-                                                                read_as: bool) -> None:
+                                                                *, read_as: bool) -> None:
     # The box it ticks is one a person signs off on, so anything short of a
     # plain yes reads as no - and costs that box alone, never the answer.
     Scenario() \
@@ -680,7 +680,7 @@ def test_an_answer_that_never_said_whether_its_chain_reaches_a_cause_reads_as_no
                 an_answer_from_before_the_question).reaches_a_cause
         ) \
         .then(
-            the_answer_was(False)
+            the_answer_was(expected=False)
         )
 
 
@@ -693,7 +693,7 @@ def test_an_answer_that_never_said_whether_its_chain_reaches_a_cause_reads_as_no
     (None, None)
 ], ids=["yes", "no", "a word", "a number", "null"])
 def test_only_a_plain_yes_or_no_reads_as_how_the_logs_show_the_service(
-        answered: object, read_as: bool | None) -> None:
+        answered: object, *, read_as: bool | None) -> None:
     # Anything else is unanswered, and asked for again where it was asked -
     # never a guess the document then says, and never the whole answer refused.
     Scenario() \
@@ -717,7 +717,7 @@ def test_only_a_plain_yes_or_no_reads_as_how_the_logs_show_the_service(
     (None, None)
 ], ids=["yes", "no", "a word", "a number", "null"])
 def test_only_a_plain_yes_or_no_reads_as_whether_the_cause_rests_on_an_unrun_reading(
-        answered: object, read_as: bool | None) -> None:
+        answered: object, *, read_as: bool | None) -> None:
     # Anything else is unanswered - never a guess the document then says.
     Scenario() \
         .given(

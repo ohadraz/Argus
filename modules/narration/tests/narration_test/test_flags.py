@@ -176,7 +176,7 @@ def test_a_cause_that_moved_between_no_states_says_nothing() -> None:
         .then(the_answer_was(""))
 
 
-def _a_change(enabled: bool,
+def _a_change(*, enabled: bool,
               flag: str = "some-ramped-flag",
               occurred_at: str = SOME_MOMENT,
               actor: str | None = "a-human",

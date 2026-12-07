@@ -296,7 +296,7 @@ def test_a_quote_differing_only_in_case_spacing_quotes_or_dashes_is_quoted_in_a_
             lambda: is_quoted_in(quoted, a_text_quoting)
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 
@@ -313,7 +313,7 @@ def test_words_a_text_does_not_hold_and_nothing_at_all_are_not_quoted_in_it(
             lambda: is_quoted_in(quoted, SOME_ANSWER[SOME_FIELD])
         ) \
         .then(
-            the_answer_was(False)
+            the_answer_was(expected=False)
         )
 
 

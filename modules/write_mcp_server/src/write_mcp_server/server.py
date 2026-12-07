@@ -150,17 +150,17 @@ def build_server(endpoint: WriteMcpEndpoint,
     )
 
     @mcp.tool()
-    def plan_flag(flag: str, enabled: bool) -> Planned[FlagUndo]:
+    def plan_flag(flag: str, *, enabled: bool) -> Planned[FlagUndo]:
         """Plans setting a feature flag on or off: the state the provider holds
         it in, which is what puts it back, dated by the provider's own clock.
 
         A read, and changes nothing. Refused as an exhausted action where the
         flag is already as asked. The behavior lives in `flag_state.plan_flag`;
         this is registration only."""
-        return flag_state.plan_flag(flag, enabled, flags)
+        return flag_state.plan_flag(flag, enabled=enabled, flags=flags)
 
     @mcp.change()
-    def set_feature_flag(planned: Planned[FlagUndo], enabled: bool) -> FlagUndo:
+    def set_feature_flag(planned: Planned[FlagUndo], *, enabled: bool) -> FlagUndo:
         """Sets the planned feature flag on or off in the configured
         environment, where nobody has changed it since the plan.
 
@@ -182,7 +182,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         about to judge whether the service recovered has to know the service
         was actually changed. The behavior lives in `flag_state.set_flag`; this
         is registration only."""
-        return flag_state.set_flag(planned, enabled, flags)
+        return flag_state.set_flag(planned, enabled=enabled, flags=flags)
 
     @mcp.change()
     def restart_service(service: str) -> RestartedService:

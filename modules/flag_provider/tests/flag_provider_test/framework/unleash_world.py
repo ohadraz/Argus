@@ -180,7 +180,7 @@ class UnleashWorld:
             return self._feature(routed["flag"])
         if (routed["state"] is not None and method == "POST"
                 and routed["environment"] == self._environment):
-            return self._toggle(routed["flag"], routed["state"] == "on")
+            return self._toggle(routed["flag"], enabled=routed["state"] == "on")
 
         return self._answer(_NOT_FOUND, {})
 
@@ -214,7 +214,7 @@ class UnleashWorld:
             ]
         })
 
-    def _toggle(self, flag: str, enabled: bool) -> httpx2.Response:
+    def _toggle(self, flag: str, *, enabled: bool) -> httpx2.Response:
         if self._held[flag] != enabled:
             self._held[flag] = enabled
             self._record(RecordedToggle(flag=flag, enabled=enabled, occurred_at=self._clock(),

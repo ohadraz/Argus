@@ -348,7 +348,7 @@ def _a_deployment_running(name: str, images: dict[str, str]) -> dict[str, Any]:
     """A Deployment named `name` whose pods start `images` - those named in
     `THE_INIT_CONTAINERS` as init containers, the rest as containers - beside
     the fields a real template carries and nobody compares."""
-    def containers(init: bool) -> list[dict[str, Any]]:
+    def containers(*, init: bool) -> list[dict[str, Any]]:
         return [{"name": container, "image": image, "imagePullPolicy": "IfNotPresent"}
                 for container, image in images.items()
                 if (container in THE_INIT_CONTAINERS) is init]
@@ -568,7 +568,7 @@ def test_an_applications_deployments_are_read_from_its_history() -> None:
 def test_whether_argus_started_a_deployment_is_told_by_the_account_it_signs_in_as(
     argus: str,
     started_by: str | None,
-    whether_it_was_argus: bool | None
+    *, whether_it_was_argus: bool | None
 ) -> None:
     initiated_by = {} if started_by is None else {"initiatedBy": {"username": started_by}}
     platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(
@@ -725,7 +725,7 @@ def test_a_paused_rollout_says_so() -> None:
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(lambda: argo_cd.rollout_of(SOME_APPLICATION).is_paused) \
-        .then(the_answer_was(True))
+        .then(the_answer_was(expected=True))
 
 
 @pytest.mark.unit
@@ -748,7 +748,7 @@ def test_a_deployment_the_platform_cannot_finish_has_failed(
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(lambda: argo_cd.rollout_of(SOME_APPLICATION).has_failed) \
-        .then(the_answer_was(True))
+        .then(the_answer_was(expected=True))
 
 
 @pytest.mark.unit
@@ -767,7 +767,7 @@ def test_a_deployment_still_progressing_has_not_failed() -> None:
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(lambda: argo_cd.rollout_of(SOME_APPLICATION).has_failed) \
-        .then(the_answer_was(False))
+        .then(the_answer_was(expected=False))
 
 
 @pytest.mark.unit
@@ -818,7 +818,7 @@ def test_a_resource_whose_manifest_is_not_json_is_refused() -> None:
     ]
 )
 def test_whether_an_application_syncs_itself_is_read_as_argo_cd_reads_it(
-    automated: dict[str, Any] | None, expected: bool
+    automated: dict[str, Any] | None, *, expected: bool
 ) -> None:
     # `SyncPolicy.IsAutomatedSyncEnabled`: the object present, and `enabled`
     # absent or true. An `automated` of `{}` is automated, and reading it as false
@@ -846,7 +846,7 @@ def test_suspending_sync_merge_patches_the_switch_alone_beside_the_mark() -> Non
         .when(lambda: argo_cd.suspend_sync(SOME_APPLICATION, SOME_MARK)) \
         .then(lambda _: _the_last_request_was(
             platform, PATCH, THE_APPLICATION,
-            body=_a_sync_patch_setting_enabled_to(False)
+            body=_a_sync_patch_setting_enabled_to(enabled=False)
         ))
 
 
@@ -861,7 +861,7 @@ def test_resuming_sync_removes_the_switch_beside_the_mark() -> None:
         .when(lambda: argo_cd.resume_sync(SOME_APPLICATION, SOME_MARK)) \
         .then(lambda _: _the_last_request_was(
             platform, PATCH, THE_APPLICATION,
-            body=_a_sync_patch_setting_enabled_to(None)
+            body=_a_sync_patch_setting_enabled_to(enabled=None)
         ))
 
 
@@ -1452,7 +1452,7 @@ def test_an_answer_that_does_not_say_when_it_was_given_is_refused(
         .when(attempting(lambda: argo_cd.now(SOME_APPLICATION))) \
         .then(all_of(
             an_error_was_raised(PlatformRefused),
-            _it_was_known_not_applied(True)
+            _it_was_known_not_applied(expected=True)
         ))
 
 
@@ -1545,7 +1545,7 @@ def test_a_sync_asked_and_not_yet_run_is_read_off_the_application_s_operation() 
 def test_whether_argus_asked_for_a_sync_is_told_as_whether_it_started_a_deployment(
     argus: str,
     started_by: str | None,
-    whether_it_was_argus: bool | None
+    *, whether_it_was_argus: bool | None
 ) -> None:
     # The write tier reads whose a sync is off the request and off the run, as
     # the read tier reads whose a deployment is: one rule, the adapter's.
@@ -1561,7 +1561,7 @@ def test_whether_argus_asked_for_a_sync_is_told_as_whether_it_started_a_deployme
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform, argus=argus)) \
         .when(lambda: argo_cd.sync_operations_of(SOME_APPLICATION)) \
-        .then(_whose_each_sync_is(whether_it_was_argus))
+        .then(_whose_each_sync_is(expected=whether_it_was_argus))
 
 
 @pytest.mark.unit
@@ -1688,7 +1688,7 @@ def test_a_rollback_refused_while_another_operation_is_in_progress_may_yet_land(
         .when(attempting(lambda: argo_cd.roll_back(SOME_APPLICATION, SOME_HISTORY_ID))) \
         .then(all_of(
             an_error_was_raised(PlatformRefused),
-            _it_was_known_not_applied(False)
+            _it_was_known_not_applied(expected=False)
         ))
 
 
@@ -1814,7 +1814,7 @@ def test_a_change_that_never_left_the_process_is_known_not_applied(
     Scenario() \
         .given(argo_cd := _argo_cd_over(never_connecting)) \
         .when(attempting(lambda: argo_cd.suspend_sync(SOME_APPLICATION, SOME_MARK))) \
-        .then(_it_was_known_not_applied(True))
+        .then(_it_was_known_not_applied(expected=True))
 
 
 @pytest.mark.unit
@@ -1837,7 +1837,7 @@ def test_a_change_whose_answer_was_lost_may_have_been_applied(failure: Exception
     Scenario() \
         .given(argo_cd := _argo_cd_over(losing_the_answer)) \
         .when(attempting(lambda: argo_cd.suspend_sync(SOME_APPLICATION, SOME_MARK))) \
-        .then(_it_was_known_not_applied(False))
+        .then(_it_was_known_not_applied(expected=False))
 
 
 @pytest.mark.unit
@@ -1853,7 +1853,7 @@ def test_a_change_the_platform_answered_it_did_not_handle_is_known_not_applied(
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.suspend_sync(SOME_APPLICATION, SOME_MARK))) \
-        .then(_it_was_known_not_applied(True))
+        .then(_it_was_known_not_applied(expected=True))
 
 
 @pytest.mark.unit
@@ -1866,7 +1866,7 @@ def test_a_change_the_platform_failed_part_way_may_have_been_applied(status: int
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.suspend_sync(SOME_APPLICATION, SOME_MARK))) \
-        .then(_it_was_known_not_applied(False))
+        .then(_it_was_known_not_applied(expected=False))
 
 
 @pytest.mark.unit
@@ -1887,7 +1887,7 @@ def test_a_read_that_failed_applied_nothing(answer: Exception | httpx2.Response)
     Scenario() \
         .given(argo_cd := _argo_cd_over(answering)) \
         .when(attempting(lambda: argo_cd.is_syncing_itself(SOME_APPLICATION))) \
-        .then(_it_was_known_not_applied(True))
+        .then(_it_was_known_not_applied(expected=True))
 
 
 @pytest.mark.unit
@@ -1901,7 +1901,7 @@ def test_a_read_whose_answer_could_not_be_read_applied_nothing() -> None:
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.is_syncing_itself(SOME_APPLICATION))) \
-        .then(_it_was_known_not_applied(True))
+        .then(_it_was_known_not_applied(expected=True))
 
 
 @pytest.mark.unit
@@ -1916,7 +1916,7 @@ def test_either_failure_is_a_deployment_platform_error(
     Scenario() \
         .given(failure) \
         .when(lambda: issubclass(failure, DeploymentPlatformError)) \
-        .then(the_answer_was(True))
+        .then(the_answer_was(expected=True))
 
 
 # ---------------------------------------------------------------------------
@@ -1928,7 +1928,7 @@ def _a_history_entry(history_id: int, deployed_at: str) -> dict[str, Any]:
     return {"id": history_id, "revision": f"rev-{history_id}", "deployedAt": deployed_at}
 
 
-def _a_sync_patch_setting_enabled_to(enabled: bool | None) -> dict[str, Any]:
+def _a_sync_patch_setting_enabled_to(*, enabled: bool | None) -> dict[str, Any]:
     """`ApplicationPatchRequest`: the patch travels as a JSON-encoded string, and
     carries the mark on the application's own metadata beside the switch."""
     return {
@@ -2046,7 +2046,7 @@ def _the_last_request_carried_no(platform: _Platform, header: str) -> bool:
     return True
 
 
-def _it_was_known_not_applied(expected: bool) -> Assertion[Exception | None]:
+def _it_was_known_not_applied(*, expected: bool) -> Assertion[Exception | None]:
     def assertion(error: Exception | None) -> bool:
         if not isinstance(error, DeploymentPlatformError):
             raise AssertionError(
@@ -2065,7 +2065,7 @@ def _it_was_known_not_applied(expected: bool) -> Assertion[Exception | None]:
     return assertion
 
 
-def _whose_each_sync_is(expected: bool | None) -> Assertion[SyncOperations]:
+def _whose_each_sync_is(*, expected: bool | None) -> Assertion[SyncOperations]:
     """The sync asked and the last one run, both said `expected` of."""
     def assertion(operations: SyncOperations) -> bool:
         said = (None if operations.requested is None else operations.requested.made_by_argus,

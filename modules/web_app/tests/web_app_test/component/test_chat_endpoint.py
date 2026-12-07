@@ -308,7 +308,7 @@ def _a_message() -> Reference:
 def _an_incident_told_in(thread: Reference,
                          offering: tuple[Reference, str, str] | None = None,
                          trace_context: Mapping[str, str] = incidents.NO_TRACE_CONTEXT,
-                         expired: bool = False,
+                         *, expired: bool = False,
                          offered: OfferedEnding = IncidentStatus.RESOLVED) -> str:
     """An incident whose war room is `thread`, and - where `offering` names a
     message, a person and their name - that message kept with an offer of the

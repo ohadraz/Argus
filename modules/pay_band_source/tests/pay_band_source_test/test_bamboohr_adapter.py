@@ -344,7 +344,7 @@ def _a_group(*levels: dict[str, Any]) -> dict[str, Any]:
     return a_document_as_bamboohr_writes(levels)
 
 
-def _a_level_with(field: str, value: Any = None, removed: bool = False) -> dict[str, Any]:
+def _a_level_with(field: str, value: Any = None, *, removed: bool = False) -> dict[str, Any]:
     """A level otherwise well formed, with one field set to `value` - or,
     `removed`, left off."""
     dont_care_minimum_pay_band = Decimal(150_000)

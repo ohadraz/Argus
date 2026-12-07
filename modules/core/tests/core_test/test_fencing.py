@@ -37,7 +37,7 @@ def test_a_lost_run_is_recognised_however_it_reached_the_caller(told: str) -> No
             lambda: was_lost(error)
         ) \
         .then(
-            _the_answer_is(True)
+            _the_answer_is(expected=True)
         )
 
 
@@ -51,7 +51,7 @@ def test_a_failure_that_says_nothing_of_the_run_is_not_a_lost_run() -> None:
             lambda: was_lost(error)
         ) \
         .then(
-            _the_answer_is(False)
+            _the_answer_is(expected=False)
         )
 
 
@@ -67,7 +67,7 @@ def test_a_refusal_carrying_the_lost_runs_state_is_a_lost_run() -> None:
             lambda: was_lost(error)
         ) \
         .then(
-            _the_answer_is(True)
+            _the_answer_is(expected=True)
         )
 
 
@@ -83,7 +83,7 @@ def test_a_refusal_carrying_another_state_is_not_a_lost_run() -> None:
             lambda: was_lost(error)
         ) \
         .then(
-            _the_answer_is(False)
+            _the_answer_is(expected=False)
         )
 
 
@@ -252,7 +252,7 @@ def _a_lost_run_told(told: str) -> Exception:
     return wrapped
 
 
-def _the_answer_is(expected: bool) -> Assertion[Any]:
+def _the_answer_is(*, expected: bool) -> Assertion[Any]:
     def assertion(answer: Any) -> bool:
         if answer is not expected:
             raise AssertionError(f"Expected [{expected}], got [{answer}].")

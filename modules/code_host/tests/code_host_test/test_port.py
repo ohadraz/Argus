@@ -232,7 +232,7 @@ def test_a_branch_s_head_is_the_commit_it_points_at(stand_up: _StandsUp) -> None
     pytest.param(A_COMMIT_BESIDE_IT, False, id="a commit on another line")
 ])
 def test_a_branch_contains_its_head_and_every_commit_in_its_history(
-    stand_up: _StandsUp, revision: str, contained: bool
+    stand_up: _StandsUp, revision: str, *, contained: bool
 ) -> None:
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
@@ -249,7 +249,7 @@ def test_a_branch_contains_its_head_and_every_commit_in_its_history(
     pytest.param(THE_FIRST_COMMIT, A_COMMIT_ON_IT, False, id="a commit made on it since")
 ])
 def test_a_commit_contains_itself_and_every_commit_in_its_history(
-    stand_up: _StandsUp, ref: str, revision: str, contained: bool
+    stand_up: _StandsUp, ref: str, revision: str, *, contained: bool
 ) -> None:
     # Code-Fix asks at the commit it reads every file at, not at the branch's
     # name: a branch that moved between the two reads would answer for files

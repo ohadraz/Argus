@@ -380,10 +380,12 @@ def _compared(descriptor: AutoscalerUndo, found: _Found, claim: Mark | str) -> _
     have nowhere to go - is changed since."""
     floor_landed = is_this_claim_s(found.floor_marked_by, claim)
     left_behind = descriptor if floor_landed or this_claim_s_suspension_stands(
-        descriptor.was_syncing_itself, found.syncing_now, found.switch_marked_by, claim
+        was_syncing_itself=descriptor.was_syncing_itself, syncing_now=found.syncing_now,
+        marked_by=found.switch_marked_by, claim=claim
     ) else None
-    switch = the_switch(descriptor.was_syncing_itself, found.syncing_now,
-                        found.switch_marked_by, claim)
+    switch = the_switch(was_syncing_itself=descriptor.was_syncing_itself,
+                        syncing_now=found.syncing_now,
+                        marked_by=found.switch_marked_by, claim=claim)
     floor = None if found.bounds is None else found.bounds.floor
     made = floor_landed and floor == descriptor.min_replicas_asked_for
     still_as_found = not floor_landed and floor == descriptor.was_min_replicas

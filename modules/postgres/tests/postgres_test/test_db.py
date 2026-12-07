@@ -150,7 +150,7 @@ def test_a_pool_opened_for_a_caller_with_wants_of_its_own_meets_them(
                 lambda: _committing_as_it_goes(pool)
             ) \
             .then(
-                _the_answer_is(True)
+                _the_answer_is(expected=True)
             )
 
 
@@ -294,7 +294,7 @@ def test_a_unit_of_work_refuses_a_commit_made_inside_it(a_clean_database: None) 
 @pytest.mark.integration
 @pytest.mark.parametrize("autocommit", [False, True])
 def test_a_read_at_one_moment_does_not_see_what_was_committed_after_its_first(
-    autocommit: bool, a_clean_database: None
+    *, autocommit: bool, a_clean_database: None
 ) -> None:
     # Both kinds of connection: the checkpointer's pool commits as it goes, and
     # a moment said outside a transaction there would be ignored.
@@ -542,7 +542,7 @@ def _the_application_is(expected: str) -> Assertion[Any]:
     return assertion
 
 
-def _the_answer_is(expected: bool) -> Assertion[Any]:
+def _the_answer_is(*, expected: bool) -> Assertion[Any]:
     def assertion(answer: Any) -> bool:
         if answer is not expected:
             raise AssertionError(f"Expected [{expected}], got [{answer}].")

@@ -371,7 +371,7 @@ def test_an_event_stored_before_its_sides_were_carried_claims_to_list_no_file() 
             stored := _a_read_of(SOME_DIFF).model_dump(mode="json", exclude={"sides"})
         ) \
         .when(lambda: parse_event(stored)) \
-        .then(all_of(_it_lists_every_file(False), _it_names_the_files([])))
+        .then(all_of(_it_lists_every_file(claimed=False), _it_names_the_files([])))
 
 
 @pytest.mark.unit
@@ -985,7 +985,7 @@ def test_every_kind_says_whether_its_line_may_support_a_rule_out() -> None:
     (RetrievalChannel.METRICS, False)
 ], ids=["changes", "logs", "metrics"])
 def test_a_request_may_support_a_rule_out_only_where_it_asked_for_changes(
-        channel: RetrievalChannel, may_rule_out: bool) -> None:
+        channel: RetrievalChannel, *, may_rule_out: bool) -> None:
     # A request for changes is half of a read that found none, and is said with
     # it. A request for the logs or the metrics asks after what the service did,
     # which rules nothing out whatever comes back.
@@ -1003,7 +1003,7 @@ def test_a_request_may_support_a_rule_out_only_where_it_asked_for_changes(
                    window_end=SOME_WINDOW_END, lines=[]), False)
 ], ids=["a-kind-that-may", "a-kind-that-never-does"])
 def test_an_event_says_what_its_kind_says_of_a_rule_out(an_event: IncidentEvent,
-                                                       may_rule_out: bool) -> None:
+                                                       *, may_rule_out: bool) -> None:
     Scenario() \
         .given(an_event) \
         .when(lambda: an_event.may_rule_out) \
@@ -1178,7 +1178,7 @@ def _it_names_the_files(paths: list[str]) -> Assertion[object]:
     return assertion
 
 
-def _it_lists_every_file(claimed: bool) -> Assertion[object]:
+def _it_lists_every_file(*, claimed: bool) -> Assertion[object]:
     def assertion(read_back: object) -> bool:
         if not isinstance(read_back, DeploymentChangesRead):
             raise AssertionError(f"Expected what a deployment changed, got [{read_back}].")

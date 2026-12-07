@@ -121,9 +121,12 @@ def the_executive_summary(evidence: IncidentEvidence,
 
     return " ".join([
         *_when_and_for_how_long(measured,
-                                (bool(evidence.log_lines) or evidence.log_reading_ended is not None
-                                 or bool(evidence.logs_narrowed_to)),
-                                evidence.logs_narrowed_to, written, written_if_any),
+                                read=(bool(evidence.log_lines)
+                                      or evidence.log_reading_ended is not None
+                                      or bool(evidence.logs_narrowed_to)),
+                                narrowed_to=evidence.logs_narrowed_to,
+                                written=written,
+                                written_if_any=written_if_any),
         *_how_bad(measured, the_latency_told(evidence, measured), written),
         _what_customers_lost(measured, written),
         *([cause] if cause else []),
@@ -142,6 +145,7 @@ def said_off_the_page(summary: str) -> str:
 
 
 def _when_and_for_how_long(measured: Measurements,
+                           *,
                            read: bool,
                            narrowed_to: Sequence[str],
                            written: _Written,
@@ -180,7 +184,8 @@ def _when_and_for_how_long(measured: Measurements,
                     f"No metrics were collected from {written(METRICS_STOPPED_AT_FIGURE)} until "
                     f"they resumed at {written(METRICS_RESUMED_AT_FIGURE)}, "
                     f"{written(DURATION_FIGURE)} later{showed}.",
-                    _what_the_logs_show(read, narrowed_to, written_if_any)]
+                    _what_the_logs_show(read=read, narrowed_to=narrowed_to,
+                                        written_if_any=written_if_any)]
         # A person's report while they were still missing ended the stretch,
         # and the duration runs to it, not to the close.
         case ImpactExtent.METRICS_MISSING if measured.reported_by is not None:
@@ -189,13 +194,15 @@ def _when_and_for_how_long(measured: Measurements,
                     f"they had not resumed when {measured.reported_by} reported the incident "
                     f"resolved at {written(BACK_TO_NORMAL_FIGURE)}, "
                     f"{written(DURATION_FIGURE)} later.",
-                    _what_the_logs_show(read, narrowed_to, written_if_any)]
+                    _what_the_logs_show(read=read, narrowed_to=narrowed_to,
+                                        written_if_any=written_if_any)]
         case ImpactExtent.METRICS_MISSING:
             return [*said,
                     f"No metrics were collected from {written(METRICS_STOPPED_AT_FIGURE)} on, and "
                     f"they had not resumed by {written(ARGUS_STOPPED_FIGURE)}, "
                     f"{written(DURATION_FIGURE)} later.",
-                    _what_the_logs_show(read, narrowed_to, written_if_any)]
+                    _what_the_logs_show(read=read, narrowed_to=narrowed_to,
+                                        written_if_any=written_if_any)]
         case ImpactExtent.REPORTED:
             return [*said,
                     *([f"The service broke at {written(BEGAN_FIGURE)}."] if onset else []),
@@ -213,7 +220,8 @@ def _when_and_for_how_long(measured: Measurements,
                     f"{written(DURATION_FIGURE)} {later}."]
 
 
-def _what_the_logs_show(read: bool,
+def _what_the_logs_show(*,
+                        read: bool,
                         narrowed_to: Sequence[str],
                         written_if_any: Callable[[str], str | None]) -> str:
     """How far the service's own logs reach into the stretch the metrics did
@@ -383,7 +391,8 @@ def _an_action_taken(step: ResolutionStep) -> str:
     """An action and what it came to, with whether it can be put back only
     where it can: one with no way back comes to "nothing to put back", and the
     same words beside it said it twice in one clause."""
-    way_back = (f" ({whether_it_can_be_put_back(step.has_a_way_back, step.left_behind_known)})"
+    way_back = (f" ({whether_it_can_be_put_back(has_a_way_back=step.has_a_way_back,
+                                                left_behind_known=step.left_behind_known)})"
                 if step.has_a_way_back else "")
     return f"{inside_a_sentence(step.action)}{way_back} - {step.outcome}"
 

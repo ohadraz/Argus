@@ -38,7 +38,7 @@ def a_dispatcher(reads_metrics: Mock | None = None,
                  reads_a_deployment: Mock | None = None,
                  reads_the_rollout: Mock | None = None,
                  alert_time: str | None = AN_ALERT_TIME,
-                 readings_cover_the_incident: bool = True,
+                 *, readings_cover_the_incident: bool = True,
                  rule: str | None = None) -> Dispatcher:
     """A dispatcher whose unnamed channels answer with nothing.
 

@@ -139,7 +139,7 @@ def test_whether_anybody_else_changed_a_flag_is_asked_of_the_write_tier() -> Non
 @pytest.mark.unit
 @pytest.mark.parametrize("answer", [True, False, None],
                          ids=["yes", "no", "nobody can say"])
-def test_what_the_write_tier_answers_about_a_flag_is_the_answer(answer: bool | None) -> None:
+def test_what_the_write_tier_answers_about_a_flag_is_the_answer(*, answer: bool | None) -> None:
     # The provider's adapter decides each, from who the provider says made each
     # change; this side carries the answer and adds nothing - least of all a
     # `False` where the tier said nobody can say. A read that failed is not
@@ -154,7 +154,7 @@ def test_what_the_write_tier_answers_about_a_flag_is_the_answer(answer: bool | N
             )
         ) \
         .then(
-            _it_answers(answer)
+            _it_answers(expected=answer)
         )
 
 
@@ -589,7 +589,7 @@ def test_the_one_write_argus_makes_goes_over_the_write_tier() -> None:
         ) \
         .when(
             _asking(write,
-                    lambda tier: performing_writes_over(tier).set_state(A_FLAG_PLAN, True))
+                    lambda tier: performing_writes_over(tier).set_state(A_FLAG_PLAN, enabled=True))
         ) \
         .then(
             _the_write_tier_was_asked_for(SET_FLAG_TOOL)
@@ -617,12 +617,13 @@ def test_putting_a_flag_back_plans_it_and_writes_the_plan_over_the_write_tier() 
 
 def _the_flag_planned_and_written_back(way_back: PuttingBack) -> object:
     """A flag put back as its kind puts it back: planned, and the plan written."""
-    return way_back.set_state(way_back.plan_flag(SOME_FLAG, False), False)
+    return way_back.set_state(way_back.plan_flag(SOME_FLAG, enabled=False), enabled=False)
 
 
 @pytest.mark.integration
 @pytest.mark.parametrize(("plan", "tool"), [
-    pytest.param(lambda writes: writes.plan_flag(SOME_FLAG, True), PLAN_FLAG_TOOL, id="flag"),
+    pytest.param(lambda writes: writes.plan_flag(SOME_FLAG, enabled=True), PLAN_FLAG_TOOL,
+                 id="flag"),
     pytest.param(lambda writes: writes.plan_rollback(SOME_APPLICATION), PLAN_ROLLBACK_TOOL,
                  id="rollback"),
     pytest.param(lambda writes: writes.plan_scale_out(SOME_APPLICATION), PLAN_SCALE_OUT_TOOL,
@@ -793,7 +794,7 @@ def _it_asked_from(fetch: MagicMock, moment: str) -> Assertion[object]:
     return assertion
 
 
-def _a_change(made_by_argus: bool | None) -> FlagChange:
+def _a_change(*, made_by_argus: bool | None) -> FlagChange:
     """A change whose only interesting property is whether the provider's
     adapter said Argus made it. The actor it was read off is the adapter's
     business, and nothing here reads it."""
@@ -827,9 +828,9 @@ def _a_provider_reporting(*changes: FlagChange) -> MagicMock:
     return fetch
 
 
-def _it_answers(expected: bool | None) -> Assertion[bool | None]:
+def _it_answers(*, expected: bool | None) -> Assertion[bool | None]:
     """`is` rather than `==`: `None` and `False` are the whole distinction here."""
-    def assertion(answer: bool | None) -> bool:
+    def assertion(answer: object) -> bool:
         if answer is not expected:
             raise AssertionError(
                 f"Expected the answer [{expected}], got [{answer}]."

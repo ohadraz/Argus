@@ -72,7 +72,7 @@ class FlagProviderWrites(FlagProviderReads, FlagAudit, Protocol):
         """
         ...
 
-    def set(self, flag: str, enabled: bool, /) -> FlagUndo:
+    def set(self, flag: str, /, *, enabled: bool) -> FlagUndo:
         """Sets `flag` on or off, returning only once evaluation agrees.
 
         Answers with what restores the state it replaced. A failure raises

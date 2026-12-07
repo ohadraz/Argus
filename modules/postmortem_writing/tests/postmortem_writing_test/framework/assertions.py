@@ -173,7 +173,7 @@ def reports_responders(expected: int) -> Assertion[PostmortemDocument]:
     return assertion
 
 
-def reports_paged(expected: bool | None) -> Assertion[PostmortemDocument]:
+def reports_paged(*, expected: bool | None) -> Assertion[PostmortemDocument]:
     """Whether a page went out: `True` where an on-call incident was linked,
     `False` where none was, `None` where nobody could say."""
     def assertion(document: PostmortemDocument) -> bool:

@@ -127,7 +127,7 @@ def test_a_firing_rule_is_not_normal_as_of_its_last_evaluation() -> None:
             lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(state=FIRING))
         ) \
         .then(all_of(
-            _it_reads_normal(False),
+            _it_reads_normal(expected=False),
             _it_was_evaluated_at(SOME_EVALUATION)
         ))
 
@@ -138,7 +138,7 @@ def test_an_inactive_rule_is_normal() -> None:
         .when(
             lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(state=INACTIVE))
         ) \
-        .then(_it_reads_normal(True))
+        .then(_it_reads_normal(expected=True))
 
 
 @pytest.mark.unit
@@ -149,7 +149,7 @@ def test_a_pending_rule_is_not_normal() -> None:
         .when(
             lambda: the_evaluation_of(SOME_RULE, fetch=a_grafana_holding(state=PENDING))
         ) \
-        .then(_it_reads_normal(False))
+        .then(_it_reads_normal(expected=False))
 
 
 @pytest.mark.unit
@@ -163,7 +163,7 @@ def test_the_state_read_is_the_rules_own_among_the_others_grafana_lists() -> Non
                 fetch=a_grafana_holding(state=INACTIVE, others_firing=(SOME_OTHER_RULE,))
             )
         ) \
-        .then(_it_reads_normal(True))
+        .then(_it_reads_normal(expected=True))
 
 
 @pytest.mark.unit
@@ -348,7 +348,7 @@ def test_a_dashboard_grafana_will_not_serve_costs_the_unit_and_not_the_standing(
                 linked_to=(SOME_DASHBOARD, str(SOME_PANEL)),
                 dashboard=None))
         ) \
-        .then(all_of(_it_reads_normal(True), _its_series_is_in(None)))
+        .then(all_of(_it_reads_normal(expected=True), _its_series_is_in(None)))
 
 
 @pytest.mark.unit
@@ -383,7 +383,7 @@ def test_a_dashboard_answered_in_a_shape_not_read_costs_the_unit_and_not_the_sta
                 linked_to=(SOME_DASHBOARD, str(SOME_PANEL)),
                 dashboard=dashboard))
         ) \
-        .then(all_of(_it_reads_normal(True), _its_series_is_in(None)))
+        .then(all_of(_it_reads_normal(expected=True), _its_series_is_in(None)))
 
 
 @pytest.mark.unit
@@ -518,7 +518,7 @@ def test_the_platform_says_where_a_rule_stands_as_the_grafana_it_was_given_answe
         .when(
             lambda: Grafana(a_settings(), get=a_get).evaluation_of(SOME_RULE)
         ) \
-        .then(_it_reads_normal(False))
+        .then(_it_reads_normal(expected=False))
 
 
 @pytest.mark.unit
@@ -546,7 +546,7 @@ def test_the_platform_follows_a_rule_to_its_series_as_the_grafana_it_was_given_a
     (LTE, "below", True)
 ])
 def test_a_threshold_over_a_reduced_query_is_followed_to_its_query_and_direction(
-        evaluator: str, worse_when: WorseWhen, fires_on_it: bool) -> None:
+        evaluator: str, worse_when: WorseWhen, *, fires_on_it: bool) -> None:
     # Grafana's own default shape for a rule: a query, a reduce over it, and a
     # threshold over the reduce - the condition naming the threshold. Followed
     # from the condition back to the one query it reads.
@@ -672,7 +672,7 @@ def test_a_rule_with_a_step_with_no_model_still_says_where_it_stands() -> None:
                        {**a_threshold("C", of="B", evaluator=GT), MODEL: None}),
                 condition="C"))
         ) \
-        .then(_it_reads_normal(False))
+        .then(_it_reads_normal(expected=False))
 
 
 @pytest.mark.unit
@@ -706,7 +706,7 @@ def test_a_rule_with_a_threshold_no_float_holds_still_says_where_it_stands() -> 
                                    at=A_WHOLE_NUMBER_PAST_ANY_FLOAT)),
                 condition="C"))
         ) \
-        .then(_it_reads_normal(False))
+        .then(_it_reads_normal(expected=False))
 
 
 @pytest.mark.unit
@@ -1085,7 +1085,7 @@ def _no_series_is_followed() -> Assertion[RuleSeries | None]:
     return assertion
 
 
-def _it_reads_normal(expected: bool) -> Assertion[RuleEvaluation]:
+def _it_reads_normal(*, expected: bool) -> Assertion[RuleEvaluation]:
     def assertion(standing: RuleEvaluation) -> bool:
         if standing.is_normal is not expected:
             raise AssertionError(

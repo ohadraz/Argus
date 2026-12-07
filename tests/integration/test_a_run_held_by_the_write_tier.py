@@ -79,7 +79,7 @@ def test_an_event_published_while_the_tier_holds_a_run_for_a_change_is_delivered
                 lambda: events.get_since(conn, the_start_of_the_log, A_GENEROUS_BATCH)
             ) \
             .then(all_of(
-                _the_hold_was_had(still_held),
+                _the_hold_was_had(still_held=still_held),
                 _the_batch_reads([some_event.kind])
             ))
 
@@ -107,7 +107,7 @@ def test_a_run_the_tier_holds_for_a_change_is_not_taken_back_until_the_change_is
                 lambda: runs.claim(conn, DONT_CARE_WORKER, A_GENEROUS_LEASE)
             ) \
             .then(
-                _taken_back(change == "done")
+                _taken_back(expected=change == "done")
             )
 
 
@@ -136,7 +136,7 @@ def test_a_second_change_for_a_run_the_tier_holds_is_refused_once_the_tiers_wait
                 lambda: _a_second_hold_entered(hold_for_a_change, held, LONG_PAST_THAT_MOMENT)
             ) \
             .then(all_of(
-                _the_hold_was_had(still_held),
+                _the_hold_was_had(still_held=still_held),
                 _refused_as_a_change_in_flight()
             ))
 
@@ -168,7 +168,7 @@ def test_a_run_held_on_a_connection_gone_idle_past_the_tiers_bound_is_let_go() -
                 lambda: _a_second_hold_entered(hold_for_a_change, held, LONG_PAST_SITTING_IDLE)
             ) \
             .then(all_of(
-                _the_hold_was_had(still_held),
+                _the_hold_was_had(still_held=still_held),
                 _the_second_hold_said_held(),
                 _letting_go_of_the_first_hold_fails(the_change)
             ))
@@ -279,7 +279,7 @@ def _published(conn: psycopg.Connection, event: AgentInvoked) -> None:
     conn.commit()
 
 
-def _the_hold_was_had(still_held: bool) -> Assertion[Any]:
+def _the_hold_was_had(*, still_held: bool) -> Assertion[Any]:
     """The hold the case starts from was had - without it nothing was held, and
     whatever the case asks next says nothing about a hold."""
     def assertion(_answered: Any) -> bool:
@@ -309,7 +309,7 @@ def _the_batch_reads(
     return assertion
 
 
-def _taken_back(expected: bool) -> Assertion[Any]:
+def _taken_back(*, expected: bool) -> Assertion[Any]:
     def assertion(claimed: Any) -> bool:
         if (claimed is not None) is not expected:
             raise AssertionError(

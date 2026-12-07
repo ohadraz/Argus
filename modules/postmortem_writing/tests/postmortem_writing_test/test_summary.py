@@ -41,7 +41,7 @@ SOME_ACTION = "Reverted the feature flag checkout-v2"
 
 
 def _a_quantile(quantile: Quantile, before: float, at_its_worst: float,
-                departed: bool = True) -> LatencyLevels:
+                *, departed: bool = True) -> LatencyLevels:
     """How long requests took at `quantile` - before it began and at its worst,
     which the summary says, and on average between, which it does not. Here
     rather than among the helpers below, since the cases are built from it."""
@@ -210,7 +210,7 @@ def test_metrics_still_missing_when_a_person_reported_it_over_are_said_unseen_un
             "5 minutes 52 seconds later, not showing it back to normal.")
 ], ids=["back-to-normal", "not-back-to-normal"])
 def test_metrics_that_stopped_and_resumed_are_said_unseen_until_they_resumed(
-        back_to_normal: bool, said: str) -> None:
+        *, back_to_normal: bool, said: str) -> None:
     # The stretch ends where they resumed, not at the close: "had not resumed"
     # would say of minutes they covered that nobody measured them. And where
     # the rows they resumed with did not show the service back to normal, that
@@ -484,7 +484,7 @@ def test_where_the_alert_watches_the_error_rate_its_worst_is_said_once_as_reques
 @pytest.mark.parametrize("its_variation_was_read", [True, False],
                          ids=["no-rise", "not-told-apart"])
 def test_where_the_alert_watches_the_error_rate_and_no_rise_was_measured_no_level_is_said(
-        its_variation_was_read: bool) -> None:
+        *, its_variation_was_read: bool) -> None:
     # The series is the error rate, and the rate went no higher than it goes
     # on its own, or nobody can tell: its going from one level to another is no
     # harm, and said as what the alert watches it reads as one. Read, how high
@@ -600,7 +600,7 @@ def test_where_more_requests_failed_how_much_longer_they_took_is_left_to_the_fai
      "than those hours vary on their own, if at all."),
     (None, True, "No loss was estimated: the shop's takings could not be read.")
 ], ids=["a-loss", "a-loss-so-far", "none", "none-so-far", "takings-unread"])
-def test_what_customers_lost_is_said_as_the_brief_says_it(loss: Decimal | None, back: bool,
+def test_what_customers_lost_is_said_as_the_brief_says_it(loss: Decimal | None, *, back: bool,
                                                          said: str) -> None:
     # A floor where the service was not seen back: its takings were counted
     # with it still going. And none as the brief says it: "took no less" reads
@@ -724,7 +724,7 @@ def test_an_incident_whose_one_action_never_performed_changed_nothing_says_nothi
     (False, False, "not known whether anything was changed")
 ], ids=["left-a-change-on-the-way", "not-known-what-it-left"])
 def test_an_action_never_performed_that_may_have_changed_something_is_said(
-        left_something: bool, left_behind_known: bool, standing: str) -> None:
+        *, left_something: bool, left_behind_known: bool, standing: str) -> None:
     # A rollback that suspended the sync before the platform refused it left
     # that change standing, and one whose answer was lost may have: the
     # summary is where a reader learns a change of Argus's is still out there.
@@ -1003,7 +1003,7 @@ def test_a_fix_written_and_not_proposed_is_said_with_the_item_that_proposes_it(
 @pytest.mark.unit
 @pytest.mark.parametrize("holds_what_ran", [True, None], ids=["it-does", "nobody-established"])
 def test_a_draft_fix_whose_branch_is_not_known_to_lack_what_ran_needs_no_deploy_said(
-        holds_what_ran: bool | None) -> None:
+        *, holds_what_ran: bool | None) -> None:
     Scenario() \
         .given(
             evidence := an_evidence_bundle(

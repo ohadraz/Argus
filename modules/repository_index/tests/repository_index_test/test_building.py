@@ -279,7 +279,7 @@ def _indexed(store: QdrantIndex,
              sha: str = SOME_SHA,
              paths: list[str] | None = None,
              embed: Any = None,
-             unreadable: bool = False) -> None:
+             *, unreadable: bool = False) -> None:
     """One pass, with the source handed over rather than fetched.
 
     The code host is the seam: fetching an archive belongs to its adapter and is
@@ -293,7 +293,7 @@ def _indexed(store: QdrantIndex,
         store=store,
         embed=embed or _an_embedder(),
         fits=everything_fits(),
-        code=_a_code_host_whose_source_is(files, unreadable),
+        code=_a_code_host_whose_source_is(files, unreadable=unreadable),
         paths=paths
     )
 
@@ -328,7 +328,7 @@ def _some_settings(embedding_model: str = SOME_EMBEDDING_MODEL) -> IndexSettings
     )
 
 
-def _a_code_host_whose_source_is(files: dict[str, str], unreadable: bool) -> Any:
+def _a_code_host_whose_source_is(files: dict[str, str], *, unreadable: bool) -> Any:
     """The code host's reads port, for `SOME_REPOSITORY`, answering the whole
     source with `files` - or refusing to."""
     code = create_autospec(CodeHostReads, instance=True)

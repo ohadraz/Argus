@@ -98,7 +98,7 @@ EVERY_WAY_NO_SUSPENSION_OF_THIS_CLAIM_S_STANDS = [
 @pytest.mark.parametrize(("was_syncing_itself", "syncing_now", "marked_by", "expected"),
                          EVERY_WAY_THE_SWITCH_STANDS)
 def test_the_switch_is_read_from_the_plan_the_platform_and_the_mark(
-    was_syncing_itself: bool, syncing_now: bool, marked_by: MarkFound | None, expected: Switch
+    *, was_syncing_itself: bool, syncing_now: bool, marked_by: MarkFound | None, expected: Switch
 ) -> None:
     # Reconciling as the plan found it is still to be suspended, whoever marked
     # it last; off under this claim's mark is where this claim left it; off as
@@ -107,7 +107,8 @@ def test_the_switch_is_read_from_the_plan_the_platform_and_the_mark(
     # claim turned it off, or on where the plan found it off.
     Scenario() \
         .given(SOME_MARK) \
-        .when(lambda: the_switch(was_syncing_itself, syncing_now, marked_by, SOME_MARK)) \
+        .when(lambda: the_switch(was_syncing_itself=was_syncing_itself, syncing_now=syncing_now,
+                                 marked_by=marked_by, claim=SOME_MARK)) \
         .then(the_answer_was(expected))
 
 
@@ -118,24 +119,26 @@ def test_a_suspension_of_this_claim_s_stands_where_the_switch_is_off_under_its_m
     # of how to turn it back on.
     Scenario() \
         .given(SOME_MARK) \
-        .when(lambda: this_claim_s_suspension_stands(True, False, THIS_CLAIM_S_MARK,
-                                                        SOME_MARK)) \
-        .then(the_answer_was(True))
+        .when(lambda: this_claim_s_suspension_stands(was_syncing_itself=True, syncing_now=False,
+                                                     marked_by=THIS_CLAIM_S_MARK,
+                                                        claim=SOME_MARK)) \
+        .then(the_answer_was(expected=True))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("was_syncing_itself", "syncing_now", "marked_by"),
                          EVERY_WAY_NO_SUSPENSION_OF_THIS_CLAIM_S_STANDS)
 def test_no_suspension_of_this_claim_s_stands_any_other_way(
-    was_syncing_itself: bool, syncing_now: bool, marked_by: MarkFound | None
+    *, was_syncing_itself: bool, syncing_now: bool, marked_by: MarkFound | None
 ) -> None:
     # A switch somebody turned back on, one turned off by somebody else, and one
     # that was off before Argus came hold nothing of this claim's to put back.
     Scenario() \
         .given(SOME_MARK) \
-        .when(lambda: this_claim_s_suspension_stands(was_syncing_itself, syncing_now,
-                                                     marked_by, SOME_MARK)) \
-        .then(the_answer_was(False))
+        .when(lambda: this_claim_s_suspension_stands(was_syncing_itself=was_syncing_itself,
+                                                     syncing_now=syncing_now,
+                                                     marked_by=marked_by, claim=SOME_MARK)) \
+        .then(the_answer_was(expected=False))
 
 
 @pytest.mark.unit

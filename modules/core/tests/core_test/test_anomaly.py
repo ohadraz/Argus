@@ -103,7 +103,7 @@ def test_a_rise_of_no_more_than_two_of_a_series_own_steps_is_within_its_noise() 
             lambda: is_within_its_own_noise(2.0, some_quiet)
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 
@@ -119,7 +119,7 @@ def test_a_rise_past_two_of_a_series_own_steps_is_not_within_its_noise() -> None
             lambda: is_within_its_own_noise(2.5, some_quiet)
         ) \
         .then(
-            the_answer_was(False)
+            the_answer_was(expected=False)
         )
 
 
@@ -239,7 +239,7 @@ def test_the_earliest_bucket_is_anomalous_when_the_window_opens_at_its_worst_min
             lambda: earliest_bucket_is_anomalous(some_window_opening_mid_incident, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(True)
+            _the_answer_is(expected=True)
         )
 
 
@@ -258,7 +258,7 @@ def test_the_earliest_bucket_is_not_anomalous_when_the_window_opens_calm() -> No
             lambda: earliest_bucket_is_anomalous(some_window, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(False)
+            _the_answer_is(expected=False)
         )
 
 
@@ -414,7 +414,7 @@ def test_a_window_filled_entirely_by_a_climb_has_no_visible_start() -> None:
             lambda: earliest_bucket_is_anomalous(some_window, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(True)
+            _the_answer_is(expected=True)
         )
 
 
@@ -534,7 +534,7 @@ def test_a_signal_whose_worst_minute_lands_on_its_own_bar_is_not_an_incident() -
         .when(lambda: has_recovered_since(
                 some_window, the_first_minute_since_the_revert, SOME_THRESHOLDS
         )) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
 @pytest.mark.unit
@@ -564,7 +564,7 @@ def test_a_signal_that_never_departed_does_not_hold_recovery_open() -> None:
         .when(lambda: has_recovered_since(
             some_window, the_minute_the_median_came_back, SOME_THRESHOLDS
         )) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
 @pytest.mark.unit
@@ -606,7 +606,7 @@ def test_one_noisy_minute_does_not_hold_recovery_open_for_the_whole_window() -> 
         .when(lambda: has_recovered_since(
             some_window, the_minute_the_latency_came_back, SOME_THRESHOLDS
         )) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
 @pytest.mark.unit
@@ -653,7 +653,7 @@ def test_a_spike_above_the_incidents_plateau_does_not_confirm_recovery() -> None
         .when(lambda: has_recovered_since(
             some_window, the_first_minute_since_the_action, SOME_THRESHOLDS
         )) \
-        .then(_the_answer_is(False))
+        .then(_the_answer_is(expected=False))
 
 
 @pytest.mark.unit
@@ -740,7 +740,7 @@ def test_a_series_that_only_broke_after_the_action_is_judged_against_itself() ->
     Scenario() \
         .given(some_window) \
         .when(lambda: has_recovered_since(some_window, the_action, SOME_THRESHOLDS)) \
-        .then(_the_answer_is(False))
+        .then(_the_answer_is(expected=False))
 
 
 @pytest.mark.unit
@@ -815,7 +815,7 @@ def test_a_window_that_returned_to_baseline_has_recovered() -> None:
             lambda: has_recovered_since(some_window, the_minute_after_the_action, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(True)
+            _the_answer_is(expected=True)
         )
 
 
@@ -837,7 +837,7 @@ def test_a_window_still_departing_has_not_recovered() -> None:
             lambda: has_recovered_since(some_window, the_minute_after_the_action, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(False)
+            _the_answer_is(expected=False)
         )
 
 
@@ -864,7 +864,7 @@ def test_recovery_is_not_claimed_before_a_minute_has_been_measured() -> None:
             )
         ) \
         .then(
-            _the_answer_is(False)
+            _the_answer_is(expected=False)
         )
 
 
@@ -893,7 +893,7 @@ def test_one_noisy_minute_after_a_recovery_does_not_take_it_back() -> None:
                 some_window, the_first_minute_after_the_action, SOME_THRESHOLDS
             )
         ) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
 @pytest.mark.unit
@@ -949,7 +949,7 @@ def test_a_step_incident_is_recovered_from_on_one_clear_minute() -> None:
                 some_window, the_one_minute_measured_since, SOME_THRESHOLDS
             )
         ) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
 @pytest.mark.unit
@@ -977,7 +977,7 @@ def test_a_cycle_of_four_clear_minutes_is_not_recovered_from_in_four() -> None:
                 some_window, the_start_of_the_last_lull, SOME_THRESHOLDS
             )
         ) \
-        .then(_the_answer_is(False))
+        .then(_the_answer_is(expected=False))
 
 
 @pytest.mark.unit
@@ -1009,7 +1009,7 @@ def test_a_single_noisy_minute_after_the_action_is_not_a_relapse() -> None:
             lambda: has_recovered_since(some_window, the_minute_after_the_action, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(True)
+            _the_answer_is(expected=True)
         )
 
 
@@ -1036,7 +1036,7 @@ def test_a_departure_that_holds_after_the_action_is_still_a_relapse() -> None:
             lambda: has_recovered_since(some_window, the_minute_after_the_action, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(False)
+            _the_answer_is(expected=False)
         )
 
 
@@ -1069,7 +1069,7 @@ def test_a_noisy_minute_landing_last_is_not_a_relapse_either() -> None:
             lambda: has_recovered_since(some_window, the_minute_after_the_action, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(True)
+            _the_answer_is(expected=True)
         )
 
 
@@ -1100,7 +1100,7 @@ def test_a_minute_that_has_fallen_back_from_the_incident_is_recovery() -> None:
             lambda: has_recovered_since(some_window, the_minute_after_the_action, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(True)
+            _the_answer_is(expected=True)
         )
 
 
@@ -1129,7 +1129,7 @@ def test_a_minute_still_near_the_incidents_own_level_is_not_recovery() -> None:
             lambda: has_recovered_since(some_window, the_minute_after_the_action, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(False)
+            _the_answer_is(expected=False)
         )
 
 
@@ -1425,7 +1425,7 @@ def test_a_minute_on_the_side_of_its_rules_line_that_fires_is_not_back_to_normal
     (False, CALM_MINUTES + 3)
 ])
 def test_a_minute_exactly_on_its_rules_line_is_back_only_where_the_rule_does_not_fire_on_it(
-        fires_on_it: bool, first_minute_back: int) -> None:
+        *, fires_on_it: bool, first_minute_back: int) -> None:
     # `lt` and `lte` draw the same line and disagree about the minute on it:
     # under `lte` a reading of exactly the line fires, so that minute is not back.
     some_window = a_window_of(
@@ -1524,7 +1524,7 @@ def test_a_service_that_flaps_has_recovered_from_none_of_its_clear_minutes() -> 
     Scenario() \
         .given(some_window) \
         .when(lambda: has_recovered_since(some_window, the_action, SOME_THRESHOLDS)) \
-        .then(_the_answer_is(False))
+        .then(_the_answer_is(expected=False))
 
 
 @pytest.mark.unit
@@ -1553,7 +1553,7 @@ def test_two_unlucky_minutes_do_not_hold_a_well_service_open() -> None:
         .when(lambda: has_recovered_since(
             some_quiet_window, the_action, SOME_THRESHOLDS
         )) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
 @pytest.mark.unit
@@ -1586,7 +1586,7 @@ def test_stray_minutes_before_an_incident_do_not_set_how_long_its_recovery_must_
         .when(lambda: has_recovered_since(
             some_window, the_first_minute_after_the_action, SOME_THRESHOLDS
         )) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
 @pytest.mark.unit
@@ -1854,7 +1854,7 @@ def test_a_window_whose_minutes_stop_before_the_moment_has_no_reading_since_it()
             lambda: has_a_reading_since(some_window, a_minute_after_the_window_ends)
         ) \
         .then(
-            _the_answer_is(False)
+            _the_answer_is(expected=False)
         )
 
 
@@ -1872,7 +1872,7 @@ def test_a_window_reaching_the_moment_has_a_reading_since_it() -> None:
             lambda: has_a_reading_since(some_window, some_window[-1].bucket_id)
         ) \
         .then(
-            _the_answer_is(True)
+            _the_answer_is(expected=True)
         )
 
 
@@ -1891,7 +1891,7 @@ def test_a_window_with_no_minutes_in_it_has_no_reading_since_anything() -> None:
             lambda: has_a_reading_since(no_window, dont_care_minute)
         ) \
         .then(
-            _the_answer_is(False)
+            _the_answer_is(expected=False)
         )
 
 
@@ -1987,7 +1987,7 @@ def test_a_window_that_never_departed_has_no_incident_in_it() -> None:
             lambda: has_a_departure_in_it(some_window, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(False)
+            _the_answer_is(expected=False)
         )
 
 
@@ -2007,7 +2007,7 @@ def test_a_window_holding_a_sustained_departure_has_an_incident_in_it() -> None:
             lambda: has_a_departure_in_it(some_window, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(True)
+            _the_answer_is(expected=True)
         )
 
 
@@ -2032,7 +2032,7 @@ def test_one_departed_minute_is_not_an_incident_to_have_recovered_from() -> None
             lambda: has_a_departure_in_it(some_window, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(False)
+            _the_answer_is(expected=False)
         )
 
 
@@ -2048,7 +2048,7 @@ def test_a_window_with_no_minutes_in_it_has_no_incident_in_it() -> None:
             lambda: has_a_departure_in_it(no_window, SOME_THRESHOLDS)
         ) \
         .then(
-            _the_answer_is(False)
+            _the_answer_is(expected=False)
         )
 
 
@@ -2543,9 +2543,9 @@ def _the_waits_are(expected: dict[str, int]) -> Assertion[dict[str, int]]:
     return the_waits_are
 
 
-def _the_answer_is(expected: bool) -> Assertion[bool]:
+def _the_answer_is(*, expected: bool) -> Assertion[bool]:
     """That the question the window was asked came back this way."""
-    def the_answer_is(answered: bool) -> bool:
+    def the_answer_is(answered: object) -> bool:
         if answered is not expected:
             raise AssertionError(
                 f"Expected [{expected}], and it answered [{answered}]."

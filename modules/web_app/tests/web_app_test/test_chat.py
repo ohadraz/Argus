@@ -311,7 +311,7 @@ def _a_platform(saying: Delivery) -> Any:
 
 def _a_record(knowing: dict[str, str],
               answering: Accepted | NotAccepted | None = None,
-              ingested_before: bool = False,
+              *, ingested_before: bool = False,
               ends: bool = True) -> Any:
     """An incident record holding these threads, each as value -> incident,
     answering every press with `answering`. `ends` is whether a resolution or a

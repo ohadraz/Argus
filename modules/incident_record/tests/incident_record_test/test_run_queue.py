@@ -52,7 +52,7 @@ def test_a_run_finished_is_no_longer_its_claims_to_renew() -> None:
         Scenario() \
             .given(calling(lambda: queue.finish(held))) \
             .when(lambda: queue.renew(held, A_GENEROUS_LEASE)) \
-            .then(the_answer_was(False))
+            .then(the_answer_was(expected=False))
 
 
 @pytest.mark.component
@@ -63,7 +63,7 @@ def test_a_walk_that_stopped_escalates_an_incident_still_running() -> None:
         Scenario() \
             .when(lambda: run_queue_on(conn).escalate_unless_ended(incident_id, at=utc_now())) \
             .then(all_of(
-                the_answer_was(True),
+                the_answer_was(expected=True),
                 _the_incident_is(conn, incident_id, IncidentStatus.ESCALATED)
             ))
 
@@ -84,7 +84,7 @@ def test_a_change_is_held_for_the_claim_that_still_holds_the_run() -> None:
             .when(lambda: the_change.enter_context(
                 run_queue_on(the_tiers_conn).hold_for_a_change(
                     Fence(run_id=held.id, epoch=held.epoch)))) \
-            .then(the_answer_was(True))
+            .then(the_answer_was(expected=True))
 
 
 def _an_incident_waiting_to_be_walked(conn: psycopg.Connection) -> str:

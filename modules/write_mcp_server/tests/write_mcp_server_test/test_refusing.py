@@ -51,8 +51,8 @@ def test_a_platform_gone_before_any_change_was_asked_for_is_unreachable_and_left
     Scenario() \
         .when(lambda: a_platform_refusal(SOME_REFUSAL, error, asked_to_change=False)) \
         .then(all_of(
-            it_is_refused_as_unreachable(True),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=True),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -74,8 +74,8 @@ def test_a_platform_that_said_no_before_any_change_was_asked_for_left_nothing(
     Scenario() \
         .when(lambda: a_platform_refusal(SOME_REFUSAL, error, asked_to_change=False)) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(None)
         ))
 
@@ -91,8 +91,8 @@ def test_a_platform_gone_at_a_change_it_did_not_handle_is_unreachable_with_what_
         .when(lambda: a_platform_refusal(SOME_REFUSAL, error, asked_to_change=True,
                                          left_behind=A_SUSPENSION)) \
         .then(all_of(
-            it_is_refused_as_unreachable(True),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=True),
+            what_it_left_is_known(expected=True),
             it_left_behind(A_SUSPENSION)
         ))
 
@@ -108,8 +108,8 @@ def test_a_change_the_platform_rejected_says_it_left_only_what_came_before() -> 
         .when(lambda: a_platform_refusal(SOME_REFUSAL, error, asked_to_change=True,
                                          left_behind=A_SUSPENSION)) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(True),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=True),
             it_left_behind(A_SUSPENSION)
         ))
 
@@ -134,8 +134,8 @@ def test_a_change_whose_answer_was_lost_is_not_unreachable_and_carries_what_came
         .when(lambda: a_platform_refusal(SOME_REFUSAL, error, asked_to_change=True,
                                          left_behind=A_SUSPENSION)) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(False),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=False),
             it_left_behind(A_SUSPENSION)
         ))
 
@@ -148,8 +148,8 @@ def test_a_first_change_whose_answer_was_lost_carries_nothing_and_is_not_known()
     Scenario() \
         .when(lambda: a_platform_refusal(SOME_REFUSAL, error, asked_to_change=True)) \
         .then(all_of(
-            it_is_refused_as_unreachable(False),
-            what_it_left_is_known(False),
+            it_is_refused_as_unreachable(expected=False),
+            what_it_left_is_known(expected=False),
             it_left_behind(None)
         ))
 

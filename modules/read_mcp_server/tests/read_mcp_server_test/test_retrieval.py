@@ -589,7 +589,7 @@ def test_the_service_and_window_asked_about_are_the_ones_passed_on() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("excluding", [True, False])
-def test_whether_argus_s_own_changes_are_left_out_is_passed_on(excluding: bool) -> None:
+def test_whether_argus_s_own_changes_are_left_out_is_passed_on(*, excluding: bool) -> None:
     # Which changes are Argus's is the source's adapter's to say, so the tool
     # decides nothing about it: it passes the caller's question on as asked.
     change_source = _a_mock_change_source()
@@ -609,7 +609,7 @@ def test_whether_argus_s_own_changes_are_left_out_is_passed_on(excluding: bool) 
             )
         ) \
         .then(
-            _the_source_was_asked_to_leave_argus_s_own_out(change_source, excluding)
+            _the_source_was_asked_to_leave_argus_s_own_out(change_source, expected=excluding)
         )
 
 
@@ -926,7 +926,7 @@ def _every_change_is_of_kind(expected_kind: ChangeKind) -> Assertion[list[Change
 
 
 def _the_source_was_asked_to_leave_argus_s_own_out(change_source: Any,
-                                                   expected: bool) -> Assertion[Any]:
+                                                   *, expected: bool) -> Assertion[Any]:
     def assertion(_result: Any) -> bool:
         asked = change_source.call_args.kwargs.get("excluding_argus_s_own")
 

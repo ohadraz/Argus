@@ -42,7 +42,7 @@ def test_a_revision_the_branch_has_moved_past_is_contained() -> None:
                 DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared
             )
         ) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
 @pytest.mark.unit
@@ -55,7 +55,7 @@ def test_the_revision_the_branch_points_at_is_contained() -> None:
                 DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared
             )
         ) \
-        .then(_the_answer_is(True))
+        .then(_the_answer_is(expected=True))
 
 
 @pytest.mark.unit
@@ -71,7 +71,7 @@ def test_a_revision_deployed_from_another_branch_is_not_contained() -> None:
                 DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared
             )
         ) \
-        .then(_the_answer_is(False))
+        .then(_the_answer_is(expected=False))
 
 
 @pytest.mark.unit
@@ -84,7 +84,7 @@ def test_a_revision_the_branch_has_not_reached_yet_is_not_contained() -> None:
                 DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared
             )
         ) \
-        .then(_the_answer_is(False))
+        .then(_the_answer_is(expected=False))
 
 
 @pytest.mark.unit
@@ -122,8 +122,8 @@ def test_a_comparison_that_could_not_be_made_raises() -> None:
         .then(an_error_was_raised(RepositoryUnreadable))
 
 
-def _the_answer_is(expected: bool) -> Assertion[bool]:
-    def assertion(contained: bool) -> bool:
+def _the_answer_is(*, expected: bool) -> Assertion[bool]:
+    def assertion(contained: object) -> bool:
         if contained is not expected:
             raise AssertionError(
                 f"Expected the branch {'to' if expected else 'not to'} contain the "

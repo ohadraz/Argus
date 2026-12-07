@@ -122,7 +122,7 @@ def test_a_refusal_is_not_worth_another_go(slack: str) -> None:
             lambda: a_platform_pointed_at_the_double.post("C-renamed-yesterday", DONT_CARE_LINE)
         ) \
         .then(
-            all_of(_it_was_refused_for(some_refusal), _it_is_worth_another_go(False))
+            all_of(_it_was_refused_for(some_refusal), _it_is_worth_another_go(expected=False))
         )
 
 
@@ -141,7 +141,7 @@ def test_a_throttle_is_worth_another_go(slack: str) -> None:
             lambda: a_platform_pointed_at_the_double.post("C-war-room", DONT_CARE_LINE)
         ) \
         .then(
-            _it_is_worth_another_go(True)
+            _it_is_worth_another_go(expected=True)
         )
 
 
@@ -157,7 +157,7 @@ def test_a_workspace_that_cannot_be_reached_is_worth_another_go() -> None:
             lambda: a_platform_aimed_at_nothing.post("C-war-room", DONT_CARE_LINE)
         ) \
         .then(
-            _it_is_worth_another_go(True)
+            _it_is_worth_another_go(expected=True)
         )
 
 
@@ -294,7 +294,7 @@ def _it_was_refused_for(reason: str) -> Assertion[Posted]:
     return assertion
 
 
-def _it_is_worth_another_go(expected: bool) -> Assertion[Posted]:
+def _it_is_worth_another_go(*, expected: bool) -> Assertion[Posted]:
     """Whether the relay should hold its place and try this line again.
 
     The decision this answer exists to carry. A throttle passes, and the line

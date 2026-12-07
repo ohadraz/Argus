@@ -224,7 +224,7 @@ def test_a_delivery_of_something_argus_does_not_act_on_is_irrelevant(stand_up: _
                  id="signed-too-far-ahead")
 ])
 def test_a_delivery_the_platform_did_not_sign_just_now_as_it_arrived_is_unverified(
-    stand_up: _StandsUp, slack: str, signed_with: str, at: datetime, altered: bool
+    stand_up: _StandsUp, slack: str, signed_with: str, at: datetime, *, altered: bool
 ) -> None:
     # What a forged or replayed "this person pressed resolve" looks like.
     # Believed, it would end an incident nobody ended.

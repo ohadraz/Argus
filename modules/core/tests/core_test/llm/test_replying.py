@@ -83,7 +83,7 @@ def test_news_and_a_notice_together_are_kept_apart() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("failed", [True, False], ids=["failed", "answered"])
-def test_the_last_result_keeps_whether_it_failed(failed: bool) -> None:
+def test_the_last_result_keeps_whether_it_failed(*, failed: bool) -> None:
     # A failed result says "fix this" and an answered one "this is what came
     # back"; news riding on it says neither.
     Scenario() \

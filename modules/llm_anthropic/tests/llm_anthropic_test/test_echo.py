@@ -291,7 +291,7 @@ def test_a_turn_kept_verbatim_goes_back_as_argus_read_it_when_nothing_is_sent_ba
     ((SOME_OFFER, SOME_OTHER_OFFER, A_THIRD_OFFER), False)
 ], ids=["the-same-tools-in-another-order", "a-tool-added"])
 def test_a_thought_is_sent_back_only_beside_the_tools_it_was_made_beside(
-        later_offers: tuple[ToolDefinition, ...], kept: bool) -> None:
+        later_offers: tuple[ToolDefinition, ...], *, kept: bool) -> None:
     # The API binds a thought to the tools as a set by name: the same set in
     # another order keeps it, and one tool more leaves it out.
     some_api = an_api_that_answers()
@@ -313,7 +313,7 @@ def test_a_thought_is_sent_back_only_beside_the_tools_it_was_made_beside(
                                       list(later_offers))
         ) \
         .then(
-            _the_thought_was_sent_back(some_api, kept)
+            _the_thought_was_sent_back(some_api, kept=kept)
         )
 
 
@@ -346,7 +346,7 @@ def test_a_client_told_nothing_asks_nothing_of_how_blocks_are_bound() -> None:
         .then(_the_request_asked_for_drops(some_api, asked=False))
 
 
-def _the_thought_was_sent_back(api: Mock, kept: bool) -> Assertion[Turn]:
+def _the_thought_was_sent_back(api: Mock, *, kept: bool) -> Assertion[Turn]:
     """The last request sent the first turn's thought back, or left it out."""
     def assertion(_: Turn) -> bool:
         messages = api.messages.create.call_args.kwargs[MESSAGES_KEY]

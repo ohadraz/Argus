@@ -12,7 +12,7 @@ def for_the_candidate(label: str) -> str:
     return f"for {label}"
 
 
-def whether_it_can_be_put_back(has_a_way_back: bool, left_behind_known: bool) -> str:
+def whether_it_can_be_put_back(*, has_a_way_back: bool, left_behind_known: bool) -> str:
     """Whether an action left something to put back, in the words every place
     showing it uses.
 

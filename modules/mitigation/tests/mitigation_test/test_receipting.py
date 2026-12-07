@@ -11,6 +11,7 @@ the call it is, with the names it is asked by, and none is left out.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -85,68 +86,122 @@ DONT_CARE_PLAN = a_plan_of(DONT_CARE_DESCRIPTOR)
 A_PLAN_AS_JSON = DONT_CARE_PLAN.model_dump(mode="json")
 A_DESCRIPTOR_AS_JSON = DONT_CARE_DESCRIPTOR.model_dump(mode="json")
 
-# Each member of the writes that perform a mitigation: what it is asked with,
+# Each member of the writes that perform a mitigation: how it is asked,
 # and the call and arguments its receipt is filed under.
 EVERY_WRITE = [
-    ("set_state", (DONT_CARE_PLAN, True), SET_FEATURE_FLAG_TOOL,
+    ("set_state",
+     lambda asked: asked.set_state(DONT_CARE_PLAN, enabled=True),
+     SET_FEATURE_FLAG_TOOL,
      {PLANNED_ARGUMENT: A_PLAN_AS_JSON, ENABLED_ARGUMENT: True}),
-    ("restart", (DONT_CARE_SERVICE,), RESTART_SERVICE_TOOL,
+    ("restart",
+     lambda asked: asked.restart(DONT_CARE_SERVICE),
+     RESTART_SERVICE_TOOL,
      {SERVICE_ARGUMENT: DONT_CARE_SERVICE}),
-    ("roll_back", (DONT_CARE_PLAN,), ROLL_BACK_DEPLOYMENT_TOOL,
+    ("roll_back",
+     lambda asked: asked.roll_back(DONT_CARE_PLAN),
+     ROLL_BACK_DEPLOYMENT_TOOL,
      {PLANNED_ARGUMENT: A_PLAN_AS_JSON}),
-    ("scale_out", (DONT_CARE_PLAN,), SCALE_OUT_TOOL, {PLANNED_ARGUMENT: A_PLAN_AS_JSON}),
-    ("pin", (DONT_CARE_PLAN,), PIN_AUTOSCALER_TOOL, {PLANNED_ARGUMENT: A_PLAN_AS_JSON}),
-    ("discard", ([DONT_CARE_KEY],), DISCARD_CACHE_ENTRIES_TOOL,
+    ("scale_out",
+     lambda asked: asked.scale_out(DONT_CARE_PLAN),
+     SCALE_OUT_TOOL, {PLANNED_ARGUMENT: A_PLAN_AS_JSON}),
+    ("pin",
+     lambda asked: asked.pin(DONT_CARE_PLAN),
+     PIN_AUTOSCALER_TOOL, {PLANNED_ARGUMENT: A_PLAN_AS_JSON}),
+    ("discard",
+     lambda asked: asked.discard([DONT_CARE_KEY]),
+     DISCARD_CACHE_ENTRIES_TOOL,
      {KEYS_ARGUMENT: [DONT_CARE_KEY]}),
-    ("pin_to_accelerator", (DONT_CARE_PLAN,), PIN_TO_ACCELERATOR_TOOL,
+    ("pin_to_accelerator",
+     lambda asked: asked.pin_to_accelerator(DONT_CARE_PLAN),
+     PIN_TO_ACCELERATOR_TOOL,
      {PLANNED_ARGUMENT: A_PLAN_AS_JSON}),
-    ("plan_flag", (DONT_CARE_FLAG, False), PLAN_FLAG_TOOL,
+    ("plan_flag",
+     lambda asked: asked.plan_flag(DONT_CARE_FLAG, enabled=False),
+     PLAN_FLAG_TOOL,
      {FLAG_ARGUMENT: DONT_CARE_FLAG, ENABLED_ARGUMENT: False}),
-    ("plan_rollback", (DONT_CARE_SERVICE,), PLAN_ROLLBACK_TOOL,
+    ("plan_rollback",
+     lambda asked: asked.plan_rollback(DONT_CARE_SERVICE),
+     PLAN_ROLLBACK_TOOL,
      {APPLICATION_ARGUMENT: DONT_CARE_SERVICE}),
-    ("plan_scale_out", (DONT_CARE_SERVICE,), PLAN_SCALE_OUT_TOOL,
+    ("plan_scale_out",
+     lambda asked: asked.plan_scale_out(DONT_CARE_SERVICE),
+     PLAN_SCALE_OUT_TOOL,
      {APPLICATION_ARGUMENT: DONT_CARE_SERVICE}),
-    ("plan_autoscaler_pin", (DONT_CARE_SERVICE,), PLAN_AUTOSCALER_PIN_TOOL,
+    ("plan_autoscaler_pin",
+     lambda asked: asked.plan_autoscaler_pin(DONT_CARE_SERVICE),
+     PLAN_AUTOSCALER_PIN_TOOL,
      {APPLICATION_ARGUMENT: DONT_CARE_SERVICE}),
-    ("plan_accelerator_pin", (DONT_CARE_SERVICE, DONT_CARE_CARD), PLAN_ACCELERATOR_PIN_TOOL,
+    ("plan_accelerator_pin",
+     lambda asked: asked.plan_accelerator_pin(DONT_CARE_SERVICE, DONT_CARE_CARD),
+     PLAN_ACCELERATOR_PIN_TOOL,
      {APPLICATION_ARGUMENT: DONT_CARE_SERVICE, ACCELERATOR_ARGUMENT: DONT_CARE_CARD}),
-    ("flag_still_argus_s", (DONT_CARE_PLAN, DONT_CARE_DESCRIPTOR), FLAG_STILL_ARGUS_S_TOOL,
+    ("flag_still_argus_s",
+     lambda asked: asked.flag_still_argus_s(DONT_CARE_PLAN, DONT_CARE_DESCRIPTOR),
+     FLAG_STILL_ARGUS_S_TOOL,
      {PLANNED_ARGUMENT: A_PLAN_AS_JSON, DESCRIPTOR_ARGUMENT: A_DESCRIPTOR_AS_JSON}),
-    ("rollback_still_argus_s", (DONT_CARE_DESCRIPTOR,), ROLLBACK_STILL_ARGUS_S_TOOL,
+    ("rollback_still_argus_s",
+     lambda asked: asked.rollback_still_argus_s(DONT_CARE_DESCRIPTOR),
+     ROLLBACK_STILL_ARGUS_S_TOOL,
      {DESCRIPTOR_ARGUMENT: A_DESCRIPTOR_AS_JSON}),
-    ("scale_out_still_argus_s", (DONT_CARE_DESCRIPTOR,), SCALE_OUT_STILL_ARGUS_S_TOOL,
+    ("scale_out_still_argus_s",
+     lambda asked: asked.scale_out_still_argus_s(DONT_CARE_DESCRIPTOR),
+     SCALE_OUT_STILL_ARGUS_S_TOOL,
      {DESCRIPTOR_ARGUMENT: A_DESCRIPTOR_AS_JSON}),
-    ("autoscaler_pin_still_argus_s", (DONT_CARE_DESCRIPTOR,),
+    ("autoscaler_pin_still_argus_s",
+     lambda asked: asked.autoscaler_pin_still_argus_s(DONT_CARE_DESCRIPTOR),
      AUTOSCALER_PIN_STILL_ARGUS_S_TOOL, {DESCRIPTOR_ARGUMENT: A_DESCRIPTOR_AS_JSON}),
-    ("accelerator_pin_still_argus_s", (DONT_CARE_DESCRIPTOR,),
+    ("accelerator_pin_still_argus_s",
+     lambda asked: asked.accelerator_pin_still_argus_s(DONT_CARE_DESCRIPTOR),
      ACCELERATOR_PIN_STILL_ARGUS_S_TOOL, {DESCRIPTOR_ARGUMENT: A_DESCRIPTOR_AS_JSON}),
-    ("whether_flag_was_made", (DONT_CARE_PLAN,), WHETHER_FLAG_WAS_MADE_TOOL,
+    ("whether_flag_was_made",
+     lambda asked: asked.whether_flag_was_made(DONT_CARE_PLAN),
+     WHETHER_FLAG_WAS_MADE_TOOL,
      {PLANNED_ARGUMENT: A_PLAN_AS_JSON}),
-    ("whether_rollback_was_made", (DONT_CARE_PLAN,), WHETHER_ROLLBACK_WAS_MADE_TOOL,
+    ("whether_rollback_was_made",
+     lambda asked: asked.whether_rollback_was_made(DONT_CARE_PLAN),
+     WHETHER_ROLLBACK_WAS_MADE_TOOL,
      {PLANNED_ARGUMENT: A_PLAN_AS_JSON}),
-    ("whether_scale_out_was_made", (DONT_CARE_PLAN,), WHETHER_SCALE_OUT_WAS_MADE_TOOL,
+    ("whether_scale_out_was_made",
+     lambda asked: asked.whether_scale_out_was_made(DONT_CARE_PLAN),
+     WHETHER_SCALE_OUT_WAS_MADE_TOOL,
      {PLANNED_ARGUMENT: A_PLAN_AS_JSON}),
-    ("whether_autoscaler_pin_was_made", (DONT_CARE_PLAN,),
+    ("whether_autoscaler_pin_was_made",
+     lambda asked: asked.whether_autoscaler_pin_was_made(DONT_CARE_PLAN),
      WHETHER_AUTOSCALER_PIN_WAS_MADE_TOOL, {PLANNED_ARGUMENT: A_PLAN_AS_JSON}),
-    ("whether_accelerator_pin_was_made", (DONT_CARE_PLAN,),
+    ("whether_accelerator_pin_was_made",
+     lambda asked: asked.whether_accelerator_pin_was_made(DONT_CARE_PLAN),
      WHETHER_ACCELERATOR_PIN_WAS_MADE_TOOL, {PLANNED_ARGUMENT: A_PLAN_AS_JSON})
 ]
 
 # And each member of what puts a change back.
 EVERY_PUT_BACK = [
-    ("plan_flag", (DONT_CARE_FLAG, True), PLAN_FLAG_TOOL,
+    ("plan_flag",
+     lambda asked: asked.plan_flag(DONT_CARE_FLAG, enabled=True),
+     PLAN_FLAG_TOOL,
      {FLAG_ARGUMENT: DONT_CARE_FLAG, ENABLED_ARGUMENT: True}),
-    ("set_state", (DONT_CARE_PLAN, True), SET_FEATURE_FLAG_TOOL,
+    ("set_state",
+     lambda asked: asked.set_state(DONT_CARE_PLAN, enabled=True),
+     SET_FEATURE_FLAG_TOOL,
      {PLANNED_ARGUMENT: A_PLAN_AS_JSON, ENABLED_ARGUMENT: True}),
-    ("restore_deployment", (DONT_CARE_DESCRIPTOR,), RESTORE_DEPLOYMENT_TOOL,
+    ("restore_deployment",
+     lambda asked: asked.restore_deployment(DONT_CARE_DESCRIPTOR),
+     RESTORE_DEPLOYMENT_TOOL,
      {DESCRIPTOR_ARGUMENT: A_DESCRIPTOR_AS_JSON}),
-    ("restore_capacity", (DONT_CARE_DESCRIPTOR,), RESTORE_REPLICA_COUNT_TOOL,
+    ("restore_capacity",
+     lambda asked: asked.restore_capacity(DONT_CARE_DESCRIPTOR),
+     RESTORE_REPLICA_COUNT_TOOL,
      {DESCRIPTOR_ARGUMENT: A_DESCRIPTOR_AS_JSON}),
-    ("restore_autoscaling", (DONT_CARE_DESCRIPTOR,), RESTORE_AUTOSCALER_FLOOR_TOOL,
+    ("restore_autoscaling",
+     lambda asked: asked.restore_autoscaling(DONT_CARE_DESCRIPTOR),
+     RESTORE_AUTOSCALER_FLOOR_TOOL,
      {DESCRIPTOR_ARGUMENT: A_DESCRIPTOR_AS_JSON}),
-    ("restore_accelerator_pin", (DONT_CARE_DESCRIPTOR,), RESTORE_ACCELERATOR_PIN_TOOL,
+    ("restore_accelerator_pin",
+     lambda asked: asked.restore_accelerator_pin(DONT_CARE_DESCRIPTOR),
+     RESTORE_ACCELERATOR_PIN_TOOL,
      {DESCRIPTOR_ARGUMENT: A_DESCRIPTOR_AS_JSON}),
-    ("changed_from_outside", (DONT_CARE_FLAG, DONT_CARE_MOMENT), FLAG_CHANGED_BY_OTHERS_TOOL,
+    ("changed_from_outside",
+     lambda asked: asked.changed_from_outside(DONT_CARE_FLAG, DONT_CARE_MOMENT),
+     FLAG_CHANGED_BY_OTHERS_TOOL,
      {FLAG_ARGUMENT: DONT_CARE_FLAG, SINCE_ARGUMENT: DONT_CARE_MOMENT_AS_JSON})
 ]
 
@@ -155,7 +210,7 @@ EVERY_PUT_BACK = [
 @pytest.mark.parametrize(("member", "asked_with", "tool", "arguments"), EVERY_WRITE,
                          ids=[row[0] for row in EVERY_WRITE])
 def test_each_write_receipted_files_its_call_under_the_tier_s_name_for_it(
-        member: str, asked_with: tuple[Any, ...], tool: str,
+        member: str, asked_with: Callable[[Any], object], tool: str,
         arguments: dict[str, object]) -> None:
     receipts: Kept[ReplayEntry] = Kept()
     writes = the_writes()
@@ -166,7 +221,7 @@ def test_each_write_receipted_files_its_call_under_the_tier_s_name_for_it(
             receipted := receipted_writes(writes, Replay(DONT_CARE_INCIDENT_ID, receipts.take))
         ) \
         .when(
-            lambda: getattr(receipted, member)(*asked_with)
+            lambda: asked_with(receipted)
         ) \
         .then(
             all_of(
@@ -180,7 +235,7 @@ def test_each_write_receipted_files_its_call_under_the_tier_s_name_for_it(
 @pytest.mark.parametrize(("member", "asked_with", "tool", "arguments"), EVERY_PUT_BACK,
                          ids=[row[0] for row in EVERY_PUT_BACK])
 def test_each_put_back_receipted_files_its_call_under_the_tier_s_name_for_it(
-        member: str, asked_with: tuple[Any, ...], tool: str,
+        member: str, asked_with: Callable[[Any], object], tool: str,
         arguments: dict[str, object]) -> None:
     receipts: Kept[ReplayEntry] = Kept()
     putting_back = the_way_back(**{member: _answering(SOME_ANSWER)})
@@ -191,7 +246,7 @@ def test_each_put_back_receipted_files_its_call_under_the_tier_s_name_for_it(
                                                 Replay(DONT_CARE_INCIDENT_ID, receipts.take))
         ) \
         .when(
-            lambda: getattr(receipted, member)(*asked_with)
+            lambda: asked_with(receipted)
         ) \
         .then(
             all_of(

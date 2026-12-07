@@ -39,7 +39,7 @@ def test_a_transition_moves_the_incident_and_says_it_did() -> None:
             .when(lambda: the_walks_writes_on(conn).transition(
                 incident_id, IncidentStatus.INVESTIGATING, at=utc_now())) \
             .then(all_of(
-                the_answer_was(True),
+                the_answer_was(expected=True),
                 _the_incident_is(conn, incident_id, IncidentStatus.INVESTIGATING)
             ))
 

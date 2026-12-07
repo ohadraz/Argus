@@ -961,7 +961,7 @@ def test_a_service_back_to_normal_in_the_minute_its_fix_landed_ended_at_the_fix(
         ) \
         .then(all_of(
             _it_was_back_to_normal_at(the_fix),
-            _back_before_the_action(False)
+            _back_before_the_action(expected=False)
         ))
 
 
@@ -1011,7 +1011,7 @@ def test_a_service_back_to_normal_before_its_fix_landed_is_found_so() -> None:
         ) \
         .then(all_of(
             _it_was_back_to_normal_at(RECOVERED_AT),
-            _back_before_the_action(True)
+            _back_before_the_action(expected=True)
         ))
 
 
@@ -1260,7 +1260,7 @@ def test_whether_the_rules_series_is_the_error_rate_is_read_off_the_rule_that_pa
             ).rule_series_is_the_error_rate
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 
@@ -1277,7 +1277,7 @@ def test_whether_the_rules_series_is_a_latency_is_read_off_the_rule_that_paged()
             ).rule_series_is_a_latency
         ) \
         .then(
-            the_answer_was(True)
+            the_answer_was(expected=True)
         )
 
 
@@ -1370,7 +1370,7 @@ def test_whether_the_rule_held_before_the_onset_is_read_off_the_minutes_its_wait
                             ).rule_held_before_the_onset
         ) \
         .then(
-            the_answer_was(False)
+            the_answer_was(expected=False)
         )
 
 
@@ -1380,7 +1380,7 @@ def test_whether_the_rule_held_before_the_onset_is_read_off_the_minutes_its_wait
     (None, None, False)
 ], ids=["an-onset", "no-onset"])
 def test_where_the_rules_series_passed_its_line_is_read_off_the_minutes_from_the_onset_to_the_alert(
-        onset_at: datetime | None, past_its_line_at: datetime | None, read: bool) -> None:
+        onset_at: datetime | None, past_its_line_at: datetime | None, *, read: bool) -> None:
     # Calm at the onset and past the line two minutes on: the alert is weighed
     # from there. Without an onset there is no stretch to read it in.
     dont_care_error_rate = 0.01
@@ -1554,7 +1554,7 @@ def _something_was_costed() -> Assertion[Measurements]:
 
 
 def _an_alarm_closed_seconds_after_it_fired(alerted_at: datetime,
-                                            disproven: bool) -> IncidentEvidence:
+                                            *, disproven: bool) -> IncidentEvidence:
     """An alarm with no onset, opened and closed seconds after it fired - closed
     as disproven where `disproven` says so, and on another ending otherwise."""
     return an_evidence_bundle(onset_at=None,
@@ -1644,7 +1644,7 @@ def _it_was_reported_by(expected: str | None) -> Assertion[Measurements]:
     return assertion
 
 
-def _back_before_the_action(expected: bool) -> Assertion[Measurements]:
+def _back_before_the_action(*, expected: bool) -> Assertion[Measurements]:
     """Whether the service was found back to normal before the action credited
     with bringing it back - a finding about attribution, not about the end."""
     def assertion(measured: Measurements) -> bool:

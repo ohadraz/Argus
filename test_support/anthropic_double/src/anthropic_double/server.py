@@ -445,7 +445,7 @@ def _moved_on_arrival(seed: Seed, body: dict[str, Any]) -> dict[str, Any]:
     ]}
 
 
-def _serve(seed: Seed, streaming: bool = False, asked: dict[str, Any] | None = None) -> Response:
+def _serve(seed: Seed, *, streaming: bool = False, asked: dict[str, Any] | None = None) -> Response:
     """One seeded answer, said whichever way the caller asked for it.
 
     Only a real answer can be streamed. An error is an error in both shapes -
@@ -486,7 +486,7 @@ def _serve(seed: Seed, streaming: bool = False, asked: dict[str, Any] | None = N
     return JSONResponse(status_code=seed.status, content=body)
 
 
-async def _record_upstream(request: Request, streaming: bool) -> Response:
+async def _record_upstream(request: Request, *, streaming: bool) -> Response:
     """Passes one call through to the real API and stores the response.
 
     Forwarded exactly as it arrived, streamed or not, because the request that
@@ -589,10 +589,10 @@ async def messages(request: Request) -> Response:
             await asyncio.sleep(_A_HELD_CALL_LOOKS_EVERY)
 
     if _state.seeds:
-        return _serve(_state.take_next_seed(), streaming, asked)
+        return _serve(_state.take_next_seed(), streaming=streaming, asked=asked)
 
     if _state.record_as is not None:
-        return await _record_upstream(request, streaming)
+        return await _record_upstream(request, streaming=streaming)
 
     return JSONResponse(
         status_code=400,

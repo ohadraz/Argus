@@ -46,7 +46,8 @@ def test_what_the_unwind_did_is_not_durable_before_the_line_that_says_it(
             action_id
         ) \
         .when(
-            lambda: record_undone(action_id, _put_back(incident_id), DONT_CARE_SYNC_PUT_BACK)
+            lambda: record_undone(action_id, _put_back(incident_id),
+                                  automated_sync_put_back=DONT_CARE_SYNC_PUT_BACK)
         ) \
         .then(all_of(
             _nothing_outside_saw_it_kept(seen_mid_write),
@@ -74,7 +75,8 @@ def test_what_the_unwind_did_survives_a_line_that_could_not_be_written(
             action_id
         ) \
         .when(
-            lambda: record_undone(action_id, _put_back(incident_id), DONT_CARE_SYNC_PUT_BACK)
+            lambda: record_undone(action_id, _put_back(incident_id),
+                                  automated_sync_put_back=DONT_CARE_SYNC_PUT_BACK)
         ) \
         .then(all_of(
             _the_row_keeps(incident_id, Undone.RESTORED),
@@ -97,10 +99,11 @@ def test_whether_the_unwind_restored_a_change_s_sync_is_kept_on_its_row(
             action_id
         ) \
         .when(
-            lambda: record_undone(action_id, _only_partly_put_back(incident_id), True)
+            lambda: record_undone(action_id, _only_partly_put_back(incident_id),
+                                  automated_sync_put_back=True)
         ) \
         .then(
-            _the_row_keeps_its_sync_as(incident_id, True)
+            _the_row_keeps_its_sync_as(incident_id, expected=True)
         )
 
 
@@ -193,7 +196,7 @@ def _the_row_keeps(incident_id: str, expected: Undone) -> Assertion[None]:
     return assertion
 
 
-def _the_row_keeps_its_sync_as(incident_id: str, expected: bool | None) -> Assertion[None]:
+def _the_row_keeps_its_sync_as(incident_id: str, *, expected: bool | None) -> Assertion[None]:
     def assertion(_result: None) -> bool:
         with connect_from_env() as conn:
             kept = [action.automated_sync_put_back

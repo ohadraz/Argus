@@ -235,7 +235,7 @@ def test_detection_carries_when_argus_first_posted_about_the_incident() -> None:
     (None, True)
 ], ids=["read", "unread"])
 def test_detection_carries_how_long_the_rule_waits_as_it_was_measured(
-        rule_waits: timedelta | None, rule_wait_unread: bool) -> None:
+        rule_waits: timedelta | None, *, rule_wait_unread: bool) -> None:
     # The wait is part of what a reader weighs the gap against, and a rule
     # nobody could read is carried as unread rather than as one that fires at
     # once.
@@ -261,7 +261,7 @@ def test_detection_carries_how_long_the_rule_waits_as_it_was_measured(
 @pytest.mark.unit
 @pytest.mark.parametrize("held", [True, False, None], ids=["held", "did-not-hold", "unknown"])
 def test_detection_carries_whether_the_rule_held_before_the_onset_as_measured(
-        held: bool | None) -> None:
+        *, held: bool | None) -> None:
     # The writer has the series and the page does not, so what the minutes
     # before the onset said travels on the detection.
     Scenario() \
@@ -1862,7 +1862,7 @@ def test_resolution_lists_each_action_as_argus_took_it() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize("left_behind_known", [True, False], ids=["known", "not-known"])
 def test_resolution_says_whether_what_each_action_left_is_known(
-        left_behind_known: bool) -> None:
+        *, left_behind_known: bool) -> None:
     # What the page's Kind column is read from: an action nobody can account
     # for is not one with nothing to put back.
     Scenario() \
@@ -2528,7 +2528,7 @@ def test_automatic_sync_left_off_is_an_item_left_to_do_after_the_fix() -> None:
 ])
 def test_a_change_put_back_leaves_the_harm_standing_only_while_nothing_ended_it(
         actions: list[ActionRecord], back_to_normal_at: datetime | None,
-        left_standing: bool) -> None:
+        *, left_standing: bool) -> None:
     # Put back, a change is as it was before the action, doing whatever harm it
     # did. With the service back, or another action confirmed, the harm is over;
     # left as found, nothing of Argus's was put back.
@@ -3004,7 +3004,7 @@ def test_an_onset_the_metrics_stopped_at_is_marked_as_where_they_stopped() -> No
     (True, "the service was back to normal, before the action credited with it")
 ], ids=["after-the-action", "before-the-action"])
 def test_the_impact_ends_where_the_service_was_back_to_normal(
-        back_before_the_action: bool, said: str) -> None:
+        *, back_before_the_action: bool, said: str) -> None:
     # The impact ends where the service was back inside the range it keeps when
     # nothing is wrong, not where it fell off the incident's level - and
     # "recovered" is Mitigation's word for that one. Back a whole minute before
@@ -3317,7 +3317,7 @@ def test_metrics_that_never_stopped_leave_no_stretch_for_the_logs_to_reach_into(
     (None, True)
 ], ids=["nothing-came-back", "some-came-back", "measured"])
 def test_impact_carries_whether_any_minute_of_the_metrics_came_back(
-        unmeasured: Unmeasured | None, read: bool) -> None:
+        unmeasured: Unmeasured | None, *, read: bool) -> None:
     # For the review: a window that came back empty is one Argus can collect
     # no more of, and a window that came back is not, whatever it held.
     Scenario() \
@@ -3431,7 +3431,7 @@ def test_impact_states_no_peak_where_the_metrics_could_not_be_read() -> None:
                 usual_ceiling=None, usual_worst=None), None)
 ], ids=["rose", "did-not-rise", "variation-unknown"])
 def test_impact_carries_the_error_rate_before_and_while_broken_and_whether_it_rose(
-        error_rates: ErrorRates, rose: bool | None) -> None:
+        error_rates: ErrorRates, *, rose: bool | None) -> None:
     # A rate that did not rise is still shown, as one that did not: left off,
     # a reader cannot tell it from one nobody measured, and a summary saying
     # pages kept loading rests on it.
@@ -3611,7 +3611,7 @@ def _what_the_deploy_of(revision: str, changed: list[str]) -> DeploymentChangesR
 
 
 def _a_record_of(revision: str, files: list[FileRead], sentence: str | None = None,
-                 lists_every_file: bool = False) -> DeploymentChangesRecord:
+                 *, lists_every_file: bool = False) -> DeploymentChangesRecord:
     """What the deploy of `revision` changed, as the write-up holds it: `files`
     on the one side of the comparison `sentence` says - none for a deploy ahead
     of the one before it - and the lines said from them."""
