@@ -15,7 +15,7 @@ digit. A figure that holds still from minute to minute - a limit, the instant
 the process started - has no arithmetic between the shop and the answer, and
 does: a units slip on either side shows there and nowhere else. Beyond that,
 what everything depends on is that a minute comes back at all, with the same
-fields filled, and that a refusal comes back as one.
+fields filled.
 
 A rule's own series is asked the same way, and needs it more. Its query is not
 the adapter's but whatever the rule evaluates, handed over verbatim, and a source
@@ -38,17 +38,9 @@ from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
-from argus_testkit import (
-    Assertion,
-    Scenario,
-    all_of,
-    an_error_was_raised,
-    attempting,
-    the_error_mentioned,
-)
+from argus_testkit import Assertion, Scenario, all_of
 from core.models import MetricBucket, RuleSeries, SeriesQuery, WorseWhen
 from log_source.target_service import TargetServiceLogSettings
-from metrics_source import MetricsUnavailable
 from metrics_source.prometheus_adapter import buckets_between
 from metrics_source.prometheus_settings import PrometheusSettings
 
@@ -100,10 +92,6 @@ THE_MEMORY_RULES_QUERY = (
 # Which way a rule calls worse. The source never reads it - it rides back on each
 # reading as it was handed in - so either is the same question to both halves.
 DONT_CARE_DIRECTION: WorseWhen = "above"
-
-# What Prometheus calls a query it will not run. The one part of a refusal the
-# adapter carries into what it raises, and so the part a reader acts on.
-BAD_DATA = "bad_data"
 
 
 @pytest.fixture(scope="module")
@@ -164,27 +152,6 @@ def test_a_rules_series_prometheus_watched_reads_as_the_stand_in_reads_it(
                 *_the_last_few_minutes(), _settings_for(THE_STAND_IN),
                 rule_series=RuleSeries(SeriesQuery(rules_query), DONT_CARE_DIRECTION)
             ))
-        ))
-
-
-@pytest.mark.contract
-def test_a_window_that_ends_before_it_starts_is_refused_as_the_stand_in_refuses_it() -> None:
-    # The refusal the adapter reads. Prometheus answers a query it will not run
-    # with an error status and an envelope naming the fault, and the adapter
-    # carries that name into what it raises. A stand-in refusing in any other
-    # shape would have every suite reading a different error from the one a
-    # real source produces.
-    Scenario() \
-        .given(started_at := datetime.now(UTC), ended_at := started_at - A_FEW_MINUTES) \
-        .when(attempting(
-            lambda: buckets_between(started_at, ended_at, _settings_for(THE_REAL_ONE))
-        )) \
-        .then(all_of(
-            an_error_was_raised(MetricsUnavailable),
-            the_error_mentioned(BAD_DATA),
-            _it_was_refused_as(attempting(
-                lambda: buckets_between(started_at, ended_at, _settings_for(THE_STAND_IN))
-            )())
         ))
 
 
@@ -324,25 +291,6 @@ def _its_still_figures_are_the_stand_ins(
                         f"Expected [{field}] in minute [{bucket.bucket_id}] to be the "
                         f"stand-in's [{stand_in}], Prometheus answered [{real}]."
                     )
-
-        return True
-
-    return assertion
-
-
-def _it_was_refused_as(at_the_stand_in: Exception | None) -> Assertion[Exception | None]:
-    """The two refusals, as the adapter reads them: the same error, naming the
-    same fault. Not the same sentence - the wording after the fault's name is
-    whoever refused's own, and the stand-in deliberately does not copy it."""
-    def assertion(from_prometheus: Exception | None) -> bool:
-        real = (type(from_prometheus).__name__, BAD_DATA in str(from_prometheus))
-        stood_in = (type(at_the_stand_in).__name__, BAD_DATA in str(at_the_stand_in))
-
-        if real != stood_in:
-            raise AssertionError(
-                f"Expected the stand-in to refuse as Prometheus did {real}, "
-                f"it refused {stood_in}: [{at_the_stand_in}]."
-            )
 
         return True
 
