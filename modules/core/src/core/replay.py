@@ -30,7 +30,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any, Final, Protocol
 
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, Field, JsonValue, TypeAdapter, ValidationError
 
 from core.ids import UuidStr, new_id
 from core.telemetry import ARGUS_INCIDENT_ID
@@ -98,8 +98,8 @@ class ReplayEntry(BaseModel):
     incident_id: UuidStr
     call_type: CallType
     target: str
-    request: dict[str, Any]
-    response: dict[str, Any]
+    request: dict[str, JsonValue]
+    response: dict[str, JsonValue]
     at: datetime = Field(default_factory=utc_now)
 
 
@@ -147,15 +147,20 @@ def record(entry: ReplayEntry, recorder: Recorder = nobody) -> bool:
     try:
         recorder(entry)
     except Exception:
-        _logger.warning("call could not be recorded", exc_info=True, extra={
-            "call_type": entry.call_type,
-            "target": entry.target,
-            ARGUS_INCIDENT_ID: entry.incident_id
-        })
+        _say_unrecorded(entry.call_type, entry.target, entry.incident_id)
 
         return False
 
     return True
+
+
+def _say_unrecorded(call_type: CallType, target: str, incident_id: str) -> None:
+    """Logs that a call went unrecorded, with the failure that stopped it."""
+    _logger.warning("call could not be recorded", exc_info=True, extra={
+        "call_type": call_type,
+        "target": target,
+        ARGUS_INCIDENT_ID: incident_id
+    })
 
 
 class Replay:
@@ -179,8 +184,8 @@ class Replay:
     def record(self,
                call_type: CallType,
                target: str,
-               request: dict[str, Any],
-               response: dict[str, Any]) -> str | None:
+               request: dict[str, JsonValue],
+               response: dict[str, JsonValue]) -> str | None:
         """Writes down one call this incident made, answering the entry's id -
         or `None` where the recorder did not take it.
 
@@ -188,14 +193,23 @@ class Replay:
         two are dictionaries is exactly the signature a positional call gets
         subtly wrong, and a request stored as a response is a row that reads
         correctly and replays nothing.
+
+        A request or a response that is not JSON is unrecorded too, as a
+        recorder's refusal is: the entry that cannot hold it is built inside the
+        same promise, that the receipt cannot fail the call.
         """
-        entry = ReplayEntry(
-            incident_id=self._incident_id,
-            call_type=call_type,
-            target=target,
-            request=request,
-            response=response
-        )
+        try:
+            entry = ReplayEntry(
+                incident_id=self._incident_id,
+                call_type=call_type,
+                target=target,
+                request=request,
+                response=response
+            )
+        except ValidationError:
+            _say_unrecorded(call_type, target, self._incident_id)
+
+            return None
 
         return entry.id if record(entry, self._recorder) else None
 
@@ -236,8 +250,8 @@ def receipted[**P, R](replay: Replay,
     return receipting
 
 
-def the_transcript_of(request: Mapping[str, Any],
-                      earlier: Mapping[str, Mapping[str, Any]]) -> list[Any]:
+def the_transcript_of(request: Mapping[str, JsonValue],
+                      earlier: Mapping[str, Mapping[str, JsonValue]]) -> list[JsonValue]:
     """The whole conversation a recorded model call was asked, as JSON.
 
     A call is recorded whole (`TRANSCRIPT_KEY`), or - where it continued the
@@ -246,21 +260,38 @@ def the_transcript_of(request: Mapping[str, Any],
     than once per turn. `earlier` is the incident's requests by entry id.
 
     Raises `ValueError` naming an entry a call continues that `earlier` does
-    not hold: a transcript read short would be a question nobody asked.
+    not hold, or a key holding what it never holds - a transcript or what was
+    added that is not a list, an entry continued that is not an id: a
+    transcript read short or askew would be a question nobody asked.
     """
     if TRANSCRIPT_KEY in request:
-        return list(request[TRANSCRIPT_KEY])
+        return _the_list_under(TRANSCRIPT_KEY, request)
 
     continued = request[CONTINUES_KEY]
+
+    if not isinstance(continued, str):
+        raise ValueError(f"the call continues {continued!r}, which is not an entry's id")
 
     if continued not in earlier:
         raise ValueError(f"the call continues entry {continued}, which is not among those given")
 
-    return [*the_transcript_of(earlier[continued], earlier), *request[ADDED_KEY]]
+    return [*the_transcript_of(earlier[continued], earlier), *_the_list_under(ADDED_KEY, request)]
 
 
-def _as_recorded(value: object) -> Any:
+def _the_list_under(key: str, request: Mapping[str, JsonValue]) -> list[JsonValue]:
+    """What `request` holds under `key`, which is a list or no transcript."""
+    held = request[key]
+
+    if not isinstance(held, list):
+        raise ValueError(f"the call's {key} is {type(held).__name__}, where a list is held")
+
+    return list(held)
+
+
+def _as_recorded(value: object) -> JsonValue:
     """A value as the log holds it: its JSON, and its `repr` for anything with
     none - a receipt that could not be written would be a call costing the log
     a row for a reason nobody chose."""
-    return _AS_JSON.dump_python(value, mode="json", fallback=repr)
+    recorded: JsonValue = _AS_JSON.dump_python(value, mode="json", fallback=repr)
+
+    return recorded

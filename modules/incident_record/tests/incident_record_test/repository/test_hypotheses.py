@@ -8,7 +8,7 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
 from core.models import Alert, Evidence, FailureMode, Hypothesis
-from core.stored import EVIDENCE, Shapes
+from core.stored import EVIDENCE, Shapes, Stored
 from incident_record import within_step
 from incident_record.repository import hypotheses
 from postgres import connect_from_env
@@ -876,7 +876,11 @@ def _the_candidate_ranked(conn: psycopg.Connection,
     return assertion
 
 
-def _a_step_keeping_the_first_piece(raw: list[Any]) -> list[Any]:
+def _a_step_keeping_the_first_piece(raw: Stored) -> Stored:
+    """Passes on anything it cannot keep a piece of, as a shipped step does."""
+    if not isinstance(raw, list):
+        return raw
+
     return raw[:1]
 
 

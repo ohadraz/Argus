@@ -1403,7 +1403,13 @@ def parse_stored_event(kind: str,
     if kind not in _KINDS:
         raise NewerShape(f"event kind [{kind}], which this reader does not know")
 
-    return parse_event(up_to_date(kind, shape, row, shapes))
+    event = up_to_date(kind, shape, row, shapes)
+
+    if not isinstance(event, dict):
+        raise TypeError(f"the [{kind}] event was brought up as {type(event).__name__}, "
+                        f"where its fields by name are held")
+
+    return parse_event(event)
 
 
 def the_escalations(recorded: Sequence[IncidentEvent]) -> list[StatusChanged]:

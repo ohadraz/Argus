@@ -29,17 +29,23 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Final, Self
+from datetime import datetime
+from decimal import Decimal
+from typing import Final, Self
 
 from core.failures import said_with_its_type
 
+# What a row holds as a reader reads it: JSON, and wider than JSON by the
+# Decimals and datetimes psycopg reads a document's own columns as.
+type Stored = (None | bool | int | float | str | Decimal | datetime
+               | list[Stored] | dict[str, Stored])
+
 # One step: what one write stored, in one shape, in, and the same in the next
 # shape, out - one JSON value for most kinds, and for the postmortem and the
-# synopsis every column of the document by name, as psycopg reads it (Decimals
-# and datetimes included), since a step may move a field from one column to
-# another. Stored values rather than a model, because the model is what the
-# row is being brought up to.
-type Upcaster = Callable[[Any], Any]
+# synopsis every column of the document by name, as psycopg reads it, since a
+# step may move a field from one column to another. Stored values rather than
+# a model, because the model is what the row is being brought up to.
+type Upcaster = Callable[[Stored], Stored]
 
 # The shape every kind starts at, and the one a row written before shapes were
 # recorded is read as.
@@ -89,21 +95,33 @@ RETRIEVAL_REQUESTED: Final = "retrieval-requested"
 LOGS_RETRIEVED: Final = "logs-retrieved"
 
 
-def read_whole(raw: Any) -> Any:
+def read_whole(raw: Stored) -> Stored:
     """A log request or read stored before reads could be narrowed: every one
-    of them was a read of the whole window."""
+    of them was a read of the whole window. Anything but a mapping is passed
+    on as it stands, for the model it is read as to refuse."""
+    if not isinstance(raw, dict):
+        return raw
+
     return {**raw, "containing": None}
 
 
-def narrowed_to_nothing(raw: Any) -> Any:
+def narrowed_to_nothing(raw: Stored) -> Stored:
     """A postmortem stored before log reads could be narrowed: where it says
     what the logs show of a stretch the metrics missed, none of the reads
-    behind it was narrowed."""
-    impact = raw.get("impact")
-    if not isinstance(impact, dict) or not isinstance(impact.get("logs_in_the_gap"), dict):
+    behind it was narrowed. Anything it cannot read so is passed on as it
+    stands, for the model it is read as to refuse."""
+    if not isinstance(raw, dict):
         return raw
 
-    gap = {**impact["logs_in_the_gap"], "narrowed_to": []}
+    impact = raw.get("impact")
+    if not isinstance(impact, dict):
+        return raw
+
+    logs_in_the_gap = impact.get("logs_in_the_gap")
+    if not isinstance(logs_in_the_gap, dict):
+        return raw
+
+    gap: Stored = {**logs_in_the_gap, "narrowed_to": []}
 
     return {**raw, "impact": {**impact, "logs_in_the_gap": gap}}
 
@@ -116,7 +134,7 @@ SHIPPED: Final = Shapes(upcasters={
 })
 
 
-def up_to_date(kind: str, shape: int, raw: Any, shapes: Shapes = SHIPPED) -> Any:
+def up_to_date(kind: str, shape: int, raw: Stored, shapes: Shapes = SHIPPED) -> Stored:
     """`raw`, a row of `kind` written in `shape`, brought up to the shape
     `kind` is at now, through every step after `shape` in order.
 

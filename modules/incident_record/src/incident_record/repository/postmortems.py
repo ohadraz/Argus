@@ -113,6 +113,10 @@ def _a_postmortem(row: dict[str, Any], shapes: Shapes) -> Postmortem:
     document = up_to_date(POSTMORTEM, row["shape"],
                           {column: row[column] for column in DOCUMENT_COLUMNS}, shapes)
 
+    if not isinstance(document, dict):
+        raise TypeError(f"the postmortem was brought up as {type(document).__name__}, "
+                        f"where its columns by name are held")
+
     return Postmortem.model_validate({
         "id": row["id"], "incident_id": row["incident_id"], "created_at": row["created_at"],
         **document

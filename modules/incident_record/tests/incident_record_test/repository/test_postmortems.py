@@ -19,7 +19,7 @@ from core.models import (
     PostmortemLead,
     Standing,
 )
-from core.stored import FIRST_SHAPE, POSTMORTEM, SHIPPED, Shapes
+from core.stored import FIRST_SHAPE, POSTMORTEM, SHIPPED, Shapes, Stored
 from incident_record.repository import postmortems
 from postgres import connect_from_env
 
@@ -553,7 +553,11 @@ def _an_alert() -> Alert:
     return Alert(service="dont-care", alert_name="dont-care")
 
 
-def _a_step_writing_the_cause(raw: dict[str, Any]) -> dict[str, Any]:
+def _a_step_writing_the_cause(raw: Stored) -> Stored:
+    """Passes on anything it cannot write to, as a shipped step does."""
+    if not isinstance(raw, dict):
+        return raw
+
     return {**raw, "root_cause": SOME_CAUSE_A_STEP_WROTE}
 
 

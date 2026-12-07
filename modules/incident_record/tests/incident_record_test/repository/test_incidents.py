@@ -19,7 +19,7 @@ from argus_testkit import (
 )
 from core import utc_now
 from core.models import ALERT_FIRING, Alert, Incident, IncidentStanding, IncidentStatus, Reference
-from core.stored import ALERT, SHIPPED, NewerShape, Shapes
+from core.stored import ALERT, SHIPPED, NewerShape, Shapes, Stored
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record.repository import incidents, references
 from postgres import connect_from_env
@@ -1213,7 +1213,11 @@ def _a_firing(value: str) -> Reference:
     return Reference(source="some-monitor", kind=ALERT_FIRING, value=value)
 
 
-def _a_step_writing_the_summary(raw: dict[str, Any]) -> dict[str, Any]:
+def _a_step_writing_the_summary(raw: Stored) -> Stored:
+    """Passes on anything it cannot write to, as a shipped step does."""
+    if not isinstance(raw, dict):
+        return raw
+
     return {**raw, "summary": SOME_SUMMARY_A_STEP_WROTE}
 
 

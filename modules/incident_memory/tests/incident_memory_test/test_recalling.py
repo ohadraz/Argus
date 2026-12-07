@@ -33,7 +33,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core.models import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
-from core.stored import REMEMBERED_INCIDENT, SHIPPED, Shapes
+from core.stored import REMEMBERED_INCIDENT, SHIPPED, Shapes, Stored
 from core.vector_store import (
     Equals,
     Hit,
@@ -551,7 +551,11 @@ def _kept_by_a_newer_release(hit: Hit) -> Hit:
                payload={**hit.payload, SHAPE_FIELD: SHIPPED.current(REMEMBERED_INCIDENT) + 1})
 
 
-def _a_step_writing_the_description(raw: dict[str, Any]) -> dict[str, Any]:
+def _a_step_writing_the_description(raw: Stored) -> Stored:
+    """Passes on anything it cannot write to, as a shipped step does."""
+    if not isinstance(raw, dict):
+        return raw
+
     return {**raw, "described_as": A_DESCRIPTION_A_STEP_WROTE}
 
 

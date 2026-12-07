@@ -39,7 +39,7 @@ from core.models import (
     UnreadVerdict,
     Verdict,
 )
-from core.stored import UNDO_DESCRIPTOR, Shapes
+from core.stored import UNDO_DESCRIPTOR, Shapes, Stored
 from incident_record.repository import hypotheses, incidents, taken_actions
 from incident_record.repository.taken_actions import NoLongerOpen
 from postgres import connect_from_env
@@ -3057,7 +3057,11 @@ def _another_incident_s_claim_on(conn: psycopg.Connection,
     return assertion
 
 
-def _a_step_writing_the_entry(raw: dict[str, Any]) -> dict[str, Any]:
+def _a_step_writing_the_entry(raw: Stored) -> Stored:
+    """Passes on anything it cannot write to, as a shipped step does."""
+    if not isinstance(raw, dict):
+        return raw
+
     return {**raw, "was_on_history_id": AN_ENTRY_A_STEP_WROTE}
 
 

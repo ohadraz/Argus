@@ -29,7 +29,7 @@ from core.events import (
     UnreadableEvent,
 )
 from core.models import Actor, Alert, RetrievalChannel
-from core.stored import SHIPPED, Shapes
+from core.stored import SHIPPED, Shapes, Stored
 from incident_record import within_step
 from incident_record.repository import events, incidents, runs
 from postgres import connect_from_env
@@ -756,8 +756,12 @@ def _rewritten(conn: psycopg.Connection, event: IncidentEvent, assignment: str) 
     conn.commit()
 
 
-def _a_step_adding_a_line(raw: dict[str, Any]) -> dict[str, Any]:
-    return {**raw, "lines": [*raw["lines"], A_LINE_A_STEP_WROTE]}
+def _a_step_adding_a_line(raw: Stored) -> Stored:
+    """Passes on anything it cannot add a line to, as a shipped step does."""
+    if not isinstance(raw, dict) or not isinstance(lines := raw["lines"], list):
+        return raw
+
+    return {**raw, "lines": [*lines, A_LINE_A_STEP_WROTE]}
 
 
 def _the_place_of_the_first_line_of(conn: psycopg.Connection,

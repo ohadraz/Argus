@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
-from typing import Any, get_args
+from typing import get_args
 
 import pytest
 from argus_testkit import (
@@ -91,7 +91,7 @@ from core.models.pull_request import OpenedPullRequest
 from core.models.reading import RetrievalChannel
 from core.models.refusal import Refusal
 from core.models.undone import Undone
-from core.stored import FIRST_SHAPE, SHIPPED, NewerShape, Shapes, Upcaster
+from core.stored import FIRST_SHAPE, SHIPPED, NewerShape, Shapes, Stored, Upcaster
 from core.telemetry import ARGUS_INCIDENT_ID
 from pydantic import ValidationError
 
@@ -1107,8 +1107,12 @@ def _some_logs_retrieved() -> LogsRetrieved:
                          window_end=SOME_WINDOW_END, lines=[SOME_LOG_LINE])
 
 
-def _a_step_adding_a_line(raw: dict[str, Any]) -> dict[str, Any]:
-    return {**raw, "lines": [*raw["lines"], A_LINE_A_STEP_WROTE]}
+def _a_step_adding_a_line(raw: Stored) -> Stored:
+    """Passes on anything it cannot add a line to, as a shipped step does."""
+    if not isinstance(raw, dict) or not isinstance(lines := raw["lines"], list):
+        return raw
+
+    return {**raw, "lines": [*lines, A_LINE_A_STEP_WROTE]}
 
 
 def _a_release_one_step_on(kind: str, step: Upcaster) -> Shapes:

@@ -28,13 +28,14 @@ from core.stored import (
     SHIPPED,
     NewerShape,
     Shapes,
+    Stored,
     Unreadable,
     up_to_date,
 )
 
 SOME_KIND = "some-kind"
 ANOTHER_KIND = "another-kind"
-SOME_ROW = {"said": "something"}
+SOME_ROW: Stored = {"said": "something"}
 # The kinds a log read narrowed to the lines containing a text added a field
 # to: the request for the logs and the read that answered it, each by its
 # event's own `kind`, and the postmortem, whose gap in the logs says what the

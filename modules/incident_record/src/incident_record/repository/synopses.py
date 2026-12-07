@@ -82,6 +82,10 @@ def _a_synopsis(row: dict[str, Any], shapes: Shapes) -> ExecutiveSynopsis:
     synopsis = up_to_date(EXECUTIVE_SYNOPSIS, row["shape"],
                           {column: row[column] for column in DOCUMENT_COLUMNS}, shapes)
 
+    if not isinstance(synopsis, dict):
+        raise TypeError(f"the synopsis was brought up as {type(synopsis).__name__}, "
+                        f"where its columns by name are held")
+
     return ExecutiveSynopsis.model_validate({
         "id": row["id"], "incident_id": row["incident_id"], "created_at": row["created_at"],
         **synopsis

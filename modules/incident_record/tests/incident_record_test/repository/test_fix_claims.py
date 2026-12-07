@@ -15,7 +15,7 @@ from argus_testkit import (
 )
 from core import utc_now
 from core.models import Alert, ClaimedFix, ProposedFix
-from core.stored import FIX_CLAIM, NewerShape, Shapes
+from core.stored import FIX_CLAIM, NewerShape, Shapes, Stored
 from incident_record.repository import fix_claims
 from postgres import connect_from_env
 
@@ -243,5 +243,9 @@ def _a_claim(title: str) -> ClaimedFix:
     )
 
 
-def _a_step_writing_the_title(raw: dict[str, Any]) -> dict[str, Any]:
+def _a_step_writing_the_title(raw: Stored) -> Stored:
+    """Passes on anything it cannot write to, as a shipped step does."""
+    if not isinstance(raw, dict):
+        return raw
+
     return {**raw, "title": SOME_TITLE_A_STEP_WROTE}

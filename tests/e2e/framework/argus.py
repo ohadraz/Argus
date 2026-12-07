@@ -69,6 +69,7 @@ from llm_anthropic import (
 )
 from postmortem_writing.answer import SUBMIT_TOOL_NAME
 from postmortem_writing.grounding import JUDGE_TOOL_NAME
+from pydantic import JsonValue
 
 from tests.e2e.framework.builders import a_link_to_the_rule
 from tests.framework.assertions import (
@@ -1365,9 +1366,19 @@ def _tokens_spent_to_the_write_up(incident_id: str) -> int:
     counted = calls[:end]
 
     return sum(
-        entry.response.get("input_tokens", 0) + entry.response.get("output_tokens", 0)
+        _the_tokens(entry.response, "input_tokens") + _the_tokens(entry.response, "output_tokens")
         for entry in counted
     )
+
+
+def _the_tokens(response: dict[str, JsonValue], key: str) -> int:
+    """A recorded turn's count under `key`, and none where it holds none."""
+    tokens = response.get(key, 0)
+
+    if not isinstance(tokens, int):
+        raise TypeError(f"the turn's [{key}] is {tokens!r}, where a count is held")
+
+    return tokens
 
 
 def _asked_for_a_postmortem(request: dict[str, Any]) -> bool:

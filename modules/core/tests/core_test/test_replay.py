@@ -54,6 +54,7 @@ from core.replay import (
     the_transcript_of,
 )
 from core.telemetry import ARGUS_INCIDENT_ID
+from pydantic import JsonValue, ValidationError
 
 from core_test.framework.replay import (
     a_recorder_that_keeps_what_it_is_given,
@@ -71,9 +72,9 @@ SOME_REF = "main"
 SOME_SOURCE = "def average_spend_per_item_this_month(account):\n    ...\n"
 DONT_CARE_REASON = "dont care why"
 # Exchanges as a request holds them - their JSON - and the rows they are in.
-SOME_EXCHANGE = {"text": "what caused the error rate to climb at 22:15?"}
-SOME_OTHER_EXCHANGE = {"text": "checking the logs first"}
-A_THIRD_EXCHANGE = {"text": "22:14 flag switched"}
+SOME_EXCHANGE: JsonValue = {"text": "what caused the error rate to climb at 22:15?"}
+SOME_OTHER_EXCHANGE: JsonValue = {"text": "checking the logs first"}
+A_THIRD_EXCHANGE: JsonValue = {"text": "22:14 flag switched"}
 SOME_ENTRY_ID = "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c"
 SOME_OTHER_ENTRY_ID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
 
@@ -347,6 +348,55 @@ def test_a_call_the_recorder_refused_is_answered_with_no_id() -> None:
 
 
 @pytest.mark.unit
+def test_a_call_that_is_not_json_is_answered_with_no_id_and_reaches_no_recorder() -> None:
+    # The log holds nothing else, so the entry cannot hold it - and the receipt
+    # still cannot fail the call.
+    some_value_that_is_not_json: Any = object()
+
+    Scenario() \
+        .given(
+            recorded := a_recorder_that_keeps_what_it_is_given()
+        ) \
+        .when(
+            lambda: Replay(SOME_INCIDENT_ID, recorded.take).record(
+                call_type=CallType.MCP,
+                target=SOME_TOOL,
+                request={"arguments": some_value_that_is_not_json},
+                response={"dont": "care"}
+            )
+        ) \
+        .then(
+            all_of(
+                the_answer_was(None),
+                nothing_was_collected(recorded)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_call_that_is_not_json_is_logged_as_a_warning(caplog: pytest.LogCaptureFixture) -> None:
+    some_value_that_is_not_json: Any = object()
+
+    Scenario() \
+        .when(
+            lambda: Replay(SOME_INCIDENT_ID).record(
+                call_type=CallType.MCP,
+                target=SOME_TOOL,
+                request={"dont": "care"},
+                response={"answer": some_value_that_is_not_json}
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, "core.replay", logging.WARNING,
+                                  "call could not be recorded",
+                                  values={"call_type": CallType.MCP,
+                                          "target": SOME_TOOL,
+                                          ARGUS_INCIDENT_ID: SOME_INCIDENT_ID},
+                                  failure=ValidationError)
+        )
+
+
+@pytest.mark.unit
 def test_a_transcript_recorded_whole_is_read_as_it_was_recorded() -> None:
     Scenario() \
         .when(
@@ -359,8 +409,8 @@ def test_a_transcript_recorded_whole_is_read_as_it_was_recorded() -> None:
 
 @pytest.mark.unit
 def test_a_transcript_continuing_another_is_read_as_that_one_and_what_it_added() -> None:
-    first = {TRANSCRIPT_KEY: [SOME_EXCHANGE]}
-    second = {CONTINUES_KEY: SOME_ENTRY_ID, ADDED_KEY: [SOME_OTHER_EXCHANGE]}
+    first: dict[str, JsonValue] = {TRANSCRIPT_KEY: [SOME_EXCHANGE]}
+    second: dict[str, JsonValue] = {CONTINUES_KEY: SOME_ENTRY_ID, ADDED_KEY: [SOME_OTHER_EXCHANGE]}
 
     Scenario() \
         .when(
@@ -373,9 +423,10 @@ def test_a_transcript_continuing_another_is_read_as_that_one_and_what_it_added()
 
 @pytest.mark.unit
 def test_a_transcript_continuing_a_continuation_is_read_back_to_where_it_began() -> None:
-    first = {TRANSCRIPT_KEY: [SOME_EXCHANGE]}
-    second = {CONTINUES_KEY: SOME_ENTRY_ID, ADDED_KEY: [SOME_OTHER_EXCHANGE]}
-    third = {CONTINUES_KEY: SOME_OTHER_ENTRY_ID, ADDED_KEY: [A_THIRD_EXCHANGE]}
+    first: dict[str, JsonValue] = {TRANSCRIPT_KEY: [SOME_EXCHANGE]}
+    second: dict[str, JsonValue] = {CONTINUES_KEY: SOME_ENTRY_ID, ADDED_KEY: [SOME_OTHER_EXCHANGE]}
+    third: dict[str, JsonValue] = {CONTINUES_KEY: SOME_OTHER_ENTRY_ID,
+                                   ADDED_KEY: [A_THIRD_EXCHANGE]}
 
     Scenario() \
         .when(
@@ -390,7 +441,51 @@ def test_a_transcript_continuing_a_continuation_is_read_back_to_where_it_began()
 @pytest.mark.unit
 def test_a_transcript_continuing_an_entry_not_given_is_refused_naming_it() -> None:
     # A transcript read short would be a question nobody asked.
-    continuing = {CONTINUES_KEY: SOME_ENTRY_ID, ADDED_KEY: [SOME_OTHER_EXCHANGE]}
+    continuing: dict[str, JsonValue] = {CONTINUES_KEY: SOME_ENTRY_ID,
+                                        ADDED_KEY: [SOME_OTHER_EXCHANGE]}
+
+    Scenario() \
+        .when(
+            attempting(lambda: the_transcript_of(continuing, {}))
+        ) \
+        .then(
+            all_of(an_error_was_raised(ValueError),
+                   the_error_mentioned(SOME_ENTRY_ID))
+        )
+
+
+@pytest.mark.unit
+def test_a_transcript_recorded_as_anything_but_a_list_is_refused_naming_its_key() -> None:
+    # Read as a list regardless, a mapping is its keys: a conversation nobody had.
+    Scenario() \
+        .when(
+            attempting(lambda: the_transcript_of({TRANSCRIPT_KEY: SOME_EXCHANGE}, {}))
+        ) \
+        .then(
+            all_of(an_error_was_raised(ValueError),
+                   the_error_mentioned(TRANSCRIPT_KEY))
+        )
+
+
+@pytest.mark.unit
+def test_what_a_call_added_as_anything_but_a_list_is_refused_naming_its_key() -> None:
+    first: dict[str, JsonValue] = {TRANSCRIPT_KEY: [SOME_EXCHANGE]}
+    second: dict[str, JsonValue] = {CONTINUES_KEY: SOME_ENTRY_ID, ADDED_KEY: SOME_OTHER_EXCHANGE}
+
+    Scenario() \
+        .when(
+            attempting(lambda: the_transcript_of(second, {SOME_ENTRY_ID: first}))
+        ) \
+        .then(
+            all_of(an_error_was_raised(ValueError),
+                   the_error_mentioned(ADDED_KEY))
+        )
+
+
+@pytest.mark.unit
+def test_a_call_continuing_anything_but_an_id_is_refused_naming_what_it_continues() -> None:
+    continuing: dict[str, JsonValue] = {CONTINUES_KEY: [SOME_ENTRY_ID],
+                                        ADDED_KEY: [SOME_OTHER_EXCHANGE]}
 
     Scenario() \
         .when(

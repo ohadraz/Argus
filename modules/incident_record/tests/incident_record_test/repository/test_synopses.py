@@ -9,7 +9,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
 from core.models import Alert, ExecutiveSynopsis, ExecutiveSynopsisDocument, TitleCost
-from core.stored import EXECUTIVE_SYNOPSIS, Shapes
+from core.stored import EXECUTIVE_SYNOPSIS, Shapes, Stored
 from incident_record.repository import synopses
 from postgres import connect_from_env
 
@@ -415,7 +415,11 @@ def _a_synopsis_overviewing(overview: str) -> ExecutiveSynopsisDocument:
     return _a_synopsis().model_copy(update={"overview": overview})
 
 
-def _a_step_writing_the_overview(raw: dict[str, Any]) -> dict[str, Any]:
+def _a_step_writing_the_overview(raw: Stored) -> Stored:
+    """Passes on anything it cannot write to, as a shipped step does."""
+    if not isinstance(raw, dict):
+        return raw
+
     return {**raw, "overview": SOME_OVERVIEW_A_STEP_WROTE}
 
 

@@ -13,14 +13,12 @@ carry.
 
 from __future__ import annotations
 
-from typing import Any
-
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, calling
 from core import Fence, was_lost
 from core.models import Verdict
-from core.stored import REMEMBERED_INCIDENT, Shapes
+from core.stored import REMEMBERED_INCIDENT, Shapes, Stored
 from incident_memory.filing import (
     Filed,
     UnreadableRecord,
@@ -427,7 +425,11 @@ def _a_record_trying(subject: str, verdict: Verdict) -> RememberedIncident:
     return a_remembered_incident(SOME_INCIDENT, tried=[(an_identity(subject), verdict)])
 
 
-def _a_step_writing_the_description(raw: dict[str, Any]) -> dict[str, Any]:
+def _a_step_writing_the_description(raw: Stored) -> Stored:
+    """Passes on anything it cannot write to, as a shipped step does."""
+    if not isinstance(raw, dict):
+        return raw
+
     return {**raw, "described_as": A_DESCRIPTION_A_STEP_WROTE}
 
 

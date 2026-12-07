@@ -29,6 +29,7 @@ from core.models import Alert
 from core.replay import CallType, ReplayEntry
 from incident_record.repository import incidents, replay
 from postgres import connect_from_env
+from pydantic import JsonValue
 
 from incident_record_test.framework import no_column_is_empty, written_and_rolled_back
 from incident_record_test.framework.builders import an_incident_created_for
@@ -180,8 +181,8 @@ def test_what_an_incident_spent_counts_nothing_for_the_tools_it_called() -> None
     # here it would inflate every incident by however many windows it read,
     # and most by more than the model.
     dont_care_tool = "get_log_lines"
-    dont_care_request: dict[str, object] = {}
-    dont_care_response: dict[str, object] = {"lines": []}
+    dont_care_request: dict[str, JsonValue] = {}
+    dont_care_response: dict[str, JsonValue] = {"lines": []}
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, Alert(service="io-shop", alert_name="HighErrorRate"),
@@ -351,9 +352,9 @@ def _a_model_call(incident_id: str,
                   cache_read_tokens: int,
                   cache_write_tokens: int) -> ReplayEntry:
     """One recorded model call, whose response is a turn as one is stored."""
-    dont_care_request: dict[str, object] = {"transcript": []}
+    dont_care_request: dict[str, JsonValue] = {"transcript": []}
     dont_care_text = "kukibuki"
-    dont_care_tool_calls: list[dict[str, Any]] = []
+    dont_care_tool_calls: list[JsonValue] = []
 
     return ReplayEntry(
         incident_id=incident_id,
