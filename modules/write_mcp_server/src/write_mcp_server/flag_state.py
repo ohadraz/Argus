@@ -27,7 +27,15 @@ from collections.abc import Iterable
 from datetime import datetime
 
 from core import parse_iso
-from core.models import ChangeFound, FlagChange, FlagUndo, Made, NotMade, Planned
+from core.models import (
+    ChangeFound,
+    FlagChange,
+    FlagUndo,
+    Made,
+    NotMade,
+    Planned,
+    flag_state_name,
+)
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
 from mcp_transport import (
     ToolRefused,
@@ -73,7 +81,7 @@ def plan_flag(flag: str, enabled: bool, flags: FlagProviderWrites) -> Planned[Fl
 
     if state.enabled == enabled:
         raise FlagNotSet(
-            an_exhausted_action(f"flag [{flag}] is already {_state_name(enabled)}")
+            an_exhausted_action(f"flag [{flag}] is already {flag_state_name(enabled)}")
         )
 
     return Planned[FlagUndo](descriptor=FlagUndo(flag=flag, was_enabled=state.enabled),
@@ -123,8 +131,8 @@ def set_flag(planned: Planned[FlagUndo], enabled: bool, flags: FlagProviderWrite
 
     if enabled == planned.descriptor.was_enabled:
         raise FlagNotSet(a_refusal_saying_what_it_left(
-            f"flag [{flag}] was planned from {_state_name(enabled)}, so setting it "
-            f"{_state_name(enabled)} would change nothing"
+            f"flag [{flag}] was planned from {flag_state_name(enabled)}, so setting it "
+            f"{flag_state_name(enabled)} would change nothing"
         ))
 
     made = _made_since_the_plan(planned, flags)
@@ -312,7 +320,3 @@ def _dated(planned: Planned[FlagUndo], written_at: datetime) -> FlagUndo:
     """The plan's undo, dated `written_at` - the time a put-back later asks the
     provider's history from."""
     return planned.descriptor.model_copy(update={"written_at": written_at})
-
-
-def _state_name(enabled: bool) -> str:
-    return "on" if enabled else "off"

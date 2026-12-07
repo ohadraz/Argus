@@ -42,11 +42,12 @@ from core.models import (
     RollBackDeployment,
     ScaleOut,
     UndoDescriptor,
+    flag_state_name,
 )
 from core.replay import Replay, receipted
 from mcp_transport import ActionExhausted
 
-from mitigation.actions import Action, UndoAttempt, Undone, state_name
+from mitigation.actions import Action, UndoAttempt, Undone
 from mitigation.receipting import (
     ROLLOUT_PROGRESS_TOOL,
     SERVICE_ARGUMENT,
@@ -260,7 +261,7 @@ class RevertFeatureFlagKind:
         return Performed(said=self.said(action, planned.descriptor), undo_descriptor=made)
 
     def said(self, action: RevertFeatureFlag, descriptor: FlagUndo, /) -> str:
-        return f"set flag [{action.flag}] {state_name(action.enabled)}"
+        return f"set flag [{action.flag}] {flag_state_name(action.enabled)}"
 
     def whether_it_was_made(self,
                             action: RevertFeatureFlag,
@@ -284,7 +285,7 @@ class RevertFeatureFlagKind:
         return writes.flag_still_argus_s(planned, descriptor)
 
     def intent(self, action: RevertFeatureFlag, /) -> str:
-        return f"set flag [{action.flag}] {state_name(action.enabled)}"
+        return f"set flag [{action.flag}] {flag_state_name(action.enabled)}"
 
     def arrival(self, action: RevertFeatureFlag, rollouts: RolloutReader, /) -> HasArrived:
         """Nothing to wait for: the target service reads its flags fresh on every
@@ -381,18 +382,19 @@ class RevertFeatureFlagKind:
                 subject=flag,
                 outcome=Undone.NOT_ESTABLISHED,
                 detail=(
-                    f"could not be put back {state_name(was_enabled)}: {said_in_its_words(error)}"
+                    f"could not be put back {flag_state_name(was_enabled)}: "
+                    f"{said_in_its_words(error)}"
                 ),
             )
 
         return UndoAttempt(
             subject=flag,
             outcome=Undone.RESTORED,
-            detail=f"was put back {state_name(was_enabled)}",
+            detail=f"was put back {flag_state_name(was_enabled)}",
         )
 
     def put_back_as(self, descriptor: FlagUndo, /) -> str:
-        return state_name(descriptor.was_enabled)
+        return flag_state_name(descriptor.was_enabled)
 
 
 class RestartServiceKind:

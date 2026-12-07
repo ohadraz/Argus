@@ -56,7 +56,7 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import to_iso
-from core.models import FlagChange, FlagState, FlagUndo, Planned
+from core.models import FlagChange, FlagState, FlagUndo, Planned, flag_state_name
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
 from mcp_transport import ToolRefusalKind, ToolRefused
 from write_mcp_server.flag_state import (
@@ -156,12 +156,14 @@ def test_a_plan_finding_the_flag_already_in_the_state_asked_for_is_refused_as_ex
     # Refused rather than planned as a no-op: a caller told it was done would
     # record a mitigation that never happened and judge the service against it,
     # and the action spent is what lets the walk move on to another candidate.
+    # The state is named as Argus names it everywhere else.
     Scenario() \
         .given(flags := _a_provider_reading(found)) \
         .when(attempting(lambda: plan_flag(SOME_FLAG, found, flags))) \
         .then(all_of(
             it_was_refused_as(FlagNotSet),
             _the_refusal_says_the_action_is_exhausted(),
+            the_error_mentioned(flag_state_name(found)),
             _nothing_was_written(flags)
         ))
 
@@ -262,6 +264,7 @@ def test_a_change_to_the_state_the_plan_found_is_refused_before_anything_is_aske
             _it_is_refused_as_changed_since(False),
             what_it_left_is_known(True),
             it_left_behind(None),
+            the_error_mentioned(flag_state_name(enabled)),
             _nothing_was_asked_of_the_provider(flags)
         ))
 

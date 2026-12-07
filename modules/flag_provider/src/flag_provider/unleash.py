@@ -39,7 +39,7 @@ from typing import Any, Final
 
 import httpx2
 from core import AdapterSettings, parse_iso, said_with_its_type, to_iso
-from core.models import FlagChange, FlagState, FlagUndo
+from core.models import FlagChange, FlagState, FlagUndo, flag_state_name
 from http_applying import known_not_applied
 from pydantic import Field
 from pydantic_settings import SettingsConfigDict
@@ -312,7 +312,7 @@ class Unleash:
             response.raise_for_status()
         except Exception as error:
             raise FlagWriteFailed(
-                f"could not set flag [{flag}] {_state_name(enabled)} at "
+                f"could not set flag [{flag}] {flag_state_name(enabled)} at "
                 f"[{self._settings.base_url}{path}]: {error}",
                 known_not_applied=known_not_applied(_THE_WRITE, error)
             ) from error
@@ -444,7 +444,7 @@ class Unleash:
         return f"could not read flag history at [{self._settings.base_url}{EVENTS_PATH}]"
 
     def _wait_until_evaluating(self, flag: str, enabled: bool, undo: FlagUndo) -> None:
-        unconfirmed = f"could not confirm flag [{flag}] is {_state_name(enabled)}"
+        unconfirmed = f"could not confirm flag [{flag}] is {flag_state_name(enabled)}"
 
         for attempt in range(_EVALUATION_ATTEMPTS):
             try:
@@ -467,8 +467,8 @@ class Unleash:
         logger.warning("flag accepted but not evaluating", extra={"flag": flag, "enabled": enabled})
 
         raise FlagWriteFailed(
-            f"flag [{flag}] was accepted as {_state_name(enabled)} but still evaluates "
-            f"{_state_name(not enabled)}",
+            f"flag [{flag}] was accepted as {flag_state_name(enabled)} but still evaluates "
+            f"{flag_state_name(not enabled)}",
             left_behind=undo
         )
 
@@ -642,6 +642,6 @@ def _recorded_order(event: dict[str, Any]) -> int:
 
 
 def _state_name(enabled: bool) -> str:
-    """The provider's own word for a state - and the path segment that sets it,
-    which is why one function names both."""
+    """The path segment that sets a state, in the provider's spelling. Not how
+    a state is said: that is `flag_state_name`'s, in every sentence alike."""
     return "on" if enabled else "off"

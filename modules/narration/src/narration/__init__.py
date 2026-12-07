@@ -22,7 +22,6 @@ from narration.findings import Finding, a_finding, pointed_at
 from narration.flags import (
     FlagToggleRow,
     a_flag_history,
-    on_or_off,
     said_as_a_state,
 )
 from narration.levels import (
@@ -108,7 +107,6 @@ __all__ = [
     "level_given_in",
     "level_said_in",
     "no_logs_listed",
-    "on_or_off",
     "pointed_at",
     "said_as_a_confidence",
     "said_as_a_day",

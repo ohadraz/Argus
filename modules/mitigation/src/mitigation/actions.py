@@ -45,20 +45,8 @@ __all__ = [
     "UndoAttempt",
     "Undone",
     "Verdict",
-    "propose_action",
-    "state_name"
+    "propose_action"
 ]
-
-
-def state_name(enabled: bool) -> str:
-    """How a flag's state is spelled in anything a human reads.
-
-    Here rather than beside either caller because both halves of the Mitigator
-    write it - taking an action narrates what it set, putting one back narrates
-    what it restored - and two spellings of the same state would read as two
-    different things having happened.
-    """
-    return "ON" if enabled else "OFF"
 
 
 class UndoAttempt(BaseModel):

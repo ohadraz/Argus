@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core.models import FlagChange
-from narration.flags import FlagToggleRow, a_flag_history, on_or_off, said_as_a_state
+from core.models import FlagChange, flag_state_name
+from narration.flags import FlagToggleRow, a_flag_history, said_as_a_state
 
 SOME_MOMENT = "2026-08-30T10:05:00Z"
 A_LATER_MOMENT = "2026-08-30T10:25:00Z"
@@ -35,7 +35,7 @@ def test_a_flag_that_arrived_on_is_shown_as_having_been_off() -> None:
     Scenario() \
         .given(some_change_that_switched_a_flag_on) \
         .when(lambda: a_flag_history([some_change_that_switched_a_flag_on])) \
-        .then(_the_only_row_moved(was=on_or_off(False), now=on_or_off(True)))
+        .then(_the_only_row_moved(was=flag_state_name(False), now=flag_state_name(True)))
 
 
 @pytest.mark.unit
@@ -47,7 +47,7 @@ def test_a_flag_that_arrived_off_is_shown_as_having_been_on() -> None:
     Scenario() \
         .given(some_change_that_switched_a_flag_off) \
         .when(lambda: a_flag_history([some_change_that_switched_a_flag_off])) \
-        .then(_the_only_row_moved(was=on_or_off(True), now=on_or_off(False)))
+        .then(_the_only_row_moved(was=flag_state_name(True), now=flag_state_name(False)))
 
 
 @pytest.mark.unit

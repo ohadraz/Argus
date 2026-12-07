@@ -92,7 +92,7 @@ from core.models.fix import (
     claimed_as_asked,
     nothing_claimed,
 )
-from core.models.flag_change import FlagChange, FlagHistory
+from core.models.flag_change import FlagChange, FlagHistory, flag_state_name
 from core.models.hypothesis import Hypothesis
 from core.models.incident import Incident, IncidentStanding
 from core.models.incident_status import IncidentStatus
@@ -298,6 +298,7 @@ __all__ = [
     "FixOutcome",
     "FlagChange",
     "FlagHistory",
+    "flag_state_name",
     "FlagState",
     "AutoscalerUndo",
     "AutoscalingRestored",

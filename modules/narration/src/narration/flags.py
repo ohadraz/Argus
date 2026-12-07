@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Final
 
-from core.models import FlagChange
+from core.models import FlagChange, flag_state_name
 from pydantic import BaseModel
 
 from narration.clock import a_moment
@@ -62,17 +62,12 @@ def a_flag_history(toggles: Sequence[tuple[FlagChange, str]]) -> list[FlagToggle
             # about production but the meaning of the record: the provider
             # writes one of these when a flag's state changes, so a flag that
             # arrived ON is a flag that was OFF.
-            was=on_or_off(not toggle.enabled),
-            now=on_or_off(toggle.enabled),
+            was=flag_state_name(not toggle.enabled),
+            now=flag_state_name(toggle.enabled),
             actor=toggle.actor
         )
         for toggle, read_at in toggles
     ])
-
-
-def on_or_off(enabled: bool | None) -> str:
-    """A flag's state, said the one way the whole page says it."""
-    return "ON" if enabled else "OFF"
 
 
 def said_as_a_state(state: str | None) -> str:

@@ -46,6 +46,21 @@ class FlagChange(BaseModel):
     made_by_argus: bool | None = None
 
 
+def flag_state_name(enabled: bool) -> str:
+    """A flag's state, as Argus spells it wherever it names one.
+
+    One spelling, because the same state reaches a reader by several roads - the
+    action the Mitigator took and the one it put back, the write tier's refusal,
+    the page's table of toggles - and two spellings of one state read as two
+    different things having happened. Capitals, so a state stands out from the
+    prose around it rather than reading as the word "on".
+
+    Not the provider's own words: a path segment the provider's API names is the
+    adapter's, and a sentence describing a toggle as switched on is prose.
+    """
+    return "ON" if enabled else "OFF"
+
+
 class FlagHistory(BaseModel):
     """What the flag provider said changed, over the window it was asked.
 

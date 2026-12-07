@@ -93,6 +93,7 @@ from core.models import (
     RetrievalChannel,
     RolloutAccount,
     Verdict,
+    flag_state_name,
     whose_open_change,
     why_it_was_refused,
 )
@@ -100,7 +101,7 @@ from pydantic import BaseModel, Field
 
 from narration.clock import a_minute, a_moment, a_moment_with_its_day, a_window
 from narration.findings import Finding, a_finding
-from narration.flags import on_or_off, said_as_a_state
+from narration.flags import said_as_a_state
 from narration.levels import said_as_a_confidence
 from narration.logs import LogLine, a_log_line
 from narration.metrics import BucketRow, a_bucket_row
@@ -820,7 +821,7 @@ def _said_of_action_taken(event: ActionTaken) -> _Said:
     emphasis = event.subject or ""
     text = _an_action_taken(event)
     if event.enabled is not None:
-        moved_from, moved_to = on_or_off(not event.enabled), on_or_off(event.enabled)
+        moved_from, moved_to = flag_state_name(not event.enabled), flag_state_name(event.enabled)
 
     return _Said(who=who, text=text, emphasis=emphasis, moved_from=moved_from, moved_to=moved_to)
 
