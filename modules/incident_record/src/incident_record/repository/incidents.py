@@ -14,6 +14,7 @@ from psycopg.rows import class_row, dict_row
 from psycopg.types.json import Jsonb
 
 from incident_record.repository.advisory_locks import AdvisoryLock
+from incident_record.repository.rows import the_row_returned
 
 logger = logging.getLogger(__name__)
 
@@ -93,8 +94,7 @@ def create(conn: psycopg.Connection,
              alert.rule, alert.service, IncidentStatus.ACKNOWLEDGED,
              Jsonb(dict(trace_context)), at)
         )
-        row = cursor.fetchone()
-        assert row is not None
+        row = the_row_returned(cursor.fetchone())
         return str(row[0])
 
 

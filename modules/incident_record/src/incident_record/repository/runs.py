@@ -32,6 +32,7 @@ from psycopg.rows import class_row
 from pydantic import BaseModel
 
 from incident_record.repository.advisory_locks import AdvisoryLock
+from incident_record.repository.rows import the_row_returned
 
 
 class Run(BaseModel):
@@ -117,8 +118,7 @@ def enqueue(conn: psycopg.Connection, incident_id: str) -> str:
             "INSERT INTO incident_run (incident_id, state) VALUES (%s, %s) RETURNING id",
             (incident_id, RunState.QUEUED)
         )
-        row = cursor.fetchone()
-        assert row is not None
+        row = the_row_returned(cursor.fetchone())
 
     return str(row[0])
 

@@ -28,6 +28,7 @@ from core.models import (
     WhatBecame,
     within_what_was_accounted_for,
 )
+from core.models.postmortem_sections import WhatBecameBroken
 from pydantic import ValidationError
 
 DONT_CARE_MOMENT = datetime(2026, 10, 19, 0, 12, tzinfo=UTC)
@@ -142,6 +143,22 @@ def test_what_became_of_a_cause_is_said_in_the_words_the_brief_always_carried(
         ) \
         .then(
             the_answer_was(words)
+        )
+
+
+@pytest.mark.unit
+def test_what_became_of_a_cause_holding_neither_is_said_to_be_broken() -> None:
+    # The validator refuses one, but building without it skips the validator -
+    # and said, it would fail on the `None` it holds, saying nothing of why.
+    Scenario() \
+        .given(
+            a_cause_that_became_nothing := WhatBecame.model_construct()
+        ) \
+        .when(
+            attempting(lambda: a_cause_that_became_nothing.said)
+        ) \
+        .then(
+            an_error_was_raised(WhatBecameBroken)
         )
 
 

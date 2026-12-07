@@ -557,10 +557,10 @@ def _the_resolution(account: list[IncidentEvent],
     corroborating a claim it does not test. Which of this and a recovery Argus
     recorded ends the incident is the document's to say, so both are carried.
 
-    The last, as the line is: an incident resolved is over, and a report before
-    it was undone by whatever reopened it.
+    The last, as the line is, though an incident is resolved at most once: the
+    row refuses a second, so there is one to find or none.
     """
-    reports = [event for event in account
+    reports = [(event.at, event.reported) for event in account
                if isinstance(event, StatusChanged)
                and event.to_status is IncidentStatus.RESOLVED
                and event.reported is not None]
@@ -570,11 +570,9 @@ def _the_resolution(account: list[IncidentEvent],
     lines = [position for position, line in enumerate(told)
              if line.kind == _STATUS_CHANGED and line.outside_the_walk
              and line.emphasis == _RESOLVED]
-    report = reports[-1]
-    assert report.reported is not None
+    at, reported = reports[-1]
 
-    return ResolutionRecord(at=report.at, by=report.reported.by,
-                            line=lines[-1] if lines else None)
+    return ResolutionRecord(at=at, by=reported.by, line=lines[-1] if lines else None)
 
 
 def _it_was_handed_to_a_person(account: list[IncidentEvent]) -> bool:

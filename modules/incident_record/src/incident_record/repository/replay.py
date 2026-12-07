@@ -16,6 +16,8 @@ import psycopg
 from core.replay import CallType, ReplayEntry
 from psycopg.types.json import Jsonb
 
+from incident_record.repository.rows import the_row_returned
+
 
 def record(conn: psycopg.Connection, entry: ReplayEntry) -> None:
     """Writes one call down, and writes nothing else.
@@ -74,8 +76,7 @@ def get_tokens_spent(conn: psycopg.Connection, incident_id: str) -> int:
             "   AND call_type = %s",
             (incident_id, CallType.LLM),
         )
-        row = cursor.fetchone()
-        assert row is not None
+        row = the_row_returned(cursor.fetchone())
 
         return int(row[0])
 

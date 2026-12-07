@@ -52,6 +52,7 @@ from postmortem_rendering.rendering import RenderedPostmortem
 from postmortem_rendering.review import ReviewRow
 from postmortem_rendering.section_keys import SectionKey, SynopsisPartKey
 from postmortem_rendering.synopsis import HumanCost, SynopsisLines
+from postmortem_rendering.wrapping import the_lines_wrapped
 
 _PACKAGE: Final = Path(__file__).parent
 _LOGO: Final = _PACKAGE / "assets" / "argus.jpg"
@@ -756,9 +757,8 @@ def _lines_needed(pdf: _Sheet, width: float, text: str, leading: float) -> int:
     for no text."""
     if not text:
         return 0
-    lines = pdf.multi_cell(width, leading, text, dry_run=True, output="LINES")
-    assert isinstance(lines, list)
-    return len(lines)
+    return len(the_lines_wrapped(
+        pdf.multi_cell(width, leading, text, dry_run=True, output="LINES")))
 
 
 # A cell's text, how it is set, and where it links - `None` for each of the
@@ -1166,10 +1166,9 @@ def _a_piece_of(cell: _Cell, begins: int, ends: int) -> _Cell:
 def _cell_lines(pdf: _Sheet, text: str, width: float) -> list[str]:
     """`text` broken into the lines a table cell `width` wide breaks it into,
     in the font in force."""
-    lines = pdf.multi_cell(width, _CELL_LINE, text, max_line_height=_CELL_LINE,
-                           padding=_CELL_PADDING, dry_run=True, output="LINES")
-    assert isinstance(lines, list)
-    return lines
+    return the_lines_wrapped(
+        pdf.multi_cell(width, _CELL_LINE, text, max_line_height=_CELL_LINE,
+                       padding=_CELL_PADDING, dry_run=True, output="LINES"))
 
 
 def _a_line_in_a_cell(pdf: _Sheet, line: Line, width: float) -> None:

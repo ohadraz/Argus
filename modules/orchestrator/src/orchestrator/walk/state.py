@@ -10,6 +10,7 @@ one of the two importing the other across a boundary.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Final, Literal
 
@@ -319,6 +320,38 @@ class IncidentState(BaseModel):
     # interrupted attempt's rows by: the checkpoint carries the count from
     # before the step, so both attempts read the same one.
     steps: int = 0
+
+
+class WalkStateBroken(Exception):
+    """The walk's state lacks what the step reading it is reached only with.
+
+    Raised rather than asserted: an `assert` is gone under `python -O`, and a
+    step that went on without what it acts for would fail later, inside a
+    write, saying nothing of why."""
+
+
+@dataclass(frozen=True)
+class ActionInHand:
+    """The candidate under test and the action proposed for it - what every
+    step taking, watching or recording an action acts for."""
+
+    hypothesis: Hypothesis
+    action: ActionInFlight
+
+
+def the_action_in_hand(state: IncidentState) -> ActionInHand:
+    """The candidate under test and its action, raising `WalkStateBroken`
+    where either is missing.
+
+    For a step reached only past a check that both are there, which the type
+    checker cannot carry into the step: it reads `state` afresh."""
+    hypothesis, action = state.cursor.hypothesis, state.action
+
+    if hypothesis is None or action is None:
+        raise WalkStateBroken(f"incident [{state.incident_id}] has no candidate under test "
+                              f"or no action proposed")
+
+    return ActionInHand(hypothesis=hypothesis, action=action)
 
 
 def status_after(state: IncidentState, max_rounds: int) -> IncidentStatus:

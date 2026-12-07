@@ -320,6 +320,14 @@ class NoVerdict(StrEnum):
 _NEVER_TRIED: Final = frozenset({NoVerdict.NEVER_TRIED, NoVerdict.ACTION_NOT_TAKEN})
 
 
+class WhatBecameBroken(Exception):
+    """A `WhatBecame` holding neither a verdict nor the way none was reached.
+
+    Its validator refuses one, but `model_construct` and `model_copy(update=...)`
+    skip validators, and an `assert` is gone under `python -O` - where the one
+    read next would fail on `None`, saying nothing of why."""
+
+
 class WhatBecame(BaseModel):
     """What became of a cause: the verdict its test reached, or the way it came
     to none - and, for a cause never tried, why, where its row recorded it.
@@ -355,7 +363,10 @@ class WhatBecame(BaseModel):
         if self.verdict is not None:
             return self.verdict.value
 
-        assert self.no_verdict is not None
+        if self.no_verdict is None:
+            raise WhatBecameBroken("what became of a cause holds neither a verdict nor the "
+                                   "way none was reached")
+
         return (f"{self.no_verdict.value}: {self.why}" if self.why
                 else self.no_verdict.value)
 

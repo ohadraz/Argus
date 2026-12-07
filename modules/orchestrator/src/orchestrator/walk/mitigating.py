@@ -73,7 +73,13 @@ from orchestrator.walk.routes import (
     FIXING_ROUTE,
     NEXT_CANDIDATE_ROUTE,
 )
-from orchestrator.walk.state import Confirmed, Ending, Escalated, IncidentState
+from orchestrator.walk.state import (
+    Confirmed,
+    Ending,
+    Escalated,
+    IncidentState,
+    the_action_in_hand,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -361,7 +367,7 @@ def _taken(state: IncidentState,
     """Takes the admitted action on its plan, for whichever claim its caller
     acts for, and answers with what came of it - every call it makes keeping a
     receipt in the incident's `replay`."""
-    assert state.cursor.hypothesis is not None
+    hypothesis = the_action_in_hand(state).hypothesis
 
     return take(
         admitted,
@@ -379,8 +385,8 @@ def _taken(state: IncidentState,
             publisher,
             now,
             incident_id=state.incident_id,
-            hypothesis_id=state.cursor.hypothesis.id,
-            candidate_number=state.cursor.hypothesis.number,
+            hypothesis_id=hypothesis.id,
+            candidate_number=hypothesis.number,
             action=admitted.action,
             alerting_service=state.alert.service
         ),
@@ -388,7 +394,7 @@ def _taken(state: IncidentState,
             _the_put_back_is_owed,
             owe_a_put_back,
             incident_id=state.incident_id,
-            hypothesis_id=state.cursor.hypothesis.id
+            hypothesis_id=hypothesis.id
         )
     )
 
@@ -445,19 +451,19 @@ def _the_subject_is_open(state: IncidentState,
     attempt's outcome, escalated, so the status follows from it with that
     sentence.
     """
-    assert state.cursor.hypothesis is not None and state.action is not None
+    in_hand = the_action_in_hand(state)
 
     because = (why_it_was_refused(Refusal.SUBJECT_ALREADY_OPEN)
                + whose_open_change(open_in, state.incident_id))
     logger.info("action refused, another change to its subject may still stand",
-                extra={"subject": state.action.proposed_action.subject,
+                extra={"subject": in_hand.action.proposed_action.subject,
                        "open_in": open_in})
-    record_outcome(state.cursor.hypothesis.id, tested=False, result=because)
+    record_outcome(in_hand.hypothesis.id, tested=False, result=because)
     publish(
         ActionRefused(
             incident_id=state.incident_id,
-            hypothesis_id=state.cursor.hypothesis.id,
-            candidate_number=state.cursor.hypothesis.number,
+            hypothesis_id=in_hand.hypothesis.id,
+            candidate_number=in_hand.hypothesis.number,
             refusal=Refusal.SUBJECT_ALREADY_OPEN,
             open_in=open_in
         ),
@@ -489,19 +495,19 @@ def _not_admitted(state: IncidentState,
     that does is picked up as any resumed walk picks it up, and only taking the
     action again is refused (`_the_retake_refused`).
     """
-    assert state.cursor.hypothesis is not None and state.action is not None
+    in_hand = the_action_in_hand(state)
 
     because = why_it_was_refused(refusal)
     logger.warning("action not admitted when it came to be taken",
                    extra={"refusal": refusal,
-                          "action_type": state.action.proposed_action.action_type,
-                          "subject": state.action.proposed_action.subject})
-    record_outcome(state.cursor.hypothesis.id, tested=False, result=because)
+                          "action_type": in_hand.action.proposed_action.action_type,
+                          "subject": in_hand.action.proposed_action.subject})
+    record_outcome(in_hand.hypothesis.id, tested=False, result=because)
     publish(
         ActionRefused(
             incident_id=state.incident_id,
-            hypothesis_id=state.cursor.hypothesis.id,
-            candidate_number=state.cursor.hypothesis.number,
+            hypothesis_id=in_hand.hypothesis.id,
+            candidate_number=in_hand.hypothesis.number,
             refusal=refusal
         ),
         publisher
@@ -550,7 +556,7 @@ def _the_attempt_recorded(state: IncidentState,
     """Records what came of the attempt on its claim and its candidate, and
     answers with what the walk carries on with - whether the action was taken
     or its plan refused."""
-    assert state.action is not None and state.cursor.hypothesis is not None
+    in_hand = the_action_in_hand(state)
 
     outcome = result.verdict
 
@@ -564,7 +570,7 @@ def _the_attempt_recorded(state: IncidentState,
         # hypothesis happen to share, which the walk makes unambiguous only by
         # refusing to act on one subject twice - a rule about not retrying a
         # move, not about identity.
-        hypothesis_id=state.cursor.hypothesis.id,
+        hypothesis_id=in_hand.hypothesis.id,
         outcome=outcome,
         undo_descriptor=result.undo_descriptor,
         performed=result.performed,
@@ -580,13 +586,13 @@ def _the_attempt_recorded(state: IncidentState,
         automated_sync_put_back=result.automated_sync_put_back,
         narrating=VerdictReached(
             incident_id=state.incident_id,
-            hypothesis_id=state.cursor.hypothesis.id,
-            candidate_number=state.cursor.hypothesis.number,
+            hypothesis_id=in_hand.hypothesis.id,
+            candidate_number=in_hand.hypothesis.number,
             outcome=result.verdict,
             # What was reached for, and whether it was done: for an attempt
             # that ended before its write, this is the only line saying so.
-            action_type=state.action.proposed_action.action_type,
-            subject=state.action.proposed_action.subject,
+            action_type=in_hand.action.proposed_action.action_type,
+            subject=in_hand.action.proposed_action.subject,
             performed=result.performed,
             not_performed_because=result.not_performed_because,
             undone=result.undone,
@@ -614,22 +620,14 @@ def _the_attempt_recorded(state: IncidentState,
     # because the verdict does not tell: `ESCALATED` is the word for a wait that
     # never saw the service *and* for a refutation whose change could not be put
     # back, and the second of those judged it.
-    if (
-        state.cursor.hypothesis is not None
-        and result.verdict is not Verdict.STOPPED
-        and result.judged
-    ):
-        record_outcome(state.cursor.hypothesis.id, tested=True, result=outcome)
+    if result.verdict is not Verdict.STOPPED and result.judged:
+        record_outcome(in_hand.hypothesis.id, tested=True, result=outcome)
     # Not performed, and a tier said why: the candidate was passed over untested,
     # and its row keeps the reason as the gate's refusals keep theirs - the one
     # thing a reader of the list has for why this explanation was never tried.
     # Untested, so nothing here reads as a verdict on it.
-    elif (
-        state.cursor.hypothesis is not None
-        and not result.performed
-        and result.not_performed_because is not None
-    ):
-        record_outcome(state.cursor.hypothesis.id, tested=False,
+    elif not result.performed and result.not_performed_because is not None:
+        record_outcome(in_hand.hypothesis.id, tested=False,
                        result=result.not_performed_because)
 
     if result.verdict is Verdict.PLATFORM_UNREACHABLE:
@@ -643,7 +641,7 @@ def _the_attempt_recorded(state: IncidentState,
         #
         # Added to what the walk already carries rather than replacing it, so a
         # second platform failing does not forget the first.
-        platform = the_kind(state.action.proposed_action.action_type).platform
+        platform = the_kind(in_hand.action.proposed_action.action_type).platform
         # Published here because here is where it was learnt, and before the
         # candidate that follows - the stream is read as a story in the order it
         # happened, and an event explaining why later candidates went untried is
@@ -878,7 +876,7 @@ def _the_earlier_attempt_resumed(state: IncidentState,
     be read as licence to act a second time on a change somebody may already
     have made.
     """
-    assert state.cursor.hypothesis is not None and state.action is not None
+    hypothesis = the_action_in_hand(state).hypothesis
 
     outcome = claimed.outcome if claimed is not None else None
 
@@ -901,7 +899,7 @@ def _the_earlier_attempt_resumed(state: IncidentState,
         publish(
             MitigationResumed(
                 incident_id=state.incident_id,
-                hypothesis_id=state.cursor.hypothesis.id,
+                hypothesis_id=hypothesis.id,
                 outcome=outcome
             ),
             resumption.publisher
@@ -968,8 +966,7 @@ def _the_claim_resumed(state: IncidentState,
     handed over as nobody can say, as a restart's is - nothing can be asked of
     the estate without a plan, and nothing will be taken.
     """
-    assert state.cursor.hypothesis is not None and state.action is not None
-    action = state.action.proposed_action
+    action = the_action_in_hand(state).action.proposed_action
     planned = claimed.planned if claimed.planned is not None else resumption.planned
 
     if planned is None:
@@ -1026,8 +1023,6 @@ def _the_found_made_carried_on(state: IncidentState,
     nothing is on file, and watched as a change told as made is, from its
     claim: when the estate says it was made is when it was said, and can be a
     minute after the service acted."""
-    assert state.cursor.hypothesis is not None and state.action is not None
-
     _the_claim_is_told(state, resumption.advance_action, ActionProgress.PERFORMED,
                        undo_descriptor=made.descriptor, performed_at=made.made_at)
     acted_at = made.made_at if made.made_at is not None else claimed.claimed_at
@@ -1050,7 +1045,6 @@ def _the_claim_taken(state: IncidentState,
     claim's is out there all the same is recorded as left behind where the
     attempt ends before its own change, and known: nothing else of the claim's
     was made."""
-    assert state.cursor.hypothesis is not None and state.action is not None
     left_behind = not_made.left_behind
 
     if isinstance(resumption.admission, Refusal):
@@ -1110,13 +1104,13 @@ def _the_retake_refused(state: IncidentState,
     since nothing else of it was made. An open claim would keep its subject
     closed to every incident after this one for a change nobody made.
     """
-    assert state.cursor.hypothesis is not None and state.action is not None
+    action = the_action_in_hand(state).action.proposed_action
 
     because = why_it_was_refused(refusal)
     logger.warning("a claimed action not admitted when it came to be taken again",
                    extra={"refusal": refusal,
-                          "action_type": state.action.proposed_action.action_type,
-                          "subject": state.action.proposed_action.subject})
+                          "action_type": action.action_type,
+                          "subject": action.subject})
     _the_attempt_recorded(
         state,
         Outcome(verdict=Verdict.ESCALATED, detail=because, undo_descriptor=left_behind,
@@ -1146,7 +1140,6 @@ def _the_change_made_resumed(state: IncidentState,
     Whichever the answer, the change was made, so it is announced where the
     dead worker died before announcing it, dated when it was made.
     """
-    assert state.cursor.hypothesis is not None
     descriptor = claimed.undo_descriptor
 
     if descriptor is None:
@@ -1204,7 +1197,7 @@ def _the_change_watched(state: IncidentState,
     Acted for the claim's own row by whoever calls it, so a refutation the
     watch puts back is a write marked as that action's.
     """
-    assert state.cursor.hypothesis is not None and state.action is not None
+    in_hand = the_action_in_hand(state)
 
     if not _the_metrics_reach_back(state, resumption):
         return _the_resumed_walk_stops(_THE_METRICS_NO_LONGER_REACH_BACK)
@@ -1212,15 +1205,15 @@ def _the_change_watched(state: IncidentState,
     publish(AgentInvoked(incident_id=state.incident_id, agent=Actor.MITIGATION),
             resumption.publisher)
     result = resumption.resuming.watch(
-        state.action.proposed_action,
-        performed_as_recorded(state.action.proposed_action, descriptor),
+        in_hand.action.proposed_action,
+        performed_as_recorded(in_hand.action.proposed_action, descriptor),
         acted_from=acted_from,
         **_what_the_wait_is_handed(state, resumption.still_wanted, resumption.publisher),
         put_back_owed=partial(
             _the_put_back_is_owed,
             resumption.owe_a_put_back,
             incident_id=state.incident_id,
-            hypothesis_id=state.cursor.hypothesis.id
+            hypothesis_id=in_hand.hypothesis.id
         ),
         replay=resumption.replay
     )
@@ -1237,7 +1230,7 @@ def _the_put_back_resumed(state: IncidentState,
     made again - said in the words the walk that made it used, and recorded as
     the live walk records its put-back. The row already says it is owed back,
     so it is neither owed again nor moved on."""
-    assert state.cursor.hypothesis is not None and state.action is not None
+    action = the_action_in_hand(state).action.proposed_action
     descriptor, because = claimed.undo_descriptor, claimed.put_back_because
 
     if descriptor is None or because is None:
@@ -1248,8 +1241,8 @@ def _the_put_back_resumed(state: IncidentState,
 
     with resumption.acting_for(claimed.action_id):
         result = resumption.resuming.settle(
-            state.action.proposed_action.action_type,
-            performed_as_recorded(state.action.proposed_action, descriptor),
+            action.action_type,
+            performed_as_recorded(action, descriptor),
             because,
             still_wanted=partial(resumption.still_wanted, state.incident_id),
             replay=resumption.replay
@@ -1289,10 +1282,9 @@ def _the_plan_is_put_on_the_claim(state: IncidentState,
     the plan, and nothing is made yet, so the run's failure costs only its
     escalation.
     """
-    assert state.cursor.hypothesis is not None
-
     resumption.resuming.plan_the_claim(state.incident_id,
-                                       hypothesis_id=state.cursor.hypothesis.id, planned=planned)
+                                       hypothesis_id=the_action_in_hand(state).hypothesis.id,
+                                       planned=planned)
 
 
 def _the_claim_is_told(state: IncidentState,
@@ -1309,14 +1301,14 @@ def _the_claim_is_told(state: IncidentState,
     this walk's clock. A write that fails is logged and the walk goes on, for
     `_the_change_was_made`'s reason; all but a write refused for a lost run.
     """
-    assert state.cursor.hypothesis is not None
+    hypothesis = the_action_in_hand(state).hypothesis
 
     try:
         if to is ActionProgress.PERFORMED:
-            advance_action(state.incident_id, hypothesis_id=state.cursor.hypothesis.id, to=to,
+            advance_action(state.incident_id, hypothesis_id=hypothesis.id, to=to,
                            undo_descriptor=undo_descriptor, performed_at=performed_at)
         else:
-            advance_action(state.incident_id, hypothesis_id=state.cursor.hypothesis.id, to=to,
+            advance_action(state.incident_id, hypothesis_id=hypothesis.id, to=to,
                            undo_descriptor=undo_descriptor)
     except Exception as error:
         if was_lost(error):
@@ -1333,17 +1325,17 @@ def _announced_where_none_is_on_file(state: IncidentState,
     where the dead worker died before announcing it. It announced whether or
     not its own advance landed, so a line can be on file for a claim with
     nothing after it; two would read as Argus acting twice."""
-    assert state.cursor.hypothesis is not None and state.action is not None
+    in_hand = the_action_in_hand(state)
 
-    if at is None or resumption.resuming.announced(state.incident_id, state.cursor.hypothesis.id):
+    if at is None or resumption.resuming.announced(state.incident_id, in_hand.hypothesis.id):
         return
 
-    action = state.action.proposed_action
+    action = in_hand.action.proposed_action
     publish(
         ActionTaken(
             incident_id=state.incident_id,
-            hypothesis_id=state.cursor.hypothesis.id,
-            candidate_number=state.cursor.hypothesis.number,
+            hypothesis_id=in_hand.hypothesis.id,
+            candidate_number=in_hand.hypothesis.number,
             action_type=action.action_type,
             subject=action.subject,
             enabled=action.direction,

@@ -57,7 +57,7 @@ def the_reported_resolution(recorded: Sequence[IncidentEvent]) -> ReportedResolu
     The last, though an incident is resolved at most once: the row refuses a
     second, so there is one to find or none.
     """
-    resolutions = [event for event in recorded
+    resolutions = [(event.at, event.reported) for event in recorded
                    if isinstance(event, StatusChanged)
                    and event.to_status is IncidentStatus.RESOLVED
                    and event.reported is not None]
@@ -65,10 +65,9 @@ def the_reported_resolution(recorded: Sequence[IncidentEvent]) -> ReportedResolu
     if not resolutions:
         return None
 
-    resolution = resolutions[-1]
-    assert resolution.reported is not None
+    at, reported = resolutions[-1]
 
-    return ReportedResolution(by=resolution.reported.by,
-                              channel=where_a_report_came_from(resolution.reported),
-                              at=resolution.at,
-                              note=resolution.reported.note)
+    return ReportedResolution(by=reported.by,
+                              channel=where_a_report_came_from(reported),
+                              at=at,
+                              note=reported.note)

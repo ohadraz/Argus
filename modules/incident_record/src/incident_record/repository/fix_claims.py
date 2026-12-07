@@ -14,6 +14,8 @@ from core.models import ClaimedFix
 from core.stored import FIX_CLAIM, SHIPPED, Shapes, up_to_date
 from psycopg.types.json import Jsonb
 
+from incident_record.repository.rows import the_row_returned
+
 
 def claim(conn: psycopg.Connection,
           incident_id: str,
@@ -36,10 +38,8 @@ def claim(conn: psycopg.Connection,
              Jsonb(fix.model_dump(mode="json")), at)
         )
 
-    standing = get(conn, incident_id, shapes)
-    assert standing is not None, "a claim just written, or already standing, reads back"
-
-    return standing
+    # A claim just written, or already standing, reads back.
+    return the_row_returned(get(conn, incident_id, shapes))
 
 
 def get(conn: psycopg.Connection,

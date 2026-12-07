@@ -15,7 +15,14 @@ node's first read a crash.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_error_mentioned,
+)
 from core.models import (
     DEPLOYMENT_PLATFORM,
     ActionIdentity,
@@ -30,6 +37,8 @@ from core.models import (
 )
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.state import (
+    ActionInFlight,
+    ActionInHand,
     CandidateCursor,
     Confirmed,
     Disproven,
@@ -40,8 +49,10 @@ from orchestrator.walk.state import (
     NothingWorthTrying,
     Recommended,
     RoundEvidence,
+    WalkStateBroken,
     WhatWasLearnt,
     status_after,
+    the_action_in_hand,
 )
 from pydantic import ValidationError
 
@@ -595,6 +606,61 @@ def test_a_state_with_a_group_holding_none_where_none_may_stand_is_refused() -> 
         )
 
 
+@pytest.mark.unit
+def test_the_action_in_hand_is_the_candidate_under_test_and_the_action_proposed_for_it() -> None:
+    Scenario() \
+        .given(
+            a_candidate := _a_candidate(),
+            an_action := ActionInFlight(proposed_action=_some_action()),
+            an_incident_acting := _an_incident(
+                cursor=CandidateCursor(hypothesis=a_candidate, candidates=[a_candidate]),
+                action=an_action
+            )
+        ) \
+        .when(
+            lambda: the_action_in_hand(an_incident_acting)
+        ) \
+        .then(
+            _the_action_in_hand_is(ActionInHand(hypothesis=a_candidate, action=an_action))
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("under_test", "proposed"), [(False, True), (True, False), (False, False)],
+                         ids=["no-candidate", "no-action", "neither"])
+def test_a_state_missing_what_an_action_is_taken_for_is_said_to_be_broken(
+        under_test: bool, proposed: bool) -> None:
+    # Every step that takes, watches or records an action is reached only past
+    # a check that both are there. One reached without them says so by name,
+    # and says which incident: an `assert` would be gone under `python -O`.
+    Scenario() \
+        .given(
+            a_candidate := _a_candidate(),
+            a_broken_incident := _an_incident(
+                cursor=CandidateCursor(hypothesis=a_candidate if under_test else None,
+                                       candidates=[a_candidate]),
+                action=ActionInFlight(proposed_action=_some_action()) if proposed else None
+            )
+        ) \
+        .when(
+            attempting(lambda: the_action_in_hand(a_broken_incident))
+        ) \
+        .then(all_of(
+            an_error_was_raised(WalkStateBroken),
+            the_error_mentioned(a_broken_incident.incident_id)
+        ))
+
+
+def _the_action_in_hand_is(expected: ActionInHand) -> Assertion[ActionInHand]:
+    def assertion(in_hand: ActionInHand) -> bool:
+        if in_hand != expected:
+            raise AssertionError(f"Expected the action in hand {expected}, got {in_hand}.")
+
+        return True
+
+    return assertion
+
+
 def _all_of_a_state_but(left_out: str) -> dict[str, object]:
     """Every field of a whole state, as a checkpoint holds them, but one."""
     return {name: value for name, value in dict(_an_incident()).items() if name != left_out}
@@ -652,7 +718,8 @@ def _nothing_was_assumed_about(*fields: tuple[str, str]) -> Assertion[IncidentSt
 def _an_incident(cursor: CandidateCursor | None = None,
                  history: WhatWasLearnt | None = None,
                  ending: Ending | None = None,
-                 fix_found: bool | None = None) -> IncidentState:
+                 fix_found: bool | None = None,
+                 action: ActionInFlight | None = None) -> IncidentState:
     dont_care_alert = Alert(service="kuki", alert_name="HighErrorRate")
 
     return IncidentState(
@@ -666,7 +733,7 @@ def _an_incident(cursor: CandidateCursor | None = None,
         cursor=cursor if cursor is not None else CandidateCursor(),
         evidence=RoundEvidence(),
         history=history if history is not None else WhatWasLearnt(),
-        action=None,
+        action=action,
         ending=ending,
         fix_found=fix_found
     )
