@@ -1071,6 +1071,17 @@ def _what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBu
         say=say,
         watch_until=nothing_measured_by
     )
+    # An incident paged by a rule watching a series is judged by that rule. It
+    # defines what is acceptable for the service, and it sees what one window of
+    # minutes cannot: a flap with no rhythm hands the levels a clear minute, and a
+    # rule looking back far enough goes on firing. So an action the rule judges
+    # gets no verdict from the levels, and the window is read on that path only to
+    # date the recovery.
+    look: Callable[[datetime, list[MetricBucket] | None], _Settled | None] = (
+        partial(watching.a_look_by_the_rule, read_the_rule)
+        if read_the_rule is not None else
+        watching.a_look_by_the_window
+    )
 
     while True:
         # Asked before each look rather than only after it. A walk somebody
@@ -1114,36 +1125,7 @@ def _what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBu
                 minute=first_whole_minute
             ))
 
-        if buckets is None and read_the_rule is not None:
-            # On the rule's path the window only dates the recovery, so a window
-            # that could not be read costs that date and nothing more: the rule
-            # is still asked, and its deadline still decides.
-            buckets = []
-        elif buckets is None:
-            settled = watching.after_an_unanswered_read(asked_at)
-
-            if settled is not None:
-                return settled
-
-            sleep(_SECONDS_BETWEEN_METRIC_READS)
-            continue
-
-        if not watching.anything_was_read and read_the_rule is None:
-            watching.measure_the_first_window(buckets)
-
-        watching.anything_was_read = True
-        # An incident paged by a rule watching a series is judged by that rule.
-        # It defines what is acceptable for the service, and it sees what one
-        # window of minutes cannot: a flap with no rhythm hands the levels a
-        # clear minute, and a rule looking back far enough goes on firing.
-        #
-        # Asked before anything below, because everything below is the levels
-        # deciding - a window that never departed, a receipt, readings returning
-        # - and an action the rule judges gets no verdict from the levels. The
-        # window is read here only to date the recovery.
-        settled = (watching.judged_by_the_rule(read_the_rule, asked_at, buckets)
-                   if read_the_rule is not None else
-                   watching.judged_by_the_window(asked_at, buckets))
+        settled = look(asked_at, buckets)
 
         if settled is not None:
             return settled
@@ -1199,6 +1181,36 @@ class _Watching:
     # the change did, so a wait that read only those measured nothing.
     the_rule_was_read: bool = False
     an_evaluation_since_the_change_was_read: bool = False
+
+    def a_look_by_the_window(self,
+                             asked_at: datetime,
+                             buckets: list[MetricBucket] | None) -> _Settled | None:
+        """What one look settles where the levels judge - a window that never
+        departed, a receipt, readings returning: a verdict, or `None` while a
+        look is still owed. `buckets` is `None` where the window could not be
+        read."""
+        if buckets is None:
+            return self.after_an_unanswered_read(asked_at)
+
+        if not self.anything_was_read:
+            self.measure_the_first_window(buckets)
+
+        self.anything_was_read = True
+
+        return self.judged_by_the_window(asked_at, buckets)
+
+    def a_look_by_the_rule(self,
+                           read_the_rule: Callable[[], AlertRuleStanding],
+                           asked_at: datetime,
+                           buckets: list[MetricBucket] | None) -> _Settled | None:
+        """What one look settles where the rule that paged judges: a verdict,
+        or `None` while the rule is still to be read again.
+
+        The window only dates the recovery on this path, so a window that could
+        not be read costs that date and nothing more: the rule is still asked,
+        and its deadline still decides."""
+        return self.judged_by_the_rule(read_the_rule, asked_at,
+                                       buckets if buckets is not None else [])
 
     def after_an_unanswered_read(self, asked_at: datetime) -> _Settled | None:
         """What a look whose window could not be read settles, where the
@@ -1387,7 +1399,6 @@ class _Watching:
                 "the rule that fired was still firing when the time it "
                 "allows ran out"
             )
-
 
         return None
 
