@@ -1150,6 +1150,97 @@ def test_a_range_said_with_a_word_that_does_not_open_one_or_an_instant_after_one
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("one_unit", ["the minute of", "the second of", "the moment of",
+                                      "the instant of", "The minute of"])
+def test_a_range_called_one_unit_of_time_is_named(one_unit: str) -> None:
+    # "first logged in the minute of {G}" read "the minute of 13:34–13:41": a
+    # span where the sentence wanted one minute.
+    Scenario() \
+        .given(
+            an_answer_calling_a_span_one_minute := _an_answer(
+                cause_in_plain_words=f"errors were first logged in {one_unit} {{Gbac1.1}}")
+        ) \
+        .when(
+            lambda: faults_in(an_answer_calling_a_span_one_minute,
+                              given=_given_figures("Gbac1.1", figures=SOME_RANGE_FIGURES))
+        ) \
+        .then(
+            all_of(
+                _named("[{Gbac1.1}]"),
+                _found(1)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("some_minutes", "written"), [
+    ("23:40,23:42", "23:40 and 23:42 UTC"),
+    ("23:42–23:43", "23:42–23:43 UTC")
+], ids=["minutes-apart", "one-run-of-minutes"])
+def test_a_set_of_several_minutes_called_one_minute_is_named(some_minutes: str,
+                                                             written: str) -> None:
+    # Several minutes whichever way the set holds them: apart, or as one run.
+    Scenario() \
+        .given(
+            an_answer_calling_a_set_one_minute := _an_answer(
+                cause_in_plain_words="the flag read on in the minute of {Gce95.9}")
+        ) \
+        .when(
+            lambda: faults_in(an_answer_calling_a_set_one_minute,
+                              given=_given_figures("Gce95.9", figures={
+                                  **SOME_FIGURES,
+                                  "Gce95.9": Figure(given=some_minutes, written=written,
+                                                    a_set_of_minutes=True)}))
+        ) \
+        .then(
+            all_of(
+                _named("[{Gce95.9}]"),
+                _found(1)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("prose", [
+    "errors were first logged in the first minute of {Gbac1.1}",
+    "errors were logged in each minute of {Gbac1.1}",
+    "errors were logged in the minutes of {Gbac1.1}"
+], ids=["one-minute-of-the-span", "each-minute-of-it", "all-of-its-minutes"])
+def test_a_range_said_as_minutes_of_it_is_accepted(prose: str) -> None:
+    # Each names one minute of the span, or all of them: right, and a wrong
+    # refusal costs a paid retry.
+    Scenario() \
+        .given(
+            an_answer := _an_answer(cause_in_plain_words=prose)
+        ) \
+        .when(
+            lambda: faults_in(an_answer,
+                              given=_given_figures("Gbac1.1", figures=SOME_RANGE_FIGURES))
+        ) \
+        .then(
+            _found_nothing_wrong()
+        )
+
+
+@pytest.mark.unit
+def test_a_set_of_one_minute_called_that_minute_is_accepted() -> None:
+    # A set of one minute is that minute, as recorded write-ups say it.
+    Scenario() \
+        .given(
+            an_answer := _an_answer(cause_in_plain_words="the flag read on in the minute of "
+                                                         "{Gce95.9}")
+        ) \
+        .when(
+            lambda: faults_in(an_answer, given=_given_figures("Gce95.9", figures={
+                **SOME_FIGURES,
+                "Gce95.9": Figure(given="23:40", written="23:40 UTC", a_set_of_minutes=True)}))
+        ) \
+        .then(
+            _found_nothing_wrong()
+        )
+
+
+@pytest.mark.unit
 def test_a_working_the_figures_answer_is_accepted() -> None:
     # The way the prose states a figure the incident never measured as one: by
     # naming what to work out, which code works out from what was measured.

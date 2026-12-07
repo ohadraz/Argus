@@ -88,6 +88,7 @@ from postmortem_writing.figure_rules import (
 from postmortem_writing.figures import (
     A_FIGURE_NAME,
     AROUND_A_WORD,
+    BETWEEN_THE_MINUTES_OF_A_SET,
     Figure,
     units_against_their_figures,
     workings_that_make_no_sense,
@@ -116,6 +117,15 @@ _WORDS_THAT_PLACE_A_MOMENT: Final = frozenset({"at", "by", "since", "until", "ti
                                                "around", "about", "near"})
 _WORDS_A_RANGE_MAY_NOT_FOLLOW: Final = _WORDS_THAT_OPEN_A_RANGE | _WORDS_THAT_PLACE_A_MOMENT
 _A_RANGE_DASH: Final = re.compile(r"[–—]")
+
+# One unit of time, named with its article before "of": "first logged in the
+# minute of {G}" asks for one minute, and G written in as "13:34–13:41" made it a
+# span. "The first minute of", "each minute of" and "the minutes of" are not
+# this shape - they name one minute of the span, or all of them - and stay
+# allowed. An hour is left out: a span of minutes can be the hour it fell in.
+_THE: Final = "the"
+_OF: Final = "of"
+_ONE_UNIT_OF_TIME: Final = frozenset({"minute", "second", "moment", "instant"})
 
 # Where one sentence ends and another begins: a stop with words after it. A
 # sentence's own closing stop is not one.
@@ -288,6 +298,7 @@ def faults_by_check(answer: SubmittedPostmortem,
         partial(_figures_said_in_a_word, answer),
         partial(_figures_nobody_gave, answer, given),
         partial(_ranges_after_an_opening_or_a_moment, answer, given),
+        partial(_spans_called_one_unit_of_time, answer, given),
         partial(_workings_that_make_no_sense, answer, given),
         partial(_units_against_their_figures, answer, given),
         partial(_the_service_s_rate_called_a_log_s, answer, given),
@@ -856,6 +867,43 @@ def _ranges_after_an_opening_or_a_moment(answer: SubmittedPostmortem, given: Giv
         and (given.figures[name].a_set_of_minutes
              or _A_RANGE_DASH.search(given.figures[name].written) is not None)
     ]
+
+
+def _spans_called_one_unit_of_time(answer: SubmittedPostmortem, given: Given) -> list[str]:
+    """Each figure holding more than one minute that the prose calls one unit of
+    time: "the minute of {G}", where G writes in as "13:34–13:41".
+
+    A set of one minute is that minute, and "the minute of" it is right. What
+    the figure says decides, as it does before an opening word; and the advice
+    is its own, since neither "over" nor "during" fits after "the minute of".
+    """
+    return [
+        f"your answer writes [{the} {unit} {of} {{{name}}}] - [{{{name}}}] holds more than "
+        f"one minute, so it is no single {unit.lower()}: say which {unit.lower()} of it, as "
+        f"[the first {unit.lower()} of {{{name}}}], or say [in {{{name}}}]"
+        for prose in answer.sentences()
+        for the, unit, of, word in _in_fours(prose.split())
+        if the.strip(AROUND_A_WORD).lower() == _THE
+        and unit.lower() in _ONE_UNIT_OF_TIME
+        and of.lower() == _OF
+        and (named := A_FIGURE_NAME.fullmatch(word.strip(AROUND_A_WORD))) is not None
+        and (name := named.group(1)) in given.figures
+        and _more_than_one_minute(given.figures[name])
+    ]
+
+
+def _in_fours(words: list[str]) -> zip[tuple[str, str, str, str]]:
+    """Every four words in a row, in order."""
+    return zip(words, words[1:], words[2:], words[3:], strict=False)
+
+
+def _more_than_one_minute(figure: Figure) -> bool:
+    """A range, or a set naming more than one minute."""
+    if figure.a_set_of_minutes:
+        return (BETWEEN_THE_MINUTES_OF_A_SET in figure.given
+                or _A_RANGE_DASH.search(figure.given) is not None)
+
+    return _A_RANGE_DASH.search(figure.written) is not None
 
 
 def _figures_spelled_out(answer: SubmittedPostmortem) -> list[str]:
