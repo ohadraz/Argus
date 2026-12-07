@@ -23,7 +23,15 @@ from unittest.mock import create_autospec
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, attempting, calling, one_record_was_logged
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+    one_record_was_logged,
+)
 from core.embedding import Embedder
 from core.models import Verdict
 from core.telemetry import ARGUS_INCIDENT_ID
@@ -66,6 +74,9 @@ ANOTHER_DELIVERER = "a deliverer started since"
 # a deployment switching models has both.
 SOME_EMBEDDING_MODEL = "some-embedding-model"
 ANOTHER_EMBEDDING_MODEL = "another-embedding-model"
+
+# A statement Postgres refuses as it runs, aborting the transaction it is in.
+A_STATEMENT_THE_DATABASE_REFUSES = "SELECT 1 / 0"
 
 
 @pytest.mark.integration
@@ -191,6 +202,23 @@ def test_a_pass_that_failed_leaves_the_record_for_the_next(
 
 
 @pytest.mark.integration
+def test_a_pass_that_failed_in_the_database_gives_the_delivery_back_and_says_why(
+    records: psycopg.Connection
+) -> None:
+    # A statement the database refused leaves the session's transaction
+    # aborted, and an unlock asked inside it is refused as well. Then the error
+    # said is the unlock's rather than the one that ended the pass, and the lock
+    # stays with a pooled connection that goes on living - so every deliverer
+    # after it waits for good.
+    Scenario() \
+        .when(attempting(lambda: _a_pass_failing_in_the_database(records))) \
+        .then(all_of(
+            an_error_was_raised(psycopg.errors.DivisionByZero),
+            _the_delivery_is_free()
+        ))
+
+
+@pytest.mark.integration
 def test_a_record_that_cannot_be_read_is_parked_and_the_rest_delivered(
     records: psycopg.Connection, store: QdrantIndex, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -292,6 +320,28 @@ def _on_a_connection_of_its_own(step: Callable[[psycopg.Connection], int]) -> in
     """`step`, on a connection no earlier pass has held."""
     with connect_from_env() as conn:
         return step(conn)
+
+
+def _a_pass_failing_in_the_database(conn: psycopg.Connection) -> None:
+    """A pass holding the delivery whose statement the database refused."""
+    with holding_the_delivery(conn):
+        conn.execute(A_STATEMENT_THE_DATABASE_REFUSES)
+
+
+def _the_delivery_is_free() -> Assertion[object]:
+    """Whether a deliverer on a connection of its own could take the delivery."""
+    def assertion(dont_care_result: object) -> bool:
+        with connect_from_env() as the_next_deliverers, \
+                holding_the_delivery(the_next_deliverers) as ours:
+            if not ours:
+                raise AssertionError(
+                    "Expected the delivery to be free once the failed pass was over, "
+                    "and it is still held - so every deliverer after it waits for good."
+                )
+
+        return True
+
+    return assertion
 
 
 def _a_store_that_is_down() -> Keeper:

@@ -67,6 +67,14 @@ def holding_the_delivery(conn: psycopg.Connection) -> Generator[bool]:
     inside commit as they go and a transaction's lock would go with the first
     of them. Asked for rather than waited on: a second deliverer has nothing to
     do that the first is not already doing, and its next interval is soon.
+
+    A block that raised has what it left open rolled back before the lock is
+    given back. A statement the database refused aborts its transaction, and an
+    unlock asked inside one is refused too - which would say that refusal in
+    place of the error that ended the block, and leave the lock with a
+    connection that goes back to its pool and lives on. A session's lock
+    outlives a rollback, so nothing the block committed, and not the lock, is
+    lost by it.
     """
     with conn.cursor() as cursor:
         cursor.execute("SELECT pg_try_advisory_lock(%s)", (_THE_DELIVERY,))
@@ -77,6 +85,9 @@ def holding_the_delivery(conn: psycopg.Connection) -> Generator[bool]:
 
     try:
         yield ours
+    except BaseException:
+        conn.rollback()
+        raise
     finally:
         if ours:
             conn.execute("SELECT pg_advisory_unlock(%s)", (_THE_DELIVERY,))
