@@ -1,11 +1,12 @@
 """The Mitigator: what to do about a cause, and doing it (spec §7.3).
 
-Four modules carry the Mitigator behind one public name. `strategies.py` says which
+Five modules carry the Mitigator behind one public name. `strategies.py` says which
 action answers which cause, `actions.py` chooses one without touching anything,
-`trying.py` performs one and judges what the service did, and `kinds.py` holds
-what differs between kinds of action - the write, the words, the wait and the
-way back. The split follows §13's gate: the Orchestrator has to be able to reach
-the choice without reaching the write.
+`trying.py` performs one and acts on what the service did, `watching.py` waits
+to see what the service did, and `kinds.py` holds what differs between kinds of
+action - the write, the words, the wait and the way back. The split follows
+§13's gate: the Orchestrator has to be able to reach the choice without reaching
+the write.
 
 Which kinds Argus may take unasked is not the Mitigator's to say. It lives in
 `core.autonomy`, the policy the gate applies, and `take_action` accepts only

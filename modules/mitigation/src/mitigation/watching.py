@@ -1,0 +1,992 @@
+"""The verification wait: what the service did once a change was in force
+(spec §7.3).
+
+`trying.py` performs an action and puts it back where the wait refutes it;
+this is the wait between the two, and decides nothing about either. It waits
+for the change to reach the service, re-reads the service - or the rule that
+paged - until a minute that wholly followed the change can be judged, and
+answers with a verdict and the sentence that says why.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from functools import partial
+from typing import Literal, NamedTuple
+
+from core import said_in_its_words, to_iso_minute
+from core.anomaly import (
+    AnomalyThresholds,
+    find_onset,
+    find_recovery,
+    has_a_departure_in_it,
+    has_a_reading_since,
+    has_recovered_since,
+    minutes_a_recovery_must_hold,
+)
+from core.budget import StillWanted
+from core.events import (
+    AwaitingRecovery,
+    Publisher,
+    RecoveryChecked,
+    RetrievalUnanswered,
+    nobody,
+    publish,
+)
+from core.models import ActionType, AlertRuleStanding, MetricBucket, the_kind
+
+from mitigation.actions import Verdict
+from mitigation.tools import Arrival, Clock, HasArrived, MitigationSettings, Sleeper
+
+__all__ = ["Settled", "what_watching_the_service_settled"]
+
+logger = logging.getLogger(__name__)
+
+# How often the service is re-read while waiting for it to answer an action.
+# Metrics are aggregated per minute, so a tighter interval only re-reads the
+# same four numbers; a looser one spends the verification budget waiting.
+_SECONDS_BETWEEN_METRIC_READS = 10.0
+
+
+class Settled(NamedTuple):
+    """What watching the service concluded, and why it concluded it.
+
+    The reason travels with the verdict because one verdict is reached two ways
+    that mean different things. `ESCALATED` covers a service that could not be
+    read and a change the platform never applied, and an account that described
+    both as "could not be read" would tell a person to go looking at a monitoring
+    system when what had happened was a held rollout. So the sentence is written
+    where the finding is made rather than guessed at by whoever reports it.
+    """
+
+    verdict: Literal[Verdict.CONFIRMED, Verdict.REFUTED, Verdict.ESCALATED,
+                     Verdict.STOPPED]
+    because: str
+
+
+# What a blind spot's confirmation adds where the minutes it came back to depart
+# from the service's baseline: a finding of its own, beside a verdict it does not
+# change (spec: unreadable-service-recovery).
+_THE_RETURNED_MINUTES_DEPART = (
+    ", and the minutes it came back with depart from the service's baseline - a "
+    "finding of their own, which this verdict does not judge"
+)
+
+# What a wait a person ended - resolved or withdrawn - settles as, wherever in a
+# pass it is asked.
+_ENDED_DURING_THE_WAIT = Settled(
+    Verdict.STOPPED,
+    "a person ended the incident before the verification wait reached a verdict"
+)
+
+# What a wait on the rule that paged settles as where the rule was read and every
+# evaluation read still spanned minutes from before the change. `ESCALATED`, not
+# `REFUTED`: none of them judged anything the change did, so refuting would put
+# back a change that may have worked, on a measurement nobody took.
+_NO_EVALUATION_SINCE_THE_CHANGE = Settled(
+    Verdict.ESCALATED,
+    "no evaluation of the rule that fired covered only the time since the change "
+    "before the time allowed ran out - so nothing was measured either way"
+)
+
+# What a wait settles as where the service was read before the deadline and
+# could not be read from it on, for as long as a read may go unanswered.
+# `ESCALATED`, not `REFUTED`: a look that landed before the deadline could have
+# confirmed a recovery, but none was late enough to rule one out.
+_NOT_READ_SINCE_THE_DEADLINE = Settled(
+    Verdict.ESCALATED,
+    "the service could not be read once the time allowed had run out, and every "
+    "look before then was too early to rule a recovery out - so nothing was "
+    "measured either way"
+)
+
+# The same, on the rule's path: an evaluation since the change was read before
+# the deadline, and the rule could not be read from it on.
+_RULE_NOT_READ_SINCE_THE_DEADLINE = Settled(
+    Verdict.ESCALATED,
+    "the rule that fired could not be read once the time it allows had run out, "
+    "and every evaluation before then was too early to rule its stopping out - "
+    "so nothing was measured either way"
+)
+
+
+def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBucket]],
+                                      has_arrived: HasArrived,
+                                      *,
+                                      now: Clock,
+                                      sleep: Sleeper,
+                                      still_wanted: StillWanted,
+                                      settings: MitigationSettings,
+                                      thresholds: AnomalyThresholds,
+                                      action_type: ActionType,
+                                      acted_from: datetime,
+                                      incident_id: str | None = None,
+                                      publisher: Publisher = nobody,
+                                      onset: datetime | None = None,
+                                      read_the_rule: (
+                                          Callable[[], AlertRuleStanding] | None
+                                      ) = None,
+                                      incident_began: str | None = None) -> Settled:
+    """What the service did once the change was in force, within the time the
+    recovery it is waiting for needs.
+
+    Two questions rather than one, and which of them decides is read off the
+    window rather than off the incident's mode. Where the minutes an incident is
+    about were never published, the action was taken to restore the *sight* of the
+    service, and what answers it is readings existing again - not readings sitting
+    at a baseline, because a window nobody could read has no baseline to return to.
+    Everywhere else the levels decide - except where `read_the_rule` is given,
+    and then the rule that paged decides before either question is asked, and
+    the window only dates the recovery.
+
+    The distinction is drawn over the span between the onset and the action, which
+    is historical and settled by the time this runs. Asked of the minutes *after*
+    the action instead it would answer the same for every incident on the first
+    pass - no minute has finished yet - and asked of the window as a whole it would
+    be overturned by the readings the action itself brought back, which arrive
+    within the minute.
+
+    Where that span ends is `acted_from`, when the action's claim was written:
+    the latest moment known to come before the write was sent, on the walk's own
+    clock as the arrival and the deadlines are - never the moment its answer
+    came back. The call can straddle a minute, and the service restores its rows
+    from its own minute of the change: dated by the answer, that minute counted
+    as before the action, the rows the action brought back read as the sight
+    having been there all along, and a blind spot was refuted on its first look
+    for a window that never departed. Everything after the action - the first
+    minute a verdict is read from, the deadlines - is still dated by the change
+    arriving.
+
+    An onset of `None` is every incident whose onset was measured rather than
+    stated, and a measured onset means the window held a departure to measure it
+    from. So the question does not arise there, and it is vacuous wherever an
+    incident was dated and watched - silent data corruption among them, whose
+    window carries every minute and merely holds them flat.
+
+    `None` also means *nobody handed one over*, and the two are indistinguishable
+    here by construction. That is safe only while every caller that has an onset
+    passes it, which is why `apps.worker.assembling` binds `take_action` and
+    `watch_what_was_performed` - each of which hands it on here - directly.
+    Route the walk through a seam one argument wide instead and a blind spot
+    would be judged on levels it does not have, with nothing anywhere saying so
+    - which is the one way this parameter can fail quietly.
+
+    How long it is given is read off the service's own window rather than
+    configured - `_when_a_recovery_would_have_shown` - or, where the rule that
+    paged judges, off the rule - `_when_the_rule_would_have_resolved`. A picked
+    figure is wrong in both directions at once.
+
+    Whether that time has run out is asked of when each look was asked for, not
+    of when it answered. A look carries the service as it stood when it was
+    asked, so one asked in time and answered late is a look the wait was owed.
+    Judged by its arrival, a shop slow to answer settled the wait on a window
+    from before the minute the verdict is read from had begun, and a rollback
+    that worked was put back.
+
+    `REFUTED` on expiry rather than an error, because that is a real answer
+    about the world: the action was taken, the service was looked at, and it did
+    not visibly help in the time it was given. Calling it an error would route an
+    incident to a human over what is ordinary evidence against a hypothesis.
+
+    `ESCALATED` where the window ran out with the service never once read. That
+    is the same expiry and the opposite finding: the first is a measurement that
+    went against the hypothesis, this is no measurement at all, and only one of
+    them is evidence.
+
+    And a look is owed at the deadline, not only before it. The deadline is where
+    the minutes a recovery would show in have all been reported, so a look before
+    it can confirm one but is too early to rule one out - and a refutation read
+    off the last of them, because the look at the deadline timed out, put back
+    a change whose recovery the next look would have read. So a look that fails
+    from the deadline on is taken again, for as long as a read may go unanswered
+    (`mitigation_verification_timeout_seconds`); the look that lands decides, and
+    where none does it is `ESCALATED`, since nothing measured what the change
+    did. The rule's path owes the same look: its deadline is the evaluation from
+    which a rule still firing rules its stopping out, and an evaluation before
+    it can confirm the change but not refute it.
+
+    Nor does a read of whether the change has arrived end the walk where it
+    fails: it costs its pass, as a read of the service does, and the wait for the
+    change still ends at the configured bound.
+
+    `STOPPED` where a person ended the incident while this was waiting. The
+    loop already wakes every ten seconds to re-read the metrics, so asking here
+    costs nothing and ends the wait within one interval of the ending rather than
+    at the end of a window nobody is waiting for.
+
+    Each look is published. This is the one stretch of an incident where Argus
+    is doing something and has nothing to show for it yet, and a page that went
+    quiet here would read as a page that had stopped.
+    """
+    started_at = now()
+    # What bounds the stretch where nothing has been measured: the change still
+    # arriving, or a service that will not answer a read. How long to *watch* is
+    # read off the window below, and until a window has come back there is
+    # nothing to read it off - the only facts are that an action was taken and
+    # that nothing has answered, and a configured figure is all either of them
+    # supports. The same figure bounds the looks owed at the deadline: a look
+    # that fails there is a service that will not answer a read, again.
+    a_read_may_go_unanswered_for = timedelta(
+        seconds=settings.mitigation_verification_timeout_seconds
+    )
+    nothing_measured_by = started_at + a_read_may_go_unanswered_for
+
+    arrived_at = _when_the_change_reached_the_service(
+        has_arrived, now, sleep, started_at, nothing_measured_by
+    )
+
+    if isinstance(arrived_at, Settled):
+        return arrived_at
+
+    # The first minute that wholly followed the change being in force, and the
+    # instant it began. Dated from the arrival rather than from the call, because
+    # the minutes before a change reaches the last replica are minutes the code it
+    # replaced was serving - and the minute the action itself fell inside is
+    # aggregated over seconds either side of it, which can only blur the two
+    # states together.
+    first_minute_begins = (arrived_at + timedelta(minutes=1)).replace(
+        second=0, microsecond=0
+    )
+    first_whole_minute = to_iso_minute(first_minute_begins)
+
+    def say(
+        event: AwaitingRecovery | RecoveryChecked | RetrievalUnanswered
+    ) -> None:
+        """Narrates the wait, where there is an incident to narrate it for."""
+        if incident_id is not None:
+            publish(event, publisher)
+
+    watching = _Watching(
+        still_wanted=still_wanted,
+        settings=settings,
+        thresholds=thresholds,
+        action_type=action_type,
+        acted_from=acted_from,
+        incident_id=incident_id,
+        onset=onset,
+        incident_began=incident_began,
+        arrived_at=arrived_at,
+        first_minute_begins=first_minute_begins,
+        first_whole_minute=first_whole_minute,
+        a_read_may_go_unanswered_for=a_read_may_go_unanswered_for,
+        say=say,
+        watch_until=nothing_measured_by
+    )
+    # An incident paged by a rule watching a series is judged by that rule. It
+    # defines what is acceptable for the service, and it sees what one window of
+    # minutes cannot: a flap with no rhythm hands the levels a clear minute, and a
+    # rule looking back far enough goes on firing. So an action the rule judges
+    # gets no verdict from the levels, and the window is read on that path only to
+    # date the recovery.
+    look: Callable[[datetime, list[MetricBucket] | None], Settled | None] = (
+        partial(watching.a_look_by_the_rule, read_the_rule)
+        if read_the_rule is not None else
+        watching.a_look_by_the_window
+    )
+
+    while True:
+        # Asked before each look rather than only after it. A walk somebody
+        # stopped has been answered, and a look taken after that - announced on
+        # the first pass, and posted to Slack - tells them Argus is still at it.
+        if not still_wanted():
+            return _ENDED_DURING_THE_WAIT
+
+        # What every deadline below is held to, read once for the whole look and
+        # before any of it is asked.
+        asked_at = now()
+
+        # A read that cannot be taken costs this pass and nothing more. The loop
+        # is already a poll against a deadline, so a reading that did not arrive
+        # is the one kind of failure it is built to absorb - and the alternative
+        # was the whole incident: nothing above this catches it, so the walk
+        # stopped mid-action, no verdict was recorded, and the incident kept
+        # whatever status it was walking under.
+        buckets: list[MetricBucket] | None
+        unanswered: Exception | None = None
+        try:
+            buckets = fetch_metrics()
+        except Exception as error:
+            logger.warning("metrics could not be read", exc_info=True)
+            buckets = None
+            unanswered = error
+
+        # And asked again once the read is back, before anything is said. A read
+        # on a fast clock is long enough for the stop to land inside it, and
+        # whatever this pass says next - that the read went unanswered, the
+        # wait, what the look found - would be said after the person was
+        # answered.
+        if not still_wanted():
+            return _ENDED_DURING_THE_WAIT
+
+        if unanswered is not None and incident_id is not None:
+            say(RetrievalUnanswered(
+                incident_id=incident_id,
+                what_was_asked="the service's metrics",
+                because=said_in_its_words(unanswered),
+                minute=first_whole_minute
+            ))
+
+        settled = look(asked_at, buckets)
+
+        if settled is not None:
+            return settled
+
+        sleep(_SECONDS_BETWEEN_METRIC_READS)
+
+
+@dataclass
+class _Watching:
+    """One watch of the service once the change was in force: what it was
+    handed, which stays as it was, and what its looks have found so far, which
+    each look reads and moves on.
+
+    What `what_watching_the_service_settled` asks of every look is the loop's;
+    what a look is judged by - the rule that paged, or the window - is here,
+    each judge answering a verdict or `None`, which is the loop's next look.
+    """
+
+    still_wanted: StillWanted
+    settings: MitigationSettings
+    thresholds: AnomalyThresholds
+    action_type: ActionType
+    acted_from: datetime
+    incident_id: str | None
+    onset: datetime | None
+    incident_began: str | None
+    arrived_at: datetime
+    first_minute_begins: datetime
+    first_whole_minute: str
+    a_read_may_go_unanswered_for: timedelta
+    say: Callable[[AwaitingRecovery | RecoveryChecked | RetrievalUnanswered], None]
+    # When to stop watching: the configured bound while nothing has been
+    # measured, and the window's own answer from the first reading that comes
+    # back.
+    watch_until: datetime
+    # Whether the service was ever actually looked at. What the expiry below
+    # means depends entirely on it: a window that ran out having read the shop
+    # and found it still bad is a refutation, and a window that ran out having
+    # read nothing is not a verdict at all.
+    anything_was_read: bool = False
+    # Whether this incident's own minutes were ever published, which decides which
+    # of the two questions above is asked. `None` until a read answers, because it
+    # is measured from a window rather than declared by a caller.
+    the_sight_was_absent: bool | None = None
+    # The wait as measured off the first window that answered, held until a
+    # verdict is read off the minutes it names - `None` once said, or where none
+    # is due.
+    the_wait: AwaitingRecovery | None = None
+    # Whether the rule that paged was ever read, and whether any evaluation read
+    # covered only the time since the change. The second is what decides what
+    # running out of time means on that path, as `anything_was_read` does on
+    # this one: an evaluation over minutes from before the change judged nothing
+    # the change did, so a wait that read only those measured nothing.
+    the_rule_was_read: bool = False
+    an_evaluation_since_the_change_was_read: bool = False
+
+    def a_look_by_the_window(self,
+                             asked_at: datetime,
+                             buckets: list[MetricBucket] | None) -> Settled | None:
+        """What one look settles where the levels judge - a window that never
+        departed, a receipt, readings returning: a verdict, or `None` while a
+        look is still owed. `buckets` is `None` where the window could not be
+        read."""
+        if buckets is None:
+            return self.after_an_unanswered_read(asked_at)
+
+        if not self.anything_was_read:
+            self.measure_the_first_window(buckets)
+
+        self.anything_was_read = True
+
+        return self.judged_by_the_window(asked_at, buckets)
+
+    def a_look_by_the_rule(self,
+                           read_the_rule: Callable[[], AlertRuleStanding],
+                           asked_at: datetime,
+                           buckets: list[MetricBucket] | None) -> Settled | None:
+        """What one look settles where the rule that paged judges: a verdict,
+        or `None` while the rule is still to be read again.
+
+        The window only dates the recovery on this path, so a window that could
+        not be read costs that date and nothing more: the rule is still asked,
+        and its deadline still decides."""
+        return self.judged_by_the_rule(read_the_rule, asked_at,
+                                       buckets if buckets is not None else [])
+
+    def after_an_unanswered_read(self, asked_at: datetime) -> Settled | None:
+        """What a look whose window could not be read settles, where the
+        levels judge: no verdict, or `None` while a look is still owed.
+
+        The deadline still decides, and it is held to the moment this look was
+        asked, as an answered one is. A failure asked for in time is owed the
+        look after it, as a late answer would have been."""
+        # What it decides, though, is not `REFUTED` where nothing was ever
+        # read. That word means the explanation was tested and did not hold,
+        # and acting on it undoes the change and strikes the candidate off -
+        # so a mitigation that worked would be reversed, the service broken
+        # again, and the cause that was right removed from the list, on a
+        # measurement nobody took. Both times this was seen against the real
+        # stack the service had in fact recovered. `ESCALATED` is the member
+        # that already means no verdict was reached at all, and the one this
+        # is: Argus cannot say, so a person is asked.
+        if asked_at >= self.watch_until and not self.anything_was_read:
+            logger.warning("nothing was measured before the deadline")
+
+            return Settled(
+                Verdict.ESCALATED,
+                "the service could not be read once before the time "
+                "allowed ran out - so nothing was measured either way"
+            )
+
+        # Nor where the service was read, but only before the deadline. Each
+        # of those looks could have confirmed a recovery, and none that did
+        # not was late enough to rule one out - so refuting on the last of
+        # them judged the change on minutes it had not had. The look owed is one
+        # from the deadline on, and it is asked again until one lands or a
+        # read has gone unanswered as long as one may.
+        if asked_at >= self.watch_until + self.a_read_may_go_unanswered_for:
+            logger.warning("nothing was measured after the deadline")
+
+            return _NOT_READ_SINCE_THE_DEADLINE
+
+        return None
+
+    def measure_the_first_window(self, buckets: list[MetricBucket]) -> None:
+        """How long the wait lasts, read off the first window to come back,
+        and the wait line held to be said - settling nothing, so the same
+        look goes on to be judged."""
+        # The first window to come back is what says how long this wait
+        # lasts, and it says it once. Re-derived on every pass it would be a
+        # moving deadline: a service still flapping extends the rhythm it is
+        # being judged by, so the wait would grow for exactly as long as the
+        # service kept misbehaving and the verdict would never be reached.
+        self.watch_until = _when_a_recovery_would_have_shown(
+            self.first_minute_begins, buckets, self.thresholds,
+            reporting_lag_minutes=self.settings.metrics_reporting_lag_minutes
+        )
+
+        # Measured here rather than before the first read, because the
+        # figure is measured off that window: said earlier it would be a
+        # guess, and the page and the Slack line both say it aloud. A wait
+        # whose reads never answer therefore announces nothing - what the
+        # page carries then is a line per unanswered read, which is the same
+        # thing this was there to prevent.
+        #
+        # Held rather than said, and said before the first verdict read off
+        # the minutes it names. The receipt and a window that never departed
+        # settle this same pass on no minute at all, and announced before
+        # them the page said "Waiting ... up to 104s" and gave the verdict
+        # 44 ms later.
+        if self.incident_id is not None:
+            self.the_wait = AwaitingRecovery(
+                incident_id=self.incident_id,
+                from_minute=self.first_whole_minute,
+                seconds_allowed=(self.watch_until - self.arrived_at).total_seconds()
+            )
+
+    def judged_by_the_rule(self,
+                           read_the_rule: Callable[[], AlertRuleStanding],
+                           asked_at: datetime,
+                           buckets: list[MetricBucket]) -> Settled | None:
+        """What one look settles where the rule that paged judges: a
+        verdict, or `None` while the rule is still to be read again."""
+        try:
+            standing = read_the_rule()
+        except Exception as rule_unanswered:
+            logger.warning("alert rule could not be read", exc_info=True)
+
+            # Asked after the rule's read for the reason it is asked after
+            # the window's.
+            if not self.still_wanted():
+                return _ENDED_DURING_THE_WAIT
+
+            if self.incident_id is not None:
+                self.say(RetrievalUnanswered(
+                    incident_id=self.incident_id,
+                    what_was_asked="the alert rule that fired",
+                    because=said_in_its_words(rule_unanswered),
+                    minute=self.first_whole_minute
+                ))
+
+            # Never refuted on a failed read. An evaluation read before the
+            # deadline could have confirmed the change, but one still firing
+            # was too early to rule its stopping out - and refuting on it
+            # puts the change back on a measurement nobody took.
+            # The look owed is one from the deadline on, asked again as the
+            # levels' is.
+            if asked_at >= self.watch_until and not self.the_rule_was_read:
+                logger.warning("nothing was measured before the deadline")
+
+                return Settled(
+                    Verdict.ESCALATED,
+                    "the rule that fired could not be read once before "
+                    "the time allowed ran out - so nothing was measured "
+                    "either way"
+                )
+
+            if asked_at >= self.watch_until + self.a_read_may_go_unanswered_for:
+                logger.warning("nothing was measured after the deadline")
+
+                return (
+                    _RULE_NOT_READ_SINCE_THE_DEADLINE
+                    if self.an_evaluation_since_the_change_was_read else
+                    _NO_EVALUATION_SINCE_THE_CHANGE
+                )
+
+            return None
+
+        if not self.still_wanted():
+            return _ENDED_DURING_THE_WAIT
+
+        if not self.the_rule_was_read:
+            # Read off the rule once, as the metrics' deadline is read off
+            # the first window: how far back it looks, plus one evaluation,
+            # plus how long it keeps firing, plus the source's lag.
+            self.watch_until = _when_the_rule_would_have_resolved(
+                self.arrived_at, standing,
+                reporting_lag_minutes=self.settings.metrics_reporting_lag_minutes
+            )
+
+            if self.incident_id is not None:
+                self.say(AwaitingRecovery(
+                    incident_id=self.incident_id,
+                    from_minute=self.first_whole_minute,
+                    seconds_allowed=(self.watch_until - self.arrived_at).total_seconds()
+                ))
+
+        self.the_rule_was_read = True
+        # Only an evaluation whose whole range followed the change says
+        # anything about it; one that began before may have caught a lull the
+        # action had no part in. So a look at one that began before has judged
+        # nothing yet, firing or quiet. Said as still at the incident's level,
+        # a look a second after a revert was read as the verdict.
+        followed_the_change = (
+            standing.evaluated_at - timedelta(seconds=standing.range_seconds)
+            >= self.arrived_at
+        )
+        resolved = standing.is_normal and followed_the_change
+        self.an_evaluation_since_the_change_was_read = (
+            self.an_evaluation_since_the_change_was_read or followed_the_change
+        )
+        came_back_at = (
+            find_recovery(buckets, self.thresholds, since=self.incident_began)
+            if resolved else None
+        )
+
+        if self.incident_id is not None:
+            self.say(RecoveryChecked(
+                incident_id=self.incident_id,
+                minute=self.first_whole_minute,
+                recovered=resolved,
+                recovered_minute=came_back_at,
+                saw_no_minute=not followed_the_change
+            ))
+
+        if not self.still_wanted():
+            return _ENDED_DURING_THE_WAIT
+
+        if resolved:
+            return Settled(
+                Verdict.CONFIRMED, "the rule that fired stopped firing"
+            )
+
+        if asked_at >= self.watch_until:
+            if not self.an_evaluation_since_the_change_was_read:
+                logger.warning("nothing was measured before the deadline")
+                return _NO_EVALUATION_SINCE_THE_CHANGE
+
+            return Settled(
+                Verdict.REFUTED,
+                "the rule that fired was still firing when the time it "
+                "allows ran out"
+            )
+
+        return None
+
+    def judged_by_the_window(self,
+                             asked_at: datetime,
+                             buckets: list[MetricBucket]) -> Settled | None:
+        """What one look settles where the window judges: a verdict, or
+        `None` while the service is still to be read again."""
+        # Measured on the first pass that answered and not revisited: the span it
+        # asks about ended when the action was taken, so a later pass would be
+        # answering about a window the action itself has already changed. Ended
+        # at the minute the action is dated from rather than the one it arrived
+        # in: a write's answer can come back in the minute after the service
+        # acted, and the service restores its rows from its own minute.
+        if self.the_sight_was_absent is None:
+            self.the_sight_was_absent = _nothing_was_seen_between(
+                buckets, self.onset, to_iso_minute(self.acted_from)
+            )
+            # What the wait waits for, said once this is known and before the
+            # wait is: on a blind spot, for the minutes to be published again -
+            # said as a level to come down from, it promised a reading nobody
+            # took.
+            if self.the_wait is not None and self.the_sight_was_absent:
+                self.the_wait = self.the_wait.model_copy(update={"until_read_again": True})
+
+        if self.the_sight_was_absent and has_a_reading_since(buckets, self.first_whole_minute):
+            if self.the_wait is not None:
+                self.say(self.the_wait)
+
+            # The look that saw the rows back, said as every other look is: left
+            # unsaid, the page went from "no new minute read yet" straight to the
+            # verdict, and nothing recorded which minute came back. Dated by the
+            # first row after the onset rather than by the minute the verdict is
+            # read from - the rows returning is a fact about the service, and
+            # where the action restored them that is the minute it fell inside.
+            if self.incident_id is not None and self.onset is not None:
+                self.say(RecoveryChecked(
+                    incident_id=self.incident_id,
+                    minute=self.first_whole_minute,
+                    recovered=True,
+                    recovered_minute=min(bucket.bucket_id for bucket in buckets
+                                         if bucket.bucket_id >= to_iso_minute(self.onset)),
+                    read_again=True
+                ))
+
+            # Confirmed whatever level the minutes came back at, since what was
+            # mitigated was the blindness - but a departure among them is said
+            # beside the verdict rather than swallowed. Nobody could see those
+            # minutes before, so this walk is the first to, and a verdict silent
+            # about them would close the incident on a service still unwell.
+            # Asked of the departure's own minute, so a wobble before the
+            # incident began is not reported as what the sight came back to.
+            departed_at = find_onset(buckets, self.thresholds)
+            returned_unwell = (departed_at is not None and self.onset is not None
+                               and departed_at >= to_iso_minute(self.onset))
+
+            return Settled(
+                Verdict.CONFIRMED,
+                "the service could be read again"
+                + (_THE_RETURNED_MINUTES_DEPART if returned_unwell else "")
+            )
+
+        # What both rules below are measured against, and asked once because it
+        # is one fact about one window. A departure is what makes a recovery
+        # measurable at all: `has_recovered_since` reports every minute of a
+        # window without one as recovered - true of the minutes, and silent about
+        # whether anything was ever wrong - so acting on that alone confirms
+        # whatever was just done on the strength of a window that was never
+        # evidence of anything. Asked here, on the first window that answered,
+        # because that is where the window finally exists to be asked about.
+        departed = has_a_departure_in_it(buckets, self.thresholds)
+
+        # An action that answers with what it changed is settled by its own
+        # answer wherever the window holds no departure to judge it by - and it
+        # holds none whether the series were flat or nobody published them at
+        # all. The two are one state as far as a receipt is concerned: there is
+        # no level to come back down, so a count of what is gone from the store
+        # is the only evidence there will ever be.
+        #
+        # Asked without regard to `the_sight_was_absent`, which is what this
+        # answers for. That measurement exists to keep a blind spot from being
+        # refuted before its rows return, and it is the right question for a kind
+        # whose verdict a level has to carry. For a kind carrying its own, it
+        # withheld the one confirmation available: an incident moving no series
+        # publishes no minutes between its onset and the action, so the sight
+        # reads as absent for a fully observed service and the receipt was never
+        # reached. Not asked where a series *did* depart, though - a discard that
+        # left the service failing is an explanation the evidence has not borne
+        # out, like any other. That one goes past the refutation below as well,
+        # whose question is also whether anything departed, and is judged on
+        # levels by the recovery check and the deadline: confirmed if the level
+        # came down, refuted when the time runs out, exactly as every other kind
+        # is.
+        if not departed and the_kind(self.action_type).reports_what_it_changed:
+            return Settled(
+                Verdict.CONFIRMED,
+                "the store reported what it removed, which is the whole of "
+                "what was wrong"
+            )
+
+        # Refused to an incident whose sight was absent, which is the split this
+        # function is built around. A departure is a fact about levels, and a
+        # window nobody could read has no baseline to depart from - so a blind
+        # spot holds no departure for the same reason it holds no readings, and
+        # refuting it here would refute the one incident whose window is
+        # legitimately empty, one pass before the rows return and confirm it. The
+        # first rule in this block - readings existing again - is what answers
+        # that incident.
+        #
+        # So what reaches this point is an incident whose minutes were published,
+        # never moved, and whose action does not answer for itself. For that one
+        # there is no evidence left to wait for: no level departed, so none can
+        # come back, and nothing the action did says otherwise.
+        if not self.the_sight_was_absent and not departed:
+            return Settled(
+                Verdict.REFUTED,
+                "nothing in this window ever departed, so there was no "
+                "improvement for it to show"
+            )
+
+        recovered = has_recovered_since(buckets, self.first_whole_minute, self.thresholds)
+        # Which minute the service came back at, asked only where it has come
+        # back - and asked of the whole window rather than of the minutes since
+        # the action. The two questions are different and only one of them is
+        # about Argus: whether this action worked is judged from the action, so
+        # a relapse after it refutes the action, where when the service recovered
+        # is a fact about the service and is true whenever it happened. Bounding
+        # the second question at the action would answer the action's own minute
+        # for every service that had already come back before Argus got there,
+        # which is the attribution this is recorded to make visible.
+        #
+        # `None` where nothing can be dated: the verdict is reached on a window
+        # whose departure need not have persisted, and a window with no incident
+        # in it has no recovery to report. The postmortem computes its own
+        # answer where this is absent, so an undatable confirmation costs the
+        # document nothing.
+        came_back_at = (
+            find_recovery(buckets, self.thresholds, since=self.incident_began)
+            if recovered else None
+        )
+
+        if self.the_wait is not None:
+            self.say(self.the_wait)
+            self.the_wait = None
+
+        if self.incident_id is not None:
+            self.say(RecoveryChecked(
+                incident_id=self.incident_id,
+                minute=self.first_whole_minute,
+                recovered=recovered,
+                recovered_minute=came_back_at,
+                # Not recovered, and not still failing either: nothing since the
+                # change has been read to say which.
+                saw_no_minute=not any(bucket.bucket_id >= self.first_whole_minute
+                                      for bucket in buckets)
+            ))
+
+        # Asked before the recovery is acted on, and it outranks it: an incident
+        # somebody withdrew is over whichever way this minute reads, and
+        # claiming a confirmation on the pass the walk was stopped would credit
+        # Argus with an ending it did not reach.
+        if not self.still_wanted():
+            return _ENDED_DURING_THE_WAIT
+
+        # What the looks judge, in their words: whether the service left the
+        # incident's level - never whether it was back at a baseline, which no
+        # look measures.
+        if recovered:
+            return Settled(
+                Verdict.CONFIRMED, "the service was no longer at the incident's level"
+            )
+
+        if asked_at >= self.watch_until:
+            return Settled(
+                Verdict.REFUTED,
+                "the service was still at the incident's level when the verification "
+                "wait ran out"
+            )
+
+        return None
+
+
+def _when_the_change_reached_the_service(has_arrived: HasArrived,
+                                         now: Clock,
+                                         sleep: Sleeper,
+                                         started_at: datetime,
+                                         no_later_than: datetime
+                                         ) -> datetime | Settled:
+    """The moment the change took effect on the service, or why nothing about it
+    can be measured.
+
+    Asked before anything is read, because until the change is in force the
+    minutes describe the code it was meant to replace - so a verdict taken from
+    them is a verdict about the wrong deployment, which is how a mitigation that
+    worked comes to be refuted and put back.
+
+    The platform saying it has stopped is what ends this without a figure. A
+    rollout stopped part way satisfies neither count and never will, so a loop
+    that only asked "arrived yet" would poll until its lease expired and leave the
+    change applied for another worker to find. A rollout stopped after it finished
+    is an arrival like any other. Reported as a state rather than judged as a
+    duration - see `Arrival`.
+
+    `ESCALATED` both ways out and never `REFUTED`, because nothing about the
+    hypothesis was tested: the change never reached the service. Refuting would
+    mark it tested, put it back and strike the explanation off, on no measurement
+    at all - and the explanation may have been the right one. The two sentences
+    differ because the states do: a platform that has given up is something a
+    person can act on, where a wait that ran out may still be converging.
+
+    The moment answered is the one that pass was read at, and the first pass is
+    `started_at` rather than a second reading of the clock. A change in force on
+    the first ask was in force when the action was performed, so reading the clock
+    again would date it later than it happened - and this is what the minute a
+    verdict is read from is counted from.
+
+    A read of the platform that fails costs its pass and nothing more, as a read
+    of the service does. Raised, it ended the walk mid-action, and the worker put
+    the change back and handed the incident to a person - a rollback undone on
+    no measurement. At the bound it is `ESCALATED` too, said as a question nobody
+    could answer rather than as a change that had not arrived.
+    """
+    moment = started_at
+
+    while True:
+        try:
+            arrival: Arrival | None = has_arrived()
+        except Exception:
+            logger.warning("arrival could not be read", exc_info=True)
+            arrival = None
+
+        if arrival is Arrival.ARRIVED:
+            return moment
+
+        if arrival is Arrival.WILL_NOT_ARRIVE:
+            logger.warning("change will not arrive")
+
+            return Settled(
+                Verdict.ESCALATED,
+                "the platform stopped applying the change, so it never applied "
+                "and nothing about it was measured"
+            )
+
+        # Checked before sleeping for the reason every other wait here checks it
+        # first: a window that has run out must not buy another interval by having
+        # been busy. Said as what the last read found: a change still arriving,
+        # or a platform nobody could ask, which is not a change that had not
+        # arrived.
+        if moment >= no_later_than and arrival is None:
+            logger.warning("nothing was measured before the deadline")
+
+            return Settled(
+                Verdict.ESCALATED,
+                "whether the change had reached the service could not be read "
+                "before the time allowed ran out - so nothing about it was measured"
+            )
+
+        if moment >= no_later_than:
+            logger.warning("change did not arrive in time")
+
+            return Settled(
+                Verdict.ESCALATED,
+                "the change had not reached the service before the time "
+                "allowed ran out - so nothing about it was measured"
+            )
+
+        sleep(_SECONDS_BETWEEN_METRIC_READS)
+        moment = now()
+
+
+def _when_a_recovery_would_have_shown(first_minute_begins: datetime,
+                                      buckets: Sequence[MetricBucket],
+                                      thresholds: AnomalyThresholds,
+                                      reporting_lag_minutes: int) -> datetime:
+    """The moment past which there is nothing left to wait for.
+
+    The clear minutes a recovery has to show, counted from the first minute that
+    could be one of them, ending when the last of them has finished - and then
+    reported. After that instant no further waiting can change the answer: the
+    minutes that would have carried the recovery are all in the past and judged.
+
+    Reported is the metrics source's own lag. A source that reports a minute
+    only once it has ended hands over the last of them a minute after it
+    finished, and a wait that stopped as it finished would refute the action
+    that worked for want of a reading still on its way - which is what a
+    rollback met the first time the walk read such a source.
+
+    How many is the window's own answer rather than a setting -
+    `minutes_a_recovery_must_hold`. The figure it replaces was a flat three
+    minutes, which is wrong in both directions at once: longer than a step
+    incident needs, and far short of the six clear minutes a service failing one
+    minute in five has to hold still for. The second direction is the one that
+    cost something, because a wait that ends before the evidence could exist
+    refutes the mitigation that worked and puts it back.
+
+    From the *beginning* of the first whole minute and not from the arrival, which
+    is the one place a minute of arithmetic matters. A change in force at 11:11:00
+    exactly has 11:12 as its first whole minute, and a deadline set an arrival
+    plus one minute later falls at 11:12:00 - the instant that minute begins, with
+    no seconds elapsed in it, which is no reading rather than a quiet one. Every
+    action taken on a minute boundary would then be refuted for want of a bucket
+    that could not exist yet.
+
+    This module's arithmetic rather than `core`'s, because `core` has
+    no clock: it answers in minutes, which is what a window is made of, and
+    turning that into an instant needs the moment the wait started from.
+    """
+    return first_minute_begins + timedelta(
+        minutes=minutes_a_recovery_must_hold(buckets, thresholds) + reporting_lag_minutes
+    )
+
+
+def _when_the_rule_would_have_resolved(arrived_at: datetime,
+                                       standing: AlertRuleStanding,
+                                       reporting_lag_minutes: int) -> datetime:
+    """The moment past which a rule still firing is an answer.
+
+    A change that worked has left the rule's range once the range has passed
+    since it arrived, and the next evaluation sees that. A rule that keeps firing
+    for a while after its condition clears says so that much later. The source's
+    lag is added for the reason the metrics' deadline adds it: the minutes the
+    rule reads arrive `reporting_lag_minutes` late from a source that reports
+    them once they end.
+
+    The sum is then carried to the rule's next evaluation after it, because the
+    rule evaluates on its own ticks and not on the change's: a change arriving a
+    tenth of a second after a minute turned is first judged a whole interval
+    after its range has passed, and a deadline ending a tenth of a second after
+    that evaluation left one look to read it, which read the evaluation before -
+    and a revert that had worked was put back.
+
+    Every term but the lag is the rule's own; the lag is the one setting, and
+    the levels' deadline adds the same one.
+    """
+    interval = timedelta(seconds=standing.interval_seconds)
+    unrounded = arrived_at + timedelta(
+        seconds=(
+            standing.range_seconds
+            + standing.interval_seconds
+            + standing.keep_firing_for_seconds
+        ),
+        minutes=reporting_lag_minutes
+    )
+
+    # A rule with no interval has no next evaluation to carry the wait to.
+    if not interval:
+        return unrounded
+
+    return standing.evaluated_at + ((unrounded - standing.evaluated_at) // interval + 1) * interval
+
+
+def _nothing_was_seen_between(buckets: Sequence[MetricBucket],
+                              onset: datetime | None,
+                              acted_in_minute: str) -> bool:
+    """Whether the incident ran its course with none of it published.
+
+    The minutes from the onset up to the action, asked of the readings that
+    describe them. An incident anybody could watch has those minutes - they are
+    what its onset was measured from - and one nobody could watch has none of
+    them, which is the whole of what a monitoring blind spot is.
+
+    `acted_in_minute` is the minute the action itself fell inside - dated from
+    a moment known to come before the write was sent, never from its answer -
+    and the slice stops strictly before it. That minute is aggregated over
+    seconds either side of the change, so it describes neither the service
+    that was failing nor the one that was fixed - and where an action restores
+    the sight, it is the first minute the rows come back in. Counted as
+    evidence the sight was there, it answers this question with the very thing
+    the action did about it, and the incident is then judged on levels whose
+    absence was the incident.
+
+    One minute later - the first that wholly followed the change - is the
+    watching window's own start, and it is the wrong end of this span for the
+    same reason it is the right start of that one.
+
+    False for an undated incident rather than unknown. An onset arrives here only
+    where an alert stated one, and a stated onset is the only kind this question
+    can be asked about: a measured one was derived from minutes that therefore
+    exist.
+    """
+    if onset is None:
+        return False
+
+    return not has_a_reading_since(
+        [bucket for bucket in buckets if bucket.bucket_id < acted_in_minute],
+        to_iso_minute(onset)
+    )

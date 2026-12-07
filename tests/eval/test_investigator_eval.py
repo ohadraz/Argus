@@ -2864,7 +2864,7 @@ THE_FEATURE_FLAG = "monthly-spend-feature"
 # (the shop's docker-compose.yml, `demo-app-unleash-argus-token-seed`), which
 # is `UnleashSettings.actor`'s default. Not "argus": that is the shop's console
 # admin, a person. The reason is the verification wait's own words for a rule
-# that would not stop (`mitigation/trying.py`).
+# that would not stop (`mitigation/watching.py`).
 THE_MINUTE_ARGUS_REVERTED_IT = 4
 THE_MINUTE_ARGUS_PUT_IT_BACK = 7
 THE_SECOND_ROUND_S_LAST_MINUTE = 9

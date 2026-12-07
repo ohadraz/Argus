@@ -18,11 +18,10 @@ from core.models import (
     MetricBucket,
     Planned,
     Refusal,
-    RestartedService,
     RestartService,
     Undone,
 )
-from mitigation import Action, Outcome, RevertFeatureFlag, StillWanted, UndoAttempt, Verdict
+from mitigation import Action, RevertFeatureFlag, StillWanted, UndoAttempt
 from mitigation.kinds import undo_change
 from mitigation.tools import (
     AcceleratorPinner,
@@ -194,10 +193,6 @@ def an_admission_of[A: Action](action: A) -> Admitted[A]:
     return admission
 
 
-def an_outcome_reaching(verdict: Verdict) -> Outcome:
-    return Outcome(verdict=verdict, detail="dont care", left_behind_known=True)
-
-
 def a_clock_frozen_at(moment: datetime) -> Callable[[], datetime]:
     """A clock that never reaches any deadline, so a test decides how many
     looks the verification gets by what the metrics say, not by time."""
@@ -250,19 +245,6 @@ def metrics_reading(window: list[MetricBucket]) -> MetricsFetcher:
         return window
 
     return read
-
-
-def dont_care_restart() -> ServiceRestarter:
-    """The restart seam for a test about flags, which must never reach it.
-
-    `take_action` takes a restarter whichever kind of action it is given, so
-    every flag test has to pass one. Raising rather than returning says which:
-    a test that reaches this is not the test it says it is.
-    """
-    def restart(service: str, /) -> RestartedService:
-        raise AssertionError(f"No restart expected here, and {service} was asked for.")
-
-    return restart
 
 
 def a_window_ending_at_the_action() -> list[MetricBucket]:
@@ -452,20 +434,6 @@ def nobody_wants_it_any_more() -> StillWanted:
 
     def still_wanted() -> bool:
         wanted = not asked
-        asked.append(wanted)
-        return wanted
-
-    return still_wanted
-
-
-def nobody_wants_it_after_the_first_look() -> StillWanted:
-    """A walk somebody stopped while its first look at the service was being
-    taken - wanted when its action was taken and when that look began, and
-    withdrawn from then on."""
-    asked: list[bool] = []
-
-    def still_wanted() -> bool:
-        wanted = len(asked) < 2
         asked.append(wanted)
         return wanted
 

@@ -6,7 +6,7 @@ that performs it and the words for that write, the words for it where nothing
 was done, what the wait has to see before the change is in force, and - for a
 kind that leaves something behind - how that change is put back and how the
 sentence ends when it was. The waiting and the judging are not here, because
-they do not differ: `trying` asks every kind the same question of the same
+they do not differ: `watching` asks every kind the same question of the same
 numbers by the same rule.
 
 Putting a change back is here rather than beside the walk for the reason it
