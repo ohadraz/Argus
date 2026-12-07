@@ -838,7 +838,10 @@ def _the_answer_in(answering: ToolCall,
     here. A list means it has finished. A `ToolResult` means it called the
     answer tool with something that is not an answer - which is the model's to
     correct, like any other bad call, rather than the end of an investigation
-    that may have read plenty.
+    that may have read plenty. Only what the validator refuses is sent back:
+    the tool goes out strict, so an answer of another shape never arrives, and
+    one that did would be a fault in Argus to surface, not the model's to
+    correct.
 
     An answer of no explanations is one of those: the tool asks for a list
     that is never empty, and nothing after it can read an empty one - the walk
@@ -956,9 +959,10 @@ def _an_explanation_read(explanation: dict[str, Any],
     """One explanation as the candidate it names, or what is wrong with it.
 
     Its evidence is read first, each cited fact on its own, so every fact that
-    could not be read is named. An explanation whose evidence could not all be
-    read is not read further: checked against only the facts that could, it
-    could be refused for a lack the model's answer does not have.
+    could not be read is named. The explanation is then checked with the facts
+    that could be, whether or not all were: nothing that checks an explanation
+    reads its evidence, so a fact that could not be read hides nothing wrong
+    with the rest, and both are said in the one refusal.
     """
     facts: list[Evidence] = []
     problems: list[str] = []
@@ -971,11 +975,8 @@ def _an_explanation_read(explanation: dict[str, Any],
             problems.extend(_the_problems(rank, failure, (_SUPPORTING_EVIDENCE, place)))
             failures.append(failure)
 
-    if failures:
-        return _Unread(problems, failures[0])
-
     try:
-        return Hypothesis(
+        hypothesis = Hypothesis(
             incident_id=incident_id,
             summary=on_one_line(explanation["summary"]),
             failure_mode=explanation["failure_mode"],
@@ -989,7 +990,13 @@ def _an_explanation_read(explanation: dict[str, Any],
             number=number
         )
     except ValidationError as failure:
-        return _Unread(_the_problems(rank, failure), failure)
+        problems.extend(_the_problems(rank, failure))
+        failures.append(failure)
+    else:
+        if not failures:
+            return hypothesis
+
+    return _Unread(problems, failures[0])
 
 
 def _the_problems(rank: int,

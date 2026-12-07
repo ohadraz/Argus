@@ -2958,6 +2958,38 @@ def test_each_unreadable_explanation_is_sent_back_naming_the_field_it_is_in() ->
 
 
 @pytest.mark.unit
+def test_an_explanation_with_a_bad_fact_and_a_bad_field_is_sent_back_with_both() -> None:
+    # Nothing that checks an explanation reads its evidence, so a fact that
+    # could not be read hides nothing wrong with the rest of it. Told only the
+    # fact, the model would spend a second turn learning about the field.
+    first = 1
+    some_confidence_past_certain = 1.5
+    # A day no month has, written as an instant: kept as one, and refused.
+    some_day_that_does_not_exist = "2026-02-30T10:00:00Z"
+    dont_care_claim = "dont care"
+    investigation = an_investigation(a_model_that_says(
+        a_turn_answering(
+            an_explanation(confidence=some_confidence_past_certain) | {"supporting_evidence": [
+                {"claim": dont_care_claim, "at": some_day_that_does_not_exist}
+            ]}
+        ),
+        a_turn_answering(an_explanation())
+    ))
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=2),
+            _what_the_model_saw_on_turn(investigation.model, turn=1,
+                                        mentions=f"explanation {first}: "
+                                                 f"supporting_evidence.0.at"),
+            _what_the_model_saw_on_turn(investigation.model, turn=1,
+                                        mentions=f"explanation {first}: confidence")
+        ))
+
+
+@pytest.mark.unit
 def test_a_subject_of_more_than_one_name_on_the_last_turn_does_not_cost_the_answer() -> None:
     # Refused there, an investigation that read plenty ends with nothing for a
     # subject worded loosely. Taken as it stands, and never quietly dropped: a
