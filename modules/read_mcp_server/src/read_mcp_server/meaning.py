@@ -32,7 +32,11 @@ from typing import Final, Protocol
 from core import SettingsSlice
 from core.embedding import collection_for
 from core.models import CodeSearch
-from core.vector_store import VectorSearch
+from core.vector_store import (
+    VectorSearch,
+    VectorStoreUnavailable,
+    VectorStoreUnreachable,
+)
 from postgres import Connections
 from repository_index import records
 from repository_index.freshness import Freshness
@@ -350,14 +354,17 @@ def _the_nearest_to(description: str,
 
     The description is embedded outside the attempt, because a model that
     failed to load is this process's own problem and reporting it as an
-    unreachable store would send somebody to look at Qdrant.
+    unreachable store would send somebody to look at Qdrant. A query the
+    store refused is not caught for the same reason: the question is at
+    fault, asking again is refused again, and it reaches the caller as
+    itself.
     """
     vector = embed([description])[0]
 
     try:
         return find(vector, MOST_PASSAGES_WORTH_ANSWERING,
                     floor=NEAR_ENOUGH_TO_ANSWER, source_paths=source_paths)
-    except Exception as error:
+    except (VectorStoreUnreachable, VectorStoreUnavailable) as error:
         raise IndexUnreachable(
             f"could not search the index for [{description}]: {error}"
         ) from error

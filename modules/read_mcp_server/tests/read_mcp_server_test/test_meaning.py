@@ -25,6 +25,11 @@ from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
 from core import get_settings
+from core.vector_store import (
+    VectorQueryRefused,
+    VectorStoreUnavailable,
+    VectorStoreUnreachable,
+)
 from read_mcp_server.meaning import (
     NEAR_ENOUGH_TO_ANSWER,
     HeadOf,
@@ -250,13 +255,20 @@ def test_nothing_near_enough_is_an_answer_rather_than_a_failure() -> None:
 
 
 @pytest.mark.unit
-def test_a_store_that_could_not_be_reached_is_not_answered_as_nothing_found() -> None:
+@pytest.mark.parametrize(
+    "failure",
+    [VectorStoreUnreachable("no route to the store"),
+     VectorStoreUnavailable("the store failed for itself")],
+    ids=["unreachable", "unavailable"]
+)
+def test_a_store_that_could_not_be_asked_is_not_answered_as_nothing_found(
+    failure: Exception
+) -> None:
     # THE ONE THAT MATTERS. Nothing-near-enough and could-not-look are the same
     # empty list and opposite facts about the world. Silent, the second teaches
     # a model that the cause is not in the code - the conclusion this whole
     # channel exists to stop being reached by accident.
-    index = create_autospec(NearestPassages, instance=True)
-    index.side_effect = ConnectionError("no route to the store")
+    index = an_index_failing_with(failure)
 
     Scenario() \
         .when(
@@ -273,6 +285,31 @@ def test_a_store_that_could_not_be_reached_is_not_answered_as_nothing_found() ->
             )
         ) \
         .then(an_error_was_raised(IndexUnreachable))
+
+
+@pytest.mark.unit
+def test_a_query_the_store_refused_is_not_said_as_a_store_out_of_reach() -> None:
+    # A refusal is the question's fault, not the store's: asked again, it is
+    # refused again. Said as an unreachable index, it sends whoever reads it to
+    # look at Qdrant, and tells a model that searching later might work. It
+    # reaches the tier's caller as itself, with its type beside it.
+    index = an_index_failing_with(VectorQueryRefused("no such field: path"))
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: search_repository_by_meaning(
+                    DONT_CARE_DESCRIPTION,
+                    ref=THE_COMMIT_DEPLOYED,
+                    settings=some_settings(),
+                    embed=an_embedder_answering(SOME_VECTOR),
+                    find=index,
+                    head_of=a_head_nobody_asks_for(),
+                    indexed_sha=an_index_describing(THE_COMMIT_DEPLOYED)
+                )
+            )
+        ) \
+        .then(an_error_was_raised(VectorQueryRefused))
 
 
 @pytest.mark.unit
@@ -863,6 +900,14 @@ def an_index_holding(*passages: Found) -> Any:
     has them - rank, scope, threshold, locate, and say what is stale.
     """
     return create_autospec(NearestPassages, instance=True, return_value=list(passages))
+
+
+def an_index_failing_with(failure: Exception) -> Any:
+    """A store asked, and failing the way its port says a store fails."""
+    index = create_autospec(NearestPassages, instance=True)
+    index.side_effect = failure
+
+    return index
 
 
 def an_index_describing(sha: str | None) -> Any:
