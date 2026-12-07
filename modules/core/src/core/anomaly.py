@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime, timedelta
 from itertools import groupby
 from math import inf
@@ -262,12 +262,7 @@ def _back_across_the_pauses_it_keeps_taking(departures: Sequence[bool],
     recovery asks for one clear minute, no pause is shorter, and the latest run
     stands - every incident that does not flap is dated as before.
     """
-    persisted_from = next(
-        (start for start, departed in enumerate(departures)
-         if departed and (start == 0 or not departures[start - 1])
-         and _run_length_from(departures, start) >= thresholds.persistence_minutes),
-        None
-    )
+    persisted_from = next(_persisted_runs(departures, thresholds), None)
     if persisted_from is None:
         return index
 
@@ -598,9 +593,7 @@ def find_recovery(buckets: Sequence[MetricBucket],
                   if parse_iso(bucket.bucket_id) >= onset), len(buckets))
         )
 
-    clear_minutes = _clear_minutes_a_recovery_has_to_show(
-        _departures_from_the_incident(buckets, thresholds), thresholds
-    )
+    clear_minutes = minutes_a_recovery_must_hold(buckets, thresholds)
 
     for index in range(began + 1, len(buckets)):
         still_the_incident = _minutes_still_at_the_incidents_level(
@@ -676,17 +669,14 @@ def find_back_to_normal(buckets: Sequence[MetricBucket],
                                                         _THE_QUIETEST_MINUTES))
             for values in _the_judged_series(buckets)
         )
-        if any(departed[index] and (index == 0 or not departed[index - 1])
-               and _run_length_from(departed, index) >= thresholds.persistence_minutes
-               for index in range(start))
+        if any(run < start for run in _persisted_runs(departed, thresholds))
     ]
     inside = [
         not any(series[index] for series in moved)
         and not (bucket.rule_reading is not None and bucket.rule_reading.is_past_its_line())
         for index, bucket in enumerate(buckets)
     ]
-    hold = _clear_minutes_a_recovery_has_to_show(
-        _departures_from_the_incident(buckets, thresholds), thresholds)
+    hold = minutes_a_recovery_must_hold(buckets, thresholds)
 
     return next((buckets[index].bucket_id for index in range(start, len(buckets))
                  if _run_length_from(inside, index) >= hold), None)
@@ -720,18 +710,8 @@ def _where_the_incident_persisted_from(buckets: Sequence[MetricBucket],
     every other minute, and one minute departing alone - both of which reported
     a recovery where nothing had persisted.
     """
-    departures = _departures(buckets, thresholds, _THE_QUIETEST_MINUTES)
-
-    return next(
-        (
-            index
-            for index, departed in enumerate(departures)
-            if departed
-            and (index == 0 or not departures[index - 1])
-            and _run_length_from(departures, index) >= thresholds.persistence_minutes
-        ),
-        None
-    )
+    return next(_persisted_runs(_departures(buckets, thresholds, _THE_QUIETEST_MINUTES),
+                                thresholds), None)
 
 
 def _stays_clear_of_the_incident(buckets: Sequence[MetricBucket],
@@ -802,10 +782,7 @@ def _stays_clear_of_the_incident(buckets: Sequence[MetricBucket],
 
     return (
         _stays_clear_for_long_enough_to_be_a_recovery(
-            stretch,
-            _clear_minutes_a_recovery_has_to_show(
-                _departures_from_the_incident(buckets, thresholds), thresholds
-            )
+            stretch, minutes_a_recovery_must_hold(buckets, thresholds)
         )
         and not _departs_for_long_enough_to_be_the_incident(stretch, thresholds)
     )
@@ -1233,11 +1210,7 @@ def _departs_for_long_enough_to_be_the_incident(departures: Sequence[bool],
     has to prove is asked differently, because starting an incident and ending
     one are different questions.
     """
-    return any(
-        _run_length_from(departures, index) >= thresholds.persistence_minutes
-        for index, departed in enumerate(departures)
-        if departed and (index == 0 or not departures[index - 1])
-    )
+    return next(_persisted_runs(departures, thresholds), None) is not None
 
 
 def _departures(buckets: Sequence[MetricBucket],
@@ -1365,6 +1338,17 @@ def _run_length_from(departures: Sequence[bool], start: int) -> int:
         length += 1
 
     return length
+
+
+def _persisted_runs(departures: Sequence[bool],
+                    thresholds: AnomalyThresholds) -> Iterator[int]:
+    """Where each run of departed minutes long enough to be a state begins, in
+    window order - `anomaly_persistence_minutes` or more, and a run cut off by the
+    window's end held to that like any other."""
+    for start, departed in enumerate(departures):
+        if (departed and (start == 0 or not departures[start - 1])
+                and _run_length_from(departures, start) >= thresholds.persistence_minutes):
+            yield start
 
 
 def _departure_threshold(values: Sequence[float],
