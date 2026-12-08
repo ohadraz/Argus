@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import json
 import shutil
 import sys
 import time
@@ -162,6 +163,7 @@ from tests.e2e.framework.builders import (
     a_link_to_the_rule,
 )
 from tests.e2e.framework.chat import (
+    INTENT_ANTHROPIC_DOUBLE_BASE_URL,
     RECORDED_INTENT_INFORMATION,
     RECORDED_INTENT_RESOLVE,
     THE_WORDS_CLASSIFIED_AS_INFORMATION,
@@ -218,6 +220,16 @@ ARGUS_WEB_BASE_URL = "http://localhost:8000"
 TARGET_SERVICE_BASE_URL = "http://localhost:8080"
 ANTHROPIC_DOUBLE_BASE_URL = "http://localhost:8091"
 DATABASE_URL = get_settings().database_url
+
+# Where a model double says what it served, what it was asked that its
+# recording was not, and what it was asked at all.
+_A_DOUBLE_S_STATE: Final = "/double-control/state"
+# Each model double a walk reaches, by the file its state is kept in.
+_THE_DOUBLES_KEPT: Final = (
+    ("walk_double_state.json", ANTHROPIC_DOUBLE_BASE_URL),
+    ("intent_double_state.json", INTENT_ANTHROPIC_DOUBLE_BASE_URL),
+    ("judge_double_state.json", JUDGE_ANTHROPIC_DOUBLE_BASE_URL)
+)
 
 # How long one recording's walk may take before this gives up on it.
 #
@@ -1325,13 +1337,17 @@ def _no_walk_is_live() -> None:
     case has just set. That is how a flap walk once came to be recorded as the
     categoriser's write-up.
 
-    The worker is resumed so a paused one lets its run go; the double is reset
-    so the walk's next call finds nothing queued and fails. Then the wait, bounded
+    The worker is resumed so a paused one lets its run go; the walk's double is
+    reset so the walk's next call finds nothing queued and fails. The intent's
+    and the judge's are reset with it, so every case starts with all three
+    empty, as the suite's do: a case that never reads one would otherwise keep
+    an earlier case's served and diverged as its own. Then the wait, bounded
     by the longest walk there is, since a walk watching a verification asks
     nothing until the watch ends.
     """
     the_worker_resumes()
-    for double in (ANTHROPIC_DOUBLE_BASE_URL, JUDGE_ANTHROPIC_DOUBLE_BASE_URL):
+    for double in (ANTHROPIC_DOUBLE_BASE_URL, INTENT_ANTHROPIC_DOUBLE_BASE_URL,
+                   JUDGE_ANTHROPIC_DOUBLE_BASE_URL):
         with httpx2.Client(base_url=double, timeout=10.0) as control:
             control.post("/double-control/reset").raise_for_status()
 
@@ -1889,7 +1905,8 @@ def _the_old_walk_is_put_back(stored: str) -> None:
 def _the_held_call_is_the_answer(stored: str,
                                  answer: int,
                                  shift: timedelta | None,
-                                 *, dry: bool) -> None:
+                                 *, dry: bool,
+                                 before_the_reset: Callable[[], None]) -> None:
     """Refuses the held call, at no cost, unless every answer before it was
     asked what it was recorded to, as the double compares a question, and it
     is the call the set's `answer`th answer was given to - offered the tools
@@ -1906,13 +1923,16 @@ def _the_held_call_is_the_answer(stored: str,
     `dry` says what was found and refuses the call whatever it was - with the
     shift the answers recorded afresh would be moved back by, and which of the
     set-aside answers do not come back to themselves moved there and back.
+
+    `before_the_reset` is called before the doubles are reset, so what they
+    said of the call refused can still be kept.
     """
     expected = load_question(f"{stored}{_THE_OLD_WALK}")
     expected_tools = (None if expected is None
                       else [tool[NAME_KEY] for tool in expected.get(_THE_TOOLS_OFFERED, [])])
 
     with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
-        state = control.get("/double-control/state")
+        state = control.get(_A_DOUBLE_S_STATE)
         state.raise_for_status()
         diverged = state.json()["diverged"]
         offered = state.json()["held_tools"]
@@ -1938,6 +1958,7 @@ def _the_held_call_is_the_answer(stored: str,
         print(f"moved there and back, not itself: {', '.join(unround) or 'none'}")
 
     if refused or dry:
+        before_the_reset()
         for double in (ANTHROPIC_DOUBLE_BASE_URL, JUDGE_ANTHROPIC_DOUBLE_BASE_URL):
             with httpx2.Client(base_url=double, timeout=10.0) as control:
                 control.post("/double-control/reset").raise_for_status()
@@ -2052,7 +2073,9 @@ def _moved_back(name: str, shift: timedelta) -> None:
         save_arrival(name, arrived - shift)
 
 
-def _the_write_up_was_asked_nothing_new(stored: str, *, refusing: bool = True) -> None:
+def _the_write_up_was_asked_nothing_new(stored: str,
+                                        *, before_the_reset: Callable[[], None],
+                                        refusing: bool = True) -> None:
     """Refuses, at no cost, a run whose write-up was asked a question other
     than the one its recording answered.
 
@@ -2066,9 +2089,12 @@ def _the_write_up_was_asked_nothing_new(stored: str, *, refusing: bool = True) -
     something new before this change - a recording judged and then checked on
     later code by draws, which are never saved. The difference is said, and
     the synopsis recorded over the write-up the replay will serve.
+
+    `before_the_reset` is called before the double is reset, so what it said
+    of the write-up refused can still be kept.
     """
     with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
-        state = control.get("/double-control/state")
+        state = control.get(_A_DOUBLE_S_STATE)
         state.raise_for_status()
         changed = {name: part for name, part in state.json()["diverged"].items()
                    if _calls_the_write_up(RECORDINGS_DIR / f"{name}.json")}
@@ -2081,6 +2107,7 @@ def _the_write_up_was_asked_nothing_new(stored: str, *, refusing: bool = True) -
                   f"{changed} - recorded over all the same, as asked")
             return
 
+        before_the_reset()
         control.post("/double-control/reset").raise_for_status()
 
     raise RuntimeError(
@@ -2169,7 +2196,7 @@ def _the_write_up_was_asked_for(incident_id: str,
 
     with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
         while True:
-            state = control.get("/double-control/state")
+            state = control.get(_A_DOUBLE_S_STATE)
             state.raise_for_status()
 
             if state.json()["held"]:
@@ -2193,7 +2220,8 @@ def _the_write_up_was_asked_for(incident_id: str,
 
 def _the_held_call_is_the_write_up(incident_id: str,
                                    ends_as: IncidentStatus,
-                                   tool: str = SUBMIT_TOOL_NAME) -> None:
+                                   tool: str = SUBMIT_TOOL_NAME,
+                                   *, before_the_reset: Callable[[], None]) -> None:
     """Refuses the held call, at no cost, unless the incident has already ended
     as the case expects and the call was offered `tool` - the write-up's, or the
     synopsis's for a run recording that.
@@ -2209,17 +2237,21 @@ def _the_held_call_is_the_write_up(incident_id: str,
     its ending before Code-Fix runs, so a Code-Fix call held after it passed
     as the write-up. So the held call is also the one offered the write-up's
     tool, which the double reports of the call it holds.
+
+    `before_the_reset` is called before the double is reset, so what it said
+    of the call refused can still be kept.
     """
     status = _the_status_of(incident_id)
 
     with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
-        state = control.get("/double-control/state")
+        state = control.get(_A_DOUBLE_S_STATE)
         state.raise_for_status()
         offered = state.json()["held_tools"]
 
         if status == ends_as and tool in offered:
             return
 
+        before_the_reset()
         control.post("/double-control/reset").raise_for_status()
 
     raise RuntimeError(
@@ -2264,12 +2296,80 @@ class _CaptureMode(Enum):
     JUDGE_ONLY = auto()
 
 
+def _the_doubles_state_is_kept(into: Path | None) -> None:
+    """Writes what each model double says of the walk - what it served, what it
+    was asked that its recording was not, what it was asked at all - into
+    `into`, one file a double; nothing where `into` is not given. `into` is
+    made by `main`, before any case is driven.
+
+    Taken the moment the walk is done with, before anything resets a double:
+    the next case's first step resets the walk's, the intent's and the judge's
+    (`_no_walk_is_live`), and so does the quiet a `--hold` waits in, so a
+    capture read off a held stack afterwards finds them empty and cannot tell
+    a replay that asked what was recorded from one that did not.
+
+    Every failure is said rather than raised, and stops only its own double's
+    file - a double answering in a shape this does not expect, and a file that
+    cannot be written, included: this runs on the way out of a case, and an
+    error here would skip what puts the case's answers in place, and stand in
+    for whatever ended the walk.
+    """
+    if into is None:
+        return
+
+    for file, double in _THE_DOUBLES_KEPT:
+        try:
+            with httpx2.Client(base_url=double, timeout=10.0) as control:
+                state = control.get(_A_DOUBLE_S_STATE)
+                state.raise_for_status()
+
+            (into / file).write_text(json.dumps(state.json(), indent=2), encoding="utf-8")
+        except Exception as failure:
+            print(f"{file}: not kept - {failure!r}")
+            continue
+
+        print(f"{file}: kept in {into}")
+
+
+def _a_keeper_of_the_doubles_state(into: Path | None) -> Callable[[], None]:
+    """`_the_doubles_state_is_kept` into `into`, on the first call and never
+    again.
+
+    Once, because the first reset can come from either side: a refusal resets
+    the doubles before the case's way out reaches its own keeping, and a state
+    kept after that reset would write the emptied doubles over the one that
+    says why the call was refused.
+    """
+    kept = False
+
+    def keep() -> None:
+        nonlocal kept
+        if not kept:
+            kept = True
+            _the_doubles_state_is_kept(into)
+
+    return keep
+
+
+def _where_its_state_is_kept(into: Path | None,
+                             recording: _Recording,
+                             asked_for: list[_Recording]) -> Path | None:
+    """The folder `recording`'s doubles are kept in: `into` itself for a run of
+    one recording, and a folder in it named after the recording for a run of
+    several, so no walk's state is written over another's."""
+    if into is None or len(asked_for) == 1:
+        return into
+
+    return into / recording.name
+
+
 def _capture(recording: _Recording,
              service: str,
              mode: _CaptureMode,
              *, over_a_moved_write_up: bool = False,
              from_answer: int | None = None,
-             dry: bool = False) -> None:
+             dry: bool = False,
+             state_into: Path | None = None) -> None:
     """Drives the one incident this recording is of, and says what came of it.
 
     The name asked for on the command line is the *case*; the name on disk is
@@ -2301,6 +2401,9 @@ def _capture(recording: _Recording,
     recorded is moved back into the world the set's anchor names, so the set
     replays as one walk. `dry` stops at the held call - says what was found,
     refuses it, and puts the set back as it was.
+
+    `state_into`, where given, keeps what each model double says of the walk
+    there, as the walk is done with and before anything resets them.
     """
     replaying = mode is _CaptureMode.REPLAY
     postmortem_only = mode is _CaptureMode.POSTMORTEM_ONLY
@@ -2309,6 +2412,10 @@ def _capture(recording: _Recording,
     stored = stored_as(recording.name)
     # Whether the walk's own answers come from its stored set.
     walk_replays = replaying or judge_only
+    # Handed to every refusal that resets a double, and called first on the
+    # way out: whichever comes first keeps the state, and nothing after it
+    # writes the emptied doubles over it.
+    keep_the_doubles_state = _a_keeper_of_the_doubles_state(state_into)
     print(f"=== {stored} ===")
 
     # First, before the double is armed: arming resets it and enters record
@@ -2437,7 +2544,8 @@ def _capture(recording: _Recording,
         if from_answer is not None:
             _the_write_up_was_asked_for(incident_id, recording.may_take_seconds,
                                         what=f"answer [{from_answer}]")
-            _the_held_call_is_the_answer(stored, from_answer, shift, dry=dry)
+            _the_held_call_is_the_answer(stored, from_answer, shift, dry=dry,
+                                         before_the_reset=keep_the_doubles_state)
 
             if dry:
                 return
@@ -2447,7 +2555,8 @@ def _capture(recording: _Recording,
 
         if postmortem_only:
             _the_write_up_was_asked_for(incident_id, recording.may_take_seconds)
-            _the_held_call_is_the_write_up(incident_id, recording.ends_as)
+            _the_held_call_is_the_write_up(incident_id, recording.ends_as,
+                                           before_the_reset=keep_the_doubles_state)
             _the_write_up_is_recorded_afresh(stored)
             asked_for_the_write_up = True
 
@@ -2455,8 +2564,11 @@ def _capture(recording: _Recording,
             _the_write_up_was_asked_for(incident_id, recording.may_take_seconds,
                                         what="synopsis")
             _the_held_call_is_the_write_up(incident_id, recording.ends_as,
-                                           tool=OVERVIEW_TOOL_NAME)
-            _the_write_up_was_asked_nothing_new(stored, refusing=not over_a_moved_write_up)
+                                           tool=OVERVIEW_TOOL_NAME,
+                                           before_the_reset=keep_the_doubles_state)
+            _the_write_up_was_asked_nothing_new(stored,
+                                                before_the_reset=keep_the_doubles_state,
+                                                refusing=not over_a_moved_write_up)
             _the_write_up_is_recorded_afresh(stored, afresh=_THE_SYNOPSIS_AFRESH)
             asked_for_the_synopsis = True
 
@@ -2471,6 +2583,10 @@ def _capture(recording: _Recording,
         if judge_only:
             _the_replay_held_under_the_judge(stored, incident_id)
     finally:
+        # First, before anything below resets the walk's double - and nothing,
+        # where a refusal already kept the state before its own reset.
+        keep_the_doubles_state()
+
         # Put in place before the walk is judged, whatever the judgement: a
         # capture refused is still kept on disk, as every one is, and git gives
         # the old answers back for nothing where the paid ones are gone.
@@ -2546,7 +2662,7 @@ def _the_replay_held_under_the_judge(stored: str, incident_id: str) -> None:
     would keep a set every replay walks differently.
     """
     with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
-        state = control.get("/double-control/state")
+        state = control.get(_A_DOUBLE_S_STATE)
         state.raise_for_status()
         diverged = state.json()["diverged"]
 
@@ -2809,6 +2925,14 @@ def main() -> int:
              "it would be, refuse it, and leave every recording as it was",
     )
     parser.add_argument(
+        "--state-into",
+        type=Path,
+        metavar="DIR",
+        help="keep what each model double says of a walk - served, diverged, asked - in "
+             "DIR as each walk is done with, before anything resets them; in a folder "
+             "named after the recording where several are asked for",
+    )
+    parser.add_argument(
         "--hold",
         action="store_true",
         help="keep the stack up once every capture is done, until Enter - so what "
@@ -2835,6 +2959,19 @@ def main() -> int:
     _the_two_declarations_of_a_fix_agree()
 
     asked_for = _what_was_asked_for(arguments.names, arguments.leaving_out)
+
+    # Made before any case is driven, so a folder that cannot be made is
+    # refused before anything is spent.
+    kept_in = {recording.name: _where_its_state_is_kept(arguments.state_into, recording,
+                                                        asked_for)
+               for recording in asked_for}
+    for folder in kept_in.values():
+        if folder is not None:
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+            except OSError as error:
+                parser.error(f"--state-into: [{folder}] cannot be made - {error}")
+
     failed: list[str] = []
     left_quiet = True
 
@@ -2848,7 +2985,8 @@ def main() -> int:
             _capture(recording, arguments.service, mode,
                      over_a_moved_write_up=arguments.over_a_moved_write_up,
                      from_answer=arguments.from_answer,
-                     dry=arguments.dry)
+                     dry=arguments.dry,
+                     state_into=kept_in[recording.name])
         except _AWalkIsStillLive as error:
             print(f"STOPPED at {recording.name}: {error}")
             failed.extend(left.name for left in asked_for[position:])
