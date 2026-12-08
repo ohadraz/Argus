@@ -4,41 +4,27 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import datetime
-from functools import partial
-from typing import Any, Final
+from typing import Any, Protocol
 
-from core import parse_iso, said_in_its_words, utc_now, was_lost
+from core import utc_now
 from core.autonomy import Admitted, admit
 from core.events import (
     ActionRefused,
     ActionTaken,
     AgentInvoked,
-    MitigationResumed,
-    PlatformUnavailable,
     Publisher,
-    VerdictReached,
     nobody,
     publish,
 )
 from core.models import (
     Action,
-    ActionProgress,
     Actor,
-    AlarmClaim,
     AlreadyClaimed,
-    ChangeFound,
     IncidentStatus,
-    Made,
-    NotMade,
     Planned,
     Refusal,
     SubjectOpen,
-    UndoDescriptor,
-    UnreadVerdict,
-    the_actions_through,
-    the_kind,
     whose_open_change,
     why_it_was_refused,
 )
@@ -47,13 +33,16 @@ from core.replay import nobody as records_nothing
 from incident_record import IsStillWanted
 from mcp_transport import LostAfterSending
 from mitigation import (
-    NobodyCanSay,
     Outcome,
-    Verdict,
-    performed_as_recorded,
     stopped_before_it_was_taken,
 )
 
+from orchestrator.walk.attempting import (
+    AttemptCollaborators,
+    nobody_can_say_whether_it_was_carried_out,
+    taken,
+    the_attempt_recorded,
+)
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.ports import (
     ActingFor,
@@ -68,50 +57,19 @@ from orchestrator.walk.ports import (
     Resuming,
     TakeAction,
 )
+from orchestrator.walk.resuming import the_earlier_attempt_resumed
 from orchestrator.walk.routes import (
     ESCALATED_ROUTE,
     FIXING_ROUTE,
     NEXT_CANDIDATE_ROUTE,
 )
 from orchestrator.walk.state import (
-    Confirmed,
-    Ending,
     Escalated,
     IncidentState,
     the_action_in_hand,
 )
 
 logger = logging.getLogger(__name__)
-
-# How a resumed walk hands an incident over, in the words a person reads. A
-# change made and a change nobody can account for are the same decision and
-# different situations: the first needs somebody to look at the service, the
-# second somebody to establish what the earlier attempt managed. Named for the
-# action rather than a flag, since a change told as made can be any kind.
-_A_CHANGE_MADE_AND_NEVER_RECORDED: Final = (
-    "an earlier attempt carried out this action and stopped before recording what came "
-    "of it"
-)
-_A_CHANGE_NOBODY_CAN_ACCOUNT_FOR: Final = (
-    "an earlier attempt claimed this action and nothing can say whether it was carried out"
-)
-_CHANGED_SINCE_IT_WAS_MADE: Final = (
-    "an earlier attempt carried out this action, and it has been changed since"
-)
-_NOBODY_CAN_SAY_IT_STILL_STANDS: Final = (
-    "an earlier attempt carried out this action, and nothing can say whether it still "
-    "stands as it was left"
-)
-_THE_METRICS_NO_LONGER_REACH_BACK: Final = (
-    "the metrics kept no longer reach back to when the incident began, so whether the "
-    "change helped cannot be judged"
-)
-# What a person reading the incident is told of an action asked for whose
-# answer never came back.
-_A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR: Final = (
-    "this action was asked for and its answer never came back, so nothing can "
-    "say whether it was carried out"
-)
 
 
 def mitigation_node(
@@ -129,7 +87,8 @@ def mitigation_node(
     acting_for: ActingFor,
     publisher: Publisher = nobody,
     now: Callable[[], datetime] = utc_now,
-    recorder: Recorder = records_nothing
+    recorder: Recorder = records_nothing,
+    resume: ResumeTheAttempt = the_earlier_attempt_resumed
 ) -> StateDelta:
     """Performs the action the gate admitted, and records what came of it
     (spec §7.3, §11.1).
@@ -154,6 +113,8 @@ def mitigation_node(
     `resuming` is what a walk refused the claim reads of the estate and
     carries on with: the claim was written by a worker that is gone, and the
     walk picks its attempt up at the step the row records (spec §11.1).
+    `resume` is what picks it up (`ResumeTheAttempt`), handed the claim and
+    every collaborator the live walk takes the action with.
 
     `owe_a_put_back` writes on the claim that the wait refuted a change that
     left something to put back, with what it found, before the put-back is
@@ -198,7 +159,7 @@ def mitigation_node(
         return _nothing_to_act_on()
 
     replay = Replay(state.incident_id, recorder)
-    collaborators = _AttemptCollaborators(
+    collaborators = AttemptCollaborators(
         resuming=resuming, take=take, complete_action=complete_action,
         advance_action=advance_action, owe_a_put_back=owe_a_put_back,
         record_outcome=record_outcome, still_wanted=still_wanted, acting_for=acting_for,
@@ -219,9 +180,8 @@ def mitigation_node(
         if claimed is None:
             return _not_admitted(state, admission, record_outcome, publisher)
 
-        return _the_earlier_attempt_resumed(
-            state, claimed, collaborators.resumed(admission, planned=None, refused=None)
-        )
+        return resume(state, claimed, collaborators, admission=admission, planned=None,
+                      refused=None)
 
     # Before the claim, so the claim carries what the write will compare the
     # estate with from the moment it exists: a plan made after it leaves a claim
@@ -273,10 +233,11 @@ def mitigation_node(
         return _the_subject_is_open(state, answered.open_in, record_outcome, publisher)
 
     if isinstance(answered, AlreadyClaimed):
-        return _the_earlier_attempt_resumed(
+        return resume(
             state,
             already_taken(state.incident_id, hypothesis_id=state.cursor.hypothesis.id),
-            collaborators.resumed(admission, planned=planned, refused=refused)
+            collaborators,
+            admission=admission, planned=planned, refused=refused
         )
 
     action_id = answered.action_id
@@ -304,7 +265,7 @@ def mitigation_node(
             logger.warning("the action was asked for and its answer was lost",
                            exc_info=True, extra={"incident_id": state.incident_id})
 
-            return _nobody_can_say_whether_it_was_carried_out(state, advance_action, planned)
+            return nobody_can_say_whether_it_was_carried_out(state, advance_action, planned)
     # When the change was made, for the round that remembers the attempt - and
     # nothing where none was: an action never performed is no attempt a later
     # round may be told was refuted.
@@ -315,12 +276,12 @@ def mitigation_node(
         "subject": state.action.proposed_action.subject
     })
 
-    return _the_attempt_recorded(state, result, acted_at, complete_action, record_outcome,
-                                 publisher)
+    return the_attempt_recorded(state, result, acted_at, complete_action, record_outcome,
+                                publisher)
 
 
 def _take_on_the_claim(state: IncidentState,
-                       collaborators: _AttemptCollaborators,
+                       collaborators: AttemptCollaborators,
                        admitted: Admitted[Action],
                        planned: Planned[Any] | None,
                        *,
@@ -332,87 +293,8 @@ def _take_on_the_claim(state: IncidentState,
     # Inside the claim's action, put-back of a refuted change included, so that
     # every write the tier makes for it carries its mark.
     with collaborators.acting_for(action_id):
-        return _taken(state, collaborators, admitted, planned, acted_from=acted_from,
-                      announced=announced)
-
-
-def _taken(state: IncidentState,
-           collaborators: _AttemptCollaborators,
-           admitted: Admitted[Action],
-           planned: Planned[Any] | None,
-           *,
-           acted_from: datetime,
-           announced: list[ActionTaken]) -> Outcome:
-    """Takes the admitted action on its plan, for whichever claim its caller
-    acts for, and answers with what came of it - every call it makes keeping a
-    receipt in the incident's `replay`."""
-    hypothesis = the_action_in_hand(state).hypothesis
-
-    return collaborators.take(
-        admitted,
-        # The plan the claim carries - this walk's, or on a resume the
-        # earlier claim's - and not one worked out again: the write
-        # compares the estate with what the claim recorded.
-        plan=planned,
-        acted_from=acted_from,
-        replay=collaborators.replay,
-        **_what_the_wait_is_handed(state, collaborators.still_wanted,
-                                   collaborators.publisher),
-        change_made=partial(
-            _the_change_was_made,
-            collaborators.advance_action,
-            announced,
-            collaborators.publisher,
-            collaborators.now,
-            incident_id=state.incident_id,
-            hypothesis_id=hypothesis.id,
-            candidate_number=hypothesis.number,
-            action=admitted.action,
-            alerting_service=state.alert.service
-        ),
-        put_back_owed=partial(
-            _the_put_back_is_owed,
-            collaborators.owe_a_put_back,
-            incident_id=state.incident_id,
-            hypothesis_id=hypothesis.id
-        )
-    )
-
-
-def _what_the_wait_is_handed(state: IncidentState,
-                             still_wanted: IsStillWanted,
-                             publisher: Publisher) -> dict[str, Any]:
-    """What the verification wait is handed of the incident, whoever made the
-    change it waits on.
-
-    The incident and the publisher travel with the action, so the verification
-    wait - the longest silence in an incident - is narrated from inside
-    Mitigation, where the looking actually happens. So does the question of
-    whether anybody still wants it: that wait is the one stretch long enough
-    for somebody to give up on it, and the only place in the walk where a
-    withdrawal is noticed anywhere but a node boundary. The minute the alert
-    dated the incident to travels with them, because the wait has one more
-    question to answer than a level: whether any of this incident's own
-    minutes were ever published. Read off the alert rather than derived here,
-    since the alert is the only thing that ever states one.
-    """
-    return {
-        "still_wanted": partial(still_wanted, state.incident_id),
-        "incident_id": state.incident_id,
-        "publisher": publisher,
-        "onset": state.alert.stated_onset,
-        # The minute the investigation dated the incident from, so the
-        # recovery is never dated before it.
-        "incident_began": state.history.onset.minute if state.history.onset is not None else None,
-        # The rule that paged, where the alert is about a series - the action
-        # is judged by whether it stops firing. A finding's check runs on its
-        # own schedule, so it keeps the confirmation it has.
-        "rule": (
-            state.alert.rule
-            if state.alert.claim is AlarmClaim.A_SERIES_CONDITION
-            else None
-        )
-    }
+        return taken(state, collaborators, admitted, planned, acted_from=acted_from,
+                     announced=announced)
 
 
 def _the_subject_is_open(state: IncidentState,
@@ -473,7 +355,7 @@ def _not_admitted(state: IncidentState,
     as the gate's are and the candidate kept as untested, with the reason.
     Reached only where no earlier attempt holds a claim on the candidate: one
     that does is picked up as any resumed walk picks it up, and only taking the
-    action again is refused (`_the_retake_refused`).
+    action again is refused (`orchestrator.walk.resuming`).
     """
     in_hand = the_action_in_hand(state)
 
@@ -499,903 +381,23 @@ def _not_admitted(state: IncidentState,
     )
 
 
-def _nobody_can_say_whether_it_was_carried_out(state: IncidentState,
-                                               advance_action: AdvanceAction,
-                                               planned: Planned[Any] | None) -> StateDelta:
-    """The incident handed to a person, its claim kept as nobody can say, after
-    the action was asked for and its answer never came back.
-
-    The claim's answer is the one a resumed walk gives a claim it cannot
-    account for, so a walk resumed after this one reads it and asks nothing
-    again. No verdict is written - there is no outcome, and a completed row
-    would say the attempt ended in one - and nothing is announced, since
-    nothing is known to have been done. A claim that cannot be moved on is
-    logged and the incident handed over all the same (`_the_claim_is_told`).
-
-    The claim keeps its plan's descriptor as what may be left behind, where
-    the action had a plan: a suspension before its write may have landed, and
-    the unwind's put-back reads the estate before it writes, so it puts back
-    only what is Argus's. A restart or a discard has no plan, and keeps nothing.
-    """
-    _the_claim_is_told(state, advance_action, ActionProgress.UNKNOWN,
-                       undo_descriptor=planned.descriptor if planned is not None else None)
-
-    return StateDelta(
-        ending=Escalated(),
-        narration=Narration(action="mitigation attempted",
-                            detail=_A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR)
-    )
-
-
-def _the_attempt_recorded(state: IncidentState,
-                          result: Outcome,
-                          acted_at: datetime | None,
-                          complete_action: CompleteAction,
-                          record_outcome: RecordOutcome,
-                          publisher: Publisher) -> StateDelta:
-    """Records what came of the attempt on its claim and its candidate, and
-    answers with what the walk carries on with - whether the action was taken
-    or its plan refused."""
-    in_hand = the_action_in_hand(state)
-
-    outcome = result.verdict
-
-    # The verdict and the line reporting it, in that order and in one write.
-    # Announced first, as it was, a walk that stopped in between left a verdict
-    # every reader could see and no action recording it.
-    complete_action(
-        state.incident_id,
-        # The candidate this attempt is about, named while it is still in hand.
-        # Recovering it later means matching the flag the action and the
-        # hypothesis happen to share, which the walk makes unambiguous only by
-        # refusing to act on one subject twice - a rule about not retrying a
-        # move, not about identity.
-        hypothesis_id=in_hand.hypothesis.id,
-        outcome=outcome,
-        undo_descriptor=result.undo_descriptor,
-        performed=result.performed,
-        # What tells a refusal that asked for no change from one nobody can
-        # account for, which the write-up says differently.
-        left_behind_known=result.left_behind_known,
-        # What putting a refuted change back did, so the cleanup after the
-        # incident does not put it back a second time.
-        undone=result.undone,
-        # And which half of it came back, which the outcome alone cannot say
-        # where it is not established. On the row and not the line: the line's
-        # words already say which half remains.
-        automated_sync_put_back=result.automated_sync_put_back,
-        narrating=VerdictReached(
-            incident_id=state.incident_id,
-            hypothesis_id=in_hand.hypothesis.id,
-            candidate_number=in_hand.hypothesis.number,
-            outcome=result.verdict,
-            # What was reached for, and whether it was done: for an attempt
-            # that ended before its write, this is the only line saying so.
-            action_type=in_hand.action.proposed_action.action_type,
-            subject=in_hand.action.proposed_action.subject,
-            performed=result.performed,
-            not_performed_because=result.not_performed_because,
-            undone=result.undone,
-            undone_detail=result.undone_detail,
-            judged=result.judged
-        )
-    )
-    # This candidate was genuinely tested: an action was taken and the service
-    # was watched to a verdict afterwards. The verdict is the answer it was
-    # tested for, so it belongs on the candidate's own row and not only on the
-    # timeline - a list of explanations with no sign of which one the walk was
-    # on is a list nobody can read the incident from.
-    #
-    # Unless nothing was judged, in which case the candidate learns nothing.
-    # Marking it tested would leave the incident claiming an explanation was
-    # ruled out by an experiment that reached no verdict - an abandoned
-    # attempt, or a wait whose every look at the service went unanswered. The
-    # action row above still carries the change and its undo, because the flag
-    # really was set and something has to put it back.
-    #
-    # Two clauses, and they answer different questions. A stop judges nothing
-    # by definition - a person ended the incident, whatever the outcome says
-    # about itself - so the verdict settles it here and an outcome that forgot
-    # to say cannot talk the walk out of it. Everything else has to be asked,
-    # because the verdict does not tell: `ESCALATED` is the word for a wait that
-    # never saw the service *and* for a refutation whose change could not be put
-    # back, and the second of those judged it.
-    if result.verdict is not Verdict.STOPPED and result.judged:
-        record_outcome(in_hand.hypothesis.id, tested=True, result=outcome)
-    # Not performed, and a tier said why: the candidate was passed over untested,
-    # and its row keeps the reason as the gate's refusals keep theirs - the one
-    # thing a reader of the list has for why this explanation was never tried.
-    # Untested, so nothing here reads as a verdict on it.
-    elif not result.performed and result.not_performed_because is not None:
-        record_outcome(in_hand.hypothesis.id, tested=False,
-                       result=result.not_performed_because)
-
-    if result.verdict is Verdict.PLATFORM_UNREACHABLE:
-        # Recorded here because here is the only place that holds both halves:
-        # the verdict, and the action it came back from. Which platform an
-        # action acts through is a property of its kind, so the platform is
-        # derived from the action rather than named - the same verdict off a
-        # flag revert means the flag provider is what did not answer, and a
-        # node that wrote the deployment platform either way would have the
-        # walk pass over three candidates that were never affected.
-        #
-        # Added to what the walk already carries rather than replacing it, so a
-        # second platform failing does not forget the first.
-        platform = the_kind(in_hand.action.proposed_action.action_type).platform
-        # Published here because here is where it was learnt, and before the
-        # candidate that follows - the stream is read as a story in the order it
-        # happened, and an event explaining why later candidates went untried is
-        # only an explanation if it stands before them.
-        #
-        # By the walk rather than by the tier whose call failed. The tier
-        # reported a failed call, which is not yet the fact that a platform is
-        # unavailable to *this incident*, and a tier publishing against an
-        # incident would be publishing about work it cannot see the shape of.
-        #
-        # Once, not once per candidate passed over: the fact is about the
-        # platform, and this is the only place it is learnt.
-        publish(
-            PlatformUnavailable(
-                incident_id=state.incident_id,
-                platform=platform,
-                actions_unavailable=the_actions_through(platform)
-            ),
-            publisher
-        )
-
-        return StateDelta(
-            ending=_the_ending_reached(outcome),
-            action_because=result.because,
-            acted_at=acted_at,
-            unreachable_platforms=[*state.history.unreachable_platforms, platform],
-            narration=Narration(action="mitigation attempted", detail=result.detail)
-        )
-
-    return StateDelta(
-        ending=_the_ending_reached(outcome),
-        # Carried for the round that reads this attempt, which is told how it
-        # did not help and nothing else about it.
-        action_because=result.because,
-        acted_at=acted_at,
-        narration=Narration(action="mitigation attempted", detail=result.detail)
-    )
-
-
-def _the_ending_reached(verdict: Verdict) -> Ending | None:
-    """The ending a verdict brings the search for a mitigation to, where it
-    brings it to one.
-
-    Two of them do: a change the service recovered after, and one that settled
-    nothing Argus can go on from. Every other verdict leaves the walk to its next
-    candidate, or to a person who ended the incident.
-    """
-    if verdict is Verdict.CONFIRMED:
-        return Confirmed()
-
-    if verdict is Verdict.ESCALATED:
-        return Escalated()
-
-    return None
-
-
-def _whose_dependency_was_acted_on(action: Action,
-                                   alerting_service: str) -> str | None:
-    """The service this action's subject is a dependency of, where it is one.
-
-    `None` for the ordinary incident, in which the action is addressed to the
-    service that alerted and there is nothing to explain. A name where it is
-    not: Argus has just acted on something it was never paged about, and the
-    reason it was allowed to - that the alerting service calls this one - lives
-    in a register that an account of the incident cannot reach.
-
-    Said here because this is the only party holding both halves. The agent
-    that takes the action is not incident-scoped, and whatever renders the
-    account is given events rather than the incident, so neither of them can
-    compare the address against the service the alert named.
-
-    It does not consult the register. What put this action past the gate is
-    already the register's answer, and asking a second time would be a second
-    answer able to disagree with the one authority rested on - so what is said
-    is what is true of the address by construction: it is not the service that
-    alerted.
-
-    The address rather than the subject, which is the same distinction the gate
-    draws and for the same reason. A flag's name is never the service that
-    alerted, so deciding this by subject would announce every revert Argus makes
-    as acting on a dependency - the clause meant to mark the unusual incident
-    marking the commonest one instead.
-    """
-    addressed_to = action.service_addressed
-
-    if addressed_to is None or addressed_to == alerting_service:
-        return None
-
-    return alerting_service
-
-
-def _the_change_was_made(advance_action: AdvanceAction,
-                         announced: list[ActionTaken],
-                         publisher: Publisher,
-                         now: Callable[[], datetime],
-                         undo_descriptor: UndoDescriptor | None,
-                         *,
-                         incident_id: str,
-                         hypothesis_id: str,
-                         candidate_number: int,
-                         action: Action,
-                         alerting_service: str) -> None:
-    """Puts on the claim that its change was made, and what would put it back
-    - then says so, dated now, into `announced`.
-
-    A write that fails is logged and the attempt goes on. The change is made
-    by now, and the wait that follows is what judges it: abandoning it over a
-    record would leave the world changed and unmeasured, where carrying on
-    loses only an early copy - the completion writes the same facts again once
-    the wait has a verdict. The early copy only ever mattered to a worker that
-    dies during the wait, and this one is alive. All but a write refused for a
-    lost run, which is no early copy: the walk no longer holds its run, and a
-    wait from here would be nobody's walk watching production for minutes.
-
-    Announced here and nowhere earlier: before the write, an attempt the
-    platform refused was told as done. Published from the walk rather than
-    from inside Mitigation, which is not incident-scoped: neither `take_action`
-    nor `Action` carries an incident, and threading one through an agent purely
-    so it can narrate would put a field in the domain for the account's benefit.
-    """
-    try:
-        # The walk's own moment for the change, read for the row just before it
-        # is written - the clock the walk dates everything by, so a walk resumed
-        # after this one dies dates the action by it. The announcement keeps the
-        # reading it takes below, after the row.
-        advance_action(incident_id, hypothesis_id=hypothesis_id,
-                       to=ActionProgress.PERFORMED, undo_descriptor=undo_descriptor,
-                       performed_at=now())
-    except Exception as error:
-        if was_lost(error):
-            raise
-
-        logger.warning("the change could not be recorded as made before the wait",
-                       exc_info=True,
-                       extra={"incident_id": incident_id, "hypothesis_id": hypothesis_id})
-
-    announcement = ActionTaken(
-        incident_id=incident_id,
-        hypothesis_id=hypothesis_id,
-        candidate_number=candidate_number,
-        action_type=action.action_type,
-        subject=action.subject,
-        enabled=action.direction,
-        a_dependency_of=_whose_dependency_was_acted_on(action, alerting_service),
-        accelerator=action.pinned_to,
-        at=now()
-    )
-    publish(announcement, publisher)
-    announced.append(announcement)
-
-
-def _the_put_back_is_owed(owe_a_put_back: OweAPutBack,
-                          because: str,
-                          *,
-                          incident_id: str,
-                          hypothesis_id: str) -> None:
-    """Puts on the claim that its change was refuted and is owed back, with what
-    the wait found - before the put-back is attempted.
-
-    A write that fails is logged and the attempt goes on, for
-    `_the_change_was_made`'s reason: the put-back is what the refutation is
-    owed, and the completion writes the verdict whatever the early copy did -
-    abandoning the attempt over a record would leave a refuted change standing.
-    All but a write refused for a lost run: the walk no longer holds its run,
-    and a put-back from here would be nobody's walk changing production.
-    """
-    try:
-        owe_a_put_back(incident_id, hypothesis_id=hypothesis_id, because=because)
-    except Exception as error:
-        if was_lost(error):
-            raise
-
-        logger.warning("the put-back could not be recorded as owed before it was attempted",
-                       exc_info=True,
-                       extra={"incident_id": incident_id, "hypothesis_id": hypothesis_id})
-
-
-@dataclass(frozen=True)
-class _AttemptCollaborators:
-    """Every collaborator the node was handed that taking the action, or
-    picking an earlier attempt up, can reach - gathered once per walk, so the
-    live walk and a resumed one are handed the same."""
-
-    resuming: Resuming
-    take: TakeAction
-    complete_action: CompleteAction
-    advance_action: AdvanceAction
-    owe_a_put_back: OweAPutBack
-    record_outcome: RecordOutcome
-    still_wanted: IsStillWanted
-    acting_for: ActingFor
-    publisher: Publisher
-    now: Callable[[], datetime]
-    # The incident's receipts, handed to each call the attempt makes out of the
-    # process - the plan, the take, the reads of the estate, the watch and the
-    # put-back.
-    replay: Replay
-
-    def resumed(self,
-                admission: Admitted[Action] | Refusal,
-                planned: Planned[Any] | None,
-                refused: Outcome | None) -> _Resumption:
-        """These collaborators, with what this walk carries into picking the
-        earlier attempt up."""
-        return _Resumption(
-            admission=admission, planned=planned, refused=refused,
-            resuming=self.resuming, take=self.take, complete_action=self.complete_action,
-            advance_action=self.advance_action, owe_a_put_back=self.owe_a_put_back,
-            record_outcome=self.record_outcome, still_wanted=self.still_wanted,
-            acting_for=self.acting_for, publisher=self.publisher, now=self.now,
-            replay=self.replay
-        )
-
-
-@dataclass(frozen=True)
-class _Resumption(_AttemptCollaborators):
-    """What a walk refused the claim carries into picking the earlier attempt
-    up: the policy's answer for the action, this walk's own plan or the
-    refusal of it, and every collaborator the node was handed that a resumed
-    attempt can reach.
-
-    The answer is an admission or a refusal, and it is asked for only where the
-    action would be taken anew (`_the_claim_taken`). Everything else a resumed
-    walk does - reading whether the change was made, watching one that was,
-    putting back one owed back - is about a change already made, and goes on
-    whichever it is. A walk the policy refused has no plan of its own: a plan
-    is the first step of a new write, and none follows."""
-
-    admission: Admitted[Action] | Refusal
-    planned: Planned[Any] | None
-    refused: Outcome | None
-
-
-def _the_earlier_attempt_resumed(state: IncidentState,
-                                 claimed: ClaimedAction | None,
-                                 resumption: _Resumption) -> StateDelta:
-    """What a walk resumed inside the mitigation node answers with, picking the
-    earlier attempt up at the step its row records (spec §11.1).
-
-    An outcome on file means the earlier attempt finished: this walk reports
-    the ending it brought the walk to, if any, and lets the routing continue as
-    though it had reached it - the ending the walk that recorded it reported,
-    from the same verdict, rather than a reading of its own. An outcome nobody
-    here can read escalates without asking anything: a verdict was reached, and
-    every answer available would be wrong.
-
-    No outcome means the worker died mid-action, and the claim's progress says
-    how far it got - each step asked of the estate rather than taken on either
-    walk's memory, since the estate is the only record of what a process that
-    no longer exists managed to do. Only claimed, the change is asked after
-    (`_the_claim_resumed`); told as made, it is asked whether it still stands
-    and watched (`_the_change_made_resumed`); owed back, it is put back
-    (`_the_put_back_resumed`). Told as unknown, an earlier resume already failed
-    to find out, and the incident escalates on that - asking again could only
-    be read as licence to act a second time on a change somebody may already
-    have made.
-    """
-    hypothesis = the_action_in_hand(state).hypothesis
-
-    outcome = claimed.outcome if claimed is not None else None
-
-    if isinstance(outcome, UnreadVerdict):
-        return _the_resumed_walk_stops(
-            f"an earlier attempt already acted on this explanation, and recorded an "
-            f"outcome this version cannot read: {outcome}"
-        )
-
-    if claimed is not None and outcome is not None:
-        # The account of the gap, and not of the verdict: that was published by
-        # the walk that reached it, in the transaction that recorded it. This
-        # says a second walk picked the incident up and read the answer back,
-        # which is the difference between Argus having tried once and twice.
-        #
-        # Published rather than narrated because this branch moves the incident
-        # only for two of its three outcomes - a refuted attempt leaves it
-        # mitigating - and an account that appeared for some verdicts and not
-        # others is worse than none.
-        publish(
-            MitigationResumed(
-                incident_id=state.incident_id,
-                hypothesis_id=hypothesis.id,
-                outcome=outcome
-            ),
-            resumption.publisher
-        )
-
-        return StateDelta(
-            ending=_the_ending_reached(outcome),
-            # Told outright: the claim records the verdict and not the reason,
-            # and left unset the walk would keep an earlier round's reason and
-            # hand it on as this action's.
-            action_because=None,
-            acted_at=_when_it_was_made(claimed),
-            narration=Narration(
-                action="mitigation resumed",
-                detail=f"an earlier attempt already acted on this explanation: "
-                       f"{outcome}"
-            )
-        )
-
-    if claimed is None or claimed.progress is ActionProgress.UNKNOWN:
-        return _the_resumed_walk_stops(_A_CHANGE_NOBODY_CAN_ACCOUNT_FOR)
-
-    match claimed.progress:
-        case ActionProgress.CLAIMED:
-            return _the_claim_resumed(state, claimed, resumption)
-        case ActionProgress.PERFORMED:
-            return _the_change_made_resumed(state, claimed, resumption)
-        case ActionProgress.PUTTING_BACK:
-            return _the_put_back_resumed(state, claimed, resumption)
-        case _:
-            # Not performed with no outcome recorded against it: a row no walk
-            # writes, so one nothing here can account for.
-            return _the_resumed_walk_stops(_A_CHANGE_NOBODY_CAN_ACCOUNT_FOR)
-
-
-def _the_claim_resumed(state: IncidentState,
-                       claimed: ClaimedAction,
-                       resumption: _Resumption) -> StateDelta:
-    """A claim and nothing more: the dead worker may or may not have made its
-    change, and the estate is asked first - before anybody is asked whether it
-    is still wanted, so a change found made is never recorded as one not taken.
-
-    Asked on the plan the claim was written with, the write's own rule without
-    the write. A claim written with none - its plan was refused and the worker
-    died before recording it - has this walk's own plan, there being no other.
-    A restart or a discard has no plan and no record of whether it ran, and is
-    never done twice on a guess: it is handed over as nobody can say.
-
-    Made, the row is moved on to made with what the estate says puts it back
-    and when, and carried on as a change told as made. Not made, the action is
-    taken on the plan as the live walk takes it, its compare guarding the gap -
-    and what the read said of the claim's is out there all the same, a
-    suspension standing, is recorded as left behind wherever taking it ends
-    before its own change. Somebody's change since is the live write's refusal,
-    recorded as the live walk records it - where this claim's change had landed
-    first, the row is moved on to made at no moment the estate gave, and dated
-    by the claim, the nearest it has. Nobody can say is kept on the claim, with
-    whatever the refusal carried of the claim's, which is final, and handed
-    over with nothing completed.
-
-    A claim written with no plan is taken on this walk's, written onto the claim
-    first: the plan lives on the claim, and the write compares with it. A walk
-    the autonomy policy refused made no plan, so a claim written with none is
-    handed over as nobody can say, as a restart's is - nothing can be asked of
-    the estate without a plan, and nothing will be taken.
-    """
-    action = the_action_in_hand(state).action.proposed_action
-    planned = claimed.planned if claimed.planned is not None else resumption.planned
-
-    if planned is None:
-        if resumption.refused is not None:
-            # The plan was refused, by the dead worker's walk and by this one:
-            # nothing was written, and the refusal is the attempt.
-            result = (resumption.refused if resumption.still_wanted(state.incident_id)
-                      else stopped_before_it_was_taken())
-
-            return _the_attempt_recorded(state, result, None, resumption.complete_action,
-                                         resumption.record_outcome, resumption.publisher)
-
-        _the_claim_is_told(state, resumption.advance_action, ActionProgress.UNKNOWN)
-
-        return _the_resumed_walk_stops(_A_CHANGE_NOBODY_CAN_ACCOUNT_FOR)
-
-    if claimed.planned is None:
-        _the_plan_is_put_on_the_claim(state, planned, resumption)
-
-    with resumption.acting_for(claimed.action_id):
-        answer = resumption.resuming.whether_it_was_made(
-            action, planned,
-            change_made=partial(_the_change_was_found_made, resumption, claimed, state=state),
-            replay=resumption.replay
-        )
-
-        if isinstance(answer, NobodyCanSay):
-            _the_claim_is_told(state, resumption.advance_action, ActionProgress.UNKNOWN,
-                               undo_descriptor=answer.left_behind)
-
-            return _the_resumed_walk_stops(_A_CHANGE_NOBODY_CAN_ACCOUNT_FOR)
-
-        if isinstance(answer, Outcome):
-            # Rule 6: a change made - this claim's, landed before somebody
-            # overtook it - is dated by the claim, the estate giving no moment.
-            return _the_attempt_recorded(state, answer,
-                                         claimed.claimed_at if answer.performed else None,
-                                         resumption.complete_action,
-                                         resumption.record_outcome, resumption.publisher)
-
-        if isinstance(answer, Made):
-            return _the_found_made_carried_on(state, claimed, answer, resumption)
-
-        return _the_claim_taken(state, claimed, planned, answer, resumption)
-
-
-def _the_found_made_carried_on(state: IncidentState,
-                               claimed: ClaimedAction,
-                               made: Made[Any],
-                               resumption: _Resumption) -> StateDelta:
-    """A claimed change found made: moved on to made, dated by when the estate
-    says it was - the only record of when it happened, and no moment at all
-    where the estate has none, never this walk's clock - then announced where
-    nothing is on file, and watched as a change told as made is, from its
-    claim: when the estate says it was made is when it was said, and can be a
-    minute after the service acted."""
-    _the_claim_is_told(state, resumption.advance_action, ActionProgress.PERFORMED,
-                       undo_descriptor=made.descriptor, performed_at=made.made_at)
-    acted_at = made.made_at if made.made_at is not None else claimed.claimed_at
-    _announced_where_none_is_on_file(state, acted_at, resumption)
-
-    return _the_change_watched(state, made.descriptor, acted_at, claimed.claimed_at,
-                               resumption)
-
-
-def _the_claim_taken(state: IncidentState,
-                     claimed: ClaimedAction,
-                     planned: Planned[Any],
-                     not_made: NotMade[Any],
-                     resumption: _Resumption) -> StateDelta:
-    """A claimed change found not made, taken on its plan as the live walk takes
-    it, and dated from its claim as the live walk dates it - unless the autonomy
-    policy now refuses it, when it is a new write nobody admitted
-    (`_the_retake_refused`), or the metrics can no longer judge it, when a
-    change nobody can judge is not made. Either way, what the read said of the
-    claim's is out there all the same is recorded as left behind where the
-    attempt ends before its own change, and known: nothing else of the claim's
-    was made."""
-    left_behind = not_made.left_behind
-
-    if isinstance(resumption.admission, Refusal):
-        return _the_retake_refused(state, resumption.admission, left_behind, resumption)
-
-    if not _the_metrics_reach_back(state, resumption):
-        _the_attempt_recorded(
-            state,
-            Outcome(verdict=Verdict.ESCALATED, detail=_THE_METRICS_NO_LONGER_REACH_BACK,
-                    undo_descriptor=left_behind, left_behind_known=True, judged=False,
-                    performed=False),
-            None, resumption.complete_action, resumption.record_outcome,
-            resumption.publisher
-        )
-
-        return _the_resumed_walk_stops(_THE_METRICS_NO_LONGER_REACH_BACK)
-
-    publish(AgentInvoked(incident_id=state.incident_id, agent=Actor.MITIGATION),
-            resumption.publisher)
-    announced: list[ActionTaken] = []
-
-    try:
-        # Dated from the claim, as the live walk dates it: it was written before
-        # this write as it was before the one that was lost.
-        result = _taken(state, resumption, resumption.admission, planned,
-                        acted_from=claimed.claimed_at, announced=announced)
-    except LostAfterSending:
-        # As the live walk handles it: nobody can say whether it was carried out.
-        logger.warning("the action was asked for and its answer was lost",
-                       exc_info=True, extra={"incident_id": state.incident_id})
-
-        return _nobody_can_say_whether_it_was_carried_out(state, resumption.advance_action,
-                                                          planned)
-
-    if not result.performed and result.undo_descriptor is None and left_behind is not None:
-        result = result.model_copy(update={"undo_descriptor": left_behind})
-
-    return _the_attempt_recorded(state, result, announced[0].at if announced else None,
-                                 resumption.complete_action, resumption.record_outcome,
-                                 resumption.publisher)
-
-
-def _the_retake_refused(state: IncidentState,
-                        refusal: Refusal,
-                        left_behind: UndoDescriptor | None,
-                        resumption: _Resumption) -> StateDelta:
-    """A claimed change found not made, on a walk the autonomy policy now
-    refuses: not taken, and the incident handed to a person.
-
-    Taking it now would be a new write, and nothing admitted it - the declared
-    set or the register narrowed while the walk was down. The claim is
-    completed rather than left open, as a tier's refusal of the write completes
-    it: not performed, with the refusal's sentence as the reason, and what the
-    read said of the claim's is out there all the same as left behind - known,
-    since nothing else of it was made. An open claim would keep its subject
-    closed to every incident after this one for a change nobody made.
-    """
-    action = the_action_in_hand(state).action.proposed_action
-
-    because = why_it_was_refused(refusal)
-    logger.warning("a claimed action not admitted when it came to be taken again",
-                   extra={"refusal": refusal,
-                          "action_type": action.action_type,
-                          "subject": action.subject})
-    _the_attempt_recorded(
-        state,
-        Outcome(verdict=Verdict.ESCALATED, detail=because, undo_descriptor=left_behind,
-                left_behind_known=True, judged=False, performed=False,
-                not_performed_because=because),
-        None, resumption.complete_action, resumption.record_outcome, resumption.publisher
-    )
-
-    return _the_resumed_walk_stops(because)
-
-
-def _the_change_made_resumed(state: IncidentState,
-                             claimed: ClaimedAction,
-                             resumption: _Resumption) -> StateDelta:
-    """A change told as made: the worker died in the wait. Asked whether it is
-    still as it was left, and watched afresh where it is - in the words it was
-    made with, and not made again.
-
-    Somebody's change since is handed over saying what was found, the row
-    keeping the way back it already holds so a withdrawal can put back
-    whatever of it is Argus's; and so is a change nobody can say still stands,
-    since a reading of a service whose state nobody can describe would judge a
-    change nobody can say is there - a read that failed among it. A row that
-    says the change was made and keeps nothing that puts it back has nothing to
-    ask after, and is handed over as a change made and never recorded.
-
-    Whichever the answer, the change was made, so it is announced where the
-    dead worker died before announcing it, dated when it was made.
-    """
-    descriptor = claimed.undo_descriptor
-
-    if descriptor is None:
-        return _the_resumed_walk_stops(_A_CHANGE_MADE_AND_NEVER_RECORDED)
-
-    with resumption.acting_for(claimed.action_id):
-        found = _whether_it_still_stands(state, claimed.planned, descriptor, resumption)
-        acted_at = _when_it_was_made(claimed)
-        _announced_where_none_is_on_file(state, acted_at, resumption)
-
-        if found.still_argus_s is not True:
-            return _the_resumed_walk_stops(_said_with_what_was_found(
-                _CHANGED_SINCE_IT_WAS_MADE if found.still_argus_s is False
-                else _NOBODY_CAN_SAY_IT_STILL_STANDS,
-                found.found
-            ))
-
-        return _the_change_watched(state, descriptor, acted_at, claimed.claimed_at,
-                                   resumption)
-
-
-def _whether_it_still_stands(state: IncidentState,
-                             planned: Planned[Any] | None,
-                             descriptor: UndoDescriptor,
-                             resumption: _Resumption) -> ChangeFound:
-    """The estate's answer to whether a change made is still as Argus left it -
-    or, where the read itself failed, nobody can say, in its own words. A lost
-    run raises: the incident is another claim's walk."""
-    try:
-        return resumption.resuming.still_argus_s(planned, descriptor, replay=resumption.replay)
-    except Exception as error:
-        if was_lost(error):
-            raise
-
-        logger.warning("whether a resumed change still stands could not be read",
-                       exc_info=True, extra={"incident_id": state.incident_id})
-
-        return ChangeFound(still_argus_s=None, found=said_in_its_words(error))
-
-
-def _the_change_watched(state: IncidentState,
-                        descriptor: UndoDescriptor,
-                        acted_at: datetime | None,
-                        acted_from: datetime,
-                        resumption: _Resumption) -> StateDelta:
-    """A change an earlier worker made, watched as the live walk watches it and
-    recorded as the live walk records it - unless the metrics no longer reach
-    back to when the incident began, when whether it helped cannot be judged
-    and it is handed over, still standing, rather than watched.
-
-    `acted_at` is when it was made, for the record; `acted_from` is what the
-    watch dates the action from - the claim, written before the write was sent,
-    as the live walk dates it.
-
-    Acted for the claim's own row by whoever calls it, so a refutation the
-    watch puts back is a write marked as that action's.
-    """
-    in_hand = the_action_in_hand(state)
-
-    if not _the_metrics_reach_back(state, resumption):
-        return _the_resumed_walk_stops(_THE_METRICS_NO_LONGER_REACH_BACK)
-
-    publish(AgentInvoked(incident_id=state.incident_id, agent=Actor.MITIGATION),
-            resumption.publisher)
-    result = resumption.resuming.watch(
-        in_hand.action.proposed_action,
-        performed_as_recorded(in_hand.action.proposed_action, descriptor),
-        acted_from=acted_from,
-        **_what_the_wait_is_handed(state, resumption.still_wanted, resumption.publisher),
-        put_back_owed=partial(
-            _the_put_back_is_owed,
-            resumption.owe_a_put_back,
-            incident_id=state.incident_id,
-            hypothesis_id=in_hand.hypothesis.id
-        ),
-        replay=resumption.replay
-    )
-
-    return _the_attempt_recorded(state, result, acted_at, resumption.complete_action,
-                                 resumption.record_outcome, resumption.publisher)
-
-
-def _the_put_back_resumed(state: IncidentState,
-                          claimed: ClaimedAction,
-                          resumption: _Resumption) -> StateDelta:
-    """A change owed back: the watch refuted it and the worker died before
-    putting it back. Put back for what the watch found - not watched again, not
-    made again - said in the words the walk that made it used, and recorded as
-    the live walk records its put-back. The row already says it is owed back,
-    so it is neither owed again nor moved on."""
-    action = the_action_in_hand(state).action.proposed_action
-    descriptor, because = claimed.undo_descriptor, claimed.put_back_because
-
-    if descriptor is None or because is None:
-        return _the_resumed_walk_stops(_A_CHANGE_MADE_AND_NEVER_RECORDED)
-
-    publish(AgentInvoked(incident_id=state.incident_id, agent=Actor.MITIGATION),
-            resumption.publisher)
-
-    with resumption.acting_for(claimed.action_id):
-        result = resumption.resuming.settle(
-            action.action_type,
-            performed_as_recorded(action, descriptor),
-            because,
-            still_wanted=partial(resumption.still_wanted, state.incident_id),
-            replay=resumption.replay
-        )
-
-    return _the_attempt_recorded(state, result, _when_it_was_made(claimed),
-                                 resumption.complete_action, resumption.record_outcome,
-                                 resumption.publisher)
-
-
-def _the_change_was_found_made(resumption: _Resumption,
-                               claimed: ClaimedAction,
-                               undo_descriptor: UndoDescriptor | None,
-                               *,
-                               state: IncidentState) -> None:
-    """What a resumed read's refusal says of a change that landed before
-    somebody overtook it: put on the claim as made, with what puts it back - at
-    no moment, since the refusal gives none and this walk's clock would date it
-    minutes after it happened - and announced where no line for the claim is
-    on file, dated by the claim, the nearest moment the row has."""
-    _the_claim_is_told(state, resumption.advance_action, ActionProgress.PERFORMED,
-                       undo_descriptor=undo_descriptor, performed_at=None)
-    _announced_where_none_is_on_file(state, claimed.claimed_at, resumption)
-
-
-def _the_plan_is_put_on_the_claim(state: IncidentState,
-                                  planned: Planned[Any],
-                                  resumption: _Resumption) -> None:
-    """Writes the plan this walk takes a claim's action on onto a claim written
-    with none, before the write - so a walk resumed after this one dies asks
-    after the change on the plan it was taken on.
-
-    A write that fails raises, and the change is not made: a write made with
-    the plan nowhere on the claim leaves a walk resumed after this one to plan
-    again - a flag's plan then refused as spent, and a change that landed read
-    as never attempted. The live walk never writes without its claim carrying
-    the plan, and nothing is made yet, so the run's failure costs only its
-    escalation.
-    """
-    resumption.resuming.plan_the_claim(state.incident_id,
-                                       hypothesis_id=the_action_in_hand(state).hypothesis.id,
-                                       planned=planned)
-
-
-def _the_claim_is_told(state: IncidentState,
-                       advance_action: AdvanceAction,
-                       to: ActionProgress,
-                       *,
-                       undo_descriptor: UndoDescriptor | None = None,
-                       performed_at: datetime | None = None) -> None:
-    """Moves the claim on to what a resumed walk learnt of it, so the next walk
-    to find it reads the answer rather than asking again.
-
-    Made is told with when the estate says it was made, and told outright -
-    `None` included - so a change the estate dates nowhere is never dated by
-    this walk's clock. A write that fails is logged and the walk goes on, for
-    `_the_change_was_made`'s reason; all but a write refused for a lost run.
-    """
-    hypothesis = the_action_in_hand(state).hypothesis
-
-    try:
-        if to is ActionProgress.PERFORMED:
-            advance_action(state.incident_id, hypothesis_id=hypothesis.id, to=to,
-                           undo_descriptor=undo_descriptor, performed_at=performed_at)
-        else:
-            advance_action(state.incident_id, hypothesis_id=hypothesis.id, to=to,
-                           undo_descriptor=undo_descriptor)
-    except Exception as error:
-        if was_lost(error):
-            raise
-
-        logger.warning("a resumed claim could not be moved on", exc_info=True,
-                       extra={"incident_id": state.incident_id, "to": to})
-
-
-def _announced_where_none_is_on_file(state: IncidentState,
-                                     at: datetime | None,
-                                     resumption: _Resumption) -> None:
-    """The line saying the action was taken, dated when the change was made -
-    where the dead worker died before announcing it. It announced whether or
-    not its own advance landed, so a line can be on file for a claim with
-    nothing after it; two would read as Argus acting twice."""
-    in_hand = the_action_in_hand(state)
-
-    if at is None or resumption.resuming.announced(state.incident_id, in_hand.hypothesis.id):
-        return
-
-    action = in_hand.action.proposed_action
-    publish(
-        ActionTaken(
-            incident_id=state.incident_id,
-            hypothesis_id=in_hand.hypothesis.id,
-            candidate_number=in_hand.hypothesis.number,
-            action_type=action.action_type,
-            subject=action.subject,
-            enabled=action.direction,
-            a_dependency_of=_whose_dependency_was_acted_on(action, state.alert.service),
-            accelerator=action.pinned_to,
-            at=at
-        ),
-        resumption.publisher
-    )
-
-
-def _when_it_was_made(claimed: ClaimedAction) -> datetime | None:
-    """When the row says its change was made, for the round that remembers the
-    attempt: the moment it was made where the row keeps one, the claim's -
-    written just before the change - for a change made at no recorded moment,
-    and nothing for a change never made, as the live walk tells it."""
-    if claimed.progress.its_change_was_made() is not True:
-        return None
-
-    return claimed.performed_at if claimed.performed_at is not None else claimed.claimed_at
-
-
-def _when_the_incident_began(state: IncidentState) -> datetime | None:
-    """The instant the incident began: the investigation's minute, else the
-    one the alert stated, else when the alert fired - `None` where nothing
-    states one."""
-    if state.history.onset is not None:
-        return parse_iso(state.history.onset.minute)
-
-    return state.alert.stated_onset if state.alert.stated_onset is not None \
-        else state.alert.started_at
-
-
-def _the_metrics_reach_back(state: IncidentState, resumption: _Resumption) -> bool:
-    """Whether the metrics kept still reach back to when the incident began -
-    the oldest minute kept included - so a change watched now can be judged
-    against the service as it was before. An incident nothing dates is watched,
-    as the live walk watches it: no window can be said to have passed it."""
-    began = _when_the_incident_began(state)
-
-    return began is None or resumption.now() - began <= resumption.resuming.metrics_window
-
-
-def _said_with_what_was_found(said: str, found: str | None) -> str:
-    """`said`, and what the estate's read found where it said anything."""
-    return said if found is None else f"{said}: {found}"
-
-
-def _the_resumed_walk_stops(why: str) -> StateDelta:
-    """The incident handed to a person by a resumed walk that cannot carry the
-    earlier attempt on, saying `why` in the words a person reads.
-
-    Said as the walk's ending, escalated, and not as a status: the status is
-    `status_after`'s to draw from the ending, and the wrapper's to write with
-    the sentence that accounts for it."""
-    return StateDelta(
-        ending=Escalated(),
-        narration=Narration(action="mitigation resumed", detail=why)
-    )
+class ResumeTheAttempt(Protocol):
+    """Picks up the attempt a worker that died inside the node left on its
+    claim (`orchestrator.walk.resuming.the_earlier_attempt_resumed`).
+
+    The node hands every claim an earlier walk holds to it and answers with
+    what it answers, so it is a seam the node is handed, defaulting to the
+    real resume."""
+
+    def __call__(self,
+                 state: IncidentState,
+                 claimed: ClaimedAction | None,
+                 collaborators: AttemptCollaborators,
+                 /,
+                 *,
+                 admission: Admitted[Action] | Refusal,
+                 planned: Planned[Any] | None,
+                 refused: Outcome | None) -> StateDelta: ...
 
 
 def _nothing_to_act_on() -> StateDelta:

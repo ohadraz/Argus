@@ -44,6 +44,8 @@ from mitigation import UndoAttempt
 from orchestrator import unwinding
 from orchestrator.unwinding import unwind_incident
 
+from orchestrator_test.framework.assertions import happened_in_order
+
 _DONT_CARE_INCIDENT_ID = "buki-123"
 _DONT_CARE_VERDICT = Verdict.CONFIRMED
 _DONT_CARE_FLAG = "dont-care-flag"
@@ -646,7 +648,7 @@ def test_each_change_is_put_back_while_acting_for_the_row_that_made_it(
             )
         ) \
         .then(
-            _happened_in_order(happened, [
+            happened_in_order(happened, [
                 f"acting for {a_first_change.id}",
                 "put back monthly-spend-feature",
                 f"no longer acting for {a_first_change.id}",
@@ -744,7 +746,7 @@ def test_a_row_no_undo_is_asked_of_is_acted_for_by_nobody() -> None:
             )
         ) \
         .then(
-            _happened_in_order(happened, [])
+            happened_in_order(happened, [])
         )
 
 
@@ -779,16 +781,6 @@ def _undoing_noted_into(happened: list[str]) -> Callable[..., UndoAttempt]:
         return _restored(str(flag))
 
     return undoing
-
-
-def _happened_in_order(happened: list[str], expected: list[str]) -> Assertion[None]:
-    def assertion(_unwound: None) -> bool:
-        if happened != expected:
-            raise AssertionError(f"Expected {expected} in that order, got {happened}.")
-
-        return True
-
-    return assertion
 
 
 def _kept_nowhere(dont_care_action_id: str, dont_care_said: ChangeUndone, /, *,

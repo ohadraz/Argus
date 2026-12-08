@@ -28,9 +28,12 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from argus_testkit import refuse_the_e2e_stacks_project
+from incident_record import IsStillWanted
 from orchestrator.walk import ports
 from postgres import connect_from_env, reset_schema
 from psycopg import sql
+
+from orchestrator_test.framework.builders import Acting, resuming_nobody_checks
 
 # The compose service this suite brings up, and what it takes down.
 _POSTGRES: Final = "postgres"
@@ -55,6 +58,47 @@ def record_outcome() -> MagicMock:
 def transition_incident() -> MagicMock:
     """A stand-in for the port that moves an incident between statuses."""
     return cast(MagicMock, create_autospec(ports.TransitionIncident, instance=True))
+
+
+@pytest.fixture
+def acting_for() -> Acting:
+    return Acting()
+
+
+@pytest.fixture
+def complete_action() -> MagicMock:
+    return cast(MagicMock, create_autospec(ports.CompleteAction, instance=True))
+
+
+@pytest.fixture
+def take() -> MagicMock:
+    return cast(MagicMock, create_autospec(ports.TakeAction, instance=True))
+
+
+@pytest.fixture
+def still_wanted() -> MagicMock:
+    wanted = cast(MagicMock, create_autospec(IsStillWanted, instance=True))
+    wanted.return_value = True
+
+    return wanted
+
+
+@pytest.fixture
+def resuming() -> ports.Resuming:
+    """What a resumed walk reads and carries on with, each answering as a claim
+    that nothing landed and a change still Argus's would - until a case says
+    otherwise."""
+    return resuming_nobody_checks()
+
+
+@pytest.fixture
+def advance_action() -> MagicMock:
+    return cast(MagicMock, create_autospec(ports.AdvanceAction, instance=True))
+
+
+@pytest.fixture
+def owe_a_put_back() -> MagicMock:
+    return cast(MagicMock, create_autospec(ports.OweAPutBack, instance=True))
 
 
 @pytest.fixture(scope="session")
