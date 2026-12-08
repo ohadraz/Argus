@@ -1,326 +1,30 @@
+"""Whether an incident has ended, and at which minute, read off the window's
+own minutes rather than off anything Argus did (spec §7.3, §16).
+
+Internal to `core.anomaly`, which re-exports what a caller outside the package
+uses.
+"""
+
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
-from datetime import datetime, timedelta
+from collections.abc import Sequence
 from itertools import groupby
 from math import inf
 from statistics import median
-from typing import Final, NamedTuple
 
-from core.models.metrics import RULE_READING_FIELD, MetricBucket, RuleReading
+from core.anomaly.departing import (
+    THE_QUIETEST_MINUTES,
+    AnomalyThresholds,
+    departure_threshold,
+    minutes_above,
+    minutes_departed,
+    persisted_runs,
+    run_length_from,
+    the_judged_series,
+    the_readings_in,
+)
+from core.models.metrics import MetricBucket
 from core.timestamps import parse_iso
-
-# The span every measured onset is dated to: the metrics' minute.
-_A_MINUTE: Final = timedelta(minutes=1)
-
-# Five of a bucket's series are judged here - the error rate, the median, the
-# 95th, the 99th and the memory in use - and the rest are retrieved without being
-# judged. That is a decision rather than an omission, and utilisation is the case
-# that makes it worth writing down: CPU tracks traffic, so a departure test over
-# it dates an onset at the minute the load arrived, which is minutes before
-# anything was wrong and sometimes a busy stretch where nothing ever was. A heap
-# that departs its baseline departs it for a reason no traffic pattern explains,
-# which is why that gauge is judged and this one is not.
-#
-# What a saturated service does to its customers is latency, and the five below
-# already see that. So `cpu_used_cores`, `cpu_limit_cores`, `request_volume` and
-# `cache_hit_ratio` are read by whoever is diagnosing and are no part of the
-# judgement that there is an incident at all - see `_departure_threshold`, which
-# refuses to derive a floor from the reported volume for a related reason.
-#
-# A sixth series is judged where a window carries it: the one the paging rule
-# evaluates, read in the rule's own direction. It is there because a rule can
-# page on something none of the five can show - a model's confident share, a
-# refusal rate - and a window judged on the five alone would call that alarm
-# false. A series worse below its line is judged negated, so that "above the
-# bar departs" holds for it as it does for the other five, and a minute it does
-# not cover is no reading rather than a low one.
-
-# The smallest wobble a baseline is credited with, as a fraction of the
-# baseline itself. A window of identical minutes has zero measured spread, so
-# without this floor every minute after it would sit infinitely many
-# deviations away and the first rounding artefact would read as an incident.
-# Relative rather than absolute for the same reason the whole rule is
-# relative: 10% of a 0.5% error rate and 10% of an 8% one are both "quiet".
-_MINIMUM_SPREAD_AS_FRACTION_OF_BASELINE = 0.1
-
-# Where in the quiet stretch the baseline's spread is read off. High enough to
-# reach the calm window's own worst minutes, which is what the spread has to
-# cover - the alternative, an average deviation, is dragged to zero by a
-# metric that only takes a few distinct values. A sampled error rate is
-# exactly that: 200 requests a minute quantises it into half-percent steps, so
-# most quiet minutes report the identical figure and the average deviation
-# between them is zero however much the rate actually moves.
-_QUIET_SPREAD_QUANTILE = 0.9
-
-# How many of a series' own steps a reading may move before the move is
-# evidence rather than quantisation. Two, because one is the smallest change
-# the series can express at all: a rate over two hundred requests reports 1.0%
-# and 1.5% and nothing between, so a single step apart is what two identical
-# minutes look like when one of them caught one more failure.
-_WITHIN_THE_NOISE_OF_ITS_OWN_STEPS = 2.0
-
-# How much of a window its opening is taken to be. A tenth, bounded below at
-# three minutes, and both bounds are load-bearing. Longer, and the opening
-# reaches into a departure that really is visible - a window whose calm first
-# fifth is followed by a step gets read as having no start at all. Shorter, and
-# a climb older than the window clears the threshold too far in to be
-# recognised as one. Below three minutes there are too few readings to say
-# anything about a spread at all, which is what bites on the short windows a
-# demo actually serves.
-_OPENING_AS_FRACTION_OF_WINDOW = 0.1
-_SHORTEST_OPENING = 3
-
-# The smallest wobble the opening's baseline is credited with. Far above the
-# figure the quiet half is held to, because the two stretches are measured with
-# very different confidence: half a window has seen the metric's range, and
-# three or four minutes have not. A sampled error rate quantised into
-# half-percent steps can read 0.5% for the window's first minutes and 1.0% for
-# the next ten without anything having happened, and a short stretch has no way
-# to know that - so the floor stands in for the noise those minutes were too
-# few to observe. Measured: below about 0.35 that drift reads as an onset;
-# above about 0.5 a real climb is dated late.
-_MINIMUM_OPENING_SPREAD_AS_FRACTION_OF_BASELINE = 0.4
-
-# How far past the opening an onset has to land before it is believed as a
-# start rather than reported as a lower bound. An onset nearer than this was
-# measured against minutes that are themselves part of the climb: the baseline
-# rose with the fault, and the first minute that cleared it says where the
-# window happens to open, not where anything began. Twice, because a ramp
-# measured against an opening of `n` minutes clears its own threshold at about
-# `1.7n` - so anything inside `2n` is the shape of a window that opened
-# mid-climb, and anything beyond it is a start the window can actually show.
-_OPENINGS_BEFORE_A_START_IS_VISIBLE = 2
-
-
-class _CalmStretch(NamedTuple):
-    """Which minutes of a window are taken to be calm, and how little spread
-    they may be credited with.
-
-    Two of these exist and a departure under either is a departure. Ordered by
-    value, the window's lowest half is the calm stretch - which is what keeps an
-    older, already-resolved departure in the same window from being read as the
-    current one. Ordered by time, the window's opening is the calm stretch -
-    which is what makes a gradual climb visible at all, since the value-ordered
-    calm half of a ramp *is* the early ramp and the spread derived from it is
-    the slope rather than the noise.
-
-    The floor travels with the stretch rather than being one number for the
-    module, because it is a statement about how much the stretch has seen. So
-    does `spread`, and for the same reason: the two stretches are different
-    shapes of evidence and a spread read the same way from both is wrong about
-    one of them.
-
-    The value-ordered half is a sample of ordinary minutes with the incident
-    removed, so what a bar has to clear is how far those minutes range - and
-    reading a quantile *inside* the lowest half never looks at an ordinary
-    minute at all. The opening is a stretch of consecutive time that may be
-    rising, so its range is the slope rather than the noise, and a bar built
-    from it would grow with the very climb it is there to date.
-    """
-
-    minutes: Callable[[Sequence[float]], list[float]]
-    minimum_spread_as_fraction_of_baseline: float
-    spread: Callable[[Sequence[float], float], float]
-
-
-class AnomalyThresholds(NamedTuple):
-    """Where the algorithm draws its three lines.
-
-    A domain value, not a slice of `Settings`: this module decides what counts
-    as an incident starting and what counts as recovery, and a rule of that
-    kind has no business knowing how Argus is configured. The caller already
-    holds the numbers - the same arrangement `status_after(state, max_rounds)`
-    has, and for the same reason.
-
-    Required at every call, with no default. A default here would mean any
-    caller left unwired silently gets these numbers instead of the deployment's,
-    and the environment variable would stop taking effect without a single test
-    going red - the test environment runs on these values anyway.
-    """
-
-    deviations_from_baseline: float
-    persistence_minutes: int
-    recovery_fraction_of_the_rise: float
-
-
-def find_onset(buckets: Sequence[MetricBucket],
-               thresholds: AnomalyThresholds) -> str | None:
-    """The `bucket_id` of the minute the incident started, or `None` when no
-    minute in the window departs from the rest (spec §16).
-
-    The window's own calm stretch is the baseline, so a service that idles at
-    0.5% errors and one that idles at 8% are both judged against themselves.
-    Returns a `bucket_id` because that is the wire-format minute a
-    `get_log_lines` window is anchored on - no separate onset scheme to keep
-    in sync.
-
-    A single departed minute is not an onset. An incident is a state the
-    service stays in - it is still broken the minute after it broke - where a
-    measurement that departs alone has, by the next minute, already recovered.
-    Anchoring on one of those points the whole investigation at a minute
-    nothing happened in, and every widening reaches further away from the
-    incident rather than towards it. So the onset is the first minute of a run
-    that lasts (`anomaly_persistence_minutes`), and a run still going when the
-    window ends counts however short it is - an incident that began a minute
-    ago has not failed to persist, it has yet to be given the chance.
-
-    The *latest* such run rather than the first, for the same reason the onset
-    is a run at all. The window is hours wide, and a service that departs
-    briefly and comes back has had an incident that is over: dating the current
-    one from it would put the onset before minutes the service was measurably
-    healthy in, and every window derived from that onset - the logs read, the
-    changes considered, the money counted - would cover mostly calm time. The
-    state the service is in now began the last time it entered it - reached back
-    across every pause the service keeps taking, because a pause that recurs is
-    no recovery, and a service broken two minutes in three entered its state
-    where the flapping began (`_back_across_the_pauses_it_keeps_taking`).
-
-    The question is asked of both calm stretches and the earlier answer is
-    taken. The two ask different things of the same numbers - one what is
-    unusual for this service, the other when this window stopped looking like
-    its own beginning - and a fault that ramps is invisible to the first: its
-    lowest half by value *is* the early climb, so the baseline rises with the
-    fault and the spread derived from it is the slope. Neither answer is
-    discarded, because a window holding an older resolved departure needs the
-    value-ordered one to keep from dating the current incident from it.
-    """
-    against_the_quiet_half = _the_onset_against(
-        buckets, thresholds, _THE_QUIETEST_MINUTES
-    )
-    against_the_opening = _the_start_the_opening_can_claim(
-        _the_onset_against(buckets, thresholds, _THE_WINDOWS_OPENING), len(buckets)
-    )
-    found = [
-        index
-        for index in (against_the_quiet_half, against_the_opening)
-        if index is not None
-    ]
-
-    return buckets[min(found)].bucket_id if found else None
-
-
-def the_end_of_the_onset(onset: datetime) -> datetime:
-    """The latest instant a change can have come and still have begun an
-    incident whose onset is `onset`.
-
-    The end of its minute where the onset is dated to one, as every measured
-    onset is (`find_onset` answers a minute's bucket): a flag switched on a few
-    seconds into a minute breaks that minute, so the change comes after the
-    minute's start and began what the minute shows. The onset itself where it
-    is dated to its second, as only an alert's stated onset can be: a change
-    after that instant came after the incident began.
-    """
-    if onset.second or onset.microsecond:
-        return onset
-
-    return onset + _A_MINUTE
-
-
-def _the_onset_against(buckets: Sequence[MetricBucket],
-                       thresholds: AnomalyThresholds,
-                       calm: _CalmStretch) -> int | None:
-    """Which minute one calm stretch dates the incident from, or `None` if it
-    sees no departure that persisted."""
-    departures = _departures(buckets, thresholds, calm)
-    required = thresholds.persistence_minutes
-
-    for index in reversed(range(len(departures))):
-        if not departures[index] or (index > 0 and departures[index - 1]):
-            continue
-
-        length = _run_length_from(departures, index)
-
-        if length >= required or index + length == len(departures):
-            return _back_across_the_pauses_it_keeps_taking(departures, index, thresholds)
-
-    return None
-
-
-def _back_across_the_pauses_it_keeps_taking(departures: Sequence[bool],
-                                            index: int,
-                                            thresholds: AnomalyThresholds) -> int:
-    """Where the incident whose latest run begins at `index` began, reached back
-    across every pause shorter than the clear stretch a recovery from it has to
-    show.
-
-    The latest run is the onset because a service that departs and comes back
-    has had an incident that is over - and a pause the service keeps taking is
-    not one. A capacity that will not settle is broken two minutes in three, and
-    read run by run its incident began a minute before the window ended: every
-    figure measured from that onset covered one minute of a quarter of an hour.
-    Whether a pause ended the incident is the question recovery already answers,
-    so it is asked the same way - `_clear_minutes_a_recovery_has_to_show` - and a
-    pause shorter than that answer is the incident still going on.
-
-    Measured rather than set, for the reason the recovery's wait is: a bridge of
-    one minute fits two bad minutes for one good and is wrong about the next
-    ratio. Read from where the incident first persisted, as the recovery's is,
-    so strays in the calm before it are no rhythm of its own. Only runs that are
-    themselves a state are joined: a minute departing alone is not an incident,
-    and a pause before it is not one the incident took. Where no pause recurs a
-    recovery asks for one clear minute, no pause is shorter, and the latest run
-    stands - every incident that does not flap is dated as before.
-    """
-    persisted_from = next(_persisted_runs(departures, thresholds), None)
-    if persisted_from is None:
-        return index
-
-    clear_minutes = _clear_minutes_a_recovery_has_to_show(departures[persisted_from:])
-
-    while index > persisted_from:
-        before = index - 1
-        while before >= 0 and not departures[before]:
-            before -= 1
-
-        if before < 0 or index - before - 1 >= clear_minutes:
-            return index
-
-        start = before
-        while start > 0 and departures[start - 1]:
-            start -= 1
-
-        if _run_length_from(departures, start) < thresholds.persistence_minutes:
-            return index
-
-        index = start
-
-    return index
-
-
-def _the_start_the_opening_can_claim(index: int | None,
-                                     window_length: int) -> int | None:
-    """The opening's answer, or the window's first minute when that answer
-    lands too near the opening to have been measured against calm.
-
-    A baseline drawn from minutes that are themselves climbing rises with the
-    fault, so the first minute to clear it says where the window happens to
-    open and not where anything began. The honest answer is then the earliest
-    minute there is, reported as the lower bound it is - which is exactly what
-    tells the Investigator to read further back rather than believe this one.
-    """
-    if index is None:
-        return None
-
-    visible_from = _OPENINGS_BEFORE_A_START_IS_VISIBLE * _opening_length(window_length)
-
-    return index if index >= visible_from else 0
-
-
-def earliest_bucket_is_anomalous(buckets: Sequence[MetricBucket],
-                                 thresholds: AnomalyThresholds) -> bool:
-    """Whether the window opens already inside the incident - the structural
-    trigger for widening the next iteration (spec §9).
-
-    True means no calm stretch is visible: the baseline is off the left edge,
-    so the onset predates everything retrieved and the next iteration has to
-    reach further back. An empty window has no earliest bucket and so cannot
-    show one.
-    """
-    if not buckets:
-        return False
-
-    return find_onset(buckets, thresholds) == buckets[0].bucket_id
 
 
 def has_recovered_since(buckets: Sequence[MetricBucket],
@@ -363,7 +67,7 @@ def has_recovered_since(buckets: Sequence[MetricBucket],
 
     The whole window is passed down rather than the minutes since `moment`,
     because how long a recovery has to hold for is read off the incident - see
-    `_clear_minutes_a_recovery_has_to_show` - and the minutes since an action
+    `clear_minutes_a_recovery_has_to_show` - and the minutes since an action
     are the one stretch that cannot say.
 
     `moment` is passed down as well, and for the opposite reason: the level the
@@ -385,46 +89,6 @@ def has_recovered_since(buckets: Sequence[MetricBucket],
     return _stays_clear_of_the_incident(
         buckets, still_the_incident, from_index, thresholds
     )
-
-
-def has_a_departure_in_it(buckets: Sequence[MetricBucket],
-                          thresholds: AnomalyThresholds) -> bool:
-    """Whether this window holds an incident for a recovery to be measured against.
-
-    The third question asked of one window, and the one that keeps the first from
-    answering about a world it has no evidence of. `has_recovered_since` reports
-    every minute of a flat window as recovered, which is true of the minutes and
-    says nothing about whether anything was ever wrong - so a caller reading it
-    alone confirms whatever was just done on the strength of a window that was
-    never evidence of anything.
-
-    A sibling asked first rather than a wider answer from that one, which is the
-    shape this module already chose for the same class of defect: `has_a_reading_since`
-    exists because a `False` from the recovery question covered a service nobody
-    watched and a service that has not come back. One mechanism applied twice is
-    worth more than two mechanisms for one problem.
-
-    Takes no moment, and that absence is the design rather than an omission. The
-    natural reading of a moment here would be "a departure *before* it", and that
-    is a state the module deliberately supports: `_the_incidents_own_level` falls
-    back to every departed minute in the window precisely because an action can
-    land at or before the first departed minute, and a flapping capacity asked from
-    every minute in turn does exactly that. A predicate answering `False` there
-    would stop a caller judging a window that plainly holds an incident. What a
-    caller needs to know is whether *this window* holds one, which is a question
-    about the window and not about the action dividing it.
-
-    The same bar `find_onset` holds, by using it rather than by a comment
-    promising the bars match. A single departed minute is not an incident - it has,
-    by the next minute, already come back - and two rules disagreeing about that
-    would leave a caller told there is something to judge and an onset finder that
-    never found it.
-
-    It knows nothing about how an incident was dated or what was done about it.
-    Both belong to the layers above a metrics rule, and a predicate taught either
-    would be this module reaching into them.
-    """
-    return find_onset(buckets, thresholds) is not None
 
 
 def has_a_reading_since(buckets: Sequence[MetricBucket], moment: str) -> bool:
@@ -489,10 +153,10 @@ def minutes_a_recovery_must_hold(buckets: Sequence[MetricBucket],
     One for any window with no rhythm in it, which is nearly all of them, so
     nothing about the ordinary case gets slower. A verdict is reached the moment
     the clear minutes have been seen; this only says when to stop waiting for
-    them. See `_clear_minutes_a_recovery_has_to_show` for where the number comes
+    them. See `clear_minutes_a_recovery_has_to_show` for where the number comes
     from and why it is a recurrence rather than a maximum.
     """
-    return _clear_minutes_a_recovery_has_to_show(
+    return clear_minutes_a_recovery_has_to_show(
         _departures_from_the_incident(buckets, thresholds)
     )
 
@@ -554,7 +218,7 @@ def find_recovery(buckets: Sequence[MetricBucket],
     `_the_incidents_own_level`.
 
     How long a recovery has to hold for is *not* bounded the same way, and the
-    asymmetry is deliberate. `_clear_minutes_a_recovery_has_to_show` reads its
+    asymmetry is deliberate. `clear_minutes_a_recovery_has_to_show` reads its
     gaps off the departures across the whole window, because a rhythm that began
     shortly before the action has repeated only after it and gaps bounded here
     would not see it. What makes that safe is recurrence rather than a boundary:
@@ -602,9 +266,11 @@ def find_recovery(buckets: Sequence[MetricBucket],
         if still_the_incident[index]:
             continue
 
-        clear = [not unwell for unwell in _the_unwell_minutes(buckets, still_the_incident,
-                                                               thresholds)]
-        if _run_length_from(clear, index) < clear_minutes:
+        clear = [
+            not unwell
+            for unwell in _the_unwell_minutes(buckets, still_the_incident, thresholds)
+        ]
+        if run_length_from(clear, index) < clear_minutes:
             continue
 
         if _stays_clear_of_the_incident(
@@ -644,7 +310,7 @@ def find_back_to_normal(buckets: Sequence[MetricBucket],
     an onset. Where nothing persisted there is nothing to come back from, and
     `since` itself is back.
 
-    Held for the clear minutes `_clear_minutes_a_recovery_has_to_show` measures,
+    Held for the clear minutes `clear_minutes_a_recovery_has_to_show` measures,
     because a service flapping across its range is not back at the first minute
     it happens to be inside it.
 
@@ -664,11 +330,11 @@ def find_back_to_normal(buckets: Sequence[MetricBucket],
 
     moved = [
         departed for departed in (
-            _minutes_above(values, _departure_threshold(_read(values), thresholds,
-                                                        _THE_QUIETEST_MINUTES))
-            for values in _the_judged_series(buckets)
+            minutes_above(values, departure_threshold(the_readings_in(values), thresholds,
+                                                      THE_QUIETEST_MINUTES))
+            for values in the_judged_series(buckets)
         )
-        if any(run < start for run in _persisted_runs(departed, thresholds))
+        if any(run < start for run in persisted_runs(departed, thresholds))
     ]
     inside = [
         not any(series[index] for series in moved)
@@ -678,7 +344,7 @@ def find_back_to_normal(buckets: Sequence[MetricBucket],
     hold = minutes_a_recovery_must_hold(buckets, thresholds)
 
     return next((buckets[index].bucket_id for index in range(start, len(buckets))
-                 if _run_length_from(inside, index) >= hold), None)
+                 if run_length_from(inside, index) >= hold), None)
 
 
 def _where_the_incident_persisted_from(buckets: Sequence[MetricBucket],
@@ -697,7 +363,7 @@ def _where_the_incident_persisted_from(buckets: Sequence[MetricBucket],
     a window that is still climbing when it ends has no clear stretch after its
     departure, so the candidate scan has nothing to report whichever stretch
     found the start. Reading the ceiling answered the same way, since
-    `_departure_threshold` is given the quiet half there too.
+    `departure_threshold` is given the quiet half there too.
 
     The run rather than the first departed minute. `still_the_incident` used to
     carry the persistence test for free, because a series with no persisted run
@@ -709,8 +375,8 @@ def _where_the_incident_persisted_from(buckets: Sequence[MetricBucket],
     every other minute, and one minute departing alone - both of which reported
     a recovery where nothing had persisted.
     """
-    return next(_persisted_runs(_departures(buckets, thresholds, _THE_QUIETEST_MINUTES),
-                                thresholds), None)
+    return next(persisted_runs(minutes_departed(buckets, thresholds, THE_QUIETEST_MINUTES),
+                               thresholds), None)
 
 
 def _stays_clear_of_the_incident(buckets: Sequence[MetricBucket],
@@ -748,7 +414,7 @@ def _stays_clear_of_the_incident(buckets: Sequence[MetricBucket],
     six is recovered on none of them, and two minutes confirms a mitigation in the
     middle of a lull.
 
-    So the number is measured instead - `_clear_minutes_a_recovery_has_to_show`.
+    So the number is measured instead - `clear_minutes_a_recovery_has_to_show`.
 
     Which minutes count as unwell is the other half, and it turns on whether
     anything in this window persisted. Where something did, the incident has a
@@ -767,7 +433,7 @@ def _stays_clear_of_the_incident(buckets: Sequence[MetricBucket],
     this window has evidence in, and the branch exists because "nothing is at the
     incident's level" means two opposite things - a service genuinely back at its
     baseline, and a service nobody can get a level from because it never holds
-    still. See `_clear_minutes_a_recovery_has_to_show` for what the second kind is
+    still. See `clear_minutes_a_recovery_has_to_show` for what the second kind is
     then asked for.
 
     The departed side keeps the allowance it has, and must. A lone departed minute
@@ -795,12 +461,12 @@ def _the_unwell_minutes(buckets: Sequence[MetricBucket],
     see `_stays_clear_of_the_incident`, which says why the two are one question.
     """
     if _where_the_incident_persisted_from(buckets, thresholds) is None:
-        return _departures(buckets, thresholds, _THE_QUIETEST_MINUTES)
+        return minutes_departed(buckets, thresholds, THE_QUIETEST_MINUTES)
 
     return list(still_the_incident)
 
 
-def _clear_minutes_a_recovery_has_to_show(departures: Sequence[bool]) -> int:
+def clear_minutes_a_recovery_has_to_show(departures: Sequence[bool]) -> int:
     """How many clear minutes in a row this service has to hold before a
     recovery counts.
 
@@ -857,7 +523,7 @@ def _departures_from_the_incident(buckets: Sequence[MetricBucket],
     """Which minutes departed, from where the incident first persisted onwards -
     or across the whole window, where nothing in it persisted.
 
-    What `_clear_minutes_a_recovery_has_to_show` reads its rhythm off, and cut
+    What `clear_minutes_a_recovery_has_to_show` reads its rhythm off, and cut
     for the reason recurrence alone does not cover. A well service draws the
     occasional minute clear of its own quietest half's bar, and recurrence makes
     one such minute harmless - but strays that happen to fall at equal spacing
@@ -873,7 +539,7 @@ def _departures_from_the_incident(buckets: Sequence[MetricBucket],
     persisted, because that is the window a flapping service produces: there is
     no calm before it to cut, and every departure in it is the rhythm.
     """
-    departures = _departures(buckets, thresholds, _THE_QUIETEST_MINUTES)
+    departures = minutes_departed(buckets, thresholds, THE_QUIETEST_MINUTES)
     persisted_from = _where_the_incident_persisted_from(buckets, thresholds)
 
     return departures if persisted_from is None else departures[persisted_from:]
@@ -955,7 +621,7 @@ def _stays_clear_for_long_enough_to_be_a_recovery(
     """Whether any run of clear minutes reaches `clear_minutes_required`.
 
     Takes the number rather than the thresholds, because it is not one of them -
-    it is measured from the incident by `_clear_minutes_a_recovery_has_to_show`,
+    it is measured from the incident by `clear_minutes_a_recovery_has_to_show`,
     and a function that read it off `AnomalyThresholds` here would be the fixed
     number this stopped being.
 
@@ -970,7 +636,7 @@ def _stays_clear_for_long_enough_to_be_a_recovery(
     window has no onset: there is nothing here to have lasted.
     """
     return any(
-        _run_length_from([not elevated for elevated in still_the_incident], index)
+        run_length_from([not elevated for elevated in still_the_incident], index)
         >= clear_minutes_required
         for index in range(len(still_the_incident))
     )
@@ -1007,8 +673,8 @@ def _minutes_still_at_the_incidents_level(
         return []
 
     each_series = [
-        _minutes_above(values, _subsided_threshold(values, thresholds, the_action))
-        for values in _the_judged_series(buckets)
+        minutes_above(values, _subsided_threshold(values, thresholds, the_action))
+        for values in the_judged_series(buckets)
     ]
 
     return [any(minute) for minute in zip(*each_series, strict=True)]
@@ -1061,10 +727,10 @@ def _subsided_threshold(values: Sequence[float | None],
     of clock positions against the fixture, and on any incident that leaves one
     of the five judged signals flat.
 
-    The margin is not missed. It already lives in the departure bar, where
-    `_WITHIN_THE_NOISE_OF_ITS_OWN_STEPS` floors the spread at two of whatever the
-    quiet stretch resolves, so a minute inside its own noise does not depart in
-    the first place and never reaches the run this asks about.
+    The margin is not missed. It already lives in the departure bar, whose
+    spread `departing` floors at two of whatever the quiet stretch resolves, so a
+    minute inside its own noise does not depart in the first place and never
+    reaches the run this asks about.
 
     Deliberately not `find_onset`'s allowance for a run still going when the
     window ends. That allowance credits a final run of any length, so one noisy
@@ -1100,8 +766,8 @@ def _subsided_threshold(values: Sequence[float | None],
     stating: recovery becomes harder to claim on a spiky incident and identical
     on a flat one.
     """
-    departed = _departure_threshold(_read(values), thresholds, _THE_QUIETEST_MINUTES)
-    above = _minutes_above(values, departed)
+    departed = departure_threshold(the_readings_in(values), thresholds, THE_QUIETEST_MINUTES)
+    above = minutes_above(values, departed)
 
     if not _departs_for_long_enough_to_be_the_incident(above, thresholds):
         return inf
@@ -1166,26 +832,6 @@ def _the_incidents_own_level(values: Sequence[float | None],
     return median(its_history or [value for _, value in departed_minutes])
 
 
-def _minutes_above(values: Sequence[float | None], ceiling: float) -> list[bool]:
-    """Which of one series' minutes are above `ceiling`, in window order.
-
-    The one place a reading is compared to a bar, and that is the point of it.
-    Both questions this module asks about a signal - did it depart, and has it
-    fallen back - are asked of the same comparison, and they were spelled
-    separately: `_departures` ored five inline comparisons and kept no record of
-    which series departed, so the exclusion had to derive the fact again from a
-    maximum. The two spellings then disagreed, and the disagreement was the bug.
-
-    One series rather than five, because who wants the five ored together is the
-    caller's question and not this one's. `_departures` ors them; the exclusion
-    asks about the single series it is being asked about.
-
-    A minute with no reading is never above anything. Only the rule's series has
-    such minutes, and a minute nobody read is not evidence of the incident.
-    """
-    return [value is not None and value > ceiling for value in values]
-
-
 def _departs_for_long_enough_to_be_the_incident(departures: Sequence[bool],
                                                 thresholds: AnomalyThresholds) -> bool:
     """Whether any run of departed minutes is long enough to be a state rather
@@ -1208,308 +854,4 @@ def _departs_for_long_enough_to_be_the_incident(departures: Sequence[bool],
     has to prove is asked differently, because starting an incident and ending
     one are different questions.
     """
-    return next(_persisted_runs(departures, thresholds), None) is not None
-
-
-def _departures(buckets: Sequence[MetricBucket],
-                thresholds: AnomalyThresholds,
-                calm: _CalmStretch) -> list[bool]:
-    """Whether each minute, in window order, has left the baseline on error
-    rate, any of the three latency quantiles, memory, or the paging rule's own
-    series where the window carries it.
-
-    All of them are checked because different failures move different metrics -
-    a bad flag spikes errors, a slow dependency does not, and a leak moves
-    neither until it has been climbing for hours. Memory is a leak's earliest
-    and clearest signal, and it runs ahead of the latency and the errors it
-    eventually causes: a detector reading only those would date every leak at
-    the minute it became a user-visible failure.
-
-    The three quantiles are three signals rather than one for the same reason.
-    A fault that removes a fast path lives entirely in the median; a fault
-    reaching a few requests in a hundred is below the p95 by arithmetic and
-    lives entirely in the tail. Each is an incident the others cannot see.
-    """
-    if not buckets:
-        return []
-
-    each_series = [
-        _minutes_above(values, _departure_threshold(_read(values), thresholds, calm))
-        for values in _the_judged_series(buckets)
-    ]
-
-    return [any(minute) for minute in zip(*each_series, strict=True)]
-
-
-# The five series a departure can appear in, each beside the name it is reported
-# under.
-#
-# One declaration carrying both halves, because both are now read. The arithmetic
-# below asks these five whether a signal moved; a consumer reporting that nothing
-# moved has to say what it asked, and a claim that nothing departed is worth
-# exactly as much as the signals behind it. Two lists - values here, names
-# somewhere else - would be one fact said twice, and the copy that drifted would
-# be the one nobody can check: a disproof naming a signal nobody judged reads
-# exactly like one naming a signal that was.
-_THE_SERIES_A_DEPARTURE_APPEARS_IN: tuple[
-    tuple[str, Callable[[MetricBucket], float]], ...
-] = (
-    ("error_rate", lambda bucket: bucket.error_rate),
-    ("p50_ms", lambda bucket: float(bucket.p50_ms)),
-    ("p95_ms", lambda bucket: float(bucket.p95_ms)),
-    ("p99_ms", lambda bucket: float(bucket.p99_ms)),
-    ("memory_used_bytes", lambda bucket: float(bucket.memory_used_bytes))
-)
-
-# What those five are called, for whoever has to say which signals were judged.
-#
-# Public where the pairs above are not: a caller reporting a judgement needs the
-# names and has no business with the accessors, and a module reading a bucket for
-# itself is a module not using this one's judgement at all.
-THE_JUDGED_SIGNALS: tuple[str, ...] = tuple(
-    name for name, _ in _THE_SERIES_A_DEPARTURE_APPEARS_IN
-)
-
-
-# What the paging rule's own series is reported under, beside the five.
-_THE_RULES_SERIES = RULE_READING_FIELD
-
-
-def signals_judged_in(buckets: Sequence[MetricBucket]) -> tuple[str, ...]:
-    """The signals this window is judged on: the five, and the paging rule's own
-    series wherever a minute of the window carries it.
-
-    Per window rather than a constant, because the sixth is there only where the
-    window was read for a rule whose series could be followed - and a disproof
-    naming a signal the window never held reads exactly like one naming a signal
-    it judged.
-    """
-    if _carries_the_rules_series(buckets):
-        return (*THE_JUDGED_SIGNALS, _THE_RULES_SERIES)
-
-    return THE_JUDGED_SIGNALS
-
-
-def _the_judged_series(buckets: Sequence[MetricBucket]) -> list[list[float | None]]:
-    """One window read as the series a departure can appear in.
-
-    Named once, because every question about whether a signal moved is asked of
-    these same series and an answer derived from fewer of them would be a
-    different rule wearing this one's name. The five always; the rule's series
-    where the window carries it, turned so that worse is higher.
-    """
-    five: list[list[float | None]] = [
-        [read(bucket) for bucket in buckets]
-        for _, read in _THE_SERIES_A_DEPARTURE_APPEARS_IN
-    ]
-
-    if not _carries_the_rules_series(buckets):
-        return five
-
-    return [*five, [_oriented(bucket.rule_reading) for bucket in buckets]]
-
-
-def _carries_the_rules_series(buckets: Sequence[MetricBucket]) -> bool:
-    return any(bucket.rule_reading is not None for bucket in buckets)
-
-
-def _oriented(reading: RuleReading | None) -> float | None:
-    """A rule reading turned so that higher is worse, or `None` where the minute
-    carries none."""
-    if reading is None:
-        return None
-
-    return reading.value if reading.worse_when == "above" else -reading.value
-
-
-def _read(values: Sequence[float | None]) -> list[float]:
-    """The readings a series actually has, in window order - what a baseline is
-    drawn from. A minute with no reading has no place in one."""
-    return [value for value in values if value is not None]
-
-
-def _run_length_from(departures: Sequence[bool], start: int) -> int:
-    """How many consecutive minutes stay departed from `start` onwards."""
-    length = 0
-
-    while start + length < len(departures) and departures[start + length]:
-        length += 1
-
-    return length
-
-
-def _persisted_runs(departures: Sequence[bool],
-                    thresholds: AnomalyThresholds) -> Iterator[int]:
-    """Where each run of departed minutes long enough to be a state begins, in
-    window order - `anomaly_persistence_minutes` or more, and a run cut off by the
-    window's end held to that like any other."""
-    for start, departed in enumerate(departures):
-        if (departed and (start == 0 or not departures[start - 1])
-                and _run_length_from(departures, start) >= thresholds.persistence_minutes):
-            yield start
-
-
-def _departure_threshold(values: Sequence[float],
-                         thresholds: AnomalyThresholds,
-                         calm: _CalmStretch) -> float:
-    """The value a minute has to exceed to count as the incident, derived
-    from the stretch of the window `calm` takes to be quiet.
-
-    The baseline is taken from part of the window rather than from all of it:
-    the incident's own minutes are in there too, and they are exactly the ones
-    that would drag a whole-window average up and hide the onset. A median
-    rather than a mean for the same reason - one 30% minute moves a mean, and
-    moves a median not at all.
-
-    How the spread is read belongs to the stretch, because the two stretches are
-    different shapes of evidence - see `_CalmStretch`.
-
-    The value-ordered half reads its range, and that is the correction to this
-    function's history of being wrong. That stretch is the window's lowest half
-    *by value*, so a quantile taken inside it is still below the middle of the
-    series: the 90th percentile of the lowest half is about the 45th of the
-    whole, and the distance from there to the 25th is not a measure of how far
-    ordinary minutes reach. It cannot be, because it never looks at one. On a
-    rate sampled over a couple of hundred requests and quantised into
-    half-percent steps the two quantiles land on the identical figure, the
-    measured spread is exactly zero, and the bar falls back on a floor of a
-    tenth of the baseline - a few thousandths above a level calm minutes clear
-    five times over.
-
-    The cost was paid at both ends. Calm windows reported an onset in a little
-    over half of all runs, and a deployment rollback that had genuinely
-    ended an incident was refused, because the error rate - which never moves
-    in that scenario at all - read as still elevated on every minute after it.
-
-    Neither stretch reaches above the lowest half of the window, and that is
-    deliberate. Taking the window's own upper quantile would measure the fault
-    rather than the noise: a flag toggle putting a tenth of the window at thirty
-    percent errors would set a bar no incident could ever clear.
-
-    Floored twice over, and the second floor is the one that matters on a short
-    window. A stretch of four quantised minutes has a range of one step or none,
-    so the range degenerates exactly where the quantile did - and the fraction
-    of the baseline that catches it is a tenth of one percent, which is nothing.
-    A series only resolves differences the size of its own step, so a departure
-    inside a couple of those is a departure the measurement cannot claim to have
-    seen. Read from the series rather than from `request_volume`, because the
-    reported volume is not always the number of requests a rate was actually
-    measured over, and a floor derived from an overstated one is no floor.
-    """
-    deviations = thresholds.deviations_from_baseline
-
-    quiet = calm.minutes(values)
-    baseline = median(quiet)
-    spread = max(
-        calm.spread(quiet, baseline),
-        abs(baseline) * calm.minimum_spread_as_fraction_of_baseline,
-        _WITHIN_THE_NOISE_OF_ITS_OWN_STEPS * _what_the_series_resolves(quiet)
-    )
-
-    return baseline + deviations * spread
-
-
-def is_within_its_own_noise(rise: float, quiet: Sequence[float]) -> bool:
-    """Whether `rise` is no more than two of the steps `quiet` - a series'
-    calm readings - moves in: a move the series cannot claim to have seen, by
-    the floor the departure bar puts on its spread."""
-    return rise <= _WITHIN_THE_NOISE_OF_ITS_OWN_STEPS * _what_the_series_resolves(quiet)
-
-
-def _what_the_series_resolves(quiet: Sequence[float]) -> float:
-    """The finest difference these readings actually distinguish.
-
-    The smallest gap between two distinct values. A rate sampled over two
-    hundred requests moves in half-percent steps whatever it reports its volume
-    as, and this is what says so. Continuous enough series answer with the
-    millisecond they are rounded to, which floors nothing.
-
-    Asked of the quiet stretch rather than of the whole window, because a
-    smallest gap is only a quantisation step among readings that are all
-    ordinary. Across a whole window the two nearest distinct values may be the
-    calm level and the incident's, and a floor built from that measures the
-    fault and then hides it.
-
-    Zero where every reading is identical, which is right: a series that never
-    moved offers no evidence about how far it moves, and the other two floors
-    are what stand in for that.
-    """
-    distinct = sorted(set(quiet))
-    gaps = [later - earlier for earlier, later in zip(distinct, distinct[1:], strict=False)]
-
-    return min(gaps) if gaps else 0.0
-
-
-def _the_quietest_minutes(values: Sequence[float]) -> list[float]:
-    """The window's lowest half by value, in order."""
-    return sorted(values)[: max(1, len(values) // 2)]
-
-
-def _the_windows_opening(values: Sequence[float]) -> list[float]:
-    """The window's earliest minutes, sorted so a spread can be read off them.
-
-    Earliest among the minutes the series was read in, because the caller drops
-    the unread ones first - and deliberately. A rule's series first read partway
-    into the window is judged from its own first readings; cut by position
-    instead, its opening is empty, and a climb after ten calm read minutes went
-    undated where this order dates it.
-    """
-    return sorted(values[: _opening_length(len(values))])
-
-
-def _opening_length(window_length: int) -> int:
-    """How many of a window's earliest minutes are taken to be its opening."""
-    return max(
-        _SHORTEST_OPENING, round(window_length * _OPENING_AS_FRACTION_OF_WINDOW)
-    )
-
-
-def _how_far_the_quiet_minutes_range(quiet: Sequence[float],
-                                     _baseline: float) -> float:
-    """The distance from the quietest minute to the least quiet one.
-
-    Two-sided, which a quantile taken inside the lowest half cannot be, and
-    safe from the incident, which is not in that half by construction.
-    """
-    return max(quiet) - min(quiet)
-
-
-def _how_far_the_opening_climbs(opening: Sequence[float],
-                                baseline: float) -> float:
-    """How far the opening's worst minutes sit above its median.
-
-    Not its range, because these minutes are consecutive rather than selected:
-    an opening that is already rising has a range equal to its own slope, and a
-    bar built from that grows with the climb it exists to date - which is how a
-    ramp filling the whole window came to report a confident start in the middle
-    of itself.
-    """
-    return _quantile(opening, _QUIET_SPREAD_QUANTILE) - baseline
-
-
-# What is unusual for this service, and what this window looked like when it
-# began. Neither is discarded in favour of the other: the first is what tells an
-# older resolved departure from the current one, the second is the only one that
-# can see a climb.
-_THE_QUIETEST_MINUTES = _CalmStretch(
-    minutes=_the_quietest_minutes,
-    minimum_spread_as_fraction_of_baseline=_MINIMUM_SPREAD_AS_FRACTION_OF_BASELINE,
-    spread=_how_far_the_quiet_minutes_range
-)
-_THE_WINDOWS_OPENING = _CalmStretch(
-    minutes=_the_windows_opening,
-    minimum_spread_as_fraction_of_baseline=(
-        _MINIMUM_OPENING_SPREAD_AS_FRACTION_OF_BASELINE
-    ),
-    spread=_how_far_the_opening_climbs
-)
-
-
-def _quantile(sorted_values: Sequence[float], quantile: float) -> float:
-    """The value at `quantile` of an already-sorted sequence, by nearest rank.
-
-    Nearest rank rather than an interpolating quantile because the values are
-    a handful of quantised measurements: interpolating between two of them
-    invents a rate the service never reported.
-    """
-    return sorted_values[round(quantile * (len(sorted_values) - 1))]
+    return next(persisted_runs(departures, thresholds), None) is not None

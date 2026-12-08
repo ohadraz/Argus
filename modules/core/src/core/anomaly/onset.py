@@ -1,0 +1,257 @@
+"""When an incident began, and whether a window holds one at all (spec §16).
+
+Internal to `core.anomaly`, which re-exports what a caller outside the package
+uses.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import datetime, timedelta
+from typing import Final
+
+from core.anomaly.departing import (
+    THE_QUIETEST_MINUTES,
+    THE_WINDOWS_OPENING,
+    AnomalyThresholds,
+    CalmStretch,
+    minutes_departed,
+    opening_length,
+    persisted_runs,
+    run_length_from,
+)
+from core.anomaly.recovery import clear_minutes_a_recovery_has_to_show
+from core.models.metrics import MetricBucket
+
+# The span every measured onset is dated to: the metrics' minute.
+_A_MINUTE: Final = timedelta(minutes=1)
+
+# How far past the opening an onset has to land before it is believed as a
+# start rather than reported as a lower bound. An onset nearer than this was
+# measured against minutes that are themselves part of the climb: the baseline
+# rose with the fault, and the first minute that cleared it says where the
+# window happens to open, not where anything began. Twice, because a ramp
+# measured against an opening of `n` minutes clears its own threshold at about
+# `1.7n` - so anything inside `2n` is the shape of a window that opened
+# mid-climb, and anything beyond it is a start the window can actually show.
+_OPENINGS_BEFORE_A_START_IS_VISIBLE = 2
+
+
+def find_onset(buckets: Sequence[MetricBucket],
+               thresholds: AnomalyThresholds) -> str | None:
+    """The `bucket_id` of the minute the incident started, or `None` when no
+    minute in the window departs from the rest (spec §16).
+
+    The window's own calm stretch is the baseline, so a service that idles at
+    0.5% errors and one that idles at 8% are both judged against themselves.
+    Returns a `bucket_id` because that is the wire-format minute a
+    `get_log_lines` window is anchored on - no separate onset scheme to keep
+    in sync.
+
+    A single departed minute is not an onset. An incident is a state the
+    service stays in - it is still broken the minute after it broke - where a
+    measurement that departs alone has, by the next minute, already recovered.
+    Anchoring on one of those points the whole investigation at a minute
+    nothing happened in, and every widening reaches further away from the
+    incident rather than towards it. So the onset is the first minute of a run
+    that lasts (`anomaly_persistence_minutes`), and a run still going when the
+    window ends counts however short it is - an incident that began a minute
+    ago has not failed to persist, it has yet to be given the chance.
+
+    The *latest* such run rather than the first, for the same reason the onset
+    is a run at all. The window is hours wide, and a service that departs
+    briefly and comes back has had an incident that is over: dating the current
+    one from it would put the onset before minutes the service was measurably
+    healthy in, and every window derived from that onset - the logs read, the
+    changes considered, the money counted - would cover mostly calm time. The
+    state the service is in now began the last time it entered it - reached back
+    across every pause the service keeps taking, because a pause that recurs is
+    no recovery, and a service broken two minutes in three entered its state
+    where the flapping began (`_back_across_the_pauses_it_keeps_taking`).
+
+    The question is asked of both calm stretches and the earlier answer is
+    taken. The two ask different things of the same numbers - one what is
+    unusual for this service, the other when this window stopped looking like
+    its own beginning - and a fault that ramps is invisible to the first: its
+    lowest half by value *is* the early climb, so the baseline rises with the
+    fault and the spread derived from it is the slope. Neither answer is
+    discarded, because a window holding an older resolved departure needs the
+    value-ordered one to keep from dating the current incident from it.
+    """
+    against_the_quiet_half = _the_onset_against(
+        buckets, thresholds, THE_QUIETEST_MINUTES
+    )
+    against_the_opening = _the_start_the_opening_can_claim(
+        _the_onset_against(buckets, thresholds, THE_WINDOWS_OPENING), len(buckets)
+    )
+    found = [
+        index
+        for index in (against_the_quiet_half, against_the_opening)
+        if index is not None
+    ]
+
+    return buckets[min(found)].bucket_id if found else None
+
+
+def the_end_of_the_onset(onset: datetime) -> datetime:
+    """The latest instant a change can have come and still have begun an
+    incident whose onset is `onset`.
+
+    The end of its minute where the onset is dated to one, as every measured
+    onset is (`find_onset` answers a minute's bucket): a flag switched on a few
+    seconds into a minute breaks that minute, so the change comes after the
+    minute's start and began what the minute shows. The onset itself where it
+    is dated to its second, as only an alert's stated onset can be: a change
+    after that instant came after the incident began.
+    """
+    if onset.second or onset.microsecond:
+        return onset
+
+    return onset + _A_MINUTE
+
+
+def _the_onset_against(buckets: Sequence[MetricBucket],
+                       thresholds: AnomalyThresholds,
+                       calm: CalmStretch) -> int | None:
+    """Which minute one calm stretch dates the incident from, or `None` if it
+    sees no departure that persisted."""
+    departures = minutes_departed(buckets, thresholds, calm)
+    required = thresholds.persistence_minutes
+
+    for index in reversed(range(len(departures))):
+        if not departures[index] or (index > 0 and departures[index - 1]):
+            continue
+
+        length = run_length_from(departures, index)
+
+        if length >= required or index + length == len(departures):
+            return _back_across_the_pauses_it_keeps_taking(departures, index, thresholds)
+
+    return None
+
+
+def _back_across_the_pauses_it_keeps_taking(departures: Sequence[bool],
+                                            index: int,
+                                            thresholds: AnomalyThresholds) -> int:
+    """Where the incident whose latest run begins at `index` began, reached back
+    across every pause shorter than the clear stretch a recovery from it has to
+    show.
+
+    The latest run is the onset because a service that departs and comes back
+    has had an incident that is over - and a pause the service keeps taking is
+    not one. A capacity that will not settle is broken two minutes in three, and
+    read run by run its incident began a minute before the window ended: every
+    figure measured from that onset covered one minute of a quarter of an hour.
+    Whether a pause ended the incident is the question recovery already answers,
+    so it is asked the same way - `clear_minutes_a_recovery_has_to_show` - and a
+    pause shorter than that answer is the incident still going on.
+
+    Measured rather than set, for the reason the recovery's wait is: a bridge of
+    one minute fits two bad minutes for one good and is wrong about the next
+    ratio. Read from where the incident first persisted, as the recovery's is,
+    so strays in the calm before it are no rhythm of its own. Only runs that are
+    themselves a state are joined: a minute departing alone is not an incident,
+    and a pause before it is not one the incident took. Where no pause recurs a
+    recovery asks for one clear minute, no pause is shorter, and the latest run
+    stands - every incident that does not flap is dated as before.
+    """
+    persisted_from = next(persisted_runs(departures, thresholds), None)
+    if persisted_from is None:
+        return index
+
+    clear_minutes = clear_minutes_a_recovery_has_to_show(departures[persisted_from:])
+
+    while index > persisted_from:
+        before = index - 1
+        while before >= 0 and not departures[before]:
+            before -= 1
+
+        if before < 0 or index - before - 1 >= clear_minutes:
+            return index
+
+        start = before
+        while start > 0 and departures[start - 1]:
+            start -= 1
+
+        if run_length_from(departures, start) < thresholds.persistence_minutes:
+            return index
+
+        index = start
+
+    return index
+
+
+def _the_start_the_opening_can_claim(index: int | None,
+                                     window_length: int) -> int | None:
+    """The opening's answer, or the window's first minute when that answer
+    lands too near the opening to have been measured against calm.
+
+    A baseline drawn from minutes that are themselves climbing rises with the
+    fault, so the first minute to clear it says where the window happens to
+    open and not where anything began. The honest answer is then the earliest
+    minute there is, reported as the lower bound it is - which is exactly what
+    tells the Investigator to read further back rather than believe this one.
+    """
+    if index is None:
+        return None
+
+    visible_from = _OPENINGS_BEFORE_A_START_IS_VISIBLE * opening_length(window_length)
+
+    return index if index >= visible_from else 0
+
+
+def earliest_bucket_is_anomalous(buckets: Sequence[MetricBucket],
+                                 thresholds: AnomalyThresholds) -> bool:
+    """Whether the window opens already inside the incident - the structural
+    trigger for widening the next iteration (spec §9).
+
+    True means no calm stretch is visible: the baseline is off the left edge,
+    so the onset predates everything retrieved and the next iteration has to
+    reach further back. An empty window has no earliest bucket and so cannot
+    show one.
+    """
+    if not buckets:
+        return False
+
+    return find_onset(buckets, thresholds) == buckets[0].bucket_id
+
+
+def has_a_departure_in_it(buckets: Sequence[MetricBucket],
+                          thresholds: AnomalyThresholds) -> bool:
+    """Whether this window holds an incident for a recovery to be measured against.
+
+    The third question asked of one window, and the one that keeps the first from
+    answering about a world it has no evidence of. `has_recovered_since` reports
+    every minute of a flat window as recovered, which is true of the minutes and
+    says nothing about whether anything was ever wrong - so a caller reading it
+    alone confirms whatever was just done on the strength of a window that was
+    never evidence of anything.
+
+    A sibling asked first rather than a wider answer from that one, which is the
+    shape this package already chose for the same class of defect:
+    `has_a_reading_since` exists because a `False` from the recovery question
+    covered a service nobody watched and a service that has not come back. One
+    mechanism applied twice is worth more than two mechanisms for one problem.
+
+    Takes no moment, and that absence is the design rather than an omission. The
+    natural reading of a moment here would be "a departure *before* it", and that
+    is a state the package deliberately supports: the incident's own level in
+    `recovery` falls back to every departed minute in the window precisely
+    because an action can land at or before the first departed minute, and a
+    flapping capacity asked from every minute in turn does exactly that. A
+    predicate answering `False` there would stop a caller judging a window that
+    plainly holds an incident. What a caller needs to know is whether *this
+    window* holds one, which is a question about the window and not about the
+    action dividing it.
+
+    The same bar `find_onset` holds, by using it rather than by a comment
+    promising the bars match. A single departed minute is not an incident - it has,
+    by the next minute, already come back - and two rules disagreeing about that
+    would leave a caller told there is something to judge and an onset finder that
+    never found it.
+
+    It knows nothing about how an incident was dated or what was done about it.
+    Both belong to the layers above a metrics rule, and a predicate taught either
+    would be this module reaching into them.
+    """
+    return find_onset(buckets, thresholds) is not None

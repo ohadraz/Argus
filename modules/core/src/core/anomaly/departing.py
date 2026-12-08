@@ -1,0 +1,458 @@
+"""Whether a minute departs from the window's calm: which series are judged, the
+bar each has to clear, and how long a run of departed minutes has to last to be
+a state rather than noise.
+
+Internal to `core.anomaly`. An onset and a recovery both read which minutes
+departed off this module, so neither decides that for itself.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator, Sequence
+from statistics import median
+from typing import NamedTuple
+
+from core.models.metrics import RULE_READING_FIELD, MetricBucket, RuleReading
+
+# Five of a bucket's series are judged here - the error rate, the median, the
+# 95th, the 99th and the memory in use - and the rest are retrieved without being
+# judged. That is a decision rather than an omission, and utilisation is the case
+# that makes it worth writing down: CPU tracks traffic, so a departure test over
+# it dates an onset at the minute the load arrived, which is minutes before
+# anything was wrong and sometimes a busy stretch where nothing ever was. A heap
+# that departs its baseline departs it for a reason no traffic pattern explains,
+# which is why that gauge is judged and this one is not.
+#
+# What a saturated service does to its customers is latency, and the five below
+# already see that. So `cpu_used_cores`, `cpu_limit_cores`, `request_volume` and
+# `cache_hit_ratio` are read by whoever is diagnosing and are no part of the
+# judgement that there is an incident at all - see `departure_threshold`, which
+# refuses to derive a floor from the reported volume for a related reason.
+#
+# A sixth series is judged where a window carries it: the one the paging rule
+# evaluates, read in the rule's own direction. It is there because a rule can
+# page on something none of the five can show - a model's confident share, a
+# refusal rate - and a window judged on the five alone would call that alarm
+# false. A series worse below its line is judged negated, so that "above the
+# bar departs" holds for it as it does for the other five, and a minute it does
+# not cover is no reading rather than a low one.
+
+# The smallest wobble a baseline is credited with, as a fraction of the
+# baseline itself. A window of identical minutes has zero measured spread, so
+# without this floor every minute after it would sit infinitely many
+# deviations away and the first rounding artefact would read as an incident.
+# Relative rather than absolute for the same reason the whole rule is
+# relative: 10% of a 0.5% error rate and 10% of an 8% one are both "quiet".
+_MINIMUM_SPREAD_AS_FRACTION_OF_BASELINE = 0.1
+
+# Where in the quiet stretch the baseline's spread is read off. High enough to
+# reach the calm window's own worst minutes, which is what the spread has to
+# cover - the alternative, an average deviation, is dragged to zero by a
+# metric that only takes a few distinct values. A sampled error rate is
+# exactly that: 200 requests a minute quantises it into half-percent steps, so
+# most quiet minutes report the identical figure and the average deviation
+# between them is zero however much the rate actually moves.
+_QUIET_SPREAD_QUANTILE = 0.9
+
+# How many of a series' own steps a reading may move before the move is
+# evidence rather than quantisation. Two, because one is the smallest change
+# the series can express at all: a rate over two hundred requests reports 1.0%
+# and 1.5% and nothing between, so a single step apart is what two identical
+# minutes look like when one of them caught one more failure.
+_WITHIN_THE_NOISE_OF_ITS_OWN_STEPS = 2.0
+
+# How much of a window its opening is taken to be. A tenth, bounded below at
+# three minutes, and both bounds are load-bearing. Longer, and the opening
+# reaches into a departure that really is visible - a window whose calm first
+# fifth is followed by a step gets read as having no start at all. Shorter, and
+# a climb older than the window clears the threshold too far in to be
+# recognised as one. Below three minutes there are too few readings to say
+# anything about a spread at all, which is what bites on the short windows a
+# demo actually serves.
+_OPENING_AS_FRACTION_OF_WINDOW = 0.1
+_SHORTEST_OPENING = 3
+
+# The smallest wobble the opening's baseline is credited with. Far above the
+# figure the quiet half is held to, because the two stretches are measured with
+# very different confidence: half a window has seen the metric's range, and
+# three or four minutes have not. A sampled error rate quantised into
+# half-percent steps can read 0.5% for the window's first minutes and 1.0% for
+# the next ten without anything having happened, and a short stretch has no way
+# to know that - so the floor stands in for the noise those minutes were too
+# few to observe. Measured: below about 0.35 that drift reads as an onset;
+# above about 0.5 a real climb is dated late.
+_MINIMUM_OPENING_SPREAD_AS_FRACTION_OF_BASELINE = 0.4
+
+
+class CalmStretch(NamedTuple):
+    """Which minutes of a window are taken to be calm, and how little spread
+    they may be credited with.
+
+    Two of these exist and a departure under either is a departure. Ordered by
+    value, the window's lowest half is the calm stretch - which is what keeps an
+    older, already-resolved departure in the same window from being read as the
+    current one. Ordered by time, the window's opening is the calm stretch -
+    which is what makes a gradual climb visible at all, since the value-ordered
+    calm half of a ramp *is* the early ramp and the spread derived from it is
+    the slope rather than the noise.
+
+    The floor travels with the stretch rather than being one number for the
+    module, because it is a statement about how much the stretch has seen. So
+    does `spread`, and for the same reason: the two stretches are different
+    shapes of evidence and a spread read the same way from both is wrong about
+    one of them.
+
+    The value-ordered half is a sample of ordinary minutes with the incident
+    removed, so what a bar has to clear is how far those minutes range - and
+    reading a quantile *inside* the lowest half never looks at an ordinary
+    minute at all. The opening is a stretch of consecutive time that may be
+    rising, so its range is the slope rather than the noise, and a bar built
+    from it would grow with the very climb it is there to date.
+    """
+
+    minutes: Callable[[Sequence[float]], list[float]]
+    minimum_spread_as_fraction_of_baseline: float
+    spread: Callable[[Sequence[float], float], float]
+
+
+class AnomalyThresholds(NamedTuple):
+    """Where the algorithm draws its three lines.
+
+    A domain value, not a slice of `Settings`: this package decides what counts
+    as an incident starting and what counts as recovery, and a rule of that
+    kind has no business knowing how Argus is configured. The caller already
+    holds the numbers - the same arrangement `status_after(state, max_rounds)`
+    has, and for the same reason.
+
+    Required at every call, with no default. A default here would mean any
+    caller left unwired silently gets these numbers instead of the deployment's,
+    and the environment variable would stop taking effect without a single test
+    going red - the test environment runs on these values anyway.
+    """
+
+    deviations_from_baseline: float
+    persistence_minutes: int
+    recovery_fraction_of_the_rise: float
+
+
+def minutes_above(values: Sequence[float | None], ceiling: float) -> list[bool]:
+    """Which of one series' minutes are above `ceiling`, in window order.
+
+    The one place a reading is compared to a bar, and that is the point of it.
+    Both questions this package asks about a signal - did it depart, and has it
+    fallen back - are asked of the same comparison, and they were spelled
+    separately: `minutes_departed` ored five inline comparisons and kept no record
+    of which series departed, so the exclusion had to derive the fact again from
+    a maximum. The two spellings then disagreed, and the disagreement was the bug.
+
+    One series rather than five, because who wants the five ored together is the
+    caller's question and not this one's. `minutes_departed` ors them; the
+    exclusion in `recovery` asks about the single series it is being asked about.
+
+    A minute with no reading is never above anything. Only the rule's series has
+    such minutes, and a minute nobody read is not evidence of the incident.
+    """
+    return [value is not None and value > ceiling for value in values]
+
+
+def minutes_departed(buckets: Sequence[MetricBucket],
+                     thresholds: AnomalyThresholds,
+                     calm: CalmStretch) -> list[bool]:
+    """Whether each minute, in window order, has left the baseline on error
+    rate, any of the three latency quantiles, memory, or the paging rule's own
+    series where the window carries it.
+
+    All of them are checked because different failures move different metrics -
+    a bad flag spikes errors, a slow dependency does not, and a leak moves
+    neither until it has been climbing for hours. Memory is a leak's earliest
+    and clearest signal, and it runs ahead of the latency and the errors it
+    eventually causes: a detector reading only those would date every leak at
+    the minute it became a user-visible failure.
+
+    The three quantiles are three signals rather than one for the same reason.
+    A fault that removes a fast path lives entirely in the median; a fault
+    reaching a few requests in a hundred is below the p95 by arithmetic and
+    lives entirely in the tail. Each is an incident the others cannot see.
+    """
+    if not buckets:
+        return []
+
+    each_series = [
+        minutes_above(values, departure_threshold(the_readings_in(values), thresholds, calm))
+        for values in the_judged_series(buckets)
+    ]
+
+    return [any(minute) for minute in zip(*each_series, strict=True)]
+
+
+# The five series a departure can appear in, each beside the name it is reported
+# under.
+#
+# One declaration carrying both halves, because both are now read. The arithmetic
+# below asks these five whether a signal moved; a consumer reporting that nothing
+# moved has to say what it asked, and a claim that nothing departed is worth
+# exactly as much as the signals behind it. Two lists - values here, names
+# somewhere else - would be one fact said twice, and the copy that drifted would
+# be the one nobody can check: a disproof naming a signal nobody judged reads
+# exactly like one naming a signal that was.
+_THE_SERIES_A_DEPARTURE_APPEARS_IN: tuple[
+    tuple[str, Callable[[MetricBucket], float]], ...
+] = (
+    ("error_rate", lambda bucket: bucket.error_rate),
+    ("p50_ms", lambda bucket: float(bucket.p50_ms)),
+    ("p95_ms", lambda bucket: float(bucket.p95_ms)),
+    ("p99_ms", lambda bucket: float(bucket.p99_ms)),
+    ("memory_used_bytes", lambda bucket: float(bucket.memory_used_bytes))
+)
+
+# What those five are called, for whoever has to say which signals were judged.
+#
+# Public where the pairs above are not: a caller reporting a judgement needs the
+# names and has no business with the accessors, and a module reading a bucket for
+# itself is a module not using this one's judgement at all.
+THE_JUDGED_SIGNALS: tuple[str, ...] = tuple(
+    name for name, _ in _THE_SERIES_A_DEPARTURE_APPEARS_IN
+)
+
+# What the paging rule's own series is reported under, beside the five.
+_THE_RULES_SERIES = RULE_READING_FIELD
+
+
+def signals_judged_in(buckets: Sequence[MetricBucket]) -> tuple[str, ...]:
+    """The signals this window is judged on: the five, and the paging rule's own
+    series wherever a minute of the window carries it.
+
+    Per window rather than a constant, because the sixth is there only where the
+    window was read for a rule whose series could be followed - and a disproof
+    naming a signal the window never held reads exactly like one naming a signal
+    it judged.
+    """
+    if _carries_the_rules_series(buckets):
+        return (*THE_JUDGED_SIGNALS, _THE_RULES_SERIES)
+
+    return THE_JUDGED_SIGNALS
+
+
+def the_judged_series(buckets: Sequence[MetricBucket]) -> list[list[float | None]]:
+    """One window read as the series a departure can appear in.
+
+    Named once, because every question about whether a signal moved is asked of
+    these same series and an answer derived from fewer of them would be a
+    different rule wearing this one's name. The five always; the rule's series
+    where the window carries it, turned so that worse is higher.
+    """
+    five: list[list[float | None]] = [
+        [read(bucket) for bucket in buckets]
+        for _, read in _THE_SERIES_A_DEPARTURE_APPEARS_IN
+    ]
+
+    if not _carries_the_rules_series(buckets):
+        return five
+
+    return [*five, [_oriented(bucket.rule_reading) for bucket in buckets]]
+
+
+def _carries_the_rules_series(buckets: Sequence[MetricBucket]) -> bool:
+    return any(bucket.rule_reading is not None for bucket in buckets)
+
+
+def _oriented(reading: RuleReading | None) -> float | None:
+    """A rule reading turned so that higher is worse, or `None` where the minute
+    carries none."""
+    if reading is None:
+        return None
+
+    return reading.value if reading.worse_when == "above" else -reading.value
+
+
+def the_readings_in(values: Sequence[float | None]) -> list[float]:
+    """The readings a series actually has, in window order - what a baseline is
+    drawn from. A minute with no reading has no place in one."""
+    return [value for value in values if value is not None]
+
+
+def run_length_from(departures: Sequence[bool], start: int) -> int:
+    """How many consecutive minutes stay departed from `start` onwards."""
+    length = 0
+
+    while start + length < len(departures) and departures[start + length]:
+        length += 1
+
+    return length
+
+
+def persisted_runs(departures: Sequence[bool],
+                   thresholds: AnomalyThresholds) -> Iterator[int]:
+    """Where each run of departed minutes long enough to be a state begins, in
+    window order - `anomaly_persistence_minutes` or more, and a run cut off by the
+    window's end held to that like any other."""
+    for start, departed in enumerate(departures):
+        if (departed and (start == 0 or not departures[start - 1])
+                and run_length_from(departures, start) >= thresholds.persistence_minutes):
+            yield start
+
+
+def departure_threshold(values: Sequence[float],
+                        thresholds: AnomalyThresholds,
+                        calm: CalmStretch) -> float:
+    """The value a minute has to exceed to count as the incident, derived
+    from the stretch of the window `calm` takes to be quiet.
+
+    The baseline is taken from part of the window rather than from all of it:
+    the incident's own minutes are in there too, and they are exactly the ones
+    that would drag a whole-window average up and hide the onset. A median
+    rather than a mean for the same reason - one 30% minute moves a mean, and
+    moves a median not at all.
+
+    How the spread is read belongs to the stretch, because the two stretches are
+    different shapes of evidence - see `CalmStretch`.
+
+    The value-ordered half reads its range, and that is the correction to this
+    function's history of being wrong. That stretch is the window's lowest half
+    *by value*, so a quantile taken inside it is still below the middle of the
+    series: the 90th percentile of the lowest half is about the 45th of the
+    whole, and the distance from there to the 25th is not a measure of how far
+    ordinary minutes reach. It cannot be, because it never looks at one. On a
+    rate sampled over a couple of hundred requests and quantised into
+    half-percent steps the two quantiles land on the identical figure, the
+    measured spread is exactly zero, and the bar falls back on a floor of a
+    tenth of the baseline - a few thousandths above a level calm minutes clear
+    five times over.
+
+    The cost was paid at both ends. Calm windows reported an onset in a little
+    over half of all runs, and a deployment rollback that had genuinely
+    ended an incident was refused, because the error rate - which never moves
+    in that scenario at all - read as still elevated on every minute after it.
+
+    Neither stretch reaches above the lowest half of the window, and that is
+    deliberate. Taking the window's own upper quantile would measure the fault
+    rather than the noise: a flag toggle putting a tenth of the window at thirty
+    percent errors would set a bar no incident could ever clear.
+
+    Floored twice over, and the second floor is the one that matters on a short
+    window. A stretch of four quantised minutes has a range of one step or none,
+    so the range degenerates exactly where the quantile did - and the fraction
+    of the baseline that catches it is a tenth of one percent, which is nothing.
+    A series only resolves differences the size of its own step, so a departure
+    inside a couple of those is a departure the measurement cannot claim to have
+    seen. Read from the series rather than from `request_volume`, because the
+    reported volume is not always the number of requests a rate was actually
+    measured over, and a floor derived from an overstated one is no floor.
+    """
+    deviations = thresholds.deviations_from_baseline
+
+    quiet = calm.minutes(values)
+    baseline = median(quiet)
+    spread = max(
+        calm.spread(quiet, baseline),
+        abs(baseline) * calm.minimum_spread_as_fraction_of_baseline,
+        _WITHIN_THE_NOISE_OF_ITS_OWN_STEPS * _what_the_series_resolves(quiet)
+    )
+
+    return baseline + deviations * spread
+
+
+def is_within_its_own_noise(rise: float, quiet: Sequence[float]) -> bool:
+    """Whether `rise` is no more than two of the steps `quiet` - a series'
+    calm readings - moves in: a move the series cannot claim to have seen, by
+    the floor the departure bar puts on its spread."""
+    return rise <= _WITHIN_THE_NOISE_OF_ITS_OWN_STEPS * _what_the_series_resolves(quiet)
+
+
+def _what_the_series_resolves(quiet: Sequence[float]) -> float:
+    """The finest difference these readings actually distinguish.
+
+    The smallest gap between two distinct values. A rate sampled over two
+    hundred requests moves in half-percent steps whatever it reports its volume
+    as, and this is what says so. Continuous enough series answer with the
+    millisecond they are rounded to, which floors nothing.
+
+    Asked of the quiet stretch rather than of the whole window, because a
+    smallest gap is only a quantisation step among readings that are all
+    ordinary. Across a whole window the two nearest distinct values may be the
+    calm level and the incident's, and a floor built from that measures the
+    fault and then hides it.
+
+    Zero where every reading is identical, which is right: a series that never
+    moved offers no evidence about how far it moves, and the other two floors
+    are what stand in for that.
+    """
+    distinct = sorted(set(quiet))
+    gaps = [later - earlier for earlier, later in zip(distinct, distinct[1:], strict=False)]
+
+    return min(gaps) if gaps else 0.0
+
+
+def _the_quietest_minutes(values: Sequence[float]) -> list[float]:
+    """The window's lowest half by value, in order."""
+    return sorted(values)[: max(1, len(values) // 2)]
+
+
+def _the_windows_opening(values: Sequence[float]) -> list[float]:
+    """The window's earliest minutes, sorted so a spread can be read off them.
+
+    Earliest among the minutes the series was read in, because the caller drops
+    the unread ones first - and deliberately. A rule's series first read partway
+    into the window is judged from its own first readings; cut by position
+    instead, its opening is empty, and a climb after ten calm read minutes went
+    undated where this order dates it.
+    """
+    return sorted(values[: opening_length(len(values))])
+
+
+def opening_length(window_length: int) -> int:
+    """How many of a window's earliest minutes are taken to be its opening."""
+    return max(
+        _SHORTEST_OPENING, round(window_length * _OPENING_AS_FRACTION_OF_WINDOW)
+    )
+
+
+def _how_far_the_quiet_minutes_range(quiet: Sequence[float],
+                                     _baseline: float) -> float:
+    """The distance from the quietest minute to the least quiet one.
+
+    Two-sided, which a quantile taken inside the lowest half cannot be, and
+    safe from the incident, which is not in that half by construction.
+    """
+    return max(quiet) - min(quiet)
+
+
+def _how_far_the_opening_climbs(opening: Sequence[float],
+                                baseline: float) -> float:
+    """How far the opening's worst minutes sit above its median.
+
+    Not its range, because these minutes are consecutive rather than selected:
+    an opening that is already rising has a range equal to its own slope, and a
+    bar built from that grows with the climb it exists to date - which is how a
+    ramp filling the whole window came to report a confident start in the middle
+    of itself.
+    """
+    return _quantile(opening, _QUIET_SPREAD_QUANTILE) - baseline
+
+
+# What is unusual for this service, and what this window looked like when it
+# began. Neither is discarded in favour of the other: the first is what tells an
+# older resolved departure from the current one, the second is the only one that
+# can see a climb.
+THE_QUIETEST_MINUTES = CalmStretch(
+    minutes=_the_quietest_minutes,
+    minimum_spread_as_fraction_of_baseline=_MINIMUM_SPREAD_AS_FRACTION_OF_BASELINE,
+    spread=_how_far_the_quiet_minutes_range
+)
+THE_WINDOWS_OPENING = CalmStretch(
+    minutes=_the_windows_opening,
+    minimum_spread_as_fraction_of_baseline=(
+        _MINIMUM_OPENING_SPREAD_AS_FRACTION_OF_BASELINE
+    ),
+    spread=_how_far_the_opening_climbs
+)
+
+
+def _quantile(sorted_values: Sequence[float], quantile: float) -> float:
+    """The value at `quantile` of an already-sorted sequence, by nearest rank.
+
+    Nearest rank rather than an interpolating quantile because the values are
+    a handful of quantised measurements: interpolating between two of them
+    invents a rate the service never reported.
+    """
+    return sorted_values[round(quantile * (len(sorted_values) - 1))]

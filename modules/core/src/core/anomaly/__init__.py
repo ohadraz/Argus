@@ -1,0 +1,43 @@
+"""Reading a window of minutes for an incident: when it began, whether it has
+ended, and the signals both are judged on (spec §16).
+
+`departing` says which minutes departed - the series judged, the bar each has
+to clear, and how long a run of them has to last to be a state; `onset` dates
+the start, and `recovery` the end. A caller names this package and nothing under it.
+"""
+
+from core.anomaly.departing import (
+    THE_JUDGED_SIGNALS,
+    AnomalyThresholds,
+    is_within_its_own_noise,
+    signals_judged_in,
+)
+from core.anomaly.onset import (
+    earliest_bucket_is_anomalous,
+    find_onset,
+    has_a_departure_in_it,
+    the_end_of_the_onset,
+)
+from core.anomaly.recovery import (
+    find_back_to_normal,
+    find_recovery,
+    has_a_reading_since,
+    has_recovered_since,
+    minutes_a_recovery_must_hold,
+)
+
+__all__ = [
+    "THE_JUDGED_SIGNALS",
+    "AnomalyThresholds",
+    "earliest_bucket_is_anomalous",
+    "find_back_to_normal",
+    "find_onset",
+    "find_recovery",
+    "has_a_departure_in_it",
+    "has_a_reading_since",
+    "has_recovered_since",
+    "is_within_its_own_noise",
+    "minutes_a_recovery_must_hold",
+    "signals_judged_in",
+    "the_end_of_the_onset"
+]
