@@ -14,7 +14,15 @@ values, and returns values; what puts tags around them belongs to whoever is
 doing the showing.
 """
 
-from narration.actions import for_the_candidate, whether_it_can_be_put_back
+from narration.actions import (
+    for_the_candidate,
+    what_the_action_does,
+    what_to_do,
+    what_was_done,
+    what_was_not_done,
+    what_was_tried,
+    whether_it_can_be_put_back,
+)
 from narration.clock import a_minute, a_moment, a_window, is_a_moment
 from narration.days import A_DAY_SAID, said_as_a_day, said_as_a_time, the_day_said
 from narration.detection import shorter_than_the_rules_wait, the_detection_lesson_said
@@ -49,11 +57,6 @@ from narration.narrating import (
     each_wait_told_once,
     said_as_meant,
     said_in_full,
-    what_the_action_does,
-    what_to_do,
-    what_was_done,
-    what_was_not_done,
-    what_was_tried,
     where_a_report_came_from,
 )
 from narration.prose import InstantInProse, said_plainly, the_instants_in
