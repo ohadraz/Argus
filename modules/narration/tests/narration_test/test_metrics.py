@@ -25,12 +25,17 @@ in order, not as each row is built.
 
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Final
+
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core.models import MetricBucket, RuleReading
 from narration.metrics import BucketRow, a_bucket_row, in_minute_order
 
 THE_RATE_A_MINUTE_IS_MARKED_AT = 0.05
+# How far either side of the mark a rate is put to fall clearly on that side.
+SOME_MARGIN = 0.01
 SOME_ERROR_RATE = 0.31
 DONT_CARE_ERROR_RATE = 0.01
 
@@ -65,11 +70,21 @@ A_REPLACEMENT_STARTED_AT = SOME_PROCESS_STARTED_AT + 90
 # back leaves it. Any earlier moment would do.
 AN_OLDER_PROCESS_STARTED_AT = SOME_PROCESS_STARTED_AT - 90
 
+# Which way the paging rule's series gets worse: the row shows the value alike
+# either way.
+DONT_CARE_DIRECTION: Final = "above"
+
+# The latencies and volume of a minute, which no test here sets.
+DONT_CARE_P50_MS = 120
+DONT_CARE_P95_MS = 240
+DONT_CARE_P99_MS = 420
+DONT_CARE_REQUEST_VOLUME = 200
+
 
 @pytest.mark.unit
 def test_a_minute_over_the_threshold_is_marked() -> None:
     # The mark a reader scanning ninety rows actually navigates by.
-    a_rate_over_the_threshold = THE_RATE_A_MINUTE_IS_MARKED_AT + 0.01
+    a_rate_over_the_threshold = THE_RATE_A_MINUTE_IS_MARKED_AT + SOME_MARGIN
 
     Scenario() \
         .given(a_bad_minute := _a_bucket(error_rate=a_rate_over_the_threshold)) \
@@ -81,7 +96,7 @@ def test_a_minute_over_the_threshold_is_marked() -> None:
 def test_a_minute_under_the_threshold_is_not_marked() -> None:
     # Most of the window is this. A page that marked ordinary trade would be a
     # page with nothing to find.
-    a_rate_under_the_threshold = THE_RATE_A_MINUTE_IS_MARKED_AT - 0.01
+    a_rate_under_the_threshold = THE_RATE_A_MINUTE_IS_MARKED_AT - SOME_MARGIN
 
     Scenario() \
         .given(a_quiet_minute := _a_bucket(error_rate=a_rate_under_the_threshold)) \
@@ -109,7 +124,7 @@ def test_a_minute_keeps_its_own_identity_and_gains_a_clock_time() -> None:
     # `bucket_id` is what the row is keyed and linked by - a finding's link
     # lands on it - so it stays exactly as it arrived. `when` is that same
     # identity said out loud, for a reader beside a wall clock.
-    the_clock_time_it_reads_as = SOME_MINUTE[11:16]
+    the_clock_time_it_reads_as = datetime.fromisoformat(SOME_MINUTE).strftime("%H:%M")
 
     Scenario() \
         .given(a_minute := _a_bucket(bucket_id=SOME_MINUTE)) \
@@ -228,7 +243,7 @@ def test_a_minute_carrying_the_rules_reading_shows_its_value() -> None:
 
     Scenario() \
         .given(a_minute_read_for_a_rule := _a_bucket(
-            rule_reading=RuleReading(value=some_share, worse_when="below")
+            rule_reading=RuleReading(value=some_share, worse_when=DONT_CARE_DIRECTION)
         )) \
         .when(lambda: a_bucket_row(a_minute_read_for_a_rule)) \
         .then(_it_shows_the_rules_reading("0.882"))
@@ -244,7 +259,7 @@ def test_a_reading_in_the_thousands_is_shown_whole() -> None:
 
     Scenario() \
         .given(a_slow_minute := _a_bucket(
-            rule_reading=RuleReading(value=some_latency, worse_when="above")
+            rule_reading=RuleReading(value=some_latency, worse_when=DONT_CARE_DIRECTION)
         )) \
         .when(lambda: a_bucket_row(a_slow_minute)) \
         .then(_it_shows_the_rules_reading("1696"))
@@ -258,7 +273,7 @@ def test_a_small_fraction_keeps_three_figures_without_an_exponent() -> None:
 
     Scenario() \
         .given(a_minute_read_for_a_rare_event := _a_bucket(
-            rule_reading=RuleReading(value=some_small_share, worse_when="above")
+            rule_reading=RuleReading(value=some_small_share, worse_when=DONT_CARE_DIRECTION)
         )) \
         .when(lambda: a_bucket_row(a_minute_read_for_a_rare_event)) \
         .then(_it_shows_the_rules_reading("0.0000153"))
@@ -272,7 +287,8 @@ def test_a_reading_that_is_no_number_is_shown_as_prometheus_wrote_it() -> None:
 
     Scenario() \
         .given(a_minute_read_as_no_number := _a_bucket(
-            rule_reading=RuleReading(value=what_prometheus_answers, worse_when="above")
+            rule_reading=RuleReading(value=what_prometheus_answers,
+                                     worse_when=DONT_CARE_DIRECTION)
         )) \
         .when(lambda: a_bucket_row(a_minute_read_as_no_number)) \
         .then(_it_shows_the_rules_reading("+Inf"))
@@ -413,10 +429,10 @@ def _a_bucket(error_rate: float = DONT_CARE_ERROR_RATE,
     return MetricBucket(
         bucket_id=bucket_id,
         error_rate=error_rate,
-        p50_ms=120,
-        p95_ms=240,
-        p99_ms=420,
-        request_volume=200,
+        p50_ms=DONT_CARE_P50_MS,
+        p95_ms=DONT_CARE_P95_MS,
+        p99_ms=DONT_CARE_P99_MS,
+        request_volume=DONT_CARE_REQUEST_VOLUME,
         memory_used_bytes=memory_used_bytes,
         memory_limit_bytes=memory_limit_bytes,
         process_start_time_seconds=process_start_time_seconds,
@@ -431,8 +447,8 @@ def _it_is_marked(*, expected: bool) -> Assertion[BucketRow]:
     def assertion(row: BucketRow) -> bool:
         if row.elevated is not expected:
             raise AssertionError(
-                f"Expected a minute at {row.error_rate} to be "
-                f"{'marked' if expected else 'left unmarked'}, it was not."
+                f"Expected a minute at [{row.error_rate}] to be "
+                f"[{'marked' if expected else 'left unmarked'}], it was not."
             )
 
         return True
@@ -496,7 +512,7 @@ def _it_reports_what_was_measured(measured: MetricBucket) -> Assertion[BucketRow
 
         if reported != expected:
             raise AssertionError(
-                f"Expected the figures {expected} as measured, got {reported}"
+                f"Expected the figures [{expected}] as measured, got [{reported}]."
             )
 
         return True
@@ -554,7 +570,7 @@ def _the_restarts_marked_are(expected: list[tuple[str, bool]]) -> Assertion[list
         marked = [(row.bucket_id, row.restarted) for row in rows]
 
         if marked != expected:
-            raise AssertionError(f"Expected the minutes marked {expected}, got {marked}")
+            raise AssertionError(f"Expected the minutes marked [{expected}], got [{marked}].")
 
         return True
 

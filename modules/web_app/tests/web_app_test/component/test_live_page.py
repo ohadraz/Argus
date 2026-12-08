@@ -9,6 +9,8 @@ tests having an opinion.
 """
 from __future__ import annotations
 
+from typing import Final
+
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
@@ -44,6 +46,8 @@ from web_app_test.framework.reading import page_at
 DONT_CARE_SERVICE = "dont-care-service"
 SOME_SERVICE = "some-service"
 DONT_CARE_MESSAGE = "dont care what the line said"
+SOME_MESSAGE = "account page request failed"
+DONT_CARE_DETAIL = "dont care what the node said"
 
 # The first and last minutes of a read, and one between them: the window it
 # asked about runs from the first to the last.
@@ -78,6 +82,24 @@ DONT_CARE_STARTED_AT = 1_756_000_000.0
 SOME_PROCESS_STARTED_AT = 1_756_000_000.0
 # Its replacement, begun a minute and a half on: any later moment would do.
 A_REPLACEMENT_STARTED_AT = SOME_PROCESS_STARTED_AT + 90
+
+# Which way the paging rule's series gets worse: the page shows the series
+# alike either way.
+DONT_CARE_DIRECTION: Final = "below"
+
+# The rest of a minute's figures, and of a hypothesis, that no test here reads.
+DONT_CARE_ALERT_NAME = "HighErrorRate"
+DONT_CARE_P50_MS = 120
+DONT_CARE_P95_MS = 240
+DONT_CARE_P99_MS = 420
+DONT_CARE_REQUEST_VOLUME = 200
+DONT_CARE_MEMORY_USED_BYTES = 440 * 1024**2
+DONT_CARE_HYPOTHESIS_ID = "00000000-0000-0000-0000-0000000000aa"
+DONT_CARE_SUMMARY = "dont care"
+DONT_CARE_CONFIDENCE = 0.9
+DONT_CARE_FLAG = "dont-care-flag"
+DONT_CARE_RANK = 1
+DONT_CARE_NUMBER = 1
 
 
 @pytest.mark.component
@@ -221,9 +243,11 @@ def test_a_metrics_retrieval_read_for_a_rule_shows_the_rules_series() -> None:
         _recorded(conn, _a_metrics_read_back(
             incident_id,
             _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
-                      rule_reading=RuleReading(value=SOME_RULE_READING, worse_when="below")),
+                      rule_reading=RuleReading(value=SOME_RULE_READING,
+                                               worse_when=DONT_CARE_DIRECTION)),
             _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
-                      rule_reading=RuleReading(value=ANOTHER_RULE_READING, worse_when="below"))
+                      rule_reading=RuleReading(value=ANOTHER_RULE_READING,
+                                               worse_when=DONT_CARE_DIRECTION))
         ))
 
     Scenario() \
@@ -414,7 +438,7 @@ def test_a_log_retrieval_is_shown_with_its_levels_distinguished() -> None:
 def test_the_evidence_shown_is_the_evidence_that_was_read() -> None:
     # Byte for byte, out of the event. A page that re-fetched at render time
     # would show what the log store says now rather than what Argus saw.
-    a_line_that_was_read = f"{SOME_LAST_MINUTE} ERROR {SOME_SERVICE}: account page request failed"
+    a_line_that_was_read = f"{SOME_LAST_MINUTE} ERROR {SOME_SERVICE}: {SOME_MESSAGE}"
 
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
@@ -444,7 +468,7 @@ def test_what_code_fix_said_of_the_code_is_shown_with_the_line_about_it() -> Non
         incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
         _recorded(conn, FixAttempted(incident_id=incident_id,
                                      outcome=FixOutcome.NOT_WARRANTED,
-                                     detail="dont care what the node said",
+                                     detail=DONT_CARE_DETAIL,
                                      explanation=some_explanation))
 
     Scenario() \
@@ -463,15 +487,16 @@ def test_what_code_fix_said_of_the_code_is_shown_with_the_line_about_it() -> Non
 def test_what_code_fix_said_of_the_code_is_shown_formatted() -> None:
     # Code-Fix writes its explanation in Markdown, being a pull request's body.
     # Shown as written, `**` and all, it reads as markup nobody rendered.
-    some_explanation = "**The extra latency is not caused here.**\n- scrape.yaml names the old port"
+    some_claim = "The extra latency is not caused here."
+    some_point = "scrape.yaml names the old port"
 
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
         incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
         _recorded(conn, FixAttempted(incident_id=incident_id,
                                      outcome=FixOutcome.NOT_WARRANTED,
-                                     detail="dont care what the node said",
-                                     explanation=some_explanation))
+                                     detail=DONT_CARE_DETAIL,
+                                     explanation=f"**{some_claim}**\n- {some_point}"))
 
     Scenario() \
         .given(
@@ -481,9 +506,9 @@ def test_what_code_fix_said_of_the_code_is_shown_formatted() -> None:
             lambda: page_at("/")
         ) \
         .then(all_of(
-            the_page_says("<strong>The extra latency is not caused here.</strong>"),
-            the_page_says("<ul><li>scrape.yaml names the old port</li></ul>"),
-            _the_page_does_not_say("**The extra latency")
+            the_page_says(f"<strong>{some_claim}</strong>"),
+            the_page_says(f"<ul><li>{some_point}</li></ul>"),
+            _the_page_does_not_say(f"**{some_claim}")
         ))
 
 
@@ -579,7 +604,7 @@ def _finished(conn: psycopg.Connection, incident_id: str) -> None:
         conn,
         incident_id,
         IncidentStatus.RESOLVED,
-        at=utc_now(),
+        at=utc_now()
     )
 
 
@@ -588,7 +613,7 @@ def _recorded(conn: psycopg.Connection, event: IncidentEvent) -> None:
 
 
 def _an_alert(service: str) -> Alert:
-    return Alert(service=service, alert_name="HighErrorRate")
+    return Alert(service=service, alert_name=DONT_CARE_ALERT_NAME)
 
 
 def _a_metrics_read_back(incident_id: str, *buckets: MetricBucket) -> MetricsRetrieved:
@@ -627,11 +652,11 @@ def _a_bucket(bucket_id: str,
     return MetricBucket(
         bucket_id=bucket_id,
         error_rate=error_rate,
-        p50_ms=120,
-        p95_ms=240,
-        p99_ms=420,
-        request_volume=200,
-        memory_used_bytes=440 * 1024**2,
+        p50_ms=DONT_CARE_P50_MS,
+        p95_ms=DONT_CARE_P95_MS,
+        p99_ms=DONT_CARE_P99_MS,
+        request_volume=DONT_CARE_REQUEST_VOLUME,
+        memory_used_bytes=DONT_CARE_MEMORY_USED_BYTES,
         process_start_time_seconds=process_started_at,
         cpu_used_cores=cpu_used_cores,
         cpu_limit_cores=cpu_limit_cores,
@@ -643,11 +668,11 @@ def _a_bucket(bucket_id: str,
 def _a_hypothesis_formed_for(incident_id: str) -> HypothesisFormed:
     return HypothesisFormed(
         incident_id=incident_id,
-        hypothesis_id="00000000-0000-0000-0000-0000000000aa",
-        summary="dont care",
+        hypothesis_id=DONT_CARE_HYPOTHESIS_ID,
+        summary=DONT_CARE_SUMMARY,
         failure_mode=FailureMode.FEATURE_FLAG_TOGGLE,
-        confidence=0.9,
-        subject="dont-care-flag",
-        rank=1,
-        number=1
+        confidence=DONT_CARE_CONFIDENCE,
+        subject=DONT_CARE_FLAG,
+        rank=DONT_CARE_RANK,
+        number=DONT_CARE_NUMBER
     )

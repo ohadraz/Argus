@@ -38,6 +38,7 @@ from core.events import (
     StatusChanged,
 )
 from core.models import (
+    REVERT_FEATURE_FLAG,
     Alert,
     ChangeEvent,
     ChangeKind,
@@ -50,23 +51,34 @@ from core.models import (
     RevisionSource,
     as_a_change,
 )
+from narration import short_form
 from postmortem_rendering import Role, Run
 from web_app.views.storytelling import LiveIncident, Story, build_live_incident, build_story
 
 _OPENED_AT = datetime(2026, 8, 30, 10, 15, tzinfo=UTC)
 
 SOME_MINUTE = "2026-08-30T10:14:00Z"
-AN_EARLIER_MINUTE = "2026-08-30T10:13:00Z"
+# The minute before SOME_MINUTE, for a reading or a change that came first.
+AN_EARLIER_MINUTE = to_iso(datetime.fromisoformat(SOME_MINUTE) - timedelta(minutes=1))
 # The earlier minute as a moment, for a line read at some moment after it.
 AN_EARLIER_MOMENT = datetime.fromisoformat(AN_EARLIER_MINUTE)
+# A read of it a little later the same day, and one a day on.
+A_READ_THE_SAME_DAY = AN_EARLIER_MOMENT + timedelta(minutes=2)
+A_READ_A_DAY_ON = AN_EARLIER_MOMENT + timedelta(days=1)
 # The minute after SOME_MINUTE, for a change made after one made then.
 A_LATER_MINUTE = to_iso(datetime.fromisoformat(SOME_MINUTE) + timedelta(minutes=1))
 SOME_FLAG = "some-ramped-flag"
 SOME_REVISION = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
+# As the page says it: short, the one revision the incident read.
+SOME_REVISION_SAID_SHORT = short_form(SOME_REVISION, frozenset({SOME_REVISION}))
 SOME_REPOSITORY_NAME = "acme/shop"
 SOME_REPOSITORY = f"https://github.invalid/{SOME_REPOSITORY_NAME}"
 SOME_PULL_REQUEST_NUMBER = 7
 SOME_PULL_REQUEST = f"{SOME_REPOSITORY}/pull/{SOME_PULL_REQUEST_NUMBER}"
+DONT_CARE_BRANCH = "argus/fix-abc"
+SOME_SERVICE = "io-shop"
+SOME_FAILURE = "account page request failed"
+SOME_PAGE_SERVED = "account page rendered"
 
 SOME_ERROR_RATE = 0.5
 DONT_CARE_ERROR_RATE = 0.5
@@ -75,30 +87,44 @@ SOME_PROCESS_STARTED_AT = 1_756_000_000.0
 # Its replacement, begun a minute and a half on: any later moment would do.
 A_REPLACEMENT_STARTED_AT = SOME_PROCESS_STARTED_AT + 90
 
+# The rest of an alert, a minute, a change and a fix that no test here reads.
+DONT_CARE_SERVICE = "dont-care-service"
+DONT_CARE_ALERT_NAME = "DontCareAlert"
+DONT_CARE_P50_MS = 120
+DONT_CARE_P95_MS = 240
+DONT_CARE_P99_MS = 420
+DONT_CARE_REQUEST_VOLUME = 200
+DONT_CARE_MEMORY_USED_BYTES = 440 * 1024**2
+DONT_CARE_CPU_USED = 0.77
+DONT_CARE_CPU_CAPACITY = 3.0
+DONT_CARE_SUMMARY = "dont care"
+DONT_CARE_DETAIL = "dont care"
+
 
 @pytest.mark.unit
 def test_a_running_incident_counts_the_time_since_it_opened() -> None:
     # The header's whole job while an incident runs: how long has this been
     # going on.
-    some_minutes_running = 1
-    a_moment_later = _OPENED_AT + timedelta(minutes=some_minutes_running)
+    some_time_running = timedelta(minutes=1)
+    a_moment_later = _OPENED_AT + some_time_running
 
     Scenario() \
         .given(a_running_incident := _an_incident(IncidentStatus.INVESTIGATING)) \
         .when(lambda: build_live_incident(
             a_running_incident, _a_stream_with_nothing_published(), now=lambda: a_moment_later
         )) \
-        .then(_it_has_been_running_for(some_minutes_running * 60))
+        .then(_it_has_been_running_for(int(some_time_running.total_seconds())))
 
 
 @pytest.mark.unit
 def test_a_finished_incident_stops_counting_at_the_moment_it_finished() -> None:
     # An elapsed time that kept climbing after the incident ended would report
     # the age of the record rather than the length of the incident.
-    some_minutes_it_lasted = 2
+    some_time_it_lasted = timedelta(minutes=2)
+    some_while_after_it_ended = timedelta(hours=3)
     a_finished_incident = _an_incident(IncidentStatus.RESOLVED)
-    it_ended_at = _OPENED_AT + timedelta(minutes=some_minutes_it_lasted)
-    long_afterwards = _OPENED_AT + timedelta(hours=3)
+    it_ended_at = _OPENED_AT + some_time_it_lasted
+    long_afterwards = it_ended_at + some_while_after_it_ended
 
     Scenario() \
         .given(
@@ -113,7 +139,7 @@ def test_a_finished_incident_stops_counting_at_the_moment_it_finished() -> None:
             [a_transition_that_ended_it],
             now=lambda: long_afterwards
         )) \
-        .then(_it_has_been_running_for(some_minutes_it_lasted * 60))
+        .then(_it_has_been_running_for(int(some_time_it_lasted.total_seconds())))
 
 
 @pytest.mark.unit
@@ -196,7 +222,7 @@ def test_a_restart_between_two_reads_is_marked_where_their_minutes_meet() -> Non
 def test_the_same_log_line_read_twice_is_shown_once() -> None:
     # A log line is its text: the same line returned by two overlapping windows
     # is one thing the service said, not two.
-    some_line = f"{SOME_MINUTE} INFO io-shop: account page rendered"
+    some_line = f"{SOME_MINUTE} INFO {SOME_SERVICE}: {SOME_PAGE_SERVED}"
 
     Scenario() \
         .given(
@@ -211,7 +237,7 @@ def test_a_line_written_twice_in_one_read_is_shown_twice() -> None:
     # One read holding a line twice is a service that wrote it twice - two
     # replicas failing in the same minute are two failures. Shown once, the page
     # held fewer lines than the line above it said were read back.
-    some_line = f"{SOME_MINUTE} ERROR io-shop: account page request failed"
+    some_line = f"{SOME_MINUTE} ERROR {SOME_SERVICE}: {SOME_FAILURE}"
 
     Scenario() \
         .given(a_line_written_twice := [_a_logs_read_showing(some_line, some_line)]) \
@@ -223,7 +249,7 @@ def test_a_line_written_twice_in_one_read_is_shown_twice() -> None:
 def test_a_line_written_twice_and_read_again_is_shown_as_often_as_one_read_held_it() -> None:
     # The two rules together: a later read of the same minutes adds nothing,
     # whichever of the two held the line more often.
-    some_line = f"{SOME_MINUTE} ERROR io-shop: account page request failed"
+    some_line = f"{SOME_MINUTE} ERROR {SOME_SERVICE}: {SOME_FAILURE}"
 
     Scenario() \
         .given(
@@ -255,11 +281,11 @@ def test_a_flag_that_moved_twice_keeps_both_of_its_moves() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("read_at", "said"), [
-    (AN_EARLIER_MOMENT + timedelta(minutes=2), "10:13"),
-    (AN_EARLIER_MOMENT + timedelta(days=1), "Aug 30 10:13")
+    (A_READ_THE_SAME_DAY, "10:13"),
+    (A_READ_A_DAY_ON, "Aug 30 10:13")
 ], ids=["on-the-day-it-was-read", "a-day-before-it-was-read"])
 def test_when_a_flag_was_moved_is_said_as_a_change_read_is(read_at: datetime,
-                                                            said: str) -> None:
+                                                           said: str) -> None:
     # Read against the line that read it, as a deploy is, so a flag switched
     # on a week before the alert does not read as switched at its minute.
     Scenario() \
@@ -296,7 +322,7 @@ def test_an_action_leads_to_its_flag_where_the_flag_history_holds_it() -> None:
                     FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=AN_EARLIER_MINUTE)
                 ]),
                 ActionTaken(incident_id=new_id(), hypothesis_id=new_id(),
-                            action_type="revert-feature-flag", subject=SOME_FLAG,
+                            action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG,
                             enabled=False)])
         ) \
         .when(lambda: build_story(an_action_on_a_flag_in_the_history)) \
@@ -334,16 +360,20 @@ def test_a_change_channel_nobody_asked_is_not_reported_as_read() -> None:
 def test_a_name_the_walk_quoted_is_shown_as_code() -> None:
     # The brackets mark a name off for a model reading the record, and a reader
     # of the page needs it marked off too. The marked word is shown alike.
-    some_cause = "[categoriser.model] went from [v1] to [v2]"
+    some_setting = "categoriser.model"
+    some_old_value = "v1"
+    some_new_value = "v2"
+    the_cause_shown = f"`{some_setting}` went from `{some_old_value}` to `{some_new_value}`"
 
     Scenario() \
         .given(
-            a_postmortem_quoting_names := [_a_postmortem_written(some_cause)]
+            a_postmortem_quoting_names := [_a_postmortem_written(
+                f"[{some_setting}] went from [{some_old_value}] to [{some_new_value}]"
+            )]
         ) \
         .when(lambda: build_story(a_postmortem_quoting_names)) \
         .then(_the_narration_shown_is([
-            ("Wrote the postmortem - `categoriser.model` went from `v1` to `v2`",
-             "`categoriser.model` went from `v1` to `v2`")
+            (f"Wrote the postmortem - {the_cause_shown}", the_cause_shown)
         ]))
 
 
@@ -351,52 +381,54 @@ def test_a_name_the_walk_quoted_is_shown_as_code() -> None:
 def test_a_revision_the_incident_read_is_shown_short() -> None:
     # Said whole in the record; forty characters on the page read as noise.
     # Short as the postmortem says it, and only where the line is shown.
-    some_cause = f"[{SOME_REVISION}] made every page slow"
+    some_effect = "made every page slow"
 
     Scenario() \
         .given(
             a_postmortem_naming_a_revision := [
                 _a_changes_read_showing_a_deploy_of(SOME_REVISION),
-                _a_postmortem_written(some_cause)]
+                _a_postmortem_written(f"[{SOME_REVISION}] {some_effect}")]
         ) \
         .when(lambda: build_story(a_postmortem_naming_a_revision)) \
-        .then(_a_line_shown_reads(f"Wrote the postmortem - {SOME_REVISION[:7]} made every "
-                                  f"page slow",
-                                  f"{SOME_REVISION[:7]} made every page slow"))
+        .then(_a_line_shown_reads(f"Wrote the postmortem - {SOME_REVISION_SAID_SHORT} "
+                                  f"{some_effect}",
+                                  f"{SOME_REVISION_SAID_SHORT} {some_effect}"))
 
 
 @pytest.mark.unit
 def test_a_revision_a_line_names_opens_its_commit() -> None:
     # Short, it is a name a reader cannot look up by hand.
-    some_cause = f"[{SOME_REVISION}] made every page slow"
+    dont_care_what_it_did = "made every page slow"
 
     Scenario() \
         .given(
             a_postmortem_naming_a_revision := [
                 _a_changes_read_showing_a_deploy_of(SOME_REVISION),
-                _a_postmortem_written(some_cause)]
+                _a_postmortem_written(f"[{SOME_REVISION}] {dont_care_what_it_did}")]
         ) \
         .when(lambda: build_story(a_postmortem_naming_a_revision)) \
-        .then(_a_line_shown_links({SOME_REVISION[:7]: _the_commit_of(SOME_REVISION)}))
+        .then(_a_line_shown_links({SOME_REVISION_SAID_SHORT: _the_commit_of(SOME_REVISION)}))
 
 
 @pytest.mark.unit
 def test_a_pull_request_a_line_names_is_shown_by_its_name_and_opens_it() -> None:
     # Said by its address in the record. On the page, by the name Argus gives
     # it everywhere - the escalation it left the incident in too.
-    some_escalation = f"a draft pull request is open at {SOME_PULL_REQUEST}"
+    some_reason = "a draft pull request is open at"
+    a_pull_request = OpenedPullRequest(number=SOME_PULL_REQUEST_NUMBER, url=SOME_PULL_REQUEST,
+                                       branch=DONT_CARE_BRANCH)
 
     Scenario() \
         .given(
             a_proposal_and_its_escalation := [
-                _a_fix_proposed_as(SOME_PULL_REQUEST_NUMBER, SOME_PULL_REQUEST),
-                _an_escalation_with(some_escalation)]
+                _a_fix_proposed_as(a_pull_request),
+                _an_escalation_with(f"{some_reason} {a_pull_request.url}")]
         ) \
         .when(lambda: build_story(a_proposal_and_its_escalation)) \
         .then(all_of(
-            _a_line_shown_reads("Moved the incident to ESCALATED - a draft pull request is open "
-                                "at PR #7", "ESCALATED"),
-            _a_line_shown_links({"PR #7": SOME_PULL_REQUEST})))
+            _a_line_shown_reads(f"Moved the incident to ESCALATED - {some_reason} "
+                                f"{a_pull_request.name}", "ESCALATED"),
+            _a_line_shown_links({a_pull_request.name: a_pull_request.url})))
 
 
 @pytest.mark.unit
@@ -409,7 +441,8 @@ def test_a_change_read_is_named_as_the_postmortem_s_row_names_it() -> None:
         ) \
         .when(lambda: build_story(a_deploy_read)) \
         .then(_the_changes_are_named([
-            Run(text=SOME_REVISION[:7], role=Role.LINK, address=_the_commit_of(SOME_REVISION))
+            Run(text=SOME_REVISION_SAID_SHORT, role=Role.LINK,
+                address=_the_commit_of(SOME_REVISION))
         ]))
 
 
@@ -481,11 +514,11 @@ def test_a_change_two_reads_both_returned_is_shown_once() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("read_at", "said"), [
-    (AN_EARLIER_MOMENT + timedelta(minutes=2), "10:13"),
-    (AN_EARLIER_MOMENT + timedelta(days=1), "Aug 30 10:13")
+    (A_READ_THE_SAME_DAY, "10:13"),
+    (A_READ_A_DAY_ON, "Aug 30 10:13")
 ], ids=["on-the-day-it-was-read", "a-day-before-it-was-read"])
 def test_when_a_change_was_made_is_said_as_the_timeline_says_it(read_at: datetime,
-                                                                 said: str) -> None:
+                                                                said: str) -> None:
     # Beside the metrics' minutes and the timeline's clock, a wire-format
     # instant reads as another kind of fact. Read against the line that read
     # it, so a change made on another day keeps its date.
@@ -573,8 +606,8 @@ def _an_incident(status: IncidentStatus, alert: Alert | None = None) -> Incident
     )
 
 
-def _an_alert(service: str = "dont-care-service",
-              alert_name: str = "DontCareAlert",
+def _an_alert(service: str = DONT_CARE_SERVICE,
+              alert_name: str = DONT_CARE_ALERT_NAME,
               severity: str | None = None) -> Alert:
     return Alert(service=service, alert_name=alert_name, severity=severity)
 
@@ -590,14 +623,14 @@ def _a_metrics_read_showing(bucket_id: str,
         buckets=[MetricBucket(
             bucket_id=bucket_id,
             error_rate=error_rate,
-            p50_ms=120,
-            p95_ms=240,
-            p99_ms=420,
-            request_volume=200,
-            memory_used_bytes=440 * 1024**2,
+            p50_ms=DONT_CARE_P50_MS,
+            p95_ms=DONT_CARE_P95_MS,
+            p99_ms=DONT_CARE_P99_MS,
+            request_volume=DONT_CARE_REQUEST_VOLUME,
+            memory_used_bytes=DONT_CARE_MEMORY_USED_BYTES,
             process_start_time_seconds=process_started_at,
-            cpu_used_cores=0.77,
-            cpu_limit_cores=3.0
+            cpu_used_cores=DONT_CARE_CPU_USED,
+            cpu_limit_cores=DONT_CARE_CPU_CAPACITY
         )]
     )
 
@@ -626,7 +659,7 @@ def _a_flag_history(changes: list[FlagChange]) -> FlagChangesRetrieved:
 
 
 def _a_changes_read_showing_a_deploy_of(revision: str,
-                                        summary: str = "dont care") -> IncidentEvent:
+                                        summary: str = DONT_CARE_SUMMARY) -> IncidentEvent:
     """A deploy of `revision` read, which can be opened where its repository is."""
     return ChangesRetrieved(
         incident_id=new_id(),
@@ -673,7 +706,7 @@ def _a_line_shown_reads(text: str, emphasis: str) -> Assertion[Story]:
         shown = [(line.text, line.emphasis) for line in story.narration]
 
         if (text, emphasis) not in shown:
-            raise AssertionError(f"Expected a line reading {(text, emphasis)}, got {shown}")
+            raise AssertionError(f"Expected a line reading [{(text, emphasis)}], got [{shown}].")
 
         return True
 
@@ -686,7 +719,7 @@ def _a_line_shown_points_at(target: str) -> Assertion[Story]:
         pointed = [line.link_target for line in story.narration]
 
         if target not in pointed:
-            raise AssertionError(f"Expected a line pointing at [{target}], got {pointed}")
+            raise AssertionError(f"Expected a line pointing at [{target}], got [{pointed}].")
 
         return True
 
@@ -699,7 +732,7 @@ def _a_line_shown_links(expected: dict[str, str]) -> Assertion[Story]:
         linked = [line.links for line in story.narration]
 
         if expected not in linked:
-            raise AssertionError(f"Expected a line linking {expected}, got {linked}")
+            raise AssertionError(f"Expected a line linking [{expected}], got [{linked}].")
 
         return True
 
@@ -712,7 +745,7 @@ def _the_changes_shown_are(expected: list[ChangeEvent]) -> Assertion[Story]:
         shown = [row.change for row in story.changes]
 
         if shown != expected:
-            raise AssertionError(f"Expected the changes shown to be {expected}, got {shown}")
+            raise AssertionError(f"Expected the changes shown to be [{expected}], got [{shown}].")
 
         return True
 
@@ -724,7 +757,7 @@ def _the_changes_are_named(expected: list[Run]) -> Assertion[Story]:
         named = [change.reference for change in story.changes]
 
         if named != expected:
-            raise AssertionError(f"Expected the changes named {expected}, got {named}")
+            raise AssertionError(f"Expected the changes named [{expected}], got [{named}].")
 
         return True
 
@@ -736,7 +769,7 @@ def _the_changes_were_made(expected: list[str]) -> Assertion[Story]:
         made = [change.when for change in story.changes]
 
         if made != expected:
-            raise AssertionError(f"Expected the changes said made at {expected}, got {made}")
+            raise AssertionError(f"Expected the changes said made at [{expected}], got [{made}].")
 
         return True
 
@@ -750,19 +783,18 @@ def _what_the_changes_did_opens(expected: list[list[tuple[str, str | None]]]) ->
                   for change in story.changes]
 
         if opened != expected:
-            raise AssertionError(f"Expected what the changes did to open {expected}, "
-                                 f"got {opened}")
+            raise AssertionError(f"Expected what the changes did to open [{expected}], "
+                                 f"got [{opened}].")
 
         return True
 
     return assertion
 
 
-def _a_fix_proposed_as(number: int, url: str) -> IncidentEvent:
+def _a_fix_proposed_as(pull_request: OpenedPullRequest) -> IncidentEvent:
+    """Code-Fix's proposal, opened as `pull_request`."""
     return FixAttempted(incident_id=new_id(), outcome=FixOutcome.PROPOSED,
-                        pull_request=OpenedPullRequest(number=number, url=url,
-                                                       branch="argus/fix-abc"),
-                        detail="dont care")
+                        pull_request=pull_request, detail=DONT_CARE_DETAIL)
 
 
 def _an_escalation_with(detail: str) -> IncidentEvent:
@@ -779,7 +811,7 @@ def _it_has_been_running_for(expected: int) -> Assertion[LiveIncident]:
     def assertion(live: LiveIncident) -> bool:
         if live.elapsed_seconds != expected:
             raise AssertionError(
-                f"Expected {expected}s elapsed, got {live.elapsed_seconds}s."
+                f"Expected [{expected}] seconds elapsed, got [{live.elapsed_seconds}]."
             )
 
         return True
@@ -808,7 +840,7 @@ def _the_minutes_shown_are(expected: list[tuple[str, float]]) -> Assertion[Story
         shown = [(bucket.bucket_id, bucket.error_rate) for bucket in story.metrics]
 
         if shown != expected:
-            raise AssertionError(f"Expected the minutes {expected}, got {shown}")
+            raise AssertionError(f"Expected the minutes [{expected}], got [{shown}].")
 
         return True
 
@@ -822,7 +854,7 @@ def _the_restarts_shown_are(expected: list[tuple[str, bool]]) -> Assertion[Story
         shown = [(bucket.bucket_id, bucket.restarted) for bucket in story.metrics]
 
         if shown != expected:
-            raise AssertionError(f"Expected the minutes marked {expected}, got {shown}")
+            raise AssertionError(f"Expected the minutes marked [{expected}], got [{shown}].")
 
         return True
 
@@ -834,7 +866,7 @@ def _the_lines_shown_are(expected: list[str]) -> Assertion[Story]:
         shown = [log.text for log in story.logs]
 
         if shown != expected:
-            raise AssertionError(f"Expected the lines {expected}, got {shown}")
+            raise AssertionError(f"Expected the lines [{expected}], got [{shown}].")
 
         return True
 
@@ -846,7 +878,7 @@ def _the_flag_moves_shown_are(expected: list[tuple[str, str]]) -> Assertion[Stor
         shown = [(row.was, row.now) for row in story.flag_changes]
 
         if shown != expected:
-            raise AssertionError(f"Expected the moves {expected}, got {shown}")
+            raise AssertionError(f"Expected the moves [{expected}], got [{shown}].")
 
         return True
 
@@ -858,7 +890,9 @@ def _the_flag_moves_were_made(expected: list[str]) -> Assertion[Story]:
         made = [row.when for row in story.flag_changes]
 
         if made != expected:
-            raise AssertionError(f"Expected the flag moves said made at {expected}, got {made}")
+            raise AssertionError(
+                f"Expected the flag moves said made at [{expected}], got [{made}]."
+            )
 
         return True
 
@@ -870,7 +904,7 @@ def _the_changes_were_read(*, expected: bool) -> Assertion[Story]:
         if story.read_changes is not expected:
             raise AssertionError(
                 f"Expected the change channel to be reported as "
-                f"{'read' if expected else 'unread'}, it was not."
+                f"[{'read' if expected else 'unread'}], it was not."
             )
 
         return True
@@ -884,7 +918,7 @@ def _the_narration_shown_is(expected: list[tuple[str, str]]) -> Assertion[Story]
         shown = [(line.text, line.emphasis) for line in story.narration]
 
         if shown != expected:
-            raise AssertionError(f"Expected the narration {expected}, got {shown}")
+            raise AssertionError(f"Expected the narration [{expected}], got [{shown}].")
 
         return True
 
