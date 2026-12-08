@@ -1,4 +1,5 @@
-"""A write tool's refusal, as a value: what each kind may say, and how it is read.
+"""A write tool's refusal, as a value: what each kind may say, how it is read,
+and the function a tool builds each kind with.
 
 The kind decides what a caller does next, so a refusal that said what its kind
 cannot - a platform on a refusal that is not about one, a change performed on
@@ -12,7 +13,17 @@ import pytest
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
 from argus_testkit.scenario import Scenario, attempting
 from core.models import DeploymentRollbackUndo
-from mcp_transport import ToolRefusal, ToolRefusalKind, ToolRefused
+from mcp_transport import (
+    ToolRefusal,
+    ToolRefusalKind,
+    ToolRefused,
+    a_change_made_since,
+    a_lost_run,
+    a_refusal_saying_what_it_left,
+    an_exhausted_action,
+    an_unreachable_platform,
+    with_what_it_left,
+)
 from pydantic import ValidationError
 
 SOME_WORDS = "the platform said no"
@@ -76,8 +87,8 @@ def test_only_a_refusal_nobody_accounted_for_does_not_know_what_it_left(
     kind: ToolRefusalKind
 ) -> None:
     Scenario() \
-        .given(refusal := _a_refusal_of(kind)) \
-        .when(lambda: refusal.left_behind_known) \
+        .given(a_refusal := _a_refusal_of(kind)) \
+        .when(lambda: a_refusal.left_behind_known) \
         .then(the_answer_was(kind is not ToolRefusalKind.UNACCOUNTED))
 
 
@@ -112,6 +123,54 @@ def test_a_refusal_raised_says_its_words_and_carries_the_refusal_whole() -> None
             _it_says(f"{SOME_PLATFORM} {SOME_WORDS}"),
             _it_carries(refusal)
         ))
+
+
+@pytest.mark.unit
+def test_an_exhausted_action_is_refused_as_spent() -> None:
+    Scenario() \
+        .when(lambda: an_exhausted_action(SOME_WORDS)) \
+        .then(the_answer_was(ToolRefusal(kind=ToolRefusalKind.EXHAUSTED, said=SOME_WORDS)))
+
+
+@pytest.mark.unit
+def test_an_unreachable_platform_is_named_with_what_was_left_behind() -> None:
+    Scenario() \
+        .when(lambda: an_unreachable_platform(SOME_PLATFORM, SOME_WORDS, SOME_SUSPENSION)) \
+        .then(the_answer_was(ToolRefusal(kind=ToolRefusalKind.PLATFORM_UNREACHABLE,
+                                         said=SOME_WORDS, platform=SOME_PLATFORM,
+                                         left_behind=SOME_SUSPENSION)))
+
+
+@pytest.mark.unit
+def test_a_refusal_saying_what_it_left_is_known_to_say_all_of_it() -> None:
+    Scenario() \
+        .when(lambda: a_refusal_saying_what_it_left(SOME_WORDS, SOME_SUSPENSION)) \
+        .then(the_answer_was(ToolRefusal(kind=ToolRefusalKind.LEFT_BEHIND_KNOWN,
+                                         said=SOME_WORDS, left_behind=SOME_SUSPENSION)))
+
+
+@pytest.mark.unit
+def test_a_refusal_with_what_it_left_does_not_vouch_for_the_rest() -> None:
+    Scenario() \
+        .when(lambda: with_what_it_left(SOME_WORDS, SOME_SUSPENSION)) \
+        .then(the_answer_was(ToolRefusal(kind=ToolRefusalKind.UNACCOUNTED,
+                                         said=SOME_WORDS, left_behind=SOME_SUSPENSION)))
+
+
+@pytest.mark.unit
+def test_a_change_made_since_carries_what_it_left_and_whether_it_was_performed() -> None:
+    Scenario() \
+        .when(lambda: a_change_made_since(SOME_WORDS, SOME_SUSPENSION, performed=True)) \
+        .then(the_answer_was(ToolRefusal(kind=ToolRefusalKind.CHANGED_SINCE,
+                                         said=SOME_WORDS, left_behind=SOME_SUSPENSION,
+                                         performed=True)))
+
+
+@pytest.mark.unit
+def test_a_lost_run_is_refused_as_lost() -> None:
+    Scenario() \
+        .when(lambda: a_lost_run(SOME_WORDS)) \
+        .then(the_answer_was(ToolRefusal(kind=ToolRefusalKind.RUN_LOST, said=SOME_WORDS)))
 
 
 def _a_refusal_of(kind: ToolRefusalKind) -> ToolRefusal:
