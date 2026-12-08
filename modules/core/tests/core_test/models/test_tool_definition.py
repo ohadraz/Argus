@@ -4,8 +4,8 @@ A tool is described here as what a caller decides - its name, when to reach
 for it, and what it may be asked for - and the rules that make such a
 description coherent: nothing required or called prose that is not offered, and nothing taken
 from a server that an offer could not carry. How an offer looks on the wire is
-the provider adapter's (`llm_anthropic`'s `test_tool_offers.py`), and nothing here
-renders one.
+the provider adapter's (`llm_anthropic`'s `test_translating.py`), and nothing
+here renders one.
 """
 
 from __future__ import annotations
@@ -344,7 +344,7 @@ def _it_offers(properties: dict[str, Any]) -> Assertion[ToolDefinition]:
     def assertion(tool: ToolDefinition) -> bool:
         if tool.properties != properties:
             raise AssertionError(
-                f"Expected the tool to offer {properties}, got {tool.properties}."
+                f"Expected the tool to offer [{properties}], got [{tool.properties}]."
             )
 
         return True
@@ -357,7 +357,7 @@ def _it_requires(required: list[str]) -> Assertion[ToolDefinition]:
     def assertion(tool: ToolDefinition) -> bool:
         if tool.required != required:
             raise AssertionError(
-                f"Expected the tool to require {required}, got {tool.required}."
+                f"Expected the tool to require [{required}], got [{tool.required}]."
             )
 
         return True
@@ -369,7 +369,9 @@ def _it_is_written_out_as(expected: dict[str, Any]) -> Assertion[dict[str, Any]]
     """The tool as the replay log keeps it."""
     def assertion(written: dict[str, Any]) -> bool:
         if written != expected:
-            raise AssertionError(f"Expected the tool written out as {expected}, got {written}.")
+            raise AssertionError(
+                f"Expected the tool written out as [{expected}], got [{written}]."
+            )
 
         return True
 
@@ -381,7 +383,7 @@ def _it_calls_prose(prose: frozenset[str]) -> Assertion[ToolDefinition]:
     def assertion(tool: ToolDefinition) -> bool:
         if tool.prose != prose:
             raise AssertionError(
-                f"Expected the tool to call {sorted(prose)} prose, got {sorted(tool.prose)}."
+                f"Expected the tool to call [{sorted(prose)}] prose, got [{sorted(tool.prose)}]."
             )
 
         return True

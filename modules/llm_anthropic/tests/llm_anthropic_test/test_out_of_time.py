@@ -50,6 +50,7 @@ from llm_anthropic import (
 )
 
 from llm_anthropic_test.framework.anthropic_world import a_message_as_anthropic_writes
+from llm_anthropic_test.framework.assertions import raised_as_it_came
 from llm_anthropic_test.framework.llm import (
     a_policy_naming_the_adapters_model,
     settings_that_reach_no_api,
@@ -108,10 +109,10 @@ def test_a_call_given_a_time_asks_with_no_retries_and_the_time_left(
         .given(
             clock := _Clock(),
             an_api := _an_api_answering_each(clock, [(0.0, _an_answer())]),
-            client := _a_client(an_api, clock)
+            a_client := _a_client(an_api, clock)
         ) \
         .when(
-            lambda: _asked(client, within=within)
+            lambda: _asked(a_client, within=within)
         ) \
         .then(
             all_of(_the_turn_said(SOME_SAYING),
@@ -125,10 +126,10 @@ def test_a_call_not_bounded_in_time_is_asked_as_it_always_was() -> None:
         .given(
             clock := _Clock(),
             an_api := _an_api_answering_each(clock, [(0.0, _an_answer())]),
-            client := _a_client(an_api, clock)
+            a_client := _a_client(an_api, clock)
         ) \
         .when(
-            lambda: _asked(client, within=None)
+            lambda: _asked(a_client, within=None)
         ) \
         .then(
             all_of(_the_turn_said(SOME_SAYING),
@@ -144,10 +145,10 @@ def test_a_call_with_no_time_left_asks_nothing(within: float) -> None:
         .given(
             clock := _Clock(),
             an_api := _an_api_answering_each(clock, []),
-            client := _a_client(an_api, clock)
+            a_client := _a_client(an_api, clock)
         ) \
         .when(
-            lambda: _raised_by(client, within=within)
+            lambda: _raised_by(a_client, within=within)
         ) \
         .then(
             all_of(_out_of_time(),
@@ -167,10 +168,10 @@ def test_a_retry_inside_the_time_is_made_after_the_wait_asked_with_what_is_left(
                 (an_attempt_took, _unavailable(retry_after=a_wait)),
                 (0.0, _an_answer())
             ]),
-            client := _a_client(an_api, clock)
+            a_client := _a_client(an_api, clock)
         ) \
         .when(
-            lambda: _asked(client, within=SOME_SECONDS)
+            lambda: _asked(a_client, within=SOME_SECONDS)
         ) \
         .then(
             all_of(_the_turn_said(SOME_SAYING),
@@ -194,10 +195,10 @@ def test_a_retry_whose_wait_would_end_past_the_deadline_is_not_waited_for() -> N
             an_api := _an_api_answering_each(clock, [
                 (0.0, _unavailable(retry_after=a_longer_wait))
             ]),
-            client := _a_client(an_api, clock)
+            a_client := _a_client(an_api, clock)
         ) \
         .when(
-            lambda: _raised_by(client, within=some_seconds_left)
+            lambda: _raised_by(a_client, within=some_seconds_left)
         ) \
         .then(
             all_of(_out_of_time(),
@@ -214,10 +215,10 @@ def test_retries_that_run_out_inside_the_time_are_said_as_they_always_were() -> 
         .given(
             clock := _Clock(),
             an_api := _an_api_answering_each(clock, [(0.0, _unavailable())] * attempts),
-            client := _a_client(an_api, clock)
+            a_client := _a_client(an_api, clock)
         ) \
         .when(
-            lambda: _raised_by(client, within=SOME_SECONDS)
+            lambda: _raised_by(a_client, within=SOME_SECONDS)
         ) \
         .then(
             all_of(_raised_as(ModelUnavailable),
@@ -241,10 +242,10 @@ def test_a_failure_arriving_past_the_deadline_is_the_time_having_run_out(
         .given(
             clock := _Clock(),
             an_api := _an_api_answering_each(clock, [(SOME_SECONDS + 1, failure)]),
-            client := _a_client(an_api, clock)
+            a_client := _a_client(an_api, clock)
         ) \
         .when(
-            lambda: _raised_by(client, within=SOME_SECONDS)
+            lambda: _raised_by(a_client, within=SOME_SECONDS)
         ) \
         .then(
             all_of(_out_of_time(),
@@ -261,10 +262,10 @@ def test_a_rejection_arriving_past_the_deadline_is_still_a_rejection() -> None:
         .given(
             clock := _Clock(),
             an_api := _an_api_answering_each(clock, [(SOME_SECONDS + 1, a_bad_request)]),
-            client := _a_client(an_api, clock)
+            a_client := _a_client(an_api, clock)
         ) \
         .when(
-            lambda: _raised_by(client, within=SOME_SECONDS)
+            lambda: _raised_by(a_client, within=SOME_SECONDS)
         ) \
         .then(
             _raised_as(RequestRejected)
@@ -278,10 +279,10 @@ def test_an_answer_arriving_a_moment_past_the_deadline_is_kept() -> None:
         .given(
             clock := _Clock(),
             an_api := _an_api_answering_each(clock, [(SOME_SECONDS + 1, _an_answer())]),
-            client := _a_client(an_api, clock)
+            a_client := _a_client(an_api, clock)
         ) \
         .when(
-            lambda: _asked(client, within=SOME_SECONDS)
+            lambda: _asked(a_client, within=SOME_SECONDS)
         ) \
         .then(
             _the_turn_said(SOME_SAYING)
@@ -300,13 +301,13 @@ def test_a_failure_that_is_no_failure_to_answer_reaches_the_caller_as_raised() -
         .given(
             clock := _Clock(),
             an_api := _an_api_answering_each(clock, [(SOME_SECONDS + 1, some_failure)]),
-            client := _a_client(an_api, clock)
+            a_client := _a_client(an_api, clock)
         ) \
         .when(
-            lambda: _raised_by(client, within=SOME_SECONDS)
+            lambda: _raised_by(a_client, within=SOME_SECONDS)
         ) \
         .then(
-            all_of(_raised_as_it_came(some_failure, some_cause),
+            all_of(raised_as_it_came(some_failure, some_cause),
                    _attempts_made(an_api, 1))
         )
 
@@ -317,10 +318,10 @@ def test_an_attempt_the_time_ran_out_on_is_out_of_time() -> None:
         .given(
             clock := _Clock(),
             an_api := _an_api_answering_each(clock, [(0.0, _an_answer())]),
-            client := _a_client(an_api, clock, bounded=_waited_for_too_long)
+            a_client := _a_client(an_api, clock, bounded=_waited_for_too_long)
         ) \
         .when(
-            lambda: _raised_by(client, within=SOME_SECONDS)
+            lambda: _raised_by(a_client, within=SOME_SECONDS)
         ) \
         .then(
             _out_of_time()
@@ -332,10 +333,10 @@ def test_a_stream_the_time_ran_out_on_is_closed_without_its_answer_read() -> Non
     Scenario() \
         .given(
             an_api := _an_api_streaming(),
-            client := _a_client(an_api, _Clock(), bounded=_waited_for_too_long)
+            a_client := _a_client(an_api, _Clock(), bounded=_waited_for_too_long)
         ) \
         .when(
-            lambda: _raised_by(client, within=SOME_SECONDS, streamed=True)
+            lambda: _raised_by(a_client, within=SOME_SECONDS, streamed=True)
         ) \
         .then(
             all_of(_out_of_time(),
@@ -352,10 +353,10 @@ def test_a_stream_the_time_runs_out_on_while_it_is_read_is_left_at_the_next_even
     Scenario() \
         .given(
             an_api := _an_api_streaming(told_after_the_first_event=told),
-            client := _a_client(an_api, _Clock(), bounded=_told_while_read(told))
+            a_client := _a_client(an_api, _Clock(), bounded=_told_while_read(told))
         ) \
         .when(
-            lambda: _raised_by(client, within=SOME_SECONDS, streamed=True)
+            lambda: _raised_by(a_client, within=SOME_SECONDS, streamed=True)
         ) \
         .then(
             all_of(_out_of_time(),
@@ -519,26 +520,14 @@ def _raised_as(kind: type[Exception]) -> Assertion[Exception | None]:
     return assertion
 
 
-def _raised_as_it_came(failure: Exception, cause: Exception) -> Assertion[Exception | None]:
-    def assertion(raised: Exception | None) -> bool:
-        if raised is not failure or raised.__cause__ is not cause:
-            raise AssertionError(
-                f"Expected [{failure!r}] raised with its cause [{cause!r}], got [{raised!r}] "
-                f"from [{getattr(raised, '__cause__', None)!r}].")
-
-        return True
-
-    return assertion
-
-
 def _asked_with(api: Mock, timeouts: list[httpx2.Timeout]) -> Assertion[object]:
     """Each attempt asked through `with_options`, its retries off and given the
     timeout listed, in order - and none through it where none is listed."""
     def assertion(_: object) -> bool:
         expected = [call(max_retries=0, timeout=timeout) for timeout in timeouts]
         if api.with_options.call_args_list != expected:
-            raise AssertionError(f"Expected the attempts asked with {expected}, got "
-                                 f"{api.with_options.call_args_list}.")
+            raise AssertionError(f"Expected the attempts asked with [{expected}], got "
+                                 f"[{api.with_options.call_args_list}].")
 
         return True
 
@@ -559,7 +548,7 @@ def _attempts_made(api: Mock, count: int) -> Assertion[object]:
 def _slept(clock: _Clock, waits: list[float]) -> Assertion[object]:
     def assertion(_: object) -> bool:
         if clock.slept != waits:
-            raise AssertionError(f"Expected waits of {waits} seconds, got {clock.slept}.")
+            raise AssertionError(f"Expected waits of [{waits}] seconds, got [{clock.slept}].")
 
         return True
 

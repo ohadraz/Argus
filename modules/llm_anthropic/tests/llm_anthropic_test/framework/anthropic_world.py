@@ -67,7 +67,6 @@ A_SIGNATURE: Final = "dont_care_signature"
 # only this module's suites read - a word a file outside the module spells too
 # is the adapter's, beside the rest.
 CACHE_CONTROL_KEY: Final = "cache_control"
-THINKING_KEY: Final = "thinking"
 OUTPUT_CONFIG_KEY: Final = "output_config"
 EFFORT_KEY: Final = "effort"
 
@@ -108,6 +107,19 @@ def a_message_as_anthropic_writes(content: Sequence[ContentBlock],
             cache_creation_input_tokens=cache_write_tokens
         )
     )
+
+
+def a_message_of(*blocks: ContentBlock) -> Message:
+    """A response holding exactly these blocks, stopping as the API stops one:
+    for tools where any block asks for one, and at the end of its turn where
+    none does."""
+    dont_care_tokens = 1
+    asked_for_something = any(isinstance(block, ToolUseBlock) for block in blocks)
+    stop: StopReason = TOOL_USE_STOP_REASON if asked_for_something else END_TURN_STOP_REASON
+
+    return a_message_as_anthropic_writes(list(blocks), stop_reason=stop,
+                                         input_tokens=dont_care_tokens,
+                                         output_tokens=dont_care_tokens)
 
 
 def an_error_as_anthropic_writes(error_type: str, said: str) -> dict[str, Any]:

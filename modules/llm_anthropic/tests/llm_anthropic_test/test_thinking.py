@@ -32,15 +32,12 @@ from llm_anthropic import (
     MODEL,
     MODEL_KEY,
     SUMMARISED_THINKING,
+    THINKING_KEY,
     AnthropicEffort,
     AnthropicLLMClient,
 )
 
-from llm_anthropic_test.framework.anthropic_world import (
-    EFFORT_KEY,
-    OUTPUT_CONFIG_KEY,
-    THINKING_KEY,
-)
+from llm_anthropic_test.framework.anthropic_world import EFFORT_KEY, OUTPUT_CONFIG_KEY
 from llm_anthropic_test.framework.llm import (
     a_policy_naming_the_adapters_model,
     an_api_that_answers,
@@ -54,10 +51,10 @@ def test_a_turn_asks_to_be_told_what_the_model_was_working_through() -> None:
     # made on the way out. A turn that came back with empty reasoning looks
     # identical whether the model reasoned in silence or was never asked to
     # say so, and only the request can tell the two apart.
-    some_api = an_api_that_answers()
+    an_api = an_api_that_answers()
     investigator = AnthropicLLMClient(settings_that_reach_no_api(),
                                       a_policy_naming_the_adapters_model(),
-                                      client=some_api)
+                                      client=an_api)
     dont_care_transcript = [Ask(text="dont care what was asked")]
 
     Scenario() \
@@ -68,7 +65,7 @@ def test_a_turn_asks_to_be_told_what_the_model_was_working_through() -> None:
             lambda: investigator.converse(dont_care_transcript, [a_tool])
         ) \
         .then(
-            _the_request_asked_for_the_reasoning(some_api)
+            _the_request_asked_for_the_reasoning(an_api)
         )
 
 
@@ -83,9 +80,9 @@ def test_a_turn_asks_the_model_its_agent_was_given_to_ask() -> None:
     # chooses nothing - it holds a `(transcript, tools) -> Turn` and knows of
     # no model, no effort and no client, exactly as before.
     some_policy = ModelPolicy(model="claude-haiku-4-5", effort=Reasoning.LOW)
-    some_api = an_api_that_answers()
+    an_api = an_api_that_answers()
     an_agents_client = AnthropicLLMClient(
-        settings_that_reach_no_api(), policy=some_policy, client=some_api
+        settings_that_reach_no_api(), policy=some_policy, client=an_api
     )
     dont_care_transcript = [Ask(text="dont care what was asked")]
 
@@ -98,8 +95,8 @@ def test_a_turn_asks_the_model_its_agent_was_given_to_ask() -> None:
         ) \
         .then(
             all_of(
-                _the_request_named_the_model(some_api, some_policy.model),
-                _the_request_asked_for_effort(some_api, EFFORT_ON_THE_WIRE[some_policy.effort])
+                _the_request_named_the_model(an_api, some_policy.model),
+                _the_request_asked_for_effort(an_api, EFFORT_ON_THE_WIRE[some_policy.effort])
             )
         )
 
@@ -114,11 +111,11 @@ def test_an_answer_too_large_to_arrive_at_once_is_streamed() -> None:
     # that line by 151: the cap is not tight for that class of fix, it is
     # impossible, and no retry can help because the same request overflows
     # the same ceiling every time.
-    some_api = an_api_that_answers()
+    an_api = an_api_that_answers()
     writing_whole_files = AnthropicLLMClient(
         settings_that_reach_no_api(),
         policy=ModelPolicy(model=MODEL, max_output_tokens=LARGEST_UNSTREAMED_ANSWER + 1),
-        client=some_api
+        client=an_api
     )
     dont_care_transcript = [Ask(text="dont care what was asked")]
 
@@ -130,7 +127,7 @@ def test_an_answer_too_large_to_arrive_at_once_is_streamed() -> None:
             lambda: writing_whole_files.converse(dont_care_transcript, [a_tool])
         ) \
         .then(
-            _the_answer_was_streamed(some_api, LARGEST_UNSTREAMED_ANSWER + 1)
+            _the_answer_was_streamed(an_api, LARGEST_UNSTREAMED_ANSWER + 1)
         )
 
 
@@ -141,11 +138,11 @@ def test_an_answer_that_fits_is_asked_for_in_one_piece() -> None:
     # arrives either way, so an adapter that streamed unconditionally would
     # take on the harder-to-read failure mode for every agent in order to
     # serve the one that needs it.
-    some_api = an_api_that_answers()
+    an_api = an_api_that_answers()
     saying_something_short = AnthropicLLMClient(
         settings_that_reach_no_api(),
         policy=ModelPolicy(model=MODEL, max_output_tokens=LARGEST_UNSTREAMED_ANSWER),
-        client=some_api
+        client=an_api
     )
     dont_care_transcript = [Ask(text="dont care what was asked")]
 
@@ -157,7 +154,7 @@ def test_an_answer_that_fits_is_asked_for_in_one_piece() -> None:
             lambda: saying_something_short.converse(dont_care_transcript, [a_tool])
         ) \
         .then(
-            _the_answer_arrived_whole(some_api, LARGEST_UNSTREAMED_ANSWER)
+            _the_answer_arrived_whole(an_api, LARGEST_UNSTREAMED_ANSWER)
         )
 
 
@@ -205,7 +202,7 @@ def _the_levels_asked_for_were(expected: list[AnthropicEffort]
     def assertion(asked: list[AnthropicEffort]) -> bool:
         if list(asked) != expected:
             raise AssertionError(
-                f"Expected Argus's levels, lowest first, to ask for {expected}, got {asked}."
+                f"Expected Argus's levels, lowest first, to ask for [{expected}], got [{asked}]."
             )
 
         return True
@@ -263,7 +260,7 @@ def _the_request_asked_for_the_reasoning(api: Mock) -> Assertion[Turn]:
 
         if asked_for != SUMMARISED_THINKING:
             raise AssertionError(
-                f"Expected the turn to ask for {SUMMARISED_THINKING}, got {asked_for}."
+                f"Expected the turn to ask for [{SUMMARISED_THINKING}], got [{asked_for}]."
             )
 
         return True
