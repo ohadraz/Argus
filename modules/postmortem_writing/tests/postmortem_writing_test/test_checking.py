@@ -11,13 +11,13 @@ the answer - and so is a lead it said nothing about, a step of the cause that
 cites nothing, and a contributing factor nothing answers. A number written in
 digits is a fact about the answer too, and deliberately so: the document's
 figures are measured, and a figure the prose states is written in by code from
-the name the model gives it (`figures`). Prose writing one itself is either
-repeating it - rounded, or worked out again - or inventing it, and the two
-cannot be told apart from the sentence. Said in words it is the same figure -
-spelled out in a run of them, or in one that measures something ("twenty
-minutes", "tripled", "a third"). Said with no number in it at all ("most
-requests", "several minutes"), a magnitude carries what the prose needs and
-claims no precision nobody measured.
+the name the model gives it (`figures_written`). Prose writing one itself is
+either repeating it - rounded, or worked out again - or inventing it, and the
+two cannot be told apart from the sentence. Said in words it is the same
+figure - spelled out in a run of them, or in one that measures something
+("twenty minutes", "tripled", "a third"). Said with no number in it at all
+("most requests", "several minutes"), a magnitude carries what the prose needs
+and claims no precision nobody measured.
 
 That makes the verdict on a figure depend on the answer alone, never on the run
 it is read in. A rule comparing the prose's numbers with this run's

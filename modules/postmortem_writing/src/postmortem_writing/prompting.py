@@ -6,7 +6,7 @@ which audience. It writes no figure itself. Every figure in the document is
 measured, and a model's restatement of one - rounded, worked out again, or
 spelled out in words - is a second answer nobody can tell apart from the first.
 So every figure it is shown carries a name after it, and it writes the name
-where the figure goes; code writes the figure in (`figures`).
+where the figure goes; code writes the figure in (`figures_written`).
 
 The answer arrives as a tool call rather than as prose. A document parsed back
 out of paragraphs is a document that can be parsed wrongly, and the failure is

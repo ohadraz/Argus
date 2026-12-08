@@ -10,7 +10,7 @@ without its actions is a document that prevents nothing.
 
 The other kind is a figure the prose writes itself: an amount, a share, a time
 or a date, a duration, a count. The document's figures are measured, and one the
-prose states is written in by code from the name the model gives it (`figures`).
+prose states is written in by code from the name the model gives it (`figures_written`).
 Prose writing one itself is either repeating it - rounded, or worked out again -
 or inventing it, and the two cannot be told apart from the sentence, which
 reaches the reader least able to check it. Said in words it is the same figure:
@@ -21,7 +21,7 @@ passed where "about 20 minutes" was refused, so it judged the spelling and not
 the claim. Said with no number in it ("most requests", "several minutes"), a
 magnitude carries what a sentence needs and claims no precision nobody
 measured; a figure the incident never gave as one is a working of two it did
-(`figures`). A count of things ("about a hundred shoppers") and a number that
+(`figures_written`). A count of things ("about a hundred shoppers") and a number that
 describes rather than measures ("one-minute buckets") are no figure. A word
 mixing letters and digits is no figure but a name - a label, a revision, a pod -
 and is written as given. A revision is held to the ones the incident read
@@ -33,7 +33,7 @@ measured differently, which every run does. A figure's name is held to the
 figures the incident gave, as a citation is held to the evidence: both are
 names, which figures a run names follows from what it measured and read, and a
 replay - rebuilding the world its recording was made in - gives the same ones.
-So does a working's verdict (`figures`): a difference that comes out below
+So does a working's verdict (`figures_written`): a difference that comes out below
 nothing, or a division by nothing, is read from the figures this run gave.
 
 Faults are phrased for the model rather than for a log. "Missing field" and
@@ -85,11 +85,9 @@ from postmortem_writing.figure_rules import (
     figures_spelled_out,
     numbers_in_digits,
 )
-from postmortem_writing.figures import (
+from postmortem_writing.figures import AROUND_A_WORD, BETWEEN_THE_MINUTES_OF_A_SET, Figure
+from postmortem_writing.figures_written import (
     A_FIGURE_NAME,
-    AROUND_A_WORD,
-    BETWEEN_THE_MINUTES_OF_A_SET,
-    Figure,
     units_against_their_figures,
     workings_that_make_no_sense,
 )
@@ -942,7 +940,7 @@ def _units_against_their_figures(answer: SubmittedPostmortem, given: Given) -> l
     Written in, "{series_before} seconds" on a figure of 215 ms reads "215 ms
     seconds": a misreading of the figure's scale, which nothing but the model
     can settle. The same unit said again is no fault - the document writes it
-    once (`figures`).
+    once (`figures_written`).
     """
     return [
         f"your answer writes [{written}], but the document writes that figure in "

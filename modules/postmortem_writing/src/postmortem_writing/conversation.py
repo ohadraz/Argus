@@ -6,7 +6,7 @@ once where it did not, and read for an answer either way.
 
 Nothing here computes a figure, and the prose writes none: it names the figures
 the incident gave, and the answer kept has each written in as this run
-measured it (`figures`).
+measured it (`figures_written`).
 """
 
 from __future__ import annotations
@@ -65,10 +65,9 @@ from postmortem_writing.citations import (
     the_uses_outside_labelled,
 )
 from postmortem_writing.evidence import IncidentEvidence
-from postmortem_writing.figures import (
-    Figure,
+from postmortem_writing.figures import Figure, the_day_said_off_the_page
+from postmortem_writing.figures_written import (
     names_in,
-    the_day_said_off_the_page,
     with_figures_written,
     with_figures_written_with_every_day,
     written_in,

@@ -1,5 +1,5 @@
-"""The figures a write-up may state, each by its name, and the write-up with
-every one written in.
+"""The figures a write-up may state, each by its name, and how the model is
+shown them.
 
 The model writes no figure. Every figure a postmortem states is one Argus
 measured, one the alert reported, or one a piece of evidence states, and a
@@ -7,15 +7,13 @@ model left to restate one rounds it, works it out again, or - refused its
 digits - spells it out in words nobody can read: "one thousand two hundred
 ninety-seven and thirty-one hundredths". So each figure the model is shown
 carries its name after it, the model writes the name where the figure goes,
-and code writes the figure in, in digits, exactly as the incident gave it.
+and code writes the figure in (`figures_written`), in digits, exactly as the
+incident gave it.
 
-A figure the incident never gave as one - how long until it was back to normal,
-how many times worse it got - is a working of two it did,
-`{back_to_normal - began}`, which
-code works out from the two figures as the model was shown them: by their kinds,
-so an instant less an instant is a span and two shares subtract to points, and
-from what was shown rather than what was measured, so the result never
-disagrees with the figures beside it by a rounding.
+Here is the table that writing reads from: every figure the incident gives, by
+its name, as the model is shown it and as the document writes it in - and the
+alert's words and the evidence's with each figure's name after it, as the
+model reads them.
 
 The figure written in is the run's own. A recorded answer names `{duration}`,
 and the run replaying it writes in the duration it measured, so a page never
@@ -25,9 +23,9 @@ quotes a figure from the incident a recording was made against.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from enum import StrEnum
 from typing import Final
 
@@ -47,7 +45,6 @@ from narration import (
     level_given_in,
     level_said_in,
     said_as_a_day,
-    said_as_a_level,
     said_as_a_share,
     said_as_a_span,
     said_as_a_time,
@@ -57,7 +54,6 @@ from narration import (
 )
 from pydantic import BaseModel
 
-from postmortem_writing.answer import SubmittedPostmortem
 from postmortem_writing.detection_lesson import no_start_from_the_line, the_detection_lesson
 from postmortem_writing.estimate import QUANTILES, LatencyLevels
 from postmortem_writing.evidence import IncidentEvidence
@@ -165,82 +161,8 @@ _BETWEEN_FIGURES: Final = re.compile(r"[–—/]")
 # word in, which is not part of the number it is.
 AROUND_A_WORD: Final = "()[],;:.!?\"'"
 
-# A figure's name: a word, and where the figure is one a piece of evidence
-# states, its place in that evidence (`Gbac1.2`).
-_A_NAME: Final = r"[A-Za-z][A-Za-z0-9_]*(?:\.\d+)?"
 
-# A figure's name as the prose writes it.
-A_FIGURE_NAME: Final = re.compile(rf"\{{({_A_NAME})\}}")
-
-# One operation on two figures as the prose writes it, `{back_to_normal - began}`:
-# the model names what it wants worked out, and code works it out.
-_A_WORKING: Final = re.compile(rf"\{{\s*({_A_NAME})\s*([-+/])\s*({_A_NAME})\s*\}}")
-
-# Either, in the order a sentence writes them: a name alone in group 1, or a
-# working's two names in groups 2 and 4.
-_A_NAMING: Final = re.compile(f"{A_FIGURE_NAME.pattern}|{_A_WORKING.pattern}")
-
-
-class _Measure(StrEnum):
-    """What a unit measures, which decides which other units it can be
-    mistaken for."""
-
-    TIME = "time"
-    SHARE = "share"
-    POINTS = "points"
-    RATIO = "ratio"
-
-
-# Each unit a figure is written in with, by every spelling a sentence says it
-# in, and what it measures. A figure written in carries its unit, and a model
-# reading "215.13 ms {series_before}" writes "{series_before} ms" as often as
-# the name alone - the unit sits outside the name where it is shown. Said again
-# in another spelling it is still the same unit; said as another unit of the
-# same measure it is a misreading of the figure's scale, which only the model
-# can put right.
-_UNITS: Final = {
-    spelling: (unit, measure)
-    for unit, measure, spellings in (
-        ("millisecond", _Measure.TIME,
-         ("ms", "msec", "msecs", "millisecond", "milliseconds")),
-        ("second", _Measure.TIME, ("s", "sec", "secs", "second", "seconds")),
-        ("minute", _Measure.TIME, ("min", "mins", "minute", "minutes")),
-        ("hour", _Measure.TIME, ("h", "hr", "hrs", "hour", "hours")),
-        ("day", _Measure.TIME, ("day", "days")),
-        ("week", _Measure.TIME, ("week", "weeks")),
-        ("percent", _Measure.SHARE, ("%", "percent", "per cent")),
-        ("percentage point", _Measure.POINTS,
-         ("percentage point", "percentage points", "point", "points")),
-        ("times", _Measure.RATIO, ("times",)))
-    for spelling in spellings
-}
-
-# The longest spelling first, so "percentage points" is not read as "points".
-_SPELLINGS_LONGEST_FIRST: Final = sorted(_UNITS, key=len, reverse=True)
-
-# A floor as prose says it, and the same floor after an "at" of the prose's.
-_AT_LEAST: Final = "at least"
-_NO_LESS_THAN: Final = "no less than"
-# Where a clause ends: punctuation that a space or the text's end follows,
-# which a figure's own "1,840.01" never is.
-_A_CLAUSE_ENDS: Final = r"[.,;:!?](?:\s|$)"
-
-# What a sentence says straight after a figure's name or a working, which may
-# be its unit again: a percent sign, with or without a space, a unit `_UNITS`
-# spells, or any other word - a unit's symbol as a level is written in it
-# ("bytes") is the figure's own where the figure ends in it, and the writer's
-# where not.
-_A_UNIT_AFTER: Final = (
-    r"(?P<after>\s*%|\s+(?:"
-    + "|".join(re.escape(spelling).replace(r"\ ", r"\s+")
-               for spelling in _SPELLINGS_LONGEST_FIRST if spelling != "%")
-    + r")\b|\s+[^\W\d_]+\b)?"
-)
-_A_NAME_AND_A_UNIT: Final = re.compile(A_FIGURE_NAME.pattern + _A_UNIT_AFTER, re.IGNORECASE)
-_A_WORKING_AND_A_UNIT: Final = re.compile(_A_WORKING.pattern + _A_UNIT_AFTER, re.IGNORECASE)
-
-
-class _Kind(StrEnum):
+class FigureKind(StrEnum):
     """What a figure is a measure of, which decides what it can be worked with.
 
     Said as the fault about a working says it.
@@ -253,96 +175,40 @@ class _Kind(StrEnum):
 
 
 # Each figure Argus measured's kind, by its name. A figure the alert or the
-# evidence states has none, unless it is an instant (`_kind_of`) or a row Argus
+# evidence states has none, unless it is an instant (`kind_of`) or a row Argus
 # measured gave it one: what any other of its numbers measures is its writer's
 # to know, so none is worked with.
 _KINDS: Final = {
-    ALERT_RAISED_FIGURE: _Kind.INSTANT,
-    BEGAN_FIGURE: _Kind.INSTANT,
-    BACK_TO_NORMAL_FIGURE: _Kind.INSTANT,
-    METRICS_STOPPED_AT_FIGURE: _Kind.INSTANT,
-    LOGS_REACH_UNTIL_FIGURE: _Kind.INSTANT,
-    LOG_READING_ENDED_FIGURE: _Kind.INSTANT,
-    ARGUS_STOPPED_FIGURE: _Kind.INSTANT,
-    ACTED_FIGURE: _Kind.INSTANT,
-    FIRST_TOLD_FIGURE: _Kind.INSTANT,
-    DURATION_FIGURE: _Kind.SPAN,
-    HELD_FIGURE: _Kind.SPAN,
-    RULE_WAITS_FIGURE: _Kind.SPAN,
-    RULE_LOOKS_BACK_FIGURE: _Kind.SPAN,
-    AFTER_THE_WAIT_FIGURE: _Kind.SPAN,
-    ALERTED_AFTER_THE_ONSET_FIGURE: _Kind.SPAN,
-    DETECTION_GAP_FIGURE: _Kind.SPAN,
-    RULE_EVALUATED_EVERY_FIGURE: _Kind.SPAN,
-    SCRAPING_ALLOWANCE_FIGURE: _Kind.SPAN,
-    ACCOUNTED_FOR_FIGURE: _Kind.SPAN,
-    BEYOND_ACCOUNTED_FOR_FIGURE: _Kind.SPAN,
-    ERRORS_BEFORE_FIGURE: _Kind.SHARE,
-    ERRORS_WHILE_BROKEN_FIGURE: _Kind.SHARE,
-    ERRORS_AT_WORST_FIGURE: _Kind.SHARE,
-    ERRORS_RISE_FIGURE: _Kind.SHARE,
-    SERIES_BEFORE_FIGURE: _Kind.LEVEL,
-    SERIES_WHILE_BROKEN_FIGURE: _Kind.LEVEL,
-    SERIES_AT_WORST_FIGURE: _Kind.LEVEL,
-    **{latency_figure(quantile, level): _Kind.LEVEL
+    ALERT_RAISED_FIGURE: FigureKind.INSTANT,
+    BEGAN_FIGURE: FigureKind.INSTANT,
+    BACK_TO_NORMAL_FIGURE: FigureKind.INSTANT,
+    METRICS_STOPPED_AT_FIGURE: FigureKind.INSTANT,
+    LOGS_REACH_UNTIL_FIGURE: FigureKind.INSTANT,
+    LOG_READING_ENDED_FIGURE: FigureKind.INSTANT,
+    ARGUS_STOPPED_FIGURE: FigureKind.INSTANT,
+    ACTED_FIGURE: FigureKind.INSTANT,
+    FIRST_TOLD_FIGURE: FigureKind.INSTANT,
+    DURATION_FIGURE: FigureKind.SPAN,
+    HELD_FIGURE: FigureKind.SPAN,
+    RULE_WAITS_FIGURE: FigureKind.SPAN,
+    RULE_LOOKS_BACK_FIGURE: FigureKind.SPAN,
+    AFTER_THE_WAIT_FIGURE: FigureKind.SPAN,
+    ALERTED_AFTER_THE_ONSET_FIGURE: FigureKind.SPAN,
+    DETECTION_GAP_FIGURE: FigureKind.SPAN,
+    RULE_EVALUATED_EVERY_FIGURE: FigureKind.SPAN,
+    SCRAPING_ALLOWANCE_FIGURE: FigureKind.SPAN,
+    ACCOUNTED_FOR_FIGURE: FigureKind.SPAN,
+    BEYOND_ACCOUNTED_FOR_FIGURE: FigureKind.SPAN,
+    ERRORS_BEFORE_FIGURE: FigureKind.SHARE,
+    ERRORS_WHILE_BROKEN_FIGURE: FigureKind.SHARE,
+    ERRORS_AT_WORST_FIGURE: FigureKind.SHARE,
+    ERRORS_RISE_FIGURE: FigureKind.SHARE,
+    SERIES_BEFORE_FIGURE: FigureKind.LEVEL,
+    SERIES_WHILE_BROKEN_FIGURE: FigureKind.LEVEL,
+    SERIES_AT_WORST_FIGURE: FigureKind.LEVEL,
+    **{latency_figure(quantile, level): FigureKind.LEVEL
        for quantile in QUANTILES for level in _LATENCY_LEVELS}
 }
-
-# What a ratio is written to: as far as a reader compares two levels by.
-_A_TENTH: Final = Decimal("0.1")
-
-# Each operation a working may ask for, as a sentence says it.
-_OPERATIONS: Final = {"-": "minus", "+": "plus", "/": "divided by"}
-
-# How each operation on two kinds is worked out, from the two figures as the
-# model was shown them, into what the page writes. One missing works out to
-# nothing, and is sent back to the model.
-#
-# A difference of two shares is in points rather than a share: "rose by 32.7%"
-# reads as a share of where it started. A difference of two levels is a level,
-# in whatever unit the paging rule watches.
-_WORKINGS: Final[dict[tuple[_Kind, str, _Kind],
-                      Callable[[Figure, Figure, date | None], str]]] = {
-    (_Kind.INSTANT, "-", _Kind.INSTANT):
-        lambda first, second, _: said_as_a_span(parse_iso(first.given)
-                                                - parse_iso(second.given)),
-    (_Kind.INSTANT, "+", _Kind.SPAN):
-        lambda first, second, day: _as_a_reader_says(parse_iso(first.given)
-                                                     + _span_shown(second), day),
-    (_Kind.INSTANT, "-", _Kind.SPAN):
-        lambda first, second, day: _as_a_reader_says(parse_iso(first.given)
-                                                     - _span_shown(second), day),
-    (_Kind.SPAN, "+", _Kind.SPAN):
-        lambda first, second, _: said_as_a_span(_span_shown(first) + _span_shown(second)),
-    (_Kind.SPAN, "-", _Kind.SPAN):
-        lambda first, second, _: said_as_a_span(_span_shown(first) - _span_shown(second)),
-    (_Kind.SPAN, "/", _Kind.SPAN):
-        lambda first, second, _: _how_many_times(_seconds_shown(first) / _seconds_shown(second)),
-    (_Kind.SHARE, "-", _Kind.SHARE):
-        lambda first, second, _: (f"{_percent_shown(first) - _percent_shown(second)} "
-                                  f"percentage points"),
-    (_Kind.SHARE, "/", _Kind.SHARE):
-        lambda first, second, _: _how_many_times(_percent_shown(first) / _percent_shown(second)),
-    (_Kind.LEVEL, "-", _Kind.LEVEL):
-        lambda first, second, _: _a_difference_of_levels(first, second),
-    (_Kind.LEVEL, "/", _Kind.LEVEL):
-        lambda first, second, _: _how_many_times(_level_shown(first) / _level_shown(second))
-}
-
-# A level as the model was shown it: the number, and whatever unit follows it -
-# a space and the unit's name, or a percent sign straight after. The number
-# may be one that is none, as Prometheus writes it (`+Inf`, `NaN`).
-_A_LEVEL_SHOWN: Final = re.compile(r"^(?P<number>[-+]?(?:[\d.]+|Inf|NaN))(?P<unit>.*)$")
-_PERCENT_SHOWN: Final = "%"
-
-# A span, a count and its unit at a time: as `said_as_a_span` says one ("7
-# minutes 12 seconds"), and as a tile shows one ("7m 12s") - which is what an
-# executive overview's model is shown, and a working it names is worked out
-# from. Read the one way only, the tile's read nothing and came out as no time
-# at all. A letter only where the tile writes it, against its number, so "10
-# ms" is never read as ten minutes.
-_A_COUNT_OF_A_UNIT: Final = re.compile(r"(\d+)(?: (day|hour|minute|second)s?|([dhms]))\b")
-_A_UNIT_S_LETTER: Final = {"d": "day", "h": "hour", "m": "minute", "s": "second"}
 
 # An instant as a wire format writes one, which the alert's sender may.
 _AN_INSTANT: Final = re.compile(r"\d{4}-\d{2}-\d{2}T[\d:.]+Z?")
@@ -423,7 +289,7 @@ class Figure(BaseModel):
     given: str
     written: str
     a_set_of_minutes: bool = False
-    kind: _Kind | None = None
+    kind: FigureKind | None = None
 
 
 def figures_of(evidence: IncidentEvidence, measured: Measurements) -> dict[str, Figure]:
@@ -609,11 +475,11 @@ def with_every_day_said(figures: Mapping[str, Figure], day: date) -> dict[str, F
     was given in - a wire instant, a time a line of the narration said, a
     group of log lines' minutes. One written as given carries no zone, and its
     day is nobody's to say."""
-    return {name: figure.model_copy(update={"written": _with_the_day_said(figure, day)})
+    return {name: figure.model_copy(update={"written": with_the_day_said(figure, day)})
             for name, figure in figures.items()}
 
 
-def _with_the_day_said(figure: Figure, day: date) -> str:
+def with_the_day_said(figure: Figure, day: date) -> str:
     """A figure as written, with `day` before it where it is an instant
     written in UTC without its day - which is one on that day - or a set of
     minutes whose first is."""
@@ -742,16 +608,16 @@ def the_levels_figures(cited: CitedEvidence) -> dict[str, Figure]:
     Named as evidence alone, they had no kind: how many times the load rose
     was refused, and the root cause said "far above its usual level" instead.
     """
-    return _the_figures_of_a_kind(cited, _Kind.LEVEL)
+    return _the_figures_of_a_kind(cited, FigureKind.LEVEL)
 
 
 def the_shares_figures(cited: CitedEvidence) -> dict[str, Figure]:
     """The figures a row of shares Argus measured states, named as the
     evidence's are, each worked with as a share."""
-    return _the_figures_of_a_kind(cited, _Kind.SHARE)
+    return _the_figures_of_a_kind(cited, FigureKind.SHARE)
 
 
-def _the_figures_of_a_kind(cited: CitedEvidence, kind: _Kind) -> dict[str, Figure]:
+def _the_figures_of_a_kind(cited: CitedEvidence, kind: FigureKind) -> dict[str, Figure]:
     return {f"{cited.label}.{position}": Figure(given=figure, written=figure, kind=kind)
             for position, (figure, _) in enumerate(_the_figures_and_days_of(cited.text),
                                                    start=1)}
@@ -814,7 +680,7 @@ def _a_set_on_its_day(figure: str, on: date, day: date) -> Figure:
         began, _, ended = run.partition(SPAN_DASH)
         first = _a_minute_from(began, on, before)
         last = _a_minute_from(ended, on, first) if ended else first
-        said = _as_a_reader_says(first, day).removesuffix(" UTC")
+        said = as_a_reader_says(first, day).removesuffix(" UTC")
         if ended:
             said += SPAN_DASH + (said_as_a_time(last) if last.date() == first.date()
                                  else _with_its_day(last).removesuffix(" UTC"))
@@ -915,362 +781,12 @@ def an_instant_of(row: str) -> str:
     return f"{row}.1"
 
 
-def a_span_from_the_alert(instant: str, figures: Mapping[str, Figure]) -> str:
-    """How long after the alert - or before it - the instant named `instant`
-    came, as a working of the two for `with_figures_written` to write in:
-    "{T13.1 - alert_raised} after the alert was raised". The larger first, as
-    every span is worked out: a message a person wrote before the alert is
-    before it."""
-    if (_magnitude_shown(figures[instant], _Kind.INSTANT)
-            < _magnitude_shown(figures[ALERT_RAISED_FIGURE], _Kind.INSTANT)):
-        return f"{{{ALERT_RAISED_FIGURE} - {instant}}} before the alert was raised"
-
-    return f"{{{instant} - {ALERT_RAISED_FIGURE}}} after the alert was raised"
-
-
 def named(name: str, figure: Figure) -> str:
     """A figure as the model is shown it, with its name after it."""
     return f"{figure.given} {{{name}}}"
 
 
-def names_in(prose: str) -> list[str]:
-    """The figures a sentence names, in the order it names them - alone, or as
-    what a working is worked out from."""
-    return [name
-            for naming in _A_NAMING.finditer(prose)
-            for name in ([naming.group(1)] if naming.group(1) is not None
-                         else [naming.group(2), naming.group(4)])]
-
-
-def with_figures_written(answer: SubmittedPostmortem,
-                         figures: dict[str, Figure]) -> SubmittedPostmortem:
-    """The answer with every figure it names written in.
-
-    A name no figure has is left as written, for the check to send back to the
-    model (`checking`): nothing here can know which figure it meant, and a
-    guess written in would be a number nobody measured. So is a working that
-    cannot be worked out.
-    """
-    return _with_figures_written_in(answer, figures, lambda result: result)
-
-
-def with_figures_written_with_every_day(answer: SubmittedPostmortem,
-                                        figures: dict[str, Figure],
-                                        day: date) -> SubmittedPostmortem:
-    """The answer written in as `with_figures_written` writes it, with every
-    instant it names dated against `day` (`with_every_day_said`) - a working's
-    too: worked out from the figures as the model was shown them, an instant
-    after the onset came out bare beside figures that said their day."""
-    return answer.with_each_sentence(lambda prose: written_in_with_every_day(prose, figures, day))
-
-
-def written_in_with_every_day(prose: str, figures: Mapping[str, Figure], day: date) -> str:
-    """`prose` written in as `written_in` writes it, with every instant it names
-    dated against `day` - one sentence as `with_figures_written_with_every_day`
-    writes each of an answer's."""
-    return written_in(prose, with_every_day_said(figures, day),
-                      dated=lambda result: _with_the_day_said(Figure(given=result, written=result),
-                                                              day))
-
-
-def _with_figures_written_in(answer: SubmittedPostmortem, figures: dict[str, Figure],
-                             dated: Callable[[str], str]) -> SubmittedPostmortem:
-    return answer.with_each_sentence(lambda prose: written_in(prose, figures, dated=dated))
-
-
-def written_in(prose: str,
-               figures: Mapping[str, Figure],
-               *,
-               dated: Callable[[str], str] = lambda result: result) -> str:
-    """`prose` with every figure it names, and every working of two, written in -
-    for a postmortem's sentence and an executive overview alike.
-
-    Each in turn, left to right, as `written` goes in where the prose stands:
-    a working's result passed through `dated`; a unit said again after it left
-    out (`_with_its_unit_once`); and its qualifiers, "at least" in front and
-    "so far" behind, given way to where the prose says them already
-    (`_said_once`). A name or working the figures cannot answer is left as
-    written, for the checks to send back.
-
-    One pass, because a figure's qualifier in front can rewrite the prose
-    already passed ("at at least" becomes "at"), which only a pass keeping
-    its own output can do. So each figure meets its clause with the figures
-    before it written in and those after it not yet: two "so far" figures in
-    one clause have it dropped from the second, where the first already said
-    it.
-
-    A sentence that opens with a figure opens with a capital once it is
-    written in: "less than a second after the alert was raised" is written
-    lower case.
-    """
-    opens_with_one = prose.startswith("{")
-    said = sorted([*((naming, _worked_out(naming, figures))
-                     for naming in _A_WORKING_AND_A_UNIT.finditer(prose)),
-                   *((naming, figures[naming.group(1)].written
-                      if naming.group(1) in figures else None)
-                     for naming in _A_NAME_AND_A_UNIT.finditer(prose))],
-                  key=lambda each: each[0].start())
-    kept = ""
-    passed = 0
-    for naming, written in said:
-        before = kept + prose[passed:naming.start()]
-        passed = naming.end()
-        if written is None:
-            kept = before + naming.group(0)
-            continue
-
-        is_a_working = naming.re is _A_WORKING_AND_A_UNIT
-        whole = dated(written) if is_a_working else written
-        # The word after it stays where it is not the figure's own unit, and
-        # is the prose's from there on.
-        after = (naming["after"] or "") if _with_its_unit_once(whole, naming["after"]) != whole \
-            else ""
-        before, figure = _said_once(before, whole, after + prose[passed:])
-        kept = before + figure + after
-
-    kept += prose[passed:]
-
-    return f"{kept[:1].upper()}{kept[1:]}" if opens_with_one else kept
-
-
-def _said_once(before: str, written: str, after: str) -> tuple[str, str]:
-    """The prose up to the figure, and `written` as it goes in after it: the
-    figure less its qualifier in front - "at least" - where the prose says it
-    just before, and less its qualifier behind - "so far" - where the
-    figure's own clause says it anywhere. Each whole or not at all, and never
-    the figure itself.
-
-    Shown a floor's tile, a model writes "at least {duration}", and the duration
-    as prose says it carries its own "at least": written in whole, it read "at
-    least at least 7 days". The prose's own words are the ones kept, so a
-    sentence it opens with "At least" keeps its capital. Whole, because a word
-    of the qualifier alone is the prose's own: "the lost takings at
-    {customer_loss}" lost its "at" to the figure's, and read "takings at least".
-    Kept, the prose's "at" would read "at at least", so a floor after it is
-    said "no less than" - the same floor in other words. And where the prose
-    wrote the "at at least" itself, its "at least" is read as the figure's: the
-    one place the prose's words give way, because keeping them is the doubled
-    word.
-
-    "So far" is looked for across the clause rather than beside the name: "the
-    lost takings so far at {customer_loss}" says it two words before, and a
-    clause says a thing once whichever end it says it at. Only the clause - a
-    "so far" a sentence away is about something else. Behind is what follows
-    the figure's unit, the unit measured by its longest spelling: "2.5
-    percentage points" has nothing behind it.
-    """
-    words = written.split(" ")
-    figured = [place for place, word in enumerate(words) if any(map(str.isdigit, word))]
-    if not figured:
-        return before, written
-
-    # Before the first number; and after the last one and the unit it is in.
-    in_front = figured[0]
-    behind = len(words) - figured[-1] - 1 - _the_unit_s_words(words[figured[-1] + 1:])
-    qualifier = " ".join(words[:in_front])
-    if (qualifier.lower() == _AT_LEAST
-            and re.search(rf"(?:^|\W)at {_AT_LEAST} $", before, re.IGNORECASE)):
-        before = before[:-len(f"{_AT_LEAST} ")]
-    lead = in_front if in_front and re.search(
-        rf"(?:^|\W){re.escape(qualifier)} $", before, re.IGNORECASE) else 0
-    if (not lead and qualifier.lower() == _AT_LEAST
-            and re.search(r"(?:^|\W)at $", before, re.IGNORECASE)):
-        words = [*_NO_LESS_THAN.split(" "), *words[in_front:]]
-    rest = words[lead:]
-    tail = behind if behind > 0 and re.search(
-        rf"(?:^|\W){re.escape(' '.join(rest[-behind:]))}(?:\W|$)",
-        _the_clause_around(before, after), re.IGNORECASE) else 0
-
-    return before, " ".join(rest[:len(rest) - tail])
-
-
-def _the_unit_s_words(following: Sequence[str]) -> int:
-    """How many of the words after a figure's last number are its unit: a
-    unit's longest spelling they open with, or the one word otherwise - a
-    currency's code, say - or none where nothing follows."""
-    said = " ".join(following).lower()
-    for spelling in _SPELLINGS_LONGEST_FIRST:
-        if said == spelling or said.startswith(f"{spelling} "):
-            return len(spelling.split(" "))
-
-    return min(len(following), 1)
-
-
-def _the_clause_around(before: str, after: str) -> str:
-    """The prose's words on either side of a figure, as far as the clause it is
-    in reaches each way.
-
-    A clause ends at punctuation followed by a space or by nothing, so the
-    comma and the point inside "1,840.01 USD", already written in, end nothing.
-    """
-    return (re.split(_A_CLAUSE_ENDS, before)[-1] + " "
-            + re.split(_A_CLAUSE_ENDS, after)[0])
-
-
-def units_against_their_figures(prose: str,
-                                figures: Mapping[str, Figure]) -> list[tuple[str, str]]:
-    """Each figure's name or working a sentence follows with a unit that
-    measures what the one it is written in with does, but is another - as
-    written, and with the unit the figure is written in with - in the order the
-    sentence says them.
-
-    "{series_before} seconds" on a figure written "215 ms" misreads its scale,
-    and nothing here can tell which the sentence meant. A unit said again is
-    not one (`with_figures_written` writes it once), nor is a word after a
-    figure written with no unit: that word is the writer's own.
-    """
-    written_in = [
-        *((said, result) for said in _A_WORKING_AND_A_UNIT.finditer(prose)
-          if (result := _worked_out(said, figures)) is not None),
-        *((said, figures[said.group(1)].written) for said in _A_NAME_AND_A_UNIT.finditer(prose)
-          if said.group(1) in figures)
-    ]
-
-    return [(said.group(0).strip(), _the_unit_ending(written))
-            for said, written in sorted(written_in, key=lambda each: each[0].start())
-            if _contradicts(written, said["after"])]
-
-
-def _with_its_unit_once(written: str, after: str | None) -> str:
-    """A figure written in, and what the sentence said after its name - left
-    out where it is the unit the figure is written with: the word it ends in,
-    or another spelling of that unit."""
-    if after is None:
-        return written
-
-    said = _spelled(after)
-    ends_in = _the_unit_of(written)
-    if said == written.split()[-1].lower() or (ends_in is not None
-                                               and ends_in == _UNITS.get(said)):
-        return written
-
-    return written + after
-
-
-def _contradicts(written: str, after: str | None) -> bool:
-    """Whether a unit said after a figure measures what the figure's own
-    measures, but is another."""
-    ends_in = _the_unit_of(written)
-    said = _UNITS.get(_spelled(after)) if after is not None else None
-    if ends_in is None or said is None:
-        return False
-
-    return said[1] == ends_in[1] and said[0] != ends_in[0]
-
-
-def _the_unit_of(written: str) -> tuple[str, _Measure] | None:
-    """The unit a figure is written in with, and what it measures - `None`
-    where it ends in none this knows."""
-    ending = _the_unit_ending(written)
-
-    return _UNITS[ending] if ending else None
-
-
-def _the_unit_ending(written: str) -> str:
-    """The spelling a figure's written form ends in, as it spells it - nothing
-    where it ends in no unit."""
-    lowered = written.lower()
-
-    for spelling in _SPELLINGS_LONGEST_FIRST:
-        if (lowered.endswith(spelling) if spelling == "%"
-                else lowered.endswith(f" {spelling}")):
-            return spelling
-
-    return ""
-
-
-def _spelled(after: str) -> str:
-    """A unit as said after a name, as `_UNITS` spells it."""
-    return " ".join(after.split()).lower()
-
-
-def workings_that_make_no_sense(prose: str,
-                                figures: Mapping[str, Figure]) -> list[tuple[str, str]]:
-    """Each working a sentence asks for that works out to nothing, as written
-    and with why, in the order it asks for them.
-
-    Three of the reasons are this run's rather than the answer's: a figure
-    that is no number (a level Prometheus answered `+Inf` or `NaN` for), a
-    difference below nothing and a division by nothing are read from `figures`. A working
-    from a figure `figures` lacks is the name check's to refuse, not this.
-    """
-    return [(working.group(0), why)
-            for working in _A_WORKING.finditer(prose)
-            if (why := _why_it_makes_no_sense(working.group(1), working.group(2),
-                                              working.group(3), figures)) is not None]
-
-
-def _why_it_makes_no_sense(first: str, operation: str, second: str,
-                           figures: Mapping[str, Figure]) -> str | None:
-    kinds = (_kind_of(first, figures), _kind_of(second, figures))
-
-    if (kinds[0], operation, kinds[1]) not in _WORKINGS:
-        what_can_be = ", ".join(f"{one} {_OPERATIONS[asked]} {other}"
-                                for one, asked, other in _WORKINGS)
-
-        return (f"{_said_as_a_kind(first, kinds[0])} {_OPERATIONS[operation]} "
-                f"{_said_as_a_kind(second, kinds[1])} works out to nothing - what can be "
-                f"worked out is {what_can_be}")
-
-    if kinds[0] is None or kinds[1] is None or first not in figures or second not in figures:
-        return None
-
-    for name, kind in ((first, kinds[0]), (second, kinds[1])):
-        if not _magnitude_shown(figures[name], kind).is_finite():
-            return f"{{{name}}} is no number, and nothing can be worked out from it"
-
-    if operation == "/" and _magnitude_shown(figures[second], kinds[1]) == 0:
-        return f"{{{second}}} is nothing, and nothing divides by it"
-
-    if (operation == "-" and kinds[0] == kinds[1]
-            and _magnitude_shown(figures[first], kinds[0])
-            < _magnitude_shown(figures[second], kinds[1])):
-        return (f"{{{first}}} is less than {{{second}}}, so it comes out below nothing - "
-                f"put the larger first and let the sentence say which way it went")
-
-    return None
-
-
-def _magnitude_shown(figure: Figure, kind: _Kind) -> Decimal:
-    """A figure as the model was shown it, as one number two of its kind can be
-    compared by: an instant in seconds since the epoch, a span in seconds."""
-    match kind:
-        case _Kind.INSTANT:
-            return Decimal(str(parse_iso(figure.given).timestamp()))
-        case _Kind.SPAN:
-            return _seconds_shown(figure)
-        case _Kind.SHARE:
-            return _percent_shown(figure)
-        case _Kind.LEVEL:
-            return _level_shown(figure)
-
-
-def _said_as_a_kind(name: str, kind: _Kind | None) -> str:
-    return str(kind) if kind is not None else f"{{{name}}}, which cannot be worked with,"
-
-
-def _worked_out(working: re.Match[str], figures: Mapping[str, Figure]) -> str | None:
-    """A working as the page writes its result, or `None` where it has none.
-
-    From each figure as the model was shown it rather than as it was measured,
-    so the result never disagrees with the figures written beside it.
-    """
-    first, operation, second = working.group(1, 2, 3)
-
-    if (first not in figures or second not in figures
-            or _why_it_makes_no_sense(first, operation, second, figures) is not None):
-        return None
-
-    kinds = (_kind_of(first, figures), _kind_of(second, figures))
-
-    if kinds[0] is None or kinds[1] is None:
-        return None
-
-    return _WORKINGS[(kinds[0], operation, kinds[1])](figures[first], figures[second],
-                                                      _the_day_shown(figures))
-
-
-def _the_day_shown(figures: Mapping[str, Figure]) -> date | None:
+def the_day_shown(figures: Mapping[str, Figure]) -> date | None:
     """The day the incident began, as the model was shown the instant it is
     dated from - the alert's, where nothing began - or `None` where it was
     shown neither, as an overview is not. The same instant `the_day_it_began`
@@ -1280,7 +796,7 @@ def _the_day_shown(figures: Mapping[str, Figure]) -> date | None:
     return _the_day_of(parse_iso(began.given)) if began is not None else None
 
 
-def _kind_of(name: str, figures: Mapping[str, Figure]) -> _Kind | None:
+def kind_of(name: str, figures: Mapping[str, Figure]) -> FigureKind | None:
     """A figure's kind: by its name where Argus measured it, as its row gave it
     where a row Argus measured states it, and otherwise an instant where it was
     shown as one - a line of the narration's time is an instant whoever wrote
@@ -1292,50 +808,9 @@ def _kind_of(name: str, figures: Mapping[str, Figure]) -> _Kind | None:
         return figures[name].kind
 
     if name in figures and _AN_INSTANT.fullmatch(figures[name].given):
-        return _Kind.INSTANT
+        return FigureKind.INSTANT
 
     return None
-
-
-def _level_shown(level: Figure) -> Decimal:
-    """A level as the model was shown it, without the unit it was shown in."""
-    shown = _A_LEVEL_SHOWN.match(level.given)
-
-    return Decimal(shown["number"]) if shown is not None else Decimal(level.given)
-
-
-def _a_difference_of_levels(first: Figure, second: Figure) -> str:
-    """One level less another, in their unit - two percentages differing by
-    points, as two shares of traffic do."""
-    said = said_as_a_level(float(_level_shown(first) - _level_shown(second)))
-    shown = _A_LEVEL_SHOWN.match(first.given)
-    unit = shown["unit"] if shown is not None else ""
-
-    if unit == _PERCENT_SHOWN:
-        return f"{said} percentage points"
-
-    return f"{said}{unit}"
-
-
-def _percent_shown(share: Figure) -> Decimal:
-    """A share as the model was shown it, in percent and to the digit shown."""
-    return Decimal(share.given.removesuffix("%"))
-
-
-def _span_shown(span: Figure) -> timedelta:
-    """A span as the model was shown it, read back out of its words."""
-    return sum((timedelta(**{f"{unit or _A_UNIT_S_LETTER[letter]}s": int(count)})
-                for count, unit, letter in _A_COUNT_OF_A_UNIT.findall(span.given)),
-               timedelta())
-
-
-def _seconds_shown(span: Figure) -> Decimal:
-    return Decimal(_span_shown(span) // timedelta(seconds=1))
-
-
-def _how_many_times(ratio: Decimal) -> str:
-    """A ratio as a sentence says one, to a tenth."""
-    return f"{ratio.quantize(_A_TENTH, rounding=ROUND_HALF_UP)} times"
 
 
 def _the_words_and_days_of(text: str) -> Iterator[tuple[str, str | None, str | None]]:
@@ -1389,7 +864,7 @@ def _the_days_apart(line: str) -> Iterator[tuple[str, bool]]:
 
 def _as_the_alert_gave_it(figure: str, day: date) -> Figure:
     if _AN_INSTANT.fullmatch(figure):
-        return Figure(given=figure, written=_as_a_reader_says(parse_iso(figure), day))
+        return Figure(given=figure, written=as_a_reader_says(parse_iso(figure), day))
 
     return Figure(given=figure, written=figure)
 
@@ -1415,11 +890,11 @@ def _on_its_day(figure: str, on: date | None, day: date) -> Figure:
         return _as_the_alert_gave_it(figure, day)
 
     if clock := _A_TIME_OF_DAY.fullmatch(figure):
-        return Figure(given=figure, written=_as_a_reader_says(_at(on, clock, 1), day))
+        return Figure(given=figure, written=as_a_reader_says(_at(on, clock, 1), day))
 
     if span := _A_SPAN_OF_THE_CLOCK.fullmatch(figure):
         began, ended = _at(on, span, 1), _at(on, span, 4)
-        first = _as_a_reader_says(began, day).removesuffix(" UTC")
+        first = as_a_reader_says(began, day).removesuffix(" UTC")
 
         if ended < began:
             return Figure(given=figure,
@@ -1438,10 +913,10 @@ def _at(on: date, clock: re.Match[str], hours: int) -> datetime:
 
 
 def _an_instant(at: datetime, day: date) -> Figure:
-    return Figure(given=to_iso(at), written=_as_a_reader_says(at, day))
+    return Figure(given=to_iso(at), written=as_a_reader_says(at, day))
 
 
-def _as_a_reader_says(at: datetime, day: date | None) -> str:
+def as_a_reader_says(at: datetime, day: date | None) -> str:
     """An instant as the page says one: to the minute, and to the second only
     where it has one - a minute said "20:45:00" claims a precision nothing
     measured.

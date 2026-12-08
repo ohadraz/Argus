@@ -129,10 +129,9 @@ from postmortem_writing.figures import (
     Figure,
     figures_of,
     named,
-    names_in,
     the_finding_named,
-    with_figures_written,
 )
+from postmortem_writing.figures_written import names_in, with_figures_written
 from postmortem_writing.log_groups import grouped
 from postmortem_writing.prompting import (
     SUBMIT_POSTMORTEM,
