@@ -1,5 +1,5 @@
 """Postmortems, alerts and events, built with nothing in them a case does not ask
-for.
+for - and a blank sheet to print on.
 
 Every field a case leaves alone is empty - `None`, or an empty list - so what a
 case reads back can only have come from what it put in.
@@ -50,6 +50,7 @@ from core.models import (
     Trigger,
     Weighing,
 )
+from postmortem_rendering.pdf_sheet import Sheet, a_sheet
 
 DONT_CARE_MOMENT = datetime(2026, 10, 11, 14, 30, tzinfo=UTC)
 # When the filled postmortem's incident began.
@@ -184,6 +185,12 @@ def a_deploy_read(label: str = "P1", revision: str = SOME_DEPLOYED_REVISION) -> 
                 directory_address=(f"{SOME_REPOSITORY_ADDRESS}/tree/"
                                    f"{revision}/deploy"))),
         short_reference=revision[:7])
+
+
+def a_blank_sheet() -> Sheet:
+    """A file as every one Argus prints begins: its first page begun, and
+    nothing set on it."""
+    return a_sheet(Sheet("dont care", "dont care", "dont care"))
 
 
 def the_page_of(incident_id: str) -> str:

@@ -8,13 +8,10 @@ rather than how it looks; where a link is the claim, where it lands.
 
 from __future__ import annotations
 
-import functools
 import io
-import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from importlib.resources import files
-from typing import Any, NamedTuple
+from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
@@ -39,19 +36,29 @@ from core.models import (
     ResolutionStep,
     ReviewCriterion,
     RuledOut,
-    RuleSeriesHarm,
     TimelineEntry,
     TimelineMarker,
     WhyNoTrigger,
 )
-from fpdf import FPDF
 from narration import said_as_a_day, said_as_a_time
 from postmortem_rendering.pdf import as_pdf
 from postmortem_rendering.rendering import RenderedPostmortem, render
 from postmortem_rendering.section_keys import SectionKey
-from pypdf import PageObject, PdfReader
-from pypdf.generic import ContentStream
+from pypdf import PdfReader
 
+from postmortem_rendering_test.framework.assertions import (
+    a_cell_reads,
+    a_link_lands_on,
+    everything_set_inside_the_margins,
+    it_reads_in_order,
+    it_says,
+    it_says_all,
+    never_cut_across_lines,
+    nothing_set_over_other_text,
+    on_one_page,
+    set_lower_than,
+    set_on_one_line,
+)
 from postmortem_rendering_test.framework.builders import (
     SOME_DEPLOYED_REVISION,
     SOME_REPOSITORY_ADDRESS,
@@ -64,6 +71,14 @@ from postmortem_rendering_test.framework.builders import (
     an_alert,
     the_page_of,
 )
+from postmortem_rendering_test.framework.paper import (
+    Piece,
+    baselines_on,
+    links_out,
+    pages_of,
+    pieces_on,
+    text_of,
+)
 from postmortem_rendering_test.framework.reading import everything_held
 
 # The chat platform's name, as its adapter gives it - what a reader is
@@ -71,11 +86,6 @@ from postmortem_rendering_test.framework.reading import everything_held
 THE_CHAT_PLATFORM = "Slack"
 
 SOME_ONSET = datetime(2026, 10, 11, 14, 3, tzinfo=UTC)
-
-# The page's side margins, 18 mm each, in the points a PDF measures in.
-_MARGIN = 18 * 72 / 25.4
-# How far, in points, text may stray before it counts - less than any glyph.
-_LEEWAY = 0.5
 
 
 @pytest.mark.unit
@@ -89,12 +99,12 @@ def test_the_title_comes_first_then_every_section_in_the_page_s_order() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _it_reads_in_order("HighErrorRate on io-shop", "Summary", "Impact",
-                               "Root cause and contributing factors", "Hypotheses considered",
-                               "Trigger", "Resolution", "Detection", "Action items",
-                               "Lessons learned", "Timeline", "What people told Argus",
-                               "Response effort", "Supporting information",
-                               "Review checklist"))
+            it_reads_in_order("HighErrorRate on io-shop", "Summary", "Impact",
+                              "Root cause and contributing factors", "Hypotheses considered",
+                              "Trigger", "Resolution", "Detection", "Action items",
+                              "Lessons learned", "Timeline", "What people told Argus",
+                              "Response effort", "Supporting information",
+                              "Review checklist"))
 
 
 @pytest.mark.unit
@@ -110,7 +120,7 @@ def test_the_pdf_heads_a_section_for_every_section_key_in_the_keys_own_order() -
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _it_reads_in_order(*(some_rendered.headings[key] for key in SectionKey)))
+            it_reads_in_order(*(some_rendered.headings[key] for key in SectionKey)))
 
 
 @pytest.mark.unit
@@ -127,8 +137,8 @@ def test_every_section_says_what_the_document_holds() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _it_reads_in_order(*(said for said in everything_held(some_rendered)
-                                 if said not in _set_apart_on_paper(some_rendered))))
+            it_reads_in_order(*(said for said in everything_held(some_rendered)
+                                if said not in _set_apart_on_paper(some_rendered))))
 
 
 @pytest.mark.unit
@@ -143,8 +153,8 @@ def test_a_person_s_resolution_is_carried_into_the_head_and_the_resolution() -> 
             lambda: as_pdf(render(a_postmortem(), an_alert(), some_events, the_page_of))
         ) \
         .then(
-            _it_reads_in_order("Ended by Kuki Buki", "Turned it off by hand.",
-                               "Resolved by Kuki Buki", "Turned it off by hand."))
+            it_reads_in_order("Ended by Kuki Buki", "Turned it off by hand.",
+                              "Resolved by Kuki Buki", "Turned it off by hand."))
 
 
 @pytest.mark.unit
@@ -161,10 +171,10 @@ def test_a_confirmed_cause_with_no_trigger_is_printed_saying_why() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _it_reads_in_order("Trigger",
-                               "C1 was confirmed; it blames io-pricing, whose deploys Argus "
-                               "did not read.",
-                               "Resolution"))
+            it_reads_in_order("Trigger",
+                              "C1 was confirmed; it blames io-pricing, whose deploys Argus "
+                              "did not read.",
+                              "Resolution"))
 
 
 @pytest.mark.unit
@@ -185,8 +195,8 @@ def test_the_head_says_when_argus_first_posted_below_the_rule_before_who_ended_i
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _it_reads_in_order("Written by", "Status", "First told",
-                               "Argus posted in Slack, Oct 11, 2026, 14:05 UTC", "Ended by"))
+            it_reads_in_order("Written by", "Status", "First told",
+                              "Argus posted in Slack, Oct 11, 2026, 14:05 UTC", "Ended by"))
 
 
 @pytest.mark.unit
@@ -203,7 +213,7 @@ def test_the_head_says_the_incident_s_window_in_utc() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _it_says("Oct 11, 2026, 14:03 to 14:12 UTC"))
+            it_says("Oct 11, 2026, 14:03 to 14:12 UTC"))
 
 
 @pytest.mark.unit
@@ -219,7 +229,7 @@ def test_the_timeline_names_the_zone_its_times_are_in() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _it_says("Timeline (UTC)"))
+            it_says("Timeline (UTC)"))
 
 
 @pytest.mark.unit
@@ -237,7 +247,7 @@ def test_every_marker_is_printed_on_one_line(marker: TimelineMarker) -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _set_on_one_line(marker.value.upper()))
+            set_on_one_line(marker.value.upper()))
 
 
 @pytest.mark.unit
@@ -262,10 +272,10 @@ def test_each_cell_of_a_step_is_printed_on_one_line() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(all_of(
-            _a_cell_reads(f"{said_as_a_day(widest_step.at)} {said_as_a_time(widest_step.at)}"),
-            _a_cell_reads(widest_step.by),
-            _a_cell_reads("nothing to put back"),
-            _a_cell_reads(widest_step.outcome)))
+            a_cell_reads(f"{said_as_a_day(widest_step.at)} {said_as_a_time(widest_step.at)}"),
+            a_cell_reads(widest_step.by),
+            a_cell_reads("nothing to put back"),
+            a_cell_reads(widest_step.outcome)))
 
 
 @pytest.mark.unit
@@ -290,7 +300,7 @@ def test_a_flag_revert_keeps_reverted_the_feature_flag_on_one_line() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_cell_reads(first_line))
+            a_cell_reads(first_line))
 
 
 @pytest.mark.unit
@@ -309,7 +319,7 @@ def test_the_proposed_fix_and_the_incident_are_written_with_their_full_addresses
             lambda: as_pdf(some_rendered)
         ) \
         .then(all_of(
-            _it_says_all(some_fix.url, its_page),
+            it_says_all(some_fix.url, its_page),
             _it_links_out_to(some_fix.url, its_page)))
 
 
@@ -397,7 +407,7 @@ def test_a_citation_of_what_the_alert_said_leads_to_its_row() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_link_lands_on("AL1 240 totals are off"))
+            a_link_lands_on("AL1 240 totals are off"))
 
 
 @pytest.mark.unit
@@ -416,7 +426,7 @@ def test_a_label_the_prose_cites_leads_to_the_row_it_names() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_link_lands_on("C7 A flag change on account pages"))
+            a_link_lands_on("C7 A flag change on account pages"))
 
 
 @pytest.mark.unit
@@ -443,9 +453,9 @@ def test_a_citation_lands_on_its_row_in_every_table_that_has_one() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(all_of(
-            _a_link_lands_on("Turned the flag off"),
-            _a_link_lands_on("AI-80 Item 80."),
-            _a_link_lands_on("The flag went on.")))
+            a_link_lands_on("Turned the flag off"),
+            a_link_lands_on("AI-80 Item 80."),
+            a_link_lands_on("The flag went on.")))
 
 
 @pytest.mark.unit
@@ -468,9 +478,9 @@ def test_a_change_a_log_message_and_a_lead_the_prose_cites_lead_to_their_rows() 
             lambda: as_pdf(some_rendered)
         ) \
         .then(all_of(
-            _a_link_lands_on("A deploy switched the model."),
-            _a_link_lands_on("G3fa2 The divisor was zero."),
-            _a_link_lands_on("The flag was flipped.")))
+            a_link_lands_on("A deploy switched the model."),
+            a_link_lands_on("G3fa2 The divisor was zero."),
+            a_link_lands_on("The flag was flipped.")))
 
 
 @pytest.mark.unit
@@ -489,8 +499,8 @@ def test_a_kind_of_change_with_no_row_is_said_beneath_the_rows_there_are() -> No
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _it_reads_in_order("Changes to production read", "The flag went on.",
-                               "Deploys not read.", "Log messages read"))
+            it_reads_in_order("Changes to production read", "The flag went on.",
+                              "Deploys not read.", "Log messages read"))
 
 
 @pytest.mark.unit
@@ -511,7 +521,7 @@ def test_what_a_deployment_changed_the_prose_cites_leads_to_its_row() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_link_lands_on("D1 Deployment of revision some-revision."))
+            a_link_lands_on("D1 Deployment of revision some-revision."))
 
 
 @pytest.mark.unit
@@ -528,7 +538,7 @@ def test_what_code_fix_read_the_prose_cites_leads_to_its_row() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_link_lands_on("F1 The categoriser does not lowercase."))
+            a_link_lands_on("F1 The categoriser does not lowercase."))
 
 
 @pytest.mark.unit
@@ -547,7 +557,7 @@ def test_a_file_as_it_ran_the_prose_cites_leads_to_its_row() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_link_lands_on("S1 deploy/scrape.yaml at 53f02e9"))
+            a_link_lands_on("S1 deploy/scrape.yaml at 53f02e9"))
 
 
 @pytest.mark.unit
@@ -567,7 +577,7 @@ def test_a_use_outside_the_patch_the_prose_cites_leads_to_its_row() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_link_lands_on("U1 total_this_month_cents at src/io_shop/spend_reconciliation.py"))
+            a_link_lands_on("U1 total_this_month_cents at src/io_shop/spend_reconciliation.py"))
 
 
 @pytest.mark.unit
@@ -586,7 +596,7 @@ def test_a_measurement_of_the_confirmed_cause_the_prose_cites_leads_to_its_row()
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_link_lands_on("R1 Requests a minute: 1200 before it began"))
+            a_link_lands_on("R1 Requests a minute: 1200 before it began"))
 
 
 @pytest.mark.unit
@@ -602,116 +612,6 @@ def test_a_postmortem_that_measured_no_cause_has_no_heading_for_one_in_its_pdf()
         ) \
         .then(
             _it_does_not_say("What the metrics show of the confirmed cause"))
-
-
-@pytest.mark.unit
-def test_a_row_taller_than_a_page_goes_on_onto_the_next_and_still_lands() -> None:
-    # What Code-Fix read in the source has run to thirteen thousand characters:
-    # a row no page holds. It goes on onto the next, and a citation of it still
-    # lands where it begins.
-    some_reading = CitedEvidence(label="F1",
-                                 text="The categoriser does not lowercase. "
-                                      + "It reads the vocabulary as written. " * 400)
-
-    Scenario() \
-        .given(
-            some_rendered := render(
-                a_postmortem(root_cause="F1 tells it.", code_read=[some_reading]),
-                an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _a_link_lands_on("F1 The categoriser does not lowercase."))
-
-
-@pytest.mark.unit
-def test_a_hypothesis_taller_than_a_page_goes_on_onto_the_next_and_still_lands() -> None:
-    # A cell of plain text, under a heading repeated on the page it goes on to.
-    some_hypothesis = HypothesisConsidered(summary="A flag change on account pages. "
-                                                   + "It divided by zero. " * 700,
-                                           confidence=0.8, result="confirmed", label="C1")
-
-    Scenario() \
-        .given(
-            some_rendered := render(
-                a_postmortem(root_cause="C1 was right.", hypotheses=[some_hypothesis]),
-                an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _a_link_lands_on("C1 A flag change on account pages."))
-
-
-@pytest.mark.unit
-def test_a_row_taller_than_a_page_keeps_every_line_and_every_link_it_had() -> None:
-    # A deployment's diff, its revision named in its first line and its last -
-    # a page apart. Each line is still there, and the revision opens from both.
-    commit = f"{SOME_REPOSITORY_ADDRESS}/commit/{SOME_DEPLOYED_REVISION}"
-    some_diff = CitedEvidence(label="D1", text="\n".join([
-        f"Deployment of revision {SOME_DEPLOYED_REVISION}.",
-        *(f"  +  key{line}: value" for line in range(150)),
-        f"End of {SOME_DEPLOYED_REVISION}."]))
-    without_the_diff = as_pdf(render(a_postmortem(changes_read=[a_deploy_read("P2")]),
-                                     an_alert(), [], the_page_of))
-
-    Scenario() \
-        .given(
-            some_rendered := render(
-                a_postmortem(changes_read=[a_deploy_read("P2")],
-                             deployment_changes_read=[some_diff]),
-                an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(all_of(
-            _it_says_all("key0: value", "key75: value", "key149: value"),
-            _more_links_out_to(commit, more=2, than=without_the_diff)
-        ))
-
-
-@pytest.mark.unit
-def test_a_row_taller_than_a_page_keeps_each_word_once_however_it_is_spaced() -> None:
-    # A model can write a non-breaking space or a soft hyphen, which the PDF
-    # prints as a plain space or not at all. A row cut across pages still keeps
-    # every word it held, once each.
-    some_words = [f"w{number:04d}" for number in range(700)]
-    some_reading = CitedEvidence(
-        label="F1", text=" ".join(f"{word}\u00a0ok hy\u00adphen" for word in some_words))
-
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(code_read=[some_reading]),
-                                    an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _it_says_each_once(*some_words))
-
-
-@pytest.mark.unit
-def test_a_soft_hyphen_in_a_cited_line_is_not_printed() -> None:
-    # A soft hyphen only says where a word may break. The font draws it as a
-    # hyphen, so a line written into its cell character by character would
-    # print one in the middle of the word.
-    some_reading = CitedEvidence(label="F1", text="The two services co\u00adoperate.")
-
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(code_read=[some_reading]),
-                                    an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _it_says("The two services cooperate."))
 
 
 @pytest.mark.unit
@@ -732,7 +632,7 @@ def test_an_item_the_chain_rests_on_leads_to_its_row() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_link_lands_on("C1 A flag change on account pages."))
+            a_link_lands_on("C1 A flag change on account pages."))
 
 
 @pytest.mark.unit
@@ -778,7 +678,7 @@ def test_a_candidate_a_line_of_the_timeline_names_leads_to_its_row() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_link_lands_on("C7 A flag change on account pages"))
+            a_link_lands_on("C7 A flag change on account pages"))
 
 
 @pytest.mark.unit
@@ -801,7 +701,7 @@ def test_a_candidate_named_by_a_label_its_row_also_goes_by_leads_to_that_row() -
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_link_lands_on("C7, C8 A flag change on account pages"))
+            a_link_lands_on("C7, C8 A flag change on account pages"))
 
 
 @pytest.mark.unit
@@ -820,7 +720,7 @@ def test_the_items_a_contributing_factor_names_lead_to_their_rows() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_link_lands_on("AI-1 Guard the divisor."))
+            a_link_lands_on("AI-1 Guard the divisor."))
 
 
 @pytest.mark.unit
@@ -843,74 +743,8 @@ def test_a_label_an_action_item_cites_leads_to_the_row_it_names() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(all_of(
-            _a_link_lands_on("C7 A flag change on account pages"),
-            _it_says("AI-1 Guard the divisor C7 found unguarded.")))
-
-
-@pytest.mark.unit
-def test_an_action_item_too_long_for_one_line_wraps_inside_its_cell() -> None:
-    # Written in by hand rather than by the table, so it has to break where the
-    # table would have - with its citation, on the last line, still a link.
-    some_hypothesis = HypothesisConsidered(summary="A flag change on account pages",
-                                           confidence=0.8, result="dont care", label="C7")
-    some_item = ActionItem(number="AI-1",
-                           text="Add a deploy-time check that every scrape selector still "
-                                "names a port the service exposes, so a rename fails the "
-                                "rollout instead of silently blinding monitoring, as C7 warned.",
-                           type=ActionItemType.PREVENT, owner=None, tracking=None,
-                           status=ActionItemStatus.OPEN)
-
-    Scenario() \
-        .given(
-            some_rendered := render(
-                a_postmortem(hypotheses=[some_hypothesis], action_items=[some_item]),
-                an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(all_of(
-            _set_lower_than("warned.", "Add a deploy-time check"),
-            _a_link_lands_on("C7 A flag change on account pages")))
-
-
-@pytest.mark.unit
-def test_an_action_item_quoting_code_is_printed_whole_without_its_backticks() -> None:
-    # The quote is set apart as code with its backticks left out, and the item
-    # is measured and written from those words - measured with the backticks
-    # still in, each one cost a character off the item's end.
-    some_item = ActionItem(number="AI-1",
-                           text="Pin `categoriser.model` to v1 until purchases recover.",
-                           type=ActionItemType.MITIGATE, owner=None, tracking=None,
-                           status=ActionItemStatus.OPEN)
-
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(action_items=[some_item]),
-                                    an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _it_says("AI-1 Pin categoriser.model to v1 until purchases recover."))
-
-
-@pytest.mark.unit
-def test_no_cell_is_painted_over_the_words_written_into_it() -> None:
-    # An action item's text is written into the cell the table leaves for it;
-    # a table that then fills the cell paints the words out, and the column
-    # reads empty while the file still holds every word of it.
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem_with_every_section_filled(), an_alert(), [],
-                                    the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _nothing_set_is_painted_over())
+            a_link_lands_on("C7 A flag change on account pages"),
+            it_says("AI-1 Guard the divisor C7 found unguarded.")))
 
 
 @pytest.mark.unit
@@ -927,100 +761,8 @@ def test_no_text_is_set_over_other_text_or_past_the_margins() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(all_of(
-            _nothing_set_over_other_text(),
-            _everything_set_inside_the_margins()))
-
-
-@pytest.mark.unit
-def test_a_card_prints_its_figure_its_label_and_its_note_inside_the_card() -> None:
-    # The figure is the comparison that makes it harm, and what supports it
-    # is a note of its own under the label, rather than more figures in it.
-    some_harm = RuleSeriesHarm(before=0.8994, while_broken=0.45943, at_its_worst=0.39071,
-                               worse_when="below", line=0.8)
-
-    Scenario() \
-        .given(
-            some_rendered := render(
-                a_postmortem(impact=Impact(duration=timedelta(minutes=29),
-                                           extent=ImpactExtent.MEASURED, peak_error_rate=None,
-                                           rule_series_harm=some_harm)),
-                an_alert("CategorisationConfidenceLow"), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(all_of(
-            _it_reads_in_order("0.899 to 0.459", "what the alert watches",
-                               "worst minute 0.391; the rule's line is 0.8"),
-            _nothing_set_over_other_text(),
-            _everything_set_inside_the_margins()))
-
-
-@pytest.mark.unit
-def test_a_card_s_figure_is_printed_whole_on_one_line_however_many_cards_share_the_row() -> None:
-    # Five cards - errors rose, and the series the alert watches got worse too
-    # - leave each too narrow for "0.899 to 0.459" at the figures' own size,
-    # and a figure broken after "to" reads as two.
-    some_harm = RuleSeriesHarm(before=0.8994, while_broken=0.45943, at_its_worst=0.39071,
-                               worse_when="below")
-
-    Scenario() \
-        .given(
-            some_rendered := render(
-                a_postmortem(impact=Impact(duration=timedelta(minutes=29),
-                                           extent=ImpactExtent.MEASURED, peak_error_rate=0.339,
-                                           requests_failed=4210, rule_series_harm=some_harm),
-                             customer_loss_estimate=Decimal("1736.68"), estimate_currency="usd"),
-                an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _set_on_one_line("0.899 to 0.459"))
-
-
-@pytest.mark.unit
-def test_a_span_too_wide_for_its_tile_beside_at_least_breaks_after_at_least() -> None:
-    # "at least 7d 0h 0m 33s" was too wide for the first of five tiles at the
-    # figures' smallest size, and broke before its seconds: "at least 7d 0h 0m"
-    # over "33s" reads as two spans.
-    some_harm = RuleSeriesHarm(before=0.8994, while_broken=0.45943, at_its_worst=0.39071,
-                               worse_when="below")
-
-    Scenario() \
-        .given(
-            some_rendered := render(
-                a_postmortem(impact=Impact(duration=timedelta(days=7, seconds=33),
-                                           extent=ImpactExtent.AT_LEAST, peak_error_rate=0.339,
-                                           requests_failed=4210, rule_series_harm=some_harm),
-                             customer_loss_estimate=Decimal("1736.68"), estimate_currency="usd"),
-                an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _a_cell_reads("7d 0h 0m 33s"))
-
-
-@pytest.mark.unit
-def test_a_page_breaking_inside_an_indented_block_keeps_its_header_and_footer_in_place() -> None:
-    # One step of the chain longer than a page: the page breaks while the
-    # step's indent is the margin, and the footer closing one page and the
-    # header opening the next are set from wherever the margin is then.
-    some_step = ChainStep(text="Requests failed on the account page. " * 150, cites=[])
-
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(causal_chain=[some_step]), an_alert(), [],
-                                    the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _everything_set_inside_the_margins())
+            nothing_set_over_other_text(),
+            everything_set_inside_the_margins()))
 
 
 @pytest.mark.unit
@@ -1038,52 +780,7 @@ def test_money_is_printed_to_the_cent_with_its_currency() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _it_says("1,736.68 USD"))
-
-
-@pytest.mark.unit
-def test_an_em_dash_and_a_name_in_cyrillic_are_printed_as_written() -> None:
-    Scenario() \
-        .given(
-            some_rendered := render(
-                a_postmortem(executive_summary="Account pages failed — all of them.",
-                             leads=[_a_lead("Иван Петров")]),
-                an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(_it_says_all("Account pages failed — all of them.",
-                          "Иван Петров"))
-
-
-@pytest.mark.unit
-def test_a_character_no_font_carries_does_not_stop_the_rest_being_printed() -> None:
-    Scenario() \
-        .given(
-            some_rendered := render(
-                a_postmortem(leads=[_a_lead("dont care", text="看 the checkout flag")]),
-                an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _it_says("the checkout flag"))
-
-
-@pytest.mark.unit
-def test_a_table_running_onto_another_page_names_its_columns_there_too() -> None:
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(action_items=_eighty_items()), an_alert(), [],
-                                    the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _the_page_with("AI-80", also_says="Tracking"))
+            it_says("1,736.68 USD"))
 
 
 @pytest.mark.unit
@@ -1100,40 +797,6 @@ def test_every_page_names_the_incident_it_belongs_to() -> None:
         ) \
         .then(
             _every_page_says(some_postmortem.incident_id))
-
-
-@pytest.mark.unit
-def test_every_page_says_which_page_of_how_many_it_is() -> None:
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(action_items=_eighty_items()), an_alert(), [],
-                                    the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _every_page_numbered())
-
-
-@pytest.mark.unit
-def test_a_title_too_long_for_the_running_header_is_shortened_there() -> None:
-    # The header is one line, and the incident's ID at its end is the part a
-    # page separated from the rest is traced by.
-    some_postmortem = a_postmortem(
-        symptom="Account pages failed for every shopper in every region while the monthly "
-                "spend summary divided by a total nobody had guarded against being zero",
-        action_items=_eighty_items())
-
-    Scenario() \
-        .given(
-            some_rendered := render(some_postmortem, an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _the_second_page_says("…", some_postmortem.incident_id))
 
 
 @pytest.mark.unit
@@ -1173,8 +836,8 @@ def test_the_three_lessons_lists_are_set_side_by_side_on_one_page(items: int) ->
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _on_one_page("Lessons learned", "What went well", "What went wrong",
-                         "Where it got lucky", "Well three.", "Wrong last.", "Lucky last."))
+            on_one_page("Lessons learned", "What went well", "What went wrong",
+                        "Where it got lucky", "Well three.", "Wrong last.", "Lucky last."))
 
 
 @pytest.mark.unit
@@ -1193,31 +856,10 @@ def test_a_section_opening_with_a_table_has_its_heading_on_the_page_its_first_ro
             lambda: as_pdf(some_rendered)
         ) \
         .then(all_of(
-            _on_one_page("Hypotheses considered", "Zhypothesis"),
-            _on_one_page("Resolution", "Zresolution"),
-            _on_one_page("Action items", "Zaction"),
-            _on_one_page("Timeline", "Ztimeline")))
-
-
-@pytest.mark.unit
-def test_a_first_row_too_tall_to_follow_its_heading_on_any_page_begins_under_it() -> None:
-    # Fifty-six lines: too many to sit under a section heading even at the top
-    # of a page, and too few for the table to cut the row - so it went whole
-    # to a page after its heading's, wherever the heading was set.
-    some_hypothesis = HypothesisConsidered(summary="Zband", confidence=0.8, label="C1",
-                                           result="\n".join(f"step{line}"
-                                                            for line in range(56)))
-
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(hypotheses=[some_hypothesis]), an_alert(), [],
-                                    the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _on_one_page("Hypotheses considered", "Zband"))
+            on_one_page("Hypotheses considered", "Zhypothesis"),
+            on_one_page("Resolution", "Zresolution"),
+            on_one_page("Action items", "Zaction"),
+            on_one_page("Timeline", "Ztimeline")))
 
 
 @pytest.mark.unit
@@ -1240,7 +882,7 @@ def test_a_resolution_a_person_reported_keeps_its_heading_with_their_line_alone(
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _on_one_page("Zsummary", "Resolution", "Resolved by Kuki Buki"))
+            on_one_page("Zsummary", "Resolution", "Resolved by Kuki Buki"))
 
 
 @pytest.mark.unit
@@ -1263,7 +905,7 @@ def test_the_assumptions_are_set_on_one_page_where_they_fit_one(root_cause_words
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _on_one_page("Assumptions", "Zfirst", "Zlast"))
+            on_one_page("Assumptions", "Zfirst", "Zlast"))
 
 
 @pytest.mark.unit
@@ -1289,7 +931,7 @@ def test_a_review_row_at_the_foot_of_a_page_is_set_whole_on_one_page(
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _on_one_page("Zlast check", "for a person"))
+            on_one_page("Zlast check", "for a person"))
 
 
 @pytest.mark.unit
@@ -1315,8 +957,8 @@ def test_a_steps_labels_at_the_foot_of_a_page_are_set_on_the_page_their_first_it
             lambda: as_pdf(some_rendered)
         ) \
         .then(all_of(
-            _on_one_page("Evidence:", "Zfirst seen"),
-            _on_one_page("Ruled out:", "Zruled claim")))
+            on_one_page("Evidence:", "Zfirst seen"),
+            on_one_page("Ruled out:", "Zruled claim")))
 
 
 @pytest.mark.unit
@@ -1349,83 +991,17 @@ def test_a_subheading_is_set_on_the_page_what_it_heads_begins_on(
         ) \
         .then(all_of(
             _opens_its_page(subheading),
-            _on_one_page("Causal chain", "Zchain"),
-            _on_one_page("Contributing factors", "Zfactor"),
-            _on_one_page("What the alert said", "Zalert"),
-            _on_one_page("Changes to production read", "Zchange"),
-            _on_one_page("Log messages read (UTC)", "Zlog"),
-            _on_one_page("What each deployment looked into changed", "Zdeploy"),
-            _on_one_page("What Code-Fix read in the source", "Zcode"),
-            _on_one_page("What went well", "Zwell0"),
-            _on_one_page("What went wrong", "Zwrong0"),
-            _on_one_page("Where it got lucky", "Zlucky0"),
-            _on_one_page("Lessons learned", "Zwell0")))
-
-
-@pytest.mark.unit
-def test_a_label_that_does_not_fit_the_end_of_a_line_starts_the_next() -> None:
-    # Each piece of a line is written apart, and one with no space in it - a
-    # label, a time - was cut wherever the line ran out: "(A" on one line and
-    # "I-1)" on the next. A factor of every length puts the label at every
-    # place along a line.
-    some_factors = [ContributingFactor(text=" ".join(["word"] * length), addressed_by=["AI-1"])
-                    for length in range(1, 40)]
-
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(contributing_factors=some_factors,
-                                                 action_items=_eighty_items()[:1]),
-                                    an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _never_cut_across_lines("AI-1"))
-
-
-@pytest.mark.unit
-def test_a_word_running_into_a_label_through_a_non_breaking_space_goes_on_with_it() -> None:
-    # A non-breaking space is there to keep its two sides on one line, so the
-    # word a line is measured to end on runs through it and into the label.
-    some_factors = [ContributingFactor(text=" ".join(["word"] * length) + " see\u00a0AI-1 now",
-                                       addressed_by=[])
-                    for length in range(1, 40)]
-
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(contributing_factors=some_factors,
-                                                 action_items=_eighty_items()[:1]),
-                                    an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _never_cut_across_lines("see\u00a0AI-1"))
-
-
-@pytest.mark.unit
-def test_a_label_that_fits_the_end_of_a_line_only_in_its_margins_starts_the_next() -> None:
-    # fpdf2 keeps a margin inside each side of what it writes, so a label with
-    # room left for it and less than those two margins over was cut: "P" at
-    # the end of a line and "R #1" on the next. Words a letter wide put the
-    # label at every place along a line, finer than the margins.
-    some_factors = [ContributingFactor(text=" ".join(["word"] * length) + " " + "i" * narrow,
-                                       addressed_by=["AI-1"])
-                    for length in range(1, 30) for narrow in range(1, 8)]
-
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(contributing_factors=some_factors,
-                                                 action_items=_eighty_items()[:1]),
-                                    an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _never_cut_across_lines("AI-1"))
+            on_one_page("Causal chain", "Zchain"),
+            on_one_page("Contributing factors", "Zfactor"),
+            on_one_page("What the alert said", "Zalert"),
+            on_one_page("Changes to production read", "Zchange"),
+            on_one_page("Log messages read (UTC)", "Zlog"),
+            on_one_page("What each deployment looked into changed", "Zdeploy"),
+            on_one_page("What Code-Fix read in the source", "Zcode"),
+            on_one_page("What went well", "Zwell0"),
+            on_one_page("What went wrong", "Zwrong0"),
+            on_one_page("Where it got lucky", "Zlucky0"),
+            on_one_page("Lessons learned", "Zwell0")))
 
 
 @pytest.mark.unit
@@ -1447,7 +1023,7 @@ def test_a_label_under_a_check_that_does_not_fit_the_end_of_a_line_starts_the_ne
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _never_cut_across_lines("AI-1"))
+            never_cut_across_lines("AI-1"))
 
 
 @pytest.mark.unit
@@ -1467,143 +1043,7 @@ def test_a_label_in_an_assumption_that_does_not_fit_the_end_of_a_line_starts_the
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _never_cut_across_lines("AI-1"))
-
-
-@pytest.mark.unit
-def test_a_word_going_on_into_the_next_piece_breaks_a_line_only_where_it_does_not_fit() -> None:
-    # The word is measured to see whether it fits what is left of the line,
-    # and every piece after it was measured with it: "Agent:" came out 131 mm
-    # wide and broke a line with room for it. A factor of every length puts
-    # the word at every place along the line.
-    some_lengths = range(1, 15)
-    some_factors = [ContributingFactor(text=f"Before{length:02d} " + " ".join(["zed"] * length)
-                                            + " AI-1, AI-1 " + " ".join(["zed"] * 24),
-                                       addressed_by=[])
-                    for length in some_lengths]
-
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(contributing_factors=some_factors,
-                                                 action_items=_eighty_items()[:1]),
-                                    an_alert(), [], the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            all_of(*(_set_level_with("AI-1", f"Before{length:02d}") for length in some_lengths)))
-
-
-@pytest.mark.unit
-def test_a_name_too_wide_for_its_column_breaks_only_after_an_underscore() -> None:
-    # A lessons column is a third of the page wide, and a name wider than it
-    # was cut wherever the line ran out: "record_purchase_deriving_the_mon" /
-    # "th". Words of every length before it put the name at every place along
-    # a line.
-    some_name = "record_purchase_deriving_the_month_from_every_account_history"
-    some_lengths = range(1, 12)
-    some_lessons = Lessons(went_well=[" ".join(["word"] * length) + f" {some_name} now"
-                                      for length in some_lengths],
-                           went_wrong=["dont care"],
-                           got_lucky=["dont care"])
-
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(lessons=some_lessons), an_alert(), [],
-                                    the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _cut_only_after(some_name, "_", times=len(some_lengths)))
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("some_word, joints", [
-    ("src/" + "/".join(["io_shop_reconciliation"] * 4) + "/spend_summary.py:47", ("/",)),
-    ("-".join(["9c1d4e7a"] * 10), ("-",)),
-    ("tests/io_shop/test_" + "_".join(["spend_summary"] * 9) + ".py", ("/", "_"))
-], ids=["path", "id", "path-whose-file-is-too-wide"])
-def test_a_path_or_an_id_too_wide_for_its_column_breaks_only_at_its_own_joint(
-        some_word: str, joints: tuple[str, ...]) -> None:
-    # As a cell does. A path cut after an underscore splits a directory's or a
-    # file's name, and an id cut wherever the line ran out splits a group - and
-    # a reader copying either gets a token nobody has. A file's name wider than
-    # a whole line is cut again, at the next joint it holds.
-    some_lengths = range(1, 12)
-    some_lessons = Lessons(went_well=[" ".join(["word"] * length) + f" {some_word} now"
-                                      for length in some_lengths],
-                           went_wrong=["dont care"],
-                           got_lucky=["dont care"])
-
-    Scenario() \
-        .given(
-            some_rendered := render(a_postmortem(lessons=some_lessons), an_alert(), [],
-                                    the_page_of)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _cut_only_after(some_word, *joints, times=len(some_lengths)))
-
-
-@pytest.mark.unit
-def test_a_name_too_wide_for_its_cell_breaks_only_at_its_joints() -> None:
-    # As one in running text does. A table's cell cut a name wherever its line
-    # ran out: "tests/io_shop/test_spend_summ" / "ary.py against the merged fix".
-    # Words of every length before it put the name at every place along a line.
-    some_name = "tests/io_shop/test_" + "_".join(["spend_summary"] * 9) + ".py"
-    some_lengths = range(1, 12)
-
-    Scenario() \
-        .given(
-            some_rendered := _action_items_naming(some_name, some_lengths)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _cut_only_after(some_name, "/", "_", times=len(some_lengths)))
-
-
-@pytest.mark.unit
-def test_a_path_too_wide_for_its_cell_keeps_its_file_s_name_whole() -> None:
-    # A cell cut "src/io_shop/spend_summary.py:47" after "spend_", and a reader
-    # copying it got a file nobody has. Cut after a "/", the file's name stays
-    # whole and the two pieces join where they visibly do.
-    some_path = "src/" + "/".join(["io_shop_reconciliation"] * 4) + "/spend_summary.py:47"
-    some_lengths = range(1, 12)
-
-    Scenario() \
-        .given(
-            some_rendered := _action_items_naming(some_path, some_lengths)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _cut_only_after(some_path, "/", times=len(some_lengths)))
-
-
-@pytest.mark.unit
-def test_an_id_too_wide_for_its_cell_is_cut_between_its_groups() -> None:
-    # A cell cut an incident's id inside its last group: "...-8000-000" /
-    # "00000fee1". Cut at a hyphen, each group stays whole.
-    some_id = "-".join(["9c1d4e7a"] * 14)
-    some_lengths = range(1, 12)
-
-    Scenario() \
-        .given(
-            some_rendered := _action_items_naming(some_id, some_lengths)
-        ) \
-        .when(
-            lambda: as_pdf(some_rendered)
-        ) \
-        .then(
-            _cut_only_after(some_id, "-", times=len(some_lengths)))
+            never_cut_across_lines("AI-1"))
 
 
 @pytest.mark.unit
@@ -1623,7 +1063,7 @@ def test_each_item_a_step_rests_on_is_set_on_a_line_of_its_own() -> None:
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _set_lower_than("then seen", "first seen"))
+            set_lower_than("then seen", "first seen"))
 
 
 @pytest.mark.unit
@@ -1665,8 +1105,8 @@ def test_a_cited_step_and_a_cited_line_of_the_timeline_show_their_labels() -> No
             lambda: as_pdf(some_rendered)
         ) \
         .then(all_of(
-            _a_link_lands_on("M1"),
-            _a_link_lands_on("T1")))
+            a_link_lands_on("M1"),
+            a_link_lands_on("T1")))
 
 
 @pytest.mark.unit
@@ -1690,7 +1130,7 @@ def test_a_label_a_check_left_for_a_person_cites_leads_to_the_row_it_names() -> 
             lambda: as_pdf(some_rendered)
         ) \
         .then(
-            _a_link_lands_on("AI-2 Merge the fix."))
+            a_link_lands_on("AI-2 Merge the fix."))
 
 
 def _a_hypothesis(summary: str) -> HypothesisConsidered:
@@ -1764,31 +1204,9 @@ def _set_apart_on_paper(rendered: RenderedPostmortem) -> set[str]:
             *(check.meaning for check in rendered.review.rows)}
 
 
-def _pages(pdf: bytes) -> list[str]:
-    """Each page's text, its whitespace collapsed to single spaces."""
-    return [re.sub(r"\s+", " ", page.extract_text())
-            for page in PdfReader(io.BytesIO(pdf)).pages]
-
-
-def _text(pdf: bytes) -> str:
-    return " ".join(_pages(pdf))
-
-
-def _it_says(expected: str) -> Assertion[bytes]:
-    def assertion(pdf: bytes) -> bool:
-        text = _text(pdf)
-
-        if expected not in text:
-            raise AssertionError(f"Expected the PDF to say [{expected}], and it reads: {text}")
-
-        return True
-
-    return assertion
-
-
 def _it_does_not_say(unwanted: str) -> Assertion[bytes]:
     def assertion(pdf: bytes) -> bool:
-        text = _text(pdf)
+        text = text_of(pdf)
 
         if unwanted in text:
             raise AssertionError(f"Expected the PDF not to say [{unwanted}], and it reads: {text}")
@@ -1798,38 +1216,10 @@ def _it_does_not_say(unwanted: str) -> Assertion[bytes]:
     return assertion
 
 
-def _it_says_all(*expected: str) -> Assertion[bytes]:
-    def assertion(pdf: bytes) -> bool:
-        text = _text(pdf)
-        missing = [said for said in expected if said not in text]
-
-        if missing:
-            raise AssertionError(f"Expected the PDF to say {missing}, and it reads: {text}")
-
-        return True
-
-    return assertion
-
-
-def _it_says_each_once(*expected: str) -> Assertion[bytes]:
-    """Each is said exactly once - none lost, none said twice."""
-    def assertion(pdf: bytes) -> bool:
-        text = _text(pdf)
-        wrong = {said: text.count(said) for said in expected if text.count(said) != 1}
-
-        if wrong:
-            raise AssertionError(f"Expected each of {len(expected)} words said once, and "
-                                 f"{len(wrong)} are not, by how often each is: {wrong}")
-
-        return True
-
-    return assertion
-
-
 def _it_links_out_to(*expected: str) -> Assertion[bytes]:
     """Each address is a link out of the file, to itself."""
     def assertion(pdf: bytes) -> bool:
-        linked = _links_out(pdf)
+        linked = links_out(pdf)
         missing = [address for address in expected if address not in linked]
 
         if missing:
@@ -1841,28 +1231,13 @@ def _it_links_out_to(*expected: str) -> Assertion[bytes]:
     return assertion
 
 
-def _more_links_out_to(address: str, more: int, than: bytes) -> Assertion[bytes]:
-    """The file links out to `address` `more` times more than `than` does."""
-    def assertion(pdf: bytes) -> bool:
-        expected = _links_out(than).count(address) + more
-        found = _links_out(pdf).count(address)
-
-        if found != expected:
-            raise AssertionError(f"Expected {expected} links out to {address}, and the PDF "
-                                 f"has {found}.")
-
-        return True
-
-    return assertion
-
-
 def _at_least_more_links_out_to(address: str, more: int, than: bytes) -> Assertion[bytes]:
     """The file links out to `address` at least `more` times more than `than`
     does - at least, because a link wrapped across two lines is two in the
     file."""
     def assertion(pdf: bytes) -> bool:
-        expected = _links_out(than).count(address) + more
-        found = _links_out(pdf).count(address)
+        expected = links_out(than).count(address) + more
+        found = links_out(pdf).count(address)
 
         if found < expected:
             raise AssertionError(f"Expected at least {expected} links out to {address}, "
@@ -1876,8 +1251,8 @@ def _at_least_more_links_out_to(address: str, more: int, than: bytes) -> Asserti
 def _one_more_link_out_to(address: str, than: bytes) -> Assertion[bytes]:
     """The file links out to `address` once more than `than` does."""
     def assertion(pdf: bytes) -> bool:
-        expected = _links_out(than).count(address) + 1
-        found = _links_out(pdf).count(address)
+        expected = links_out(than).count(address) + 1
+        found = links_out(pdf).count(address)
 
         if found != expected:
             raise AssertionError(f"Expected {expected} links out to {address}, and the PDF "
@@ -1888,52 +1263,14 @@ def _one_more_link_out_to(address: str, than: bytes) -> Assertion[bytes]:
     return assertion
 
 
-def _links_out(pdf: bytes) -> list[str]:
-    """Where each link out of the file goes, once for every link."""
-    return [link.get_object()["/A"]["/URI"]
-            for page in PdfReader(io.BytesIO(pdf)).pages
-            for link in page.get("/Annots", [])
-            if "/A" in link.get_object()]
-
-
 def _every_page_says(expected: str) -> Assertion[bytes]:
     def assertion(pdf: bytes) -> bool:
-        pages = _pages(pdf)
+        pages = pages_of(pdf)
         missing = [number for number, page in enumerate(pages, start=1) if expected not in page]
 
         if len(pages) < 2 or missing:
             raise AssertionError(f"Expected each of more than one page to say [{expected}]; "
                                  f"{len(pages)} pages, pages {missing} do not.")
-
-        return True
-
-    return assertion
-
-
-def _every_page_numbered() -> Assertion[bytes]:
-    def assertion(pdf: bytes) -> bool:
-        pages = _pages(pdf)
-        unnumbered = [number for number, page in enumerate(pages, start=1)
-                      if f"Page {number} of {len(pages)}" not in page]
-
-        if len(pages) < 2 or unnumbered:
-            raise AssertionError(f"Expected each of more than one page to say which page of "
-                                 f"{len(pages)} it is; pages {unnumbered} do not.")
-
-        return True
-
-    return assertion
-
-
-def _the_second_page_says(*expected: str) -> Assertion[bytes]:
-    def assertion(pdf: bytes) -> bool:
-        pages = _pages(pdf)
-        second = pages[1] if len(pages) > 1 else ""
-        missing = [said for said in expected if said not in second]
-
-        if missing:
-            raise AssertionError(f"Expected the second page to say {missing}, and it reads: "
-                                 f"{second or 'no such page'}")
 
         return True
 
@@ -1954,272 +1291,6 @@ def _only_the_first_page_has_an_image() -> Assertion[bytes]:
     return assertion
 
 
-def _it_reads_in_order(*expected: str) -> Assertion[bytes]:
-    """Each in turn, found after the one before - so a heading the title
-    happens to contain is not mistaken for the heading itself."""
-    def assertion(pdf: bytes) -> bool:
-        text = _text(pdf)
-        position = 0
-
-        for said in expected:
-            found = text.find(said, position)
-            if found < 0:
-                raise AssertionError(f"Expected [{said}] after position {position} in the "
-                                     f"order {expected}, and the PDF reads: {text}")
-            position = found + len(said)
-
-        return True
-
-    return assertion
-
-
-def _a_link_lands_on(expected: str) -> Assertion[bytes]:
-    """Some link inside the file lands where `expected` is set: the text in
-    the band just under where it lands, whitespace collapsed, says it."""
-    def assertion(pdf: bytes) -> bool:
-        reader = PdfReader(io.BytesIO(pdf))
-        landed_on = [_text_under(reader.pages[page], top) for page, top in _landings(reader)]
-
-        if not any(expected in text for text in landed_on):
-            raise AssertionError(f"Expected a link inside the PDF to land on [{expected}], "
-                                 f"and its links land on {landed_on}.")
-
-        return True
-
-    return assertion
-
-
-def _nothing_set_is_painted_over() -> Assertion[bytes]:
-    """No filled shape is drawn, later in a page, over where a piece of text
-    was set on it - which the text read back cannot show, since words painted
-    out are still in the file.
-
-    Where each piece of text is set is where `Td` moves to; a filled shape is
-    each rectangle `re` lays out before the fill that paints them."""
-    def assertion(pdf: bytes) -> bool:
-        reader = PdfReader(io.BytesIO(pdf))
-        covered: list[tuple[int, float, float]] = []
-
-        for number, page in enumerate(reader.pages, start=1):
-            texts: list[tuple[float, float]] = []
-            rectangles: list[tuple[float, float, float, float]] = []
-            for operands, operator in ContentStream(page.get_contents(), reader).operations:
-                if operator == b"Td":
-                    texts.append((float(operands[0]), float(operands[1])))
-                elif operator == b"re":
-                    x, y, width, height = (float(each) for each in operands)
-                    rectangles.append((min(x, x + width), max(x, x + width),
-                                       min(y, y + height), max(y, y + height)))
-                elif operator in (b"f", b"F", b"f*", b"B", b"B*"):
-                    covered += [(number, x, y) for x, y in texts
-                                for left, right, bottom, top in rectangles
-                                if left <= x <= right and bottom <= y <= top]
-                    rectangles = []
-                elif operator in (b"S", b"n"):
-                    rectangles = []
-
-        if covered:
-            raise AssertionError(f"Expected no text painted over once set, and text set at "
-                                 f"(page, x, y) {covered} is.")
-
-        return True
-
-    return assertion
-
-
-def _nothing_set_over_other_text() -> Assertion[bytes]:
-    """No two pieces of text on a page are set where they cross."""
-    def assertion(pdf: bytes) -> bool:
-        crossing = [(number, one.text, other.text)
-                    for number, page in enumerate(_set_pieces(pdf), start=1)
-                    for place, one in enumerate(page)
-                    for other in page[place + 1:]
-                    if _cross(one, other)]
-
-        if crossing:
-            raise AssertionError(f"Expected no text set over other text, and on (page, one, "
-                                 f"other) {crossing} it is.")
-
-        return True
-
-    return assertion
-
-
-def _everything_set_inside_the_margins() -> Assertion[bytes]:
-    """Every piece of text starts and ends between the page's side margins."""
-    def assertion(pdf: bytes) -> bool:
-        width = float(PdfReader(io.BytesIO(pdf)).pages[0].mediabox.width)
-        outside = [(number, round(piece.left, 1), round(piece.right, 1), piece.text)
-                   for number, page in enumerate(_set_pieces(pdf), start=1)
-                   for piece in page
-                   if piece.left < _MARGIN - _LEEWAY or piece.right > width - _MARGIN + _LEEWAY]
-
-        if outside:
-            raise AssertionError(f"Expected all text set between {_MARGIN:.1f} and "
-                                 f"{width - _MARGIN:.1f} points across, and on (page, left, "
-                                 f"right, text) {outside} it is not.")
-
-        return True
-
-    return assertion
-
-
-class _Piece(NamedTuple):
-    """A piece of text and where it is set, in points: across, and up from a
-    little under its baseline to the top of its capitals."""
-
-    text: str
-    left: float
-    right: float
-    bottom: float
-    top: float
-
-
-def _cross(one: _Piece, other: _Piece) -> bool:
-    across = min(one.right, other.right) - max(one.left, other.left)
-    up = min(one.top, other.top) - max(one.bottom, other.bottom)
-    return across > _LEEWAY and up > _LEEWAY
-
-
-def _set_pieces(pdf: bytes) -> list[list[_Piece]]:
-    """Each page's pieces of text, in the order they are set."""
-    return [_pieces_on(page) for page in PdfReader(io.BytesIO(pdf)).pages]
-
-
-def _pieces_on(page: PageObject) -> list[_Piece]:
-    """pypdf says where a piece starts and in which font at which size; how far
-    it runs is measured in the fonts the file was made with, since a PDF says
-    nothing of the width of what it sets."""
-    pieces: list[_Piece] = []
-
-    def visit(text: str, cm: list[float], tm: list[float], font: dict[str, Any] | None,
-              size: float) -> None:
-        # pypdf puts a space before a piece it reads as following on, which
-        # the file never drew.
-        said = text.strip()
-        if not said or font is None:
-            return
-        left = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
-        baseline = _baseline(cm, tm)
-        pieces.append(_Piece(text=said, left=left,
-                             right=left + _width(said, str(font["/BaseFont"]), size),
-                             bottom=baseline - 0.2 * size, top=baseline + 0.7 * size))
-
-    page.extract_text(visitor_text=visit)
-    return pieces
-
-
-def _width(text: str, font: str, size: float) -> float:
-    """How far `text` runs at `size` points in `font`, named as the file names
-    it: a subset's tag, then the font - `MPDFAA+PublicSans`."""
-    measure, families = _measure()
-    measure.set_font(families[font.split("+")[-1]], size=size)
-    return measure.get_string_width(text)
-
-
-@functools.cache
-def _measure() -> tuple[FPDF, dict[str, str]]:
-    """Every font the package ships, loaded to measure in points, and the
-    family each is loaded as by the name a PDF gives it."""
-    measure = FPDF(unit="pt")
-    families: dict[str, str] = {}
-    for font in (files("postmortem_rendering") / "fonts").iterdir():
-        if font.name.endswith(".ttf"):
-            measure.add_font(font.name, fname=str(font))
-            families[measure.fonts[font.name.lower()].name] = font.name
-    return measure, families
-
-
-def _landings(reader: PdfReader) -> list[tuple[int, float]]:
-    """Where each link inside the file lands: the page, and the height up it
-    in points."""
-    landings: list[tuple[int, float]] = []
-    for page in reader.pages:
-        for annotation in page.get("/Annots", []):
-            link = annotation.get_object()
-            if link.get("/Subtype") != "/Link" or "/Dest" not in link:
-                continue
-            # `[page /XYZ left top zoom]`, as fpdf2 writes a link inside the file.
-            destination = link["/Dest"].get_object()
-            page_number = reader.get_page_number(destination[0].get_object())
-            if page_number is not None:
-                landings.append((page_number, float(destination[3])))
-    return landings
-
-
-def _text_under(page: PageObject, top: float, depth: float = 20.0) -> str:
-    """The text set between `top` and `depth` points under it - a row of a
-    table, where `top` is the row's top edge."""
-    pieces: list[str] = []
-
-    def visit(text: str, cm: list[float], tm: list[float], *_: object) -> None:
-        if top - depth <= _baseline(cm, tm) <= top + 2:
-            pieces.append(text)
-
-    page.extract_text(visitor_text=visit)
-    return re.sub(r"\s+", " ", " ".join(pieces)).strip()
-
-
-def _set_on_one_line(expected: str) -> Assertion[bytes]:
-    """`expected` is written whole by one piece of the PDF's text - a cell
-    that wraps it writes each of its lines apart."""
-    def assertion(pdf: bytes) -> bool:
-        pieces: list[str] = []
-        for page in PdfReader(io.BytesIO(pdf)).pages:
-
-            def visit(text: str, *_: object) -> None:
-                pieces.append(text)
-
-            page.extract_text(visitor_text=visit)
-
-        if not any(expected in piece for piece in pieces):
-            raise AssertionError(f"Expected [{expected}] set on one line, and no piece of "
-                                 f"the PDF's text holds it whole: {pieces}.")
-
-        return True
-
-    return assertion
-
-
-def _a_cell_reads(expected: str) -> Assertion[bytes]:
-    """Some piece of the PDF's text is `expected` and nothing else - a cell
-    that wraps it writes each of its lines apart, and a sentence quoting it
-    holds more."""
-    def assertion(pdf: bytes) -> bool:
-        pieces: list[str] = []
-        for page in PdfReader(io.BytesIO(pdf)).pages:
-
-            def visit(text: str, *_: object) -> None:
-                pieces.append(text)
-
-            page.extract_text(visitor_text=visit)
-
-        if not any(piece.strip() == expected for piece in pieces):
-            raise AssertionError(f"Expected a cell reading [{expected}] on one line, and no "
-                                 f"piece of the PDF's text is it alone: {pieces}.")
-
-        return True
-
-    return assertion
-
-
-def _on_one_page(*expected: str) -> Assertion[bytes]:
-    """Every one of `expected` is said on the same page as the others."""
-    def assertion(pdf: bytes) -> bool:
-        pages = _pages(pdf)
-        found = {said: [number for number, page in enumerate(pages, start=1) if said in page]
-                 for said in expected}
-
-        if len({tuple(numbers) for numbers in found.values()}) != 1 or \
-                any(len(numbers) != 1 for numbers in found.values()):
-            raise AssertionError(f"Expected {list(expected)} all on one page, and they are on "
-                                 f"pages {found}.")
-
-        return True
-
-    return assertion
-
-
 def _opens_its_page(expected: str) -> Assertion[bytes]:
     """`expected` is the first thing set on its page under the running header:
     nothing above it there but what another page sets at the same height.
@@ -2229,7 +1300,7 @@ def _opens_its_page(expected: str) -> Assertion[bytes]:
     longer opens a page, and the case fails saying so rather than passing on a
     layout it no longer tests."""
     def assertion(pdf: bytes) -> bool:
-        pages = [[(text.strip(), round(baseline, 1)) for text, baseline in _baselines_on(page)
+        pages = [[(text.strip(), round(baseline, 1)) for text, baseline in baselines_on(page)
                   if text.strip()]
                  for page in PdfReader(io.BytesIO(pdf)).pages]
         for number, pieces in enumerate(pages):
@@ -2253,134 +1324,11 @@ def _opens_its_page(expected: str) -> Assertion[bytes]:
     return assertion
 
 
-def _set_level_with(later: str, earlier: str) -> Assertion[bytes]:
-    """The first `later` set after `earlier` is set on the line `earlier` is on
-    - so nothing broke the line between them."""
-    def assertion(pdf: bytes) -> bool:
-        set_at = [(text, number, baseline)
-                  for number, page in enumerate(PdfReader(io.BytesIO(pdf)).pages)
-                  for text, baseline in _baselines_on(page)]
-        first = next((place for place, (text, _, _) in enumerate(set_at) if earlier in text),
-                     None)
-        then = None if first is None else next(
-            (place for place in range(first, len(set_at)) if later in set_at[place][0]), None)
-
-        if first is None or then is None:
-            raise AssertionError(f"Expected [{later}] set after [{earlier}], and the PDF sets "
-                                 f"{[text for text, _, _ in set_at]}.")
-        (_, page, baseline), (_, then_page, then_baseline) = set_at[first], set_at[then]
-        if page != then_page or abs(baseline - then_baseline) > _LEEWAY:
-            raise AssertionError(f"Expected [{later}] on the line [{earlier}] is on, and it is "
-                                 f"set on page {then_page + 1} at {then_baseline:.1f} points up, "
-                                 f"against page {page + 1} at {baseline:.1f}.")
-
-        return True
-
-    return assertion
-
-
-def _baselines_on(page: PageObject) -> list[tuple[str, float]]:
-    """Each piece of text on `page` and the height of its baseline up it, in
-    the order they are set."""
-    pieces: list[tuple[str, float]] = []
-
-    def visit(text: str, cm: list[float], tm: list[float], *_: object) -> None:
-        pieces.append((text, _baseline(cm, tm)))
-
-    page.extract_text(visitor_text=visit)
-    return pieces
-
-
-def _set_lower_than(later: str, earlier: str) -> Assertion[bytes]:
-    """`later` is set on a line under the one `earlier` is set on, on the same
-    page - so the words between them broke onto a line of their own."""
-    def assertion(pdf: bytes) -> bool:
-        heights: dict[str, list[float]] = {later: [], earlier: []}
-        for page in PdfReader(io.BytesIO(pdf)).pages:
-
-            def visit(text: str, cm: list[float], tm: list[float], *_: object) -> None:
-                for said, found in heights.items():
-                    if said in text:
-                        found.append(_baseline(cm, tm))
-
-            page.extract_text(visitor_text=visit)
-
-        if not heights[later] or not heights[earlier] or \
-                not min(heights[later]) < max(heights[earlier]):
-            raise AssertionError(f"Expected [{later}] set below [{earlier}], got their "
-                                 f"baselines at {heights[later]} and {heights[earlier]} "
-                                 f"points up the page.")
-
-        return True
-
-    return assertion
-
-
-def _never_cut_across_lines(word: str) -> Assertion[bytes]:
-    """No line of the PDF's text ends partway through `word` with the next
-    going on with the rest of it - a non-breaking space in it read as either
-    space it can come back as."""
-    def assertion(pdf: bytes) -> bool:
-        text = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages)
-        cuts = [f"{word[:at]} / {word[at:]}" for at in range(1, len(word))
-                if re.search(_spelled(word[:at]) + "[ \u00a0]*\n[ \u00a0]*" + _spelled(word[at:]),
-                             text)]
-
-        if cuts:
-            raise AssertionError(f"Expected [{word}] never cut across two lines, and the PDF "
-                                 f"cuts it as {cuts}.")
-
-        return True
-
-    return assertion
-
-
-def _spelled(text: str) -> str:
-    """`text` as a pattern, a non-breaking space in it matching either space."""
-    return re.escape(text).replace("\u00a0", "[ \u00a0]")
-
-
-def _action_items_naming(word: str, lengths: range) -> RenderedPostmortem:
-    """A postmortem whose action items each name `word` after a different
-    number of words, so it lands at every place along a cell's line."""
-    some_items = [ActionItem(number=f"AI-{length}",
-                             text=" ".join(["word"] * length) + f" {word} now",
-                             type=ActionItemType.PREVENT, owner=None, tracking=None,
-                             status=ActionItemStatus.OPEN)
-                  for length in lengths]
-
-    return render(a_postmortem(action_items=some_items), an_alert(), [], the_page_of)
-
-
-def _cut_only_after(word: str, *joints: str, times: int) -> Assertion[bytes]:
-    """`word` is set `times` times, and wherever a line of the PDF's text ends
-    partway through it, with the next going on with the rest of it, the line
-    ends just after one of `joints`."""
-    # Whatever the text comes back with between each two of its letters.
-    spaced = "".join(f"{re.escape(letter)}(\\s*)" for letter in word[:-1]) + re.escape(word[-1])
-
-    def assertion(pdf: bytes) -> bool:
-        text = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages)
-        found = list(re.finditer(spaced, text))
-        cuts = [f"{word[:at + 1]} / {word[at + 1:]}" for each in found
-                for at, between in enumerate(each.groups())
-                if "\n" in between and word[at] not in joints]
-
-        if len(found) != times or cuts:
-            raise AssertionError(f"Expected [{word}] set {times} times and cut across lines only "
-                                 f"after one of {list(joints)}, and the PDF sets it "
-                                 f"{len(found)} times and cuts it as {cuts}.")
-
-        return True
-
-    return assertion
-
-
 def _a_link_out_to(address: str, covering: str) -> Assertion[bytes]:
     """Some link out to `address` covers `covering` and nothing beside it: the
     pieces of text set inside its rectangle say it, and only it."""
     def assertion(pdf: bytes) -> bool:
-        covered = [" ".join(piece.text for piece in _pieces_on(page)
+        covered = [" ".join(piece.text for piece in pieces_on(page)
                             if _inside(piece, link["/Rect"]))
                    for page in PdfReader(io.BytesIO(pdf)).pages
                    for link in (annotation.get_object() for annotation in page.get("/Annots", []))
@@ -2395,7 +1343,7 @@ def _a_link_out_to(address: str, covering: str) -> Assertion[bytes]:
     return assertion
 
 
-def _inside(piece: _Piece, rectangle: Any) -> bool:
+def _inside(piece: Piece, rectangle: Any) -> bool:
     """Whether a piece of text sits inside a link's rectangle - its middle,
     across and up, since a link is drawn over its words' line rather than
     around their letters."""
@@ -2404,26 +1352,3 @@ def _inside(piece: _Piece, rectangle: Any) -> bool:
             and bottom <= (piece.bottom + piece.top) / 2 <= top)
 
 
-def _baseline(cm: list[float], tm: list[float]) -> float:
-    """How far up the page a piece of text sits, in points."""
-    return tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
-
-
-def _the_page_with(marker: str, also_says: str) -> Assertion[bytes]:
-    """Whichever case the layout sets it in: a table's headings are set in
-    capitals, and the words are what is asked after."""
-    def assertion(pdf: bytes) -> bool:
-        pages = _pages(pdf)
-        holding = [page for page in pages if marker in page]
-
-        if len(pages) < 2:
-            raise AssertionError(f"Expected the table to run onto another page, "
-                                 f"and the PDF has {len(pages)}.")
-
-        if not holding or also_says.casefold() not in holding[-1].casefold():
-            raise AssertionError(f"Expected the page with [{marker}] to say [{also_says}], "
-                                 f"and it reads: {holding[-1] if holding else 'no such page'}")
-
-        return True
-
-    return assertion
