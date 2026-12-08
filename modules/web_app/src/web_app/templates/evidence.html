@@ -15,23 +15,30 @@
    A window read for no rule has no such series, and a column of blanks under a
    heading reads as a series that went missing. #}
 {% set rule_was_read = story.metrics|rejectattr('rule_reading', 'none')|list|length > 0 %}
+{# The cache hit ratio by the same rule: a service consulting no cache has
+   none, and a ratio of zero - a cache answering nothing - is a reading. #}
+{% set hit_ratio_was_read = story.metrics|rejectattr('cache_hit_ratio', 'none')|list|length > 0 %}
 <section class="metrics-read">
   <h2 id="metrics-read">Metrics it read</h2>
   <div class="scroll" data-scroll="metrics">
   <table class="buckets">
     <thead>
-      <tr><th>minute (UTC)</th><th>errors</th><th>p50</th><th>p95</th><th>p99</th><th>requests</th><th>memory</th>{% if rule_was_read %}<th>alert rule's series</th>{% endif %}</tr>
+      <tr><th>minute (UTC)</th><th>errors</th><th>p50</th><th>p95</th><th>p99</th><th>requests</th><th>memory</th><th>CPU</th>{% if hit_ratio_was_read %}<th>cache hit ratio</th>{% endif %}{% if rule_was_read %}<th>alert rule's series</th>{% endif %}</tr>
     </thead>
     <tbody>
     {# Marked at the rate the shop's own console reddens a row at. Two screens
        side by side in a demo that mark different minutes make a reader
        translate between them. The row carries its minute as an id so the
        timeline's onset line can point straight at it. #}
+    {# A restart is said in the minute it happened rather than as a column of
+       process start times: epoch seconds are a column nobody scans, and the
+       minute the start time moved is the only thing a reader wants of it. #}
     {% for bucket in story.metrics %}
       <tr id="minute-{{ bucket.bucket_id }}"
           data-bucket="{{ bucket.bucket_id }}"
-          data-elevated="{{ 'true' if bucket.elevated else 'false' }}">
-        <td>{{ bucket.when }}</td>
+          data-elevated="{{ 'true' if bucket.elevated else 'false' }}"
+          data-restarted="{{ 'true' if bucket.restarted else 'false' }}">
+        <td>{{ bucket.when }}{% if bucket.restarted %}<span class="restart">restarted</span>{% endif %}</td>
         <td class="{{ 'bad' if bucket.elevated else '' }}">
           {{ bucket.error_rate|share }}
         </td>
@@ -40,6 +47,12 @@
         <td>{{ bucket.p99_ms }}</td>
         <td>{{ bucket.request_volume }}</td>
         <td>{{ bucket.memory }}</td>
+        <td data-cpu="{{ bucket.cpu }}">{{ bucket.cpu }}</td>
+        {% if hit_ratio_was_read %}
+        <td data-hit-ratio="{{ bucket.cache_hit_ratio if bucket.cache_hit_ratio is not none else '' }}">
+          {{ bucket.cache_hit_ratio if bucket.cache_hit_ratio is not none else '' }}
+        </td>
+        {% endif %}
         {% if rule_was_read %}
         <td data-rule-reading="{{ bucket.rule_reading if bucket.rule_reading is not none else '' }}">
           {{ bucket.rule_reading if bucket.rule_reading is not none else '' }}

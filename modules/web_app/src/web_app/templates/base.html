@@ -656,6 +656,10 @@
   .buckets, .logs-table { font-variant-numeric: tabular-nums; }
   /* The same red the shop's console reddens an elevated minute in. */
   .buckets .bad { color: var(--bad); font-weight: 600; }
+  /* The minute a new process first served, set beside its time the way a
+     proposed fix is marked beside its link. */
+  .buckets .restart { margin-left: 6px; font-size: .78em; letter-spacing: .06em;
+                      text-transform: uppercase; color: var(--amber); }
   /* Any row jumped to from the timeline, so a link lands somewhere visible
      rather than leaving a reader to work out which row moved. Every table, not
      just the metrics: a link into the logs that highlighted nothing would look

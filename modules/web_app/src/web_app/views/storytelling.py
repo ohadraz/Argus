@@ -31,6 +31,7 @@ from narration import (
     a_flag_history,
     a_moment,
     build_narration,
+    in_minute_order,
     pointed_at,
     shown,
     the_minutes_logged,
@@ -165,7 +166,9 @@ def build_story(events: Sequence[IncidentEvent]) -> Story:
     return Story(
         narration=[decorated(_pointed_at(shown(line, revisions, pull_requests), rows), held=rows)
                    for line in narration],
-        metrics=sorted(minutes.values(), key=lambda bucket: bucket.bucket_id),
+        # A restart is found here, once every read's minutes are one table:
+        # two reads either side of one each hold a single process.
+        metrics=in_minute_order(minutes.values()),
         logs=logs,
         changes=[_a_row(change, revisions, read_at)
                  for change, read_at in sorted(changed.values(),

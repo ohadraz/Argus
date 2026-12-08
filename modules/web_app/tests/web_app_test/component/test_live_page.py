@@ -41,6 +41,44 @@ from web_app_test.framework.assertions import (
 )
 from web_app_test.framework.reading import page_at
 
+DONT_CARE_SERVICE = "dont-care-service"
+SOME_SERVICE = "some-service"
+DONT_CARE_MESSAGE = "dont care what the line said"
+
+# The first and last minutes of a read, and one between them: the window it
+# asked about runs from the first to the last.
+SOME_FIRST_MINUTE = "2026-08-30T10:12Z"
+A_MINUTE_BETWEEN = "2026-08-30T10:13Z"
+SOME_LAST_MINUTE = "2026-08-30T10:14Z"
+# The minute the walk found the departure began: any minute would do.
+DONT_CARE_ONSET = SOME_LAST_MINUTE
+
+# The rate the page marks a minute at - the figure the shop's console reddens
+# a row at - and a rate either side of it.
+THE_RATE_A_MINUTE_IS_MARKED_AT = 0.05
+AN_ERROR_RATE_UNDER_THE_MARK = THE_RATE_A_MINUTE_IS_MARKED_AT - 0.04
+AN_ERROR_RATE_OVER_THE_MARK = THE_RATE_A_MINUTE_IS_MARKED_AT + 0.26
+DONT_CARE_ERROR_RATE = 0.01
+
+# What the service had between its replicas, and some use well inside it; a
+# saturated minute uses the capacity itself.
+SOME_CPU_CAPACITY = 3.0
+SOME_CPU_USED = 0.77
+
+# Two values of the paging rule's series, one per minute.
+SOME_RULE_READING = 0.9
+ANOTHER_RULE_READING = 0.4
+
+# A cache answering most lookups, and one answering none - a reading, not the
+# blank of a service with no cache.
+SOME_HIT_RATIO = 0.87
+NO_HITS = 0.0
+
+DONT_CARE_STARTED_AT = 1_756_000_000.0
+SOME_PROCESS_STARTED_AT = 1_756_000_000.0
+# Its replacement, begun a minute and a half on: any later moment would do.
+A_REPLACEMENT_STARTED_AT = SOME_PROCESS_STARTED_AT + 90
+
 
 @pytest.mark.component
 def test_the_front_page_says_when_nothing_is_happening() -> None:
@@ -82,8 +120,8 @@ def test_the_front_page_shows_the_incident_that_has_not_finished() -> None:
     # anybody came to this page for.
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        still_running = incidents.create(conn, _an_alert("running-service"), at=utc_now())
-        already_finished = incidents.create(conn, _an_alert("finished-service"), at=utc_now())
+        still_running = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        already_finished = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
         _finished(conn, already_finished)
 
     Scenario() \
@@ -104,7 +142,7 @@ def test_with_nothing_running_the_front_page_shows_the_newest_one_as_finished() 
     # the screen exactly when everyone in the room is looking at it.
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        incident_id = incidents.create(conn, _an_alert("io-shop"), at=utc_now())
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
         _finished(conn, incident_id)
 
     Scenario() \
@@ -126,9 +164,10 @@ def test_the_front_page_narrates_what_argus_did_in_the_order_it_did_it() -> None
     # different story from the one that was recorded.
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        incident_id = incidents.create(conn, _an_alert("io-shop"), at=utc_now())
-        _recorded(conn, AlertAcknowledged(incident_id=incident_id, alert=_an_alert("io-shop")))
-        _recorded(conn, OnsetDetected(incident_id=incident_id, onset="2026-08-30T10:14Z"))
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, AlertAcknowledged(incident_id=incident_id,
+                                          alert=_an_alert(DONT_CARE_SERVICE)))
+        _recorded(conn, OnsetDetected(incident_id=incident_id, onset=DONT_CARE_ONSET))
         _recorded(conn, _a_hypothesis_formed_for(incident_id))
 
     Scenario() \
@@ -151,19 +190,12 @@ def test_a_metrics_retrieval_is_shown_as_a_table_with_the_bad_minutes_marked() -
     # a demo that mark different ones make a reader translate between them.
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        incident_id = incidents.create(conn, _an_alert("io-shop"), at=utc_now())
-        _recorded(
-            conn,
-            MetricsRetrieved(
-                incident_id=incident_id,
-                window_start="2026-08-30T10:12Z",
-                window_end="2026-08-30T10:14Z",
-                buckets=[
-                    _a_bucket("2026-08-30T10:12Z", error_rate=0.01),
-                    _a_bucket("2026-08-30T10:14Z", error_rate=0.31)
-                ]
-            )
-        )
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=AN_ERROR_RATE_UNDER_THE_MARK),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=AN_ERROR_RATE_OVER_THE_MARK)
+        ))
 
     Scenario() \
         .given(
@@ -173,7 +205,7 @@ def test_a_metrics_retrieval_is_shown_as_a_table_with_the_bad_minutes_marked() -
             lambda: page_at("/")
         ) \
         .then(all_of(
-            the_page_shows("bucket", "2026-08-30T10:12Z", "2026-08-30T10:14Z"),
+            the_page_shows("bucket", SOME_FIRST_MINUTE, SOME_LAST_MINUTE),
             the_page_shows("elevated", "false", "true")
         ))
 
@@ -185,21 +217,14 @@ def test_a_metrics_retrieval_read_for_a_rule_shows_the_rules_series() -> None:
     # anybody was paged.
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        incident_id = incidents.create(conn, _an_alert("io-shop"), at=utc_now())
-        _recorded(
-            conn,
-            MetricsRetrieved(
-                incident_id=incident_id,
-                window_start="2026-08-30T10:12Z",
-                window_end="2026-08-30T10:14Z",
-                buckets=[
-                    _a_bucket("2026-08-30T10:12Z", error_rate=0.01,
-                              rule_reading=RuleReading(value=0.9, worse_when="below")),
-                    _a_bucket("2026-08-30T10:14Z", error_rate=0.01,
-                              rule_reading=RuleReading(value=0.4, worse_when="below"))
-                ]
-            )
-        )
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      rule_reading=RuleReading(value=SOME_RULE_READING, worse_when="below")),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      rule_reading=RuleReading(value=ANOTHER_RULE_READING, worse_when="below"))
+        ))
 
     Scenario() \
         .given(
@@ -224,19 +249,12 @@ def test_a_metrics_retrieval_read_for_no_rule_shows_no_rules_series() -> None:
     # an empty column under a heading reads as a series that went missing.
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        incident_id = incidents.create(conn, _an_alert("io-shop"), at=utc_now())
-        _recorded(
-            conn,
-            MetricsRetrieved(
-                incident_id=incident_id,
-                window_start="2026-08-30T10:12Z",
-                window_end="2026-08-30T10:14Z",
-                buckets=[
-                    _a_bucket("2026-08-30T10:12Z", error_rate=0.01),
-                    _a_bucket("2026-08-30T10:14Z", error_rate=0.31)
-                ]
-            )
-        )
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE)
+        ))
 
     Scenario() \
         .given(
@@ -254,25 +272,131 @@ def test_a_metrics_retrieval_read_for_no_rule_shows_no_rules_series() -> None:
 
 
 @pytest.mark.component
+def test_a_metrics_retrieval_shows_the_cpu_against_its_capacity() -> None:
+    # The resource a saturation is read in. An investigation citing CPU as its
+    # evidence leads a reader to a minute that has to show it.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      cpu_used_cores=SOME_CPU_USED, cpu_limit_cores=SOME_CPU_CAPACITY),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      cpu_used_cores=SOME_CPU_CAPACITY, cpu_limit_cores=SOME_CPU_CAPACITY)
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_shows("cpu", "0.8 of 3.0 cores", "3.0 of 3.0 cores, saturated")
+        )
+
+
+@pytest.mark.component
+def test_a_metrics_retrieval_of_a_cached_service_shows_its_hit_ratio() -> None:
+    # On a cache nobody can reach, the column that fell: the p50 beside it
+    # climbs, and only this says why.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      cache_hit_ratio=SOME_HIT_RATIO),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      cache_hit_ratio=NO_HITS)
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            all_of(
+                the_page_shows("hit-ratio", "87.0%", "0.0%"),
+                the_page_says("cache hit ratio")
+            )
+        )
+
+
+@pytest.mark.component
+def test_a_metrics_retrieval_of_a_service_with_no_cache_shows_no_hit_ratio() -> None:
+    # The rule's series' rule: a service consulting no cache has no such
+    # ratio, and a column of blanks under a heading reads as one that went
+    # missing.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE)
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            all_of(
+                the_page_shows("hit-ratio"),
+                _the_page_does_not_say("cache hit ratio")
+            )
+        )
+
+
+@pytest.mark.component
+def test_the_minute_a_new_process_served_is_marked_as_a_restart() -> None:
+    # A process start time is a number nobody scans a column of. The minute
+    # it moved in is what a reader wants of it - a leak cleared, a crash begun.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      process_started_at=SOME_PROCESS_STARTED_AT),
+            _a_bucket(SOME_LAST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      process_started_at=A_REPLACEMENT_STARTED_AT)
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            the_page_shows("restarted", "false", "true")
+        )
+
+
+@pytest.mark.component
 def test_a_log_retrieval_is_shown_with_its_levels_distinguished() -> None:
     # Warnings and errors apart from the rest, at a glance, in a page somebody
     # is scanning while the incident is still running.
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        incident_id = incidents.create(conn, _an_alert("io-shop"), at=utc_now())
-        _recorded(
-            conn,
-            LogsRetrieved(
-                incident_id=incident_id,
-                window_start="2026-08-30T10:12Z",
-                window_end="2026-08-30T10:14Z",
-                lines=[
-                    "2026-08-30T10:12Z INFO io-shop: account page rendered",
-                    "2026-08-30T10:13Z WARN io-shop: account page error rate at 6%",
-                    "2026-08-30T10:14Z ERROR io-shop: account page request failed"
-                ]
-            )
-        )
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_logs_read_back(
+            incident_id,
+            f"{SOME_FIRST_MINUTE} INFO {DONT_CARE_SERVICE}: {DONT_CARE_MESSAGE}",
+            f"{A_MINUTE_BETWEEN} WARN {DONT_CARE_SERVICE}: {DONT_CARE_MESSAGE}",
+            f"{SOME_LAST_MINUTE} ERROR {DONT_CARE_SERVICE}: {DONT_CARE_MESSAGE}"
+        ))
 
     Scenario() \
         .given(
@@ -290,20 +414,12 @@ def test_a_log_retrieval_is_shown_with_its_levels_distinguished() -> None:
 def test_the_evidence_shown_is_the_evidence_that_was_read() -> None:
     # Byte for byte, out of the event. A page that re-fetched at render time
     # would show what the log store says now rather than what Argus saw.
-    a_line_that_was_read = "2026-08-30T10:14Z ERROR io-shop: account page request failed"
+    a_line_that_was_read = f"{SOME_LAST_MINUTE} ERROR {SOME_SERVICE}: account page request failed"
 
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        incident_id = incidents.create(conn, _an_alert("io-shop"), at=utc_now())
-        _recorded(
-            conn,
-            LogsRetrieved(
-                incident_id=incident_id,
-                window_start="2026-08-30T10:12Z",
-                window_end="2026-08-30T10:14Z",
-                lines=[a_line_that_was_read]
-            )
-        )
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_logs_read_back(incident_id, a_line_that_was_read))
 
     Scenario() \
         .given(
@@ -325,7 +441,7 @@ def test_what_code_fix_said_of_the_code_is_shown_with_the_line_about_it() -> Non
 
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        incident_id = incidents.create(conn, _an_alert("io-shop"), at=utc_now())
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
         _recorded(conn, FixAttempted(incident_id=incident_id,
                                      outcome=FixOutcome.NOT_WARRANTED,
                                      detail="dont care what the node said",
@@ -351,7 +467,7 @@ def test_what_code_fix_said_of_the_code_is_shown_formatted() -> None:
 
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        incident_id = incidents.create(conn, _an_alert("io-shop"), at=utc_now())
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
         _recorded(conn, FixAttempted(incident_id=incident_id,
                                      outcome=FixOutcome.NOT_WARRANTED,
                                      detail="dont care what the node said",
@@ -377,7 +493,7 @@ def test_the_front_page_reaches_the_history_and_the_incidents_own_page() -> None
     # from an older incident, and one click from this one's whole walk.
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        incident_id = incidents.create(conn, _an_alert("io-shop"), at=utc_now())
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
 
     Scenario() \
         .given(
@@ -398,7 +514,7 @@ def test_the_polled_live_fragment_carries_the_incident_on_its_own() -> None:
     # before the alert arrived would refresh itself into an empty one forever.
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        incident_id = incidents.create(conn, _an_alert("io-shop"), at=utc_now())
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
 
     Scenario() \
         .given(
@@ -419,8 +535,8 @@ def test_an_incidents_own_page_narrates_it_too() -> None:
     # replay log nobody can replay.
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
-        incident_id = incidents.create(conn, _an_alert("io-shop"), at=utc_now())
-        _recorded(conn, OnsetDetected(incident_id=incident_id, onset="2026-08-30T10:14Z"))
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, OnsetDetected(incident_id=incident_id, onset=DONT_CARE_ONSET))
         _finished(conn, incident_id)
 
     Scenario() \
@@ -475,9 +591,39 @@ def _an_alert(service: str) -> Alert:
     return Alert(service=service, alert_name="HighErrorRate")
 
 
+def _a_metrics_read_back(incident_id: str, *buckets: MetricBucket) -> MetricsRetrieved:
+    """One metrics read that came back with `buckets`, over the window from the
+    first of their minutes to the last."""
+    return MetricsRetrieved(
+        incident_id=incident_id,
+        window_start=buckets[0].bucket_id,
+        window_end=buckets[-1].bucket_id,
+        buckets=list(buckets)
+    )
+
+
+def _a_logs_read_back(incident_id: str, *lines: str) -> LogsRetrieved:
+    """One logs read that came back with `lines`, over the window from the
+    minute the first of them begins with to the minute the last does."""
+    return LogsRetrieved(
+        incident_id=incident_id,
+        window_start=_the_minute_of(lines[0]),
+        window_end=_the_minute_of(lines[-1]),
+        lines=list(lines)
+    )
+
+
+def _the_minute_of(line: str) -> str:
+    return line.split(" ", 1)[0]
+
+
 def _a_bucket(bucket_id: str,
               error_rate: float,
-              rule_reading: RuleReading | None = None) -> MetricBucket:
+              rule_reading: RuleReading | None = None,
+              cpu_used_cores: float = SOME_CPU_USED,
+              cpu_limit_cores: float | None = SOME_CPU_CAPACITY,
+              cache_hit_ratio: float | None = None,
+              process_started_at: float = DONT_CARE_STARTED_AT) -> MetricBucket:
     return MetricBucket(
         bucket_id=bucket_id,
         error_rate=error_rate,
@@ -486,9 +632,10 @@ def _a_bucket(bucket_id: str,
         p99_ms=420,
         request_volume=200,
         memory_used_bytes=440 * 1024**2,
-        process_start_time_seconds=1_756_000_000.0,
-        cpu_used_cores=0.77,
-        cpu_limit_cores=3.0,
+        process_start_time_seconds=process_started_at,
+        cpu_used_cores=cpu_used_cores,
+        cpu_limit_cores=cpu_limit_cores,
+        cache_hit_ratio=cache_hit_ratio,
         rule_reading=rule_reading
     )
 

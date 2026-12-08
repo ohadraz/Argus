@@ -16,6 +16,11 @@ The memory column is the one figure here that is rendered rather than reported.
 A working set is nine digits changing in their middle, which is a column nobody
 can see a climb in, and it means nothing without the ceiling it is approaching -
 so the row says both, in the units a dashboard says them in.
+
+A restart is the one thing here no single minute can say. A minute carries when
+the process serving it began, and a process that began again is seen only as a
+start later than the minute before's - so the mark is made once the minutes are
+in order, not as each row is built.
 """
 
 from __future__ import annotations
@@ -23,16 +28,42 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core.models import MetricBucket, RuleReading
-from narration.metrics import BucketRow, a_bucket_row
+from narration.metrics import BucketRow, a_bucket_row, in_minute_order
 
 THE_RATE_A_MINUTE_IS_MARKED_AT = 0.05
+SOME_ERROR_RATE = 0.31
+DONT_CARE_ERROR_RATE = 0.01
 
+AN_EARLIER_MINUTE = "2026-08-30T10:13:00Z"
 SOME_MINUTE = "2026-08-30T10:14:00Z"
+A_LATER_MINUTE = "2026-08-30T10:15:00Z"
 
 A_MEGABYTE = 1024**2
 A_GIGABYTE = 1024**3
 
+# What the service is allowed, some use well inside it, and a working set past
+# a gigabyte and short of the limit.
+SOME_MEMORY_LIMIT = 2 * A_GIGABYTE
+SOME_MEMORY_USED = 440 * A_MEGABYTE
+A_WORKING_SET_PAST_A_GIGABYTE = 1946 * A_MEGABYTE
+
+# What the service had between its replicas, and some use well inside it; a
+# saturated minute uses the capacity itself.
+SOME_CPU_CAPACITY = 3.0
+SOME_CPU_USED = 0.77
+
+# A cache answering none of the lookups - a reading, not the blank of a service
+# with no cache.
+NO_HITS = 0.0
+
 DONT_CARE_STARTED_AT = 1_756_000_000.0
+SOME_PROCESS_STARTED_AT = 1_756_000_000.0
+# Its replacement, begun a minute and a half on: any later moment would do.
+A_REPLACEMENT_STARTED_AT = SOME_PROCESS_STARTED_AT + 90
+# A process begun a minute and a half before it, still serving beside it: what
+# the start time falls back to once the newest replicas go, as a scale-out put
+# back leaves it. Any earlier moment would do.
+AN_OLDER_PROCESS_STARTED_AT = SOME_PROCESS_STARTED_AT - 90
 
 
 @pytest.mark.unit
@@ -41,8 +72,8 @@ def test_a_minute_over_the_threshold_is_marked() -> None:
     a_rate_over_the_threshold = THE_RATE_A_MINUTE_IS_MARKED_AT + 0.01
 
     Scenario() \
-        .given(some_bad_minute := _a_bucket(error_rate=a_rate_over_the_threshold)) \
-        .when(lambda: a_bucket_row(some_bad_minute)) \
+        .given(a_bad_minute := _a_bucket(error_rate=a_rate_over_the_threshold)) \
+        .when(lambda: a_bucket_row(a_bad_minute)) \
         .then(_it_is_marked(expected=True))
 
 
@@ -53,8 +84,8 @@ def test_a_minute_under_the_threshold_is_not_marked() -> None:
     a_rate_under_the_threshold = THE_RATE_A_MINUTE_IS_MARKED_AT - 0.01
 
     Scenario() \
-        .given(some_quiet_minute := _a_bucket(error_rate=a_rate_under_the_threshold)) \
-        .when(lambda: a_bucket_row(some_quiet_minute)) \
+        .given(a_quiet_minute := _a_bucket(error_rate=a_rate_under_the_threshold)) \
+        .when(lambda: a_bucket_row(a_quiet_minute)) \
         .then(_it_is_marked(expected=False))
 
 
@@ -81,8 +112,8 @@ def test_a_minute_keeps_its_own_identity_and_gains_a_clock_time() -> None:
     the_clock_time_it_reads_as = SOME_MINUTE[11:16]
 
     Scenario() \
-        .given(some_minute := _a_bucket(bucket_id=SOME_MINUTE)) \
-        .when(lambda: a_bucket_row(some_minute)) \
+        .given(a_minute := _a_bucket(bucket_id=SOME_MINUTE)) \
+        .when(lambda: a_bucket_row(a_minute)) \
         .then(all_of(_it_is_keyed_by(SOME_MINUTE), _it_reads_as(the_clock_time_it_reads_as)))
 
 
@@ -91,23 +122,15 @@ def test_a_minutes_numbers_are_the_ones_that_were_measured() -> None:
     # Nothing here is rounded, scaled or recomputed. The row is the reading,
     # arranged - and a page that quietly adjusted a latency would be reporting
     # a service nobody ran.
-    some_bucket = MetricBucket(
-        bucket_id=SOME_MINUTE,
-        error_rate=0.31,
-        p50_ms=120,
-        p95_ms=240,
-        p99_ms=420,
-        request_volume=200,
-        memory_used_bytes=440 * A_MEGABYTE,
-        process_start_time_seconds=DONT_CARE_STARTED_AT,
-        cpu_used_cores=0.77,
-        cpu_limit_cores=3.0
-    )
-
     Scenario() \
-        .given(some_bucket) \
-        .when(lambda: a_bucket_row(some_bucket)) \
-        .then(_it_reports_what_was_measured(some_bucket))
+        .given(
+            a_measured_minute := _a_bucket(
+                error_rate=SOME_ERROR_RATE,
+                process_start_time_seconds=SOME_PROCESS_STARTED_AT
+            )
+        ) \
+        .when(lambda: a_bucket_row(a_measured_minute)) \
+        .then(_it_reports_what_was_measured(a_measured_minute))
 
 
 @pytest.mark.unit
@@ -118,8 +141,8 @@ def test_memory_is_said_against_the_limit_it_is_measured_against() -> None:
     Scenario() \
         .given(
             a_minute_using_a_fifth_of_its_limit := _a_bucket(
-                memory_used_bytes=440 * A_MEGABYTE,
-                memory_limit_bytes=2 * A_GIGABYTE
+                memory_used_bytes=SOME_MEMORY_USED,
+                memory_limit_bytes=SOME_MEMORY_LIMIT
             )
         ) \
         .when(lambda: a_bucket_row(a_minute_using_a_fifth_of_its_limit)) \
@@ -134,8 +157,8 @@ def test_a_working_set_past_a_gigabyte_is_said_in_gigabytes() -> None:
     Scenario() \
         .given(
             a_minute_near_its_limit := _a_bucket(
-                memory_used_bytes=1946 * A_MEGABYTE,
-                memory_limit_bytes=2 * A_GIGABYTE
+                memory_used_bytes=A_WORKING_SET_PAST_A_GIGABYTE,
+                memory_limit_bytes=SOME_MEMORY_LIMIT
             )
         ) \
         .when(lambda: a_bucket_row(a_minute_near_its_limit)) \
@@ -149,7 +172,7 @@ def test_a_service_with_no_limit_says_what_it_used_and_nothing_more() -> None:
     Scenario() \
         .given(
             a_minute_with_no_ceiling := _a_bucket(
-                memory_used_bytes=440 * A_MEGABYTE, memory_limit_bytes=None
+                memory_used_bytes=SOME_MEMORY_USED, memory_limit_bytes=None
             )
         ) \
         .when(lambda: a_bucket_row(a_minute_with_no_ceiling)) \
@@ -162,7 +185,7 @@ def test_cpu_is_said_against_the_capacity_it_is_measured_against() -> None:
     # replicas and an emergency on one.
     Scenario() \
         .given(a_minute_with_headroom := _a_bucket(
-            cpu_used_cores=0.77, cpu_limit_cores=3.0
+            cpu_used_cores=SOME_CPU_USED, cpu_limit_cores=SOME_CPU_CAPACITY
         )) \
         .when(lambda: a_bucket_row(a_minute_with_headroom)) \
         .then(_it_says_the_cpu_is("0.8 of 3.0 cores"))
@@ -175,7 +198,7 @@ def test_a_minute_at_its_capacity_is_said_to_be_saturated() -> None:
     # of pairs is being asked to spot equality rather than read a word.
     Scenario() \
         .given(a_saturated_minute := _a_bucket(
-            cpu_used_cores=3.0, cpu_limit_cores=3.0
+            cpu_used_cores=SOME_CPU_CAPACITY, cpu_limit_cores=SOME_CPU_CAPACITY
         )) \
         .when(lambda: a_bucket_row(a_saturated_minute)) \
         .then(_it_says_the_cpu_is("3.0 of 3.0 cores, saturated"))
@@ -187,7 +210,9 @@ def test_a_deployment_with_no_cpu_limit_says_what_it_used_and_nothing_more() -> 
     # no limit has no ceiling to be near, and `of 0.0 cores` would read as a
     # service already over one.
     Scenario() \
-        .given(a_minute_with_no_ceiling := _a_bucket(cpu_limit_cores=None)) \
+        .given(a_minute_with_no_ceiling := _a_bucket(
+            cpu_used_cores=SOME_CPU_USED, cpu_limit_cores=None
+        )) \
         .when(lambda: a_bucket_row(a_minute_with_no_ceiling)) \
         .then(_it_says_the_cpu_is("0.8 cores"))
 
@@ -243,9 +268,11 @@ def test_a_small_fraction_keeps_three_figures_without_an_exponent() -> None:
 def test_a_reading_that_is_no_number_is_shown_as_prometheus_wrote_it() -> None:
     # A ratio over nothing but its numerator answers +Inf, and the page shows
     # the minute rather than failing on it.
+    what_prometheus_answers = float("inf")
+
     Scenario() \
         .given(a_minute_read_as_no_number := _a_bucket(
-            rule_reading=RuleReading(value=float("inf"), worse_when="above")
+            rule_reading=RuleReading(value=what_prometheus_answers, worse_when="above")
         )) \
         .when(lambda: a_bucket_row(a_minute_read_as_no_number)) \
         .then(_it_shows_the_rules_reading("+Inf"))
@@ -261,14 +288,128 @@ def test_a_minute_carrying_no_rules_reading_shows_none() -> None:
         .then(_it_shows_the_rules_reading(None))
 
 
-def _a_bucket(error_rate: float = 0.01,
+@pytest.mark.unit
+def test_a_minute_carrying_a_cache_hit_ratio_shows_it_as_a_share() -> None:
+    # The share of the work the cache carried, said as the error rate beside it
+    # is - one figure is never written two ways on one page.
+    some_hit_ratio = 0.87
+
+    Scenario() \
+        .given(a_minute_of_a_cached_service := _a_bucket(cache_hit_ratio=some_hit_ratio)) \
+        .when(lambda: a_bucket_row(a_minute_of_a_cached_service)) \
+        .then(_it_shows_the_hit_ratio("87.0%"))
+
+
+@pytest.mark.unit
+def test_a_cache_answering_nothing_shows_a_hit_ratio_of_nothing() -> None:
+    # A fast path that has gone is the whole finding of a cache misconfigured,
+    # and zero is a reading - not the blank of a service with no cache at all.
+    Scenario() \
+        .given(a_minute_the_cache_answered_none_of := _a_bucket(cache_hit_ratio=NO_HITS)) \
+        .when(lambda: a_bucket_row(a_minute_the_cache_answered_none_of)) \
+        .then(_it_shows_the_hit_ratio("0.0%"))
+
+
+@pytest.mark.unit
+def test_a_minute_of_a_service_consulting_no_cache_shows_no_hit_ratio() -> None:
+    # A deployment without a fast path has no hit ratio, and none is not a
+    # ratio of zero.
+    Scenario() \
+        .given(a_minute_of_an_uncached_service := _a_bucket(cache_hit_ratio=None)) \
+        .when(lambda: a_bucket_row(a_minute_of_an_uncached_service)) \
+        .then(_it_shows_the_hit_ratio(None))
+
+
+@pytest.mark.unit
+def test_the_minute_a_new_process_served_is_marked_restarted() -> None:
+    # The start time moving on is the restart, and the minute it moves in is the
+    # one a reader looks for: a resource leak is cleared there, and a crash
+    # begins there. Only that minute: the one after it is served by the
+    # replacement still, and marked too it would read as a second restart.
+    Scenario() \
+        .given(
+            a_window_across_a_restart := [
+                a_bucket_row(_a_bucket(bucket_id=AN_EARLIER_MINUTE,
+                                       process_start_time_seconds=SOME_PROCESS_STARTED_AT)),
+                a_bucket_row(_a_bucket(bucket_id=SOME_MINUTE,
+                                       process_start_time_seconds=A_REPLACEMENT_STARTED_AT)),
+                a_bucket_row(_a_bucket(bucket_id=A_LATER_MINUTE,
+                                       process_start_time_seconds=A_REPLACEMENT_STARTED_AT))
+            ]
+        ) \
+        .when(lambda: in_minute_order(a_window_across_a_restart)) \
+        .then(_the_restarts_marked_are([
+            (AN_EARLIER_MINUTE, False), (SOME_MINUTE, True), (A_LATER_MINUTE, False)
+        ]))
+
+
+@pytest.mark.unit
+def test_a_minute_whose_process_began_earlier_than_the_one_above_is_not_marked() -> None:
+    # A restart only moves the start time later. One that moves earlier is the
+    # newest replicas going - Argus putting back its own scale-out - with every
+    # process left serving one that was serving already, and a page calling
+    # that minute a restart would send a reader looking for a crash.
+    Scenario() \
+        .given(
+            a_window_across_a_scale_in := [
+                a_bucket_row(_a_bucket(bucket_id=AN_EARLIER_MINUTE,
+                                       process_start_time_seconds=SOME_PROCESS_STARTED_AT)),
+                a_bucket_row(_a_bucket(bucket_id=SOME_MINUTE,
+                                       process_start_time_seconds=AN_OLDER_PROCESS_STARTED_AT))
+            ]
+        ) \
+        .when(lambda: in_minute_order(a_window_across_a_scale_in)) \
+        .then(_the_restarts_marked_are([(AN_EARLIER_MINUTE, False), (SOME_MINUTE, False)]))
+
+
+@pytest.mark.unit
+def test_a_restart_is_looked_for_once_the_minutes_are_in_order() -> None:
+    # The minutes arrive in whatever order the reads returned them, and the
+    # minute before a minute is the one on the clock before it, not the one
+    # handed over before it.
+    Scenario() \
+        .given(
+            a_replaced_process_read_first := [
+                a_bucket_row(_a_bucket(bucket_id=A_LATER_MINUTE,
+                                       process_start_time_seconds=A_REPLACEMENT_STARTED_AT)),
+                a_bucket_row(_a_bucket(bucket_id=AN_EARLIER_MINUTE,
+                                       process_start_time_seconds=SOME_PROCESS_STARTED_AT)),
+                a_bucket_row(_a_bucket(bucket_id=SOME_MINUTE,
+                                       process_start_time_seconds=SOME_PROCESS_STARTED_AT))
+            ]
+        ) \
+        .when(lambda: in_minute_order(a_replaced_process_read_first)) \
+        .then(_the_restarts_marked_are([
+            (AN_EARLIER_MINUTE, False), (SOME_MINUTE, False), (A_LATER_MINUTE, True)
+        ]))
+
+
+@pytest.mark.unit
+def test_the_first_minute_shown_is_never_marked_restarted() -> None:
+    # Nothing came before it on the page for its start time to have moved
+    # from, and a process that began before the window began before anything
+    # the page shows.
+    Scenario() \
+        .given(
+            a_lone_minute := [
+                a_bucket_row(_a_bucket(bucket_id=SOME_MINUTE,
+                                       process_start_time_seconds=A_REPLACEMENT_STARTED_AT))
+            ]
+        ) \
+        .when(lambda: in_minute_order(a_lone_minute)) \
+        .then(_the_restarts_marked_are([(SOME_MINUTE, False)]))
+
+
+def _a_bucket(error_rate: float = DONT_CARE_ERROR_RATE,
               bucket_id: str = SOME_MINUTE,
-              memory_used_bytes: int = 440 * A_MEGABYTE,
-              memory_limit_bytes: int | None = 2 * A_GIGABYTE,
-              cpu_used_cores: float = 0.77,
-              cpu_limit_cores: float | None = 3.0,
+              memory_used_bytes: int = SOME_MEMORY_USED,
+              memory_limit_bytes: int | None = SOME_MEMORY_LIMIT,
+              cpu_used_cores: float = SOME_CPU_USED,
+              cpu_limit_cores: float | None = SOME_CPU_CAPACITY,
+              cache_hit_ratio: float | None = None,
+              process_start_time_seconds: float = DONT_CARE_STARTED_AT,
               rule_reading: RuleReading | None = None) -> MetricBucket:
-    """One minute of metrics, with the latencies nothing here reads."""
+    """One minute of metrics, with latencies and a volume no test here sets."""
     return MetricBucket(
         bucket_id=bucket_id,
         error_rate=error_rate,
@@ -278,9 +419,10 @@ def _a_bucket(error_rate: float = 0.01,
         request_volume=200,
         memory_used_bytes=memory_used_bytes,
         memory_limit_bytes=memory_limit_bytes,
-        process_start_time_seconds=DONT_CARE_STARTED_AT,
+        process_start_time_seconds=process_start_time_seconds,
         cpu_used_cores=cpu_used_cores,
         cpu_limit_cores=cpu_limit_cores,
+        cache_hit_ratio=cache_hit_ratio,
         rule_reading=rule_reading
     )
 
@@ -335,18 +477,21 @@ def _it_says_the_memory_is(expected: str) -> Assertion[BucketRow]:
 def _it_reports_what_was_measured(measured: MetricBucket) -> Assertion[BucketRow]:
     """Every figure the reading carried, checked against the reading itself.
 
-    The four numbers the row repeats rather than renders - memory is said in a
-    reader's units and has tests of its own above. Asserted together rather
-    than one test each: they are one claim - that the row is the measurement
-    arranged and not a second opinion about it - and a failure naming only the
-    first figure to differ would send a reader looking for the wrong mistake.
+    The numbers the row repeats rather than renders - memory, CPU and the hit
+    ratio are said in a reader's units and have tests of their own above. The
+    start time among them: carried for the comparison that finds a restart,
+    which a rounded one could miss - two starts rounded alike read as one
+    process. Asserted together rather than one test each: they are one claim -
+    that the row is the measurement arranged and not a second opinion about it -
+    and a failure naming only the first figure to differ would send a reader
+    looking for the wrong mistake.
     """
     def assertion(row: BucketRow) -> bool:
         reported = (row.error_rate, row.p50_ms, row.p95_ms, row.p99_ms,
-                    row.request_volume)
+                    row.request_volume, row.process_start_time_seconds)
         expected = (
             measured.error_rate, measured.p50_ms, measured.p95_ms, measured.p99_ms,
-            measured.request_volume
+            measured.request_volume, measured.process_start_time_seconds
         )
 
         if reported != expected:
@@ -378,6 +523,38 @@ def _it_says_the_cpu_is(expected: str) -> Assertion[BucketRow]:
             raise AssertionError(
                 f"Expected the CPU said as [{expected}], got [{row.cpu}]."
             )
+
+        return True
+
+    return assertion
+
+
+def _it_shows_the_hit_ratio(expected: str | None) -> Assertion[BucketRow]:
+    def assertion(row: BucketRow) -> bool:
+        if row.cache_hit_ratio != expected:
+            raise AssertionError(
+                f"Expected the cache hit ratio shown as [{expected}], "
+                f"got [{row.cache_hit_ratio}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_restarts_marked_are(expected: list[tuple[str, bool]]) -> Assertion[list[BucketRow]]:
+    """The minutes in the order they are shown, each with whether it is marked
+    as the one a new process served first.
+
+    Asserted as a list rather than a row at a time, because the claim is about
+    order as much as about marks: a restart marked on the right row of a table
+    in the wrong order is a restart a reader finds in the wrong place.
+    """
+    def assertion(rows: list[BucketRow]) -> bool:
+        marked = [(row.bucket_id, row.restarted) for row in rows]
+
+        if marked != expected:
+            raise AssertionError(f"Expected the minutes marked {expected}, got {marked}")
 
         return True
 

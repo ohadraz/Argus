@@ -41,7 +41,7 @@ from narration.levels import (
     said_as_a_share,
 )
 from narration.logs import LogLine, a_log_line, the_minutes_logged, what_narrowed_reads_leave_out
-from narration.metrics import BucketRow, a_bucket_row
+from narration.metrics import BucketRow, a_bucket_row, in_minute_order
 from narration.money import said_as_money
 from narration.narrating import (
     A_PERSON,
@@ -106,6 +106,7 @@ __all__ = [
     "changes_not_listed",
     "each_wait_told_once",
     "for_the_candidate",
+    "in_minute_order",
     "is_a_moment",
     "level_given_in",
     "level_said_in",

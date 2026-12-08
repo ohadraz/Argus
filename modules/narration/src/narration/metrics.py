@@ -4,15 +4,23 @@ Nothing here judges the incident. `elevated` is the mark a reader's eye lands
 on and nothing more - the judgement of which minutes departed from the baseline
 was made by `core.anomaly` while the investigation ran, and is already in
 the narration as the onset.
+
+A restart is the one thing a row cannot say about itself. A minute carries when
+the process serving it began, and a process that began again shows only as a
+start later than the minute before's - so it is marked once the minutes are in
+order (`in_minute_order`), not as each row is built.
 """
 
 from __future__ import annotations
+
+from collections.abc import Iterable
+from itertools import pairwise
 
 from core.models import MetricBucket
 from pydantic import BaseModel
 
 from narration.clock import a_minute
-from narration.levels import said_as_a_level
+from narration.levels import said_as_a_level, said_as_a_share
 
 # The error rate at which a minute is marked on the page. The same figure the
 # Target Service's own console reddens a row at, and copied deliberately rather
@@ -65,6 +73,23 @@ class BucketRow(BaseModel):
     # equal figures - and a reader scanning a column of pairs for equality is being
     # asked to do arithmetic the column can do for them.
     cpu: str
+    # The share of the minute's lookups the cache answered, said as the error
+    # rate is so one page never writes a share two ways. `None` where the
+    # service consults no cache, which is not a ratio of zero: zero is what a
+    # cache answering nothing reports, and that is the finding of a cache
+    # nobody can reach.
+    cache_hit_ratio: str | None = None
+    # When the process serving the minute began, as measured. Carried for the
+    # comparison that finds a restart rather than to be read: a column of epoch
+    # seconds is a column nobody scans.
+    process_start_time_seconds: float
+    # Whether this minute was served by a process that began later than the one
+    # serving the minute before it on the page - the restart, marked in the
+    # minute it happened. Only later: a restart only ever moves the start
+    # later, and one that moved earlier is the newest replicas going, as a
+    # scale-out put back leaves it. Only `in_minute_order` can say so, since it
+    # is a fact about two rows.
+    restarted: bool = False
     # The minute's value of the series the paging rule evaluates, where the
     # window was read for a rule that watches one - on an incident in what the
     # service answers, the only column that moved. The value alone: which way
@@ -89,12 +114,41 @@ def a_bucket_row(bucket: MetricBucket) -> BucketRow:
         request_volume=bucket.request_volume,
         memory=_memory_said(bucket.memory_used_bytes, bucket.memory_limit_bytes),
         cpu=_cpu_said(bucket.cpu_used_cores, bucket.cpu_limit_cores),
+        cache_hit_ratio=(
+            said_as_a_share(bucket.cache_hit_ratio) if bucket.cache_hit_ratio is not None
+            else None
+        ),
+        process_start_time_seconds=bucket.process_start_time_seconds,
         rule_reading=(
             said_as_a_level(bucket.rule_reading.value) if bucket.rule_reading is not None
             else None
         ),
         elevated=bucket.error_rate >= _ELEVATED_ERROR_RATE
     )
+
+
+def in_minute_order(rows: Iterable[BucketRow]) -> list[BucketRow]:
+    """The minutes as a table shows them: in the order they happened, each
+    that a new process served marked as the restart.
+
+    Ordered first, because the minute before a minute is the one on the clock
+    before it, not the one a read happened to hand over before it. A minute is
+    marked where its process began later than the minute above it said - the
+    restart is in that minute or in the gap just before it, and either way it
+    is the first row the new process shows on. Never where it began earlier:
+    a restart only moves the start later, and a start that moved earlier is
+    the newest replicas going - a scale-out put back - with every process
+    still serving one that was serving already. The first row is never
+    marked: nothing above it on the page had a process to be replaced.
+    """
+    ordered = sorted(rows, key=lambda row: row.bucket_id)
+
+    return ordered[:1] + [
+        row.model_copy(update={"restarted": True})
+        if row.process_start_time_seconds > above.process_start_time_seconds
+        else row
+        for above, row in pairwise(ordered)
+    ]
 
 
 def _memory_said(used_bytes: int, limit_bytes: int | None) -> str:
