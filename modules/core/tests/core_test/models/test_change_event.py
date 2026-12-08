@@ -3,7 +3,9 @@
 The third retrieval channel, and the only one whose rows Argus does not
 produce: a deploy pipeline or a flag provider reports them, each in its own
 shape and its own level of detail. So the rules here divide into what a source
-may omit and still be believed, and what it may not.
+may omit and still be believed, and what it may not. And when two readings are
+one change: the same thing, moved the same way, at the same instant, however
+each spelled the instant.
 
 It may omit who. A pipeline that does not name the person who triggered a
 release still reports a real release, and dropping it for want of a name would
@@ -17,7 +19,7 @@ values rather than two spellings that happen to differ.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import (
@@ -28,12 +30,26 @@ from argus_testkit import (
     attempting,
     the_error_mentioned,
 )
-from core.models import ChangeEvent, ChangeKind, FlagChange, as_a_change
-from core.timestamps import to_iso_minute
+from core.models import (
+    ChangeEvent,
+    ChangeIdentity,
+    ChangeKind,
+    FlagChange,
+    as_a_change,
+    the_identity_of_change,
+)
+from core.timestamps import to_iso, to_iso_minute
 from pydantic import ValidationError
 
 DONT_CARE_REFERENCE = "9f4c1e7b2a"
 DONT_CARE_SUMMARY = "deployed something"
+
+SOME_MOMENT = datetime(2026, 8, 20, 11, 5, tzinfo=UTC)
+SOME_REVISION = "9f4c1e7b2a"
+ANOTHER_REVISION = "3b8d0a51c6"
+# A second on: a flag's move is read to the second, so two moves inside one
+# second come back at one instant, and two a second apart do not.
+A_SECOND_LATER = to_iso(SOME_MOMENT + timedelta(seconds=1))
 
 
 @pytest.mark.unit
@@ -183,6 +199,53 @@ def test_a_flag_toggle_offered_as_a_change_never_says_whether_argus_made_it(
         )
 
 
+@pytest.mark.unit
+def test_two_readings_spelling_one_instant_differently_are_one_change() -> None:
+    # A flag's move comes back from the change channel and from the flag
+    # history both, and the two may spell its instant differently.
+    a_reading_spelled_in_full = a_deploy_at(SOME_MOMENT.isoformat(), reference=SOME_REVISION)
+    a_reading_spelled_short = a_deploy_at(to_iso(SOME_MOMENT), reference=SOME_REVISION)
+
+    Scenario() \
+        .given(
+            a_pair_spelled_two_ways := (a_reading_spelled_in_full, a_reading_spelled_short)
+        ) \
+        .when(
+            lambda: {the_identity_of_change(reading) for reading in a_pair_spelled_two_ways}
+        ) \
+        .then(
+            _they_are_one_change()
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("what_differs", [
+    {"kind": ChangeKind.FLAG_TOGGLE},
+    {"reference": ANOTHER_REVISION},
+    {"summary": f"deployed {ANOTHER_REVISION}"},
+    {"occurred_at": A_SECOND_LATER}
+], ids=["what-kind-of-change", "what-it-changed", "how-it-changed-it", "when"])
+def test_two_readings_differing_in_what_how_or_when_are_two_changes(
+    what_differs: dict[str, object]
+) -> None:
+    # Any one of these alone makes another change. A flag switched on and off
+    # inside one second, for one, is two moves at one instant, told apart only
+    # by which way each went.
+    a_reading = a_deploy_at(to_iso(SOME_MOMENT), reference=SOME_REVISION)
+    another_reading = a_reading.model_copy(update=what_differs)
+
+    Scenario() \
+        .given(
+            a_pair_of_readings := (a_reading, another_reading)
+        ) \
+        .when(
+            lambda: {the_identity_of_change(reading) for reading in a_pair_of_readings}
+        ) \
+        .then(
+            _they_are_two_changes()
+        )
+
+
 def an_iso_minute() -> str:
     some_year = 2026
     some_month = 8
@@ -239,6 +302,28 @@ def _it_carries_no(field: str) -> Assertion[dict[str, object]]:
         if field in change:
             raise AssertionError(f"Expected the change to carry no [{field}], and it "
                                  f"carried [{change[field]}].")
+
+        return True
+
+    return assertion
+
+
+def _they_are_one_change() -> Assertion[set[ChangeIdentity]]:
+    """The readings' identities, gathered as keys are, come to one."""
+    def assertion(identities: set[ChangeIdentity]) -> bool:
+        if len(identities) != 1:
+            raise AssertionError(f"Expected the readings to be one change, got {identities}")
+
+        return True
+
+    return assertion
+
+
+def _they_are_two_changes() -> Assertion[set[ChangeIdentity]]:
+    """The readings' identities, gathered as keys are, come to two."""
+    def assertion(identities: set[ChangeIdentity]) -> bool:
+        if len(identities) != 2:
+            raise AssertionError(f"Expected the readings to be two changes, got {identities}")
 
         return True
 

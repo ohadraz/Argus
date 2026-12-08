@@ -60,6 +60,7 @@ from core.models import (
     Alert,
     AutoscalerUndo,
     ChangeEvent,
+    ChangeIdentity,
     ChannelReading,
     DeploymentRollbackUndo,
     ExecutiveSynopsisDocument,
@@ -82,6 +83,7 @@ from core.models import (
     Undone,
     Verdict,
     as_a_change,
+    the_identity_of_change,
     the_identity_recorded,
 )
 from core.replay import Recorder, Replay
@@ -1042,10 +1044,13 @@ def _what_changed(recorded: list[IncidentEvent]) -> _ChangesRead:
     the incident it was acting on.
     """
     read: list[ChangeEvent] = []
+    known: set[ChangeIdentity] = set()
     for event in recorded:
         if isinstance(event, ChangesRetrieved):
             for change in event.changes:
-                if not any(_the_same_change(change, seen) for seen in read):
+                identity = the_identity_of_change(change)
+                if identity not in known:
+                    known.add(identity)
                     read.append(change)
     first_acted = _when_it_first_acted(recorded)
     walk_alone: list[ChangeEvent] = []
@@ -1057,7 +1062,9 @@ def _what_changed(recorded: list[IncidentEvent]) -> _ChangesRead:
                     continue
 
                 change = as_a_change(toggle)
-                if not any(_the_same_change(change, seen) for seen in read):
+                identity = the_identity_of_change(change)
+                if identity not in known:
+                    known.add(identity)
                     read.append(change)
                     walk_alone.append(change)
 
@@ -1153,16 +1160,6 @@ def _what_each_deployment_changed(account: list[IncidentEvent]
             )
 
     return list(read.values())
-
-
-def _the_same_change(one: ChangeEvent, other: ChangeEvent) -> bool:
-    """Whether two readings are of one change: the same thing, moved the same
-    way, at the same instant - compared as instants, since two channels may
-    spell one differently."""
-    return (one.kind == other.kind
-            and one.reference == other.reference
-            and one.summary == other.summary
-            and parse_iso(one.occurred_at) == parse_iso(other.occurred_at))
 
 
 def what_became_of(taken_action: TakenAction) -> str:

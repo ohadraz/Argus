@@ -58,9 +58,11 @@ from core.models.attempt import Attempt
 from core.models.candidate import WhatWouldBeTried
 from core.models.change_event import (
     ChangeEvent,
+    ChangeIdentity,
     ChangeKind,
     RevisionSource,
     as_a_change,
+    the_identity_of_change,
 )
 from core.models.circumstances import Circumstances
 from core.models.code_search import CodeSearch
@@ -269,10 +271,12 @@ __all__ = [
     "FailureMode",
     "FailedSoFar",
     "ChangeEvent",
+    "ChangeIdentity",
     "ChangeKind",
     "ChannelReading",
     "RevisionSource",
     "as_a_change",
+    "the_identity_of_change",
     "Circumstances",
     "DeploymentChanges",
     "DeploymentComparison",

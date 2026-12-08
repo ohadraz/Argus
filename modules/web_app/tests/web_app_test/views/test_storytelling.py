@@ -8,9 +8,10 @@ each contain a copy.
 
 So most of these are about identity: what counts as the same minute, the same
 line, the same change. A bucket is its minute and a log line is its text, kept
-as often as any one read holds it; a flag change is a flag *and* a moment,
-because the flag that moved twice - tried and then put back - is exactly the
-one whose second move a reader must not lose.
+as often as any one read holds it; a change - a flag's move among them - is
+what was changed, which way and at which instant, because the flag that moved
+twice - tried and then put back - is exactly the one whose second move a reader
+must not lose.
 
 The rest are about the header: how long the incident has been running, and the
 version the page polls against. That version has to change when the content
@@ -23,7 +24,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core import new_id
+from core import new_id, to_iso
 from core.events import (
     ActionTaken,
     ChangesRetrieved,
@@ -47,6 +48,7 @@ from core.models import (
     MetricBucket,
     OpenedPullRequest,
     RevisionSource,
+    as_a_change,
 )
 from postmortem_rendering import Role, Run
 from web_app.views.storytelling import LiveIncident, Story, build_live_incident, build_story
@@ -57,6 +59,8 @@ SOME_MINUTE = "2026-08-30T10:14:00Z"
 AN_EARLIER_MINUTE = "2026-08-30T10:13:00Z"
 # The earlier minute as a moment, for a line read at some moment after it.
 AN_EARLIER_MOMENT = datetime.fromisoformat(AN_EARLIER_MINUTE)
+# The minute after SOME_MINUTE, for a change made after one made then.
+A_LATER_MINUTE = to_iso(datetime.fromisoformat(SOME_MINUTE) + timedelta(minutes=1))
 SOME_FLAG = "some-ramped-flag"
 SOME_REVISION = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
 SOME_REPOSITORY_NAME = "acme/shop"
@@ -235,9 +239,9 @@ def test_a_line_written_twice_and_read_again_is_shown_as_often_as_one_read_held_
 
 @pytest.mark.unit
 def test_a_flag_that_moved_twice_keeps_both_of_its_moves() -> None:
-    # Keyed by flag and moment together, because this is the case the key
-    # exists for: a flag Argus tried and then put back moved twice, and the
-    # second move is the one saying production was left as it was found.
+    # Keyed by the change each move is - its flag, which way and when - so a
+    # flag Argus tried and then put back keeps both moves, and the second is
+    # the one saying production was left as it was found.
     Scenario() \
         .given(
             a_flag_tried_and_put_back := [_a_flag_history([
@@ -420,6 +424,62 @@ def test_a_change_with_nowhere_to_open_is_named_as_a_name() -> None:
 
 
 @pytest.mark.unit
+def test_a_flag_switched_on_off_and_on_again_keeps_all_three_of_its_changes() -> None:
+    # Not keyed by reference alone: a flag toggle's reference is its flag, so
+    # one flag switched three times is three changes under one reference - and
+    # the first of them can be the very switch that began the incident.
+    a_switch_on = _a_flag_toggle_of(SOME_FLAG, occurred_at=AN_EARLIER_MINUTE)
+    a_switch_off = _a_flag_toggle_of(SOME_FLAG, occurred_at=SOME_MINUTE, enabled=False)
+    a_switch_back_on = _a_flag_toggle_of(SOME_FLAG, occurred_at=A_LATER_MINUTE)
+
+    Scenario() \
+        .given(
+            a_flag_switched_three_times := [_a_changes_read_showing(a_switch_on, a_switch_off,
+                                                                    a_switch_back_on)]
+        ) \
+        .when(lambda: build_story(a_flag_switched_three_times)) \
+        .then(_the_changes_shown_are([a_switch_on, a_switch_off, a_switch_back_on]))
+
+
+@pytest.mark.unit
+def test_a_flag_switched_on_and_off_at_one_instant_keeps_both_moves() -> None:
+    # A move is read to the second, so a flag switched on and back off inside
+    # one second comes back as two moves at one instant: two changes to the
+    # postmortem, told apart only by which way each went, and so two rows in
+    # the changes table and two in the flag history.
+    a_switch_on = FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=SOME_MINUTE)
+    a_switch_off = FlagChange(flag=SOME_FLAG, enabled=False, occurred_at=SOME_MINUTE)
+
+    Scenario() \
+        .given(
+            a_flag_switched_on_and_off_at_once := [
+                _a_changes_read_showing(as_a_change(a_switch_on), as_a_change(a_switch_off)),
+                _a_flag_history([a_switch_on, a_switch_off])
+            ]
+        ) \
+        .when(lambda: build_story(a_flag_switched_on_and_off_at_once)) \
+        .then(all_of(
+            _the_changes_shown_are([as_a_change(a_switch_on), as_a_change(a_switch_off)]),
+            _the_flag_moves_shown_are([("OFF", "ON"), ("ON", "OFF")])
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_two_reads_both_returned_is_shown_once() -> None:
+    # A widening investigation reads overlapping windows, so one change comes
+    # back in each of them - and it is one change, made once.
+    a_switch = _a_flag_toggle_of(SOME_FLAG, occurred_at=AN_EARLIER_MINUTE)
+
+    Scenario() \
+        .given(
+            a_change_read_twice := [_a_changes_read_showing(a_switch),
+                                    _a_changes_read_showing(a_switch)]
+        ) \
+        .when(lambda: build_story(a_change_read_twice)) \
+        .then(_the_changes_shown_are([a_switch]))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("read_at", "said"), [
     (AN_EARLIER_MOMENT + timedelta(minutes=2), "10:13"),
     (AN_EARLIER_MOMENT + timedelta(days=1), "Aug 30 10:13")
@@ -583,13 +643,24 @@ def _a_changes_read_showing_a_deploy_of(revision: str,
 
 def _a_changes_read_showing_a_flag_toggle_of(flag: str) -> IncidentEvent:
     """A flag's move read, which has nowhere to be opened."""
+    return _a_changes_read_showing(_a_flag_toggle_of(flag, occurred_at=AN_EARLIER_MINUTE))
+
+
+def _a_changes_read_showing(*changes: ChangeEvent) -> IncidentEvent:
+    """A read of the change channel whose window runs from the first of
+    `changes` to the last, returning them."""
     return ChangesRetrieved(
         incident_id=new_id(),
-        window_start=AN_EARLIER_MINUTE,
-        window_end=SOME_MINUTE,
-        changes=[ChangeEvent(kind=ChangeKind.FLAG_TOGGLE, occurred_at=AN_EARLIER_MINUTE,
-                             reference=flag, summary="dont care")]
+        window_start=changes[0].occurred_at,
+        window_end=changes[-1].occurred_at,
+        changes=list(changes)
     )
+
+
+def _a_flag_toggle_of(flag: str, occurred_at: str, *, enabled: bool = True) -> ChangeEvent:
+    """`flag` switched on - or off, where `enabled` is false - at
+    `occurred_at`, as the change channel reports a move."""
+    return as_a_change(FlagChange(flag=flag, enabled=enabled, occurred_at=occurred_at))
 
 
 def _the_commit_of(revision: str) -> str:
@@ -602,7 +673,7 @@ def _a_line_shown_reads(text: str, emphasis: str) -> Assertion[Story]:
         shown = [(line.text, line.emphasis) for line in story.narration]
 
         if (text, emphasis) not in shown:
-            raise AssertionError(f"Expected a line reading {(text, emphasis)}, got {shown}.")
+            raise AssertionError(f"Expected a line reading {(text, emphasis)}, got {shown}")
 
         return True
 
@@ -615,7 +686,7 @@ def _a_line_shown_points_at(target: str) -> Assertion[Story]:
         pointed = [line.link_target for line in story.narration]
 
         if target not in pointed:
-            raise AssertionError(f"Expected a line pointing at [{target}], got {pointed}.")
+            raise AssertionError(f"Expected a line pointing at [{target}], got {pointed}")
 
         return True
 
@@ -628,7 +699,20 @@ def _a_line_shown_links(expected: dict[str, str]) -> Assertion[Story]:
         linked = [line.links for line in story.narration]
 
         if expected not in linked:
-            raise AssertionError(f"Expected a line linking {expected}, got {linked}.")
+            raise AssertionError(f"Expected a line linking {expected}, got {linked}")
+
+        return True
+
+    return assertion
+
+
+def _the_changes_shown_are(expected: list[ChangeEvent]) -> Assertion[Story]:
+    """The changes the table holds, each once, in the order they were made."""
+    def assertion(story: Story) -> bool:
+        shown = [row.change for row in story.changes]
+
+        if shown != expected:
+            raise AssertionError(f"Expected the changes shown to be {expected}, got {shown}")
 
         return True
 
@@ -640,7 +724,7 @@ def _the_changes_are_named(expected: list[Run]) -> Assertion[Story]:
         named = [change.reference for change in story.changes]
 
         if named != expected:
-            raise AssertionError(f"Expected the changes named {expected}, got {named}.")
+            raise AssertionError(f"Expected the changes named {expected}, got {named}")
 
         return True
 
@@ -652,7 +736,7 @@ def _the_changes_were_made(expected: list[str]) -> Assertion[Story]:
         made = [change.when for change in story.changes]
 
         if made != expected:
-            raise AssertionError(f"Expected the changes said made at {expected}, got {made}.")
+            raise AssertionError(f"Expected the changes said made at {expected}, got {made}")
 
         return True
 
@@ -667,7 +751,7 @@ def _what_the_changes_did_opens(expected: list[list[tuple[str, str | None]]]) ->
 
         if opened != expected:
             raise AssertionError(f"Expected what the changes did to open {expected}, "
-                                 f"got {opened}.")
+                                 f"got {opened}")
 
         return True
 
@@ -774,7 +858,7 @@ def _the_flag_moves_were_made(expected: list[str]) -> Assertion[Story]:
         made = [row.when for row in story.flag_changes]
 
         if made != expected:
-            raise AssertionError(f"Expected the flag moves said made at {expected}, got {made}.")
+            raise AssertionError(f"Expected the flag moves said made at {expected}, got {made}")
 
         return True
 
@@ -800,7 +884,7 @@ def _the_narration_shown_is(expected: list[tuple[str, str]]) -> Assertion[Story]
         shown = [(line.text, line.emphasis) for line in story.narration]
 
         if shown != expected:
-            raise AssertionError(f"Expected the narration {expected}, got {shown}.")
+            raise AssertionError(f"Expected the narration {expected}, got {shown}")
 
         return True
 

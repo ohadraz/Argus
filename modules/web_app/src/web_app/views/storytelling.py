@@ -1,15 +1,18 @@
 """One incident's whole account of itself, arranged for one screen.
 
-The narration is what happened; the metrics, the logs and the changes are what
-it read - gathered into a table each rather than repeated under every retrieval
-that returned them. A widening investigation reads overlapping windows, so the
-same minute comes back several times, and three tables that each say a thing
-once are readable where a dozen inline fragments saying it again are not.
+The narration is what happened; the metrics, the logs, the changes and the flag
+history are what it read - gathered into a table each rather than repeated under
+every retrieval that returned them. A widening investigation reads overlapping
+windows, so the same minute comes back several times, and four tables that each
+say a thing once are readable where a dozen inline fragments saying it again
+are not.
 
-Deduplicated by the identity the evidence already has: a bucket is its minute
-and a log line is its text. Where a minute comes back twice the later read
-wins, because it is the later read that Argus acted on. A line is kept as many
-times as any one read holds it, since a line written twice is two things said.
+Deduplicated by the identity the evidence already has: a bucket is its minute,
+a log line is its text, and a change - a flag's move among them - is what was
+changed, which way and at which instant. Where a minute comes back twice the
+later read wins, because it is the later read that Argus acted on. A line is
+kept as many times as any one read holds it, since a line written twice is two
+things said.
 """
 
 from __future__ import annotations
@@ -21,7 +24,16 @@ from hashlib import sha256
 
 from core import UuidStr, to_iso, utc_now
 from core.events import ChangesRetrieved, IncidentEvent, StatusChanged
-from core.models import Alert, ChangeEvent, FlagChange, Incident, IncidentStatus
+from core.models import (
+    Alert,
+    ChangeEvent,
+    ChangeIdentity,
+    FlagChange,
+    Incident,
+    IncidentStatus,
+    as_a_change,
+    the_identity_of_change,
+)
 from narration import (
     BucketRow,
     FlagToggleRow,
@@ -64,12 +76,12 @@ class ChangeRow(BaseModel):
 class Story(BaseModel):
     """One incident's account of itself, arranged for one screen.
 
-    The narration is what happened; the metrics and the logs are what it read,
-    gathered into a table each rather than repeated under every retrieval that
-    returned them. A widening investigation reads overlapping windows, so the
-    same minute comes back several times - and three tables that each say a
-    thing once are readable where a dozen inline fragments saying it again are
-    not.
+    The narration is what happened; the metrics, the logs, the changes and the
+    flag history are what it read, gathered into a table each rather than
+    repeated under every retrieval that returned them. A widening investigation
+    reads overlapping windows, so the same minute comes back several times - and
+    four tables that each say a thing once are readable where a dozen inline
+    fragments saying it again are not.
     """
 
     # Dressed for this page rather than as the renderer handed them over: the
@@ -126,8 +138,10 @@ def build_story(events: Sequence[IncidentEvent]) -> Story:
     fragments that each contain a copy.
 
     Deduplicated by the identity the evidence already has: a bucket is its
-    minute and a log line is its text. Where a minute comes back twice the
-    later read wins, because it is the later read that Argus acted on.
+    minute, a log line is its text, and a change - a flag's move among them -
+    is what was changed, which way and at which instant. Where a minute comes
+    back twice the later read wins, because it is the later read that Argus
+    acted on.
 
     A line is kept as many times as any one read holds it. Two reads of the
     same minutes return one line twice, and that is one thing the service said;
@@ -142,19 +156,24 @@ def build_story(events: Sequence[IncidentEvent]) -> Story:
     minutes: dict[str, BucketRow] = {}
     lines: dict[str, list[LogLine]] = {}
     # Each change with the moment of the line that read it.
-    changed: dict[str, tuple[ChangeEvent, datetime]] = {}
-    toggled: dict[tuple[str, str], tuple[FlagChange, datetime]] = {}
+    changed: dict[ChangeIdentity, tuple[ChangeEvent, datetime]] = {}
+    toggled: dict[ChangeIdentity, tuple[FlagChange, datetime]] = {}
 
     for line in narration:
         minutes.update({bucket.bucket_id: bucket for bucket in line.buckets})
         held = Counter(log.text for log in line.log_lines)
         lines.update({log.text: [log] * held[log.text] for log in line.log_lines
                       if held[log.text] > len(lines.get(log.text, []))})
-        changed.update({change.reference: (change, line.at) for change in line.changes})
-        # Keyed by flag and moment together: one flag moving twice is two
-        # changes, and it is exactly the flag that moved twice - tried, then
-        # put back - whose second move a reader must not lose.
-        toggled.update({(toggle.flag, toggle.occurred_at): (toggle, line.at)
+        # Keyed by the identity the postmortem keeps changes by, so the page
+        # holds a row for each change the document names. Not by reference
+        # alone: a flag toggle's reference is its flag, and one flag switched
+        # three times is three changes under one reference.
+        changed.update({the_identity_of_change(change): (change, line.at)
+                        for change in line.changes})
+        # A flag's move keyed alike, as the change it is: one flag moving twice
+        # is two changes, and it is exactly the flag that moved twice - tried,
+        # then put back - whose second move a reader must not lose.
+        toggled.update({the_identity_of_change(as_a_change(toggle)): (toggle, line.at)
                         for toggle in line.flag_changes})
 
     flag_history = a_flag_history([(toggle, to_iso(read_at)) for toggle, read_at in

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from datetime import datetime
 from enum import StrEnum
 
 from pydantic import BaseModel
 
 from core.models.flag_change import FlagChange
+from core.timestamps import parse_iso
 
 
 class ChangeKind(StrEnum):
@@ -79,6 +81,32 @@ class ChangeEvent(BaseModel):
     # Where a deploy's revision can be opened. `None` for a flag toggle, and for
     # a deploy from a repository whose host's pages Argus does not know.
     revision_source: RevisionSource | None = None
+
+
+class ChangeIdentity(BaseModel, frozen=True):
+    """What makes two readings one change: the same thing, moved the same way,
+    at the same instant.
+
+    The instant rather than the string it was read as, because two channels may
+    spell one instant differently - a flag's move comes back from the change
+    channel and from the flag history both.
+
+    Frozen, so it can be a key: a reader gathering what was read keeps each
+    change once by it, and two readers keeping changes by two identities say
+    two different things about how many changes there were.
+    """
+
+    kind: ChangeKind
+    reference: str
+    summary: str
+    made_at: datetime
+
+
+def the_identity_of_change(change: ChangeEvent) -> ChangeIdentity:
+    """The identity `change` is known by, wherever one reading of a change is
+    compared to another."""
+    return ChangeIdentity(kind=change.kind, reference=change.reference,
+                          summary=change.summary, made_at=parse_iso(change.occurred_at))
 
 
 def as_a_change(toggle: FlagChange) -> ChangeEvent:

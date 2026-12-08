@@ -571,11 +571,11 @@
   .head dd { margin: 0; }
   .idle { opacity: .8; padding: 40px 0; font-size: 1.15em; }
 
-  /* Each table gets its own bounded, scrollable frame. The three of them are
-     long and grow at different rates - a widening investigation adds log lines
+  /* Each table gets its own bounded, scrollable frame. The four evidence tables
+     are long and grow at different rates - a widening investigation adds log lines
      by the hundred - and a page where the timeline is pushed below the fold by
      its own evidence is a page nobody can follow while the incident runs. */
-  /* A share of the screen rather than a fixed height, so the three tables
+  /* A share of the screen rather than a fixed height, so the tables
      grow with the display instead of staying laptop-sized on a television.
      Floored so they are still usable in a small window. */
   .scroll { max-height: max(220px, 26vh); overflow: auto; border: 1px solid var(--line);
