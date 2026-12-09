@@ -165,6 +165,7 @@ THE_MONTH_BOUNDARY_MOVED = DeploymentPair(
     also_read=(
         "src/io_shop/account_page.py",
         "src/io_shop/monthly_statement.py",
+        "tests/io_shop/test_monthly_statement.py",
         "tests/io_shop/test_spend_summary.py"
     )
 )
