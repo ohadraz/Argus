@@ -21,6 +21,7 @@ import uuid
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
+from types import FrameType
 from typing import IO, Any, Final
 
 import nox
@@ -2537,6 +2538,15 @@ def _run_against_the_stack(
             "SIM_CLOCK_EPOCH": str(time.time()),
             "SIM_CLOCK_SPEED": _THE_SIMULATED_SPEED
         })
+    # A stop asked of this run is a stop it cleans up after. Ctrl+C already
+    # reaches the `finally` below as `KeyboardInterrupt`; the other polite stops
+    # - Ctrl+Break, a plain `kill <pid>` - end the process without it unless
+    # they are turned into the same thing. A stop that asks nothing (a forced
+    # kill, a machine going down) leaves the stack to whoever did that.
+    if sys.platform == "win32":
+        signal.signal(signal.SIGBREAK, _an_interrupt)
+    else:
+        signal.signal(signal.SIGTERM, _an_interrupt)
     try:
         # `--build` because the Target Service image is built from a sibling
         # working copy, not pulled: without it Compose reuses whatever was
@@ -2629,7 +2639,86 @@ def _run_against_the_stack(
             _put_the_repository_back(session)
         for process in reversed(started):
             _stop_service(process)
+        _the_stack_was_torn_down(session)
+
+
+def _an_interrupt(signum: int, frame: FrameType | None) -> None:
+    """Turns a polite stop into the `KeyboardInterrupt` Ctrl+C already is, so
+    the stack's teardown runs for it too."""
+    raise KeyboardInterrupt(f"stopped by signal [{signum}]")
+
+
+# How long a teardown waits for the Docker engine to answer again once a
+# `down` has failed, and how often it asks. A bound rather than a measurement:
+# long enough for Docker Desktop to bring its engine back, short enough that a
+# stack nobody can take down is said within minutes rather than found by the
+# next run.
+_THE_ENGINE_RETURNS_SECONDS: Final = 300
+_THE_ENGINE_POLL_SECONDS: Final = 5
+
+
+def _the_stack_was_torn_down(session: nox.Session) -> None:
+    """Takes the stack down, volumes and all, and fails loudly if any of it
+    is left.
+
+    The run that brought the stack up is the one that leaves the world clean -
+    and a run that could not is the one that says so, so the next one is never
+    started against a store still holding the last one's incidents. That is
+    what happened when Docker Desktop's engine dropped partway through a
+    `down`: the containers and Qdrant's volume outlived the run, the next run's
+    `up` adopted them, and its first walk recalled an incident no row of its
+    own names.
+
+    A failed `down` is tried again once the engine answers, and either way
+    what is left of the project is asked of Docker afterwards rather than
+    assumed from an exit code.
+    """
+    try:
         session.run("docker", "compose", "down", "-v", external=True)
+    except nox.command.CommandFailed:
+        _the_engine_answers()
+        session.run("docker", "compose", "down", "-v", external=True, success_codes=[0, 1])
+
+    project = os.environ["COMPOSE_PROJECT_NAME"]
+    finish_it = f"Take them down before anything else runs: docker compose -p {project} down -v"
+    listings = [
+        subprocess.run(
+            ["docker", *listing, "-q", "--filter", f"label=com.docker.compose.project={project}"],
+            capture_output=True, text=True, check=False
+        )
+        for listing in (["ps", "-a"], ["volume", "ls"])
+    ]
+
+    # A listing Docker could not answer is not an empty one: an engine still
+    # down answers both with nothing, and whatever the `down` did not reach is
+    # still there.
+    if any(listing.returncode != 0 for listing in listings):
+        session.error(
+            f"THE STACK MAY NOT BE TORN DOWN: Docker did not answer whether compose "
+            f"project [{project}] is gone. {finish_it}"
+        )
+
+    containers, volumes = (listing.stdout.split() for listing in listings)
+
+    if containers or volumes:
+        session.error(
+            f"THE STACK WAS NOT TORN DOWN: compose project [{project}] still has "
+            f"[{len(containers)}] container(s) and [{len(volumes)}] volume(s). The next "
+            f"run would adopt them, Qdrant's incidents included. {finish_it}"
+        )
+
+
+def _the_engine_answers() -> None:
+    """Waits until the Docker engine answers again, up to
+    `_THE_ENGINE_RETURNS_SECONDS`. Returns either way: whether the stack went
+    is asked of Docker afterwards, and a run Docker cannot answer for fails."""
+    deadline = time.monotonic() + _THE_ENGINE_RETURNS_SECONDS
+
+    while time.monotonic() < deadline:
+        if subprocess.run(["docker", "info"], capture_output=True, check=False).returncode == 0:
+            return
+
+        time.sleep(_THE_ENGINE_POLL_SECONDS)
 
 
 def _put_the_repository_back(session: nox.Session) -> None:
