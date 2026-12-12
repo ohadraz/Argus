@@ -90,19 +90,29 @@ ANSWER_FIELD: Final = "answer"
 # handed the file and the line - and three of those walks ran out mid-read and
 # submitted nothing at all.
 #
+# Which way a flag was moved is a particular incident's too: told the
+# mitigation was "a flag off" and to make the code "safe to turn back on",
+# Code-Fix wrote of a flag switched off, and turned back on to end the
+# incident, that "turning either flag back on would bring the same errors
+# back", and "back on" is in every wrong answer
+# competing-flag-changes-lead-before-the-walk and
+# competing-flag-changes-lead-mid-investigation recorded or drew (2026-12-12:
+# both recordings, and 1 of 5 draws as-is, 1 of 5 with the move written into
+# the opening).
+#
 # Nothing about a particular incident may be added here, ever. The saving is
 # that the bytes do not change between incidents, so a single interpolated
 # detail would not merely dilute it - it would end it, silently, with every
 # test still passing.
 STANDING_BRIEF: Final = "\n\n".join([
-    "A mitigation has probably already hidden the symptom - a flag off, a "
-    "version rolled back. The code you are reading is the code that broke, "
+    "A mitigation has probably already hidden the symptom - a flag put back, "
+    "a version rolled back. The code you are reading is the code that broke, "
     "whether or not anything looks broken now.",
 
     "The change that exposed a fault is not the fault. Make the code safe to "
-    "turn back on, to take that deploy again, to meet that input again. "
-    "Reverting bought time and left the fault behind a switch nobody dares "
-    "touch.",
+    "make that change again: to set that flag the way the change set it, to "
+    "take that deploy again, to meet that input again. Reverting bought time "
+    "and left the fault behind a switch nobody dares touch.",
 
     "The investigation never read this code. Where it places the cause "
     "elsewhere, calls this service healthy or says what the fix is, that is no "

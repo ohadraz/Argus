@@ -1051,7 +1051,7 @@ def test_the_model_is_told_that_a_change_which_exposed_a_fault_is_not_the_fault(
     # so there is nothing here to fix". It is the wrong conclusion and an
     # attractive one, and the whole point of the step is the opposite: a flag
     # that broke the service exposed code that could not survive it, and the
-    # job is to make it safe to switch back on.
+    # job is to make it safe to make that change again.
     #
     # Reverting bought time. It is not a fix, and an agent that treats it as
     # one leaves the fault in place behind a toggle nobody dares move.
@@ -1078,8 +1078,33 @@ def test_the_model_is_told_that_a_change_which_exposed_a_fault_is_not_the_fault(
         ) \
         .then(all_of(
             _the_standing_brief_said(built_with, "exposed"),
-            _the_standing_brief_said(built_with, "safe to turn back on")
+            _the_standing_brief_said(built_with, "safe to make that change again")
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("direction", ["back on", "flag off"], ids=["back-on", "flag-off"])
+def test_the_standing_brief_never_says_which_way_a_flag_was_moved(direction: str) -> None:
+    # Told a mitigation is "a flag off" and to make the code "safe to turn back
+    # on", Code-Fix wrote of a flag switched off, and turned back on to end the
+    # incident, that "turning either flag back on would bring the same errors
+    # back". Which way a flag went is one incident's, and the brief is every
+    # incident's.
+    repository = a_repository()
+    model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
+    built_with = _a_conversation_factory_returning(model.converse)
+
+    Scenario() \
+        .when(
+            lambda: propose_fix(
+                DONT_CARE_HYPOTHESIS,
+                DONT_CARE_INCIDENT,
+                settings=some_settings(),
+                conversations=built_with,
+                **repository.ports()
+            )
+        ) \
+        .then(_the_standing_brief_did_not_say(built_with, direction))
 
 
 @pytest.mark.unit
@@ -1164,6 +1189,30 @@ def _the_standing_brief_said(factory: Mock,
         if expected not in policy.brief:
             raise AssertionError(
                 f"Expected the standing brief to say [{expected}]; it says "
+                f"[{policy.brief}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_standing_brief_did_not_say(factory: Mock,
+                                    unwanted: str) -> Assertion[ProposedFix]:
+    """That the policy this agent's conversation was built with leaves out a
+    phrase that is true of some incidents and false of others."""
+    def assertion(dont_care_result: ProposedFix) -> bool:
+        policy = factory.call_args.kwargs.get("policy")
+
+        if policy is None:
+            raise AssertionError(
+                "Expected Code-Fix to build its conversation with a policy, "
+                "and none was passed."
+            )
+
+        if unwanted in policy.brief:
+            raise AssertionError(
+                f"Expected the standing brief never to say [{unwanted}]; it says "
                 f"[{policy.brief}]."
             )
 
