@@ -18,7 +18,6 @@ import logging
 import re
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import replace
 from typing import Any, Final, NamedTuple, NoReturn
 
 from core import parse_iso, said_in_its_words, to_iso, to_iso_minute
@@ -606,25 +605,19 @@ class _Investigating:
         self._spend.record(cut_short.billed)
         logger.warning("answer truncated")
 
-        return replace(
-            _cut_short(self._alert, self._incident_id, self._earlier_candidates,
-                       self._dispatcher, self._narrator),
-            readings_cover_the_incident=self._readings_cover_the_incident,
-            placement=self._placement,
-            leads_weighed=_the_leads_weighed(self._shown, self._weighed),
-            onset=self._onset
+        return self._ended(
+            [_cut_short(self._alert, self._incident_id, self._earlier_candidates,
+                        self._narrator)],
+            self._weighed
         )
 
     def declined(self, declined: ModelRefused, /) -> Findings:
         logger.warning("model declined to answer")
 
-        return replace(
-            _declined(self._alert, self._incident_id, self._earlier_candidates,
-                      self._dispatcher, self._narrator),
-            readings_cover_the_incident=self._readings_cover_the_incident,
-            placement=self._placement,
-            leads_weighed=_the_leads_weighed(self._shown, self._weighed),
-            onset=self._onset
+        return self._ended(
+            [_declined(self._alert, self._incident_id, self._earlier_candidates,
+                       self._narrator)],
+            self._weighed
         )
 
     def on_turn(self, turn: Turn, /) -> Ended[Findings] | list[Exchange]:
@@ -681,23 +674,13 @@ class _Investigating:
             for candidate in answered:
                 _say_formed(self._narrator, candidate)
 
-            self._narrator.say(ChannelsUnread, channels=self._dispatcher.channels_unread)
-
             # Only the weighings made beside it. Past the last turn an answer
             # is taken without one, and the lead goes back unweighed rather
             # than with a reason never weighed against that answer.
-            return Ended(Findings(
-                candidates=answered,
-                already_read=self._dispatcher.readings,
-                readings_cover_the_incident=self._readings_cover_the_incident,
-                placement=self._placement,
-                leads_weighed=_the_leads_weighed(
-                    shown,
-                    {label: weighing for label, weighing in weighed.items()
-                     if label in weighed_beside}
-                ),
-                onset=self._onset,
-                deployment_changes=self._dispatcher.deployment_changes
+            return Ended(self._ended(
+                answered,
+                {label: weighing for label, weighing in weighed.items()
+                 if label in weighed_beside}
             ))
 
         reads = [self._dispatcher.hold(call) for call in turn.tool_calls
@@ -717,15 +700,10 @@ class _Investigating:
             logger.info("investigation ran out of budget",
                         extra={"bounds": [bound.value for bound in reached]})
 
-            return Ended(replace(
-                _ran_out(
-                    self._alert, self._incident_id, self._earlier_candidates,
-                    reached, self._dispatcher, self._narrator
-                ),
-                readings_cover_the_incident=self._readings_cover_the_incident,
-                placement=self._placement,
-                leads_weighed=_the_leads_weighed(shown, weighed),
-                onset=self._onset
+            return Ended(self._ended(
+                [_ran_out(self._alert, self._incident_id, self._earlier_candidates,
+                          reached, self._narrator)],
+                weighed
             ))
 
         # Asked before every turn, as `still_wanted` is: a person writes while
@@ -761,15 +739,31 @@ class _Investigating:
         logger.info("investigation ran out of time while the model was asked",
                     extra={"bounds": [bound.value for bound in with_time]})
 
-        return replace(
-            _ran_out(
-                self._alert, self._incident_id, self._earlier_candidates,
-                with_time, self._dispatcher, self._narrator
-            ),
+        return self._ended(
+            [_ran_out(self._alert, self._incident_id, self._earlier_candidates,
+                      with_time, self._narrator)],
+            self._weighed
+        )
+
+    def _ended(self, candidates: list[Hypothesis], weighed: dict[str, Weighing]) -> Findings:
+        """The findings every ending but a stop hands back, a cause named or not.
+
+        One place, so every ending carries the same fields: what was read,
+        the placement and the onset are the same whichever way the
+        conversation ended, and so is what each deployment the model looked
+        into changed - settled as read before any ending is reached. Only the
+        weighings differ, so they are the caller's to pick.
+        """
+        self._narrator.say(ChannelsUnread, channels=self._dispatcher.channels_unread)
+
+        return Findings(
+            candidates=candidates,
+            already_read=self._dispatcher.readings,
             readings_cover_the_incident=self._readings_cover_the_incident,
             placement=self._placement,
-            leads_weighed=_the_leads_weighed(self._shown, self._weighed),
-            onset=self._onset
+            leads_weighed=_the_leads_weighed(self._shown, weighed),
+            onset=self._onset,
+            deployment_changes=self._dispatcher.deployment_changes
         )
 
     def time_left(self) -> float | None:
@@ -1288,9 +1282,9 @@ def _ran_out(alert: Alert,
              incident_id: str,
              earlier_candidates: int,
              reached: list[Bound],
-             dispatcher: Dispatcher,
-             narrator: Narrator) -> Findings:
-    """The outcome when the budget bound before the model answered.
+             narrator: Narrator) -> Hypothesis:
+    """The candidate, said as formed, when the budget bound before the model
+    answered.
 
     Every bound that ran out is named, not the first noticed: two bounds
     binding together is a different account of an investigation than one, and
@@ -1306,9 +1300,8 @@ def _ran_out(alert: Alert,
     ended = f"the investigation ran out of {spent} before it identified one"
     undetermined = _undetermined(alert, incident_id, earlier_candidates, ended)
     _say_formed(narrator, undetermined)
-    narrator.say(ChannelsUnread, channels=dispatcher.channels_unread)
 
-    return Findings(candidates=[undetermined], already_read=dispatcher.readings)
+    return undetermined
 
 
 def _stopped(alert: Alert,
@@ -1337,9 +1330,9 @@ def _stopped(alert: Alert,
 def _cut_short(alert: Alert,
                incident_id: str,
                earlier_candidates: int,
-               dispatcher: Dispatcher,
-               narrator: Narrator) -> Findings:
-    """The outcome when the model's turn ran out of room before it finished.
+               narrator: Narrator) -> Hypothesis:
+    """The candidate, said as formed, when the model's turn ran out of room
+    before it finished.
 
     Its own ending rather than a flag on the out-of-budget one, because it is
     a different account of the same silence: nothing here was too expensive.
@@ -1353,9 +1346,6 @@ def _cut_short(alert: Alert,
     that a refusal would still be a refusal with more room, and this would
     not - so this is the one that comes back when the seam can say how much
     room to use.
-
-    What was read still comes back, as it does from every other ending here: a
-    later round should not pay to read it again on the way to a human.
     """
     undetermined = _undetermined(
         alert,
@@ -1365,23 +1355,19 @@ def _cut_short(alert: Alert,
         "would put the same question with no more room to answer it"
     )
     _say_formed(narrator, undetermined)
-    narrator.say(ChannelsUnread, channels=dispatcher.channels_unread)
 
-    return Findings(candidates=[undetermined], already_read=dispatcher.readings)
+    return undetermined
 
 
 def _declined(alert: Alert,
               incident_id: str,
               earlier_candidates: int,
-              dispatcher: Dispatcher,
-              narrator: Narrator) -> Findings:
-    """The outcome when the model declined to answer.
+              narrator: Narrator) -> Hypothesis:
+    """The candidate, said as formed, when the model declined to answer.
 
     Final however much budget is left, which is what separates it from a turn
     that was cut short: the same question over the same evidence is declined
-    again, so a retry spends a turn to be told no twice. What the
-    investigation read still comes back, because a later round should not pay
-    for it again on the way to a human.
+    again, so a retry spends a turn to be told no twice.
     """
     undetermined = _undetermined(
         alert,
@@ -1391,9 +1377,8 @@ def _declined(alert: Alert,
         "evidence to it"
     )
     _say_formed(narrator, undetermined)
-    narrator.say(ChannelsUnread, channels=dispatcher.channels_unread)
 
-    return Findings(candidates=[undetermined], already_read=dispatcher.readings)
+    return undetermined
 
 
 def _a_flat_window_says_nothing_about(alert: Alert,

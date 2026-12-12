@@ -2522,6 +2522,47 @@ def test_an_investigation_that_named_no_cause_still_carries_the_placement(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "an_investigation_that_read_a_diff_and_then",
+    [
+        lambda diff: an_investigation(a_model_that_says(diff, a_turn_that_was_cut_short())),
+        lambda diff: an_investigation(a_model_that_says(diff, a_turn_the_model_declined())),
+        lambda diff: an_investigation(a_model_that_says(diff, diff), budget=a_budget(tool_calls=1)),
+        lambda diff: an_investigation(a_model_that_says(diff, OutOfTime(DONT_CARE_REASON)))
+    ],
+    ids=["cut-short", "declined", "ran-out", "out-of-time"]
+)
+def test_an_investigation_that_named_no_cause_still_hands_back_what_each_deployment_changed(
+    an_investigation_that_read_a_diff_and_then: Callable[[Turn], Investigation]
+) -> None:
+    # Settled as read before the conversation ended, so how it ended does not
+    # change what was read. The field is empty only where the model looked into
+    # no deployment, and a diff dropped on the endings that name no cause would
+    # be the findings saying less than the account does.
+    some_revision = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
+    some_path = "src/io_shop/purchase_ledger.py"
+    some_status = "modified"
+    some_changes = DeploymentChanges(
+        sides=[Side(files=[FileRead(path=some_path, status=some_status)])],
+        lists_every_file=True)
+    investigation = an_investigation_that_read_a_diff_and_then(
+        a_turn_calling(DEPLOYMENT_DIFF_TOOL, {REVISION_ARG: some_revision})
+    )
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed(a_window_that_starts_calm())),
+            calling(returning(investigation.deployment_diff_fetcher, some_changes))
+        ) \
+        .when(
+            lambda: investigation.investigate().deployment_changes
+        ) \
+        .then(
+            the_answer_was({some_revision: some_changes})
+        )
+
+
+@pytest.mark.unit
 def test_the_model_is_shown_what_people_in_the_thread_told_it() -> None:
     # A person who knows something Argus does not says it in the incident's
     # thread, and the investigation is where it can change what is done. Each
