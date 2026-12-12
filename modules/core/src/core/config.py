@@ -267,8 +267,8 @@ class Settings(BaseSettings):
 
     log_initial_lookback_minutes: int = Field(default=30)
     log_initial_lookahead_minutes: int = Field(default=10)
-    # Ceiling on any log window. Widening is how a reasoning caller reaches an 
-    # onset that predates its window; this stops that widening from degenerating 
+    # Ceiling on any log window. Widening is how a reasoning caller reaches an
+    # onset that predates its window; this stops that widening from degenerating
     # into a full-log dump.
     log_max_window_minutes: int = Field(default=180)
     # Ceiling on what one log read shows the Investigator, in characters. The
