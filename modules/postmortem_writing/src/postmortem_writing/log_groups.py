@@ -473,7 +473,11 @@ def _its_unit(parts: list[str], position: int) -> str:
 
 def _how_it_ranged(readings: list[tuple[datetime | None, str]], unit: str, day: date) -> str:
     """One varying number: lowest to highest, the middle value read, and the
-    minute of the highest.
+    minute of the highest - the first and the last of them, where more than
+    one minute read it.
+
+    Told only the first of the minutes that read the highest, a write-up said
+    warnings peaked before the onset, where they read the same again after it.
 
     Typical is a value some minute actually read - the lower middle, never an
     average no minute logged. Each value is said as it was logged, with the
@@ -489,11 +493,22 @@ def _how_it_ranged(readings: list[tuple[datetime | None, str]], unit: str, day: 
 
     ordered = sorted(readings, key=lambda reading: float(reading[1]))
     typical = ordered[(len(ordered) - 1) // 2][1]
-    highest_at, _ = max(readings, key=lambda reading: float(reading[1]))
-    when = f", highest at {_clock(highest_at, day)}" if highest_at is not None else ""
+    highest = float(ordered[-1][1])
+    highest_at = [logged_at for logged_at, value in readings
+                  if logged_at is not None and float(value) == highest]
+    when = _when_highest(min(highest_at), max(highest_at), day) if highest_at else ""
 
     return (f"# was {ordered[0][1]}{unit} to {ordered[-1][1]}{unit}, "
             f"typically {typical}{unit}{when}")
+
+
+def _when_highest(first: datetime, last: datetime, day: date) -> str:
+    """The minute a number read its highest, or the first and the last minute
+    that read it - two lines in one minute being that one minute."""
+    if first.replace(second=0, microsecond=0) == last.replace(second=0, microsecond=0):
+        return f", highest at {_clock(first, day)}"
+
+    return f", highest first at {_clock(first, day)}, last at {_clock(last, day)}"
 
 
 def _clock(logged_at: datetime, day: date) -> str:

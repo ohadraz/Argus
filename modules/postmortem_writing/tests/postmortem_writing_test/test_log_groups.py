@@ -143,6 +143,57 @@ def test_what_varied_is_said_as_its_range_its_typical_value_and_its_worst_minute
 
 
 @pytest.mark.unit
+def test_a_highest_value_read_again_is_said_with_the_first_and_the_last_minute_it_was_read(
+) -> None:
+    # Told only the first of the minutes that read the highest, a write-up said
+    # the warnings peaked before the onset, where they read the same again after
+    # it.
+    highest, lowest = "24.00", "1.50"
+    first_highest = datetime(2026, 10, 11, 23, 37, tzinfo=UTC)
+    the_dip = first_highest + timedelta(minutes=1)
+    highest_again = the_dip + timedelta(minutes=1)
+    last_highest = highest_again + timedelta(minutes=1)
+    some_lines = [f"{to_iso(minute)} {SOME_RATE.format(rate)}"
+                  for minute, rate in ((first_highest, highest), (the_dip, lowest),
+                                       (highest_again, highest), (last_highest, highest))]
+
+    Scenario() \
+        .given(some_lines) \
+        .when(
+            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+        ) \
+        .then(
+            the_answer_was([f"{SOME_RATE.format('#')} - 4 occurrences in 4 minutes, "
+                            f"23:37–23:40; # was 1.50% to 24.00%, typically 24.00%, "
+                            f"highest first at 23:37, last at 23:40"])
+        )
+
+
+@pytest.mark.unit
+def test_a_highest_value_two_replicas_read_in_one_minute_is_said_at_that_minute_alone() -> None:
+    # Two lines in one minute are one minute: "first at 23:38, last at 23:38"
+    # reads as a typo.
+    lowest, highest = "1.50", "24.00"
+    the_low = datetime(2026, 10, 11, 23, 37, tzinfo=UTC)
+    one_replica_highest = the_low + timedelta(minutes=1)
+    another_replica_highest = one_replica_highest + timedelta(seconds=30)
+    some_lines = [f"{to_iso(instant)} {SOME_RATE.format(rate)}"
+                  for instant, rate in ((the_low, lowest), (one_replica_highest, highest),
+                                        (another_replica_highest, highest))]
+
+    Scenario() \
+        .given(some_lines) \
+        .when(
+            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+        ) \
+        .then(
+            the_answer_was([f"{SOME_RATE.format('#')} - 3 occurrences in 2 minutes, "
+                            f"23:37–23:38; # was 1.50% to 24.00%, typically 24.00%, "
+                            f"highest at 23:38"])
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("message", "said"), [
     ("WARN io-shop: account page error rate at {}% over the last minute",
      "# was 1.50% to 24.00%, typically 3.00%"),
