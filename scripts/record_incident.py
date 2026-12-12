@@ -1825,14 +1825,21 @@ def _the_old_synopsis_is_put_back(stored: str) -> None:
     _moved(_the_set_named(f"{stored}{_THE_OLD_SYNOPSIS}"), stored, len(_the_set_named(stored)))
 
 
-def _put_the_synopsis_in_place(stored: str, begins: int) -> list[str]:
-    """Puts the synopsis just recorded at the end of the set, drops the old one,
-    and says what the set now holds."""
+def _put_the_synopsis_in_place(stored: str,
+                               begins: int,
+                               shift: timedelta | None) -> list[str]:
+    """Puts the synopsis just recorded at the end of the set, moved back into
+    the anchor's world by `shift` where there is one (`_put_the_walk_in_place`'s
+    reason), drops the old one, and says what the set now holds."""
     afresh = _the_set_named(f"{stored}{_THE_SYNOPSIS_AFRESH}")
 
     if not afresh:
         _the_old_synopsis_is_put_back(stored)
         raise RuntimeError(f"[{stored}] recorded no synopsis - the old one is put back")
+
+    if shift is not None:
+        for answer in afresh:
+            _moved_back(answer.stem, shift)
 
     for old in _the_set_named(f"{stored}{_THE_OLD_SYNOPSIS}"):
         _deleted(old)
@@ -2006,8 +2013,7 @@ def _the_walk_is_recorded_afresh(stored: str) -> None:
 
 def _put_the_walk_in_place(stored: str,
                            begins: int,
-                           shift: timedelta | None,
-                           started_at: float) -> list[str]:
+                           shift: timedelta | None) -> list[str]:
     """Puts the answers just recorded where the set-aside ones were, each moved
     into the world the set's anchor names, drops the set-aside ones, and says
     what the set now holds - or, where nothing was recorded, puts the old ones
@@ -2018,15 +2024,6 @@ def _put_the_walk_in_place(stored: str,
     on the way in; an answer left in this run's world would land in every
     replay as many days late as this run came after the anchor - reading
     windows the incident is not in.
-
-    The judge's answers this run wrote are moved back with them: a replay
-    seeds the judge's set by the walk's shift, as though it shared the
-    write-up's world, and left in this run's, a flag quoting a time would miss
-    the replayed write-up by one such shift - and the writer's retry would
-    never be asked. Only this run's, by when each was written: a walk that
-    stopped before its write-up asked the judge nothing, and an earlier answer
-    was written in another run's world, which this run's shift does not
-    measure.
     """
     afresh = _the_set_named(f"{stored}{_THE_WALK_AFRESH}")
 
@@ -2036,9 +2033,7 @@ def _put_the_walk_in_place(stored: str,
                            f"answers are put back")
 
     if shift is not None:
-        judged = [answer for answer in _the_set_named(judged_as(stored))
-                  if answer.stat().st_mtime >= started_at]
-        for answer in [*afresh, *judged]:
+        for answer in afresh:
             _moved_back(answer.stem, shift)
 
     for old in _the_set_named(f"{stored}{_THE_OLD_WALK}"):
@@ -2061,6 +2056,22 @@ def _the_double_stops_recording() -> None:
     """
     with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
         control.post("/double-control/reset").raise_for_status()
+
+
+def _this_run_s_judging_moved_back(stored: str, shift: timedelta, started_at: float) -> None:
+    """The judge's answers for `stored` that this run wrote, moved back into the
+    anchor's world by `shift`.
+
+    A replay seeds the judge's set by the walk's shift, as though it shared the
+    write-up's world, so a judge answer left in this run's world would quote
+    times that miss the replayed write-up by one such shift - and a flag on
+    them would never meet the words it names. Only this run's, by when each was
+    written: a walk that stopped before its write-up asked the judge nothing,
+    and an earlier answer was written in another run's world, which this run's
+    shift does not measure."""
+    for answer in _the_set_named(judged_as(stored)):
+        if answer.stat().st_mtime >= started_at:
+            _moved_back(answer.stem, shift)
 
 
 def _moved_back(name: str, shift: timedelta) -> None:
@@ -2160,18 +2171,29 @@ def _the_tools_called_in(answer: Path) -> list[str]:
             if block.get(TYPE_FIELD) == TOOL_USE_TYPE]
 
 
-def _put_the_write_up_in_place(stored: str, begins: int) -> list[str]:
-    """Swaps the set's old write-up for the one just recorded, and says what
-    the set now holds.
+def _put_the_write_up_in_place(stored: str,
+                               begins: int,
+                               shift: timedelta | None) -> list[str]:
+    """Swaps the set's old write-up for the one just recorded, each answer
+    moved back into the anchor's world by `shift`, and says what the set now
+    holds - nothing moved where there is no telling the shift, as nothing
+    seeded was moved either.
 
     The old write-up's files go first, every one of them: a model that answers
     in one attempt where the last took two would otherwise leave the second
     behind, served to nothing until it is served to something.
+
+    Moved back for `_put_the_walk_in_place`'s reason: the walk before it is in
+    the anchor's world, and a replay moves the whole set by one shift.
     """
     afresh = _the_set_named(f"{stored}{_THE_WRITE_UP_AFRESH}")
 
     if not afresh:
         raise RuntimeError(f"[{stored}] recorded no write-up - the old one is left in place")
+
+    if shift is not None:
+        for answer in afresh:
+            _moved_back(answer.stem, shift)
 
     for old in _the_set_named(stored)[begins:]:
         _deleted(old)
@@ -2397,10 +2419,14 @@ def _capture(recording: _Recording,
     of its set on, and everything after it: the answers before it replay, and
     the call none of them answers is held and refused, at no cost, unless each
     of them was asked what it was recorded to, as the double compares a
-    question, and the call is the one that answer was given to. What is
-    recorded is moved back into the world the set's anchor names, so the set
-    replays as one walk. `dry` stops at the held call - says what was found,
-    refuses it, and puts the set back as it was.
+    question, and the call is the one that answer was given to. `dry` stops at
+    the held call - says what was found, refuses it, and puts the set back as
+    it was.
+
+    Whatever a capture records over a stored set - the walk from an answer on,
+    the write-up, the synopsis, or the judge's answers alone - is moved back
+    into the world the set's anchor names, the judge's this run wrote with it,
+    so the set replays as one walk.
 
     `state_into`, where given, keeps what each model double says of the walk
     there, as the walk is done with and before anything resets them.
@@ -2476,9 +2502,11 @@ def _capture(recording: _Recording,
             the_model_answers_from(recording.name, less_postmortem=True)()
 
         # The shift the seeding just moved the set by, taken once and from the
-        # suite's own reading, so the answers recorded afresh go back into the
-        # anchor's world by exactly what brought the others out of it.
-        shift = how_far_the_world_has_moved_since(stored) if from_answer is not None else None
+        # suite's own reading, so the answers recorded afresh - the walk's,
+        # the write-up's, the synopsis's or the judge's alone - go back into
+        # the anchor's world by exactly what brought the others out of it.
+        shift = (how_far_the_world_has_moved_since(stored)
+                 if spliced or judge_only else None)
 
         if not replaying and not dry:
             _arm_the_judge(stored)
@@ -2587,12 +2615,19 @@ def _capture(recording: _Recording,
         # where a refusal already kept the state before its own reset.
         keep_the_doubles_state()
 
+        # Once, for every mode that records over a stored set, and whatever
+        # stopped it: a refusal leaves the judge's answers on disk all the same.
+        # After the judge-only replay printed their flags, so each is printed
+        # as it was raised.
+        if not replaying and shift is not None:
+            _this_run_s_judging_moved_back(stored, shift, started_at)
+
         # Put in place before the walk is judged, whatever the judgement: a
         # capture refused is still kept on disk, as every one is, and git gives
         # the old answers back for nothing where the paid ones are gone.
         if from_answer is not None and asked_for_the_walk:
             _the_double_stops_recording()
-            in_place = _put_the_walk_in_place(stored, begins, shift, started_at)
+            in_place = _put_the_walk_in_place(stored, begins, shift)
             print(f"recorded: {', '.join(in_place)}")
         elif from_answer is not None:
             _the_old_walk_is_put_back(stored)
@@ -2600,13 +2635,15 @@ def _capture(recording: _Recording,
                   f"[{from_answer}], and the old answers are put back")
         elif postmortem_only and asked_for_the_write_up:
             _the_double_stops_recording()
-            print(f"recorded: {', '.join(_put_the_write_up_in_place(stored, begins))}")
+            in_place = _put_the_write_up_in_place(stored, begins, shift)
+            print(f"recorded: {', '.join(in_place)}")
         elif postmortem_only:
             print("recorded: nothing - the write-up was never asked for, and the old "
                   "one is left in place")
         elif synopsis_only and asked_for_the_synopsis:
             _the_double_stops_recording()
-            print(f"recorded: {', '.join(_put_the_synopsis_in_place(stored, begins))}")
+            in_place = _put_the_synopsis_in_place(stored, begins, shift)
+            print(f"recorded: {', '.join(in_place)}")
         elif synopsis_only:
             _the_old_synopsis_is_put_back(stored)
             print("recorded: nothing - the synopsis was never asked for, and the old "
