@@ -4509,6 +4509,25 @@ def test_a_name_with_a_digit_in_it_is_never_said_to_be_cited() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("field", [CAUSE_IN_PLAIN_WORDS_FIELD, ROOT_CAUSE_FIELD,
+                                   CAUSAL_CHAIN_FIELD])
+def test_what_failed_is_asked_to_be_said_by_which_ones_never_all_of_them(field: str) -> None:
+    # With nothing asking which ones, one write-up's cause, root cause and last
+    # step had every account page request failing where the record had at most
+    # a share: an earlier draw's "some" had survived by chance. Said where the
+    # claim is written - a write-up that reached no cause is offered the chain
+    # alone.
+    Scenario() \
+        .when(
+            lambda: SUBMIT_POSTMORTEM.properties[field]["description"]
+        ) \
+        .then(
+            _the_description_mentions("say which ones", "that some did",
+                                      "never all of them")
+        )
+
+
+@pytest.mark.unit
 def test_each_factor_is_asked_what_it_would_have_changed_with_the_root_cause_still_true(
 ) -> None:
     # Told in the list's description that a factor is not the root cause again

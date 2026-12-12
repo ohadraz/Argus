@@ -229,6 +229,7 @@ class _Heading(NamedTuple):
     def as_the_record_heads_it(self) -> str:
         return f"{self.what}{self.told}:"
 
+
 # Said where a person wrote in the thread. Not told how a message is taken in,
 # write-ups of an incident a person reported over in its thread read the steps
 # after the message as Argus pressing on regardless - that it never took the
@@ -299,6 +300,17 @@ _SAY_IT_NO_WIDER_THAN_IT_WAS_READ: Final = (
 )
 
 
+# Said in each field that says what failed. With nothing asking which ones,
+# one write-up's cause, root cause and last step had every account page request
+# failing, where the record had at most a share - an earlier draw's "some" had
+# survived by chance: three draws of five on that input said every one, and
+# none of five once each field asked which (2026-12-12).
+_WHICH_ONES_FAILED: Final = (
+    "Where you say what failed, say which ones, or that some did, where the "
+    "record shows only a share failing: never all of them."
+)
+
+
 SUBMIT_POSTMORTEM = ToolDefinition(
     name=SUBMIT_TOOL_NAME,
     description=(
@@ -339,7 +351,8 @@ SUBMIT_POSTMORTEM = ToolDefinition(
                 "is said there, not here. What the service did over the stretch the "
                 "metrics did not watch is not the mechanism: the document says it itself. "
                 "Whether it was verified the document says itself, from your answer to "
-                f"{CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD} - do not say it."
+                f"{CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD} - do not say it. "
+                f"{_WHICH_ONES_FAILED}"
             )
         },
         # Asked for the whole summary, write-ups left out how long, told the
@@ -356,7 +369,7 @@ SUBMIT_POSTMORTEM = ToolDefinition(
                 "what the record says - of a change, of the service, of the people - "
                 "and nothing it does not. Where part of it rests only on a reading "
                 "nothing ran, say that part as likely, in plain words, without "
-                "mentioning the reading."
+                f"mentioning the reading. {_WHICH_ONES_FAILED}"
             )
         },
         STILL_AT_RISK_FIELD: {
@@ -445,7 +458,8 @@ SUBMIT_POSTMORTEM = ToolDefinition(
             "the two instants are the same), or after a "
             "confirmed action that left it there - never by how long before the "
             "onset it came. Where the record shows none of these, it was not ruled out: "
-            "say so in that step itself. Stop where the evidence stops."
+            "say so in that step itself. Stop where the evidence stops. "
+            f"{_WHICH_ONES_FAILED}"
         ),
         CONTRIBUTING_FACTORS_FIELD: _a_list_of(
             {LABEL_FIELD: {
