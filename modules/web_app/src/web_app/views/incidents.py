@@ -83,8 +83,9 @@ class Candidate(BaseModel):
     subject: str | None
     # The two ends of the change blamed on that subject, said the way the flag
     # table says them. Already in the page's voice, unlike `confidence` beside
-    # it: a percentage is formatted from a number the template also compares,
-    # where a state is only ever shown.
+    # it: the template asks whether there is a confidence before its filter
+    # says it to two places, so it needs the number, where a state is only
+    # ever shown.
     moved_from: str = ""
     moved_to: str = ""
     # Each in the words the timeline says it in: a finding is shown, never the

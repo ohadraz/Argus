@@ -404,7 +404,7 @@ def test_a_compared_against_revision_whose_address_cannot_be_told_stays_whole() 
                 Run(text="Deployment of revision "),
                 Run(text=SOME_DEPLOYED_REVISION[:7], role=Role.LINK,
                     address="https://git.example/changes/42"),
-                Run(text=f", compared against {some_earlier_revision}."),))))
+                Run(text=f", compared against {some_earlier_revision}.")))))
 
 
 @pytest.mark.unit

@@ -273,12 +273,12 @@ def test_an_incident_with_no_onset_owes_no_apology_for_takings_never_asked_for()
         rates=RateTable(base=SOME_CURRENCY,
                         on=ONSET.date(),
                         per_unit={SOME_OTHER_CURRENCY: Decimal("0.80")})),
-        EXCHANGE_RATE_ASSUMPTION_LABEL, id="a conversion"),
+                 EXCHANGE_RATE_ASSUMPTION_LABEL, id="a conversion"),
     pytest.param(a_measured_incident(loss=None, left_out=[SOME_UNPRICED_CURRENCY]),
                  EXCLUDED_CURRENCY_ASSUMPTION_LABEL, id="a currency left out")
 ])
 def test_takings_no_loss_was_made_of_disclose_nothing_of_their_money(an_incident: Measurements,
-                                                                    label: str) -> None:
+                                                                     label: str) -> None:
     # A rate disclosed beside "no loss estimated" names a conversion no figure
     # was made by, and a currency left out of a figure nobody computed is left
     # out of nothing.
@@ -471,7 +471,7 @@ def test_a_loss_beyond_what_the_shop_varies_by_needs_no_such_disclosure() -> Non
         rates=RateTable(base=SOME_CURRENCY,
                         on=ONSET.date(),
                         per_unit={SOME_OTHER_CURRENCY: Decimal("0.80")})),
-        id="a conversion"),
+                 id="a conversion"),
     pytest.param(a_measured_incident(left_out=[SOME_UNPRICED_CURRENCY]),
                  id="a currency left out"),
     pytest.param(a_measured_incident(loss=Decimal(0)).model_copy(
@@ -488,8 +488,6 @@ def test_a_loss_beyond_what_the_shop_varies_by_needs_no_such_disclosure() -> Non
             update={"shared_with": 1})),
         id="a shared page")
 ])
-
-
 def test_every_disclosure_argus_writes_begins_with_a_capital(an_incident: Measurements) -> None:
     # Each is a line of its own on the page, read as a sentence. The model's
     # own lines already open with a capital; Argus's beside them in lower case

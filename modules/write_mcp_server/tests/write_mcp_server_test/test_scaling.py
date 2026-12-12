@@ -185,6 +185,7 @@ def a_platform(replicas: int = THE_COUNT_RUNNING,
     platform.scale.return_value = None
 
     marks = marked or {}
+
     def mark_on(dont_care_application: str, kind: MarkedObject) -> MarkFound | None:
         found = marks.get(kind)
 

@@ -328,7 +328,7 @@ def _windows_of(path: str,
         # Late enough to reach past this window: a start whose window could not
         # take the line after this one would stop inside it, a near-copy.
         while start <= end and not _it_fits(_a_chunk_of(path, piece, start, end + 1, lines),
-                                             fits):
+                                            fits):
             start += 1
 
 

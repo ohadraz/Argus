@@ -84,7 +84,7 @@ def test_a_code_fix_step_run_again_proposes_the_fix_its_first_attempt_claimed(
         Scenario() \
             .given(
                 calling(lambda: the_model_answers(anthropic_double,
-                                                   RECORDED_FIX, RECORDED_ANSWER_NO)),
+                                                  RECORDED_FIX, RECORDED_ANSWER_NO)),
                 calling(lambda: first.append(an_attempt()))
             ) \
             .when(

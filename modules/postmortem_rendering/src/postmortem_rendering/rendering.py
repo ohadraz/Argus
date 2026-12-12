@@ -369,8 +369,8 @@ def _the_rows(hypotheses: HypothesesSection,
              for line in timeline.rows if line.label}
     rows |= {lead.label: lead.said for lead in leads}
     rows |= {row.label: row.said for row in (*supporting.changes, *supporting.log_messages,
-                                              *supporting.uses_outside,
-                                              *supporting.cause_measured)}
+                                             *supporting.uses_outside,
+                                             *supporting.cause_measured)}
     rows |= {row.label: _its_first_line(row.said)
              for row in (*supporting.deployment_changes, *supporting.as_it_ran)}
     rows |= {row.label: Line(runs=(Run(text=supporting.code_read_heading),))

@@ -73,7 +73,7 @@ def main() -> None:
             "Move it to the top of the file, or make it a # comment if it is a "
             "note rather than the module's description:\n"
             + "\n".join(f"  {violation}" for violation in violations),
-            file=sys.stderr,
+            file=sys.stderr
         )
         sys.exit(1)
 

@@ -683,8 +683,8 @@ def test_the_action_row_records_the_undo_descriptor_the_write_returned(
     # record of what actually changed, and it is what a human reading the
     # incident afterwards would have to act on.
     some_undo_descriptor = FlagUndo(flag=SOME_FLAG_THE_CANDIDATE_BLAMES,
-                                          was_enabled=False,
-                                          environment="production")
+                                    was_enabled=False,
+                                    environment="production")
 
     Scenario() \
         .given(
@@ -2073,11 +2073,11 @@ def test_a_node_nobody_is_listening_to_does_the_same_thing(
 
     Scenario() \
         .given(
-            calling(lambda: the_action_came_back(take, Verdict.CONFIRMED)),
+            calling(lambda: the_action_came_back(take, Verdict.CONFIRMED))
         ) \
         .when(
             lambda: (
-                run(_a_listener()), 
+                run(_a_listener()),
                 run(nobody)
             )
         ) \
@@ -2535,7 +2535,7 @@ def _the_verdict_names(state: IncidentState,
 
 
 def _the_verdict_says_it_was_judged(*, expected: bool,
-                                      complete_action: MagicMock) -> Assertion[StateDelta]:
+                                    complete_action: MagicMock) -> Assertion[StateDelta]:
     def assertion(dont_care_result: StateDelta) -> bool:
         said = the_completion(complete_action)["narrating"].judged
         if said is not expected:

@@ -384,7 +384,7 @@ def test_an_expiry_is_kept_on_the_incident_and_told_among_its_events() -> None:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, Alert(service="io-shop",
                                                    alert_name="HighErrorRate"),
-                                                   at=utc_now())
+                                       at=utc_now())
         conn.commit()
         conversation.write(conn, _written(incident_id, SOME_MESSAGE, at=SOME_MOMENT))
         conn.commit()

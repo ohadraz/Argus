@@ -88,13 +88,14 @@ class CalmStretch(NamedTuple):
     """Which minutes of a window are taken to be calm, and how little spread
     they may be credited with.
 
-    Two of these exist and a departure under either is a departure. Ordered by
-    value, the window's lowest half is the calm stretch - which is what keeps an
-    older, already-resolved departure in the same window from being read as the
-    current one. Ordered by time, the window's opening is the calm stretch -
-    which is what makes a gradual climb visible at all, since the value-ordered
-    calm half of a ramp *is* the early ramp and the spread derived from it is
-    the slope rather than the noise.
+    Two of these exist, each dating an onset of its own, and `find_onset`
+    takes the earlier of the two - the minutes each finds departed are never
+    joined. Ordered by value, the window's lowest half is the calm stretch -
+    which is what keeps an older, already-resolved episode in the same window
+    from being read as the current one. Ordered by time, the window's opening
+    is the calm stretch - which is what makes a gradual climb visible at all,
+    since the value-ordered calm half of a ramp *is* the early ramp and the
+    spread derived from it is the slope rather than the noise.
 
     The floor travels with the stretch rather than being one number for the
     module, because it is a statement about how much the stretch has seen. So
@@ -432,7 +433,7 @@ def _how_far_the_opening_climbs(opening: Sequence[float],
 
 # What is unusual for this service, and what this window looked like when it
 # began. Neither is discarded in favour of the other: the first is what tells an
-# older resolved departure from the current one, the second is the only one that
+# older resolved episode from the current one, the second is the only one that
 # can see a climb.
 THE_QUIETEST_MINUTES = CalmStretch(
     minutes=_the_quietest_minutes,

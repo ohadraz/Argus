@@ -39,10 +39,13 @@ def test_a_tool_cannot_require_an_argument_it_does_not_offer() -> None:
     an_argument_never_offered = "window_end"
 
     Scenario() \
+        .given(
+            some_offered_argument, an_argument_never_offered
+        ) \
         .when(
             attempting(
-                lambda: a_tool_definition(properties=some_offered_argument,
-                                          required=[an_argument_never_offered])
+                lambda: _a_tool_definition(properties=some_offered_argument,
+                                           required=[an_argument_never_offered])
             )
         ) \
         .then(
@@ -61,10 +64,13 @@ def test_a_tool_cannot_call_prose_an_argument_it_does_not_offer() -> None:
     an_argument_never_offered = "explanaton"
 
     Scenario() \
+        .given(
+            some_offered_argument, an_argument_never_offered
+        ) \
         .when(
             attempting(
-                lambda: a_tool_definition(properties=some_offered_argument,
-                                          prose=frozenset({an_argument_never_offered}))
+                lambda: _a_tool_definition(properties=some_offered_argument,
+                                           prose=frozenset({an_argument_never_offered}))
             )
         ) \
         .then(
@@ -86,13 +92,13 @@ def test_what_a_tool_calls_prose_is_not_kept_with_it() -> None:
 
     Scenario() \
         .given(
-            a_tool_calling_nothing_prose := a_tool_definition(properties=some_properties,
-                                                              required=some_required)
+            a_tool_calling_nothing_prose := _a_tool_definition(properties=some_properties,
+                                                               required=some_required)
         ) \
         .when(
-            lambda: a_tool_definition(properties=some_properties,
-                                      required=some_required,
-                                      prose=frozenset({"explanation"})).model_dump(mode="json")
+            lambda: _a_tool_definition(properties=some_properties,
+                                       required=some_required,
+                                       prose=frozenset({"explanation"})).model_dump(mode="json")
         ) \
         .then(
             _it_is_written_out_as(a_tool_calling_nothing_prose.model_dump(mode="json"))
@@ -121,6 +127,9 @@ def test_a_tool_read_from_its_server_offers_what_the_server_declared() -> None:
     }
 
     Scenario() \
+        .given(
+            some_description, the_servers_schema
+        ) \
         .when(
             lambda: ToolDefinition.from_input_schema(
                 "read_repository_file", some_description, the_servers_schema
@@ -154,6 +163,9 @@ def test_an_argument_named_title_is_an_argument_and_not_a_title() -> None:
     }
 
     Scenario() \
+        .given(
+            the_servers_schema
+        ) \
         .when(
             lambda: ToolDefinition.from_input_schema(
                 "dont_care_tool", "dont care what it does", the_servers_schema
@@ -170,14 +182,15 @@ def test_an_argument_the_caller_fills_in_is_neither_offered_nor_required() -> No
     # argument the agent binds itself is taken out of what the model sees
     # (LangChain's InjectedToolArg), from `required` as well as `properties`,
     # or the API refuses a schema demanding what it does not offer.
-    some_tool = a_tool_definition(
-        properties={"path": {"type": "string"}, "ref": {"type": "string"}},
-        required=["path", "ref"]
-    )
-
     Scenario() \
+        .given(
+            a_tool := _a_tool_definition(
+                properties={"path": {"type": "string"}, "ref": {"type": "string"}},
+                required=["path", "ref"]
+            )
+        ) \
         .when(
-            lambda: some_tool.without("ref")
+            lambda: a_tool.without("ref")
         ) \
         .then(
             all_of(
@@ -194,16 +207,18 @@ def test_an_argument_the_caller_fills_in_is_no_longer_prose() -> None:
     # check refuses to build.
     some_prose_argument = "reason"
     an_argument_the_caller_fills_in = "note"
-    some_tool = a_tool_definition(
-        properties={some_prose_argument: {"type": "string"},
-                    an_argument_the_caller_fills_in: {"type": "string"}},
-        required=[some_prose_argument, an_argument_the_caller_fills_in],
-        prose=frozenset({some_prose_argument, an_argument_the_caller_fills_in})
-    )
 
     Scenario() \
+        .given(
+            a_tool := _a_tool_definition(
+                properties={some_prose_argument: {"type": "string"},
+                            an_argument_the_caller_fills_in: {"type": "string"}},
+                required=[some_prose_argument, an_argument_the_caller_fills_in],
+                prose=frozenset({some_prose_argument, an_argument_the_caller_fills_in})
+            )
+        ) \
         .when(
-            lambda: some_tool.without(an_argument_the_caller_fills_in)
+            lambda: a_tool.without(an_argument_the_caller_fills_in)
         ) \
         .then(
             _it_calls_prose(frozenset({some_prose_argument}))
@@ -224,6 +239,9 @@ def test_an_argument_defined_elsewhere_in_the_servers_schema_is_refused() -> Non
     }
 
     Scenario() \
+        .given(
+            the_servers_schema
+        ) \
         .when(
             attempting(lambda: ToolDefinition.from_input_schema(
                 "dont_care_tool", "dont care what it does", the_servers_schema
@@ -251,6 +269,9 @@ def test_a_map_argument_is_refused_since_a_strict_offer_cannot_say_it() -> None:
     }
 
     Scenario() \
+        .given(
+            the_servers_schema
+        ) \
         .when(
             attempting(lambda: ToolDefinition.from_input_schema(
                 "dont_care_tool", "dont care what it does", the_servers_schema
@@ -281,6 +302,9 @@ def test_an_object_taking_keys_it_does_not_name_is_refused(
     }
 
     Scenario() \
+        .given(
+            the_servers_schema
+        ) \
         .when(
             attempting(lambda: ToolDefinition.from_input_schema(
                 "dont_care_tool", "dont care what it does", the_servers_schema
@@ -299,12 +323,13 @@ def test_leaving_out_an_argument_the_tool_does_not_take_is_refused() -> None:
     # A server that renamed an argument its caller fills in would otherwise
     # have it offered to the model again, under its new name, with nothing
     # saying the two had drifted apart.
-    some_tool = a_tool_definition(properties={"path": {"type": "string"}},
-                                  required=["path"])
-
     Scenario() \
+        .given(
+            a_tool := _a_tool_definition(properties={"path": {"type": "string"}},
+                                         required=["path"])
+        ) \
         .when(
-            attempting(lambda: some_tool.without("ref"))
+            attempting(lambda: a_tool.without("ref"))
         ) \
         .then(
             all_of(
@@ -391,11 +416,11 @@ def _it_calls_prose(prose: frozenset[str]) -> Assertion[ToolDefinition]:
     return assertion
 
 
-def a_tool_definition(name: str = "get_logs",
-                      description: str = "dont care what it does",
-                      properties: dict[str, Any] | None = None,
-                      required: list[str] | None = None,
-                      prose: frozenset[str] = frozenset()) -> ToolDefinition:
+def _a_tool_definition(name: str = "get_logs",
+                       description: str = "dont care what it does",
+                       properties: dict[str, Any] | None = None,
+                       required: list[str] | None = None,
+                       prose: frozenset[str] = frozenset()) -> ToolDefinition:
     return ToolDefinition(
         name=name,
         description=description,

@@ -48,8 +48,8 @@ def test_a_tool_no_agent_holds_is_not_read_into_an_offer() -> None:
         name="restore_deployment",
         description="dont care what it does",
         input_schema={"type": "object",
-                     "properties": {"descriptor": {"$ref": "#/$defs/RollbackUndo"}},
-                     "required": ["descriptor"]}
+                      "properties": {"descriptor": {"$ref": "#/$defs/RollbackUndo"}},
+                      "required": ["descriptor"]}
     ))
 
     Scenario() \
@@ -108,8 +108,8 @@ def _a_server_listing(*names: str, properties: list[str] | None = None) -> list[
     return [
         Tool(name=name, description="dont care what it does",
              input_schema={"type": "object",
-                          "properties": {argument: SOME_ARGUMENT for argument in taken},
-                          "required": list(taken)})
+                           "properties": {argument: SOME_ARGUMENT for argument in taken},
+                           "required": list(taken)})
         for name in names
     ]
 

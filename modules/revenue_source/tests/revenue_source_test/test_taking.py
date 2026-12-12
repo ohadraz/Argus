@@ -36,7 +36,6 @@ def test_what_was_taken_is_the_succeeded_charges_less_what_was_refunded() -> Non
     some_larger_charge = Decimal("12.50")
     some_refund_of_the_larger_charge = Decimal("2.50")
 
-
     Scenario() \
         .given(
             charges := [
@@ -54,7 +53,7 @@ def test_what_was_taken_is_the_succeeded_charges_less_what_was_refunded() -> Non
                 _the_takings_were(
                     some_charge + some_larger_charge
                     - some_refund_of_the_larger_charge,
-                    in_currency=SOME_CURRENCY,
+                    in_currency=SOME_CURRENCY
                 ),
                 _no_other_currency_was_reported()
             )

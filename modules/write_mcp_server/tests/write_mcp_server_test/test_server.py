@@ -729,8 +729,8 @@ def _a_platform_a_rollback_since_the_plan_stands_on(by: str,
     ]
     platform.is_syncing_itself.return_value = False
     platform.mark_on.side_effect = (
-        lambda dont_care_application, kind: a_mark_found(marked_by)
-            if kind == MarkedObject.APPLICATION else None
+        lambda dont_care_application, kind: (a_mark_found(marked_by)
+                                             if kind == MarkedObject.APPLICATION else None)
     )
     platform.images_running.return_value = THE_IMAGES_ROLLED_BACK_TO
     platform.images_at.return_value = THE_IMAGES_ROLLED_BACK_TO
@@ -852,9 +852,9 @@ def _the_answer_to(server: FencedMCPServer, tool: str, **arguments: object) -> A
 
 
 def _the_plan_answered[P: BaseModel](server: FencedMCPServer,
-                                    tool: str,
-                                    planned_as: type[P],
-                                    **arguments: object) -> P:
+                                     tool: str,
+                                     planned_as: type[P],
+                                     **arguments: object) -> P:
     """What a plan answered, read as the plan of the kind its action makes -
     which refuses a plan of any other kind."""
     return TypeAdapter(planned_as).validate_python(_the_answer_to(server, tool, **arguments))
@@ -1216,7 +1216,6 @@ def test_a_rollback_is_found_argus_s_only_where_the_account_it_was_handed_made_t
         .then(
             _it_found_it_still_argus_s(expected=still_argus_s)
         )
-
 
 
 def _a_scale_out() -> ReplicaUndo:

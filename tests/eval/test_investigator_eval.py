@@ -1918,7 +1918,7 @@ def test_a_lead_written_mid_investigation_whether_thinking_is_sent_back(*, sent_
                                        case=CASE_A_LEAD_WRITTEN_MID_INVESTIGATION,
                                        bar=MUST_WEIGH_A_LEAD_WRITTEN_MID_INVESTIGATION,
                                        satisfy=all_of(_a_run_where(_the_flag_named_was(THE_FALLBACK_FLAG)),
-                                              _the_lead_was_weighed())))
+                                                      _the_lead_was_weighed())))
 
 
 @pytest.mark.eval

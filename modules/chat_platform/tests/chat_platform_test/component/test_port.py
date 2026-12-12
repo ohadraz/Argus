@@ -369,8 +369,8 @@ def test_a_rewrite_of_a_message_never_posted_is_refused_and_not_worth_another_go
     pytest.param(Refusal(why="channel_not_found", worth_another_go=False), id="a-refusal")
 ])
 def test_a_refused_post_lands_nothing_and_says_whether_to_try_again(stand_up: _StandsUp,
-                                                                   slack: str,
-                                                                   refusal: Refusal) -> None:
+                                                                    slack: str,
+                                                                    refusal: Refusal) -> None:
     # Answered, never raised: communication is how an incident is reported,
     # not how it is resolved.
     Scenario() \

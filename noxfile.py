@@ -30,11 +30,11 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
 # fixes warning message:
-#    warning: `VIRTUAL_ENV=.nox/e2e` does not match the project environment 
+#    warning: `VIRTUAL_ENV=.nox/e2e` does not match the project environment
 #    path `.venv` and will be ignored
-# 
-# every session dispatches real work `uv run ...`, which manages its own 
-# environment (the project's `.venv`) - nox's own per-session venv is never 
+#
+# every session dispatches real work `uv run ...`, which manages its own
+# environment (the project's `.venv`) - nox's own per-session venv is never
 # used, so skip creating it entirely.
 nox.options.default_venv_backend = "none"
 
@@ -220,11 +220,12 @@ _CODE_SEARCH_MODES: Final[tuple[str, ...]] = (
 
 @_a_session()
 def lint(session: nox.Session) -> None:
-    """ 
+    """
     Registers `lint` as a nox session, i.e., runnable via `uv run python -m nox -s lint`.
     Runs ruff linter on the entire workspace.
     """
     session.run("uv", "run", "python", "-m", "ruff", "check", ".", external=True)
+
 
 @_a_session()
 def typecheck(session: nox.Session) -> None:
@@ -262,6 +263,7 @@ def typecheck(session: nox.Session) -> None:
         "tests/scripts/test_mypy_model_copy.py",
         external=True
     )
+
 
 @_a_session()
 @nox.parametrize("module", MODULES)
@@ -301,6 +303,7 @@ def test_module(session: nox.Session, module: str) -> None:
         "-m", "unit or component or integration", "-v",
         external=True
     )
+
 
 @_a_session()
 def test_all(session: nox.Session) -> None:
@@ -524,6 +527,7 @@ def _the_summary(verdicts: dict[str, _Verdict], seconds: float) -> str:
 
     return f"===== test_all: {', '.join(parts)} in {seconds:.1f}s ====="
 
+
 @_a_session()
 def sweep(session: nox.Session) -> None:
     """
@@ -704,6 +708,7 @@ def schema(session: nox.Session) -> None:
     session.run("uv", "run", "python", "-m", "apps.schema", *_DESTROYING_THE_SCHEMA,
                 env=_THE_SCHEMA_MAY_BE_DESTROYED, external=True)
 
+
 @_a_session()
 def index(session: nox.Session) -> None:
     """
@@ -727,6 +732,7 @@ def index(session: nox.Session) -> None:
     session.run(
         "uv", "run", "python", "-m", "apps.indexer", external=True
     )
+
 
 @_a_session()
 def guard_layering(session: nox.Session) -> None:
@@ -774,6 +780,7 @@ def guard_layering(session: nox.Session) -> None:
         external=True
     )
 
+
 @_a_session()
 def guard_e2e_boundary(session: nox.Session) -> None:
     """
@@ -784,6 +791,7 @@ def guard_e2e_boundary(session: nox.Session) -> None:
     brings up, and only for root tests/e2e/.
     """
     session.run("uv", "run", "python", "scripts/guard_e2e_boundary.py", external=True)
+
 
 @_a_session()
 def guard_recordings(session: nox.Session) -> None:
@@ -802,6 +810,7 @@ def guard_recordings(session: nox.Session) -> None:
     """
     session.run("uv", "run", "python", "scripts/guard_recordings.py", external=True)
 
+
 @_a_session()
 def guard_module_docstrings(session: nox.Session) -> None:
     """
@@ -817,6 +826,7 @@ def guard_module_docstrings(session: nox.Session) -> None:
     demanding a header on each would buy filler.
     """
     session.run("uv", "run", "python", "scripts/guard_module_docstrings.py", external=True)
+
 
 @_a_session()
 def guard_written_columns(session: nox.Session) -> None:
@@ -847,6 +857,7 @@ def guard_written_columns(session: nox.Session) -> None:
         external=True
     )
 
+
 @_a_session()
 def guard_exports(session: nox.Session) -> None:
     """
@@ -865,6 +876,7 @@ def guard_exports(session: nox.Session) -> None:
     arrived is kept in the script's own list, with the reason beside it.
     """
     session.run("uv", "run", "python", "scripts/guard_exports.py", external=True)
+
 
 @_a_session()
 def contract(session: nox.Session) -> None:
@@ -994,6 +1006,7 @@ def _contract_against(session: nox.Session,
                 "docker", "compose", *_CONTRACT_PROJECT, "down", "-v", external=True
             )
 
+
 @_a_session()
 def integration(session: nox.Session) -> None:
     """
@@ -1098,6 +1111,7 @@ def integration(session: nox.Session) -> None:
         # it ran: a tier that failed to start never reaches it. What postgres
         # depends on is named too, or it outlives the run.
         subprocess.run(["docker", "compose", "down", "postgres", "sim-clock"], check=False)
+
 
 # The one eval that costs nothing, named here because nothing else tells it
 # apart. It lives in `tests/eval` with the paid ones - it scores the model's
@@ -2958,6 +2972,7 @@ _THE_PIN_CASE: Final = "tests/e2e/test_a_flapping_autoscaler.py"
 _THE_UNREACHABLE_PLATFORM_CASE: Final = (
     "tests/e2e/test_an_unreachable_platform_is_narrowed_around.py"
 )
+
 
 @_a_session()
 @nox.parametrize("mode", _CODE_SEARCH_MODES)

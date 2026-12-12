@@ -236,8 +236,8 @@ def _a_provider_answering_bytes(content: bytes) -> Any:
     """The provider answering 200 with these bytes, whatever they are."""
     def answering(*dont_care_args: Any, **dont_care_kwargs: Any) -> httpx2.Response:
         return httpx2.Response(200,
-                              request=httpx2.Request("GET", DONT_CARE_BASE_URL),
-                              content=content)
+                               request=httpx2.Request("GET", DONT_CARE_BASE_URL),
+                               content=content)
 
     return answering
 

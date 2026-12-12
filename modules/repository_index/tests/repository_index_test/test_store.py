@@ -296,7 +296,7 @@ def test_a_passage_further_off_than_the_floor_is_not_answered(
 
 @pytest.mark.integration
 def test_the_field_every_query_filters_by_is_indexed(store: QdrantIndex,
-                                                      client: QdrantClient) -> None:
+                                                     client: QdrantClient) -> None:
     # The property the provisioning exists for, and the one thing here that
     # nothing else would notice the loss of. Every case above filters by path
     # and passes either way: without the payload index Qdrant answers the same

@@ -252,7 +252,7 @@ def test_a_rule_whose_panel_shows_no_unit_reads_in_the_unit_its_metric_s_name_ca
             lambda: how_the_rule_stands(
                 SOME_RULE,
                 rules=Grafana(a_grafana_settings(), get=a_grafana_over_http(A_RATIO_QUERY,
-                                                                           panel_unit=None)),
+                                                                            panel_unit=None)),
                 classify=what_the_series_is
             )
         ) \

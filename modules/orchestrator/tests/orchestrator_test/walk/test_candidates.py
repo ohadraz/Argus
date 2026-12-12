@@ -129,7 +129,7 @@ def test_an_action_already_taken_disqualifies_the_candidate_that_would_repeat_it
     # already been run, against a world that answered once.
     some_incident_id = a_random_id()
     some_candidate_blaming_something_else = a_candidate_blaming(some_incident_id,
-                                                                 ANOTHER_FLAG)
+                                                                ANOTHER_FLAG)
 
     Scenario() \
         .given(
@@ -464,7 +464,7 @@ def test_a_leak_candidate_is_answered_by_restarting_the_alerts_service() -> None
         .given(dont_care_changes := [_a_change_to(SOME_FLAG)]) \
         .when(lambda: what_each_would_do(
             [a_leak_blamed_on(some_incident_id,
-                               "io-shop process heap (memory_used_bytes)")],
+                              "io-shop process heap (memory_used_bytes)")],
             Circumstances(service=SOME_SERVICE, flag_changes=dont_care_changes)
         )) \
         .then(_each_would_do([restarting(SOME_SERVICE)]))

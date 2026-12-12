@@ -749,7 +749,7 @@ def test_a_window_always_holds_a_line_the_one_before_did_not() -> None:
         .given(
             some_source := "\n".join(some_lines),
             the_window := fits_in_weighing(some_window_in_lines, a_long_line,
-                                            as_lines=the_room_the_long_line_takes)
+                                           as_lines=the_room_the_long_line_takes)
         ) \
         .when(lambda: chunks_of(
             SOME_TEXT_PATH, some_source,

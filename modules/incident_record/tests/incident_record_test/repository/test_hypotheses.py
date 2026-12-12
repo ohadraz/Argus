@@ -150,7 +150,6 @@ def test_a_hypothesis_comes_back_naming_the_service_it_blamed() -> None:
             )
 
 
-
 @pytest.mark.integration
 def test_a_hypothesis_comes_back_at_the_rank_it_was_recorded_at() -> None:
     # An investigation that named several explanations wrote them down in its

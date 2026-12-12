@@ -1141,7 +1141,7 @@ def test_a_run_abandoned_mid_walk_is_taken_up_for_the_same_incident(a_clean_data
             .then(all_of(
                 _the_incident_walked_was(walked, incident_id),
                 _only_one_incident_exists(conn),
-                _only_one_run_exists(conn),
+                _only_one_run_exists(conn)
             ))
 
 
@@ -2853,8 +2853,8 @@ def _only_one_incident_exists(conn: psycopg.Connection) -> Assertion[bool]:
 
 
 def _the_run_continued_the_trace_its_incident_kept(observed: Observed,
-                                                    conn: psycopg.Connection,
-                                                    incident_id: str) -> Assertion[bool]:
+                                                   conn: psycopg.Connection,
+                                                   incident_id: str) -> Assertion[bool]:
     def assertion(dont_care_took_work: object) -> bool:
         run = runs.get_run_for_incident(conn, incident_id)
         worked = [span for span in observed.spans() if span.name == "run"]

@@ -271,7 +271,7 @@ def tracer_of() -> Tracer:
 
 
 def at_a_persons_word_of(connections: Annotated[Connections, Depends(connections_of)],
-                       tracer: Annotated[Tracer, Depends(tracer_of)]) -> AtAPersonsWord:
+                         tracer: Annotated[Tracer, Depends(tracer_of)]) -> AtAPersonsWord:
     """How a route ends an incident at a person's word: the incident record's
     one path, whichever door the person said it through.
 
@@ -388,10 +388,10 @@ def _an_alert(body: bytes,
 
 @router.post("/webhooks/github/push", status_code=202)
 def receive_a_push(request: Request,
-                        body: TheBody,
-                        connections: UsingConnections,
-                        settings: UsingPushSettings,
-                        source: UsingPushSource) -> dict[str, str | None]:
+                   body: TheBody,
+                   connections: UsingConnections,
+                   settings: UsingPushSettings,
+                   source: UsingPushSource) -> dict[str, str | None]:
     """Records that the Target Service's repository has moved (spec §11).
 
     The edge of an edge-triggered notification, level-triggered reconciliation
@@ -810,7 +810,7 @@ def incident_walk(request: Request,
     return templates.TemplateResponse(
         request,
         "walk.html",
-        {"incident": incident, "story": story, "polled": True},
+        {"incident": incident, "story": story, "polled": True}
     )
 
 
@@ -844,7 +844,7 @@ def postmortem_page(request: Request,
          "title": postmortem.title if postmortem else a_title(None, incident.alert),
          "resolved": (the_person_who_resolved(resolution)
                       if postmortem is None and resolution else None),
-         "resolved_by": resolution.by if resolution else None},
+         "resolved_by": resolution.by if resolution else None}
     )
 
 

@@ -101,7 +101,8 @@ def test_the_platform_reads_a_delivery_under_its_secret_at_the_moment_its_clock_
         .given(platform := _a_platform(signing_secret=some_secret,
                                        clock=lambda: SOME_MOMENT)) \
         .when(lambda: platform.parse_delivery(some_delivery,
-                                             _signed_by(some_secret, SOME_MOMENT, some_delivery))) \
+                                              _signed_by(some_secret, SOME_MOMENT,
+                                                         some_delivery))) \
         .then(_it_answers(Handshake(challenge=some_challenge)))
 
 

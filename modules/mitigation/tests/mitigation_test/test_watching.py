@@ -2562,7 +2562,7 @@ def _the_wait_allowed(published: list[IncidentEvent],
 
 
 def _the_wait_waits_for_its_metrics_to_be_read_again(published: list[IncidentEvent],
-                                                    *, expected: bool) -> Assertion[Settled]:
+                                                     *, expected: bool) -> Assertion[Settled]:
     def assertion(_settled: Settled) -> bool:
         announced = next(
             event for event in published if isinstance(event, AwaitingRecovery)
@@ -3222,7 +3222,7 @@ def test_a_rule_still_firing_is_read_again_until_it_stops() -> None:
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
                 now=a_clock_reading_at(ACTION_TIME, _A_MINUTE_IN_SECONDS,
-                                         2 * _A_MINUTE_IN_SECONDS),
+                                       2 * _A_MINUTE_IN_SECONDS),
                 sleep=dont_care_sleep,
                 still_wanted=wanted_throughout,
                 settings=_some_mitigation_settings(),
@@ -3265,7 +3265,7 @@ def test_a_rule_evaluated_over_minutes_before_the_change_is_said_to_have_read_no
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
                 now=a_clock_reading_at(ACTION_TIME, _A_MINUTE_IN_SECONDS,
-                                         2 * _A_MINUTE_IN_SECONDS),
+                                       2 * _A_MINUTE_IN_SECONDS),
                 sleep=dont_care_sleep,
                 still_wanted=wanted_throughout,
                 settings=_some_mitigation_settings(),
@@ -3358,7 +3358,7 @@ def test_a_change_arriving_as_a_minute_turns_is_watched_past_the_first_evaluatio
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
                 now=a_clock_reading_at(just_after_a_minute, a_look_just_after_the_old_deadline,
-                                         _A_LOOK_PAST_THE_CONFIGURED_WAIT),
+                                       _A_LOOK_PAST_THE_CONFIGURED_WAIT),
                 sleep=dont_care_sleep,
                 still_wanted=wanted_throughout,
                 settings=_some_mitigation_settings(),
@@ -3430,7 +3430,7 @@ def test_a_rule_read_firing_and_unreadable_at_its_deadline_is_read_again() -> No
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
-                                         the_deadline + some_seconds_in),
+                                       the_deadline + some_seconds_in),
                 sleep=dont_care_sleep,
                 still_wanted=wanted_throughout,
                 settings=_some_mitigation_settings(),
@@ -3671,8 +3671,8 @@ def test_the_rules_deadline_is_read_off_its_first_reading() -> None:
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in,
-                                         a_look_past_the_first_readings_deadline,
-                                         long_after_either_deadline),
+                                       a_look_past_the_first_readings_deadline,
+                                       long_after_either_deadline),
                 sleep=dont_care_sleep,
                 still_wanted=wanted_throughout,
                 settings=_some_mitigation_settings(),

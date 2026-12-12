@@ -324,7 +324,7 @@ def test_what_code_fix_said_of_the_code_reaches_the_thread_with_its_line(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_no_fix_found_on(an_incident_id,
-                                                                          some_explanation)),
+                                                                some_explanation)),
                                         Register.FOLLOWED)) \
             .then(
                 _that_message_says(slack, some_explanation)
@@ -400,7 +400,7 @@ def test_a_revision_the_incident_read_is_said_short_and_opens_its_commit(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_a_postmortem_naming_on(an_incident_id,
-                                                                                 some_revision)),
+                                                                       some_revision)),
                                         Register.ANNOUNCED)) \
             .then(
                 _that_message_marks(slack,
@@ -481,9 +481,9 @@ def test_a_candidate_formed_is_said_by_its_number_with_what_it_is(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_a_candidate_formed_on(an_incident_id,
-                                                                                some_summary,
-                                                                                rank=its_rank,
-                                                                                number=its_number)),
+                                                                      some_summary,
+                                                                      rank=its_rank,
+                                                                      number=its_number)),
                                         Register.FOLLOWED)) \
             .then(
                 _that_message_says(slack, f"Formed candidate cause #{its_number}: {some_summary}")
@@ -662,7 +662,7 @@ def test_a_move_that_still_takes_a_resolution_leaves_the_offer_standing(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_a_move_of(an_incident_id,
-                                                                    to=IncidentStatus.MITIGATED)),
+                                                          to=IncidentStatus.MITIGATED)),
                                         Register.ANNOUNCED)) \
             .then(_the_offer_still_asks(slack))
 
@@ -774,7 +774,7 @@ def test_a_mitigated_incident_takes_the_button_off_an_offer_to_withdraw_only(
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_a_move_of(an_incident_id,
-                                                                    to=IncidentStatus.MITIGATED)),
+                                                          to=IncidentStatus.MITIGATED)),
                                         Register.ANNOUNCED)) \
             .then(all_of(
                 _the_offer_still_asks(slack, at=the_resolution_offer_at),
@@ -1062,6 +1062,7 @@ def test_an_offer_that_keeps_its_button_is_logged_as_a_warning(
                                       values={"channel": A_WAR_ROOM,
                                               "refusal": MESSAGE_NOT_FOUND})
             )
+
 
 @pytest.mark.component
 def test_a_synopsis_is_sent_to_each_id_configured_and_nowhere_else(
@@ -1436,13 +1437,13 @@ def _a_candidate_formed_on(incident_id: str,
 def _slack_will_refuse(base_url: str) -> None:
     """Queues the refusal the next post is met with."""
     httpx2.post(f"{base_url}/double-control/seed",
-               json={"error": CHANNEL_NOT_FOUND}).raise_for_status()
+                json={"error": CHANNEL_NOT_FOUND}).raise_for_status()
 
 
 def _slack_will_throttle(base_url: str) -> None:
     """Queues a throttle for the next post: Slack asking Argus to wait."""
     httpx2.post(f"{base_url}/double-control/seed",
-               json={"error": RATE_LIMITED}).raise_for_status()
+                json={"error": RATE_LIMITED}).raise_for_status()
 
 
 def _it_landed() -> Assertion[Outcome]:

@@ -179,6 +179,7 @@ def a_platform(floor: int = THE_FLOOR,
     platform.set_autoscaler_floor.return_value = None
 
     marks = marked or {}
+
     def mark_on(dont_care_application: str, kind: MarkedObject) -> MarkFound | None:
         found = marks.get(kind)
 

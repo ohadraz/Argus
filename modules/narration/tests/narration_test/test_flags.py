@@ -132,7 +132,7 @@ def test_a_history_nobody_recorded_anything_in_is_empty() -> None:
     ("2026-08-31T09:00:00Z", "Aug 30 10:05")
 ], ids=["on-the-day-it-was-read", "a-day-before-it-was-read"])
 def test_when_a_change_was_made_is_said_against_the_line_that_read_it(read_at: str,
-                                                                       said: str) -> None:
+                                                                      said: str) -> None:
     # Beside the line's own clock a time alone reads as that line's day: a
     # flag switched on a week before the alert read as switched at its minute.
     some_change = _a_change(enabled=True, occurred_at=SOME_MOMENT, read_at=read_at)

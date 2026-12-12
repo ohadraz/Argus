@@ -517,8 +517,8 @@ def _nothing_read_was_published(published: list[IncidentEvent]) -> Assertion[Any
 
 
 def _the_deployment_asked_about_was(the_read_tier: Any,
-                                   service: str,
-                                   revision: str) -> Assertion[Any]:
+                                    service: str,
+                                    revision: str) -> Assertion[Any]:
     def assertion(dont_care_answer: Any) -> bool:
         asked = the_read_tier.call_args_list
 

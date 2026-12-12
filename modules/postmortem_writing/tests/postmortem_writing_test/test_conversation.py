@@ -473,7 +473,7 @@ def test_a_figure_the_evidence_states_is_written_in_as_the_evidence_gave_it() ->
     (timedelta(days=1), "The deploy landed at Sep 02, 11:59 UTC.")
 ], ids=["on-the-day-it-began", "on-another-day"])
 def test_a_figure_in_the_cause_is_written_as_the_summary_says_its_own(ended: timedelta,
-                                                                     written: str) -> None:
+                                                                      written: str) -> None:
     # The summary carries the cause, and is posted where no head dates the
     # incident: in one Argus stopped on another day, a time in it written as
     # the page writes it read as a time of the day it was read.
@@ -1490,8 +1490,8 @@ def test_a_credit_moved_into_another_item_is_asked_for_once_more() -> None:
             a_model_moving_the_credit := a_model_answering_in_turn(
                 an_answer(lessons={WENT_WELL_FIELD: [the_slip]}),
                 an_answer(causal_chain=[{STEP_FIELD: "dont care", CITES_FIELD: ["T1"],
-                                          RULED_OUT_FIELD: [{WHAT_FIELD: the_slip,
-                                                              CITES_FIELD: ["T1"]}]}]),
+                                         RULED_OUT_FIELD: [{WHAT_FIELD: the_slip,
+                                                            CITES_FIELD: ["T1"]}]}]),
                 an_answer(),
                 recording_into=asks)
         ) \

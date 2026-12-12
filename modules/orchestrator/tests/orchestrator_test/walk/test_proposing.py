@@ -361,7 +361,7 @@ def _the_proposed_action_rolls_back(application: str) -> Assertion[StateDelta]:
 
 
 def _the_proposed_action_holds_the_fleet_to(application: str,
-                                           card: str) -> Assertion[StateDelta]:
+                                            card: str) -> Assertion[StateDelta]:
     def assertion(updates: StateDelta) -> bool:
         proposed = updates.proposed_action
         if proposed != PinToAccelerator(application=application, accelerator=card):

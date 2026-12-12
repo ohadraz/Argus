@@ -178,7 +178,7 @@ def _as_the_deploy_did_it(changed: ChangedFile) -> ChangedFile:
     return ChangedFile(
         path=changed.previous_path if renamed and changed.previous_path else changed.path,
         status={ADDED_FILE: REMOVED_FILE, REMOVED_FILE: ADDED_FILE}.get(changed.status,
-                                                                         changed.status),
+                                                                        changed.status),
         patch=_the_other_way_round(changed.patch) if changed.patch is not None else None,
         previous_path=changed.path if renamed else changed.previous_path
     )

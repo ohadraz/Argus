@@ -5,7 +5,7 @@ from datetime import datetime
 TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # The shop has been up since long before any window here. What matters about
 # this field over the wire is that it survives the trip, not what it says.
-DONT_CARE_STARTED_AT = 1_756_000_000.0
+_STARTED_AT = 1_756_000_000.0
 
 
 def an_iso_minute(minute: datetime) -> str:
@@ -31,9 +31,9 @@ def a_metric_at(minute: datetime,
         "request_volume": requests_per_minute,
         "memory_used_bytes": memory_used_bytes,
         "memory_limit_bytes": memory_limit_bytes,
-        "process_start_time_seconds": DONT_CARE_STARTED_AT,
+        "process_start_time_seconds": _STARTED_AT,
         "cpu_used_cores": cpu_used_cores,
-        "cpu_limit_cores": cpu_limit_cores,
+        "cpu_limit_cores": cpu_limit_cores
     }
 
 

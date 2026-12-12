@@ -38,6 +38,7 @@ class FrankfurterSettings(AdapterSettings):
 
     exchange_rate_base_url: str = "https://api.frankfurter.dev"
 
+
 # How the request is made. Injected rather than called outright so a test can
 # answer with a real `httpx2.Response` - the provider's own body, parsed by the
 # same code that parses the live one - without a network and without

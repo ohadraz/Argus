@@ -71,7 +71,7 @@ def eventually[T](assertion: Assertion[T],
 
 
 def an_error_was_raised(expected_type: type[Exception]) -> Assertion[Exception | None]:
-    """Subclasses count. An error taxonomy exists so a caller can catch a 
+    """Subclasses count. An error taxonomy exists so a caller can catch a
     family, and a test naming the base should accept any member of it.
     """
     def assertion(error: Exception | None) -> bool:

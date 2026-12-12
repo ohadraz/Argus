@@ -264,7 +264,7 @@ def test_an_answer_the_model_did_not_give_is_raised_with_what_it_was_billed(
 @pytest.mark.component
 @EVERY_ADAPTER
 def test_a_request_rejected_as_asked_is_said_in_the_providers_words(stand_up: _StandsUp,
-                                                                     stand_in: str) -> None:
+                                                                    stand_in: str) -> None:
     Scenario() \
         .given(provider := stand_up((Rejecting(said=SOME_REASON_FOR_REJECTING),), stand_in)) \
         .when(attempting(lambda: provider.client(A_POLICY).converse(SOME_QUESTION, [SOME_TOOL]))) \

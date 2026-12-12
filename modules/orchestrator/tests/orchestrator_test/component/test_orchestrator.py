@@ -745,7 +745,7 @@ def test_an_incident_resolved_before_its_walk_is_written_up_and_nothing_else(
         ) \
         .when(lambda: _the_walk_of(_an_incident_just_alerted(), an_incident_resolved)) \
         .then(all_of(_the_walk_went(INVESTIGATOR_NODE, REMEMBERING_NODE, POSTMORTEM_NODE,
-                           SYNOPSIS_NODE),
+                                    SYNOPSIS_NODE),
                      _the_incident_ended(IncidentStatus.RESOLVED),
                      _a_postmortem_was_recorded(recorded),
                      _nothing_was_written(transition_incident)))

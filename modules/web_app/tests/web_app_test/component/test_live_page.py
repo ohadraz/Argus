@@ -13,7 +13,7 @@ from typing import Final
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Scenario, all_of, calling
 from core import utc_now
 from core.events import (
     AlertAcknowledged,
@@ -36,6 +36,7 @@ from incident_record.repository import events, incidents
 from postgres import connect_from_env
 
 from web_app_test.framework.assertions import (
+    the_page_does_not_say,
     the_page_keeps_asking,
     the_page_links_to,
     the_page_says,
@@ -106,10 +107,10 @@ DONT_CARE_NUMBER = 1
 def test_the_front_page_says_when_nothing_is_happening() -> None:
     # Argus is idle most of the time, and a screen left open during a demo has
     # to say that rather than show an empty frame that reads as broken.
-    with connect_from_env() as conn:
-        _no_incidents_at_all(conn)
-
     Scenario() \
+        .given(
+            calling(_no_incidents_recorded)
+        ) \
         .when(
             lambda: page_at("/")
         ) \
@@ -123,10 +124,10 @@ def test_the_front_page_keeps_asking_so_an_incident_arrives_on_its_own() -> None
     # Somebody opens this screen before staging the scenario. If the page only
     # showed what existed when it was opened, the incident they are waiting for
     # would never appear.
-    with connect_from_env() as conn:
-        _no_incidents_at_all(conn)
-
     Scenario() \
+        .given(
+            calling(_no_incidents_recorded)
+        ) \
         .when(
             lambda: page_at("/")
         ) \
@@ -290,7 +291,7 @@ def test_a_metrics_retrieval_read_for_no_rule_shows_no_rules_series() -> None:
         .then(
             all_of(
                 the_page_shows("rule-reading"),
-                _the_page_does_not_say("alert rule's series")
+                the_page_does_not_say("alert rule's series")
             )
         )
 
@@ -376,7 +377,7 @@ def test_a_metrics_retrieval_of_a_service_with_no_cache_shows_no_hit_ratio() -> 
         .then(
             all_of(
                 the_page_shows("hit-ratio"),
-                _the_page_does_not_say("cache hit ratio")
+                the_page_does_not_say("cache hit ratio")
             )
         )
 
@@ -508,7 +509,7 @@ def test_what_code_fix_said_of_the_code_is_shown_formatted() -> None:
         .then(all_of(
             the_page_says(f"<strong>{some_claim}</strong>"),
             the_page_says(f"<ul><li>{some_point}</li></ul>"),
-            _the_page_does_not_say(f"**{some_claim}")
+            the_page_does_not_say(f"**{some_claim}")
         ))
 
 
@@ -576,14 +577,11 @@ def test_an_incidents_own_page_narrates_it_too() -> None:
         )
 
 
-def _the_page_does_not_say(text: str) -> Assertion[str]:
-    def assertion(page: str) -> bool:
-        if text in page:
-            raise AssertionError(f"Expected the page not to say [{text}], it did.")
-
-        return True
-
-    return assertion
+def _no_incidents_recorded() -> None:
+    """`_no_incidents_at_all` on a connection of its own, for a test whose
+    world is that alone."""
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
 
 
 def _no_incidents_at_all(conn: psycopg.Connection) -> None:

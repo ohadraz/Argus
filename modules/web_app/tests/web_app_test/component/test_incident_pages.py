@@ -96,6 +96,7 @@ from postmortem_rendering import SectionKey
 from web_app_test.framework.application import app
 from web_app_test.framework.assertions import (
     POLLS_FOR_MORE,
+    the_page_does_not_say,
     the_page_keeps_asking,
     the_page_links_to,
     the_page_says,
@@ -406,7 +407,7 @@ def test_an_incident_page_says_a_candidate_whose_test_was_held_back_was_never_tr
         ) \
         .then(all_of(
             the_page_says(f'<span class="untried">never tried: {some_reason}</span>'),
-            _the_page_does_not_say('<span class="untried">never tried</span>')
+            the_page_does_not_say('<span class="untried">never tried</span>')
         ))
 
 
@@ -440,7 +441,7 @@ def test_an_incident_page_says_a_candidate_whose_action_a_tier_could_not_take_wa
         .then(all_of(
             the_page_says(f"action not taken: <code>{some_name}</code> "
                           f"{some_rest_of_the_reason}"),
-            _the_page_does_not_say('<span class="untried">never tried')
+            the_page_does_not_say('<span class="untried">never tried')
         ))
 
 
@@ -465,7 +466,7 @@ def test_an_incident_page_does_not_say_a_candidate_with_an_attempt_was_never_tri
             lambda: page_at(f"/incidents/{incident_id}")
         ) \
         .then(
-            _the_page_does_not_say('<span class="untried">never tried')
+            the_page_does_not_say('<span class="untried">never tried')
         )
 
 
@@ -495,7 +496,7 @@ def test_an_incident_page_shows_a_candidates_evidence_with_the_candidate() -> No
         ) \
         .then(all_of(
             the_page_says(a_cited_line),
-            _the_page_does_not_say("claim=")
+            the_page_does_not_say("claim=")
         ))
 
 
@@ -563,8 +564,8 @@ def test_a_findings_links_are_named_for_the_minute_they_open() -> None:
         .then(all_of(
             the_page_says(f">{SOME_MINUTE:%b %d %H:%M}</a>"),
             the_page_says(f">log lines at {SOME_MINUTE:%b %d %H:%M}</a>"),
-            _the_page_does_not_say(">the minute</a>"),
-            _the_page_does_not_say(">its log lines</a>")
+            the_page_does_not_say(">the minute</a>"),
+            the_page_does_not_say(">its log lines</a>")
         ))
 
 
@@ -656,8 +657,8 @@ def test_an_incident_page_shows_an_attempt_left_standing_as_neither_put_back_nor
         .then(all_of(
             the_page_shows("undone", "left-standing"),
             the_page_says(">left standing<"),
-            _the_page_does_not_say(">put back<"),
-            _the_page_does_not_say(">left as found<")
+            the_page_does_not_say(">put back<"),
+            the_page_does_not_say(">left as found<")
         ))
 
 
@@ -2955,7 +2956,7 @@ def test_a_postmortem_that_measured_no_cause_has_no_heading_for_one() -> None:
             lambda: page_at(f"/incidents/{incident_id}/postmortem")
         ) \
         .then(
-            _the_page_does_not_say("What the metrics show of the confirmed cause")
+            the_page_does_not_say("What the metrics show of the confirmed cause")
         )
 
 
@@ -2986,7 +2987,7 @@ def test_what_code_fix_read_is_shown_in_bold_and_on_its_lines_without_its_marks(
             the_page_says(f"<strong>{some_bold}</strong> {some_rest}\n"
                           f"• <strong>{some_bold_item}</strong>"),
             the_page_says('<td class="keeps-lines">'),
-            _the_page_does_not_say("**")
+            the_page_does_not_say("**")
         ))
 
 
@@ -3783,16 +3784,6 @@ def _the_timeline_says(text: str) -> Assertion[str]:
     def assertion(page: str) -> bool:
         if text not in page.partition("<h2>Candidates</h2>")[0]:
             raise AssertionError(f"Expected the timeline to say [{text}], and it did not.")
-
-        return True
-
-    return assertion
-
-
-def _the_page_does_not_say(text: str) -> Assertion[str]:
-    def assertion(page: str) -> bool:
-        if text in page:
-            raise AssertionError(f"Expected the page not to say [{text}], and it did.")
 
         return True
 

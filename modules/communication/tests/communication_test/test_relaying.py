@@ -234,8 +234,8 @@ def test_how_loudly_each_line_is_said_travels_with_it() -> None:
         ) \
         .when(lambda: relay_once(the_log, the_place, a_destination)) \
         .then(_they_were_said(a_destination, [Register.FOLLOWED,
-                                        Register.FOLLOWED,
-                                        Register.ANNOUNCED]))
+                                              Register.FOLLOWED,
+                                              Register.ANNOUNCED]))
 
 
 @pytest.mark.unit

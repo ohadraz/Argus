@@ -148,7 +148,7 @@ def switch_flag(flag: str, *, enabled: bool) -> bool:
         f"/features/{flag}/environments/{settings.environment}"
         f"/{'on' if enabled else 'off'}",
         headers={AUTHORIZATION_HEADER: THE_HUMANS_ADMIN_TOKEN},
-        timeout=REQUEST_TIMEOUT_SECONDS,
+        timeout=REQUEST_TIMEOUT_SECONDS
     )
 
     return response.is_success
@@ -159,7 +159,7 @@ def flags_evaluating_true() -> list[str]:
     response = httpx2.get(
         f"{settings.base_url}/api/frontend",
         headers={AUTHORIZATION_HEADER: settings.frontend_token},
-        timeout=REQUEST_TIMEOUT_SECONDS,
+        timeout=REQUEST_TIMEOUT_SECONDS
     )
     response.raise_for_status()
     body: dict[str, Any] = response.json()
@@ -196,7 +196,7 @@ def the_flag_provider_forgot_every_change() -> None:
         with connection.cursor() as cursor:
             cursor.execute(
                 f"DELETE FROM {_EVENTS_TABLE} WHERE type = ANY(%s)",
-                (list(_TOGGLE_EVENT_TYPES),),
+                (list(_TOGGLE_EVENT_TYPES),)
             )
         connection.commit()
 
@@ -250,7 +250,7 @@ def _the_flags_the_provider_holds() -> list[str]:
         f"{settings.base_url}/api/admin/projects/{settings.project}"
         f"/features",
         headers={AUTHORIZATION_HEADER: THE_HUMANS_ADMIN_TOKEN},
-        timeout=REQUEST_TIMEOUT_SECONDS,
+        timeout=REQUEST_TIMEOUT_SECONDS
     )
     response.raise_for_status()
     body: dict[str, Any] = response.json()
@@ -334,7 +334,7 @@ def _create_flag_if_absent(flag: str) -> None:
         f"{settings.base_url}/api/admin/projects/{settings.project}/features",
         headers={AUTHORIZATION_HEADER: THE_HUMANS_ADMIN_TOKEN},
         json={"name": flag, "type": "release"},
-        timeout=REQUEST_TIMEOUT_SECONDS,
+        timeout=REQUEST_TIMEOUT_SECONDS
     )
     # A flag with no strategy never evaluates true however it is toggled, so
     # the second flag would be invisible to the very read this arranges for.
@@ -343,7 +343,7 @@ def _create_flag_if_absent(flag: str) -> None:
         f"/features/{flag}/environments/{settings.environment}/strategies",
         headers={AUTHORIZATION_HEADER: THE_HUMANS_ADMIN_TOKEN},
         json={"name": "flexibleRollout", "parameters": {"rollout": "100"}},
-        timeout=REQUEST_TIMEOUT_SECONDS,
+        timeout=REQUEST_TIMEOUT_SECONDS
     )
 
 

@@ -44,7 +44,7 @@ def with_status(
     ended_by_a_person: EndedByAPerson,
     discard: Discard,
     stops_for: frozenset[IncidentStatus] = EVERY_PERSONS_ENDING,
-    wait_for_people: WaitForPeople = waits_for_nobody,
+    wait_for_people: WaitForPeople = waits_for_nobody
 ) -> Callable[..., dict[str, Any]]:
     """Wraps a node so that the status it implies is derived, written and
     published in one place (spec §7.1, §10).
@@ -233,8 +233,8 @@ def with_status(
             narrating=StatusChanged(
                 incident_id=state.incident_id,
                 to_status=next_status,
-                detail=narration.said(),
-            ),
+                detail=narration.said()
+            )
         )
 
         # Ended while the node ran, after the question asked after it - the row

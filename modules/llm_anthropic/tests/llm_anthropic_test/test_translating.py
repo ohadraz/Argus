@@ -27,6 +27,7 @@ bound to a history that never existed.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 from typing import Any, Final
@@ -67,6 +68,7 @@ from core.models import (
 )
 from llm_anthropic import (
     ADDITIONAL_PROPERTIES_KEY,
+    ARRAY_TYPE,
     ASSISTANT_ROLE,
     CONTENT_KEY,
     DESCRIPTION_KEY,
@@ -83,6 +85,7 @@ from llm_anthropic import (
     REQUIRED_KEY,
     ROLE_KEY,
     STRICT_KEY,
+    STRING_TYPE,
     SYSTEM_ROLE,
     TAKE_A_SYSTEM_MESSAGE,
     TEXT_KEY,
@@ -124,22 +127,41 @@ THE_ARGUMENT_IT_WAS_INSIDE: Final = "written_inside"
 
 DONT_CARE_DESCRIPTION = "dont care what it does"
 
+# JSON Schema's words the translation has no name of its own for.
+ITEMS_KEY: Final = "items"
+NUMBER_TYPE: Final = "number"
+
+# The rest of an `input_transformations` entry, of which the translation reads
+# only the type: where in the request the API acted and why, and another kind
+# of entry it writes there.
+TRANSFORMATION_PATH_KEY: Final = "path"
+TRANSFORMATION_REASON_KEY: Final = "reason"
+A_BINDING_MISMATCH: Final = "prefix_binding_mismatch"
+ANOTHER_TRANSFORMATION_TYPE: Final = "thinking_mismatch_allowed"
+
+# The tag the model opens and closes a parameter with in its own call syntax.
+THE_PARAMETER_TAG: Final = "parameter"
+
 # A tool shaped like Code-Fix's submission, which is where the tag form was
 # met: two prose arguments and a list of whole files. Named once, so every tag
 # below is derived from the name it carries.
 SUMMARY: Final = "summary"
 EXPLANATION: Final = "explanation"
 FILES: Final = "files"
+# And the two fields of each file in `files`.
+FILE_PATH: Final = "path"
+FILE_CONTENT: Final = "content"
 A_PATCH_TOOL: Final = ToolDefinition(
     name="submit_fix",
     description=DONT_CARE_DESCRIPTION,
     properties={
-        SUMMARY: {"type": "string"},
-        EXPLANATION: {"type": "string"},
-        FILES: {"type": "array", "items": {
-            "type": "object",
-            "properties": {"path": {"type": "string"}, "content": {"type": "string"}},
-            "required": ["path", "content"]
+        SUMMARY: {TYPE_KEY: STRING_TYPE},
+        EXPLANATION: {TYPE_KEY: STRING_TYPE},
+        FILES: {TYPE_KEY: ARRAY_TYPE, ITEMS_KEY: {
+            TYPE_KEY: OBJECT_TYPE,
+            PROPERTIES_KEY: {FILE_PATH: {TYPE_KEY: STRING_TYPE},
+                             FILE_CONTENT: {TYPE_KEY: STRING_TYPE}},
+            REQUIRED_KEY: [FILE_PATH, FILE_CONTENT]
         }}
     },
     required=[SUMMARY, EXPLANATION, FILES],
@@ -150,15 +172,22 @@ A_PATCH_TOOL_CALLING_NOTHING_PROSE: Final = A_PATCH_TOOL.model_copy(
     update={"prose": frozenset()}
 )
 SOME_PATH: Final = "src/io_shop/spend_summary.py"
-SOME_PATCH: Final = [{"path": SOME_PATH, "content": "return 0\n"}]
+SOME_OTHER_PATH: Final = "src/io_shop/other.py"
+SOME_PATCH: Final = [{FILE_PATH: SOME_PATH, FILE_CONTENT: "return 0\n"}]
 # A name the patch tool does not declare.
 AN_UNDECLARED_ARGUMENT: Final = "attachments"
 # A character the model escaped rather than wrote, as its answer arrives - six
 # characters of machinery - and the character it names.
 AN_ESCAPE: Final = "\\u00e9"
 THE_CHARACTER_IT_NAMES: Final = "é"
+# A file whose code names that character by its escape, and prose about it.
+A_FILE_NAMING_A_CHARACTER: Final = [{FILE_PATH: "src/io_shop/names.py",
+                                     FILE_CONTENT: f'ACUTE = "{AN_ESCAPE}"\n'}]
+SOME_PROSE_NAMING_IT: Final = "Name the accent"
+# What the model said before it slipped into its call syntax.
+SOME_EXPLANATION: Final = "Guard it."
 # What arrives in `files` when the patch went into the prose instead.
-A_POINTER_TO_THE_PATCH: Final = [{"path": SOME_PATH, "content": "(see explanation)"}]
+A_POINTER_TO_THE_PATCH: Final = [{FILE_PATH: SOME_PATH, FILE_CONTENT: "(see explanation)"}]
 
 SOME_NOTICE = "This is your last turn: answer now, with final_answer."
 SOME_CALL_ID = "toolu_01"
@@ -716,14 +745,15 @@ def _a_call(call_id: str, arguments: dict[str, JsonValue]) -> dict[str, JsonValu
 def test_a_turn_sent_back_goes_as_its_own_blocks_not_as_argus_read_it() -> None:
     # Argus's reading resolves an escape the model wrote and joins its words;
     # the turn sent back is the one the model wrote.
-    some_text_as_written = "the flag is \\u00e9t\\u00e9"
+    some_text_as_written = f"the flag is {AN_ESCAPE}t{AN_ESCAPE}"
     its_blocks = (_a_thought(SOME_THOUGHT, SOME_SIGNATURE),
                   _a_text(some_text_as_written))
 
     Scenario() \
         .given(
             a_transcript := [_a_turn_kept_as(its_blocks, SOME_BINDING,
-                                             read_as="the flag is été")]
+                                             read_as=some_text_as_written.replace(
+                                                 AN_ESCAPE, THE_CHARACTER_IT_NAMES))]
         ) \
         .when(
             lambda: to_messages(a_transcript, echo_under=SOME_BINDING)
@@ -921,11 +951,13 @@ def test_a_turn_read_to_be_sent_back_counts_the_thoughts_its_request_had_dropped
     # A sample whose thoughts were dropped measured less than it was sent: the
     # count travels with the turn, to the trace and the eval's pool.
     some_thoughts_dropped = 2
-    the_drops_listed = [{TYPE_FIELD: THINKING_DROPPED_TYPE, "path": f"messages.{at}.content.0",
-                         "reason": "prefix_binding_mismatch"}
+    the_drops_listed = [{TYPE_FIELD: THINKING_DROPPED_TYPE,
+                         TRANSFORMATION_PATH_KEY: f"messages.{at}.content.0",
+                         TRANSFORMATION_REASON_KEY: A_BINDING_MISMATCH}
                         for at in range(some_thoughts_dropped)]
-    some_other_transformation = {TYPE_FIELD: "thinking_mismatch_allowed", "path": "messages.5",
-                                 "reason": "prefix_binding_mismatch"}
+    some_other_transformation = {TYPE_FIELD: ANOTHER_TRANSFORMATION_TYPE,
+                                 TRANSFORMATION_PATH_KEY: "messages.5",
+                                 TRANSFORMATION_REASON_KEY: A_BINDING_MISMATCH}
     a_message = a_message_of(TextBlock(type=TEXT_TYPE, text=SOME_CONTENT))
     a_message_listing_drops = Message.model_validate({
         **a_message.model_dump(),
@@ -962,7 +994,7 @@ def test_a_turn_not_read_to_be_sent_back_keeps_nothing_of_how_it_arrived() -> No
 
 def _opening(argument: str) -> str:
     """The tag the model opens a parameter with in its own call syntax."""
-    return f'<parameter name="{argument}">'
+    return f'<{THE_PARAMETER_TAG} name="{argument}">'
 
 
 def _closing(argument: str) -> str:
@@ -1225,8 +1257,8 @@ def test_a_character_escaped_inside_a_prose_argument_is_asked_for_as_that_charac
     a_write_up_tool = ToolDefinition(
         name="submit_postmortem",
         description=DONT_CARE_DESCRIPTION,
-        properties={assumptions: {"type": "array", "items": {"type": "string"}},
-                    confidence: {"type": "number"}},
+        properties={assumptions: {TYPE_KEY: ARRAY_TYPE, ITEMS_KEY: {TYPE_KEY: STRING_TYPE}},
+                    confidence: {TYPE_KEY: NUMBER_TYPE}},
         required=[assumptions, confidence],
         prose=frozenset({assumptions})
     )
@@ -1273,24 +1305,20 @@ def test_an_argument_not_declared_prose_keeps_what_looks_like_an_escape() -> Non
     # character, a pattern matching one. Written out, the proposed file is not
     # the one the model wrote, and nothing shows it. Beside it, the prose of
     # the same call is written out as ever.
-    a_file_naming_a_character = [{"path": "src/io_shop/names.py",
-                                  "content": f'ACUTE = "{AN_ESCAPE}"\n'}]
-    some_prose = "Name the accent"
-
     Scenario() \
         .given(
             a_message := _a_message_asking_for(
                 _a_tool_call(name=A_PATCH_TOOL.name,
-                             arguments={EXPLANATION: f"{some_prose} {AN_ESCAPE}.",
-                                        FILES: a_file_naming_a_character})
+                             arguments={EXPLANATION: f"{SOME_PROSE_NAMING_IT} {AN_ESCAPE}.",
+                                        FILES: A_FILE_NAMING_A_CHARACTER})
             )
         ) \
         .when(
             lambda: to_turn(a_message, [A_PATCH_TOOL])
         ) \
         .then(
-            _the_calls_ask_for({EXPLANATION: f"{some_prose} {THE_CHARACTER_IT_NAMES}.",
-                                FILES: a_file_naming_a_character})
+            _the_calls_ask_for({EXPLANATION: f"{SOME_PROSE_NAMING_IT} {THE_CHARACTER_IT_NAMES}.",
+                                FILES: A_FILE_NAMING_A_CHARACTER})
         )
 
 
@@ -1304,7 +1332,7 @@ def test_with_nothing_declared_prose_every_argument_keeps_what_looks_like_an_esc
     # with no offer to hand, leaves every argument as the model wrote it:
     # prose left so shows a reader the escape, which anybody can see, where
     # code repaired as prose is a change nobody can.
-    written = f"Name the accent {AN_ESCAPE}."
+    written = f"{SOME_PROSE_NAMING_IT} {AN_ESCAPE}."
 
     Scenario() \
         .given(
@@ -1327,19 +1355,16 @@ def test_a_patch_given_back_out_of_prose_keeps_what_looks_like_an_escape() -> No
     # as the files are - as written - and only what is left of the explanation
     # is written out. Repaired before it was given back, the patch would carry
     # the change this exists to stop, on the one path every recorded slip took.
-    a_file_naming_a_character = [{"path": "src/io_shop/names.py",
-                                  "content": f'ACUTE = "{AN_ESCAPE}"\n'}]
-    some_prose = "Name the accent"
-
     Scenario() \
         .given(
             a_message := _a_message_asking_for(
                 _a_tool_call(
                     name=A_PATCH_TOOL.name,
                     arguments={
-                        EXPLANATION: (f"{some_prose} {AN_ESCAPE}.{_closing(EXPLANATION)}\n"
+                        EXPLANATION: (f"{SOME_PROSE_NAMING_IT} {AN_ESCAPE}."
+                                      f"{_closing(EXPLANATION)}\n"
                                       f"{_opening(FILES)}"
-                                      f"{json.dumps(a_file_naming_a_character)}"),
+                                      f"{json.dumps(A_FILE_NAMING_A_CHARACTER)}"),
                         FILES: A_POINTER_TO_THE_PATCH
                     }
                 )
@@ -1349,8 +1374,8 @@ def test_a_patch_given_back_out_of_prose_keeps_what_looks_like_an_escape() -> No
             lambda: to_turn(a_message, [A_PATCH_TOOL])
         ) \
         .then(
-            _the_calls_ask_for({EXPLANATION: f"{some_prose} {THE_CHARACTER_IT_NAMES}.",
-                                FILES: a_file_naming_a_character})
+            _the_calls_ask_for({EXPLANATION: f"{SOME_PROSE_NAMING_IT} {THE_CHARACTER_IT_NAMES}.",
+                                FILES: A_FILE_NAMING_A_CHARACTER})
         )
 
 
@@ -1406,7 +1431,7 @@ def test_an_argument_named_in_a_tag_is_given_back_when_it_never_arrived_at_all()
                     name=A_PATCH_TOOL.name,
                     arguments={EXPLANATION: (
                         f"{some_prose}{_closing(EXPLANATION)}"
-                        f"{_opening(FILES)}{json.dumps(SOME_PATCH)}{_closing('parameter')}"
+                        f"{_opening(FILES)}{json.dumps(SOME_PATCH)}{_closing(THE_PARAMETER_TAG)}"
                     )}
                 )
             )
@@ -1426,7 +1451,9 @@ def test_an_earlier_tag_for_another_parameter_does_not_hide_the_one_carrying_the
     # not JSON, so nothing says where it ends - and the patch in the tag after it
     # is still the patch.
     some_prose = "Why the month with no purchases raises."
-    a_summary_written_as_a_tag = f"{_opening(SUMMARY)}Fix it{_closing('parameter')}"
+    some_summary = "Fix it"
+    a_summary_written_as_a_tag = (f"{_opening(SUMMARY)}{some_summary}"
+                                  f"{_closing(THE_PARAMETER_TAG)}")
     written = (f"{some_prose}{_closing(EXPLANATION)}\n{a_summary_written_as_a_tag}\n"
                f"{_opening(FILES)}{json.dumps(SOME_PATCH)}")
 
@@ -1454,8 +1481,8 @@ def test_a_value_of_a_type_the_tool_does_not_take_leaves_a_readable_argument_alo
     # The tool takes its files as a list. An object written after the tag is
     # not one, and given back it would replace a list the agent could have read
     # with one it reads as no patch at all.
-    written = (f"Guard it.{_closing(EXPLANATION)}"
-               f"{_opening(FILES)}{json.dumps({'path': 'src/io_shop/other.py'})}")
+    written = (f"{SOME_EXPLANATION}{_closing(EXPLANATION)}"
+               f"{_opening(FILES)}{json.dumps({FILE_PATH: SOME_OTHER_PATH})}")
 
     Scenario() \
         .given(
@@ -1502,7 +1529,7 @@ def test_a_tag_naming_an_argument_the_tool_does_not_declare_is_left_as_written()
     # Even in the shape of a slip, a name the offer never declared is not an
     # argument: given back, it would reach the dispatcher - and be echoed to the
     # model - as one nothing was written to handle.
-    written = (f"Guard it.{_closing(EXPLANATION)}"
+    written = (f"{SOME_EXPLANATION}{_closing(EXPLANATION)}"
                f"{_opening(AN_UNDECLARED_ARGUMENT)}{json.dumps(SOME_PATCH)}")
 
     Scenario() \
@@ -1524,7 +1551,7 @@ def test_with_no_tool_offered_nothing_is_given_back() -> None:
     # What an argument may be given back as is the offer's to say. A reading
     # with no offer to hand - a recording read on its own - has nothing to say
     # it with, and leaves the call as it arrived.
-    written = (f"Guard it.{_closing(EXPLANATION)}"
+    written = (f"{SOME_EXPLANATION}{_closing(EXPLANATION)}"
                f"{_opening(FILES)}{json.dumps(SOME_PATCH)}")
 
     Scenario() \
@@ -1579,7 +1606,7 @@ def test_a_tag_with_nothing_recoverable_after_it_is_not_said_to_be_recovered(
     # Said only where a value was actually given back: a line for every tag the
     # model wrote would read as repairs that never happened.
     a_pointer_rather_than_a_patch = (
-        f"Guard it.{_closing(EXPLANATION)}{_opening(FILES)}{SOME_PATH}"
+        f"{SOME_EXPLANATION}{_closing(EXPLANATION)}{_opening(FILES)}{SOME_PATH}"
     )
 
     Scenario() \
@@ -1600,10 +1627,10 @@ def test_a_tag_with_nothing_recoverable_after_it_is_not_said_to_be_recovered(
 
 @pytest.mark.unit
 @pytest.mark.parametrize("written", [
-    f"Guard it.{_closing(EXPLANATION)}{_opening(FILES)}{SOME_PATH}, rewritten",
-    f'Guard it.{_closing(EXPLANATION)}{_opening(FILES)}"just a string"',
-    f'Guard it.{_closing(EXPLANATION)}{_opening(EXPLANATION)}["a list"]',
-    f'Guard it.{_closing(EXPLANATION)}<parameter name="{FILES}" with no end'
+    f"{SOME_EXPLANATION}{_closing(EXPLANATION)}{_opening(FILES)}{SOME_PATH}, rewritten",
+    f'{SOME_EXPLANATION}{_closing(EXPLANATION)}{_opening(FILES)}{json.dumps(SOME_PATH)}',
+    f'{SOME_EXPLANATION}{_closing(EXPLANATION)}{_opening(EXPLANATION)}{json.dumps([SOME_PATH])}',
+    f'{SOME_EXPLANATION}{_closing(EXPLANATION)}<{THE_PARAMETER_TAG} name="{FILES}" with no end'
 ], ids=["not-json", "json-but-not-a-structure", "names-itself", "tag-never-closed"])
 def test_a_tag_with_nothing_recoverable_after_it_is_left_as_written(written: str) -> None:
     # A patch written into prose carries the files' own newlines, so it is
@@ -1908,12 +1935,12 @@ def _a_message_that_thought_before_saying(thought: str, said: str) -> Message:
     why a translation that reads the first block of the content gets the
     reasoning and calls it the answer.
     """
-    dont_care_signature = "dont-care-signature"
+    signature = "dont-care-signature"
 
     return _a_message(
         content=[
             ThinkingBlock(
-                type=THINKING_TYPE, thinking=thought, signature=dont_care_signature
+                type=THINKING_TYPE, thinking=thought, signature=signature
             ),
             TextBlock(type=TEXT_TYPE, text=said)
         ],
@@ -2015,8 +2042,8 @@ def test_the_arguments_a_tool_takes_reach_the_model_as_its_schema() -> None:
     # retrieval call, so a property lost here is a question the model cannot
     # ask however clearly it wants to.
     some_properties = {
-        "window_start": {"type": "string"},
-        "window_end": {"type": "string"}
+        "window_start": {TYPE_KEY: STRING_TYPE},
+        "window_end": {TYPE_KEY: STRING_TYPE}
     }
     some_required = ["window_start"]
 
@@ -2075,14 +2102,14 @@ def test_an_object_nested_inside_a_tools_arguments_is_strict_too() -> None:
     # depth is a caller who will one day write it at all but one.
     a_patch_of_whole_files = {
         FILES: {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "path": {"type": "string"},
-                    "content": {"type": "string"}
+            TYPE_KEY: ARRAY_TYPE,
+            ITEMS_KEY: {
+                TYPE_KEY: OBJECT_TYPE,
+                PROPERTIES_KEY: {
+                    FILE_PATH: {TYPE_KEY: STRING_TYPE},
+                    FILE_CONTENT: {TYPE_KEY: STRING_TYPE}
                 },
-                "required": ["path", "content"]
+                REQUIRED_KEY: [FILE_PATH, FILE_CONTENT]
             }
         }
     }
@@ -2111,27 +2138,23 @@ def test_stamping_an_offer_strict_leaves_the_definition_as_it_was_written() -> N
     # was written.
     a_nested_record = {
         FILES: {
-            "type": "array",
-            "items": {"type": "object", "properties": {"path": {"type": "string"}},
-                      "required": ["path"]}
+            TYPE_KEY: ARRAY_TYPE,
+            ITEMS_KEY: {TYPE_KEY: OBJECT_TYPE,
+                        PROPERTIES_KEY: {FILE_PATH: {TYPE_KEY: STRING_TYPE}},
+                        REQUIRED_KEY: [FILE_PATH]}
         }
     }
 
     Scenario() \
         .given(
-            a_tool := _a_tool_definition(properties=a_nested_record, required=[FILES])
+            a_tool := _a_tool_definition(properties=a_nested_record, required=[FILES]),
+            as_written := copy.deepcopy(a_nested_record)
         ) \
         .when(
             lambda: to_tool(a_tool)
         ) \
         .then(
-            _the_definition_still_reads(a_tool, {
-                FILES: {
-                    "type": "array",
-                    "items": {"type": "object", "properties": {"path": {"type": "string"}},
-                              "required": ["path"]}
-                }
-            })
+            _the_definition_still_reads(a_tool, as_written)
         )
 
 
@@ -2166,7 +2189,7 @@ def test_what_a_tool_calls_prose_is_never_offered() -> None:
     # Which arguments are prose is how a reply is read, not anything the model
     # is told: offered, it would be a field of the schema no API knows, and a
     # request that changed for every tool declaring it.
-    some_properties = {EXPLANATION: {"type": "string"}, FILES: {"type": "array"}}
+    some_properties = {EXPLANATION: {TYPE_KEY: STRING_TYPE}, FILES: {TYPE_KEY: ARRAY_TYPE}}
     some_required = [EXPLANATION, FILES]
 
     Scenario() \

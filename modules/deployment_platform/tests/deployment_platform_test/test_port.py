@@ -760,7 +760,7 @@ def _as_recorded(entry: HistoryEntry, *, made_by_argus: bool | None) -> Deployme
 
 
 def _a_platform_holding(*applications: ApplicationState,
-                       signed_in_as: str | None = THE_ACCOUNT_ARGUS_SIGNS_IN_AS
+                        signed_in_as: str | None = THE_ACCOUNT_ARGUS_SIGNS_IN_AS
                        ) -> PlatformState:
     return PlatformState(applications=applications, nodes=SOME_NODES,
                          signed_in_as=signed_in_as)

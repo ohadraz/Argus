@@ -29,7 +29,7 @@ from typing import Any, Final
 # what identifies it - for a tool call, the id and name it will be answered by.
 _EMPTY_BLOCK: Final[dict[str, dict[str, Any]]] = {
     "text": {"type": "text", "text": ""},
-    "thinking": {"type": "thinking", "thinking": "", "signature": ""},
+    "thinking": {"type": "thinking", "thinking": "", "signature": ""}
 }
 
 # Anthropic's names for the events and the deltas. Here rather than spelled
@@ -144,9 +144,9 @@ def as_stream(message: dict[str, Any]) -> Iterator[bytes]:
         "type": MESSAGE_DELTA,
         "delta": {
             "stop_reason": message.get("stop_reason"),
-            "stop_sequence": message.get("stop_sequence"),
+            "stop_sequence": message.get("stop_sequence")
         },
-        "usage": {"output_tokens": message["usage"]["output_tokens"]},
+        "usage": {"output_tokens": message["usage"]["output_tokens"]}
     })
 
     yield _event(MESSAGE_STOP, {"type": MESSAGE_STOP})

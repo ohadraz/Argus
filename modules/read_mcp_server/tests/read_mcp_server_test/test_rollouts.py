@@ -68,7 +68,7 @@ def test_the_account_carries_the_platform_s_counts_unchanged() -> None:
     Scenario() \
         .given(platform := _a_platform(the_fleet, deployed_twice())) \
         .when(lambda: how_the_rollout_is_going(SOME_SERVICE, platform=platform,
-                                                       code=a_code_host())) \
+                                               code=a_code_host())) \
         .then(_it_counts(the_fleet))
 
 
@@ -80,7 +80,7 @@ def test_the_account_names_the_revision_going_out_and_the_one_before_it() -> Non
     Scenario() \
         .given(platform := _a_platform(a_fleet_half_updated(), deployed_twice())) \
         .when(lambda: how_the_rollout_is_going(SOME_SERVICE, platform=platform,
-                                                       code=a_code_host())) \
+                                               code=a_code_host())) \
         .then(all_of(
             _the_one_going_out_is(THE_REVISION_BEING_ROLLED_OUT, deployed_at=WHEN_IT_LANDED),
             _the_one_before_it_is(THE_REVISION_STILL_SERVING,
@@ -96,7 +96,7 @@ def test_a_history_with_one_deployment_names_nothing_before_it() -> None:
     Scenario() \
         .given(platform := _a_platform(a_fleet_half_updated(), deployed_once())) \
         .when(lambda: how_the_rollout_is_going(SOME_SERVICE, platform=platform,
-                                                       code=a_code_host())) \
+                                               code=a_code_host())) \
         .then(all_of(
             _the_one_going_out_is(THE_REVISION_BEING_ROLLED_OUT, deployed_at=WHEN_IT_LANDED),
             _nothing_is_named_before_it()
@@ -110,7 +110,7 @@ def test_a_history_with_nothing_in_it_names_no_revision() -> None:
     Scenario() \
         .given(platform := _a_platform(a_converged_fleet(), [])) \
         .when(lambda: how_the_rollout_is_going(SOME_SERVICE, platform=platform,
-                                                       code=a_code_host())) \
+                                               code=a_code_host())) \
         .then(all_of(
             _it_counts(a_converged_fleet()),
             _nothing_is_named_going_out(),
@@ -126,7 +126,7 @@ def test_the_live_deployment_is_read_and_not_only_the_history() -> None:
     Scenario() \
         .given(platform := _a_platform(a_fleet_half_updated(), deployed_twice())) \
         .when(lambda: how_the_rollout_is_going(SOME_SERVICE, platform=platform,
-                                                       code=a_code_host())) \
+                                               code=a_code_host())) \
         .then(lambda _: _the_live_deployment_was_read(platform))
 
 
@@ -146,7 +146,7 @@ def test_a_platform_that_did_not_answer_is_not_reported_as_converged(
         .given(platform := _a_platform_failing_with(failure)) \
         .when(attempting(
             lambda: how_the_rollout_is_going(SOME_SERVICE, platform=platform,
-                                                       code=a_code_host())
+                                             code=a_code_host())
         )) \
         .then(an_error_was_raised(RolloutUnreadable))
 

@@ -502,7 +502,7 @@ def test_a_cited_step_taken_reads_as_its_row() -> None:
     (timedelta(days=7), "M1", "M1 Oct 18 14:03:07 Turned the flag off: recovered")
 ], ids=["a-line-on-the-head-s-day", "a-line-a-week-on", "a-step-a-week-on"])
 def test_a_cited_row_says_its_day_where_it_is_not_the_head_s(after: timedelta, label: str,
-                                                            rests_on: str) -> None:
+                                                             rests_on: str) -> None:
     # Cited away from the rows above it, a time alone reads as the head's day:
     # a response a week on read as the morning the incident began. The cited
     # line follows another of its own day, so its row says its time alone.

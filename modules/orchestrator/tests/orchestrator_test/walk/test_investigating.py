@@ -1059,7 +1059,7 @@ def test_an_action_an_earlier_incident_refuted_is_tried_last(
                 investigate,
                 a_candidate_blaming(an_investigating_incident.incident_id, SOME_FLAG),
                 a_candidate_blaming(an_investigating_incident.incident_id,
-                                     ANOTHER_FLAG)
+                                    ANOTHER_FLAG)
             ))
         ) \
         .when(
@@ -1093,9 +1093,9 @@ def test_a_restart_an_earlier_incident_refuted_demotes_a_leak_worded_otherwise(
             calling(lambda: _the_investigation_returned(
                 investigate,
                 a_leak_blamed_on(an_investigating_incident.incident_id,
-                                  the_leak_nobody_worded_the_same_way),
+                                 the_leak_nobody_worded_the_same_way),
                 a_candidate_blaming(an_investigating_incident.incident_id,
-                                     ANOTHER_FLAG)
+                                    ANOTHER_FLAG)
             ))
         ) \
         .when(
@@ -1133,7 +1133,7 @@ def test_a_discard_an_earlier_incident_refuted_demotes_a_divergence_worded_other
             calling(lambda: _the_investigation_returned(
                 investigate,
                 a_divergence_blamed_on(a_diverging_incident.incident_id,
-                                        the_divergence_nobody_worded_the_same_way),
+                                       the_divergence_nobody_worded_the_same_way),
                 a_candidate_blaming(a_diverging_incident.incident_id, ANOTHER_FLAG)
             ))
         ) \
@@ -1171,7 +1171,7 @@ def test_an_order_memory_changed_is_said_on_the_timeline(
                 investigate,
                 a_candidate_blaming(an_investigating_incident.incident_id, SOME_FLAG),
                 a_candidate_blaming(an_investigating_incident.incident_id,
-                                     ANOTHER_FLAG)
+                                    ANOTHER_FLAG)
             ))
         ) \
         .when(
@@ -2690,7 +2690,7 @@ def _the_placement_is_sent_on_as_unread(given: IncidentState) -> Assertion[State
 
 
 def _the_investigation_found_the_incident_unread(investigate: MagicMock,
-                                                *candidates: Hypothesis) -> None:
+                                                 *candidates: Hypothesis) -> None:
     """An investigation whose window said nothing about the incident's minutes.
 
     The shape a monitoring blind spot produces: readings up to the minute before

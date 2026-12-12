@@ -145,7 +145,7 @@ def test_a_walk_invokes_the_graph_on_the_incidents_own_thread(a_clean_database: 
             .then(all_of(
                 _the_graph_was_invoked(a_graph),
                 _the_thread_it_was_invoked_on_was(a_graph, incident_id),
-                _the_state_it_started_from_is_the_incidents(a_graph, incident_id),
+                _the_state_it_started_from_is_the_incidents(a_graph, incident_id)
             ))
 
 

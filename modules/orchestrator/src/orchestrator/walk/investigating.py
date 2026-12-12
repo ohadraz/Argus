@@ -369,7 +369,7 @@ def investigator_node(
         # The spent list in the walk's own words for one, since it is the same
         # move for the same reason.
         narration=(nothing_left_to_try(state.history.attempts) if the_list_is_spent
-                   else Narration(action=_what_the_investigation_did(hypothesis))),
+                   else Narration(action=_what_the_investigation_did(hypothesis)))
     )
 
 

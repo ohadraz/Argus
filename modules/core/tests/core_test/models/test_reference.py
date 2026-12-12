@@ -66,7 +66,7 @@ def test_a_place_in_a_chat_reads_back_as_the_channel_and_message_it_was_built_fr
     (a_chat_briefing, CHAT_BRIEFING)
 ], ids=["thread", "message", "resolution-offer", "withdrawal-offer", "briefing"])
 def test_a_place_in_a_chat_is_the_platforms_and_of_its_own_kind(built_by: PlaceInAChat,
-                                                                 kind: str) -> None:
+                                                                kind: str) -> None:
     # A thread and a message in it can be the same channel and the same id -
     # the opening message of a thread is the thread - so only the kind tells
     # them apart, and only the source tells one platform's from another's.

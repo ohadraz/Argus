@@ -81,7 +81,7 @@ SOME_PERSON = "U-some-person"
 def test_a_reply_in_a_thread_is_parsed_as_a_person_writing() -> None:
     some_words = "rolled the flag back by hand, we're fine"
     some_delivery = an_event({TYPE: MESSAGE_EVENT, CHANNEL: SOME_CHANNEL, USER: SOME_PERSON,
-                               TEXT: some_words, TS: SOME_REPLY, THREAD_TS: SOME_THREAD})
+                              TEXT: some_words, TS: SOME_REPLY, THREAD_TS: SOME_THREAD})
 
     Scenario() \
         .given(some_delivery) \
@@ -103,7 +103,7 @@ def test_a_press_of_the_confirm_button_is_parsed_as_that_person_pressing_it() ->
     Scenario() \
         .given(some_delivery) \
         .when(lambda: parse_delivery(some_delivery, _signed(some_delivery, form=True),
-                                    SOME_SECRET, NOW)) \
+                                     SOME_SECRET, NOW)) \
         .then(_it_is_parsed_as(Pressed(
             thread=a_chat_thread(THE_CHAT_PLATFORM, SOME_CHANNEL, SOME_THREAD),
             person_id=SOME_PERSON,
@@ -217,8 +217,8 @@ def test_a_delivery_signed_four_minutes_ago_is_parsed() -> None:
     Scenario() \
         .given(some_delivery) \
         .when(lambda: parse_delivery(some_delivery,
-                                    _signed(some_delivery, at=NOW - timedelta(minutes=4)),
-                                    SOME_SECRET, NOW)) \
+                                     _signed(some_delivery, at=NOW - timedelta(minutes=4)),
+                                     SOME_SECRET, NOW)) \
         .then(_it_is_a_person_writing())
 
 
@@ -228,7 +228,7 @@ def test_a_message_in_the_channel_rather_than_a_thread_is_irrelevant() -> None:
     # about any one incident, and guessing which would be Argus putting words
     # into an incident nobody addressed.
     some_delivery = an_event({TYPE: MESSAGE_EVENT, CHANNEL: SOME_CHANNEL, USER: SOME_PERSON,
-                               TEXT: "anyone around?", TS: SOME_REPLY})
+                              TEXT: "anyone around?", TS: SOME_REPLY})
 
     Scenario() \
         .given(some_delivery) \
@@ -242,7 +242,7 @@ def test_the_message_that_opened_a_thread_is_not_a_reply_in_it() -> None:
     # thread's. That message is Argus opening the war room, not anyone writing
     # in it.
     some_delivery = an_event({TYPE: MESSAGE_EVENT, CHANNEL: SOME_CHANNEL, USER: SOME_PERSON,
-                               TEXT: "some words", TS: SOME_THREAD, THREAD_TS: SOME_THREAD})
+                              TEXT: "some words", TS: SOME_THREAD, THREAD_TS: SOME_THREAD})
 
     Scenario() \
         .given(some_delivery) \
@@ -255,7 +255,7 @@ def test_a_bots_reply_is_irrelevant() -> None:
     # Argus's own replies arrive here too. Ingested, each one would be
     # classified, and classifying Argus's own offer is Argus talking to itself.
     some_delivery = an_event({TYPE: MESSAGE_EVENT, CHANNEL: SOME_CHANNEL, BOT_ID: "B-some-bot",
-                               TEXT: "some words", TS: SOME_REPLY, THREAD_TS: SOME_THREAD})
+                              TEXT: "some words", TS: SOME_REPLY, THREAD_TS: SOME_THREAD})
 
     Scenario() \
         .given(some_delivery) \
@@ -268,7 +268,7 @@ def test_a_reply_nobody_is_named_as_writing_is_irrelevant() -> None:
     # No bot's id and no person's either. There is nobody to offer anything to,
     # and nobody to credit a resolution to.
     some_delivery = an_event({TYPE: MESSAGE_EVENT, CHANNEL: SOME_CHANNEL,
-                               TEXT: "some words", TS: SOME_REPLY, THREAD_TS: SOME_THREAD})
+                              TEXT: "some words", TS: SOME_REPLY, THREAD_TS: SOME_THREAD})
 
     Scenario() \
         .given(some_delivery) \
@@ -283,7 +283,7 @@ def test_anything_other_than_a_new_message_is_irrelevant(subtype: str) -> None:
     # their words back. Neither is a person telling Argus something new, and
     # ingesting either would offer to resolve an incident twice for one sentence.
     some_delivery = an_event({TYPE: MESSAGE_EVENT, SUBTYPE: subtype, CHANNEL: SOME_CHANNEL,
-                               USER: SOME_PERSON, TS: SOME_REPLY, THREAD_TS: SOME_THREAD})
+                              USER: SOME_PERSON, TS: SOME_REPLY, THREAD_TS: SOME_THREAD})
 
     Scenario() \
         .given(some_delivery) \
@@ -308,7 +308,7 @@ def test_a_press_of_a_button_argus_did_not_post_is_irrelevant() -> None:
     Scenario() \
         .given(some_delivery) \
         .when(lambda: parse_delivery(some_delivery, _signed(some_delivery, form=True),
-                                    SOME_SECRET, NOW)) \
+                                     SOME_SECRET, NOW)) \
         .then(_it_is_irrelevant())
 
 
@@ -321,7 +321,7 @@ def test_an_interaction_that_is_not_a_press_is_irrelevant() -> None:
     Scenario() \
         .given(some_delivery) \
         .when(lambda: parse_delivery(some_delivery, _signed(some_delivery, form=True),
-                                    SOME_SECRET, NOW)) \
+                                     SOME_SECRET, NOW)) \
         .then(_it_is_irrelevant())
 
 
@@ -334,7 +334,7 @@ def test_a_press_on_a_message_in_no_thread_is_irrelevant() -> None:
     Scenario() \
         .given(some_delivery) \
         .when(lambda: parse_delivery(some_delivery, _signed(some_delivery, form=True),
-                                    SOME_SECRET, NOW)) \
+                                     SOME_SECRET, NOW)) \
         .then(_it_is_irrelevant())
 
 

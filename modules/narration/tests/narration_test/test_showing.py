@@ -466,6 +466,7 @@ def test_a_line_a_person_wrote_is_shown_as_they_wrote_it() -> None:
         .then(
             the_answer_was(some_line))
 
+
 @pytest.mark.unit
 def test_a_revision_a_candidate_names_is_shown_short_in_its_claim_subject_and_findings() -> None:
     # The candidates under a line are shown with it. Left whole there, a
@@ -495,7 +496,6 @@ def test_a_revision_a_candidate_names_is_shown_short_in_its_claim_subject_and_fi
                     "subject": SOME_REVISION[:7],
                     "evidence": [Finding(text=f"{SOME_REVISION[:7]} rewrote it")]})],
                 "links": {SOME_REVISION[:7]: _the_commit_of(SOME_REVISION)}})))
-
 
 
 @pytest.mark.unit

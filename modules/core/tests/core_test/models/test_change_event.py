@@ -288,7 +288,7 @@ def _it_recorded(kind: ChangeKind,
         }
         if wrong:
             raise AssertionError(
-                f"Expected the change to record {wanted}, and {wrong} differed "
+                f"Expected the change to record [{wanted}], and [{wrong}] differed "
                 f"(expected, got)."
             )
 
@@ -312,7 +312,7 @@ def _they_are_one_change() -> Assertion[set[ChangeIdentity]]:
     """The readings' identities, gathered as keys are, come to one."""
     def assertion(identities: set[ChangeIdentity]) -> bool:
         if len(identities) != 1:
-            raise AssertionError(f"Expected the readings to be one change, got {identities}")
+            raise AssertionError(f"Expected the readings to be one change, got [{identities}].")
 
         return True
 
@@ -323,7 +323,7 @@ def _they_are_two_changes() -> Assertion[set[ChangeIdentity]]:
     """The readings' identities, gathered as keys are, come to two."""
     def assertion(identities: set[ChangeIdentity]) -> bool:
         if len(identities) != 2:
-            raise AssertionError(f"Expected the readings to be two changes, got {identities}")
+            raise AssertionError(f"Expected the readings to be two changes, got [{identities}].")
 
         return True
 
@@ -343,7 +343,7 @@ def _nothing_was_assumed_about(*fields: str) -> Assertion[ChangeEvent]:
         filled = {field: value for field, value in assumed.items() if value is not None}
 
         if filled:
-            raise AssertionError(f"Expected nothing assumed, got {filled}.")
+            raise AssertionError(f"Expected nothing assumed, got [{filled}].")
 
         return True
 

@@ -57,7 +57,7 @@ def test_an_ordinary_incident_is_summed_up_in_the_order_a_reader_asks_about_it()
     Scenario() \
         .given(
             evidence := an_evidence_bundle(actions=[an_action(SOME_ACTION,
-                                                             verdict=Verdict.CONFIRMED)]),
+                                                              verdict=Verdict.CONFIRMED)]),
             measured := a_measured_incident(loss=None)
         ) \
         .when(
@@ -601,7 +601,7 @@ def test_where_more_requests_failed_how_much_longer_they_took_is_left_to_the_fai
     (None, True, "No loss was estimated: the shop's takings could not be read.")
 ], ids=["a-loss", "a-loss-so-far", "none", "none-so-far", "takings-unread"])
 def test_what_customers_lost_is_said_as_the_brief_says_it(loss: Decimal | None, *, back: bool,
-                                                         said: str) -> None:
+                                                          said: str) -> None:
     # A floor where the service was not seen back: its takings were counted
     # with it still going. And none as the brief says it: "took no less" reads
     # as at least as much, where it may have taken less within the variation.
@@ -891,9 +891,9 @@ def test_a_held_back_cause_is_counted_as_its_label_counts_it() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("place", "said"), [(11, "11th"), (12, "12th"), (13, "13th"),
-                                              (21, "21st"), (22, "22nd"), (23, "23rd"),
-                                              (111, "111th"), (112, "112th"),
-                                              (113, "113th")])
+                                             (21, "21st"), (22, "22nd"), (23, "23rd"),
+                                             (111, "111th"), (112, "112th"),
+                                             (113, "113th")])
 def test_a_held_back_cause_past_the_tenth_takes_the_ending_its_place_takes(
         place: int, said: str) -> None:
     # Past the tenth the place is said in figures, and a figure takes the
@@ -1110,7 +1110,7 @@ def test_nothing_still_at_risk_is_left_unsaid() -> None:
     Scenario() \
         .given(
             evidence := an_evidence_bundle(actions=[an_action(SOME_ACTION,
-                                                             verdict=Verdict.CONFIRMED)]),
+                                                              verdict=Verdict.CONFIRMED)]),
             measured := a_measured_incident(loss=None)
         ) \
         .when(

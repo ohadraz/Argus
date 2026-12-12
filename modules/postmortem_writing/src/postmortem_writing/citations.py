@@ -206,8 +206,8 @@ def _the_changes_as_lines(evidence: IncidentEvidence) -> list[CitedEvidence]:
 
     return [CitedEvidence(label=cited.label,
                           text=_a_change_as_a_line(cited.change)
-                               + (_who_found_it(cited.change, evidence)
-                                  if cited.change in walk_alone else ""))
+                          + (_who_found_it(cited.change, evidence)
+                             if cited.change in walk_alone else ""))
             for cited in the_changes_labelled(evidence)]
 
 
@@ -365,7 +365,7 @@ def the_cause_measured_labelled(evidence: IncidentEvidence,
 
 def the_cause_measured(evidence: IncidentEvidence, measured: Measurements
                        ) -> list[tuple[CitedEvidence, Callable[[CitedEvidence],
-                                                                dict[str, Figure]]]]:
+                                                               dict[str, Figure]]]]:
     """The load's rows, each with what reads its figures as what they measure:
     the volumes as levels, the CPU as shares."""
     demand = measured.demand

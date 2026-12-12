@@ -274,7 +274,7 @@ def test_a_series_a_service_does_not_expose_is_reported_as_absent() -> None:
 ], ids=["a-quantile-nothing-was-observed-by", "a-latency-of-infinity",
         "a-ratio-over-no-requests"])
 def test_a_minute_a_needed_reading_of_which_is_no_number_is_not_reported(field: str,
-                                                                        answered: str) -> None:
+                                                                         answered: str) -> None:
     # Prometheus's arithmetic is IEEE 754's: a summary nothing was observed by
     # exports NaN for every quantile, and a ratio over a minute with no requests
     # answers NaN. A latency of that failed the whole window's read, rounded to

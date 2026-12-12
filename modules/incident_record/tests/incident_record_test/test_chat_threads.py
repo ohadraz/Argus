@@ -94,7 +94,7 @@ def test_the_writer_pressing_an_offer_to_resolve_is_accepted_and_credited_by_nam
     some_name = "Some Person"
     names = _names(holding={SOME_THREAD.value: [SOME_ARGUS_INCIDENT]})
     conversation = _a_conversation(keeping=_a_message_offered(IncidentStatus.RESOLVED,
-                                                             named=some_name))
+                                                              named=some_name))
 
     Scenario() \
         .when(lambda: accept_offer(conversation, names, SOME_THREAD, SOME_MESSAGE, SOME_PERSON)) \
@@ -111,7 +111,7 @@ def test_a_writer_the_platform_could_not_name_is_credited_by_their_id() -> None:
     # "could not say" would send them nowhere.
     names = _names(holding={SOME_THREAD.value: [SOME_ARGUS_INCIDENT]})
     conversation = _a_conversation(keeping=_a_message_offered(IncidentStatus.RESOLVED,
-                                                             named=None))
+                                                              named=None))
 
     Scenario() \
         .when(lambda: accept_offer(conversation, names, SOME_THREAD, SOME_MESSAGE, SOME_PERSON)) \
@@ -128,7 +128,7 @@ def test_the_writer_pressing_an_offer_to_withdraw_is_accepted_as_a_withdrawal() 
     some_name = "Some Person"
     names = _names(holding={SOME_THREAD.value: [SOME_ARGUS_INCIDENT]})
     conversation = _a_conversation(keeping=_a_message_offered(IncidentStatus.WITHDRAWN,
-                                                             named=some_name))
+                                                              named=some_name))
 
     Scenario() \
         .when(lambda: accept_offer(conversation, names, SOME_THREAD, SOME_MESSAGE, SOME_PERSON)) \
@@ -145,7 +145,7 @@ def test_somebody_else_pressing_an_offer_is_not_accepted_and_names_the_incident(
     someone_else = "U-someone-else"
     names = _names(holding={SOME_THREAD.value: [SOME_ARGUS_INCIDENT]})
     conversation = _a_conversation(keeping=_a_message_offered(IncidentStatus.RESOLVED,
-                                                             named=DONT_CARE_NAME))
+                                                              named=DONT_CARE_NAME))
 
     Scenario() \
         .when(lambda: accept_offer(conversation, names, SOME_THREAD, SOME_MESSAGE, someone_else)) \
@@ -159,7 +159,7 @@ def test_a_press_in_a_thread_no_incident_holds_is_on_no_offer() -> None:
     # incident it lost.
     names = _names(holding={})
     conversation = _a_conversation(keeping=_a_message_offered(IncidentStatus.RESOLVED,
-                                                             named=DONT_CARE_NAME))
+                                                              named=DONT_CARE_NAME))
 
     Scenario() \
         .when(lambda: accept_offer(conversation, names, SOME_THREAD, SOME_MESSAGE, SOME_PERSON)) \
@@ -212,8 +212,8 @@ def test_a_press_on_an_offer_that_expired_is_not_accepted_and_names_the_incident
     # more; the person who means it writes again.
     names = _names(holding={SOME_THREAD.value: [SOME_ARGUS_INCIDENT]})
     conversation = _a_conversation(keeping=_a_message_offered(IncidentStatus.RESOLVED,
-                                                             named=DONT_CARE_NAME,
-                                                             expired=True))
+                                                              named=DONT_CARE_NAME,
+                                                              expired=True))
 
     Scenario() \
         .when(lambda: accept_offer(conversation, names, SOME_THREAD, SOME_MESSAGE, SOME_PERSON)) \

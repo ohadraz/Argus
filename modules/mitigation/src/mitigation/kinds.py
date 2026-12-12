@@ -327,7 +327,7 @@ class RevertFeatureFlagKind:
                 detail=(
                     "was not written: the change does not record when Argus made it, "
                     "so whether anybody has changed it since cannot be asked"
-                ),
+                )
             )
 
         try:
@@ -346,7 +346,7 @@ class RevertFeatureFlagKind:
                 detail=(
                     "was not written: whether anybody changed it since Argus set it "
                     "could not be established"
-                ),
+                )
             )
 
         if changed:
@@ -358,7 +358,7 @@ class RevertFeatureFlagKind:
                 detail=(
                     "was left as found: it has been changed from outside since Argus "
                     "set it"
-                ),
+                )
             )
 
         try:
@@ -384,13 +384,13 @@ class RevertFeatureFlagKind:
                 detail=(
                     f"could not be put back {flag_state_name(enabled=was_enabled)}: "
                     f"{said_in_its_words(error)}"
-                ),
+                )
             )
 
         return UndoAttempt(
             subject=flag,
             outcome=Undone.RESTORED,
-            detail=f"was put back {flag_state_name(enabled=was_enabled)}",
+            detail=f"was put back {flag_state_name(enabled=was_enabled)}"
         )
 
     def put_back_as(self, descriptor: FlagUndo, /) -> str:
@@ -543,7 +543,7 @@ class RollBackDeploymentKind:
                 detail=(
                     f"could not be put back on the revision at "
                     f"history entry [{descriptor.was_on_history_id}]: {said_in_its_words(error)}"
-                ),
+                )
             )
 
         if restored.left_because is not None:
@@ -559,7 +559,7 @@ class RollBackDeploymentKind:
                     f"was put back on the revision at history "
                     f"entry [{descriptor.was_on_history_id}], and its "
                     f"automated sync was restored"
-                ),
+                )
             )
 
         return _only_partly_put_back(application, "the revision it was running",
@@ -682,7 +682,7 @@ class ScaleOutKind:
                     f"could not be put back to [{descriptor.was_replicas}] "
                     f"replica{'' if descriptor.was_replicas == 1 else 's'}: "
                     f"{said_in_its_words(error)}"
-                ),
+                )
             )
 
         if restored.left_because is not None:
@@ -714,7 +714,7 @@ class ScaleOutKind:
                     f"was put back to [{descriptor.was_replicas}] "
                     f"replica{'' if descriptor.was_replicas == 1 else 's'}, and its "
                     f"automated sync was restored"
-                ),
+                )
             )
 
         return _only_partly_put_back(application, "the number of replicas it was running",
@@ -820,7 +820,7 @@ class PinAutoscalerKind:
                 detail=(
                     f"could not have its autoscaler floor put back to "
                     f"[{descriptor.was_min_replicas}]: {said_in_its_words(error)}"
-                ),
+                )
             )
 
         if restored.left_because is not None:
@@ -836,7 +836,7 @@ class PinAutoscalerKind:
                     f"had its autoscaler floor put back to "
                     f"[{descriptor.was_min_replicas}], and its automated sync "
                     f"restored"
-                ),
+                )
             )
 
         return _only_partly_put_back(application, "the floor its autoscaler was holding",
@@ -973,7 +973,7 @@ class PinToAcceleratorKind:
             return UndoAttempt(
                 subject=application,
                 outcome=Undone.NOT_ESTABLISHED,
-                detail=f"could not have its pods let off their card: {said_in_its_words(error)}",
+                detail=f"could not have its pods let off their card: {said_in_its_words(error)}"
             )
 
         if restored.left_because is not None:
@@ -988,7 +988,7 @@ class PinToAcceleratorKind:
                 detail=(
                     f"had its pods let off [{descriptor.pinned_to}], and its "
                     f"automated sync restored"
-                ),
+                )
             )
 
         return _only_partly_put_back(application, "the card its pods are held to",

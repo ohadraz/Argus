@@ -127,8 +127,8 @@ def test_every_input_token_is_counted_as_input_once() -> None:
             observed := observing()
         ) \
         .when(
-            lambda: _a_traced_client(_a_client_that_answers(a_turn), observed)
-                .converse(DONT_CARE_TRANSCRIPT, [])
+            lambda: (_a_traced_client(_a_client_that_answers(a_turn), observed)
+                     .converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
             all_of(
@@ -168,8 +168,8 @@ def test_what_the_cache_served_and_was_written_is_counted_apart_from_the_input()
             observed := observing()
         ) \
         .when(
-            lambda: _a_traced_client(_a_client_that_answers(a_turn), observed)
-                .converse(DONT_CARE_TRANSCRIPT, [])
+            lambda: (_a_traced_client(_a_client_that_answers(a_turn), observed)
+                     .converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
             all_of(
@@ -197,8 +197,8 @@ def test_a_call_that_used_no_cache_adds_nothing_to_either_count() -> None:
             observed := observing()
         ) \
         .when(
-            lambda: _a_traced_client(_a_client_that_answers(a_turn), observed)
-                .converse(DONT_CARE_TRANSCRIPT, [])
+            lambda: (_a_traced_client(_a_client_that_answers(a_turn), observed)
+                     .converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
             all_of(
@@ -224,8 +224,8 @@ def test_a_turn_that_asked_for_a_tool_finished_to_call_it() -> None:
             observed := observing()
         ) \
         .when(
-            lambda: _a_traced_client(_a_client_that_answers(a_turn_calling_a_tool), observed)
-                .converse(DONT_CARE_TRANSCRIPT, [])
+            lambda: (_a_traced_client(_a_client_that_answers(a_turn_calling_a_tool), observed)
+                     .converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
             _the_span_carries(observed, {GEN_AI_RESPONSE_FINISH_REASONS: ("tool_call",)})
@@ -272,8 +272,8 @@ def test_the_conversation_is_on_the_span_in_the_conventions_message_shape() -> N
             observed := observing()
         ) \
         .when(
-            lambda: _a_traced_client(_a_client_that_answers(the_answer), observed)
-                .converse(a_transcript, [])
+            lambda: (_a_traced_client(_a_client_that_answers(the_answer), observed)
+                     .converse(a_transcript, []))
         ) \
         .then(
             all_of(
@@ -348,8 +348,8 @@ def test_a_call_the_model_did_not_complete_is_an_error_span_carrying_what_it_cos
         ) \
         .when(
             attempting(
-                lambda: _a_traced_client(_a_client_that_fails(some_truncation), observed)
-                    .converse(DONT_CARE_TRANSCRIPT, [])
+                lambda: (_a_traced_client(_a_client_that_fails(some_truncation), observed)
+                         .converse(DONT_CARE_TRANSCRIPT, []))
             )
         ) \
         .then(
@@ -378,9 +378,9 @@ def test_a_call_is_measured_for_how_long_it_took_and_what_it_cost() -> None:
             observed := observing()
         ) \
         .when(
-            lambda: _a_traced_client(_a_client_that_answers(a_turn), observed,
-                                     clock=_a_clock_reading(0.0, some_seconds_taken))
-                .converse(DONT_CARE_TRANSCRIPT, [])
+            lambda: (_a_traced_client(_a_client_that_answers(a_turn), observed,
+                                      clock=_a_clock_reading(0.0, some_seconds_taken))
+                     .converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
             all_of(
@@ -428,8 +428,8 @@ def test_the_answer_reaches_the_caller_untouched() -> None:
             dont_care_observed := observing()
         ) \
         .when(
-            lambda: _a_traced_client(_a_client_that_answers(a_turn), dont_care_observed)
-                .converse(DONT_CARE_TRANSCRIPT, [])
+            lambda: (_a_traced_client(_a_client_that_answers(a_turn), dont_care_observed)
+                     .converse(DONT_CARE_TRANSCRIPT, []))
         ) \
         .then(
             the_answer_was(a_turn)
@@ -448,8 +448,8 @@ def test_the_time_the_caller_gave_reaches_the_client() -> None:
             dont_care_observed := observing()
         ) \
         .when(
-            lambda: _a_traced_client(a_client, dont_care_observed)
-                .converse(DONT_CARE_TRANSCRIPT, [], within=some_seconds)
+            lambda: (_a_traced_client(a_client, dont_care_observed)
+                     .converse(DONT_CARE_TRANSCRIPT, [], within=some_seconds))
         ) \
         .then(
             _the_client_was_given(a_client, some_seconds)

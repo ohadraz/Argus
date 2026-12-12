@@ -322,7 +322,7 @@ def test_every_revision_deployed_comes_back_with_no_window_applied() -> None:
             a_deployment_of("just-now", at=A_DEPLOY_MINUTE)
         )) \
         .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
-                                                   code=a_code_host())) \
+                                             code=a_code_host())) \
         .then(_the_deploys_are("long-ago", "just-now"))
 
 
@@ -337,7 +337,7 @@ def test_the_revisions_deployed_are_answered_oldest_first() -> None:
             a_deployment_of("first", at=a_while_before(A_DEPLOY_MINUTE))
         )) \
         .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
-                                                   code=a_code_host())) \
+                                             code=a_code_host())) \
         .then(_the_deploys_are("first", "second"))
 
 
@@ -346,7 +346,7 @@ def test_an_application_that_never_deployed_has_no_revisions_to_answer_with() ->
     Scenario() \
         .given(platform := _a_platform_that_recorded()) \
         .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
-                                                   code=a_code_host())) \
+                                             code=a_code_host())) \
         .then(_no_deploys_were_returned())
 
 
@@ -355,7 +355,7 @@ def test_the_history_is_asked_of_the_application_named() -> None:
     Scenario() \
         .given(platform := _a_platform_that_recorded()) \
         .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
-                                                   code=a_code_host())) \
+                                             code=a_code_host())) \
         .then(lambda _: _the_history_was_asked_of(platform, SOME_APPLICATION))
 
 

@@ -164,7 +164,7 @@ class InMemoryPlatform:
             initiated_by=self._signed_in_as
         )
         self._applications[application] = replace(held, history=(*held.history, added),
-                                                   running=None)
+                                                  running=None)
 
         return self._now()
 

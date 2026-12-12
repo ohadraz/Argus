@@ -319,7 +319,7 @@ def test_a_finding_naming_a_minute_the_page_holds_leads_to_it() -> None:
                                              ("2026-08-29T10:13Z", "Aug 29 10:13")],
                          ids=["the-day-it-opened", "another-day"])
 def test_an_instant_a_candidate_names_is_said_as_the_timeline_says_it(named: str,
-                                                                     said: str) -> None:
+                                                                      said: str) -> None:
     # The candidate says it as the Investigator wrote it, in the wire format
     # its tools speak, and the timeline above says the same words on a clock.
     # Left so, one page says one instant two ways. A clock time is read as
@@ -345,7 +345,7 @@ def test_an_instant_a_candidate_names_is_said_as_the_timeline_says_it(named: str
                                              ("2026-08-29T10:13Z", "Aug 29 10:13")],
                          ids=["the-day-it-opened", "another-day"])
 def test_an_instant_a_finding_names_is_said_as_its_candidate_says_one(named: str,
-                                                                    said: str) -> None:
+                                                                      said: str) -> None:
     # Read beside the day the incident opened, as the candidate's summary is.
     # Said beside nothing, a deploy a week before it read as one that morning,
     # under a summary that dated the same deploy.

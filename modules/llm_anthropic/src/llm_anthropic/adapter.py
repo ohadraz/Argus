@@ -269,7 +269,7 @@ PAUSED_STOP_REASON: Final = "pause_turn"
 _STOP_REASON_ERRORS: dict[str, type[ModelDidNotAnswer]] = {
     REFUSAL_STOP_REASON: ModelRefused,
     TRUNCATED_STOP_REASON: AnswerTruncated,
-    PAUSED_STOP_REASON: TurnPaused,
+    PAUSED_STOP_REASON: TurnPaused
 }
 
 # The SDK's errors that mean the model could not be reached for now, raised
@@ -429,7 +429,7 @@ def an_sdk_for(settings: AnthropicSettings) -> anthropic.Anthropic:
     return anthropic.Anthropic(
         api_key=_api_key_for(settings.anthropic_api_key, base_url),
         base_url=base_url,
-        max_retries=TRANSPORT_RETRIES,
+        max_retries=TRANSPORT_RETRIES
     )
 
 
@@ -859,7 +859,7 @@ class AnthropicLLMClient:
             thinking=SUMMARISED_THINKING,
             tools=offered,
             messages=to_messages(transcript, notice_as=a_notice_channel_for(self._policy.model),
-                                 echo_under=bound_to),
+                                 echo_under=bound_to)
         )
 
         if self._policy.brief:

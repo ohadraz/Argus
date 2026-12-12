@@ -325,7 +325,7 @@ def test_switching_a_flag_off_reaches_the_provider_through_the_real_write_server
         ) \
         .then(all_of(
             the_undo_descriptor_says_it_had_been(enabled=True),
-            the_provider_now_reports_enabled(running_write_mcp, []),
+            the_provider_now_reports_enabled(running_write_mcp, [])
         ))
 
 
@@ -344,7 +344,7 @@ def test_switching_a_flag_on_reaches_the_provider_through_the_real_write_server(
         ) \
         .then(all_of(
             the_undo_descriptor_says_it_had_been(enabled=False),
-            the_provider_now_reports_enabled(running_write_mcp, [SOME_FLAG]),
+            the_provider_now_reports_enabled(running_write_mcp, [SOME_FLAG])
         ))
 
 
@@ -383,7 +383,7 @@ def test_reading_flag_changes_reaches_the_provider_through_the_real_write_server
         .given(
             calling(the_provider_recorded(
                 running_write_mcp,
-                [a_disabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW)],
+                [a_disabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW)]
             ))
         ) \
         .when(

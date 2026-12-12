@@ -246,7 +246,7 @@ def test_what_each_undo_found_is_published_on_the_incident(
     undo.return_value = UndoAttempt(
         subject="monthly-spend-feature",
         outcome=Undone.LEFT_AS_FOUND,
-        detail=some_detail,
+        detail=some_detail
     )
 
     Scenario() \
@@ -282,7 +282,7 @@ def test_one_change_that_cannot_be_read_does_not_stop_the_others(
         UndoAttempt(
             subject="monthly-spend-feature",
             outcome=Undone.NOT_ESTABLISHED,
-            detail="dont care",
+            detail="dont care"
         ),
         _restored("checkout-kill-switch")
     ]

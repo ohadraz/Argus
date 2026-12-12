@@ -63,6 +63,7 @@ from llm_anthropic.retrying import (
 )
 from llm_anthropic.translating import (
     ADDITIONAL_PROPERTIES_KEY,
+    ARRAY_TYPE,
     ASSISTANT_ROLE,
     CONTENT_KEY,
     DESCRIPTION_KEY,
@@ -102,6 +103,7 @@ from llm_anthropic.translating import (
 __all__ = [
     "ADDITIONAL_PROPERTIES_KEY",
     "API_ERROR_TYPE",
+    "ARRAY_TYPE",
     "ASSISTANT_ROLE",
     "AT_MOST_ONE_TOOL_CALL",
     "BETA_HEADER",

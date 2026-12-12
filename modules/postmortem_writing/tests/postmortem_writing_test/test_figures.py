@@ -387,7 +387,7 @@ def test_a_time_said_beside_feb_29_is_read_in_the_leap_year_nearest_the_incident
 ], ids=["after-the-line-s-stamp", "with-no-stamp-before-it",
         "after-an-instant-it-quotes"])
 def test_a_time_alone_is_on_the_day_of_the_stamp_its_line_opens_with(text: str, name: str,
-                                                                      written: str) -> None:
+                                                                     written: str) -> None:
     # A line of the narration says a time alone only on its own day, which its
     # stamp says. Written as a bare time, it read as a time of the onset's day.
     Scenario() \
@@ -1201,7 +1201,7 @@ def test_metrics_that_stopped_are_dated_from_where_they_stopped() -> None:
         .then(
             _the_figures_include({
                 METRICS_STOPPED_AT_FIGURE: Figure(given=to_iso(some_minute_they_stopped),
-                                               written="12:00 UTC")
+                                                  written="12:00 UTC")
             })
         )
 
@@ -1323,7 +1323,8 @@ def test_where_the_reading_of_the_logs_ended_is_a_figure_beside_a_metrics_gap() 
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("log_reading_ended", "metrics_stopped_at"), [    (None, ONSET),
+@pytest.mark.parametrize(("log_reading_ended", "metrics_stopped_at"), [
+    (None, ONSET),
     (ONSET + timedelta(minutes=5), None)
 ], ids=["no-reading-recorded", "no-metrics-gap"])
 def test_where_the_reading_of_the_logs_ended_is_no_figure_without_a_reading_and_a_gap(

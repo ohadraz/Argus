@@ -42,7 +42,7 @@ def record(conn: psycopg.Connection, entry: ReplayEntry) -> None:
                 Jsonb(entry.request),
                 Jsonb(entry.response),
                 entry.at
-            ),
+            )
         )
 
 
@@ -74,7 +74,7 @@ def get_tokens_spent(conn: psycopg.Connection, incident_id: str) -> int:
             "  FROM replay_log "
             " WHERE incident_id = %s "
             "   AND call_type = %s",
-            (incident_id, CallType.LLM),
+            (incident_id, CallType.LLM)
         )
         row = the_row_returned(cursor.fetchone())
 
@@ -99,7 +99,7 @@ def get_by_incident(conn: psycopg.Connection, incident_id: str) -> list[ReplayEn
             "  FROM replay_log "
             " WHERE incident_id = %s "
             "ORDER BY seq",
-            (incident_id,),
+            (incident_id,)
         )
 
         return [

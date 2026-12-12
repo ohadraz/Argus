@@ -74,7 +74,7 @@ def test_an_incident_that_ends_is_remembered_by_what_it_tried() -> None:
                 all_of(
                     argus_ended_with_status(IncidentStatus.MITIGATED),
                     _it_was_remembered_as_having_tried(THE_DEMO_FLAG,
-                                                      Verdict.CONFIRMED)
+                                                       Verdict.CONFIRMED)
                 ),
                 timeout=MITIGATION_TIMEOUT_SECONDS
             )

@@ -25,7 +25,7 @@ def fence(conn: psycopg.Connection, held: Fence | None) -> None:
     made for no run at all.
     """
     conn.execute("SELECT set_config(%s, %s, false)",
-                  (THE_FENCE, "" if held is None else held.spoken()))
+                 (THE_FENCE, "" if held is None else held.spoken()))
     conn.commit()
 
 

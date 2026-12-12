@@ -129,7 +129,7 @@ class ReadTier:
             alert_time=alert_time,
             window_start=window_start,
             window_end=window_end,
-            containing=containing,
+            containing=containing
         )
 
     def get_metrics_summary(self,
@@ -217,7 +217,7 @@ class ReadTier:
             _WHAT_A_DEPLOYMENT_CHANGED.validate_python,
             asking=Asking.READ,
             service=service,
-            revision=revision,
+            revision=revision
         )
 
     def get_rollout_state(self, service: str) -> RolloutAccount:
@@ -385,7 +385,7 @@ class ReadTier:
             "get_service_dependencies",
             _SERVICE_DEPENDENCIES.validate_python,
             asking=Asking.READ,
-            service=service,
+            service=service
         )
 
     def search_repository(self, query: str, ref: str) -> list[str]:
@@ -407,7 +407,7 @@ class ReadTier:
             _FILE_PATHS.validate_python,
             asking=Asking.READ,
             query=query,
-            ref=ref,
+            ref=ref
         )
 
     def get_repository_index_freshness(self, ref: str) -> str:
@@ -424,7 +424,7 @@ class ReadTier:
             "get_repository_index_freshness",
             _NOTICE.validate_python,
             asking=Asking.READ,
-            ref=ref,
+            ref=ref
         )
 
     def search_repository_by_meaning(self, description: str, ref: str) -> list[str]:
@@ -452,7 +452,7 @@ class ReadTier:
             _PASSAGES.validate_python,
             asking=Asking.READ,
             description=description,
-            ref=ref,
+            ref=ref
         )
 
     def get_code_outside_the_patch(self, files: dict[str, str], ref: str) -> CodeOutsideThePatch:
@@ -474,7 +474,7 @@ class ReadTier:
             _CODE_OUTSIDE.validate_python,
             asking=Asking.READ,
             files=files,
-            ref=ref,
+            ref=ref
         )
 
     def list_repository_files(self, ref: str) -> list[str]:
@@ -491,7 +491,7 @@ class ReadTier:
             "list_repository_files",
             _FILE_PATHS.validate_python,
             asking=Asking.READ,
-            ref=ref,
+            ref=ref
         )
 
     def read_repository_file(self, path: str, ref: str) -> str:
@@ -511,5 +511,5 @@ class ReadTier:
             _SOURCE.validate_python,
             asking=Asking.READ,
             path=path,
-            ref=ref,
+            ref=ref
         )

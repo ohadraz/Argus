@@ -2230,7 +2230,7 @@ def _asking_bounded_by_and_told_to_wait_longer[T](
 
 
 def _asking_with_no_patience_for_a_ping[T](double: RunningDouble,
-                                          ask: Callable[[McpClient], T]) -> Callable[[], T]:
+                                           ask: Callable[[McpClient], T]) -> Callable[[], T]:
     """`_asking`, by a client that takes a held session to be gone once the ping
     before a change asked once has waited `SOON_ENOUGH_TO_GIVE_UP` - a ping over
     a session whose server has gone is never answered, refused or not."""
@@ -3318,8 +3318,8 @@ def _the_context_of(span: ReadableSpan) -> SpanContext:
 
 
 def _it_was_served_with_its_logging_left_to_the_root(run: Any,
-                                                      host: str,
-                                                      port: int) -> Assertion[None]:
+                                                     host: str,
+                                                     port: int) -> Assertion[None]:
     def assertion(_result: None) -> bool:
         served = [
             call for call in run.call_args_list

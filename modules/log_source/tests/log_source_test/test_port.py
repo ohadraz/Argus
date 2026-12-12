@@ -49,6 +49,7 @@ class _StandsUp(Protocol):
     def __call__(self, state: LogsState, *, unreachable: bool = False) -> LogSource:
         ...
 
+
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
     pytest.param(_in_memory, id="in-memory"),
     pytest.param(_target_service, id="target-service")

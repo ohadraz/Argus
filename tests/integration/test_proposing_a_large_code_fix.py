@@ -101,8 +101,8 @@ def test_a_fix_that_rewrites_a_large_file_reaches_the_branch_whole(
         Scenario() \
             .given(
                 calling(lambda: the_model_answers(anthropic_double,
-                                                   RECORDED_LARGE_FIX,
-                                                   RECORDED_ANSWER_NO))
+                                                  RECORDED_LARGE_FIX,
+                                                  RECORDED_ANSWER_NO))
             ) \
             .when(
                 lambda: propose_fix(

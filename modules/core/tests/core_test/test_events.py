@@ -709,8 +709,6 @@ def test_a_status_change_a_person_reported_reads_back_with_who_how_and_what_they
 ], ids=["person-wrote", "message-understood", "resolution-offered", "offered-to-nobody-named",
         "withdrawal-offered", "withdrawal-offered-to-nobody-named", "offer-expired",
         "lead-weighed", "question-answered"])
-
-
 def test_what_a_person_wrote_and_what_argus_made_of_it_read_back_as_published(
         published: IncidentEvent) -> None:
     # A person's words are the one input to an incident Argus did not produce,
@@ -1003,7 +1001,7 @@ def test_a_request_may_support_a_rule_out_only_where_it_asked_for_changes(
                    window_end=SOME_WINDOW_END, lines=[]), False)
 ], ids=["a-kind-that-may", "a-kind-that-never-does"])
 def test_an_event_says_what_its_kind_says_of_a_rule_out(an_event: IncidentEvent,
-                                                       *, may_rule_out: bool) -> None:
+                                                        *, may_rule_out: bool) -> None:
     Scenario() \
         .given(an_event) \
         .when(lambda: an_event.may_rule_out) \

@@ -388,7 +388,7 @@ def _the_incident_heard(incident_id: str,
             recorded = events.get_by_incident(conn, incident_id)
 
         ingested = [(event.message, event.person_id, event.text) for event in recorded
-                 if isinstance(event, PersonWrote)]
+                    if isinstance(event, PersonWrote)]
 
         if ingested != [(message, person_id, text)]:
             raise AssertionError(

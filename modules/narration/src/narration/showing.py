@@ -109,7 +109,7 @@ def shown(line: NarrationLine, revisions: Mapping[str, ShownRevision],
         "moved_to": said(candidate.moved_to),
         "evidence": [finding.model_copy(update={"text": said(finding.text)})
                      for finding in candidate.evidence]})
-        for candidate in line.candidates]
+                  for candidate in line.candidates]
     named = [*parts.values(),
              *(part for candidate in candidates
                for part in (candidate.summary, candidate.subject or "",

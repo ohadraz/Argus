@@ -48,7 +48,7 @@ def test_a_turn_inside_every_bound_reaches_none_of_them() -> None:
     Scenario() \
         .given(
             some_budget := _a_budget(max_tool_calls=some_generous_tool_call_bound,
-                                    max_tokens=some_generous_token_bound),
+                                     max_tokens=some_generous_token_bound),
             calling(lambda: some_budget.record(
                 _a_turn_asking_for(1, costing_each_way=a_turn_well_inside_them)))
         ) \
@@ -497,9 +497,9 @@ class a_clock_that_reads:
 
 
 def _a_budget(max_tool_calls: int = 100,
-             max_tokens: int = 1_000_000,
-             max_seconds: float = 3600.0,
-             now: Callable[[], float] | None = None) -> Budget:
+              max_tokens: int = 1_000_000,
+              max_seconds: float = 3600.0,
+              now: Callable[[], float] | None = None) -> Budget:
     """A budget whose unnamed bounds are far enough away to stay out of the way.
 
     Each test names the one bound it is about, so the others must not reach

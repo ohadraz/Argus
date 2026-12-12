@@ -60,7 +60,7 @@ def double() -> Iterator[httpx2.Client]:
         control.post("/double-control/reset").raise_for_status()
         control.post(
             "/double-control/seed",
-            json={"recording": RECORDED_TOOL_USE_TURN, "repeat": None},
+            json={"recording": RECORDED_TOOL_USE_TURN, "repeat": None}
         ).raise_for_status()
         yield control
         control.post("/double-control/reset").raise_for_status()
@@ -68,7 +68,7 @@ def double() -> Iterator[httpx2.Client]:
 
 @pytest.mark.integration
 def test_the_budget_charged_what_the_incident_is_shown_to_have_spent(
-    double: httpx2.Client,
+    double: httpx2.Client
 ) -> None:
     # The same run, counted twice, by two modules that share no code. Asserted
     # as equality rather than as a ratio: a bound that stopped an

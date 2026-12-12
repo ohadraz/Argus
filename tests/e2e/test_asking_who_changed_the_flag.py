@@ -152,7 +152,7 @@ def _it_was_found_made() -> Assertion[Any]:
 
 
 def _a_plan_argus_did_not_act_on_finds_nothing_landed(planned: Planned[FlagUndo],
-                                                     tier: WriteTier) -> Assertion[Any]:
+                                                      tier: WriteTier) -> Assertion[Any]:
     def assertion(dont_care_answered: Any) -> bool:
         answered = tier.whether_flag_was_made(planned)
 

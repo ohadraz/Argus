@@ -308,8 +308,8 @@ def _the_factors_with_what_answers_them(evidence: IncidentEvidence,
 
 
 def _the_record_s_items_then_the_model_s(evidence: IncidentEvidence,
-                                        measured: Measurements,
-                                        answer: SubmittedPostmortem) -> list[ActionItem]:
+                                         measured: Measurements,
+                                         answer: SubmittedPostmortem) -> list[ActionItem]:
     """The record's items as numbered before the model was asked, its
     proposals numbered on from them in the order it gave them, and last the
     items it was asked for that stop the harm and find out why the change put

@@ -94,6 +94,7 @@ def the_descriptions_code_fix_searched_with() -> tuple[tuple[str, str], ...]:
 
     return tuple(asked)
 
+
 # The case the floor exists for, and the only one that can tell a threshold that
 # is inert from one that has never had to fire. Every description read above
 # names something the shop really contains, so all of them *should* be admitted;

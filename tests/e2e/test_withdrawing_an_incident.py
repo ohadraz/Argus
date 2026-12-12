@@ -117,7 +117,7 @@ WHAT_THE_LATENCY_ALERT_SAYS = "p95 latency above threshold for 5m"
 AN_AUTOSCALER = {
     "kind": "HorizontalPodAutoscaler",
     "group": "autoscaling",
-    "version": "v2",
+    "version": "v2"
 }
 
 

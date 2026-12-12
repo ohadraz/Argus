@@ -17,15 +17,15 @@ from core.models import AlarmClaim, Alert, MetricBucket, RuleReading
 CALM_MINUTES = 10
 
 CALM_ERROR_RATE = 0.01
-CALM_P50_MS = 80
-CALM_P95_MS = 200
-CALM_P99_MS = 350
+_CALM_P50_MS = 80
+_CALM_P95_MS = 200
+_CALM_P99_MS = 350
 
-DONT_CARE_REQUEST_VOLUME = 1000
+_REQUEST_VOLUME = 1000
 # Flat across every window here: these incidents are about the error rate, and
 # a leak is the one shape none of them stages.
-CALM_MEMORY_BYTES = 440 * 1024**2
-DONT_CARE_STARTED_AT = 1_756_000_000.0
+_CALM_MEMORY_BYTES = 440 * 1024**2
+PROCESS_STARTED_AT = 1_756_000_000.0
 # What the shop's cores are doing when nothing is wrong: a quarter of the three
 # replicas it is sized for. Named beside the heap's calm figure because it is the
 # same kind of fact, and because a case that pins the row the model reads has to
@@ -33,27 +33,27 @@ DONT_CARE_STARTED_AT = 1_756_000_000.0
 CALM_CPU_CORES = 0.77
 CALM_CPU_CAPACITY_CORES = 3.0
 
-WINDOW_START = datetime(2026, 8, 20, 11, 0, tzinfo=UTC)
+_WINDOW_START = datetime(2026, 8, 20, 11, 0, tzinfo=UTC)
 AN_ALERT_TIME = datetime(2026, 8, 20, 11, 8, tzinfo=UTC)
-# Far outside the window, because that is the case a stated onset exists for: a
-# check that reconciles stored values against the records behind them finds what
-# went wrong long after the writing did, and the minute it dates is one no
-# retrievable series covers. A week is what a weekly check implies.
 # How long a shop that stopped reporting got to report first, and therefore where
 # its window stops. Shorter than the calm stretch above, so the last row lands
 # well before the alert - which is the whole of the evidence that anything is
 # missing, since nothing in front of the model says what time it is now.
-MINUTES_BEFORE_THE_SHOP_WENT_QUIET = 6
+_MINUTES_BEFORE_THE_SHOP_WENT_QUIET = 6
 # The minute an absence began: the first one with no reading, which is the minute
 # after the last one that has a reading. Not the last minute that reported - that
 # one is a minute the shop was well and said so.
-A_STATED_ONSET_OF_AN_ABSENCE = WINDOW_START + timedelta(
-    minutes=MINUTES_BEFORE_THE_SHOP_WENT_QUIET
+A_STATED_ONSET_OF_AN_ABSENCE = _WINDOW_START + timedelta(
+    minutes=_MINUTES_BEFORE_THE_SHOP_WENT_QUIET
 )
-A_STATED_ONSET = WINDOW_START - timedelta(days=7)
+# Far outside the window, because that is the case a stated onset exists for: a
+# check that reconciles stored values against the records behind them finds what
+# went wrong long after the writing did, and the minute it dates is one no
+# retrievable series covers. A week is what a weekly check implies.
+A_STATED_ONSET = _WINDOW_START - timedelta(days=7)
 # How many minutes the window holds before the alert's own: the window starts
 # this many minutes before the alert fired.
-MINUTES_BEFORE_THE_ALERT = int((AN_ALERT_TIME - WINDOW_START) / timedelta(minutes=1))
+MINUTES_BEFORE_THE_ALERT = int((AN_ALERT_TIME - _WINDOW_START) / timedelta(minutes=1))
 
 A_SERVICE = "kuki"
 
@@ -126,7 +126,7 @@ def a_window_that_stops_reporting() -> list[MetricBucket]:
     onset on is missing rather than flat or zeroed. Nothing departs anywhere,
     because the minutes that would have departed are the absent ones.
     """
-    return a_window_of([CALM_ERROR_RATE] * MINUTES_BEFORE_THE_SHOP_WENT_QUIET)
+    return a_window_of([CALM_ERROR_RATE] * _MINUTES_BEFORE_THE_SHOP_WENT_QUIET)
 
 
 def a_steady_window(rule_reading: RuleReading | None = None) -> list[MetricBucket]:
@@ -173,12 +173,12 @@ def a_window_of(error_rates: list[float],
         MetricBucket(
             bucket_id=_the_minute_at(offset),
             error_rate=error_rate,
-            p50_ms=CALM_P50_MS,
-            p95_ms=CALM_P95_MS,
-            p99_ms=CALM_P99_MS,
-            request_volume=DONT_CARE_REQUEST_VOLUME,
-            memory_used_bytes=CALM_MEMORY_BYTES,
-            process_start_time_seconds=DONT_CARE_STARTED_AT,
+            p50_ms=_CALM_P50_MS,
+            p95_ms=_CALM_P95_MS,
+            p99_ms=_CALM_P99_MS,
+            request_volume=_REQUEST_VOLUME,
+            memory_used_bytes=_CALM_MEMORY_BYTES,
+            process_start_time_seconds=PROCESS_STARTED_AT,
             cpu_used_cores=CALM_CPU_CORES,
             cpu_limit_cores=CALM_CPU_CAPACITY_CORES,
             cache_hit_ratio=ratio,
@@ -203,4 +203,4 @@ def the_onset_of(buckets: list[MetricBucket]) -> str:
 
 
 def _the_minute_at(offset: int) -> str:
-    return (WINDOW_START + timedelta(minutes=offset)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (_WINDOW_START + timedelta(minutes=offset)).strftime("%Y-%m-%dT%H:%M:%SZ")

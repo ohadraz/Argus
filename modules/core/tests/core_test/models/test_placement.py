@@ -123,7 +123,6 @@ def test_a_pod_placed_more_than_a_minute_after_the_onset_started_after_it() -> N
         .then(the_answer_was(["later"]))
 
 
-
 @pytest.mark.unit
 def test_every_pod_is_one_or_the_other_in_the_order_it_was_recorded() -> None:
     Scenario() \

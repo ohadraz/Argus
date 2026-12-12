@@ -111,7 +111,7 @@ def main() -> None:
             f"Both are expected side by side. Nothing was written: an empty "
             f"fixture is a repository Code-Fix would report as having no code "
             f"in it.",
-            file=sys.stderr,
+            file=sys.stderr
         )
         sys.exit(1)
 

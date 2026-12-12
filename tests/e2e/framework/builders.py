@@ -51,10 +51,10 @@ THE_ERROR_RATE_RULE = "io-shop-high-error-rate"
 
 
 def a_grafana_style_alert_with(service: str = "some-service",
-                                alert_name: str = "some-error-name",
-                                severity: str = "some-severity",
-                                started_at: datetime | None = None,
-                                summary: str = THE_ERROR_RATE_RULES_WORDS) -> dict[str, Any]:
+                               alert_name: str = "some-error-name",
+                               severity: str = "some-severity",
+                               started_at: datetime | None = None,
+                               summary: str = THE_ERROR_RATE_RULES_WORDS) -> dict[str, Any]:
     """A Grafana webhook payload, as Grafana would send it.
 
     `startsAt` is left to whoever sends it, which stamps it with the moment it

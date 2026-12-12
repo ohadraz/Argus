@@ -59,7 +59,7 @@ def main() -> None:
             "Only `uv run python -m nox -s e2e` brings up docker-compose, "
             "and only for root tests/e2e/.\n"
             "Move these to tests/e2e/ instead:\n" + "\n".join(f"  {v}" for v in violations),
-            file=sys.stderr,
+            file=sys.stderr
         )
         sys.exit(1)
 

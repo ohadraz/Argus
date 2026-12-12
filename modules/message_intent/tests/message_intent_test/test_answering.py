@@ -256,7 +256,7 @@ def test_every_line_of_an_aside_is_indented_under_its_line() -> None:
         .when(lambda: answer(SOME_QUESTION, some_timeline, a_model_never_asked(),
                              platform=SOME_PLATFORM, ask=an_asker)) \
         .then(the_model_was_shown(asked,
-                                   "\n  Code-Fix's reading: scrape.yaml\n  names the old port\n"))
+                                  "\n  Code-Fix's reading: scrape.yaml\n  names the old port\n"))
 
 
 @pytest.mark.unit

@@ -459,7 +459,7 @@ def test_a_log_request_for_every_line_names_no_text() -> None:
 @pytest.mark.parametrize(("read", "said_as"), [(ONE_LINE, "line"), (SOME_LINES, "lines")],
                          ids=["one-line", "several-lines"])
 def test_a_narrowed_log_read_says_how_many_lines_contained_the_text(read: int,
-                                                                     said_as: str) -> None:
+                                                                    said_as: str) -> None:
     # A count alone reads as every line the window held.
     some_read = LogsRetrieved(
         incident_id=new_id(),
@@ -2490,7 +2490,7 @@ def test_a_report_from_somebody_the_platform_could_not_name_is_said_by_a_person(
     (Meaning.OTHER, "nothing to act on")
 ])
 def test_what_a_message_was_classified_as_is_said_by_the_intent_reader(meaning: Meaning,
-                                                                      said_as: str) -> None:
+                                                                       said_as: str) -> None:
     # Every message gets a line saying what Argus made of it, including that it
     # made nothing of it - the person who wrote "thanks" can see it was understood.
     some_reading = _a_reading(meaning)

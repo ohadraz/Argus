@@ -284,7 +284,7 @@ def _an_incident_known_as(reference: Reference) -> str:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, Alert(service="kuki-service",
                                                    alert_name="HighErrorRate"),
-                                                   at=utc_now())
+                                       at=utc_now())
         references.add(conn, incident_id, [reference])
         conn.commit()
 

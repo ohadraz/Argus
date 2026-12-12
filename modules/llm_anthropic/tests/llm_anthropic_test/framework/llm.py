@@ -60,14 +60,14 @@ def an_api_that_answers(said: str = "dont care what it said") -> Mock:
     `MagicMock` handing back an object with the one method the adapter calls
     on it.
     """
-    dont_care_input_tokens = 1
-    dont_care_output_tokens = 1
+    input_tokens = 1
+    output_tokens = 1
 
     answered = a_message_as_anthropic_writes(
         [TextBlock(type=TEXT_TYPE, text=said)],
         stop_reason=END_TURN_STOP_REASON,
-        input_tokens=dont_care_input_tokens,
-        output_tokens=dont_care_output_tokens
+        input_tokens=input_tokens,
+        output_tokens=output_tokens
     )
 
     api = Mock(spec=anthropic.Anthropic)

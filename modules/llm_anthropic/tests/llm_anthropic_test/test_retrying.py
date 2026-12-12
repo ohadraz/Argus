@@ -28,6 +28,8 @@ not retried here either.
 from __future__ import annotations
 
 import email.utils
+from http import HTTPStatus
+from typing import Final
 
 import anthropic
 import httpx2
@@ -61,10 +63,16 @@ LONGEST_WAIT = 8.0
 # A draw of the jitter that shortens nothing, so a case about the schedule reads
 # the schedule itself.
 NO_JITTER = 0.0
+# The status Anthropic answers with when it is overloaded, which HTTP has no
+# name for.
+OVERLOADED_STATUS: Final = 529
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("status", [408, 409, 429, 500, 503, 529],
+@pytest.mark.parametrize("status", [HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.CONFLICT,
+                                    HTTPStatus.TOO_MANY_REQUESTS,
+                                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                                    HTTPStatus.SERVICE_UNAVAILABLE, OVERLOADED_STATUS],
                          ids=["request-timeout", "lock-timeout", "rate-limit", "server-error",
                               "unavailable", "overloaded"])
 def test_a_status_the_sdk_retries_is_retried(status: int) -> None:
@@ -82,7 +90,9 @@ def test_a_status_the_sdk_retries_is_retried(status: int) -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("status", [400, 401, 403, 404, 413],
+@pytest.mark.parametrize("status", [HTTPStatus.BAD_REQUEST, HTTPStatus.UNAUTHORIZED,
+                                    HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND,
+                                    HTTPStatus.CONTENT_TOO_LARGE],
                          ids=["bad-request", "unauthorised", "forbidden", "not-found",
                               "too-large"])
 def test_a_status_the_sdk_does_not_retry_is_not_retried(status: int) -> None:
@@ -103,7 +113,8 @@ def test_a_status_the_sdk_does_not_retry_is_not_retried(status: int) -> None:
 def test_an_answer_saying_to_retry_is_retried_whatever_its_status() -> None:
     Scenario() \
         .given(
-            failure := _a_failure_answered(400, headers={SHOULD_RETRY_HEADER: "true"})
+            failure := _a_failure_answered(HTTPStatus.BAD_REQUEST,
+                                           headers={SHOULD_RETRY_HEADER: "true"})
         ) \
         .when(
             lambda: the_wait_before_retrying(failure, retries_made=0, jitter=NO_JITTER,
@@ -118,7 +129,8 @@ def test_an_answer_saying_to_retry_is_retried_whatever_its_status() -> None:
 def test_an_answer_saying_not_to_retry_is_not_retried_whatever_its_status() -> None:
     Scenario() \
         .given(
-            failure := _a_failure_answered(503, headers={SHOULD_RETRY_HEADER: "false"})
+            failure := _a_failure_answered(HTTPStatus.SERVICE_UNAVAILABLE,
+                                           headers={SHOULD_RETRY_HEADER: "false"})
         ) \
         .when(
             lambda: the_wait_before_retrying(failure, retries_made=0, jitter=NO_JITTER,
@@ -157,7 +169,7 @@ def test_a_spending_cap_is_not_retried() -> None:
 
     Scenario() \
         .given(
-            failure := _a_failure_answered(429, body=a_spend_cap)
+            failure := _a_failure_answered(HTTPStatus.TOO_MANY_REQUESTS, body=a_spend_cap)
         ) \
         .when(
             lambda: the_wait_before_retrying(failure, retries_made=0, jitter=NO_JITTER,
@@ -175,7 +187,8 @@ def test_an_error_event_in_a_stream_that_answered_is_not_retried() -> None:
     Scenario() \
         .given(
             failure := _a_failure_answered(
-                200, body=an_error_as_anthropic_writes(OVERLOADED_ERROR_TYPE, "dont care"))
+                HTTPStatus.OK,
+                body=an_error_as_anthropic_writes(OVERLOADED_ERROR_TYPE, "dont care"))
         ) \
         .when(
             lambda: the_wait_before_retrying(failure, retries_made=0, jitter=NO_JITTER,
@@ -216,10 +229,10 @@ def test_a_stream_cut_while_it_was_read_is_not_retried(cut: Exception) -> None:
     (5, LONGEST_WAIT)
 ])
 def test_the_wait_doubles_with_each_retry_made_up_to_the_longest(retries_made: int,
-                                                                  wait: float) -> None:
+                                                                 wait: float) -> None:
     Scenario() \
         .given(
-            failure := _a_failure_answered(503)
+            failure := _a_failure_answered(HTTPStatus.SERVICE_UNAVAILABLE)
         ) \
         .when(
             lambda: the_wait_before_retrying(failure, retries_made=retries_made,
@@ -233,10 +246,10 @@ def test_the_wait_doubles_with_each_retry_made_up_to_the_longest(retries_made: i
 @pytest.mark.unit
 @pytest.mark.parametrize(("jitter", "share_kept"), [(0.5, 0.875), (0.999, 1 - 0.25 * 0.999)])
 def test_the_wait_is_shortened_by_up_to_a_quarter_by_its_jitter(jitter: float,
-                                                                 share_kept: float) -> None:
+                                                                share_kept: float) -> None:
     Scenario() \
         .given(
-            failure := _a_failure_answered(503)
+            failure := _a_failure_answered(HTTPStatus.SERVICE_UNAVAILABLE)
         ) \
         .when(
             lambda: the_wait_before_retrying(failure, retries_made=0, jitter=jitter,
@@ -260,7 +273,7 @@ def test_the_wait_is_shortened_by_up_to_a_quarter_by_its_jitter(jitter: float,
 def test_the_wait_the_api_asked_for_is_the_wait(headers: dict[str, str], wait: float) -> None:
     Scenario() \
         .given(
-            failure := _a_failure_answered(429, headers=headers)
+            failure := _a_failure_answered(HTTPStatus.TOO_MANY_REQUESTS, headers=headers)
         ) \
         .when(
             lambda: the_wait_before_retrying(failure, retries_made=0, jitter=NO_JITTER,
@@ -286,7 +299,7 @@ def test_a_wait_the_api_asked_for_that_is_not_reasonable_is_the_schedules(
         headers: dict[str, str]) -> None:
     Scenario() \
         .given(
-            failure := _a_failure_answered(429, headers=headers)
+            failure := _a_failure_answered(HTTPStatus.TOO_MANY_REQUESTS, headers=headers)
         ) \
         .when(
             lambda: the_wait_before_retrying(failure, retries_made=0, jitter=NO_JITTER,

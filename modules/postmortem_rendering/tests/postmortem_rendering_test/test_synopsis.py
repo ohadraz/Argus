@@ -307,7 +307,7 @@ def test_a_response_shared_with_other_incidents_is_said_beside_the_cost() -> Non
     (None, None, "could not be read")
 ], ids=["nobody-paged", "page-unacknowledged", "source-unread"])
 def test_no_response_has_no_cost_and_says_why(responders: int | None, *, paged: bool | None,
-                                             said: str) -> None:
+                                              said: str) -> None:
     # The postmortem records nobody responding as none and an on-call source
     # it could not read as unknown - and whether a page went out, which tells
     # a page nobody acknowledged from no page at all. Three blanks, said apart.

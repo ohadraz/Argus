@@ -85,7 +85,7 @@ def _resolve_window(alert_time: str | None,
     return ResolvedWindow(
         start=anchor - timedelta(minutes=lookback_minutes),
         end=min(utc_now(), anchor + timedelta(minutes=lookahead_minutes)),
-        clamped=False,
+        clamped=False
     )
 
 
@@ -107,7 +107,7 @@ def resolve_log_window(alert_time: str | None = None,
         window_end,
         lookback_minutes=settings.log_initial_lookback_minutes,
         lookahead_minutes=settings.log_initial_lookahead_minutes,
-        max_span_minutes=settings.log_max_window_minutes,
+        max_span_minutes=settings.log_max_window_minutes
     )
 
 
@@ -130,5 +130,5 @@ def resolve_metrics_window(alert_time: str | None = None,
         window_end,
         lookback_minutes=settings.metrics_window_minutes,
         lookahead_minutes=settings.metrics_window_minutes,
-        max_span_minutes=settings.metrics_window_minutes,
+        max_span_minutes=settings.metrics_window_minutes
     )

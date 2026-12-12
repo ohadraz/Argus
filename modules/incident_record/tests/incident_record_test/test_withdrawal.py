@@ -82,7 +82,7 @@ def test_a_withdrawal_that_changed_nothing_publishes_nothing(a_clean_database: N
             conn,
             incident_id,
             IncidentStatus.RESOLVED,
-            at=utc_now(),
+            at=utc_now()
         )
 
     published: list[IncidentEvent] = []

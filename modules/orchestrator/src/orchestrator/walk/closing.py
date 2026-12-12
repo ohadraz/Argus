@@ -15,7 +15,7 @@ from orchestrator.walk.state import IncidentState
 def postmortem_node(
     state: IncidentState,
     write: WritePostmortem,
-    record: RecordPostmortem,
+    record: RecordPostmortem
 ) -> StateDelta:
     """Writes the incident up, and stores whatever was written (spec §7.6).
 
@@ -37,7 +37,7 @@ def postmortem_node(
 def synopsis_node(
     state: IncidentState,
     write: WriteSynopsis,
-    record: RecordSynopsis,
+    record: RecordSynopsis
 ) -> StateDelta:
     """Writes the executive synopsis from the stored postmortem, and stores it -
     given up or not, since the record is what says why nothing was sent.

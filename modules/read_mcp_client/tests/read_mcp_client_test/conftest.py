@@ -176,7 +176,7 @@ class FakeTargetServiceHandler(BaseHTTPRequestHandler):
             self._respond_with(
                 {
                     "metadata": {"name": application, "namespace": "argocd"},
-                    "status": {"history": self.deploys},
+                    "status": {"history": self.deploys}
                 }
             )
         else:

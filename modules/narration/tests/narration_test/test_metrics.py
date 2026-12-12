@@ -471,7 +471,9 @@ def _it_is_keyed_by(expected: str) -> Assertion[BucketRow]:
 def _it_reads_as(expected: str) -> Assertion[BucketRow]:
     def assertion(row: BucketRow) -> bool:
         if row.when != expected:
-            raise AssertionError(f"Expected [{expected}], got [{row.when}].")
+            raise AssertionError(
+                f"Expected the row's time to read as [{expected}], got [{row.when}]."
+            )
 
         return True
 

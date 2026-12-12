@@ -63,8 +63,8 @@ def record(conn: psycopg.Connection, hypothesis: Hypothesis) -> None:
                 hypothesis.number,
                 hypothesis.tested,
                 hypothesis.result,
-                the_current_step(),
-            ),
+                the_current_step()
+            )
         )
 
 
@@ -83,7 +83,7 @@ def delete_by_step(conn: psycopg.Connection, incident_id: str, step: int) -> int
     with conn.cursor() as cursor:
         cursor.execute(
             "DELETE FROM hypothesis WHERE incident_id = %s AND walk_step = %s",
-            (incident_id, step),
+            (incident_id, step)
         )
 
         return cursor.rowcount
@@ -109,7 +109,7 @@ def record_outcome(
             "UPDATE hypothesis "
             "   SET tested = %s, result = %s "
             " WHERE id = %s",
-            (tested, result, hypothesis_id),
+            (tested, result, hypothesis_id)
         )
 
 
@@ -140,7 +140,7 @@ def get_all_by_incident(conn: psycopg.Connection,
             "  FROM hypothesis "
             " WHERE incident_id = %s "
             "ORDER BY number, created_at",
-            (incident_id,),
+            (incident_id,)
         )
         rows = cursor.fetchall()
 
@@ -175,7 +175,7 @@ def get_latest_by_incident(conn: psycopg.Connection,
             " WHERE incident_id = %s "
             "ORDER BY rank, created_at DESC "
             " LIMIT 1",
-            (incident_id,),
+            (incident_id,)
         )
         row = cursor.fetchone()
 

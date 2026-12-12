@@ -113,13 +113,13 @@ def a_message_of(*blocks: ContentBlock) -> Message:
     """A response holding exactly these blocks, stopping as the API stops one:
     for tools where any block asks for one, and at the end of its turn where
     none does."""
-    dont_care_tokens = 1
+    tokens = 1
     asked_for_something = any(isinstance(block, ToolUseBlock) for block in blocks)
     stop: StopReason = TOOL_USE_STOP_REASON if asked_for_something else END_TURN_STOP_REASON
 
     return a_message_as_anthropic_writes(list(blocks), stop_reason=stop,
-                                         input_tokens=dont_care_tokens,
-                                         output_tokens=dont_care_tokens)
+                                         input_tokens=tokens,
+                                         output_tokens=tokens)
 
 
 def an_error_as_anthropic_writes(error_type: str, said: str) -> dict[str, Any]:

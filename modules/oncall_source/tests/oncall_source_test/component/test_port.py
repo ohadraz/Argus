@@ -217,7 +217,7 @@ def _what_each_delivery_says() -> list[Any]:
 @pytest.mark.component
 @EVERY_ADAPTER
 def test_the_platform_is_named_as_its_incidents_are_filed(stand_up: _StandsUp,
-                                                         pagerduty: str) -> None:
+                                                          pagerduty: str) -> None:
     Scenario() \
         .given(platform := stand_up(_a_platform(), pagerduty)) \
         .when(lambda: platform.answers.name) \
@@ -228,8 +228,8 @@ def test_the_platform_is_named_as_its_incidents_are_filed(stand_up: _StandsUp,
 @EVERY_ADAPTER
 @pytest.mark.parametrize("said", _what_each_delivery_says())
 def test_a_delivery_signed_with_the_secret_is_what_it_says(stand_up: _StandsUp,
-                                                          pagerduty: str,
-                                                          said: Delivery) -> None:
+                                                           pagerduty: str,
+                                                           said: Delivery) -> None:
     Scenario() \
         .given(platform := stand_up(_a_platform(), pagerduty),
                delivery := platform.sends(said, signed_with=THE_SECRET)) \
@@ -328,8 +328,8 @@ def test_a_delivery_signed_in_none_of_the_platforms_shapes_is_unreadable(
     pytest.param((), id="carrying-none")
 ])
 def test_an_incidents_keys_are_the_ones_its_senders_stamped(stand_up: _StandsUp,
-                                                           pagerduty: str,
-                                                           keys: tuple[str, ...]) -> None:
+                                                            pagerduty: str,
+                                                            keys: tuple[str, ...]) -> None:
     Scenario() \
         .given(platform := stand_up(_a_platform(_a_resolved_incident(keys=keys)), pagerduty)) \
         .when(lambda: platform.answers.keys_of(SOME_INCIDENT)) \
@@ -378,8 +378,8 @@ def test_keys_no_incident_carries_find_none(stand_up: _StandsUp, pagerduty: str)
     pytest.param(None, id="none-written")
 ])
 def test_the_resolution_note_is_what_the_person_wrote_on_resolving(stand_up: _StandsUp,
-                                                                  pagerduty: str,
-                                                                  note: str | None) -> None:
+                                                                   pagerduty: str,
+                                                                   note: str | None) -> None:
     Scenario() \
         .given(platform := stand_up(_a_platform(_a_resolved_incident(resolution_note=note)),
                                     pagerduty)) \
@@ -435,7 +435,7 @@ def test_an_incident_not_yet_resolved_is_not_reported(stand_up: _StandsUp,
 @pytest.mark.component
 @EVERY_ADAPTER
 def test_every_key_is_answered_however_many_alerts_carry_them(stand_up: _StandsUp,
-                                                             pagerduty: str) -> None:
+                                                              pagerduty: str) -> None:
     # More than a page's worth: an incident others were merged into carries
     # every alert they did, and a key left off is an Argus incident a person's
     # resolution never reaches.

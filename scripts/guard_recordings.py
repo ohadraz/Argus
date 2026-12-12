@@ -195,7 +195,7 @@ def main() -> None:
               "real investigation apiece. A corpus cannot be repaired by hand: "
               "the answers are a walk, and one written in is a walk that never "
               "happened.",
-            file=sys.stderr,
+            file=sys.stderr
         )
         sys.exit(1)
 

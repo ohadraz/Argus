@@ -35,7 +35,7 @@ def a_bucket(**overrides: object) -> MetricBucket:
         "memory_limit_bytes": 2_147_483_648,
         "cpu_used_cores": 0.77,
         "cpu_limit_cores": 3.0,
-        "process_start_time_seconds": 1_756_000_000.0,
+        "process_start_time_seconds": 1_756_000_000.0
     }
     fields.update(overrides)
 
@@ -164,7 +164,7 @@ def test_a_bucket_carries_the_paging_rules_line_and_whether_a_reading_on_it_fire
         )) \
         .when(lambda: a_minute_read_for_a_rule) \
         .then(_the_rule_reading_is(RuleReading(value=0.41, worse_when="below",
-                                                line=RuleLine(at=0.8, fires_on_it=True))))
+                                               line=RuleLine(at=0.8, fires_on_it=True))))
 
 
 def _the_rule_reading_is(expected: RuleReading | None) -> Assertion[MetricBucket]:

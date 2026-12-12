@@ -70,7 +70,7 @@ def test_a_diagnosed_flag_toggle_is_mitigated_and_the_world_changed() -> None:
     # back at baseline, are the difference between a mitigation and a report of
     # one - and they are read from the provider and the service directly,
     # never from what Argus wrote about itself.
-    service = "io-shop"  
+    service = "io-shop"
     some_alert_name = "HighErrorRate"
     some_severity = "critical"
     some_alert = a_grafana_style_alert_with(service=service,

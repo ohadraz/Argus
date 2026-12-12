@@ -1436,7 +1436,7 @@ def _stage(scenario_id: str) -> _Staged:
     staged = httpx2.post(
         f"{TARGET_SERVICE_BASE_URL}/scenario/seed",
         json={"scenario_id": scenario_id},
-        timeout=A_SEED_SECONDS,
+        timeout=A_SEED_SECONDS
     )
     staged.raise_for_status()
     said = staged.json()
@@ -1505,7 +1505,7 @@ def _an_incident_was_opened_by(service: str,
         # and the walk carries on behind it, exactly as the posted payload does.
         raised = httpx2.post(
             f"{TARGET_SERVICE_BASE_URL}/monitoring/alert",
-            timeout=A_WHOLE_INVESTIGATION_SECONDS,
+            timeout=A_WHOLE_INVESTIGATION_SECONDS
         )
         raised.raise_for_status()
 
@@ -1517,7 +1517,7 @@ def _an_incident_was_opened_by(service: str,
     response = httpx2.post(
         f"{ARGUS_WEB_BASE_URL}/webhooks/alerts",
         json=_an_alert_for(service, alert_name, rule_uid, scenario),
-        timeout=REQUEST_TIMEOUT_SECONDS,
+        timeout=REQUEST_TIMEOUT_SECONDS
     )
     response.raise_for_status()
 
@@ -2902,7 +2902,7 @@ def main() -> int:
         nargs="+",
         help=f"the recordings to capture, or '{EVERY_RECORDING_KEYWORD}' for every one "
              f"this mode's replay reads; each stages the scenario and fires the alert "
-             f"it belongs to",
+             f"it belongs to"
     )
     parser.add_argument(
         "--leaving-out",
@@ -2910,7 +2910,7 @@ def main() -> int:
         default=[],
         help=f"an e2e case file this mode does not run, so that "
              f"'{EVERY_RECORDING_KEYWORD}' leaves out what only it reads - passed by "
-             f"the record session, from the list the replay session runs by",
+             f"the record session, from the list the replay session runs by"
     )
     parser.add_argument("--service", default=THE_SERVICE_NAME)
     # One mode a run: what it records afresh, and what it replays.
@@ -2918,33 +2918,33 @@ def main() -> int:
     modes.add_argument(
         "--replay",
         action="store_true",
-        help="serve the stored recordings instead of calling the real API",
+        help="serve the stored recordings instead of calling the real API"
     )
     modes.add_argument(
         "--postmortem-only",
         action="store_true",
         help="replay each walk's stored answers and record only its write-up, and the "
-             "synopsis written from it, afresh",
+             "synopsis written from it, afresh"
     )
     modes.add_argument(
         "--synopsis-only",
         action="store_true",
         help="replay each walk and its write-up, and record only its executive synopsis "
              "afresh - refusing, before anything is spent, a walk whose write-up was "
-             "asked anything its recording was not",
+             "asked anything its recording was not"
     )
     parser.add_argument(
         "--over-a-moved-write-up",
         action="store_true",
         help="with --synopsis-only, record the synopsis even where the write-up was asked "
              "something its recording was not - for a write-up known to have moved before "
-             "this change - saying so rather than refusing",
+             "this change - saying so rather than refusing"
     )
     modes.add_argument(
         "--judge-only",
         action="store_true",
         help="replay each walk, its write-up and its synopsis, and record only what the "
-             "grounding judge answers of them",
+             "grounding judge answers of them"
     )
     modes.add_argument(
         "--from-answer",
@@ -2953,13 +2953,13 @@ def main() -> int:
         help="replay each walk's stored answers before its Nth, and record the walk "
              "afresh from there - refusing, before anything is spent, a walk whose "
              "earlier answers were asked anything their recordings were not, or whose "
-             "held call is not the one its Nth answer was given to",
+             "held call is not the one its Nth answer was given to"
     )
     parser.add_argument(
         "--dry",
         action="store_true",
         help="with --from-answer, stop at the call that would be recorded: say whether "
-             "it would be, refuse it, and leave every recording as it was",
+             "it would be, refuse it, and leave every recording as it was"
     )
     parser.add_argument(
         "--state-into",
@@ -2967,13 +2967,13 @@ def main() -> int:
         metavar="DIR",
         help="keep what each model double says of a walk - served, diverged, asked - in "
              "DIR as each walk is done with, before anything resets them; in a folder "
-             "named after the recording where several are asked for",
+             "named after the recording where several are asked for"
     )
     parser.add_argument(
         "--hold",
         action="store_true",
         help="keep the stack up once every capture is done, until Enter - so what "
-             "the walks left on the record can be read, or recorded against",
+             "the walks left on the record can be read, or recorded against"
     )
     arguments = parser.parse_args()
     mode = (_CaptureMode.REPLAY if arguments.replay

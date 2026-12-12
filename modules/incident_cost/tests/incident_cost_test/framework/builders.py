@@ -52,11 +52,11 @@ def some_money(revenue: Revenue | None = None,
     is what makes the failure it describes attributable to the source it named.
     """
     return MoneySources(
-        revenue=revenue if revenue is not None
-                else revenue_that_was(
-                    per_hour={SOME_CURRENCY: DONT_CARE_HOURLY_REVENUE},
-                    until=ONSET,
-                    and_then={SOME_CURRENCY: DONT_CARE_REVENUE_DURING_THE_INCIDENT}),
+        revenue=(revenue if revenue is not None
+                 else revenue_that_was(
+                     per_hour={SOME_CURRENCY: DONT_CARE_HOURLY_REVENUE},
+                     until=ONSET,
+                     and_then={SOME_CURRENCY: DONT_CARE_REVENUE_DURING_THE_INCIDENT})),
         rates=rates if rates is not None else rates_in(SOME_CURRENCY),
         bands=bands if bands is not None else a_band_source_pricing({}),
         working_hours_a_year=working_hours_a_year,

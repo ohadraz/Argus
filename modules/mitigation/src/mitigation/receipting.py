@@ -68,7 +68,7 @@ __all__ = [
     "WHETHER_ROLLBACK_WAS_MADE_TOOL",
     "WHETHER_SCALE_OUT_WAS_MADE_TOOL",
     "receipted_putting_back",
-    "receipted_writes",
+    "receipted_writes"
 ]
 
 # The write tier's names for the writes that perform a mitigation.

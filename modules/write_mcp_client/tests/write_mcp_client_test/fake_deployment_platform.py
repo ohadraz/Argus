@@ -109,6 +109,7 @@ def the_image_of(application: str, revision: str) -> str:
     each revision's own, as a build pipeline tags them."""
     return f"{application}:{revision[:7]}"
 
+
 # What the deployment is running when anybody looks, which is the size the
 # fixture's own values file asks for. A scale-out reads it, doubles it, and the
 # resource then reports what it was set to - so the round trip shows the count
@@ -124,6 +125,7 @@ def a_gitops_sync_policy() -> dict[str, Any]:
     removed the operator's, would lose it.
     """
     return {AUTOMATED: {"selfHeal": True}}
+
 
 _APPLICATION_IN = re.compile(r"^/argocd/(?P<application>[^/]+)")
 

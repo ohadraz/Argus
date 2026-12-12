@@ -132,13 +132,13 @@ RECORDED_RECOVERY_AT = ONSET + timedelta(minutes=6)
 # broken and is what every impact figure is measured over; the second is how
 # long Argus held the incident, and measures the responder rather than the
 # fault.
-DONT_CARE_TIME_TO_CLOSE = 0.5
+TIME_TO_CLOSE_IN_HOURS = 0.5
 
 # Where these cases draw the algorithm's lines - the same numbers the
 # environment carries by default, stated here because a builder reading them
 # from the configuration the code reads would agree with itself whatever
 # either said.
-SOME_THRESHOLDS = AnomalyThresholds(
+THRESHOLDS = AnomalyThresholds(
     deviations_from_baseline=3.0,
     persistence_minutes=2,
     recovery_fraction_of_the_rise=0.8
@@ -373,7 +373,7 @@ def a_lead(words: str,
 def a_measured_incident(duration_in_hours: float = DONT_CARE_DURATION_IN_HOURS,
                         back_to_normal_at: datetime | None = RECOVERED_AT,
                         reported_by: str | None = None,
-                        time_to_close_in_hours: float = DONT_CARE_TIME_TO_CLOSE,
+                        time_to_close_in_hours: float = TIME_TO_CLOSE_IN_HOURS,
                         error_rates: ErrorRates | None = None,
                         loss: Decimal | None = DONT_CARE_LOSS,
                         baseline_revenue: Decimal | None = DONT_CARE_BASELINE_REVENUE,
@@ -458,7 +458,7 @@ def some_sources(revenue: Revenue | None = None,
                  rates: Rates | None = None,
                  engagement: Engagement | None = None,
                  metrics: Metrics | None = None,
-                 thresholds: AnomalyThresholds = SOME_THRESHOLDS,
+                 thresholds: AnomalyThresholds = THRESHOLDS,
                  working_hours_a_year: float = DONT_CARE_WORKING_YEAR,
                  reporting_currency: str = SOME_CURRENCY,
                  metrics_reporting_lag_minutes: int = DONT_CARE_REPORTING_LAG_MINUTES,
@@ -471,20 +471,20 @@ def some_sources(revenue: Revenue | None = None,
     """
     return Sources(
         money=MoneySources(
-            revenue=revenue if revenue is not None
-                    else revenue_that_was(
-                        per_hour={SOME_CURRENCY: DONT_CARE_HOURLY_REVENUE},
-                        until=ONSET,
-                        and_then={SOME_CURRENCY: DONT_CARE_REVENUE_DURING_THE_INCIDENT}),
+            revenue=(revenue if revenue is not None
+                     else revenue_that_was(
+                         per_hour={SOME_CURRENCY: DONT_CARE_HOURLY_REVENUE},
+                         until=ONSET,
+                         and_then={SOME_CURRENCY: DONT_CARE_REVENUE_DURING_THE_INCIDENT})),
             rates=rates if rates is not None else rates_in(SOME_CURRENCY),
             bands=a_band_source_never_read(),
             working_hours_a_year=working_hours_a_year,
             reporting_currency=reporting_currency
         ),
-        engagement=engagement if engagement is not None
-                   else an_engagement_source_reporting(
-                       minutes=DONT_CARE_ENGAGED_MINUTES,
-                       responders=DONT_CARE_RESPONDERS),
+        engagement=(engagement if engagement is not None
+                    else an_engagement_source_reporting(
+                        minutes=DONT_CARE_ENGAGED_MINUTES,
+                        responders=DONT_CARE_RESPONDERS)),
         metrics=metrics if metrics is not None else metrics_showing_a_rise(),
         thresholds=thresholds,
         metrics_reporting_lag_minutes=metrics_reporting_lag_minutes,
@@ -507,8 +507,8 @@ def a_postmortem_written_with(evidence: IncidentEvidence,
 
 
 def revenue_that_was(per_hour: Mapping[str, float],
-                             until: datetime,
-                             and_then: Mapping[str, Decimal]) -> Revenue:
+                     until: datetime,
+                     and_then: Mapping[str, Decimal]) -> Revenue:
     """A service with two different afternoons.
 
     Before `until` it takes a steady rate, so any window asked for answers in

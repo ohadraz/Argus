@@ -30,6 +30,16 @@ def the_page_says(text: str) -> Assertion[str]:
     return assertion
 
 
+def the_page_does_not_say(text: str) -> Assertion[str]:
+    def assertion(page: str) -> bool:
+        if text in page:
+            raise AssertionError(f"Expected the page not to say [{text}], it did.")
+
+        return True
+
+    return assertion
+
+
 def the_page_links_to(href: str) -> Assertion[str]:
     def assertion(page: str) -> bool:
         if f'href="{href}"' not in page:

@@ -1425,20 +1425,20 @@ def main() -> int:
         dest="borrowed_from",
         help="the recorded walk to borrow answers from - one through a world "
              "shaped like the new scenario's, under the same mode's prefix; "
-             "required unless removing",
+             "required unless removing"
     )
     parser.add_argument(
         "--as",
         dest="stored_as",
         required=True,
         help="the name to store the fabricated set under, which is the name the "
-             "case replaying it asks the double for",
+             "case replaying it asks the double for"
     )
     parser.add_argument(
         "--remove",
         action="store_true",
         help="delete the fabricated set instead of writing it, which is what to "
-             "do the moment a real recording of this scenario exists",
+             "do the moment a real recording of this scenario exists"
     )
     arguments = parser.parse_args()
 

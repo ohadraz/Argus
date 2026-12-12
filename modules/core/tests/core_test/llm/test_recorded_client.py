@@ -69,8 +69,8 @@ def test_a_conversation_is_recorded_with_what_was_asked_and_what_came_back() -> 
             recorded := a_recorder_that_keeps_what_it_is_given()
         ) \
         .when(
-            lambda: _a_recorded_client(_a_client_that_answers(a_turn), recorded)
-                .converse(DONT_CARE_TRANSCRIPT, [_a_tool()])
+            lambda: (_a_recorded_client(_a_client_that_answers(a_turn), recorded)
+                     .converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
         ) \
         .then(
             all_of(
@@ -93,8 +93,8 @@ def test_the_answer_reaches_the_caller_untouched() -> None:
             dont_care_recorder := a_recorder_that_keeps_what_it_is_given()
         ) \
         .when(
-            lambda: _a_recorded_client(_a_client_that_answers(a_turn), dont_care_recorder)
-                .converse(DONT_CARE_TRANSCRIPT, [_a_tool()])
+            lambda: (_a_recorded_client(_a_client_that_answers(a_turn), dont_care_recorder)
+                     .converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
         ) \
         .then(
             the_answer_was(a_turn)
@@ -124,8 +124,8 @@ def test_what_the_caller_did_not_name_is_not_named_for_them() -> None:
             dont_care_recorder := a_recorder_that_keeps_what_it_is_given()
         ) \
         .when(
-            lambda: _a_recorded_client(a_client, dont_care_recorder)
-                .converse(DONT_CARE_TRANSCRIPT, [_a_tool()])
+            lambda: (_a_recorded_client(a_client, dont_care_recorder)
+                     .converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
         ) \
         .then(
             _no_room_was_asked_for(a_client)
@@ -144,8 +144,8 @@ def test_the_time_the_caller_gave_reaches_the_client() -> None:
             dont_care_recorder := a_recorder_that_keeps_what_it_is_given()
         ) \
         .when(
-            lambda: _a_recorded_client(a_client, dont_care_recorder)
-                .converse(DONT_CARE_TRANSCRIPT, [_a_tool()], within=some_seconds)
+            lambda: (_a_recorded_client(a_client, dont_care_recorder)
+                     .converse(DONT_CARE_TRANSCRIPT, [_a_tool()], within=some_seconds))
         ) \
         .then(
             _the_client_was_given(a_client, some_seconds)

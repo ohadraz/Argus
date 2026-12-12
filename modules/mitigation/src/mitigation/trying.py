@@ -461,7 +461,7 @@ def watch_what_was_performed(action: Action,
                 # sentence lands in `detail`, where every reader of the incident
                 # meets it.
                 detail=f"{performed.said} and {settled.because}",
-                undo_descriptor=performed.undo_descriptor,
+                undo_descriptor=performed.undo_descriptor
             )
 
         # Left where it is too, and for a reason of its own: nothing was
@@ -483,7 +483,7 @@ def watch_what_was_performed(action: Action,
                 # this is the candidate's row: a hypothesis marked tested by a
                 # wait that took no reading is one a later incident is taught to
                 # try last.
-                judged=False,
+                judged=False
             )
 
         # Left where it is, carrying what would put it back. Undoing it here
@@ -501,7 +501,7 @@ def watch_what_was_performed(action: Action,
                 # recognise the word is what lets one fact decide the
                 # candidate's row instead of a list of verdicts that has to be
                 # kept in step with this one.
-                judged=False,
+                judged=False
             )
 
         case Verdict.REFUTED:
@@ -561,7 +561,7 @@ def settle_the_refutation(action_type: ActionType,
             detail=f"{performed.said}, but {because}, and it {_NOT_PUT_BACK}",
             undo_descriptor=undo_descriptor,
             undone=None,
-            undone_detail=_NOT_PUT_BACK,
+            undone_detail=_NOT_PUT_BACK
         )
 
     return _undone(performed, undo, undoing_kinds, action_type, because, replay)
@@ -938,7 +938,7 @@ def _undone(performed: Performed,
             detail=(
                 f"{taken}, but {because}, and "
                 f"{_why_nothing_was_put_back(action_type)}"
-            ),
+            )
         )
 
     attempt = undo(undo_descriptor, replay=replay)

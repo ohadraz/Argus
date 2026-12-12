@@ -235,7 +235,7 @@ def test_keep_firing_for_is_read_from_the_rules_duration(keep_firing_for: str | 
     ("1m30s", timedelta(minutes=1, seconds=30))
 ])
 def test_how_long_the_rule_waits_before_firing_is_read_from_its_for(pending: str | None,
-                                                                     expected: timedelta) -> None:
+                                                                    expected: timedelta) -> None:
     # Grafana's `for`: how long the condition has to hold before the rule fires.
     # It is part of the time from an onset to its alert, so a write-up calling
     # detection slow has to know it.

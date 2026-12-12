@@ -299,7 +299,7 @@ def test_the_http_client_is_closed_however_a_drawn_listing_ends(
                 SOME_WINDOW_START, SOME_WINDOW_END,
                 settings=_settings_with(api_key=DONT_CARE_KEY),
                 client_of=_a_provider_reporting(_a_reported_charge(of=DONT_CARE_AMOUNT),
-                                                 _a_reported_charge(of=DONT_CARE_AMOUNT)),
+                                                _a_reported_charge(of=DONT_CARE_AMOUNT)),
                 http_client_of=lambda: http_client))
         ) \
         .when(lambda: ending(listing)) \

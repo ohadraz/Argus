@@ -226,7 +226,7 @@ def _verify(body: bytes, headers: Mapping[str, str], secret: str, now: datetime)
 
     signed = f"{SIGNATURE_VERSION}:{timestamp}:".encode() + body
     expected = f"{SIGNATURE_VERSION}=" + hmac.new(secret.encode(), signed,
-                                                   hashlib.sha256).hexdigest()
+                                                  hashlib.sha256).hexdigest()
 
     if not hmac.compare_digest(expected, stated):
         raise ChatDeliveryUnverified("the delivery's signature does not match its body")

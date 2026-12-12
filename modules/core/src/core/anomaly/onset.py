@@ -75,7 +75,7 @@ def find_onset(buckets: Sequence[MetricBucket],
     its own beginning - and a fault that ramps is invisible to the first: its
     lowest half by value *is* the early climb, so the baseline rises with the
     fault and the spread derived from it is the slope. Neither answer is
-    discarded, because a window holding an older resolved departure needs the
+    discarded, because a window holding an older resolved episode needs the
     value-ordered one to keep from dating the current incident from it.
     """
     against_the_quiet_half = _the_onset_against(

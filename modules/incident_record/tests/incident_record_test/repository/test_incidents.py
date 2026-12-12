@@ -202,7 +202,7 @@ def test_an_incident_that_resolved_records_when_it_ended() -> None:
                     conn,
                     incident_id,
                     IncidentStatus.RESOLVED,
-                    at=utc_now(),
+                    at=utc_now()
                 )
             ) \
             .then(
@@ -229,7 +229,7 @@ def test_an_incident_that_escalated_records_when_it_ended() -> None:
                     conn,
                     incident_id,
                     IncidentStatus.ESCALATED,
-                    at=utc_now(),
+                    at=utc_now()
                 )
             ) \
             .then(
@@ -319,7 +319,7 @@ def test_an_incident_still_being_worked_records_no_end() -> None:
                     conn,
                     incident_id,
                     IncidentStatus.FIXING,
-                    at=utc_now(),
+                    at=utc_now()
                 )
             ) \
             .then(
@@ -1434,7 +1434,7 @@ def _a_resolved_incident_for(conn: psycopg.Connection, alert: Alert) -> str:
         conn,
         incident_id,
         IncidentStatus.RESOLVED,
-        at=utc_now(),
+        at=utc_now()
     )
 
     return incident_id

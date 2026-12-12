@@ -454,7 +454,7 @@ def test_no_meaning_says_a_rule_pages(cause: FailureMode) -> None:
     Scenario() \
         .when(lambda: cause.meaning()) \
         .then(all_of(
-            _never_says("paging"), 
+            _never_says("paging"),
             _never_says("paged")))
 
 

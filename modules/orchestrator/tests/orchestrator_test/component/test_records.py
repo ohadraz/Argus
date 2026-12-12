@@ -1243,8 +1243,8 @@ def _the_action_keeps_its_sync_as(incident_id: str,
 
 
 def _the_action_is_seen_as(incident_id: str,
-                          progress: ActionProgress,
-                          undo_descriptor: UndoDescriptor) -> Assertion[None]:
+                           progress: ActionProgress,
+                           undo_descriptor: UndoDescriptor) -> Assertion[None]:
     """The incident's one action as a connection of its own reads it."""
     def assertion(_result: None) -> bool:
         with connect_from_env() as conn:

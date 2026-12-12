@@ -51,14 +51,13 @@ from tests.framework.recordings import RECORDED_TOOL_USE_TURN, the_double_is_ans
 DATABASE_URL = get_settings().database_url
 
 
-
 @pytest.fixture
 def double() -> Iterator[httpx2.Client]:
     with httpx2.Client(base_url=DEFAULT_BASE_URL, timeout=30.0) as control:
         control.post("/double-control/reset").raise_for_status()
         control.post(
             "/double-control/seed",
-            json={"recording": RECORDED_TOOL_USE_TURN, "repeat": None},
+            json={"recording": RECORDED_TOOL_USE_TURN, "repeat": None}
         ).raise_for_status()
         yield control
         control.post("/double-control/reset").raise_for_status()
@@ -66,7 +65,7 @@ def double() -> Iterator[httpx2.Client]:
 
 @pytest.mark.integration
 def test_an_investigations_calls_reach_the_replay_log(
-    double: httpx2.Client,
+    double: httpx2.Client
 ) -> None:
     # One row at least, for this incident, naming a model call - and carrying
     # both payloads, because an entry that reached the table with an empty
@@ -102,14 +101,14 @@ def test_an_investigations_calls_reach_the_replay_log(
                 all_of(
                     the_replay_log_holds(conn, incident_id, at_least=1),
                     _the_log_holds_both_kinds_of_call(conn, incident_id),
-                    _every_entry_carries_both_payloads(conn, incident_id),
+                    _every_entry_carries_both_payloads(conn, incident_id)
                 )
             )
 
 
 @pytest.mark.integration
 def test_an_investigation_that_records_nowhere_still_investigates(
-    double: httpx2.Client,
+    double: httpx2.Client
 ) -> None:
     # The default, and the promise that goes with it: recording is not part of
     # the work. An investigation asked to record nowhere must reach the same
@@ -141,7 +140,7 @@ def test_an_investigation_that_records_nowhere_still_investigates(
             .then(
                 all_of(
                     _findings_were_reached(),
-                    _the_replay_log_holds(conn, incident_id, at_least=0, exactly=True),
+                    _the_replay_log_holds(conn, incident_id, at_least=0, exactly=True)
                 )
             )
 

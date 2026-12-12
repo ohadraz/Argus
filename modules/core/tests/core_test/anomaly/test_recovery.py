@@ -821,14 +821,17 @@ def test_a_minute_on_the_side_of_its_rules_line_that_fires_is_not_back_to_normal
     # rule would go on firing in - the impact is not over while the alert's own
     # condition holds.
     some_confident_share = 0.9
+    the_line = 0.8
+    a_share_still_under_the_line = the_line - 0.1
     some_shares = (
-        [some_confident_share] * CALM_MINUTES + [0.4] * 3 + [0.7] * 2 + [some_confident_share] * 4
+        [some_confident_share] * CALM_MINUTES + [0.4] * 3
+        + [a_share_still_under_the_line] * 2 + [some_confident_share] * 4
     )
     a_window = a_window_of(
         [CALM_ERROR_RATE] * len(some_shares),
         rule_readings=some_shares,
         worse_when="below",
-        line=RuleLine(at=0.8, fires_on_it=False)
+        line=RuleLine(at=the_line, fires_on_it=False)
     )
 
     the_minute_half_fixed = a_window[CALM_MINUTES + 3]

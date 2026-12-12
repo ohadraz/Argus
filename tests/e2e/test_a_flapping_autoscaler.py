@@ -97,7 +97,7 @@ THE_CEILING_THE_CONTROLLER_REACHED = 6
 AN_AUTOSCALER = {
     "kind": "HorizontalPodAutoscaler",
     "group": "autoscaling",
-    "version": "v2",
+    "version": "v2"
 }
 
 

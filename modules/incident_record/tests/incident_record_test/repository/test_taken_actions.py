@@ -1867,8 +1867,8 @@ def _the_outcome_read_back_is_absent(conn: psycopg.Connection,
 
 
 def _the_action_read_back_was_claimed_at(conn: psycopg.Connection,
-                                       incident_id: str,
-                                       instant: datetime) -> Assertion[object]:
+                                         incident_id: str,
+                                         instant: datetime) -> Assertion[object]:
     def assertion(_result: object) -> bool:
         read_back = taken_actions.get_by_incident(conn, incident_id)
 

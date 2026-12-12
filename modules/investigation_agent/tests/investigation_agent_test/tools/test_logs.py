@@ -951,7 +951,7 @@ def _the_result_opens_with(line: str) -> Assertion[Served]:
 
 
 def _the_reads_published_were_narrowed_to(published: list[IncidentEvent],
-                                           text: str) -> Assertion[Served]:
+                                          text: str) -> Assertion[Served]:
     """The request and the lines it returned, each published once and each
     saying what the read was narrowed to."""
     def assertion(dont_care_served: Served) -> bool:

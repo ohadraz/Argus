@@ -174,8 +174,8 @@ def test_the_overview_is_asked_saying_whether_an_outage_ends_it(*, outage_ends_i
     (None, None, Paging.NOT_KNOWN)
 ], ids=["nobody-paged", "page-unacknowledged", "not-read"])
 def test_the_overview_is_asked_saying_why_nobody_responded(*, paged: bool | None,
-                                                          responders: int | None,
-                                                          paging: Paging) -> None:
+                                                           responders: int | None,
+                                                           paging: Paging) -> None:
     # Read off the postmortem's record of whether a page went out, not off the
     # count: a page nobody acknowledged and no page at all both count nobody.
     asked: Kept[dict[str, Any]] = Kept()

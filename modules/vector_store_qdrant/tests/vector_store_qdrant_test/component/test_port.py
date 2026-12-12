@@ -448,7 +448,7 @@ def test_an_id_that_is_no_uuid_is_refused(stand_up: _StandsUp, client: QdrantCli
 @pytest.mark.component
 @EVERY_ADAPTER
 def test_a_point_forgotten_is_no_longer_found_nor_held(stand_up: _StandsUp,
-                                                        client: QdrantClient) -> None:
+                                                       client: QdrantClient) -> None:
     Scenario() \
         .given(store := stand_up(_a_store(_a_point(FORGOTTEN, ALMOST_IT),
                                           _a_point(KEPT, SOMEWHAT_LIKE_IT)), client)) \

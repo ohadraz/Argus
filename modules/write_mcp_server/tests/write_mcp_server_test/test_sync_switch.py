@@ -121,7 +121,7 @@ def test_a_suspension_of_this_claim_s_stands_where_the_switch_is_off_under_its_m
         .given(SOME_MARK) \
         .when(lambda: this_claim_s_suspension_stands(was_syncing_itself=True, syncing_now=False,
                                                      marked_by=THIS_CLAIM_S_MARK,
-                                                        claim=SOME_MARK)) \
+                                                     claim=SOME_MARK)) \
         .then(the_answer_was(expected=True))
 
 

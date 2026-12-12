@@ -304,7 +304,7 @@ def argus_is_triggered_with_alert(
         return httpx2.post(
             f"{ARGUS_WEB_BASE_URL}{WEBHOOK_PATH}",
             json=_stamped_now(_linking_to(rule_uid, payload)),
-            timeout=WALK_TIMEOUT_SECONDS,
+            timeout=WALK_TIMEOUT_SECONDS
         )
 
     return step
@@ -429,7 +429,7 @@ def the_shop_raises_its_own_alert() -> Callable[[], httpx2.Response]:
     def step() -> httpx2.Response:
         return httpx2.post(
             f"{TARGET_SERVICE_BASE_URL}/monitoring/alert",
-            timeout=WALK_TIMEOUT_SECONDS,
+            timeout=WALK_TIMEOUT_SECONDS
         )
 
     return step

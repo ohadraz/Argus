@@ -49,7 +49,7 @@ from investigation_agent_test.framework.builders.incident import (
     CALM_CPU_CORES,
     CALM_ERROR_RATE,
     CALM_MINUTES,
-    DONT_CARE_STARTED_AT,
+    PROCESS_STARTED_AT,
     a_steady_window,
     a_steady_window_that_stops_before_the_alert,
     a_window_of,
@@ -469,9 +469,9 @@ def test_a_reading_the_service_does_not_have_is_not_a_reading_of_zero() -> None:
         ) \
         .then(
             _the_message_mentions(
-                f",{DONT_CARE_STARTED_AT},{CALM_CPU_CORES},"
+                f",{PROCESS_STARTED_AT},{CALM_CPU_CORES},"
                 f"{CALM_CPU_CAPACITY_CORES},\n",
-                f",{DONT_CARE_STARTED_AT},{CALM_CPU_CORES},"
+                f",{PROCESS_STARTED_AT},{CALM_CPU_CORES},"
                 f"{CALM_CPU_CAPACITY_CORES},{a_cache_answering_nothing}"
             )
         )

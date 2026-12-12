@@ -86,6 +86,7 @@ def _a_repository(*, finding: list[str] | None = None,
             answering(FileLister, listing, "listing"),
             reader)
 
+
 SOME_SERVED_TOOLS = [
     ToolDefinition(name="some_read",
                    description="dont care what it reads",

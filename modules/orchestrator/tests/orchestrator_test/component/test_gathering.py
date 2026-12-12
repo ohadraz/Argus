@@ -1350,7 +1350,7 @@ def test_the_offer_back_to_the_person_is_not_on_the_timeline(a_clean_database: N
 @pytest.mark.component
 @pytest.mark.parametrize("meaning", [Meaning.QUESTION, Meaning.INFORMATION, Meaning.OTHER])
 def test_a_message_that_bore_on_nothing_is_not_on_the_timeline(meaning: Meaning,
-                                                                 a_clean_database: None) -> None:
+                                                               a_clean_database: None) -> None:
     # A question, a thank-you, or something never weighed as a lead: neither
     # what the person wrote nor what was made of it says anything of the
     # incident.
@@ -4551,7 +4551,7 @@ def _an_incident_that_ended(conn: psycopg.Connection,
         conn,
         incident_id,
         ending,
-        at=utc_now(),
+        at=utc_now()
     )
     events.record(
         conn,

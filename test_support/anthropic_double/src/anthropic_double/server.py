@@ -64,7 +64,7 @@ _ERROR_TYPES: dict[int, str] = {
     404: "not_found_error",
     429: "rate_limit_error",
     500: "api_error",
-    529: "overloaded_error",
+    529: "overloaded_error"
 }
 
 # How often a held call looks again for a release. Short, because the
@@ -410,7 +410,7 @@ def state() -> dict[str, Any]:
         "served": _state.served,
         "diverged": _state.diverged,
         "questions_asked": _state.questions_asked,
-        "available_recordings": recordings.available(),
+        "available_recordings": recordings.available()
     }
 
 
@@ -419,8 +419,8 @@ def _error_body(status: int) -> dict[str, Any]:
         "type": "error",
         "error": {
             "type": _ERROR_TYPES.get(status, "api_error"),
-            "message": f"seeded {status} from the anthropic double",
-        },
+            "message": f"seeded {status} from the anthropic double"
+        }
     }
 
 
@@ -605,9 +605,9 @@ async def messages(request: Request) -> Response:
                     "before the call under test, or /double-control/record to capture a "
                     "real response. Stored recordings: "
                     f"{', '.join(recordings.available()) or 'none'}"
-                ),
-            },
-        },
+                )
+            }
+        }
     )
 
 

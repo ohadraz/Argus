@@ -145,6 +145,7 @@ def a_hypothesis(summary: str,
         supporting_evidence=[Evidence(claim=claim, at=None) for claim in claims]
     )
 
+
 DONT_CARE_HYPOTHESIS = a_hypothesis("the monthly spend figure divides by an empty month")
 SOME_PATH = "src/io_shop/spend_summary.py"
 SOME_SOURCE = "def average_spend_per_item_this_month(account):\n    ...\n"

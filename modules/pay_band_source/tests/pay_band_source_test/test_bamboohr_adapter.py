@@ -367,8 +367,8 @@ def _as_json(document: object) -> bytes:
 def _a_source_answering(document: dict[str, Any]) -> AskHrSource:
     def answering(dont_care_url: str, **dont_care_kwargs: Any) -> httpx2.Response:
         return httpx2.Response(200,
-                              request=httpx2.Request("GET", DONT_CARE_URL),
-                              json=document)
+                               request=httpx2.Request("GET", DONT_CARE_URL),
+                               json=document)
 
     return answering
 
@@ -377,8 +377,8 @@ def _a_source_answering_bytes(content: bytes) -> AskHrSource:
     """A source answering 200 with these bytes, whatever they are."""
     def answering(dont_care_url: str, **dont_care_kwargs: Any) -> httpx2.Response:
         return httpx2.Response(200,
-                              request=httpx2.Request("GET", DONT_CARE_URL),
-                              content=content)
+                               request=httpx2.Request("GET", DONT_CARE_URL),
+                               content=content)
 
     return answering
 
@@ -464,8 +464,8 @@ def _a_source_recording_the_request_into(request: Kept[_AskedFor]) -> AskHrSourc
         request.take(_AskedFor(url=url, auth=auth))
 
         return httpx2.Response(200,
-                              request=httpx2.Request("GET", DONT_CARE_URL),
-                              json=_a_group())
+                               request=httpx2.Request("GET", DONT_CARE_URL),
+                               json=_a_group())
 
     return answering
 

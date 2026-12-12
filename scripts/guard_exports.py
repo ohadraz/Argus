@@ -185,7 +185,7 @@ def main() -> None:
             "`__all__` both - or, if it is genuinely the surface a caller "
             "needs, make something import it:\n"
             + "\n".join(f"  {violation}" for violation in violations),
-            file=sys.stderr,
+            file=sys.stderr
         )
         sys.exit(1)
 

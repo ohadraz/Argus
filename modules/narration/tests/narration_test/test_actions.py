@@ -135,7 +135,7 @@ def test_a_pin_done_is_said_with_the_card_it_held_the_pods_to() -> None:
     (PIN_TO_ACCELERATOR, f"Hold {SOME_SUBJECT}'s pods to one accelerator card")
 ])
 def test_an_action_left_to_do_is_said_as_an_instruction(action_type: ActionType,
-                                                         said: str) -> None:
+                                                        said: str) -> None:
     # An action item is something a person does, and the list it sits in says
     # the rest as instructions - "Review and merge the proposed fix". The
     # gerund the account's own line uses, "rolling io-shop back", reads there
@@ -179,7 +179,7 @@ def test_an_action_never_performed_is_said_as_not_done(action_type: ActionType,
     (PIN_TO_ACCELERATOR, f"tried holding {SOME_SUBJECT}'s pods to one accelerator card")
 ])
 def test_an_action_already_tried_is_said_as_the_action_it_was(action_type: ActionType,
-                                                               said: str) -> None:
+                                                              said: str) -> None:
     # For a later round of the investigation, which reasons about the action it
     # is told about. Every attempt was once said as "set <subject> off", and a
     # model told a heap had been set off went looking for a toggle nobody ever
@@ -197,7 +197,7 @@ def test_an_action_already_tried_is_said_as_the_action_it_was(action_type: Actio
     (True, f"tried reverting {SOME_FLAG}, leaving it on")
 ])
 def test_a_flag_already_tried_is_said_with_the_state_it_was_left_in(*, enabled: bool,
-                                                                     said: str) -> None:
+                                                                    said: str) -> None:
     # A flag is reverted by switching it off and a withdrawn fallback by
     # switching it on, and a model told only that one was reverted cannot say
     # which state is now in effect.

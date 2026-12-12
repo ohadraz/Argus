@@ -103,7 +103,7 @@ def test_an_action_taken_on_the_minute_says_its_time_to_the_minute() -> None:
         ) \
         .when(
             lambda: [step.at for step in the_actions_taken(some_postmortem,
-                                                          resolution=None, day=None).steps]
+                                                           resolution=None, day=None).steps]
         ) \
         .then(
             the_answer_was(["14:08"]))
