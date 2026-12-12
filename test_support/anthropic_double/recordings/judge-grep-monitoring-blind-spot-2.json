@@ -7,7 +7,7 @@
       "type": "thinking"
     },
     {
-      "text": "I checked every claim in the overview against the record and found none to flag.\n\n- **What shoppers saw:** the record's headline says \"Shoppers saw nothing wrong.\" The service logs back this up for the period they were read, up to 03:26 UTC.\n- **Cause:** the overview gives it in the record's own words and keeps \"most likely\" where the record has it.\n- **Fix:** Code-Fix proposed it, and the overview credits it to Argus. That matches the record's list of what was done, so I didn't treat it as a fault.\n- **Figures:** {duration} and {customer_loss} are written in by code and aren't judged.",
+      "text": "I checked every claim in the overview against the record and found none to flag.\n\n- **What shoppers saw:** the record's headline says \"Shoppers saw nothing wrong.\" The service logs back this up for the period they were read, up to 07:42 UTC.\n- **Cause:** the overview gives it in the record's own words and keeps \"most likely\" where the record has it.\n- **Fix:** Code-Fix proposed it, and the overview credits it to Argus. That matches the record's list of what was done, so I didn't treat it as a fault.\n- **Figures:** {duration} and {customer_loss} are written in by code and aren't judged.",
       "type": "text"
     },
     {

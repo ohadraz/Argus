@@ -38,7 +38,7 @@
             "quote": "Account pages could keep failing for as long as io-pay keeps refusing card lookups, and any later io-pay outage could fail them the same way.",
             "rows": [
               "Gbf7d",
-              "The service was not back to normal by 2026-11-12T17:24:21Z"
+              "The service was not back to normal by 2026-11-12T14:46:21Z"
             ]
           },
           {
@@ -105,7 +105,7 @@
           {
             "quote": "A person would have learned of the outage when the alert fired and could have asked IO Payments Ltd to restore io-pay sooner, which would have shortened the incident.",
             "rows": [
-              "Alert raised: 2026-11-12T17:23:13Z",
+              "Alert raised: 2026-11-12T14:45:13Z",
               "AI-1"
             ]
           }

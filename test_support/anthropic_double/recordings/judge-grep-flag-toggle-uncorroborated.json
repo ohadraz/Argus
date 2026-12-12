@@ -7,7 +7,7 @@
       "type": "thinking"
     },
     {
-      "text": "I checked 16 claims against the record and flagged none. Every claim has support in the record.\n\n- **Cause:** The root cause and the plain-words explanation are hedged (\"unverified\", \"likely\") and rest on F1, Code-Fix's reading of the source, so they don't overstate it.\n- **First appearance of the error:** The claim that the ZeroDivisionError shows up first at the onset holds. The logs read go back 37 minutes before the alert (T11), and G5309 only starts at 02:55.\n- **Partial-to-full rollout (contributing factor 4):** This follows from the log lines. At 02:55, 26 of 200 evaluations were on (G971b); from 02:56 every evaluation was on (Gce95).\n- **\"Still failing at escalation\":** The logs only run to 03:02, but the record says the service was not back to normal by 03:04:19, which covers this claim.\n- **Not judged:** The six action items and the \"had it been otherwise\" what-ifs. The one fact stated inside a what-if, that the flag was left for a person, is backed by T17.",
+      "text": "I checked 16 claims against the record and flagged none. Every claim has support in the record.\n\n- **Cause:** The root cause and the plain-words explanation are hedged (\"unverified\", \"likely\") and rest on F1, Code-Fix's reading of the source, so they don't overstate it.\n- **First appearance of the error:** The claim that the ZeroDivisionError shows up first at the onset holds. The logs read go back 37 minutes before the alert (T11), and G5309 only starts at 07:26.\n- **Partial-to-full rollout (contributing factor 4):** This follows from the log lines. At 07:26, 26 of 200 evaluations were on (G971b); from 07:27 every evaluation was on (Gce95).\n- **\"Still failing at escalation\":** The logs only run to 07:33, but the record says the service was not back to normal by 07:35:19, which covers this claim.\n- **Not judged:** The six action items and the \"had it been otherwise\" what-ifs. The one fact stated inside a what-if, that the flag was left for a person, is backed by T17.",
       "type": "text"
     },
     {
@@ -62,7 +62,7 @@
             "rows": [
               "G5309",
               "T11",
-              "Broken from 2026-11-11T02:55:00Z"
+              "Broken from 2026-11-10T07:26:00Z"
             ]
           },
           {
@@ -135,7 +135,7 @@
               "Gce95",
               "G5309",
               "T20",
-              "The service was not back to normal by 2026-11-11T03:04:19Z"
+              "The service was not back to normal by 2026-11-10T07:35:19Z"
             ]
           }
         ]
