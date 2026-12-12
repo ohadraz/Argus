@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,6 +26,8 @@ from types import FrameType
 from typing import IO, Any, Final
 
 import nox
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 # fixes warning message:
 #    warning: `VIRTUAL_ENV=.nox/e2e` does not match the project environment 
@@ -83,19 +86,114 @@ def _discover_suites() -> dict[str, str]:
     alone - which pytest needs, since a `tests/` path that does not exist is a
     non-zero exit.
     """
+    return {
+        member.name: f"{member.parent.name}/{member.name}/tests"
+        for member in _member_directories()
+        if (member / "tests").is_dir()
+    }
+
+
+def _member_directories() -> list[Path]:
+    """Every workspace member's directory: a subdirectory of `modules/` or
+    `test_support/` holding a `pyproject.toml`."""
     root = Path(__file__).parent
 
-    return {
-        member.name: f"{tree}/{member.name}/tests"
+    return [
+        member
         for tree in _WORKSPACE_TREES
         if (root / tree).is_dir()
         for member in (root / tree).iterdir()
-        if (member / "pyproject.toml").exists() and (member / "tests").is_dir()
-    }
+        if (member / "pyproject.toml").exists()
+    ]
 
 
 _SUITES: Final = _discover_suites()
 MODULES: list[str] = sorted(_SUITES)
+
+# The `pyproject.toml` keys a member's name and requirements are read from:
+# PEP 621's table and lists, and PEP 735's groups.
+_PROJECT_TABLE: Final = "project"
+_NAME_KEY: Final = "name"
+_DEPENDENCIES_KEY: Final = "dependencies"
+_OPTIONAL_DEPENDENCIES_KEY: Final = "optional-dependencies"
+_DEPENDENCY_GROUPS_TABLE: Final = "dependency-groups"
+
+
+def _members() -> dict[str, dict[str, Any]]:
+    """Every workspace member's `pyproject.toml`, by the member's directory name."""
+    return {
+        member.name: tomllib.loads((member / "pyproject.toml").read_text(encoding="utf-8"))
+        for member in _member_directories()
+    }
+
+
+def _named(requirement: str) -> tuple[str, list[str]]:
+    """A requirement's canonical distribution name and the extras it asks for,
+    as uv compares them (PEP 503, PEP 685) - `argus-apps [read_mcp]>=1` is
+    `("argus-apps", ["read-mcp"])`. PEP 508 is read by packaging, the parser
+    pip vendors, not by hand: its grammar has forms a split on stops misreads."""
+    parsed = Requirement(requirement)
+
+    extras: list[str] = sorted(canonicalize_name(extra) for extra in parsed.extras)
+
+    return canonicalize_name(parsed.name), extras
+
+
+def with_dependents(changed: Collection[str]) -> list[str]:
+    """
+    The modules with a suite whose result a change to `changed` can move: the
+    changed ones, and every one that depends on one of them, however far down.
+
+    A suite runs against every member it installs - its runtime dependencies,
+    each extra it asks for, and its dependency groups, which is where a
+    client's suite installs the server it drives - so each of those is an
+    edge, followed through the extras a requirement names. Testing only the
+    modules a push touches would let a change to shared code break a suite
+    that runs on it, on a push whose CI is green.
+    """
+    members = _members()
+    by_distribution: dict[str, str] = {
+        canonicalize_name(project[_PROJECT_TABLE][_NAME_KEY]): name
+        for name, project in members.items()
+    }
+
+    def followed(requirements: list[str], found: set[tuple[str, str]]) -> None:
+        """Adds each member `requirements` reach, with each extra it is
+        installed with, to `found` - a member is followed once per extra, so
+        a cycle through an extra ends."""
+        for requirement in requirements:
+            distribution, wanted = _named(requirement)
+            if distribution not in by_distribution:
+                continue
+            member = by_distribution[distribution]
+            project = members[member][_PROJECT_TABLE]
+            optional: dict[str, list[str]] = {
+                canonicalize_name(extra): listed
+                for extra, listed in project.get(_OPTIONAL_DEPENDENCIES_KEY, {}).items()
+            }
+            for extra in ["", *wanted]:
+                if (member, extra) in found:
+                    continue
+                found.add((member, extra))
+                followed(project.get(_DEPENDENCIES_KEY, []) if not extra
+                         else optional.get(extra, []), found)
+
+    def everything_a_suite_installs(member: str) -> set[str]:
+        """Every member `member`'s suite runs against: what it depends on, and
+        what each of its dependency groups does, however far down."""
+        project = members[member]
+        groups = project.get(_DEPENDENCY_GROUPS_TABLE, {})
+        found: set[tuple[str, str]] = set()
+        followed([*project[_PROJECT_TABLE].get(_DEPENDENCIES_KEY, []),
+                  *(r for group in groups.values() for r in group if isinstance(r, str))],
+                 found)
+        return {reached for reached, _ in found}
+
+    touched = set(changed)
+
+    return [module for module in MODULES
+            if module in touched or everything_a_suite_installs(module) & touched]
+
 
 # Every value `CODE_SEARCH` takes - `core.models.CodeSearch`, spelled out
 # rather than imported. This file is read before anything is installed, and a

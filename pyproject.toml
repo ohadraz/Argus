@@ -16,6 +16,9 @@ dev = [
     "ruff",
     "mypy",
     "nox",
+    # noxfile.py reads each member's requirements with it (PEP 508). nox
+    # depends on it already; it is named because the noxfile imports it.
+    "packaging",
     "pre-commit",
     "httpx2",
     "psycopg[binary]",

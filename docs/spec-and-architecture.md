@@ -1493,7 +1493,7 @@ This policy doesn't apply to Argus's own runtime Code-Fix agent (§7.4), which w
 
 ### 18.4 Per-module CI
 
-Each module under `modules/` has its own test suite and CI pipeline (lint → type-check → unit tests → build image), triggered on changes to its own path. For library-only modules (`core`, the Orchestrator, each `agent_` package), the build-image step just validates a clean build - that image is never pushed or run standalone (§20.1). For network-facing modules, the same build produces the deployed image. Either way, this is what makes independent per-module versioning - and, for network-facing modules, independent deployment (§19, §20.1) - actually true.
+Each module under `modules/` has its own test suite and CI pipeline (lint → type-check → unit tests → build image), triggered on changes to its own path or to any workspace member it installs - a suite runs on what it installs, so a change to shared code is tested in every module that runs on it. For library-only modules (`core`, the Orchestrator, each `agent_` package), the build-image step just validates a clean build - that image is never pushed or run standalone (§20.1). For network-facing modules, the same build produces the deployed image. Either way, this is what makes independent per-module versioning - and, for network-facing modules, independent deployment (§19, §20.1) - actually true.
 
 ### 18.5 What runs when
 
@@ -1502,7 +1502,7 @@ Whether a suite runs automatically is decided by one thing: whether it spends mo
 | Suite | Covers | When |
 |---|---|---|
 | `lint`, `typecheck` | The whole repo | Every push |
-| `test_module` | One module's unit and integration tests | Every push, for the modules that changed |
+| `test_module` | One module's unit and integration tests | Every push, for each module that changed or installs one that did; for every module when a shared test, the testkit, a double, the lock or the root `pyproject.toml` changed; for every module when none is selected, nothing shared changed, and the branch's last push whose test job ran did not pass, or no such push is found |
 | `integration` | The Anthropic adapter against a recorded response | Every push |
 | `e2e_replay` | The whole pipeline, model answers replayed | Every push, at `CODE_SEARCH=both`; the other two ways of finding code (§7.4) nightly |
 | `test_all` | Every module's suite, unfiltered | Nightly |

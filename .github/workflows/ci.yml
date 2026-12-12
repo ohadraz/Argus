@@ -123,9 +123,9 @@ jobs:
   # pooled until a case has the fifty a bar is re-derived from.
   #
   # Unconditional rather than behind `detect-changes`: that matrix exists to
-  # skip a module's unit tests when nothing in it changed, and this job's whole
-  # purpose is to catch a break *between* modules - which a change confined to
-  # one module is exactly when to expect.
+  # skip a module's unit tests when nothing it installs changed, and this job's
+  # whole purpose is to catch a break *between* modules - which a change
+  # confined to one module is exactly when to expect.
   e2e-replay:
     runs-on: ubuntu-latest
 
@@ -251,7 +251,7 @@ jobs:
       - uses: actions/checkout@v7  # clones the repo onto the runner
         with:
           fetch-depth: 0  # fetch full history for diff
-      - uses: astral-sh/setup-uv@v10.0.1  # the filter step below asks noxfile.py which modules have tests
+      - uses: astral-sh/setup-uv@v10.0.1  # the filter step below asks noxfile.py which modules have tests, and which install what changed
       - id: filter
         run: |
           BASE="${{ github.event.before }}"
@@ -269,13 +269,26 @@ jobs:
           # with a suite is in it, and a change there is caught below instead.
           all_modules=$(uv run python -c "import noxfile; print(' '.join(noxfile.MODULES))")
 
-          changed=()
+          touched=()
           for m in $all_modules
           do
             if git diff --name-only "$BASE" HEAD | grep -q "^modules/$m/"
             then
-              changed+=("\"$m\"")
+              touched+=("$m")
             fi
+          done
+
+          # Every suite a touched module can move, not only the touched ones':
+          # a suite runs on what it installs, so a change to shared code is
+          # tested where it is used. nox reads that from each member's
+          # pyproject.toml, for the reason it lists the modules above.
+          # Assigned before it is looped over: a failure inside a for-list's
+          # substitution does not stop the step, and would select nothing.
+          dependents=$(uv run python -c "import sys, noxfile; print(' '.join(noxfile.with_dependents(sys.argv[1:])))" "${touched[@]}")
+          selected=()
+          for m in $dependents
+          do
+            selected+=("\"$m\"")
           done
 
           all=()
@@ -284,26 +297,29 @@ jobs:
             all+=("\"$m\"")
           done
 
-          # `test_support/` counts as a test change: the testkit is what every
-          # suite asserts through, and a double is what several suites run
-          # against, so a change to either cannot be attributed to one module.
-          tests_changed=false
-          if git diff --name-only "$BASE" HEAD | grep -q -e "^tests/" -e "^test_support/"
+          # A shared change is one that cannot be attributed to one module, so
+          # every suite runs: a cross-module test under `tests/`, the testkit
+          # every suite asserts through, a double several suites run against,
+          # and the lock and the root pyproject.toml, which change what every
+          # suite installs.
+          shared_changed=false
+          if git diff --name-only "$BASE" HEAD | grep -q -e "^tests/" -e "^test_support/" -e "^uv\.lock$" -e "^pyproject\.toml$"
           then
-            tests_changed=true
+            shared_changed=true
           fi
 
-          echo "modules=[$(IFS=,; echo "${changed[*]}")]" >> "$GITHUB_OUTPUT"
+          echo "modules=[$(IFS=,; echo "${selected[*]}")]" >> "$GITHUB_OUTPUT"
           echo "all_modules=[$(IFS=,; echo "${all[*]}")]" >> "$GITHUB_OUTPUT"
-          echo "tests_changed=$tests_changed" >> "$GITHUB_OUTPUT"
+          echo "shared_changed=$shared_changed" >> "$GITHUB_OUTPUT"
 
-      # Fallback for pushes that touch neither modules/ nor tests/ (e.g. CI config,
-      # docs): walk backwards through this branch's prior *push*-triggered, completed
-      # CI runs looking for the most recent one where `test` actually ran (not
-      # skipped). If it passed, nothing to do. If it failed, or no such run exists
-      # all the way back to the first push, we still need a green test run - run it.
+      # Fallback for a push where no module is selected and nothing shared
+      # changed (e.g. CI config, docs): walk backwards through this branch's
+      # prior *push*-triggered, completed CI runs looking for the most recent
+      # one where `test` actually ran (not skipped). If it passed, nothing to
+      # do. If it failed, or no such run exists all the way back to the first
+      # push, we still need a green test run - run it.
       - id: history
-        if: steps.filter.outputs.modules == '[]' && steps.filter.outputs.tests_changed == 'false'
+        if: steps.filter.outputs.modules == '[]' && steps.filter.outputs.shared_changed == 'false'
         uses: actions/github-script@v9
         with:
           script: |
@@ -360,15 +376,16 @@ jobs:
 
       - id: combine
         run: |
-          changed='${{ steps.filter.outputs.modules }}'
+          selected='${{ steps.filter.outputs.modules }}'
           all='${{ steps.filter.outputs.all_modules }}'
-          tests_changed='${{ steps.filter.outputs.tests_changed }}'
+          shared_changed='${{ steps.filter.outputs.shared_changed }}'
           needs_run='${{ steps.history.outputs.needs_run }}'
 
-          if [ "$changed" != "[]" ]; then
-            modules="$changed"          # targeted: only the modules this push touched
-          elif [ "$tests_changed" = "true" ]; then
-            modules="$all"              # a shared/root test changed - can't attribute it to one module
+          # A shared change first: it runs every suite, selected or not.
+          if [ "$shared_changed" = "true" ]; then
+            modules="$all"              # a shared test, the testkit, a double, the lock or the root pyproject.toml changed - every suite
+          elif [ "$selected" != "[]" ]; then
+            modules="$selected"         # targeted: every suite that installs a module this push touched
           elif [ "$needs_run" = "true" ]; then
             modules="$all"              # history-fallback says the suite isn't known-green
           else
