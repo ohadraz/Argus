@@ -586,6 +586,7 @@ def test_a_cause_said_to_rest_on_more_than_a_reading_nothing_read_bears_out_is_n
         .given(
             an_answer_saying_more := _an_answer(
                 causal_chain=[SubmittedStep(step=DONT_CARE_PROSE, cites=["F1", "E1"])],
+                reaches_a_cause=True,
                 cause_rests_on_an_unrun_reading=False)
         ) \
         .when(
@@ -598,6 +599,26 @@ def test_a_cause_said_to_rest_on_more_than_a_reading_nothing_read_bears_out_is_n
 
 
 @pytest.mark.unit
+def test_a_chain_reaching_no_cause_is_not_asked_whether_it_rests_on_more_than_a_reading() -> None:
+    # The box is crossed for the chain stopping short already, so none is
+    # ticked beside the mechanism - and sent back for a yes, the answer would
+    # have the root cause called unverified when it names no cause at all.
+    Scenario() \
+        .given(
+            an_answer_reaching_no_cause := _an_answer(
+                causal_chain=[SubmittedStep(step=DONT_CARE_PROSE, cites=["F1", "E1"])],
+                reaches_a_cause=False,
+                cause_rests_on_an_unrun_reading=False)
+        ) \
+        .when(
+            lambda: faults_in(an_answer_reaching_no_cause, given=SOME_GIVEN_WITH_A_READING)
+        ) \
+        .then(
+            _found_nothing_wrong()
+        )
+
+
+@pytest.mark.unit
 def test_a_cause_resting_on_a_reading_and_what_was_read_may_rest_on_more() -> None:
     # A diff or a file as it ran shows the code the reading describes - the
     # model's to weigh, and not a contradiction.
@@ -605,6 +626,7 @@ def test_a_cause_resting_on_a_reading_and_what_was_read_may_rest_on_more() -> No
         .given(
             an_answer_saying_more := _an_answer(
                 causal_chain=[SubmittedStep(step=DONT_CARE_PROSE, cites=["F1", "D1"])],
+                reaches_a_cause=True,
                 cause_rests_on_an_unrun_reading=False)
         ) \
         .when(
