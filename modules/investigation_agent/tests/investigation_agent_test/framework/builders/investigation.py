@@ -34,6 +34,7 @@ from core.models import (
 from core.replay import Recorder
 from investigation_agent import Findings, Reading, investigate
 from investigation_agent.budget import Budget, InvestigationSettings
+from investigation_agent.opening import OpeningMessage, the_opening_message
 from investigation_agent.retrieval import (
     ChangeFetcher,
     DependencyFetcher,
@@ -79,14 +80,19 @@ class Investigation(NamedTuple):
                     leads: Leads = no_leads,
                     established_onset: EstablishedOnset | None = None,
                     earlier_candidates: int = 0,
-                    sleep: Callable[[float], None] = dont_care_sleep) -> Findings:
+                    sleep: Callable[[float], None] = dont_care_sleep,
+                    open_with: OpeningMessage = the_opening_message) -> Findings:
         """The loop, run with whatever this investigation was built around.
 
-        `conversations` is the one argument here that changes what is observed
-        rather than what it answers. Left out, the factory hands over the
-        scripted model whatever it is asked to build - which is what every test
-        of the loop's own decisions wants. Named, the factory is a double of
-        the test's own, so what the loop asked to be built with is observable.
+        `conversations` changes what is observed rather than what it answers.
+        Left out, the factory hands over the scripted model whatever it is
+        asked to build - which is what every test of the loop's own decisions
+        wants. Named, the factory is a double of the test's own, so what the
+        loop asked to be built with is observable.
+
+        `open_with` does the same for the opening message: left out, the model
+        is opened with the real message; named, the test sees what the loop
+        handed it.
         """
 
         return investigate(
@@ -111,7 +117,8 @@ class Investigation(NamedTuple):
             leads=leads,
             established_onset=established_onset,
             earlier_candidates=earlier_candidates,
-            sleep=sleep
+            sleep=sleep,
+            open_with=open_with
         )
 
     def metrics_showed(self, buckets: list[MetricBucket]) -> Callable[[], None]:
@@ -140,8 +147,8 @@ class Investigation(NamedTuple):
         return raising(self.change_fetcher, error)
 
     def the_register_reported(self,
-                             dependencies: list[ServiceDependency]
-                             ) -> Callable[[], None]:
+                              dependencies: list[ServiceDependency]
+                              ) -> Callable[[], None]:
         return returning(self.dependency_fetcher, dependencies)
 
     def the_register_failed(self, error: Exception) -> Callable[[], None]:

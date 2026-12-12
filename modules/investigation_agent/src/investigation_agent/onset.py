@@ -1,0 +1,382 @@
+"""The minute an investigation works from, or the investigation's ending
+where there is none.
+
+The onset an earlier round established, wherever a later round is handed one;
+otherwise measured from the metrics read before the model's first turn wherever
+they show a departure; stated by the alert where they show none; and the
+alarm's own minute where nothing dates the incident at all - an anchor, never
+an onset. Where the window disproves the alarm, or nothing gives a minute to
+look from, the judgement is the investigation's ending, returned as one.
+
+Apart from the loop because none of it is the model's: it is decided before the
+model is asked anything, and two runs of one incident have to decide it alike.
+"""
+
+from __future__ import annotations
+
+from typing import NamedTuple
+
+from core import to_iso, to_iso_minute
+from core.anomaly import AnomalyThresholds, find_onset, signals_judged_in
+from core.events import AnchoredOnTheAlarm, Narrator, OnsetDetected
+from core.models import (
+    AlarmClaim,
+    Alert,
+    Disproof,
+    EstablishedOnset,
+    Findings,
+    HowTheMinuteIsKnown,
+    MetricBucket,
+    WorseWhen,
+)
+
+from investigation_agent.candidates import say_formed, undetermined_hypothesis
+
+
+class TheOnset(NamedTuple):
+    """The minute the investigation works from, and its grade, beside the
+    minute the alert states, which is what the incident's reading is asked of."""
+
+    established: EstablishedOnset
+    stated: str | None
+
+
+def the_onset_or_an_ending(alert: Alert,
+                           incident_id: str,
+                           earlier_candidates: int,
+                           metric_buckets: list[MetricBucket],
+                           *,
+                           metrics_answered: bool,
+                           thresholds: AnomalyThresholds,
+                           established_onset: EstablishedOnset | None,
+                           narrator: Narrator) -> TheOnset | Findings:
+    """The minute the investigation works from, said where this round found it
+    - or the investigation's ending, where the window disproves the alarm or
+    nothing dates the incident, not even the minute the alarm fired in, whether
+    the metrics read answered or not."""
+    # Measured first, and preferred wherever there is one. A measured onset is
+    # evidence - derived from buckets Argus retrieved and re-derivable by anyone
+    # reading the incident - where a stated one is testimony from whatever fired
+    # the alert. Where both exist they should agree; where they do not, the one
+    # that can be checked is the one to keep.
+    #
+    # Neither, where an earlier round established one: this window is one Argus
+    # has since acted on, and the minute the incident began is not in question.
+    # Nothing below that asks whether there is an onset at all can fire then.
+    measured_onset = (
+        find_onset(metric_buckets, thresholds) if established_onset is None else None
+    )
+    stated_onset = _the_onset_the_alert_states(alert)
+    onset = (
+        established_onset.minute if established_onset is not None
+        else measured_onset or stated_onset
+    )
+    # Still short of the alarm's minute only where the loop's reads of the
+    # metrics (`investigation._the_metrics_read`) gave up on it.
+    # Its minute was never read, so the window says nothing about it either.
+    the_window_cannot_contradict_it = _a_flat_window_says_nothing_about(
+        alert, metric_buckets
+    ) or (bool(metric_buckets) and where_the_rows_stop(metric_buckets, alert) is not None)
+
+    if onset is None:
+        if not the_window_cannot_contradict_it and metric_buckets:
+            # The window was read, it holds no departure in any judged signal,
+            # and those signals include whatever the rule that fired was
+            # watching - the five, or its own series where it named one - and it
+            # reaches the minute the alarm fired in. So the window is not short
+            # of evidence about this alarm - it is evidence against it.
+            #
+            # A window with no minutes in it is not that, and falls through. The
+            # retrieval answered and had nothing to say, which is nearer to not
+            # having been able to see than to having seen a well service - and an
+            # alarm closed on an empty window would be closed on no evidence.
+            return _the_alarm_was_disproven(
+                alert, incident_id, earlier_candidates, metric_buckets
+            )
+
+        # Nothing here contradicts the alarm and nothing dates it: a rule whose
+        # subject this window does not carry, or a window with no minutes in it
+        # at all - read and empty, or never answered. So the investigation goes
+        # on, but it has to be anchored on something, and the only minute anybody
+        # knows is the one the alarm fired in. That is where to look from and not
+        # when this began.
+        #
+        # The window with no minutes is here on purpose. It disproves nothing,
+        # and ending on it left a service nobody could see in its metrics with
+        # its deploys and its logs unread - the two reads a person picking it up
+        # would make first.
+        onset = _the_minute_the_alarm_fired_in(alert)
+
+    if onset is None:
+        # Nothing was read beyond the metrics, and nothing was spent. There is
+        # also nothing to converse about: every window the model could ask for
+        # is anchored on a minute, the metrics offered none, and nothing else
+        # has - not even the minute the alarm fired in, which this alert did not
+        # say. Told as what the metrics did: a read nobody could take is the
+        # opposite claim to one that answered with nothing.
+        if not metrics_answered:
+            return _nothing_could_be_read(alert, incident_id, earlier_candidates, narrator)
+
+        return _nothing_to_say(alert, incident_id, earlier_candidates, metric_buckets, narrator)
+
+    # The minute and its grade as one value, so a later round is handed both and
+    # never grades a minute it was given by a window it read itself.
+    established = established_onset or EstablishedOnset(
+        minute=onset,
+        how_known=_how_the_minute_is_known(measured_onset, stated_onset)
+    )
+    how_the_minute_is_known = established.how_known
+
+    # Announced by the round that found it and by no other: nothing was detected
+    # by a round handed its onset, and an incident's record says once when it
+    # began. The alarm's own minute is announced as what it is - where the
+    # investigation looked from - and never as a start, which nothing dated.
+    if established_onset is None:
+        if how_the_minute_is_known is HowTheMinuteIsKnown.NOTHING_DATES_IT:
+            narrator.say(AnchoredOnTheAlarm, minute=onset)
+        else:
+            narrator.say(OnsetDetected, onset=onset)
+
+    return TheOnset(established, stated_onset)
+
+
+def a_flat_window_short_of_the_alarms_minute(alert: Alert,
+                                             metric_buckets: list[MetricBucket],
+                                             thresholds: AnomalyThresholds,
+                                             established_onset: EstablishedOnset | None
+                                             ) -> bool:
+    """Whether this window would call the alarm false, were it not short of the
+    minute the alarm fired in.
+
+    Only that verdict waits for the minute. A window that dates the incident, an
+    alert that dates it, or a rule no window could contradict has nothing a
+    later minute could change.
+    """
+    return (
+        established_onset is None
+        and bool(metric_buckets)
+        and where_the_rows_stop(metric_buckets, alert) is not None
+        and find_onset(metric_buckets, thresholds) is None
+        and _the_onset_the_alert_states(alert) is None
+        and not _a_flat_window_says_nothing_about(alert, metric_buckets)
+    )
+
+
+def where_the_rows_stop(metric_buckets: list[MetricBucket],
+                        alert: Alert) -> str | None:
+    """The window's last minute, where the window ends before the alert fired.
+
+    `None` for every window that runs on to the alert, which is every window a
+    service still reporting produces - so the sentences this selects are reached
+    only by a service that stopped, and no existing incident's message moves.
+
+    Measured against the alert rather than against the onset, because what makes
+    the stopping legible is the distance from something the model was given. The
+    onset is the other end of the same gap and tells it nothing it does not
+    already have.
+    """
+    if not metric_buckets or alert.started_at is None:
+        return None
+
+    last_minute = metric_buckets[-1].bucket_id
+
+    return last_minute if last_minute < to_iso_minute(alert.started_at) else None
+
+
+def which_way_the_rules_series_is_worse(metric_buckets: list[MetricBucket]
+                                        ) -> WorseWhen | None:
+    """The paging rule's direction, as the window's readings of it carry it.
+
+    `None` where no minute carries a reading, which is a window that was read
+    for no rule, or for one whose series the read tier could not follow or the
+    metrics backend answered nothing for.
+    """
+    return next(
+        (
+            bucket.rule_reading.worse_when
+            for bucket in metric_buckets
+            if bucket.rule_reading is not None
+        ),
+        None
+    )
+
+
+def _a_flat_window_says_nothing_about(alert: Alert,
+                                      metric_buckets: list[MetricBucket]) -> bool:
+    """Whether this window, flat, would be no evidence about the alarm.
+
+    Two ways it can be. The rule reported a finding of its own, which no series
+    carries, so no window could contradict it. Or the rule watches a series of
+    its own and the window was read without it - the read tier could not follow
+    the rule's query, or the metrics backend answered nothing for it - so the
+    window was never shown what the rule saw, and five flat signals say nothing
+    about a sixth.
+
+    A window with no minutes in it is not the second case. Nothing was read at
+    all, which disproves nothing and dates nothing, and the caller tells it apart
+    from both - and then anchors it where it anchors them.
+    """
+    if alert.claim is AlarmClaim.ITS_OWN_FINDING:
+        return True
+
+    return (
+        alert.rule is not None
+        and bool(metric_buckets)
+        and which_way_the_rules_series_is_worse(metric_buckets) is None
+    )
+
+
+def _the_minute_the_alarm_fired_in(alert: Alert) -> str | None:
+    """The minute the alert went off, as a bucket id, where it says.
+
+    An anchor rather than an onset, and the only thing standing in for one where
+    nothing dates the incident at all. A minute is what every window here is
+    anchored on, so an investigation with no minute cannot ask for anything -
+    and the alarm's own firing is the one minute somebody actually recorded.
+
+    `None` where the alert did not say when it fired, which leaves an
+    investigation with nothing to work from and ends it where the ordinary
+    undated incident ends.
+    """
+    return to_iso_minute(alert.started_at) if alert.started_at is not None else None
+
+
+def _how_the_minute_is_known(measured_onset: str | None,
+                             stated_onset: str | None) -> HowTheMinuteIsKnown:
+    """Which of the three the minute in hand came from.
+
+    Read off the two candidates rather than carried alongside them, so that the
+    answer cannot disagree with the minute it describes: a flag set at one branch
+    and a minute chosen at another is two facts that can come apart.
+    """
+    if measured_onset is not None:
+        return HowTheMinuteIsKnown.MEASURED
+
+    if stated_onset is not None:
+        return HowTheMinuteIsKnown.STATED_BY_THE_ALERT
+
+    return HowTheMinuteIsKnown.NOTHING_DATES_IT
+
+
+def _the_onset_the_alert_states(alert: Alert) -> str | None:
+    """When the alert says the incident began, where it says anything at all.
+
+    Almost every alert says nothing, and that silence is the normal case rather
+    than a gap: a rule watching a series is reporting a departure the loop
+    measures for itself, in minutes it has in front of it.
+
+    An alert speaks here only where it knows something no series carries. A
+    check that reconciles stored values against the records behind them finds
+    what went wrong long after the writing did, and dates it from the oldest
+    record it found wrong - a minute nothing marks, because nothing failed and
+    nothing slowed. Read rather than derived from `started_at` for exactly that
+    reason: that is when somebody noticed, and the two can differ by a week.
+    """
+    return to_iso(alert.stated_onset) if alert.stated_onset is not None else None
+
+
+def _nothing_to_say(alert: Alert,
+                    incident_id: str,
+                    earlier_candidates: int,
+                    metric_buckets: list[MetricBucket],
+                    narrator: Narrator) -> Findings:
+    """The outcome when nothing gives a minute to look from: the metrics date
+    nothing, and the alert did not say when it fired."""
+    undetermined = undetermined_hypothesis(
+        alert, incident_id, earlier_candidates, _reason_nothing_was_found(metric_buckets)
+    )
+    say_formed(narrator, undetermined)
+
+    return Findings(candidates=[undetermined], already_read=[])
+
+
+def _the_alarm_was_disproven(alert: Alert,
+                             incident_id: str,
+                             earlier_candidates: int,
+                             metric_buckets: list[MetricBucket]) -> Findings:
+    """The outcome when the window contradicts what the alarm claimed.
+
+    A third shape beside `_nothing_to_say` and `_nothing_could_be_read`, and the
+    reason the three are separate is the reason those two are: they are different
+    claims about the service. One says Argus could not work out what is wrong;
+    one says Argus could not see; this says there is nothing wrong, and the rule
+    that said otherwise was looking at a series that never moved.
+
+    Reached only for a rule watching such a series. A rule reporting a finding no
+    series carries is not contradicted by a flat window and never arrives here,
+    and nor is a rule whose own series the window was read without.
+
+    The signals named are the ones this window was judged on: the five, and the
+    rule's own series wherever the window carries it.
+
+    It still carries an undetermined candidate, because `Findings.candidates` is
+    never empty - and does not say it was formed. A candidate is an explanation
+    of a fault, and what this round found is that there was none: the walk
+    records no candidate on this path, so one narrated here would be a candidate
+    every other account says was never formed, and its reason would repeat the
+    disproof the walk says next. What makes this ending its own is the disproof
+    beside it.
+    """
+    disproof = Disproof(
+        signals_judged=signals_judged_in(metric_buckets),
+        earliest_minute=metric_buckets[0].bucket_id,
+        latest_minute=metric_buckets[-1].bucket_id,
+        minutes_judged=len(metric_buckets)
+    )
+    undetermined = undetermined_hypothesis(
+        alert,
+        incident_id,
+        earlier_candidates,
+        (
+            f"the alarm reported a condition on a series, and in the minutes read "
+            f"from {disproof.earliest_minute} to {disproof.latest_minute} "
+            f"({disproof.minutes_judged} in all) no departure from the service's baseline "
+            f"lasted long enough to be an onset in any of "
+            f"{', '.join(disproof.signals_judged)} - so what fired is the rule rather "
+            f"than the service"
+        )
+    )
+
+    return Findings(
+        candidates=[undetermined], already_read=[], disproof=disproof
+    )
+
+
+def _nothing_could_be_read(alert: Alert,
+                           incident_id: str,
+                           earlier_candidates: int,
+                           narrator: Narrator) -> Findings:
+    """The outcome when the metrics could not be read at all, and the alert did
+    not say when it fired - so nothing gives a minute to look from.
+
+    The same shape as `_nothing_to_say` above and deliberately not the same
+    sentence. That one reports a window that was read and held no incident; this
+    reports a window nobody could ask about, and the two are opposite claims
+    about the service - one says it is well, the other says nothing about it. A
+    reader handed "no metrics were retrieved" for this would go looking for a
+    shop that turned out fine.
+
+    No buckets, because there are none: the account carries what was read, and
+    nothing was.
+    """
+    undetermined = undetermined_hypothesis(
+        alert,
+        incident_id,
+        earlier_candidates,
+        (
+            "the service's metrics could not be read, so nothing here says "
+            "whether any minute departed from its baseline - which is not the "
+            "same as none having departed"
+        )
+    )
+    say_formed(narrator, undetermined)
+
+    return Findings(candidates=[undetermined], already_read=[])
+
+
+def _reason_nothing_was_found(metric_buckets: list[MetricBucket]) -> str:
+    if not metric_buckets:
+        return "no metrics were retrieved for the incident window"
+
+    return ("no departure from the service's baseline in the metrics window lasted "
+            "long enough to be an onset")

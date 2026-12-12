@@ -1,0 +1,263 @@
+"""The onset judgement: which minute an investigation works from, said where
+it was found - or the investigation's ending, where the window disproves the
+alarm.
+
+Called directly, with the window handed in as the loop hands it after reading
+the metrics. That the loop reads them, and that what this judges is what the
+model is then told, is `test_investigation.py`'s.
+"""
+
+from __future__ import annotations
+
+import pytest
+from argus_testkit import Assertion, Scenario, all_of
+from core import new_id, to_iso_minute
+from core.anomaly import THE_JUDGED_SIGNALS
+from core.events import IncidentEvent, Narrator
+from core.models import AlarmClaim, EstablishedOnset, Findings, HowTheMinuteIsKnown, RuleReading
+from investigation_agent.onset import TheOnset, the_onset_or_an_ending
+
+from investigation_agent_test.framework.assertions.conclusions import (
+    nothing_was_published_as_the_start,
+    the_alarm_was_disproven_over,
+    the_anchor_published_was,
+    the_candidates_are_numbered,
+    the_candidates_published_are_numbered,
+    the_onset_published_was,
+)
+from investigation_agent_test.framework.builders.configuration import some_thresholds
+from investigation_agent_test.framework.builders.incident import (
+    AN_ALERT_TIME,
+    a_steady_window,
+    a_window_that_starts_calm,
+    an_alert,
+    the_onset_of,
+)
+
+DONT_CARE_INCIDENT_ID = new_id()
+DONT_CARE_NARRATOR = Narrator(DONT_CARE_INCIDENT_ID)
+NO_EARLIER_CANDIDATES = 0
+
+# The column the paging rule's own series is carried under, and the name a
+# disproof reports it by. Restated rather than imported: it is what the model
+# reads, and what a human reads when an alarm is closed.
+THE_RULES_SERIES = "rule_reading"
+
+# The share of answers given confidently while nothing is wrong - the series a
+# quality rule watches, and one that is worse falling.
+SOME_CALM_SHARE = 0.9
+
+
+@pytest.mark.unit
+def test_a_flat_window_under_a_series_alarm_reports_the_alarm_disproven() -> None:
+    # A window that was read and holds no departure, asked the question that
+    # separates two findings it used to report as one. "I could not work out what is wrong"
+    # sends a responder to the service; "nothing is wrong and the rule was
+    # looking at a series that never moved" sends them to the rule, and only the
+    # second is true here.
+    #
+    # The signals and the span ride with it because a disproof is the one claim
+    # in a walk that nothing later can check. One made over a window too narrow
+    # to contain the condition reads exactly like a sound one.
+    a_window = a_steady_window()
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES,
+                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                established_onset=None, narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _an_ending_where(the_alarm_was_disproven_over(THE_JUDGED_SIGNALS))
+        )
+
+
+@pytest.mark.unit
+def test_a_disproof_names_the_rules_series_among_the_signals_it_judged() -> None:
+    # The rule's series was read and stayed where it always is, so the alarm is
+    # contradicted on the series it fired on as well as on the five. A disproof
+    # leaving it out would claim less than was checked, and one naming it where
+    # it was never read would claim more - and either reads exactly like a sound
+    # one.
+    some_rule = "kuki-rule"
+    some_steady_share = RuleReading(value=SOME_CALM_SHARE, worse_when="below")
+    a_window = a_steady_window(rule_reading=some_steady_share)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(stated_onset=None, rule=some_rule), DONT_CARE_INCIDENT_ID,
+                NO_EARLIER_CANDIDATES, a_window, metrics_answered=True,
+                thresholds=some_thresholds(), established_onset=None,
+                narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _an_ending_where(
+                the_alarm_was_disproven_over((*THE_JUDGED_SIGNALS, THE_RULES_SERIES))
+            )
+        )
+
+
+@pytest.mark.unit
+def test_an_undated_finding_is_anchored_on_the_minute_the_alarm_fired_in() -> None:
+    # What such an investigation works from, since it has to work from
+    # something: every window here is anchored on a minute, and the only minute
+    # anybody recorded is the one the alarm went off in.
+    #
+    # Asserted as the alert's own firing minute rather than as "some minute",
+    # because the alternative that would also pass a vaguer check is the one
+    # worth refusing: an onset invented from the window's first row, which would
+    # date the incident from wherever the metrics source happens to reach back to.
+    #
+    # Announced as where the investigation looked from, and never as an onset:
+    # said as one, the page and the postmortem dated the incident from the
+    # moment the alarm went off.
+    published: list[IncidentEvent] = []
+    a_window = a_steady_window()
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(stated_onset=None, claim=AlarmClaim.ITS_OWN_FINDING),
+                DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
+                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                narrator=Narrator(DONT_CARE_INCIDENT_ID, published.append)
+            )
+        ) \
+        .then(
+            all_of(
+                the_anchor_published_was(published, to_iso_minute(AN_ALERT_TIME)),
+                nothing_was_published_as_the_start(published)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_the_onset_it_found_is_published() -> None:
+    # A measurement, and the anchor of every window that follows - so it is
+    # stated in the account rather than left to be re-derived from the buckets
+    # by whoever reads it.
+    a_window = a_window_that_starts_calm()
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
+                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                narrator=Narrator(DONT_CARE_INCIDENT_ID, published.append)
+            )
+        ) \
+        .then(
+            the_onset_published_was(published, the_onset_of(a_window))
+        )
+
+
+@pytest.mark.unit
+def test_a_first_round_carries_the_onset_it_measured_and_how_it_knows() -> None:
+    # What a later round is handed, so both halves travel: the minute, and how it
+    # was established - the model is told a different thing in each grade.
+    a_window = a_window_that_starts_calm()
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
+                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _the_onset_established_is(EstablishedOnset(
+                minute=the_onset_of(a_window), how_known=HowTheMinuteIsKnown.MEASURED
+            ))
+        )
+
+
+@pytest.mark.unit
+def test_a_disproven_alarm_numbers_its_candidate_on_and_says_none_was_formed() -> None:
+    # The round still carries a candidate naming no cause, numbered on from the
+    # rounds before - and does not say it formed one. A candidate is an
+    # explanation of a fault, and this round found there was none: the walk
+    # records no candidate here, and one said in the chat and on the timeline
+    # was a candidate every other account said was never formed.
+    published: list[IncidentEvent] = []
+    a_window = a_steady_window()
+    some_earlier_candidates = 2
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, some_earlier_candidates,
+                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                established_onset=None,
+                narrator=Narrator(DONT_CARE_INCIDENT_ID, published.append)
+            )
+        ) \
+        .then(
+            all_of(
+                _an_ending_where(the_alarm_was_disproven_over(THE_JUDGED_SIGNALS)),
+                _an_ending_where(the_candidates_are_numbered(some_earlier_candidates + 1)),
+                the_candidates_published_are_numbered(published)
+            )
+        )
+
+
+def _an_ending_where(expected: Assertion[Findings]) -> Assertion[TheOnset | Findings]:
+    """That the judgement ended the investigation, and what the ending says.
+
+    Asked of the findings only once it is known there are some: a judgement that
+    found an onset instead fails here with what it found, rather than inside an
+    assertion about findings it does not have.
+    """
+    def assertion(the_onset: TheOnset | Findings) -> bool:
+        if not isinstance(the_onset, Findings):
+            raise AssertionError(
+                f"Expected the judgement to end the investigation, and it found the "
+                f"onset [{the_onset.established!r}] instead."
+            )
+
+        return expected(the_onset)
+
+    return assertion
+
+
+def _the_onset_established_is(expected: EstablishedOnset) -> Assertion[TheOnset | Findings]:
+    """The minute and grade the judgement established - `TheOnset.established`."""
+    def assertion(the_onset: TheOnset | Findings) -> bool:
+        if isinstance(the_onset, Findings):
+            raise AssertionError(
+                f"Expected the round to establish the onset [{expected!r}], and it "
+                f"ended instead, with the findings [{the_onset!r}]."
+            )
+
+        if the_onset.established != expected:
+            raise AssertionError(
+                f"Expected the round to establish the onset [{expected!r}], and it "
+                f"established [{the_onset.established!r}]."
+            )
+
+        return True
+
+    return assertion

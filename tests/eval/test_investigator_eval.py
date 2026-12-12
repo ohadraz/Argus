@@ -327,7 +327,7 @@ MUST_WEIGH_A_LEAD_WRITTEN_MID_INVESTIGATION = Fraction(9, 10)
 # rather than what it found. On Sonnet 5.5 (2026-12-05): nine of ten without the
 # lead rule's last two sentences, ten of ten with them (spec §7.2).
 MUST_REFUTE_A_LEAD_THE_CHANGES_CONTRADICT = Fraction(9, 10)
-# The lead rule's held-out case (`_HOW_A_LEAD_IS_TAKEN`): its reason - the line
+# The lead rule's held-out case (`HOW_A_LEAD_IS_TAKEN`): its reason - the line
 # an error is raised at shows where a failure surfaced, not which change exposed
 # it - was measured on flag incidents alone. Here a deployment rewrote the very
 # line that raises, in the same minute as a flag a person names, and the
