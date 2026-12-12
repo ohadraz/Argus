@@ -563,7 +563,7 @@ def _the_trigger_said_again(answer: SubmittedPostmortem, given: Given) -> list[s
 
 
 def _one_role_said_of_lines_whose_rows_differ(answer: SubmittedPostmortem,
-                                               given: Given) -> _Placed:
+                                              given: Given) -> _Placed:
     """Each sentence of the prose that names lines outside Code-Fix's patch of
     both kinds - one taking the field's value, one setting it against what a
     function of its own file returns - and says one role of them all.
@@ -1083,4 +1083,3 @@ def _moments_timed_out_of_shape(answer: SubmittedPostmortem, given: Given) -> _P
                                   f"names them"))
 
     return faults
-

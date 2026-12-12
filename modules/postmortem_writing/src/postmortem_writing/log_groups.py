@@ -151,7 +151,7 @@ def the_groups_of(log_lines: Sequence[str],
     for line in log_lines:
         logged_at, message = stamped(line)
         groups.setdefault(_key_of(message), []).append((_in_utc(logged_at),
-                                                         _A_NUMBER.split(message)))
+                                                        _A_NUMBER.split(message)))
 
     return [_a_group(_label_for(key), *_said(occurrences, metrics_stopped_at, metrics_resumed_at,
                                              _in_utc(acted_at), day))

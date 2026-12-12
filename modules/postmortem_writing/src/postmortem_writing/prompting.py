@@ -931,9 +931,9 @@ def the_headings_of(evidence: IncidentEvidence, measured: Measurements) -> dict[
             for cited in cited_of_a_kind}
 
 
-def _the_evidence_under_its_headings(evidence: IncidentEvidence,
-                          measured: Measurements
-                          ) -> list[tuple[_Heading, list[CitedEvidence], str | None]]:
+def _the_evidence_under_its_headings(
+        evidence: IncidentEvidence, measured: Measurements
+) -> list[tuple[_Heading, list[CitedEvidence], str | None]]:
     """The evidence under the heading the model reads it beneath, in the order
     it is shown (`the_evidence_by_kind`), with what is said beneath its rows -
     `None` where nothing is.
@@ -2223,8 +2223,8 @@ def _the_series_is_the_harm(measured: Measurements) -> bool:
     requests was measured."""
     levels = measured.rule_series
 
-    return levels is not None and _is_the_harm(levels, measured.error_rates,
-                                               is_the_error_rate=measured.rule_series_is_the_error_rate)
+    return levels is not None and _is_the_harm(
+        levels, measured.error_rates, is_the_error_rate=measured.rule_series_is_the_error_rate)
 
 
 def _is_the_harm(levels: RuleSeriesLevels, rates: ErrorRates | None,
