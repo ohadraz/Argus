@@ -546,7 +546,9 @@ SUBMIT_POSTMORTEM = ToolDefinition(
                                         "where when it happened is part of why it went "
                                         "well: the document says how long after the "
                                         "alert that was. Left out where its time is not "
-                                        "the point."
+                                        "the point. An item crediting who found a "
+                                        "candidate Argus acted on is timed by the row "
+                                        "that formed it, not by an earlier one."
                                     )
                                 }},
                                [ITEM_FIELD],

@@ -4752,6 +4752,21 @@ def test_the_row_a_moment_happened_on_is_asked_for_only_where_its_time_matters()
 
 
 @pytest.mark.unit
+def test_an_item_crediting_who_found_a_candidate_is_timed_by_the_row_that_formed_it() -> None:
+    # A write-up timed the Investigator's item by the row that placed the
+    # onset, an earlier one than the row that formed the candidate Argus acted
+    # on - so the page credited a placing, not a diagnosis.
+    Scenario() \
+        .when(
+            lambda: SUBMIT_POSTMORTEM.properties[LESSONS_FIELD]["properties"][WENT_WELL_FIELD]
+        ) \
+        .then(_the_row_is_described_as(
+            "An item crediting who found a candidate Argus acted on is timed by the row "
+            "that formed it, not by an earlier one"
+        ))
+
+
+@pytest.mark.unit
 def test_a_reason_is_asked_to_be_set_beside_the_action_it_belongs_to() -> None:
     # A write-up praised Argus as having "declined to roll back a change that
     # was made on purpose to test the leading candidate, rather than undoing a
