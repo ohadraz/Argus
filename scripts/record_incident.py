@@ -2550,6 +2550,16 @@ def _capture(recording: _Recording,
         if recording.once_opened:
             recording.once_opened(incident_id)
 
+            # Armed again, because a release lets every hold go: the lead
+            # written mid-investigation releases the first turn it held, which
+            # took the hold armed before the alert with it, and the call
+            # recorded from then found the queue dry with nothing to catch it -
+            # refused, and waited for until the walk's whole bound had passed.
+            if from_answer is not None:
+                with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL,
+                                   timeout=10.0) as control:
+                    control.post("/double-control/hold-when-dry").raise_for_status()
+
         if afresh_only:
             # Held rather than recorded straight away: the write-up is the one
             # call paid for, and where it is recorded is named before it goes
