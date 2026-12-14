@@ -1,0 +1,50 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQSvgcKEAgUGAI4AUIIdGhpbmtpbmcSDA11Erl7K9ypTRFZQBoM6g6eYBI/bjRxTRkOIjAa/qnLH+J2MZ3EBtaL9IlBhEXm+3E/+/6Dei6KppkIYB0ui4W4iU+kMC8IsI8DYdsq2wZN+EQc1HoqKk4o24wdrAmTSi+gyz+TGKH8EY82H46S1+rAFeS6CNDVnItfslmnphc26B137sr1aQcWBlndwhdNgVuGXwfd7kDakwALsBWwAkDVaiCkRjOI++H5ATC5ep+nSyzT0sB3VVt+cxrSIt6vNm9y5ylvXq9JpKi+JFfA6U4SQkufO48XCmv0AurSf8uYQecDnP6Xykwqvq5BdPAttNPDVuBkYaantmi3liQNldRud7JKXseo6XPMkraHZDQZxw0Ds0GLA94usKvqwnNbHRtckGGaaFC1uzrILdW0YK/qBTfgLFmYoApq0pBY+SUEPD/2PP6d4zmWITrB1C0wp67731/8nX18CnDN6HJSowVtmSrfgpn3y/KfBnOXdXbl2ugMaeYan2XgV6Vu7rUN6tZK441u4AZJ6lqdhj3DChpbPyxOQ33sCFWdfPwqefuN0MhLttE9WoVf8fCudj/Fi/r2mC5njYtphUvUwftKcuE+0IJWcM0xN9f/Zt8nhvz3uebKJ2m+aLTwzJSvVDGhYTvlHJ0TcsRbOcYailsTryYaJ0m6zMrkY35gQlh1w8yi3CKnhcvN/4UKqugloch2myae4yivwN7cvve6Pl77NCVFQ4K/DtPayjr37xycYm9NCpdhG/w7glfl7S4yw4vkoPumho2YgHKNGvTY4MVDDHgvA+prFdkGCn4ydYpZw7bdTAnIgkTxnovps0wfoPG3h9an1KrKafWXmY5qxozMmkyCnGn8mpb3rrujlUcj6eaZM5XijBYCZJJQAzNI+axrhaiYR49tdhu7zLFW/I/ZyoZwpXZW9taFtpLyZo6wjTanSDrYkuLlIjPhHOKeiZglkBwz6KKzQ0W1CU6yhO6LJlNf4nUb1e4zkJLXzXK84oIcNT/wB7KzdR01MOZZiq8MUmyZZiJZPd1y9CHnFTDI0Odw+y8LOxgHFCKZkSm9zmW1Qmk1mb9ULRX5Co4ag0TAzflXDSniJJyMOVjRjK4/r3KEJf2YzKdMCCkw+kYyErqGwvdLXhcM1ih/wZ6iqDfubLjaBEe5iISHnqn8GlXk/GOWGvGYcYkrYSaBg/eNHCmb/w2rYeFGEt47Y54alNKak7CdLYHe7crVu/iQfvfXhQ/8+nKChJ6hhykLGAE=",
+      "thinking": "I'm ordering the chain as symptom, error, the flag that sent requests down the new path, then the zero-item division as the final step, since that has to stay last.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_0146ZDa6ueZ2bhMngLwRjEW4",
+      "input": {
+        "order": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "name": "order_chain",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011Ci1Hnr2RcVxWCmYVNMHvU",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 1354
+    },
+    "cache_creation_input_tokens": 1354,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 4,
+    "output_tokens": 207,
+    "output_tokens_details": {
+      "thinking_tokens": 149
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

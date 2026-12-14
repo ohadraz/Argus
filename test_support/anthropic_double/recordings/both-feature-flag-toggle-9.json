@@ -2,24 +2,156 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm drafting the paragraph and need to include the duration and the customer loss figures, with the peak error rate as an optional extra. I'll note that nobody was paged, and steer clear of calling the incident brief. The affected group is shoppers who bought before but not yet this month, which I'll hedge as likely. For resolution, Argus reverted the flag and confirmed it's still in place, and opened a draft fix PR, #633, that hasn't been merged or run. I'm checking whether that #633 reference is right.\n\nI'm weighing whether to leave the PR number out of the write-up, since it's an identifier rather than a figure, and I'm leaning toward dropping it to be safe. I'm also tightening the draft: the review status of the fix isn't known, so I'll say it hasn't been put into use, and I'm treating the reversal as the thing that ended the incident.\n\n",
+      "signature": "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",
+      "thinking": "I'm drafting the postmortem now. The symptom is that some shoppers' account pages failed to load, and I'm citing G5309 and Gbac1 as evidence, with no impact numbers included. Next I'm tracing the causal chain, starting with the failed requests and why they raised a ZeroDivisionError.\n\nI'm weighing whether to name the exact line number in the postmortem, since it reads like a figure, so I'll describe the error location by file and leave the number out. Next I'm ruling out deployments as the trigger and checking what changed in production.\n\nI'm checking the earlier changes now: the only production change in the record is the flag toggle, and the flag was off before with account pages rendering normally, so deployments are ruled out. Next I'm working out why the new monthly-spend path raised the error, which depends on a reading of how the monthly average handles shoppers with no purchases this month.\n\nI'm settling on how the last step should explain the change: with the flag on, the monthly average divides by this month's purchase count, which is zero for shoppers who bought nothing this month, so I'll leave the mechanism to the root-cause section.\n\nI'm noting that the client disconnect errors on account pages were already present before the onset, so they look like background noise rather than the cause.\n\nI'm weighing the contributing factors now: the flag went from off to fully on within a minute, with no staged rollout in the record, so a smaller share of shoppers could have caught the failure before it reached everyone.\n\nI'm listing the contributing factors now. The flag went fully on in one step with no staged rollout, so a percentage rollout with an automatic error check would have caught the failure on a small share of shoppers first. I'm also noting that no test seemed to cover the flag-on path for shoppers with no purchases this month, so I'm proposing that flag-gated paths get tested before a flag can be switched on in production.\n\nI'm weighing whether the five-minute wait in the alert rule should count as a contributing factor, since it stretched detection to six of the eight minutes the outage lasted. A shorter wait would have shortened the incident, so I'm treating it as one, while leaving the judgment on how the document weighs detection to the lessons section.\n\nI'm listing the action items now, starting with a prevent-type item for how flag changes get rolled out.\n\nI'm drafting the action items now, starting with a prevent-type item to stage flag changes to io-shop with a small share of traffic first, widened only while the error rate holds at baseline. Next I'm adding a test requirement that each flag be run switched on before it can go live, and then an alert-related item for the five-minute wait.\n\nI'm now writing the remaining action items, starting with an alert on io-shop's account page error rate that fires on a sharp rise within a short wait, alongside the existing rule. Then I'm adding a process item to link the HighErrorRate alert to an on-call paging route, so a person gets paged. I'm moving on to the lessons section and starting the went-well list.\n\nNext I'm fleshing out the lessons, checking what went wrong in the response and what is still at risk.\n\nI'm working out the root-cause and plain-language wording now, explaining the failure as the monthly average dividing by a count of zero for shoppers with no purchases this month. Next I'm deciding how to word the assumptions section so it reflects that this mechanism comes from a reading that hasn't been verified.\n\nI'm checking the assumptions behind the chain: that the client disconnect errors were background noise, and that the flag was on for only part of the minute at 07:41. I'm also lining up the supporting citations for the third step and noting the earlier-change check, which the record doesn't show either way, so I'll say that in the step itself.\n\nI'm picking the deployment check back up: no deploy came back when I read the record for the day before the onset, so there's nothing to rule out there. I'll cite the two readings that show this, T8 and T9.\n\nI'm writing the chain's fourth step now: the monthly path divides this month's spend by this month's purchase count, which for a shopper who bought before but not this month is zero, and that failure surfaces as the failed account page. I'll cite F1 and G5309 for it, and note the flag went on at {P1.1}.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_011cuLVLbFrZARgj14PuvY7L",
+      "id": "toolu_01JatxJniH5aw8h4tagPSUEf",
       "input": {
-        "overview": "For {duration}, account pages on io-shop failed for some shoppers. The cause was a new account-page feature: once it was switched on, the page failed on a division by zero, likely for shoppers who had bought before but had bought nothing yet this month. At the worst minute, {peak_error_rate} of requests failed. Argus estimates the shop lost {customer_loss} in takings. Nobody was paged, so no one on call was called in to respond. Argus switched the new feature back off, and that change is confirmed and still in place. Argus has also proposed a fix, but it is only a draft and has not been put into use."
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Require io-shop feature flags to be switched on for a small share of traffic first, and widened only while the error rate stays at its usual level.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Require a test run with a feature flag switched on, covering the code paths it enables, before the flag can be turned on in production.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-3"
+            ],
+            "item": "Add an alert on io-shop's error rate that fires after a shorter wait when the rate rises sharply, alongside the existing HighErrorRate rule.",
+            "type": "detect"
+          },
+          {
+            "answers": [],
+            "item": "Route HighErrorRate on io-shop to an on-call rotation so that a person is paged when it fires.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "Gbac1"
+            ],
+            "ruled_out": [],
+            "step": "Some account page requests failed: the account page error rate rose well above its usual level."
+          },
+          {
+            "cites": [
+              "G5309"
+            ],
+            "ruled_out": [],
+            "step": "Those requests failed with ZeroDivisionError (division by zero) in the spend summary code, src/io_shop/spend_summary.py. This error first appeared in the minute the incident began."
+          },
+          {
+            "cites": [
+              "P1",
+              "G7e5d",
+              "G971b",
+              "Gce95"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T8",
+                  "T9"
+                ],
+                "what": "A deploy: production changes for the day before the onset were read, and the only one that came back was this flag switch. No deploy came back."
+              },
+              {
+                "cites": [
+                  "T15"
+                ],
+                "what": "Another flag change by someone other than Argus: the flag provider's history for the hour before showed only this one."
+              },
+              {
+                "cites": [
+                  "G46bc",
+                  "Gbac1"
+                ],
+                "what": "Shoppers closing the connection: those account page failures already showed up before the onset, while the error rate was at its usual level."
+              }
+            ],
+            "step": "Account page requests had started taking the new monthly spend path because admin switched the feature flag monthly-spend-feature on at {P1.1}. Before that, the flag evaluated off. In that minute evaluations were split between off and on, and from the next minute on they were all on."
+          },
+          {
+            "cites": [
+              "F1",
+              "G5309"
+            ],
+            "ruled_out": [],
+            "step": "With the flag on, the new path divided this month's spend by the number of this month's purchases. According to Code-Fix's reading of the source, that number is zero for a shopper who has bought before but not this month, and the resulting error came back as a failed account page."
+          }
+        ],
+        "cause_in_plain_words": "Switching on a new feature that shows shoppers their monthly spending made some account pages fail, likely because the new calculation divided by the number of purchases made this month, which is zero for a shopper who had not bought anything yet this month.",
+        "cause_rests_on_an_unrun_reading": true,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "monthly-spend-feature went from off to on for all account page traffic within about a minute. No staged rollout to a small share of shoppers, and no rollout gated on the error rate, was seen.",
+            "had_it_been_otherwise": "With a staged rollout, only a small share of shoppers would have reached the failing path, and the rise in errors could have stopped the rollout before it reached everyone.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No test was seen that exercised the code behind monthly-spend-feature with the flag on, including a shopper with no purchases this month, before the flag could be switched on in production.",
+            "had_it_been_otherwise": "A test like that could have raised the division by zero before the flag was switched on, and the flag would not have reached shoppers.",
+            "label": "CF-2"
+          },
+          {
+            "addressed_by": [],
+            "factor": "The alert rule fires only after its condition has held for {rule_waits}, so the rise in account page errors went without an alert for most of the time the service was broken.",
+            "had_it_been_otherwise": "A rule that fired sooner on a sharp rise would have led to the flag being reverted sooner, which would have shortened the time the service was broken.",
+            "label": "CF-3"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent tied the rise in errors to the monthly-spend-feature flag switch and formed C1 from the change history, logs and metrics.",
+              "timed_by": "T13"
+            },
+            {
+              "item": "The Mitigator reverted monthly-spend-feature from on to off. Undoing this change needed no deploy.",
+              "timed_by": "T18"
+            },
+            {
+              "item": "The Mitigator checked the service after the revert and judged it confirmed, since the service was no longer at the incident's level.",
+              "timed_by": "T21"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as draft pull request #668 for a person to review.",
+              "timed_by": "T23"
+            }
+          ],
+          "went_wrong": [
+            "Nobody was paged: no on-call incident was linked to the HighErrorRate alert on io-shop."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "With monthly-spend-feature on, the account page's spend summary worked out a shopper's average spend per item this month by dividing this month's total by the number of purchases made this month. For a shopper who had bought before but not this month, that number is zero, so the division raised ZeroDivisionError and that shopper's account page request failed.",
+        "still_at_risk": "If monthly-spend-feature is switched on again before a fix is in place, account pages could fail again for some shoppers.",
+        "symptom": "Some shoppers' account pages failed to load"
       },
-      "name": "submit_executive_overview",
+      "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChjcYgYBLbGU14YifpNpE",
+  "id": "msg_011Ci1Fi3vfYnr6oDFhZbk5Y",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -29,15 +161,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1027
+      "ephemeral_5m_input_tokens": 10102
     },
-    "cache_creation_input_tokens": 1027,
+    "cache_creation_input_tokens": 10102,
     "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 801,
+    "output_tokens": 6100,
     "output_tokens_details": {
-      "thinking_tokens": 557
+      "thinking_tokens": 4074
     },
     "service_tier": "standard",
     "speed": "standard"

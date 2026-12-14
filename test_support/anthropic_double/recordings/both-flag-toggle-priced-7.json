@@ -2,148 +2,167 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm writing up the postmortem now. The flag monthly-spend-feature was turned on by an admin at 12:46:48Z, and the ZeroDivisionError in spend_summary.py:47 ran from 12:46 to 12:53. Flag evaluations at 12:46 were partial, and the account page error rate was still ranging when I started looking at it.\n\nI'm checking which other explanations the record rules out. The ClientDisconnected errors from 12:16 to 12:48 look like old background noise, and the account pages rendered normally from 12:20 to 12:42. No deploy turned up in the day before the onset, and every replica runs a single revision, so a deployment doesn't account for this.\n\nI'm working through the remaining evidence for the postmortem's causal chain: the account page failures trace to a ZeroDivisionError at spend_summary.py:47, which the flag being switched on routed requests into. I'm now checking why the new path divides by zero.\n\nI'm checking the postmortem's root cause now: the average-spend helper divides by the count of this month's purchases with no guard for an empty list. For shoppers who bought earlier but not this month, the flag-selected path hits that division and raises ZeroDivisionError at line 47, and the chain's last step says this in one sentence.\n\nI'm turning to the contributing factors now, starting with the flag being switched on for all traffic at once.\n\nI'm drafting the contributing factors now. The flag went on for all traffic at once, with no staged rollout or guard visible, so a gradual enablement with an automatic halt on error rate would have limited exposure. I'm also noting that no test seems to have covered the flag-on path for an account with no purchases this month before the flag was enabled.\n\nI'm weighing whether to raise the detection side as a contributing factor, since the account-page warning log existed while the alert watched only the service-wide error rate. I'm leaning toward leaving it out, as the timing of the alert is not something I need to examine here.\n\nI'm settling on two contributing factors: the flag going on for all traffic at once with no staged rollout, and no check that ran the flag-on path for an account with no purchases this month before enabling it. For the action items, I'm noting a staged rollout of flag turn-ons, an automatic flag rollback when the error rate climbs after a change, and a test run with the flag on before it goes to production.\n\nI'm adding the action items for the postmortem: a staged flag rollout to answer the all-at-once enablement, and a test run with the flag on before it reaches production for the missing check. I'm also noting that the faulty code is still in place behind the flag, so switching it back on before the fix could fail account pages again for shoppers with no purchases this month. The investigator's onset at 12:46 matches the flag change, which is a point in its favour.\n\nI'm listing the remaining things that went well in the incident: the investigator placed the onset at 12:46, matching the flag change; Argus reverted the flag; the mitigator confirmed recovery; and Code-Fix proposed a draft PR.\n\nI'm noting the assumptions the postmortem depends on: the flag turn-on is the only change, since the deploy history came back empty and the revision stayed unnamed, and the ClientDisconnected errors count as baseline noise. Then I'm drafting the plain-words cause, that switching on the monthly spend summary sent shoppers with no purchases this month into a calculation that divides by zero.\n\nI'm drafting the chain's first step from the alert and warning logs, which show account page requests failing with server errors. Then I'm writing the third step: the monthly-spend-feature flag was switched on by an admin at the onset time, so account page requests took the new summary path from then on. I'm also checking the deploy query, which came back empty, so I'm treating that as ruling out a deploy.\n\nI'm working out how the alerting and the deploy check back up the causal chain for the postmortem. The ClientDisconnected errors that started at 12:16 predate the onset and are baseline noise, so I'm leaving them out of the explanation.\n\nNow I'm drafting the step that explains why the new path fails: the monthly per-item spend figure divides by the count of this month's purchases, which is zero for shoppers who bought earlier but not this month. Then I'm framing the root cause around the function that does that division and the conditions that select it.\n\nI'm settling the \"went well\" list and the detection points. The Mitigator's choice to turn the flag off is worth noting because that change can be put back.\n\n",
+      "signature": "CAQSsRoKEAgUGAI4AUIIdGhpbmtpbmcSDLBVghbGMI3yii/EAhoMkd9tCpbqOIs++0ieIjAwVbpJMsF9ee4auNHl8qNsFxLliEmtZYd1xhWJgdQcgVgug90vTgWohjKU/IBwb6QqzhnA7jOUEzQIBa5FOWAbNXbW7/VYiIo8xsDYT73PBqbT8NnoQQh8+D36d15H3f/n8FvQoY9vXcMwlcoNnpRPae+aEu94YFwxHp/0L6ooayqAYOZAtIY6ocWevsweiC85hEwjgT03a8StaUHczwO7H7liTtw2k3A5/FgNtAa1q3WuDKuM0Q1HVb6AdnjWv9Cixhl+dyXe5UhuVphK7xbGDgBSi458FvpXDGK5JX0dXQaFSQCNYt3To6XsWU5eoe5tDWVLlWrFYsjUR4+EhUUBEI9HVZVoASIvQeFnEwm6fiDVUi6Irk9PnLVPF9krSHHJMBxV/R4P5zIdt5ODeIz7i0Id1J+0hP1+RoaEuWVrTR4WQkUCsI5+HtlBitYRYiXRnsufD6tnXkqPU7Nx9xIrF0NRl3/9fmlIbdfMuu8kjudURysa8qzqXJC+Pzi+MU4k9dv65nohAuGgZMcOhYw1LC6BQ3oYIwWCFfc7oRLhUly3sz3e48E00W+G+jiZKFYoburGud9ayCcCOyhqyZ2YIqZtvhXlGjEltaiLl889yO4xLcjd/NO5Nok0l89x1ikLYwvbMt+9LvI3Ib86VBx4DFdgSLOHObD95557srgF5uC7mYYXhfmAjrJC3jr2+VBy8SuiT7Z6YqmipK2/KtpcIyjxDoYar1q+vkcrDiSynqhC7Eu+qVihN6wbUTQXA0sIvHkHt42hdH6Ph/C3pRcrid8J5chX1vRtuVhNleMDWJtayIv2r3XvvfBQP6Wp2dBr+G4/b4Ai9paRTPWuGzCD6AJuZzHYCPyW/e3iXTFXJtuwfh9R2TnSa8rDJZI5ZbLXQz4CKxKP3NtvtCU1zBHm3xEuE2f8vfKZr0tiT4fNnFhFWfqKRX9QxhwAA+7vVSNgg3aplbq4ti4ps3p0qXcuSxRhO3ns8Zbb8/QLRddeIOLsC8pqnjDSVx9c799siy2nsuOjLOSt5pCz8cVYrTndy1PqKVW1ibCKCYEYoB4WlVPSCSiL04AYQWdf6VULyOqrUT43crwVvorbapS/Um1RkEt7dzasJyWgWuWfzGDE3JS7NmLKcHACRJEWifaZEEitCca2jL4zyZB9bSz/edmoZYFNX3mzgOst/gaSJ6x6QJC1gvgvZVLg6Sz0e0cQjbkkgbGhR53tndeozoIY4aOp3cbW+U3Fg6qH20DvcsmB0o07X5PIUKIrrn8UwsTN1+auYnl4446SfapcKVaMqeK2tlJW03TpuLN7OoL7DFg3Bjhbrg0bscQUoZjwQH6ymXYJZ78wgGQIsZIftIcJUAS7+yl0Bg8fZH9/G6nTgdK8vw/gxKV+4qVrOIG2nme3SZdpkEgEeDEUTU/CC3/P1izwrBtU174eq54guJLtzyvmm6Dq50YmyLKRSbGEcB7MI66k8kdCjtv7gXQrbCGJas6Gj3sS6G8tpx9K2dj9Qsqcpw41khwgSKFm7zzCiQaiFE1Ah2AXfflJa2vYhqMHh4t0z2WZKH4xbd1aW9BlAA93SGk9wcV9FRgYr7YF709h/LkBX77cdC9O97eBZEbzLgIOdW1X8GCQNtKKhDNesBHlun3F5dJM8WjeVJfjj+qujkR4CuL05pMGrs22YeK0BMSPZ+JOzj/nxlCVXukaHyLIMIohkl+h5IfZ5WQG7MZ51J2CvpJ0hqi/GH6/8HKDjFS3S3zqUZmxHeq51myqVGpGmgdaplxKUd/CgMarK+h1SfYXoRsUVYF/KFX33ENYiNdRZl0T/Gr3W5U37qZ/kv0y9KvwBFN3mTwBm+b0rk//L2bFuE4DByJmZQTiIzjxPR5wL4xyzm7zRJzlzEUf2/phCAqSdT0PZRJQAjPc7+dM9adwxLUbaMkP2bpQe4cxDvF9nyd7xJNg+KKF8Xyp/Yk1+80KRM9PmSRlXBd4Zq6w5RSB7FZ3zSLBAJ4deuYWB7VXrJXoDfh0LB0wLGTrIHrXUVlRdGcgaG/BMaxQ7lZAQQCDrpJgzMDoIJGOxn+XQXTolAY0Q/1uSxf4U8J3uJDHlxsjMbpPStks5XPQA844rIVRcgIuD60fAOO3SR/uFhCFHkTw9O9lWWt9/F/8VPto7BuY3yCygQPC/mytAzc+YM7TguNoFrVUHXqZNnsKoMzqpMGqxnYqVGl9N2nibGB4UZOLKANlNJ847s97kTFWDS1si9kH+4hExEbUuTVN6x7Vqc6dWfPaC1c/54X3rGpS2SD3wnD3LvV7zx879Ayu8a+4lhBQMJfyFImpDVmvHCssHmSui90P9UoanZD2npbhhmhfo7gAVEcvdyegr4cvMs0boQuToF4oP+nOiBgcYth6vcS+c0oYkIHStNgUyWHQByrOYqcuffKiiDtpY/iwSHWiqn1Z9WStw+QhinFPKJ0abSHgMroCff870KHosf7BpTVHdTjH81K4Yj86CsSWED6JQRErBlutHHSuvXk4F9pN18qy5mAEOjLTH2iM6O5TQDcEm8W5GAYDagQvhvrmyZQjMaAGwaHfI+w4C0JVgTLn2JspV1MEE8/bGFh20a60cK+IzindbYHva0bJ0WDu4L/oR9dwPHz/W4oUnFYDY09LPC9oxHql8coZSEIZgh/XNu3fK+vwuscdl9K5q+8o9URyumxFh+YYMvan9Ru1yCVha/q2AswT9pbtx8isJfp1xP3MFUyze9XzAUyyVz2Ri91KSsQoXs9DQCqqVqPvJCLhMsQhpUbtotRYsva278Sr3c/gxBtKS06ODTh9lQWJD9VT6N9Zv9d1xP/H4Pkb/OIqi94THCRoheDTMptUaxDwb+vE62TyYOOPZm+RdQpc1PINuvC66Daxk/x8nT99NOB40xQtQ/g0uNW7QOnESch2tIV/ZNGdsOtU3zfBnTAhjgmd2AEb+/mRCFF1WVX/5RDY0gWRV24tyIUd1N4bbROkPhMySEwW0taBj6RjZpxEcC/H9GoMHNgLL2GdHP5KnB8LelrJ2MvW/wlrven0ojltWBwxhv2g8Z/4Csdis2LyIaD8M13zXyQ2sLY1juSZngr4Ev2ImJyj5hoeZaGMgvn6YXiUQ2jTYqk30QENpTS4SGvhCxcOGPIKoKZWv3DN8yG6Ja/ayJ3Q/I5j5bqt9LAPsSdJuh3UAqZhd7I5jQNv6RUSRtTIgs3Rrl2uYc4U7sSuUBldfOmODSjmEIK6SMxOLPhmaG1s/1lP2AUpn32Thkg5KCMhMfWTJJCP9S6P1yqZC0amHLdiDvnKafEYY77HVLXerelvRGIzJ0HHCdMJ/9a3zy76Sh4tVtTfpS9dTPeaQ1SbDsEvxyb54l+wvfwm3+DiPTqAJuFpdmtyz9UyZl2SqDvw/3TC6ZrFatuZP05jLG7yLGX4o4gevuYyFe2w6j/2osgHAMb63JdF+AcvWW3MOs/IgM1wQz0N5J6HrcNf6GpvghZctaeM4sS+S0wTb4gOxjMXGnMdldEiOZMbaq4oBJMk/aOTYO0vtDg1/t0OnES7QsVadajJRfhNgpw1BuXCpO5ow9Wps7GW9Mke4nt+VJuWBmkf6fEdkruZgaKu/F30QxtzihE7koZa9lnNsGEmz/riPBcfXQ4M9WB6tr5rP7elRyjkMo+8X9SepHvQuARoJetJxasKXflR5pbnVH33RXYik4b6UOHQKEgBmCvs+b01LTe7V3mPVuGw0tgA2ceAgdO7m6YvkiHJirbdrEOWiqJezCdFYGpN8MixGsFEvFkzOcO0apdcU4ScSGCv6jIyhv9OL5lbP+UArsGoJDOUZDnfmrahLZwZoOspyUmpGhvqyoUFalDc66OSDYw5wVboq/g26usX7Emy6VEa2b43jNx75XjLTg472ueSrf44heY97xHQodGvKw5q5wJmqtaBD7Rh/EbPeGR/DfiiVV8nvO7n3FnCNXMfQlrNU/Y4lcJ2yUREQZEvqPtNUEzOVZrPh+WMV7tT3PoPLzMhlRWaVDxYdmXrWptPLoa3zhwMJhn8WU1jtDiWB3KZ8N1m3VnAsDPSEhWzuxPgBlBP5BktWY+iKLCGLAgPkg/cgtRWwZmR0bCymmqQu4gLQclZTWSM4wacL0ysY95YSMRVs7DWZOLNH48micy/hKnbwTLPdeu2PBQ3h+Y+PHW0lzsoo7vO7Nx7++EIW24lfNDPTb82GP0xDExXP4Z2uFk1IjnFsC9RqNQeV3AJzLwDmNmwxi3Z7WfhAsEd2PlLDdsOIyBEsq5GBNl6SkXSUyLxkwQHEM1aKmoxKkbdPoCuniwsQSTBl//Zgt/mBbzZDQLWXOUoZcv/KnQ+8tQTlRBbuJrO2qrhW5qE1xAgoAyI8AW++WPRnrBYfmGJ05Xyo9uFTWczry+vpP9RDCNfSiDJ5XlpY8hWB8SS6Pc+bBbANPq4CRgB",
+      "thinking": "I'm checking the claims against the code: the suspected fault is in `average_spend_per_item_this_month` in spend_summary.py, and the supporting lines are 44-47. That function filters to purchases flagged for this month and divides the monthly total by that count, so the divisor comes out empty for anyone who bought before but not this month.\n\nI'm checking the remaining claims against the code: the test fixture at line 20 calls the empty-history shopper \"the ordinary case,\" and the division at line 47 does raise ZeroDivisionError for those shoppers. I also need to check whether the cache at lines 241-242 means the monthly-summary path doesn't always run, so the claim that every such account page fails may be too broad.\n\nI'm going through the remaining claims one by one: the empty-history case returning 0, the int return type that the callers rely on, and the lifetime figure staying untouched. I'm also checking the test fixture that pins how the boundary reports failures, and confirming the named line hasn't moved.\n\nI'm checking the last two claims: that a zero-history shopper gets a ZeroDivisionError against the current code, and that with the guard in place the pages would return 0. The second claim says the fix stops these pages from failing, and nothing so far has hedged that, so I'm marking it as needing a check.\n\n",
       "type": "thinking"
     },
     {
-      "text": "I've submitted the postmortem. It finds that a feature flag for a new monthly spending summary on account pages was switched on. Its calculation likely divided by zero for shoppers who had bought before but had not bought anything this month, so their account pages failed. Turning the flag off put the service back, and that was confirmed.\n\n- **Cause is unverified:** the mechanism comes only from Code-Fix's reading of the source. Nothing ran its test or its fix, so I marked it as resting on an unrun reading and described it as likely.\n- **What was ruled out:**\n  - No deploy came back for the day before the onset.\n  - Account pages were rendering normally with the flag off before the change.\n  - The shopper-disconnect errors started well before the onset.\n- **What was not ruled out:** the record doesn't name the revision the replicas run. The assumptions say that revision is taken to be unchanged across the onset, not measured.\n- **Contributing factors:**\n  - **The flag went on for all traffic at once:** the logs show only the switchover minute, and then every request evaluated it as on. No staged rollout or automatic switch-off was seen.\n  - **No pre-enable test was seen:** nothing ran the service's tests with the flag on before it was switched on in production.\n- **New action items (three):**\n  - Turn flags on in stages.\n  - Turn a flag back off automatically when errors rise after it changes.\n  - Require a test run with the flag on before it is enabled in production.\n\n  The record's merge-the-fix item answers only the fault its own tests cover, so I didn't tie it to the missing pre-enable check.\n- **Still at risk:** if the flag goes back on before a fix is in place, account pages could fail again for those shoppers. That rests on the same unrun reading.\n\nI left \"went wrong\" and \"got lucky\" empty because I found nothing for either that isn't already a contributing factor or a limit of the record.",
+      "text": "I checked 17 claims in the explanation against what Code-Fix read and the patch it submitted. I flagged two and found the other 15 supported.\n\n1. **\"turning on monthly-spend-feature sent every such shopper's account page into the failure\"** is wider than the code and the investigation. The code shown in `src/io_shop/account_page.py` checks the cache first and returns a cached figure without ever calling `render_spend_summary` (lines 236\u2013242). A request with `use_typical_spend` set also never reaches the monthly function (`src/io_shop/spend_summary.py`, lines 66\u201367). And no file read shows how the flag becomes `use_monthly_summary`. The investigation itself only says requests \"that take the new path\" fail.\n2. **\"so turning the flag on again does not fail these pages\"** says the fix works. The \"should\" earlier in the sentence covers the tests returning 0, but not what happens to pages once the flag is back on.\n\nThe explanation's claim that both new tests would raise ZeroDivisionError against the current code is what the tests are written to show, and nothing claims they were run, so it stands.",
       "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01KP2c1Lu82tmWEhRPVQmwaU",
+      "id": "toolu_01X7xDf8F4PT2VgE9iEXYr7i",
       "input": {
-        "action_items": [
+        "flags": [
           {
-            "answers": [
-              "CF-1"
+            "quote": "So turning on monthly-spend-feature sent every such shopper's account page into the failure that `serve_account_page` catches and reports as a failed page.",
+            "rows": [
+              "src/io_shop/account_page.py:237",
+              "src/io_shop/account_page.py:241",
+              "src/io_shop/account_page.py:242",
+              "src/io_shop/spend_summary.py:66"
             ],
-            "item": "Switch on io-shop feature flags in stages, starting with a small share of traffic and widening only while the error rate stays at baseline.",
-            "type": "prevent"
+            "why": "The code read returns a cached figure first without calling render_spend_summary, sends use_typical_spend requests elsewhere, and no file read shows how the flag becomes use_monthly_summary; the investigation says only that requests taking the new path fail."
           },
           {
-            "answers": [
-              "CF-1"
-            ],
-            "item": "Switch a feature flag back off automatically when the service's error rate rises soon after that flag changes.",
-            "type": "mitigate"
-          },
-          {
-            "answers": [
-              "CF-2"
-            ],
-            "item": "Require the service's test suite to pass with a flag turned on before that flag can be switched on in production.",
-            "type": "process"
+            "quote": "With the guard in place both should return 0, so turning the flag on again does not fail these pages.",
+            "rows": [],
+            "why": "That pages will not fail is stated as a fact about the fix working, not as what should happen; the 'should' covers only the tests returning 0."
           }
         ],
-        "causal_chain": [
+        "supported": [
           {
-            "cites": [
-              "AL1",
-              "Gbac1"
-            ],
-            "ruled_out": [],
-            "step": "Shoppers' account page requests failed with server errors, shown in the service's account page error-rate warnings and in the alert on the share of all requests answered with server errors."
+            "quote": "The fault is in `average_spend_per_item_this_month` in src/io_shop/spend_summary.py.",
+            "rows": [
+              "src/io_shop/spend_summary.py:37",
+              "src/io_shop/spend_summary.py:47",
+              "fail with ZeroDivisionError at src/io_shop/spend_summary.py:47"
+            ]
           },
           {
-            "cites": [
-              "G5309"
-            ],
-            "ruled_out": [],
-            "step": "Account page requests were failing with ZeroDivisionError raised in src/io_shop/spend_summary.py."
+            "quote": "It builds `bought_this_month` from the purchases flagged `in_current_month` and returns `account.total_this_month_cents // len(bought_this_month)`.",
+            "rows": [
+              "src/io_shop/spend_summary.py:44",
+              "src/io_shop/spend_summary.py:45",
+              "src/io_shop/spend_summary.py:46",
+              "src/io_shop/spend_summary.py:47"
+            ]
           },
           {
-            "cites": [
-              "P1",
-              "G971b",
-              "Gce95"
-            ],
-            "ruled_out": [
-              {
-                "cites": [
-                  "T8",
-                  "T9",
-                  "P1"
-                ],
-                "what": "A deploy: the search for production changes over the day before the onset returned no deploys, and the only change it found was this flag."
-              },
-              {
-                "cites": [
-                  "G7e5d",
-                  "Gad41"
-                ],
-                "what": "The code already running, with the flag off: before the change the flag was evaluated off on every request and account pages rendered normally."
-              },
-              {
-                "cites": [
-                  "G46bc",
-                  "T6"
-                ],
-                "what": "Shoppers closing their connections: those account page failures began well before the onset, while the service was at its baseline."
-              }
-            ],
-            "step": "At {P1.1}, admin switched on the feature flag monthly-spend-feature. From then on, account page requests evaluated it as on and took the new monthly spend summary path."
+            "quote": "That list is empty for any shopper who has bought before but not this month.",
+            "rows": [
+              "src/io_shop/spend_summary.py:44",
+              "src/io_shop/spend_summary.py:45"
+            ]
           },
           {
-            "cites": [
-              "F1"
-            ],
-            "ruled_out": [],
-            "step": "On that path, the monthly per-item spend figure divides by the number of this month's purchases, and that number is zero for shoppers who have bought before but not this month."
+            "quote": "The test file's own fixture calls this \"the ordinary case\".",
+            "rows": [
+              "tests/io_shop/test_spend_summary.py:19",
+              "tests/io_shop/test_spend_summary.py:20"
+            ]
+          },
+          {
+            "quote": "For those shoppers the division raises ZeroDivisionError at line 47.",
+            "rows": [
+              "src/io_shop/spend_summary.py:47"
+            ]
+          },
+          {
+            "quote": "`render_spend_summary` sends a request there whenever `use_monthly_summary` is true and `use_typical_spend` is false.",
+            "rows": [
+              "src/io_shop/spend_summary.py:66",
+              "src/io_shop/spend_summary.py:67",
+              "src/io_shop/spend_summary.py:69",
+              "src/io_shop/spend_summary.py:70"
+            ]
+          },
+          {
+            "quote": "The fix: when nothing was bought this month, the function returns 0 and does not divide.",
+            "rows": [
+              "PATCH src/io_shop/spend_summary.py:51",
+              "PATCH src/io_shop/spend_summary.py:52"
+            ]
+          },
+          {
+            "quote": "The shopper spent nothing this month, so 0 is the true figure and keeps the function's `int` return type, which `_the_figure_for` and `RenderedPage.figure_cents` expect.",
+            "rows": [
+              "PATCH src/io_shop/spend_summary.py:37",
+              "src/io_shop/account_page.py:214",
+              "src/io_shop/account_page.py:81"
+            ]
+          },
+          {
+            "quote": "For shoppers who did buy this month the arithmetic has not changed.",
+            "rows": [
+              "PATCH src/io_shop/spend_summary.py:53",
+              "src/io_shop/spend_summary.py:47"
+            ]
+          },
+          {
+            "quote": "I left the lifetime figure (`average_spend_per_item`) alone.",
+            "rows": [
+              "PATCH src/io_shop/spend_summary.py:16",
+              "PATCH src/io_shop/spend_summary.py:34"
+            ]
+          },
+          {
+            "quote": "Its empty-history ZeroDivisionError is the deliberate fixture that tests/io_shop/test_account_page.py uses to pin how the boundary reports failures, including the check that the named line contains `//`.",
+            "rows": [
+              "tests/io_shop/test_account_page.py:67",
+              "tests/io_shop/test_account_page.py:69",
+              "tests/io_shop/test_account_page.py:131",
+              "tests/io_shop/test_account_page.py:147"
+            ]
+          },
+          {
+            "quote": "That line has not moved.",
+            "rows": [
+              "src/io_shop/spend_summary.py:34",
+              "PATCH src/io_shop/spend_summary.py:34"
+            ]
+          },
+          {
+            "quote": "No exception is caught or silenced; the empty case is handled before the division.",
+            "rows": [
+              "PATCH src/io_shop/spend_summary.py:51",
+              "PATCH src/io_shop/spend_summary.py:52",
+              "PATCH src/io_shop/spend_summary.py:53"
+            ]
+          },
+          {
+            "quote": "`average_spend_per_item_this_month` returns 0 for an account with no purchases this month.",
+            "rows": [
+              "PATCH tests/io_shop/test_spend_summary.py:70",
+              "PATCH tests/io_shop/test_spend_summary.py:75"
+            ]
+          },
+          {
+            "quote": "`render_spend_summary(..., use_monthly_summary=True)` returns 0 for the same account.",
+            "rows": [
+              "PATCH tests/io_shop/test_spend_summary.py:78",
+              "PATCH tests/io_shop/test_spend_summary.py:83"
+            ]
+          },
+          {
+            "quote": "Against the current code both would raise ZeroDivisionError.",
+            "rows": [
+              "src/io_shop/spend_summary.py:47",
+              "src/io_shop/spend_summary.py:70",
+              "tests/io_shop/test_spend_summary.py:24"
+            ]
           }
-        ],
-        "cause_in_plain_words": "An administrator switched on a new monthly spending summary for shoppers' account pages, and that summary's calculation likely broke, dividing by zero, for every shopper who had bought before but had not bought anything yet this month.",
-        "cause_rests_on_an_unrun_reading": true,
-        "contributing_factors": [
-          {
-            "addressed_by": [],
-            "factor": "monthly-spend-feature went from off to on for all account page traffic at once. The logs show the flag split only in the minute it was switched, and every evaluation was on after that. No staged rollout and no automatic switch-off on rising errors were seen.",
-            "had_it_been_otherwise": "Turned on for a small share of shoppers first, or switched off automatically when errors rose, the same faulty path would have failed far fewer account pages, or for a shorter stretch, before it was turned off.",
-            "label": "CF-1"
-          },
-          {
-            "addressed_by": [],
-            "factor": "No check was seen that ran the service's tests with monthly-spend-feature on, including an account with no purchases this month, before the flag was switched on in production.",
-            "had_it_been_otherwise": "A test run with the flag on, using an account whose purchases are all from earlier months, would likely have hit the division by zero before any shopper did, and the flag would not have been switched on.",
-            "label": "CF-2"
-          }
-        ],
-        "lessons": {
-          "got_lucky": [],
-          "went_well": [
-            {
-              "item": "The Investigator Agent placed the start of the incident in the minute the flag was switched on, which pointed straight at the change.",
-              "timed_by": "T6"
-            },
-            {
-              "item": "The Mitigator switched monthly-spend-feature off. The change can be put back.",
-              "timed_by": "T18"
-            },
-            {
-              "item": "The Mitigator checked the service and judged the flag revert confirmed: the alert rule had stopped firing.",
-              "timed_by": "T21"
-            },
-            {
-              "item": "The Code-Fix Agent proposed a fix as draft pull request #658 for a person to review.",
-              "timed_by": "T23"
-            }
-          ],
-          "went_wrong": []
-        },
-        "reaches_a_cause": true,
-        "root_cause": "In src/io_shop/spend_summary.py, `average_spend_per_item_this_month` divides the account's spend this month by the number of purchases marked as in the current month, with no answer for an empty list, so for shoppers who have bought before but not this month the path monthly-spend-feature selects (`use_monthly_summary` true, `use_typical_spend` false) raises ZeroDivisionError, which sends the page render into the failure branch of `serve_account_page` in account_page.py.",
-        "still_at_risk": "If monthly-spend-feature is switched back on before a fix is in place, account pages could fail again for shoppers who have not bought anything this month.",
-        "symptom": "Shoppers' account pages failed to load"
+        ]
       },
-      "name": "submit_postmortem",
+      "name": "judge_claims",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkNpSknRnXXcxXnMYdpY",
+  "id": "msg_011Ci1Hac3iQEU1U4nqZwsPi",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -153,15 +172,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 4425
+      "ephemeral_5m_input_tokens": 36192
     },
-    "cache_creation_input_tokens": 4425,
-    "cache_read_input_tokens": 5542,
+    "cache_creation_input_tokens": 36192,
+    "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 6169,
+    "output_tokens": 3231,
     "output_tokens_details": {
-      "thinking_tokens": 3749
+      "thinking_tokens": 1005
     },
     "service_tier": "standard",
     "speed": "standard"

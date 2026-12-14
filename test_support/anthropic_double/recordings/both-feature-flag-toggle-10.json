@@ -1,0 +1,177 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQSpQgKEAgUGAI4AUIIdGhpbmtpbmcSDNZd4JgFDaLPRokNtBoMlXZy1ojJLaf9L9bCIjDRqEpiAHK79T++/4Rxi0SLvyx9v82NcSRhpAGsFvpiJ0J6U00RNbTEcLbkK2KeUGEqwgdyrUX6N7OvnfXSrSIb4ZrC8NfsCX02wIQIAAdBxy2lSGsiOe+r3fDlC9Miv0nmfPimg3NTX0UgGPwSzf6C0yqWUyP0FfTdM723chbKbQxBrSHv2oYMLBWfmGkhNcW5T2l3ZhJvvru6v2oWQqCDkopXCdKDVxuU6Rhrb40FR/MjQ4Fde11h1Pz2mPe6qy7Gxa6msHWYJUxlNavP/qR531n90fQVkAi8Qh3jYie8mZxFa+P90LVCoAYRgrQwPzKsKI1lnuvliBuY1VaU4PYr03YwgGw4AeQjvcpsffoUGcsRI1dJOje6qMP/x73YRbwq7Y2Uu620iUhoZGI9I0k+QzcmRMPjOQweTOIkQymKXnAZB1WwFXPmYn4drypui9cIDPYSzD46oNMhkYjEY4hXfsB5zm/BVNeMOcCNv1av/IEEyg+xynJiTQqYnWZ314DKm2rGqSe6MtB6AoQeBQ0v3t1e9t6EYP3vTO4uVizjq9x4vUK1AX9gRkuuTwZZDEyGIPnKIyPLa1BFgmgoceMYuVf887ES9HOMH0yinHShQ6jbv98tOEpj5+M+eCsOtha0dLHPOjfJpPobY+R401EBXd4cvGk7DwCo0eXg19Zw3m/Rsr1TVz69MooulvGsdTNDSBI063j/O1Bs1Tbl32bTtuyse01wkBBNp/Iqgicy9E4TztkjaeIhuOtyRiJdFxm6yWWUrbXiXeSPfIc8+EYpPr6VPX8BB2HEudzyH9CMNJGrjOhV1VJg9kApg7Zxbvva+4UgAt8XYvnBcT4ZwZliFufR4b2doqGgch/0JPh8XnTHE5tZqCfbExRfZULbHLpNh19coVLUERZn6+yp/zaDuna6VwL62tnWxtvxCxtMahlDKp4ZgMvcvAlFs++vjuATNcbcbvDRwXEuL+n4kpj3ZjY4snhsbwi8bh4/m6t6PUHFvegBfzUqQhB3Yv74HRQFKRKVzjcqriq38XGp7jKhJG/dPWUJXWDHNOwjoCgv/WTe//D0JOSwOFU+GWOq9Cme1WjULtSuOdpCMXsU0+idqvU2rrKmOpit3Je6SJqnVlGn4zd4UefWPyK7z5AUU6A8p4YWf4nTUvA/S73SD5hHnxxXkKpEQMHFw0DzNBlq9HpEs7ClyvroWrZqLGptLwMOe0R2Zuv0tzPgXSEffSYEz3jSgwBe9pvEuSsNdePtFBsOHvcZKVS0cc7DHTfcDjixhrsPPlBctR19O6MS/lPXkweJ9wPcY+Op1Js9l3HHmedA73njmZsxweVTYdNiu6fs9HLtGRgB",
+      "thinking": "I'm checking the draft for any wording that says \"a minute,\" since that phrase is what got flagged. I'm also weighing whether \"the next minute\" or \"that minute\" could trip the same check, and I'm leaning toward rephrasing to avoid the term entirely.\n\nI'm also leaving out \"small share\" as a phrase to check, since it reads fine as written.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01TqaZY4qeKUBPcJRdgatUDy",
+      "input": {
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Require io-shop feature flags to be switched on for a small share of traffic first, and widened only while the error rate stays at its usual level.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Require a test run with a feature flag switched on, covering the code paths it enables, before the flag can be turned on in production.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-3"
+            ],
+            "item": "Add an alert on io-shop's error rate that fires after a shorter wait when the rate rises sharply, alongside the existing HighErrorRate rule.",
+            "type": "detect"
+          },
+          {
+            "answers": [],
+            "item": "Route HighErrorRate on io-shop to an on-call rotation so that a person is paged when it fires.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "Gbac1"
+            ],
+            "ruled_out": [],
+            "step": "Some account page requests failed: the account page error rate rose well above its usual level."
+          },
+          {
+            "cites": [
+              "G5309"
+            ],
+            "ruled_out": [],
+            "step": "Those requests failed with ZeroDivisionError (division by zero) in the spend summary code, src/io_shop/spend_summary.py. This error first appeared at the onset of the incident."
+          },
+          {
+            "cites": [
+              "P1",
+              "G7e5d",
+              "G971b",
+              "Gce95"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T8",
+                  "T9"
+                ],
+                "what": "A deploy: production changes for the day before the onset were read, and the only one that came back was this flag switch. No deploy came back."
+              },
+              {
+                "cites": [
+                  "T15"
+                ],
+                "what": "Another flag change by someone other than Argus: the flag provider's history for the hour before showed only this one."
+              },
+              {
+                "cites": [
+                  "G46bc",
+                  "Gbac1"
+                ],
+                "what": "Shoppers closing the connection: those account page failures already showed up before the onset, while the error rate was at its usual level."
+              }
+            ],
+            "step": "Account page requests had started taking the new monthly spend path because admin switched the feature flag monthly-spend-feature on at {P1.1}. Before the switch, the flag evaluated off. During the minute of the switch, evaluations were split between off and on, and after it they were all on."
+          },
+          {
+            "cites": [
+              "F1",
+              "G5309"
+            ],
+            "ruled_out": [],
+            "step": "With the flag on, the new path divided this month's spend by the number of this month's purchases. According to Code-Fix's reading of the source, that number is zero for a shopper who has bought before but not this month, and the resulting error came back as a failed account page."
+          }
+        ],
+        "cause_in_plain_words": "Switching on a new feature that shows shoppers their monthly spending made some account pages fail, likely because the new calculation divided by the number of purchases made this month, which is zero for a shopper who had not bought anything yet this month.",
+        "cause_rests_on_an_unrun_reading": true,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "monthly-spend-feature went from off to on for all account page traffic at once. No staged rollout to a small share of shoppers, and no rollout gated on the error rate, was seen.",
+            "had_it_been_otherwise": "With a staged rollout, only a small share of shoppers would have reached the failing path, and the rise in errors could have stopped the rollout before it reached everyone.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No test was seen that exercised the code behind monthly-spend-feature with the flag on, including a shopper with no purchases this month, before the flag could be switched on in production.",
+            "had_it_been_otherwise": "A test like that could have raised the division by zero before the flag was switched on, and the flag would not have reached shoppers.",
+            "label": "CF-2"
+          },
+          {
+            "addressed_by": [],
+            "factor": "The alert rule fires only after its condition has held for {rule_waits}, so the rise in account page errors went without an alert for most of the time the service was broken.",
+            "had_it_been_otherwise": "A rule that fired sooner on a sharp rise would have led to the flag being reverted sooner, which would have shortened the time the service was broken.",
+            "label": "CF-3"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent tied the rise in errors to the monthly-spend-feature flag switch and formed C1 from the change history, logs and metrics.",
+              "timed_by": "T13"
+            },
+            {
+              "item": "The Mitigator reverted monthly-spend-feature from on to off. Undoing this change needed no deploy.",
+              "timed_by": "T18"
+            },
+            {
+              "item": "The Mitigator checked the service after the revert and judged it confirmed, since the service was no longer at the incident's level.",
+              "timed_by": "T21"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as draft pull request #668 for a person to review.",
+              "timed_by": "T23"
+            }
+          ],
+          "went_wrong": [
+            "Nobody was paged: no on-call incident was linked to the HighErrorRate alert on io-shop."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "With monthly-spend-feature on, the account page's spend summary worked out a shopper's average spend per item this month by dividing this month's total by the number of purchases made this month. For a shopper who had bought before but not this month, that number is zero, so the division raised ZeroDivisionError and that shopper's account page request failed.",
+        "still_at_risk": "If monthly-spend-feature is switched on again before a fix is in place, account pages could fail again for some shoppers.",
+        "symptom": "Some shoppers' account pages failed to load"
+      },
+      "name": "submit_postmortem",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011Ci1FnBecwNzLssKy7V2QA",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 2151
+    },
+    "cache_creation_input_tokens": 2151,
+    "cache_read_input_tokens": 10102,
+    "inference_geo": "global",
+    "input_tokens": 2,
+    "output_tokens": 2185,
+    "output_tokens_details": {
+      "thinking_tokens": 161
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

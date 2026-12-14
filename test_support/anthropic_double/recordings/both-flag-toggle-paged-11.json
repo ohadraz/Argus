@@ -1,0 +1,50 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQSzgYKEAgUGAI4AUIIdGhpbmtpbmcSDN4X3wVE1Sj3Ut/qxxoMvgZvc1bvkl05E+N9IjA2RpFAX+LIwigyTn8Gz8tmbPu5N6bEVHef9ve+5KbZb9Xk0a7feGzMQhSPPdJpv+8q6wW0zuKuBh8UMPg0rpoKx1HqylnpWpQywDurA6B9s1qMBL0U33jmylDLLWsSWtnH05dhw+do7nQjNz8HsoIPEqZh6GJhjXEDMiBOooaXtEyYgYOmjvh32i6YJb+qNd+AWgjy2VV0TT5Ou1qo6GLS4xnFznc9LEba44WwP2b8YGfP4PcoFEO0Qq0qzrzp6AaVcaI+W0wJvz2XZ87a6tCZuV/7MZPPEjFd1A9jF56phT633A1X9TNVvplSVoTYkOiHrdBI1mbFp3S2zGO+anrOSbmYo1fxNalFVGFQPFXnVWLA+89nfgvpSLAHaNIV8og6phPIkqWwWAQjqxzIMPSBTxqZkzjIxefRwVRwsc4c6SRA4oyrzas3agXqQISa6IeWy8GagnBa1ivcd58ZRgJHFbmyCfaXwuO7nn16pjU5V8B59wNZId/rNYs4BFQZaanwfP/1YoOpknu+IW9zud2mQCR1kah8qN347rOuCswaBrmCjFCWpnY6Wv2FY3O/y5qHKv1vscq1vhe4MML60iPKfLSNdOCCbGs00Gmw1FF4u6n7t+zuCfzXPiqX8Y+und4nCWPo6NtnavDj+85fIzp66Dt4P8nOZo7fYHCK4W2KAbtGx5JUOnY7lHDazdWTtLCp9krtvCpQfwG05qjuuVPceqar3QknmBbF7VjAJHrpOult5wbnkpSGh4MIJOlhT4PFOf1+If811Z147zD8aj0iuDZgwagaOBuBmliInwOiVL8wIC0RUlkrIeP/pe1IydaExq0YXK+eHc1XizL30fYZFmwn66Ni3Yp1bqZAJUG6tKwebLuIaadyKPuuv8Y+PJYWWrUn3my6kdlIv8Vh27ke6msE2yxYMSD8cn6Z37WE9mPD+NbN8fTR8eMlsQQYBsKDycTnq64jOvXTDfFOhTdz6yKubDsN/x3NG9AWfE2T8OANOPeI6LuOEUaFzQvRhnW97MVfw/xlPEq0blPDYykgcHnxVLAT3ksxv8dG+VsYAQ==",
+      "thinking": "I'm ordering the chain as symptom, then error, then the two causes, with the zero-count division last. Tracing back, the error came from the code running once the flag was switched on, and that code failed because it divides by a zero count.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01P6HhyZsz72oCsaTGNoPxge",
+      "input": {
+        "order": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "name": "order_chain",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011Ci1GqicQXyPKVXuYxcAuG",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 1413
+    },
+    "cache_creation_input_tokens": 1413,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 4,
+    "output_tokens": 160,
+    "output_tokens_details": {
+      "thinking_tokens": 102
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}
