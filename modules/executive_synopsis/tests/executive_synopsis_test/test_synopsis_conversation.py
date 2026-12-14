@@ -26,10 +26,10 @@ from core.llm import (
     RequestRejected,
     TurnPaused,
 )
-from core.models import ToolDefinition, ToolResults, Transcript, Turn
+from core.models import FlaggedClaim, ToolDefinition, ToolResults, Transcript, Turn
 from executive_synopsis.synopsis_conversation import OVERVIEW_SCOPE, Overview, the_overview
 from executive_synopsis.synopsis_prompting import OVERVIEW_FIELD, Paging
-from postmortem_writing import Flag, Grounding, GroundingFor
+from postmortem_writing import Grounding, GroundingFor
 
 from executive_synopsis_test.framework.assertions import built_with
 from executive_synopsis_test.framework.builders import (
@@ -547,8 +547,8 @@ def test_the_grounding_reads_the_overview_as_written_against_the_postmortem_and_
         )
 
 
-def _a_flag_on(quote: str) -> Flag:
-    return Flag(quote=quote, rows=(), why=SOME_REASON_IT_IS_NOT, fields=(OVERVIEW_FIELD,))
+def _a_flag_on(quote: str) -> FlaggedClaim:
+    return FlaggedClaim(quote=quote, rows=(), why=SOME_REASON_IT_IS_NOT, fields=(OVERVIEW_FIELD,))
 
 
 def _judged(grounding: AGrounding, expected: list[dict[str, str]]) -> Assertion[Overview]:

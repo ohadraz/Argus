@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
 
-from codefix_agent import FixSettings, fixes_over
+from codefix_agent import FixSettings, explanation_judge_over, fixes_over
 from core import Holding, Settings, SettingsSlice
 from core.anomaly import AnomalyThresholds
 from core.autonomy import admit
@@ -204,12 +204,14 @@ class Models:
     """Whoever answers this process's model calls: every agent's provider, and
     the grounding judge's, which both writers are read by.
 
-    Two, because the judge is reached at an address of its own, and an SDK
-    client is bound to one address.
+    Two, because the grounding judge is reached at an address of its own, and
+    an SDK client is bound to one address. The agents' provider also answers
+    Code-Fix's explanation judge, in the incident's own series - which is why
+    the grounding judge alone has an address of its own.
     """
 
     agents: ModelProvider
-    judge: ModelProvider
+    grounding_judge: ModelProvider
 
 
 @contextmanager
@@ -224,15 +226,15 @@ def the_models_for(settings: AnthropicSettings) -> Generator[Models]:
     nothing imports a root, so the SDK it loads is loaded for this process
     alone.
 
-    The judge's address is settled here, where the process starts, so that what
-    a binding was given - the address each provider reaches, above all - can be
-    told apart in a test that names two. And so one pointed at the agents'
-    stand-in and at nothing for the judge refuses to start rather than judging
-    out of the writer's recordings.
+    The grounding judge's address is settled here, where the process starts,
+    so that what a binding was given - the address each provider reaches, above
+    all - can be told apart in a test that names two. And so one pointed at the
+    agents' stand-in and at nothing for the grounding judge refuses to start
+    rather than judging out of the writer's recordings.
     """
     with (a_provider_at(settings) as agents,
-          a_provider_at(settings.for_the_judge()) as judge):
-        yield Models(agents=agents, judge=judge)
+          a_provider_at(settings.for_the_grounding_judge()) as grounding_judge):
+        yield Models(agents=agents, grounding_judge=grounding_judge)
 
 
 def against(connections: Connections,
@@ -269,8 +271,9 @@ def against(connections: Connections,
 
     `settings` is the deployment's configuration and `vendors` each vendor's,
     handed in by whoever started the process rather than read here. `models` is
-    whoever answers the agents and the judge, opened by the process and handed
-    here rather than built per binding, as the tiers and the store are.
+    whoever answers the agents and the grounding judge, opened by the process
+    and handed here rather than built per binding, as the tiers and the store
+    are.
 
     Which tier answers which question is decided here and nowhere else. A seam
     that is one tool's call is bound to the tier's own method for it; one that
@@ -313,10 +316,10 @@ def against(connections: Connections,
     # question is a fact about the deployment, and the only thing that differs
     # between two incidents is which incident is being written up.
     sources = the_sources_for(settings, vendors, connections, read, thresholds)
-    # The grounding judge both writers are read by, at its own model and
-    # provider.
+    # The grounding judge both writers are read by, at the judges' model and
+    # its own provider.
     judging = partial(build_llm_client,
-                      models.judge,
+                      models.grounding_judge,
                       policy=judge_policy(vendors.model_settings.judge_model,
                                           settings.judge_effort))
 
@@ -434,8 +437,16 @@ def against(connections: Connections,
         # Both tiers, because proposing a fix is the one act that spans them:
         # the repository is read from the process that cannot write, and the
         # branch and the draft pull request come from the one that can (§13).
+        #
+        # Code-Fix's explanation is judged through the agents' provider, so its
+        # judge's answers sit in the incident's own series, in order, at the
+        # judges' model and effort.
         propose_fix=fixes_over(read, write, FixSettings.of(settings, vendors.model_settings),
-                               conversations_through(models.agents), recorder),
+                               conversations_through(models.agents), recorder,
+                               judge=explanation_judge_over(
+                                   conversations_through(models.agents),
+                                   model=vendors.model_settings.judge_model,
+                                   effort=settings.judge_effort)),
         actions_taken=records.actions_taken,
         recall_similar=_recalling(memory, store),
         # Filed whether or not this deployment searches memory: the store is a

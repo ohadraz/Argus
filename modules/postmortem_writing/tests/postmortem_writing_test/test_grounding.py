@@ -17,7 +17,8 @@ answer it was to judge is kept either way.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
+from unittest.mock import Mock, create_autospec
 
 import pytest
 from argus_testkit import (
@@ -25,35 +26,30 @@ from argus_testkit import (
     Kept,
     Scenario,
     all_of,
+    attempting,
     one_record_was_logged,
     the_answer_was,
+    the_same_error_reached_the_caller,
 )
 from core.llm import (
-    RETRIEVED_TEXT_IS_DATA,
-    AnswerTruncated,
-    LLMClient,
-    ModelRefused,
-    ModelUnavailable,
-    RequestRejected,
-    TurnPaused,
-)
-from core.models import Ask, ModelPolicy, Reasoning, ToolDefinition, Transcript, Turn
-from postmortem_writing.answer import WENT_WRONG_FIELD
-from postmortem_writing.grounding import (
     FLAGS_FIELD,
-    JUDGE_BRIEF,
-    JUDGE_CLAIMS,
     JUDGE_TOOL_NAME,
-    NO_REASON_GIVEN,
     QUOTE_FIELD,
+    RETRIEVED_TEXT_IS_DATA,
     ROWS_FIELD,
     SUPPORTED_FIELD,
     WHY_FIELD,
-    Flag,
+    LLMClient,
+    ModelUnavailable,
+)
+from core.models import Ask, FlaggedClaim, ModelPolicy, Reasoning, ToolCall, Transcript, Turn
+from postmortem_writing.answer import WENT_WRONG_FIELD
+from postmortem_writing.grounding import (
+    JUDGE_BRIEF,
+    NO_REASON_GIVEN,
     Grounding,
     faults_of,
     flags_on,
-    is_quoted_in,
     judge_policy,
 )
 from postmortem_writing.prompting import WENT_WRONG_DESCRIPTION
@@ -76,12 +72,17 @@ SOME_LINE_IN_ITS_OWN_WORDS = "Actions it took: none"
 SOME_FIELD = "root_cause"
 SOME_OTHER_FIELD = "still_at_risk"
 SOME_CLAIM = "older flag changes were not read"
+WORDS_THE_ANSWER_DOES_NOT_HOLD = "the flag was switched by hand"
 SOME_OTHER_CLAIM = "Nothing else is at risk"
 SOME_ANSWER = {SOME_FIELD: f"The cause is settled, and {SOME_CLAIM}.",
                SOME_OTHER_FIELD: f"{SOME_OTHER_CLAIM}."}
 SOME_RECORD = (f"[{SOME_ROW}] Read the flag provider's history - 0 {{{SOME_FIGURE}}} flag "
                f"changes, the day before.")
 SOME_REASON = "the flag provider's history was read for the whole day before"
+SOME_OTHER_REASON = "nothing in the record speaks to what else is at risk"
+# Quotes of nothing: every field holds them.
+A_QUOTE_OF_NOTHING = ""
+A_QUOTE_OF_ONLY_SPACING = " \n "
 # Reasons a judge has given that say nothing a writer can act on - the last as
 # a pilot judge wrote one.
 AN_EMPTY_REASON = ""
@@ -90,13 +91,25 @@ A_ONE_WORD_REASON = "x"
 SOME_SCOPE = ("Placeholders in braces are filled in by code and are not judged.",
               "Words said to be another agent's are grounded if that agent said them.")
 
-DONT_CARE_REASON = "dont care"
+# What the failure raised below says.
+SOME_MESSAGE = "the model was overloaded"
+# The words a bug carries: only its identity is read.
+DONT_CARE_MESSAGE = "a bug under the judge"
 THE_JUDGE_S_LOGGER = "postmortem_writing.grounding"
 DID_NOT_ANSWER = "grounding judge did not answer"
 # Whose log a grounding's flags are said in, and in what words: the caller's.
 SOME_LOGGER = "some.writer"
 SOME_LOG_MESSAGE = "some claim not grounded"
 SOME_INCIDENT_ID = "some-incident"
+# What a fault sent back says to the writer, in its words. MIRRORED FROM THE
+# FAULT - NOT ARBITRARY VALUES.
+CORRECTING_IT_IS_ASKED = "correct or hedge this claim"
+NOTHING_ELSE_IS_TO_MOVE = "keep everything else"
+NO_ROW_HOLDS_IT = "no row holds it"
+
+DONT_CARE_CALL_ID = "call-1"
+DONT_CARE_TOKENS = 0
+DONT_CARE_TEXT = ""
 
 
 @pytest.mark.unit
@@ -114,8 +127,8 @@ def test_a_flag_quoting_the_answer_against_rows_the_record_holds_is_kept(
             lambda: _flags_from(a_judge)
         ) \
         .then(
-            _flagged([Flag(quote=SOME_CLAIM, rows=(SOME_ROW,), why=SOME_REASON,
-                           fields=(SOME_FIELD,))])
+            _flagged([FlaggedClaim(quote=SOME_CLAIM, rows=(SOME_ROW,), why=SOME_REASON,
+                                   fields=(SOME_FIELD,))])
         )
 
 
@@ -136,8 +149,8 @@ def test_a_flag_citing_a_label_with_lower_case_letters_is_kept_as_the_record_spe
             lambda: _flags_from(a_judge)
         ) \
         .then(
-            _flagged([Flag(quote=SOME_CLAIM, rows=(SOME_LOG_GROUP,), why=SOME_REASON,
-                           fields=(SOME_FIELD,))])
+            _flagged([FlaggedClaim(quote=SOME_CLAIM, rows=(SOME_LOG_GROUP,), why=SOME_REASON,
+                                   fields=(SOME_FIELD,))])
         )
 
 
@@ -153,27 +166,36 @@ def test_a_flag_citing_no_row_is_kept() -> None:
             lambda: _flags_from(a_judge)
         ) \
         .then(
-            _flagged([Flag(quote=SOME_CLAIM, rows=(), why=SOME_REASON, fields=(SOME_FIELD,))])
+            _flagged([FlaggedClaim(quote=SOME_CLAIM, rows=(), why=SOME_REASON,
+                                   fields=(SOME_FIELD,))])
         )
 
 
 @pytest.mark.unit
-def test_a_flag_quoting_words_the_answer_does_not_hold_is_dropped() -> None:
+def test_a_flag_quoting_words_the_answer_does_not_hold_is_dropped_and_the_rest_kept() -> None:
     # Sent back, it would ask the writer to correct a sentence it never wrote.
+    # Dropped alone: the judge's other flags, before it and after it, are as
+    # good as they were, and stay in the order the judge raised them.
     Scenario() \
         .given(
-            a_judge := _a_judge_flagging(_a_flag("the flag was switched by hand", [SOME_ROW]))
+            a_judge := _a_judge_flagging(_a_flag(SOME_CLAIM, [SOME_ROW]),
+                                         _a_flag(WORDS_THE_ANSWER_DOES_NOT_HOLD, [SOME_ROW]),
+                                         _a_flag(SOME_OTHER_CLAIM, [SOME_OTHER_ROW]))
         ) \
         .when(
             lambda: _flags_from(a_judge)
         ) \
         .then(
-            _flagged([])
+            _flagged([FlaggedClaim(quote=SOME_CLAIM, rows=(SOME_ROW,), why=SOME_REASON,
+                                   fields=(SOME_FIELD,)),
+                      FlaggedClaim(quote=SOME_OTHER_CLAIM, rows=(SOME_OTHER_ROW,),
+                                   why=SOME_REASON, fields=(SOME_OTHER_FIELD,))])
         )
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("nothing", ["", " \n "], ids=["empty", "whitespace"])
+@pytest.mark.parametrize("nothing", [A_QUOTE_OF_NOTHING, A_QUOTE_OF_ONLY_SPACING],
+                         ids=["empty", "whitespace"])
 def test_a_flag_quoting_nothing_is_dropped(nothing: str) -> None:
     # Every field holds the empty string, so a flag quoting it would be sent
     # back against the whole answer.
@@ -204,8 +226,8 @@ def test_a_flag_citing_a_figure_the_record_names_is_kept(figure_as_cited: str) -
             lambda: _flags_from(a_judge)
         ) \
         .then(
-            _flagged([Flag(quote=SOME_CLAIM, rows=(SOME_FIGURE,), why=SOME_REASON,
-                           fields=(SOME_FIELD,))])
+            _flagged([FlaggedClaim(quote=SOME_CLAIM, rows=(SOME_FIGURE,), why=SOME_REASON,
+                                   fields=(SOME_FIELD,))])
         )
 
 
@@ -222,8 +244,8 @@ def test_a_flag_citing_a_line_in_its_own_words_is_kept_without_it() -> None:
             lambda: _flags_from(a_judge)
         ) \
         .then(
-            _flagged([Flag(quote=SOME_CLAIM, rows=(SOME_ROW,), why=SOME_REASON,
-                           fields=(SOME_FIELD,))])
+            _flagged([FlaggedClaim(quote=SOME_CLAIM, rows=(SOME_ROW,), why=SOME_REASON,
+                                   fields=(SOME_FIELD,))])
         )
 
 
@@ -247,73 +269,22 @@ def test_a_flag_citing_a_label_the_record_does_not_have_is_dropped(nobody_s: str
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("quoted", [
-    SOME_CLAIM.upper(),
-    SOME_CLAIM.replace(" ", "  \n "),
-    "older flag changes were ‘not’ read",
-    "older flag changes — were not read"
-], ids=["case", "spacing", "curly-quotes", "dash"])
-def test_a_quote_differing_only_in_case_spacing_quotes_or_dashes_is_the_answer_s(
-        quoted: str) -> None:
-    # A judge that copied a quote with its own typography quoted the answer
-    # all the same, and a true flag lost over a curly quote is a claim nobody
-    # corrects. Quote marks and dashes are left out of the match altogether,
-    # not only made alike: a judge drops them as often as it changes them.
-    an_answer_quoting_and_dashing = {
-        SOME_FIELD: "The cause is settled, and older flag changes were 'not' read.",
-        SOME_OTHER_FIELD: "Older flag changes - were not read."}
+def test_a_quote_differing_from_the_answer_only_in_case_and_dashes_is_the_answer_s() -> None:
+    # How a quote is matched is the kernel's, and its suite says each way a
+    # quote may differ; one here, in capitals with a dash, shows the grounding
+    # keeps a flag whose quote differs so, rather than matching it letter for
+    # letter.
+    a_quote_in_capitals_with_a_dash = SOME_CLAIM.upper().replace(" ", " — ", 1)
 
     Scenario() \
         .given(
-            a_judge := _a_judge_flagging(_a_flag(quoted, [SOME_ROW]))
+            a_judge := _a_judge_flagging(_a_flag(a_quote_in_capitals_with_a_dash, [SOME_ROW]))
         ) \
         .when(
-            lambda: _flags_from(a_judge, answer=an_answer_quoting_and_dashing)
+            lambda: _flags_from(a_judge)
         ) \
         .then(
-            _flagged_once_quoting(quoted)
-        )
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("quoted", [
-    SOME_CLAIM.upper(),
-    SOME_CLAIM.replace(" ", "  \n "),
-    "older flag changes were ‘not’ read",
-    "older flag changes — were not read"
-], ids=["case", "spacing", "curly-quotes", "dash"])
-def test_a_quote_differing_only_in_case_spacing_quotes_or_dashes_is_quoted_in_a_text(
-        quoted: str) -> None:
-    # Asked without a judge too: an eval telling a flag on a planted change
-    # from one on the sentence beside it matches a quote as this code does.
-    a_text_quoting = "The cause is settled, and older flag changes were 'not' read."
-
-    Scenario() \
-        .given(
-            a_text_quoting
-        ) \
-        .when(
-            lambda: is_quoted_in(quoted, a_text_quoting)
-        ) \
-        .then(
-            the_answer_was(expected=True)
-        )
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("quoted", ["the flag was switched by hand", "", " \n "],
-                         ids=["other-words", "empty", "whitespace"])
-def test_words_a_text_does_not_hold_and_nothing_at_all_are_not_quoted_in_it(
-        quoted: str) -> None:
-    Scenario() \
-        .given(
-            SOME_ANSWER[SOME_FIELD]
-        ) \
-        .when(
-            lambda: is_quoted_in(quoted, SOME_ANSWER[SOME_FIELD])
-        ) \
-        .then(
-            the_answer_was(expected=False)
+            _flagged_once_quoting(a_quote_in_capitals_with_a_dash)
         )
 
 
@@ -332,41 +303,8 @@ def test_a_quote_more_than_one_field_holds_names_every_one_of_them() -> None:
             lambda: _flags_from(a_judge, answer=an_answer_saying_it_twice)
         ) \
         .then(
-            _flagged([Flag(quote=SOME_CLAIM, rows=(SOME_ROW,), why=SOME_REASON,
-                           fields=(SOME_FIELD, SOME_OTHER_FIELD))])
-        )
-
-
-@pytest.mark.unit
-def test_an_answer_the_judge_finds_nothing_in_has_no_flags() -> None:
-    Scenario() \
-        .given(
-            a_judge := _a_judge_flagging()
-        ) \
-        .when(
-            lambda: _flags_from(a_judge)
-        ) \
-        .then(
-            _flagged([])
-        )
-
-
-@pytest.mark.unit
-def test_a_claim_the_judge_found_support_for_is_not_flagged() -> None:
-    # The support is the judge's working, said so that it looks for it: what
-    # it found supported is not a fault, whatever rows it names.
-    Scenario() \
-        .given(
-            a_judge := a_model_answering_in_turn({
-                SUPPORTED_FIELD: [_supported(SOME_CLAIM, [SOME_ROW]),
-                                  _supported(SOME_OTHER_CLAIM, [A_ROW_THE_RECORD_DOES_NOT_HAVE])],
-                FLAGS_FIELD: []})
-        ) \
-        .when(
-            lambda: _flags_from(a_judge)
-        ) \
-        .then(
-            _flagged([])
+            _flagged([FlaggedClaim(quote=SOME_CLAIM, rows=(SOME_ROW,), why=SOME_REASON,
+                                   fields=(SOME_FIELD, SOME_OTHER_FIELD))])
         )
 
 
@@ -391,51 +329,17 @@ def test_the_judge_is_asked_with_the_record_the_answer_and_what_is_not_judged() 
 
 
 @pytest.mark.unit
-def test_the_judge_is_offered_its_one_tool() -> None:
-    offered: Kept[list[ToolDefinition]] = Kept()
-
+def test_the_judge_is_asked_with_no_bound_of_the_grounding_s_own() -> None:
+    # As it always was asked: a write-up's judge has no deadline of its own.
     Scenario() \
         .given(
-            a_judge := a_model_answering_in_turn(_judged(), offered_tools=offered)
+            a_judge := _a_judge_whose_calls_are_kept()
         ) \
         .when(
             lambda: _flags_from(a_judge)
         ) \
         .then(
-            _offered_only(offered, JUDGE_TOOL_NAME)
-        )
-
-
-@pytest.mark.unit
-def test_what_the_judge_quotes_and_why_it_flags_are_prose() -> None:
-    # Both lists. A quote is the document's own words, and is matched against
-    # the document as its prose was written out: left as the judge escaped it,
-    # a quote of a sentence with a dash in it would match nothing. And a
-    # flag's reason is read by whoever reviews the write-up.
-    Scenario() \
-        .when(
-            lambda: JUDGE_CLAIMS.prose
-        ) \
-        .then(
-            the_answer_was(frozenset({SUPPORTED_FIELD, FLAGS_FIELD}))
-        )
-
-
-@pytest.mark.unit
-def test_the_judge_must_say_of_every_claim_where_it_is_supported_or_flag_it() -> None:
-    # A judge free to name only what it doubts flags what it skimmed past:
-    # asked for the support of every claim, it looks for it first.
-    offered: Kept[list[ToolDefinition]] = Kept()
-
-    Scenario() \
-        .given(
-            a_judge := a_model_answering_in_turn(_judged(), offered_tools=offered)
-        ) \
-        .when(
-            lambda: _flags_from(a_judge)
-        ) \
-        .then(
-            _offered_requiring(offered, [SUPPORTED_FIELD, FLAGS_FIELD])
+            _asked_with_no_bound(a_judge)
         )
 
 
@@ -527,67 +431,18 @@ def test_the_judge_flags_nobody_paged_said_as_nobody_knowing_or_taking_part() ->
 
 
 @pytest.mark.unit
-def test_the_judge_gives_a_flag_s_reason_before_its_rows() -> None:
-    # A model writes a tool's fields in the order the schema gives them, and a
-    # reason left until after the rows came back empty: written first, it is
-    # what the rows are then chosen to show.
-    offered: Kept[list[ToolDefinition]] = Kept()
-
-    Scenario() \
-        .given(
-            a_judge := a_model_answering_in_turn(_judged(), offered_tools=offered)
-        ) \
-        .when(
-            lambda: _flags_from(a_judge)
-        ) \
-        .then(
-            _a_flag_asked_for_in_order(offered, [QUOTE_FIELD, WHY_FIELD, ROWS_FIELD])
-        )
-
-
-@pytest.mark.unit
-def test_a_judge_answering_in_prose_judges_nothing_and_says_so(
-    caplog: pytest.LogCaptureFixture
-) -> None:
-    # The API will not force the call on these models, so a paragraph can
-    # come back - and in a replay, a missing recording looks the same. Logged,
-    # so a suite can fail a case whose judge never judged.
-    caplog.set_level(logging.WARNING, logger=THE_JUDGE_S_LOGGER)
-
-    Scenario() \
-        .given(
-            a_judge := a_model_answering_in_turn(None)
-        ) \
-        .when(
-            lambda: _flags_from(a_judge)
-        ) \
-        .then(
-            all_of(
-                _flagged([]),
-                one_record_was_logged(caplog, THE_JUDGE_S_LOGGER, logging.WARNING,
-                                      DID_NOT_ANSWER)
-            )
-        )
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("failure", [ModelRefused(DONT_CARE_REASON),
-                                     AnswerTruncated(DONT_CARE_REASON),
-                                     TurnPaused(DONT_CARE_REASON),
-                                     ModelUnavailable(DONT_CARE_REASON),
-                                     RequestRejected(DONT_CARE_REASON)],
-                         ids=["refused", "truncated", "paused", "unavailable", "rejected"])
-def test_a_judge_that_cannot_be_had_judges_nothing_and_says_so(
-    failure: Exception,
+def test_a_judge_that_cannot_be_had_judges_nothing_and_logs_what_failed(
     caplog: pytest.LogCaptureFixture
 ) -> None:
     # The answer is the writer's; the judge only ever sends one back. A judge
-    # nobody could reach is no reason to lose the answer, or the walk.
+    # nobody could reach is no reason to lose the answer, or the walk. Said
+    # with the failure's own words, so the log says what failed. Which failures are a
+    # judge not answering is the kernel's, and its suite says each.
     caplog.set_level(logging.WARNING, logger=THE_JUDGE_S_LOGGER)
 
     Scenario() \
         .given(
-            a_judge := _a_judge_failing_with(failure)
+            a_judge := _a_judge_failing_with(ModelUnavailable(SOME_MESSAGE))
         ) \
         .when(
             lambda: _flags_from(a_judge)
@@ -596,26 +451,50 @@ def test_a_judge_that_cannot_be_had_judges_nothing_and_says_so(
             all_of(
                 _flagged([]),
                 one_record_was_logged(caplog, THE_JUDGE_S_LOGGER, logging.WARNING,
-                                      DID_NOT_ANSWER)
+                                      DID_NOT_ANSWER, values={"failure": SOME_MESSAGE})
             )
         )
 
 
 @pytest.mark.unit
-def test_a_flag_sent_back_asks_for_that_claim_corrected_and_nothing_else_moved() -> None:
-    # A rewrite told to fix one thing has got another wrong that it had
-    # right, so the fault says to keep the rest.
+def test_a_failure_that_is_not_the_judge_s_reaches_the_caller_as_it_was_raised() -> None:
+    # A bug under the judge is not a judge that was silent: read as one, every
+    # write-up would go out unjudged, logged as a judge that did not answer,
+    # and replay green.
+    a_bug = RuntimeError(DONT_CARE_MESSAGE)
+
     Scenario() \
         .given(
-            a_flag := Flag(quote=SOME_CLAIM, rows=(SOME_ROW, SOME_OTHER_ROW), why=SOME_REASON,
-                           fields=(SOME_FIELD,))
+            a_judge := _a_judge_failing_with(a_bug)
         ) \
         .when(
-            lambda: faults_of([a_flag])
+            attempting(lambda: _flags_from(a_judge))
         ) \
         .then(
-            _one_fault_saying(["correct or hedge this claim", "keep everything else",
-                               SOME_CLAIM, SOME_REASON, SOME_ROW, SOME_OTHER_ROW])
+            the_same_error_reached_the_caller(a_bug)
+        )
+
+
+@pytest.mark.unit
+def test_each_flag_sent_back_asks_for_its_claim_corrected_and_nothing_else_moved() -> None:
+    # A rewrite told to fix one thing has got another wrong that it had
+    # right, so each fault says to keep the rest - one fault a flag, in the
+    # order the flags came.
+    Scenario() \
+        .given(
+            flags := [FlaggedClaim(quote=SOME_CLAIM, rows=(SOME_ROW, SOME_OTHER_ROW),
+                                   why=SOME_REASON, fields=(SOME_FIELD,)),
+                      FlaggedClaim(quote=SOME_OTHER_CLAIM, rows=(SOME_LOG_GROUP,),
+                                   why=SOME_OTHER_REASON, fields=(SOME_OTHER_FIELD,))]
+        ) \
+        .when(
+            lambda: faults_of(flags)
+        ) \
+        .then(
+            _faults_saying([CORRECTING_IT_IS_ASKED, NOTHING_ELSE_IS_TO_MOVE, SOME_CLAIM,
+                            SOME_REASON, SOME_ROW, SOME_OTHER_ROW],
+                           [CORRECTING_IT_IS_ASKED, NOTHING_ELSE_IS_TO_MOVE, SOME_OTHER_CLAIM,
+                            SOME_OTHER_REASON, SOME_LOG_GROUP])
         )
 
 
@@ -629,14 +508,14 @@ def test_a_flag_with_no_reason_to_speak_of_is_sent_back_saying_the_record_does_n
     # gives it nothing to correct, so it is told what every flag means.
     Scenario() \
         .given(
-            a_flag := Flag(quote=SOME_CLAIM, rows=(SOME_ROW,), why=no_reason,
-                           fields=(SOME_FIELD,))
+            a_flag := FlaggedClaim(quote=SOME_CLAIM, rows=(SOME_ROW,), why=no_reason,
+                                   fields=(SOME_FIELD,))
         ) \
         .when(
             lambda: faults_of([a_flag])
         ) \
         .then(
-            _one_fault_saying([SOME_CLAIM, NO_REASON_GIVEN, SOME_ROW])
+            _faults_saying([SOME_CLAIM, NO_REASON_GIVEN, SOME_ROW])
         )
 
 
@@ -644,13 +523,13 @@ def test_a_flag_with_no_reason_to_speak_of_is_sent_back_saying_the_record_does_n
 def test_a_flag_citing_no_row_is_sent_back_saying_no_row_holds_it() -> None:
     Scenario() \
         .given(
-            a_flag := Flag(quote=SOME_CLAIM, rows=(), why=SOME_REASON, fields=(SOME_FIELD,))
+            a_flag := FlaggedClaim(quote=SOME_CLAIM, rows=(), why=SOME_REASON, fields=(SOME_FIELD,))
         ) \
         .when(
             lambda: faults_of([a_flag])
         ) \
         .then(
-            _one_fault_saying([SOME_CLAIM, SOME_REASON, "no row"])
+            _faults_saying([SOME_CLAIM, SOME_REASON, NO_ROW_HOLDS_IT])
         )
 
 
@@ -712,19 +591,20 @@ def test_a_grounding_says_each_doubt_in_its_caller_s_log_in_its_caller_s_words(
 ) -> None:
     # Each write-up's doubts in its own log, with the judge's reason: a reader
     # of the postmortem's log looks there, not in the judge's, and the review
-    # names only the claim.
+    # names only the claim. One record a doubt, in the order they were raised.
     caplog.set_level(logging.WARNING, logger=SOME_LOGGER)
 
     Scenario() \
         .given(a_grounding := _a_grounding(
-            judge=_a_judge_flagging(_a_flag(SOME_CLAIM, [SOME_ROW])))) \
+            judge=_a_judge_flagging(_a_flag(SOME_CLAIM, [SOME_ROW]),
+                                    _a_flag(SOME_OTHER_CLAIM, [SOME_OTHER_ROW])))) \
         .when(lambda: a_grounding.doubts_on(SOME_ANSWER)) \
-        .then(one_record_was_logged(caplog, SOME_LOGGER, logging.WARNING, SOME_LOG_MESSAGE,
-                                    values={"incident_id": SOME_INCIDENT_ID,
-                                            "fields": [SOME_FIELD],
-                                            "quote": SOME_CLAIM,
-                                            "rows": [SOME_ROW],
-                                            "why": SOME_REASON}))
+        .then(_the_caller_s_log_said_in_order(caplog, [
+            {"incident_id": SOME_INCIDENT_ID, "fields": [SOME_FIELD], "quote": SOME_CLAIM,
+             "rows": [SOME_ROW], "why": SOME_REASON},
+            {"incident_id": SOME_INCIDENT_ID, "fields": [SOME_OTHER_FIELD],
+             "quote": SOME_OTHER_CLAIM, "rows": [SOME_OTHER_ROW], "why": SOME_REASON}
+        ]))
 
 
 @pytest.mark.unit
@@ -735,8 +615,8 @@ def test_a_grounding_hands_back_the_doubts_its_judge_raised_on_the_answer_kept()
         .given(a_grounding := _a_grounding(
             judge=_a_judge_flagging(_a_flag(SOME_CLAIM, [SOME_ROW])))) \
         .when(lambda: a_grounding.doubts_on(SOME_ANSWER)) \
-        .then(_flagged([Flag(quote=SOME_CLAIM, rows=(SOME_ROW,), why=SOME_REASON,
-                             fields=(SOME_FIELD,))]))
+        .then(_flagged([FlaggedClaim(quote=SOME_CLAIM, rows=(SOME_ROW,), why=SOME_REASON,
+                                     fields=(SOME_FIELD,))]))
 
 
 @pytest.mark.unit
@@ -778,7 +658,7 @@ def test_the_judge_is_asked_the_answer_and_what_is_not_judged_after_the_record_u
                                             not_holding=SOME_RECORD))
 
 
-def _flags_from(judge: LLMClient, answer: dict[str, str] = SOME_ANSWER) -> list[Flag]:
+def _flags_from(judge: LLMClient, answer: dict[str, str] = SOME_ANSWER) -> list[FlaggedClaim]:
     return flags_on(judge, record=SOME_RECORD, answer=answer, rows=SOME_ROWS, scope=SOME_SCOPE)
 
 
@@ -787,12 +667,12 @@ def _a_grounding(*, judge: LLMClient | None) -> Grounding:
                      logger=logging.getLogger(SOME_LOGGER), logged_as=SOME_LOG_MESSAGE)
 
 
-def _nothing_was_logged(caplog: pytest.LogCaptureFixture) -> Assertion[list[Flag]]:
-    def assertion(_: list[Flag]) -> bool:
+def _nothing_was_logged(caplog: pytest.LogCaptureFixture) -> Assertion[list[FlaggedClaim]]:
+    def assertion(_: list[FlaggedClaim]) -> bool:
         if caplog.records:
             raise AssertionError(
                 f"Expected nothing logged, and there were "
-                f"{[record.getMessage() for record in caplog.records]}.")
+                f"[{[record.getMessage() for record in caplog.records]}].")
 
         return True
 
@@ -803,10 +683,6 @@ def _a_flag(quote: str, rows: list[str]) -> dict[str, Any]:
     return {QUOTE_FIELD: quote, ROWS_FIELD: rows, WHY_FIELD: SOME_REASON}
 
 
-def _supported(quote: str, rows: list[str]) -> dict[str, Any]:
-    return {QUOTE_FIELD: quote, ROWS_FIELD: rows}
-
-
 def _judged(*flags: dict[str, Any]) -> dict[str, Any]:
     return {SUPPORTED_FIELD: [], FLAGS_FIELD: list(flags)}
 
@@ -815,47 +691,68 @@ def _a_judge_flagging(*flags: dict[str, Any]) -> LLMClient:
     return a_model_answering_in_turn(_judged(*flags))
 
 
-def _a_judge_failing_with(failure: Exception) -> LLMClient:
-    class Failing:
-        def converse(self,
-                     transcript: Transcript,
-                     tools: list[ToolDefinition],
-                     max_tokens: int | None = None, *,
-                     within: float | None = None) -> Turn:
-            raise failure
+def _a_judge_failing_with(failure: Exception) -> Mock:
+    failing = cast(Mock, create_autospec(LLMClient, instance=True))
+    failing.converse.side_effect = [failure]
 
-    return Failing()
+    return failing
 
 
-def _flagged(expected: list[Flag]) -> Assertion[list[Flag]]:
-    def assertion(flags: list[Flag]) -> bool:
-        if flags != expected:
-            raise AssertionError(f"Expected the flags {expected}, got {flags}.")
+def _a_judge_whose_calls_are_kept() -> Mock:
+    """A judge flagging nothing, whose every call is kept to be read back."""
+    judging = cast(Mock, create_autospec(LLMClient, instance=True))
+    judging.converse.side_effect = [
+        Turn(text=DONT_CARE_TEXT,
+             tool_calls=[ToolCall(id=DONT_CARE_CALL_ID, name=JUDGE_TOOL_NAME, arguments=_judged())],
+             input_tokens=DONT_CARE_TOKENS, output_tokens=DONT_CARE_TOKENS)
+    ]
+
+    return judging
+
+
+def _asked_with_no_bound(judge: Mock) -> Assertion[list[FlaggedClaim]]:
+    def assertion(_: list[FlaggedClaim]) -> bool:
+        bounds = [called.kwargs.get("within") for called in judge.converse.call_args_list]
+
+        if bounds != [None]:
+            raise AssertionError(
+                f"Expected the judge asked once, with no bound, and it was asked with the "
+                f"bounds [{bounds}].")
 
         return True
 
     return assertion
 
 
-def _flagged_once_quoting(quote: str) -> Assertion[list[Flag]]:
-    def assertion(flags: list[Flag]) -> bool:
+def _flagged(expected: list[FlaggedClaim]) -> Assertion[list[FlaggedClaim]]:
+    def assertion(flags: list[FlaggedClaim]) -> bool:
+        if flags != expected:
+            raise AssertionError(f"Expected the flags [{expected}], got [{flags}].")
+
+        return True
+
+    return assertion
+
+
+def _flagged_once_quoting(quote: str) -> Assertion[list[FlaggedClaim]]:
+    def assertion(flags: list[FlaggedClaim]) -> bool:
         if [flag.quote for flag in flags] != [quote]:
             raise AssertionError(
-                f"Expected one flag kept, quoting [{quote}], got {flags}.")
+                f"Expected one flag kept, quoting [{quote}], got [{flags}].")
 
         return True
 
     return assertion
 
 
-def _asked_with(asked: Kept[Transcript], expected: list[str]) -> Assertion[list[Flag]]:
-    def assertion(_: list[Flag]) -> bool:
+def _asked_with(asked: Kept[Transcript], expected: list[str]) -> Assertion[list[FlaggedClaim]]:
+    def assertion(_: list[FlaggedClaim]) -> bool:
         said = "\n".join(exchange.text for exchange in asked.taken[0]
                          if isinstance(exchange, Ask))
         missing = [text for text in expected if text not in said]
         if missing:
             raise AssertionError(
-                f"Expected the judge asked with each of {expected}, and {missing} "
+                f"Expected the judge asked with each of [{expected}], and [{missing}] "
                 f"were not in [{said}].")
 
         return True
@@ -868,26 +765,28 @@ def _the_asks_of(asked: Kept[Transcript]) -> list[Ask]:
 
 
 def _the_first_ask_was_the_record_alone_marked_cached(
-        asked: Kept[Transcript]) -> Assertion[list[Flag]]:
-    def assertion(_: list[Flag]) -> bool:
+        asked: Kept[Transcript]) -> Assertion[list[FlaggedClaim]]:
+    def assertion(_: list[FlaggedClaim]) -> bool:
         asks = _the_asks_of(asked)
 
         if len(asks) != 2:
             raise AssertionError(
                 f"Expected the judge asked in two blocks, the record then the answer, and it "
-                f"was asked in {len(asks)}: {[ask.text for ask in asks]}.")
+                f"was asked in [{len(asks)}]: [{[ask.text for ask in asks]}].")
 
         first = asks[0]
+        misses = []
 
         if SOME_RECORD not in first.text or any(text in first.text
                                                 for text in SOME_ANSWER.values()):
-            raise AssertionError(
-                f"Expected the first block to hold the record and none of the answer, and it "
-                f"held [{first.text}].")
+            misses.append(f"the first block to hold the record and none of the answer, and it "
+                          f"held [{first.text}]")
 
         if not first.cached:
-            raise AssertionError("Expected the record's block marked to be cached, and it was "
-                                 "not.")
+            misses.append("the record's block marked to be cached, and it was not")
+
+        if misses:
+            raise AssertionError(f"Expected {'; and '.join(misses)}.")
 
         return True
 
@@ -895,64 +794,32 @@ def _the_first_ask_was_the_record_alone_marked_cached(
 
 
 def _the_second_ask_held_unmarked(asked: Kept[Transcript], holding: list[str], *,
-                                  not_holding: str) -> Assertion[list[Flag]]:
-    def assertion(_: list[Flag]) -> bool:
+                                  not_holding: str) -> Assertion[list[FlaggedClaim]]:
+    def assertion(_: list[FlaggedClaim]) -> bool:
         asks = _the_asks_of(asked)
 
         if len(asks) != 2:
             raise AssertionError(
                 f"Expected the judge asked in two blocks, the record then the answer, and it "
-                f"was asked in {len(asks)}: {[ask.text for ask in asks]}.")
+                f"was asked in [{len(asks)}]: [{[ask.text for ask in asks]}].")
 
         second = asks[1]
         missing = [text for text in holding if text not in second.text]
+        misses = []
 
-        if missing or not_holding in second.text:
-            raise AssertionError(
-                f"Expected the second block to hold each of {holding} and not the record; "
-                f"{missing} were missing from [{second.text}].")
+        if missing:
+            misses.append(f"the second block to hold each of [{holding}], and [{missing}] were "
+                          f"missing from [{second.text}]")
+
+        if not_holding in second.text:
+            misses.append(f"the second block not to hold the record [{not_holding}], and it "
+                          f"held [{second.text}]")
 
         if second.cached:
-            raise AssertionError("Expected the answer's block left unmarked, and it was marked "
-                                 "to be cached.")
+            misses.append("the answer's block left unmarked, and it was marked to be cached")
 
-        return True
-
-    return assertion
-
-
-def _offered_only(offered: Kept[list[ToolDefinition]], name: str) -> Assertion[list[Flag]]:
-    def assertion(_: list[Flag]) -> bool:
-        names = [tool.name for tool in offered.taken[0]]
-        if names != [name]:
-            raise AssertionError(f"Expected the judge offered only [{name}], got {names}.")
-
-        return True
-
-    return assertion
-
-
-def _offered_requiring(offered: Kept[list[ToolDefinition]],
-                       fields: list[str]) -> Assertion[list[Flag]]:
-    def assertion(_: list[Flag]) -> bool:
-        required = [list(tool.required) for tool in offered.taken[0]]
-        if required != [fields]:
-            raise AssertionError(
-                f"Expected the judge's one tool to require {fields}, got {required}.")
-
-        return True
-
-    return assertion
-
-
-def _a_flag_asked_for_in_order(offered: Kept[list[ToolDefinition]],
-                               fields: list[str]) -> Assertion[list[Flag]]:
-    def assertion(_: list[Flag]) -> bool:
-        asked_for = [list(tool.properties[FLAGS_FIELD]["items"]["properties"])
-                     for tool in offered.taken[0]]
-        if asked_for != [fields]:
-            raise AssertionError(
-                f"Expected a flag asked for as {fields}, in that order, got {asked_for}.")
+        if misses:
+            raise AssertionError(f"Expected {'; and '.join(misses)}.")
 
         return True
 
@@ -963,20 +830,58 @@ def _says(expected: str) -> Assertion[str]:
     def assertion(brief: str) -> bool:
         if expected not in " ".join(brief.split()):
             raise AssertionError(f"Expected the judge's brief to say [{expected}], and it "
-                                 f"did not.")
+                                 f"said [{brief}].")
 
         return True
 
     return assertion
 
 
-def _one_fault_saying(expected: list[str]) -> Assertion[list[str]]:
+def _faults_saying(*expected: list[str]) -> Assertion[list[str]]:
+    """One fault for each of `expected`, in order, each saying every text in
+    its list."""
     def assertion(faults: list[str]) -> bool:
-        missing = [text for text in expected if len(faults) != 1 or text not in faults[0]]
-        if missing:
+        if len(faults) != len(expected):
             raise AssertionError(
-                f"Expected one fault saying each of {expected}, and {missing} were "
-                f"not in {faults}.")
+                f"Expected [{len(expected)}] faults, saying [{list(expected)}] in order, and "
+                f"there were [{len(faults)}]: [{faults}].")
+
+        misses = [f"fault [{index}] to say each of [{texts}], and [{missing}] were not in "
+                  f"[{fault}]"
+                  for index, (texts, fault) in enumerate(zip(expected, faults, strict=True))
+                  if (missing := [text for text in texts if text not in fault])]
+
+        if misses:
+            raise AssertionError(f"Expected {'; and '.join(misses)}.")
+
+        return True
+
+    return assertion
+
+
+def _the_caller_s_log_said_in_order(
+        caplog: pytest.LogCaptureFixture,
+        expected: list[dict[str, object]]) -> Assertion[list[FlaggedClaim]]:
+    """One WARNING record in the caller's log, in its words, for each of
+    `expected`, in order, each carrying every value in it."""
+    def assertion(_: list[FlaggedClaim]) -> bool:
+        said = [record for record in caplog.records
+                if record.name == SOME_LOGGER and record.levelno == logging.WARNING
+                and record.getMessage() == SOME_LOG_MESSAGE]
+
+        if len(said) != len(expected):
+            raise AssertionError(
+                f"Expected [{len(expected)}] records from [{SOME_LOGGER}] saying "
+                f"[{SOME_LOG_MESSAGE}], and there were [{len(said)}]: "
+                f"[{[record.__dict__ for record in said]}].")
+
+        misses = [f"record [{index}] to carry [{values}], and it carried [{carried}]"
+                  for index, (values, record) in enumerate(zip(expected, said, strict=True))
+                  if (carried := {name: getattr(record, name, None) for name in values})
+                  != values]
+
+        if misses:
+            raise AssertionError(f"Expected {'; and '.join(misses)}.")
 
         return True
 

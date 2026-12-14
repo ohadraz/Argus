@@ -58,6 +58,7 @@ from core.models import (
     DeploymentChanges,
     FileAsItRan,
     FileRead,
+    FlaggedClaim,
     OpenedPullRequest,
     RevisionSource,
     Side,
@@ -96,7 +97,6 @@ from postmortem_writing.conversation import (
     AskingStopped,
     answer_worth_writing,
 )
-from postmortem_writing.grounding import Flag
 from postmortem_writing.log_groups import grouped
 from postmortem_writing.ordering import ORDER_FIELD
 
@@ -2253,8 +2253,8 @@ def test_a_doubt_on_the_summary_s_instant_is_kept_with_the_day_said_off_the_page
     # A doubt quoting it is kept as the summary says it: in an incident Argus
     # stopped the day after, with its line's day.
     some_still_at_risk = "The fault anchored at {T1.2} is still in place."
-    the_doubt_as_quoted = Flag(quote=some_still_at_risk, rows=(), why=SOME_REASON_IT_IS_NOT,
-                               fields=(STILL_AT_RISK_FIELD,))
+    the_doubt_as_quoted = FlaggedClaim(quote=some_still_at_risk, rows=(), why=SOME_REASON_IT_IS_NOT,
+                                       fields=(STILL_AT_RISK_FIELD,))
 
     Scenario() \
         .given(
@@ -2614,9 +2614,9 @@ def test_a_rule_out_after_one_code_drops_is_still_held_to_the_rules() -> None:
         )
 
 
-def _a_flag_on(quote: str) -> Flag:
+def _a_flag_on(quote: str) -> FlaggedClaim:
     """A flag on `quote` in the root cause, against no row."""
-    return Flag(quote=quote, rows=(), why=SOME_REASON_IT_IS_NOT, fields=(ROOT_CAUSE_FIELD,))
+    return FlaggedClaim(quote=quote, rows=(), why=SOME_REASON_IT_IS_NOT, fields=(ROOT_CAUSE_FIELD,))
 
 
 def _as_the_judge_reads(answer: Mapping[str, str]) -> str:
@@ -2664,7 +2664,7 @@ def _not_asked_for_doubts(grounding: AGrounding) -> Assertion[Reading]:
     return assertion
 
 
-def _doubting_exactly(expected: list[Flag]) -> Assertion[Reading]:
+def _doubting_exactly(expected: list[FlaggedClaim]) -> Assertion[Reading]:
     """That the answer kept carries exactly these doubts, apart from its faults."""
     def assertion(reading: Reading) -> bool:
         if list(reading.doubts) != expected:

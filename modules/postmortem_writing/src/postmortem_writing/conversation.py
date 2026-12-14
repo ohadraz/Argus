@@ -28,6 +28,7 @@ from core.models import (
     Ask,
     ChangeKind,
     CitedChange,
+    FlaggedClaim,
     OpenedPullRequest,
     ThreadMessage,
     TimelineEntry,
@@ -73,7 +74,7 @@ from postmortem_writing.figures_written import (
     written_in,
     written_in_with_every_day,
 )
-from postmortem_writing.grounding import Flag, Flagging, Grounding, GroundingFor, faults_of
+from postmortem_writing.grounding import Flagging, Grounding, GroundingFor, faults_of
 from postmortem_writing.labels import (
     ACTION_PREFIX,
     AS_IT_RAN_PREFIX,
@@ -155,7 +156,7 @@ class Answered(NamedTuple):
     answer: SubmittedPostmortem
     faults: list[str]
     stopped: AskingStopped | None = None
-    doubts: Sequence[Flag] = ()
+    doubts: Sequence[FlaggedClaim] = ()
 
 
 def answer_worth_writing(llm: LLMClient,
@@ -250,7 +251,7 @@ def answer_worth_writing(llm: LLMClient,
         # Judged only where the checks passed, and its flags sent back only
         # where they never were: a claim told once and written again is kept,
         # and doubted for the review.
-        doubts: list[Flag] = []
+        doubts: list[FlaggedClaim] = []
         if second.faults:
             found = second.faults
         elif _GROUNDING not in told:
@@ -290,9 +291,9 @@ def answer_worth_writing(llm: LLMClient,
                          grounding.doubts_on(third.shown), figures, off_the_page))
 
 
-def _as_the_page_says(doubts: list[Flag],
+def _as_the_page_says(doubts: list[FlaggedClaim],
                       figures: dict[str, Figure],
-                      off_the_page: date | None) -> list[Flag]:
+                      off_the_page: date | None) -> list[FlaggedClaim]:
     """Each doubt's quote with the figures it names written in, as the page
     says its sentence: the judge quotes the answer as it reads it, placeholders
     kept, and a reader of the review shown `{Gbac1.7}` cannot find the sentence
@@ -366,7 +367,7 @@ def _finished(llm: LLMClient,
               reading: tuple[SubmittedPostmortem, list[str]],
               *,
               cause_asked: bool,
-              doubts: Sequence[Flag] = ()) -> Answered:
+              doubts: Sequence[FlaggedClaim] = ()) -> Answered:
     """The answer kept: its chain in order, and - where the model was not asked
     what the cause was - the cause fields as the document writes them, with
     the judge's doubts on it."""

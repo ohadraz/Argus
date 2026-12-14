@@ -15,9 +15,9 @@ from typing import Any, NamedTuple
 
 from argus_testkit import Kept
 from core.llm import LLMClient
-from core.models import ToolCall, ToolDefinition, Transcript, Turn
+from core.models import FlaggedClaim, ToolCall, ToolDefinition, Transcript, Turn
 from incident_cost import MoneySources, PayBand, PayBands, Rates, RateTable
-from postmortem_writing import Flag, Flagging
+from postmortem_writing import Flagging
 
 DONT_CARE_WORKING_YEAR = 2080.0
 SOME_CURRENCY = "usd"
@@ -154,7 +154,7 @@ class AGrounding:
     judge and every answer it is asked for its doubts on, and flags each answer
     it judges as the next of `flags` says."""
 
-    def __init__(self, flags: Sequence[list[Flag]]) -> None:
+    def __init__(self, flags: Sequence[list[FlaggedClaim]]) -> None:
         self._flags = list(flags)
         self.built: Kept[Built] = Kept()
         self.judged: Kept[dict[str, str]] = Kept()
@@ -166,19 +166,19 @@ class AGrounding:
         self.built.take(Built(judge, record, rows, scope, incident_id, logger.name, logged_as))
         return self
 
-    def flags_on(self, answer: Mapping[str, str]) -> list[Flag]:
+    def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
         self.judged.take(dict(answer))
         if not self._flags:
             raise AssertionError("The grounding was asked to judge more times than the test "
                                  "expected.")
         return self._flags.pop(0)
 
-    def doubts_on(self, answer: Mapping[str, str]) -> list[Flag]:
+    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
         self.doubted.take(dict(answer))
         return []
 
 
-def a_grounding_flagging(*flags: list[Flag]) -> AGrounding:
+def a_grounding_flagging(*flags: list[FlaggedClaim]) -> AGrounding:
     """A grounding flagging the first answer it judges with the first of
     `flags`, the second with the second, and so on."""
     return AGrounding(flags)

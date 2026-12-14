@@ -49,6 +49,7 @@ from core.models import (
     ContributingFactor,
     FailureMode,
     FileAsItRan,
+    FlaggedClaim,
     LatencyHarm,
     Lessons,
     OpenedPullRequest,
@@ -79,7 +80,6 @@ from postmortem_writing.citations import (
 from postmortem_writing.conversation import Answered, AskingStopped, answer_worth_writing
 from postmortem_writing.detection_lesson import the_detection_lesson
 from postmortem_writing.estimate import DemandLevels, LatencyLevels, LoadLevels
-from postmortem_writing.grounding import Flag
 from postmortem_writing.log_groups import grouped
 from postmortem_writing.measuring import Measurements, measure
 from postmortem_writing.reviewing import review_of
@@ -528,10 +528,10 @@ def test_the_review_is_handed_what_the_judge_doubts_by_the_answer_s_words_apart_
         .given(
             an_answer_the_judge_doubts := _asking_that_answers(
                 a_submitted_answer(),
-                doubts=[Flag(quote=some_claim, rows=(), why=dont_care_reason,
-                             fields=(ROOT_CAUSE_FIELD,)),
-                        Flag(quote=another_claim, rows=(), why=dont_care_reason,
-                             fields=(ROOT_CAUSE_FIELD,))])
+                doubts=[FlaggedClaim(quote=some_claim, rows=(), why=dont_care_reason,
+                                     fields=(ROOT_CAUSE_FIELD,)),
+                        FlaggedClaim(quote=another_claim, rows=(), why=dont_care_reason,
+                                     fields=(ROOT_CAUSE_FIELD,))])
         ) \
         .when(
             lambda: write_postmortem(an_evidence_bundle(),
@@ -2115,7 +2115,7 @@ def _reports_the_readings(deploys: ChannelReading, flags: ChannelReading,
 def _asking_that_answers(answer: SubmittedPostmortem,
                          faults: list[str] | None = None,
                          stopped: AskingStopped | None = None,
-                         doubts: list[Flag] | None = None) -> MagicMock:
+                         doubts: list[FlaggedClaim] | None = None) -> MagicMock:
     asking = create_autospec(answer_worth_writing)
     asking.return_value = Answered(answer, faults if faults is not None else [], stopped,
                                    doubts if doubts is not None else [])

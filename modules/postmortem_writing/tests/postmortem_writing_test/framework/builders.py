@@ -27,6 +27,7 @@ from core.models import (
     AlertRuleStanding,
     ChangeEvent,
     ChannelReading,
+    FlaggedClaim,
     Meaning,
     MetricBucket,
     OpenedPullRequest,
@@ -91,7 +92,7 @@ from postmortem_writing.estimate import (
     RuleSeriesLevels,
     RuleSeriesSpan,
 )
-from postmortem_writing.grounding import Flag, Flagging
+from postmortem_writing.grounding import Flagging
 from postmortem_writing.measuring import Measurements
 from postmortem_writing.sources import (
     AlertRule,
@@ -1094,7 +1095,9 @@ class AGrounding:
     it judges as the next of `flags` says, and doubts every answer kept with
     `doubting`."""
 
-    def __init__(self, flags: Sequence[list[Flag]], doubting: Sequence[Flag] = ()) -> None:
+    def __init__(self,
+                 flags: Sequence[list[FlaggedClaim]],
+                 doubting: Sequence[FlaggedClaim] = ()) -> None:
         self._flags = list(flags)
         self._doubts = list(doubting)
         self.built: Kept[Built] = Kept()
@@ -1107,19 +1110,20 @@ class AGrounding:
         self.built.take(Built(judge, record, rows, scope, incident_id, logger.name, logged_as))
         return self
 
-    def flags_on(self, answer: Mapping[str, str]) -> list[Flag]:
+    def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
         self.judged.take(dict(answer))
         if not self._flags:
             raise AssertionError("The grounding was asked to judge more times than the test "
                                  "expected.")
         return self._flags.pop(0)
 
-    def doubts_on(self, answer: Mapping[str, str]) -> list[Flag]:
+    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
         self.doubted.take(dict(answer))
         return list(self._doubts)
 
 
-def a_grounding_flagging(*flags: list[Flag], doubting: Sequence[Flag] = ()) -> AGrounding:
+def a_grounding_flagging(*flags: list[FlaggedClaim],
+                         doubting: Sequence[FlaggedClaim] = ()) -> AGrounding:
     """A grounding flagging the first answer it judges with the first of
     `flags`, the second with the second, and so on - and doubting the answer
     kept with `doubting`, none unless said."""

@@ -34,10 +34,10 @@ from typing import Any, Final
 from anthropic_double import questions, recordings
 
 # The model doubles a replay starts, each reported under its role in every
-# case's line: the walk's, the postmortem judge's and the intent reader's. The
+# case's line: the walk's, the grounding judge's and the intent reader's. The
 # writer leaves out a double it could not reach rather than failing the case,
 # so a line without one says nothing about that double's recordings.
-_THE_ROLES: Final = frozenset({"walk", "judge", "intent"})
+_THE_ROLES: Final = frozenset({"walk", "grounding_judge", "intent"})
 
 
 def main(paths: list[str]) -> int:

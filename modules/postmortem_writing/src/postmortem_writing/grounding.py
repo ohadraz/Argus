@@ -38,36 +38,23 @@ from collections.abc import Mapping, Sequence
 from typing import Final, Protocol
 
 from core.llm import (
+    JUDGE_TOOL_NAME,
     RETRIEVED_TEXT_IS_DATA,
+    JudgeDidNotAnswer,
     LLMClient,
-    ModelDidNotAnswer,
-    ModelUnavailable,
-    RequestRejected,
-    the_call,
+    is_quoted_in,
+    the_claims_flagged,
 )
-from core.models import Ask, ModelPolicy, Reasoning, ToolDefinition, Transcript
-from pydantic import BaseModel, ValidationError
+from core.models import Ask, FlaggedClaim, ModelPolicy, Reasoning, Transcript
 
 from postmortem_writing.answer import WENT_WRONG_FIELD
 from postmortem_writing.prompting import WENT_WRONG_DESCRIPTION
 
 logger = logging.getLogger(__name__)
 
-JUDGE_TOOL_NAME: Final = "judge_claims"
-SUPPORTED_FIELD: Final = "supported"
-FLAGS_FIELD: Final = "flags"
-QUOTE_FIELD: Final = "quote"
-ROWS_FIELD: Final = "rows"
-WHY_FIELD: Final = "why"
-
 # What the log says when no grounding happened, for whatever reason.
 DID_NOT_ANSWER: Final = "grounding judge did not answer"
 
-# Left out of a quote before it is looked for: quote marks and dashes of every
-# kind a model writes.
-_TYPOGRAPHY: Final = re.compile("[\"'`\u2018\u2019\u201c\u201d\u00ab\u00bb"
-                                "\\-\u2010\u2011\u2012\u2013\u2014\u2015\u2212]")
-_SPACING: Final = re.compile(r"\s+")
 # What a judge may wrap a row's label or a figure's name in, as the brief
 # prints them.
 _AROUND_A_LABEL: Final = "[]{} \t\n"
@@ -176,69 +163,6 @@ JUDGE_BRIEF: Final = "\n".join([
     f"Answer by calling {JUDGE_TOOL_NAME} once, with every claim you judged."
 ])
 
-JUDGE_CLAIMS: Final = ToolDefinition(
-    name=JUDGE_TOOL_NAME,
-    description=(
-        "Submit every claim in the document, each either as supported or as flagged. "
-        "Supported: the document's own words, quoted exactly, and the record's rows that "
-        "support it. Flagged: the document's own words, quoted exactly, why, and the "
-        "record's rows that contradict it (none where no row speaks to it at all). Empty "
-        "lists say the document makes no claim to judge."
-    ),
-    properties={
-        SUPPORTED_FIELD: {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    QUOTE_FIELD: {"type": "string"},
-                    ROWS_FIELD: {"type": "array", "items": {"type": "string"}}
-                },
-                "required": [QUOTE_FIELD, ROWS_FIELD]
-            }
-        },
-        FLAGS_FIELD: {
-            "type": "array",
-            "items": {
-                "type": "object",
-                # The reason before the rows: properties are written in the
-                # schema's order, and a reason left to the end of a flag came
-                # back empty.
-                "properties": {
-                    QUOTE_FIELD: {"type": "string"},
-                    WHY_FIELD: {
-                        "type": "string",
-                        "description": "One sentence: what the record holds instead. Never "
-                                       "empty."
-                    },
-                    ROWS_FIELD: {"type": "array", "items": {"type": "string"}}
-                },
-                "required": [QUOTE_FIELD, WHY_FIELD, ROWS_FIELD]
-            }
-        }
-    },
-    required=[SUPPORTED_FIELD, FLAGS_FIELD],
-    # Both: a quote is the document's own words, matched against the document
-    # as its prose was repaired, and a reason is said to a reader.
-    prose=frozenset({SUPPORTED_FIELD, FLAGS_FIELD})
-)
-
-
-class Flag(BaseModel):
-    """One claim the judge found the record does not support, as kept: its
-    quote and reason as the judge wrote them, its rows as the record labels
-    them, and the fields of the answer that hold it, found by code."""
-
-    quote: str
-    rows: tuple[str, ...]
-    why: str
-    fields: tuple[str, ...] = ()
-
-
-class _Submitted(BaseModel):
-    flags: list[Flag]
-
-
 def judge_policy(model: str, effort: Reasoning) -> ModelPolicy:
     """The judge's model at the deployment's choice of model and effort, under
     its standing brief, for one tool call per turn: the record and the answer
@@ -252,7 +176,7 @@ def flags_on(judge: LLMClient,
              record: str,
              answer: Mapping[str, str],
              rows: frozenset[str],
-             scope: Sequence[str]) -> list[Flag]:
+             scope: Sequence[str]) -> list[FlaggedClaim]:
     """Every claim in `answer` the judge finds `record` does not support,
     less those code can tell the judge got wrong.
 
@@ -263,22 +187,12 @@ def flags_on(judge: LLMClient,
     What the judge found supported is its working, and is not read.
     """
     try:
-        turn = judge.converse(_asked(record, answer, scope), [JUDGE_CLAIMS])
-    except (ModelDidNotAnswer, ModelUnavailable, RequestRejected) as failure:
+        flagged = the_claims_flagged(judge.converse, _asked(record, answer, scope))
+    except JudgeDidNotAnswer as failure:
         logger.warning(DID_NOT_ANSWER, extra={"failure": str(failure)})
         return []
 
-    call = the_call(turn, JUDGE_TOOL_NAME)
-    if call is None:
-        logger.warning(DID_NOT_ANSWER, extra={"failure": "it answered without the call"})
-        return []
-    try:
-        submitted = _Submitted.model_validate(call.arguments)
-    except ValidationError as malformed:
-        logger.warning(DID_NOT_ANSWER, extra={"failure": str(malformed)})
-        return []
-
-    return [kept for flag in submitted.flags
+    return [kept for flag in flagged
             if (kept := _kept(flag, answer, rows, record)) is not None]
 
 
@@ -286,9 +200,9 @@ class Flagging(Protocol):
     """What a write-up's attempts call on: the flags on an answer, and the
     doubts on the answer kept."""
 
-    def flags_on(self, answer: Mapping[str, str]) -> list[Flag]: ...
+    def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]: ...
 
-    def doubts_on(self, answer: Mapping[str, str]) -> list[Flag]: ...
+    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]: ...
 
 
 class GroundingFor(Protocol):
@@ -335,14 +249,14 @@ class Grounding:
         self._logger = logger
         self._logged_as = logged_as
 
-    def flags_on(self, answer: Mapping[str, str]) -> list[Flag]:
+    def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
         """The judge's flags on `answer`, or none where there is no judge."""
         if self._judge is None:
             return []
         return flags_on(self._judge, record=self._record, answer=answer, rows=self._rows,
                         scope=self._scope)
 
-    def doubts_on(self, answer: Mapping[str, str]) -> list[Flag]:
+    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim]:
         """The judge's flags on `answer`, the answer kept: each said in the
         writer's log with the judge's reason, and handed back for the review,
         where a person settles it."""
@@ -356,7 +270,7 @@ class Grounding:
         return doubts
 
 
-def faults_of(flags: Sequence[Flag]) -> list[str]:
+def faults_of(flags: Sequence[FlaggedClaim]) -> list[str]:
     """Each flag as a fault sent back to the writer: that one claim to
     correct or hedge, and the rest kept as it is.
 
@@ -375,10 +289,10 @@ def _against(rows: tuple[str, ...]) -> str:
     return f"against {', '.join(rows)}" if rows else "no row holds it"
 
 
-def _kept(flag: Flag,
+def _kept(flag: FlaggedClaim,
           answer: Mapping[str, str],
           rows: frozenset[str],
-          record: str) -> Flag | None:
+          record: str) -> FlaggedClaim | None:
     """The flag with its rows as the record names them and the fields that
     hold its quote, or nothing where it quotes nothing the answer says or
     cites a label the record does not have.
@@ -391,10 +305,6 @@ def _kept(flag: Flag,
     the record never names is the judge citing what nobody recorded, and the
     flag goes with it. Anything else is a line without a label named in its
     own words, as the brief allows: left out of the rows, and the flag kept."""
-    quoted = _as_compared(flag.quote)
-    if not quoted:
-        return None
-
     named = ({figure.upper(): figure for figure in _A_FIGURE.findall(record)}
              | {row.upper(): row for row in rows})
     cited: list[str] = []
@@ -411,21 +321,6 @@ def _kept(flag: Flag,
         return None
 
     return flag.model_copy(update={"rows": tuple(cited), "fields": fields})
-
-
-def is_quoted_in(quote: str, text: str) -> bool:
-    """Whether `text` holds `quote`, matched as a reader would match it - case,
-    spacing, quote marks and dashes left out. A quote of nothing is in no text:
-    every text holds the empty string, so it would quote all of them."""
-    quoted = _as_compared(quote)
-
-    return bool(quoted) and quoted in _as_compared(text)
-
-
-def _as_compared(text: str) -> str:
-    """Text as a quote is matched in it: folded, its quote marks and dashes
-    left out, and its spacing made single."""
-    return _SPACING.sub(" ", _TYPOGRAPHY.sub(" ", text.casefold())).strip()
 
 
 def _asked(record: str, answer: Mapping[str, str], scope: Sequence[str]) -> Transcript:

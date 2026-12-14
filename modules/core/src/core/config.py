@@ -406,10 +406,13 @@ class Settings(BaseSettings):
     # a relay that is down or behind costs a write-up. 0 is for a deployment
     # with no relay, where there is nobody to wait for.
     postmortem_waits_for_the_relay_seconds: float = Field(default=30.0, ge=0.0)
-    # The grounding judge, which reads a write-up and an overview against what
-    # they were written from, thinking: checking each claim against a record is
-    # reasoning, and a judge at low effort, which did not think, flagged claims
-    # its own record supported in every write-up of the pilot.
+    # Both judges - the grounding judge, which reads a write-up and an overview
+    # against what they were written from, and Code-Fix's explanation judge,
+    # which reads an explanation against what Code-Fix was handed and read -
+    # thinking: checking each claim against a record is reasoning, and a judge
+    # at low effort, which did not think, flagged claims its own record
+    # supported in every write-up of the pilot. The explanation judge was
+    # measured at this effort too.
     judge_effort: Reasoning = Field(default=Reasoning.MEDIUM)
 
     # How hard the model classifying what a person wrote in an incident's

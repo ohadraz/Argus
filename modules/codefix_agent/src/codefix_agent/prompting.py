@@ -388,9 +388,10 @@ class ProposedFile(BaseModel):
 class SubmittedFix(BaseModel):
     """What the model submitted, said as fields rather than as a mapping.
 
-    Every field is optional, because finding out what is missing is the point: a
-    field the model left out is a fault to send back to it, not an answer that
-    failed to arrive. `None` means unanswered.
+    Every field is optional, so a submission missing any of them still parses.
+    A summary or explanation left out is `None`, and is published with a stated
+    default - the incident in the title, "no explanation was given" in the
+    body. `files` left out is an empty patch, read as below.
 
     An empty `files` is a real answer and not a malformed one - "I looked and
     there is nothing here to change" is a conclusion a human acts on, and is
@@ -471,6 +472,25 @@ class SubmittedFix(BaseModel):
         ]
 
 
+# What the explanation is written under, as `submit_fix` describes the field -
+# named because its judge reads the explanation against it too.
+EXPLANATION_INSTRUCTION: Final = (
+    "Why this is the fix: what the fault was, why the code behaved "
+    "that way, and why this change ends it. Written for the person "
+    "who has to approve it. Say what the code does and why: what the "
+    "incident did - how many requests or evaluations it reached, and "
+    "how far a rate moved - is the investigation's to say, not yours "
+    "to restate. Nothing will have run your test or your "
+    "fix when this is read: say what the test is written to show and "
+    "what the change should do, never that the test fails or that the "
+    "fix works. Say what a file says only of the file that says it, "
+    "naming it by its path. Say what each piece of code does only as "
+    "its own lines do it, with the conditions they do it under - no "
+    "wider than the code you read, and nothing of code you did not "
+    "read. Say of several pieces at once only what each one's own "
+    "lines do."
+)
+
 SUBMIT_FIX = ToolDefinition(
     name=SUBMIT_TOOL_NAME,
     description=(
@@ -492,22 +512,7 @@ SUBMIT_FIX = ToolDefinition(
         },
         EXPLANATION_FIELD: {
             "type": "string",
-            "description": (
-                "Why this is the fix: what the fault was, why the code behaved "
-                "that way, and why this change ends it. Written for the person "
-                "who has to approve it. Say what the code does and why: what the "
-                "incident did - how many requests or evaluations it reached, and "
-                "how far a rate moved - is the investigation's to say, not yours "
-                "to restate. Nothing will have run your test or your "
-                "fix when this is read: say what the test is written to show and "
-                "what the change should do, never that the test fails or that the "
-                "fix works. Say what a file says only of the file that says it, "
-                "naming it by its path. Say what each piece of code does only as "
-                "its own lines do it, with the conditions they do it under - no "
-                "wider than the code you read, and nothing of code you did not "
-                "read. Say of several pieces at once only what each one's own "
-                "lines do."
-            )
+            "description": EXPLANATION_INSTRUCTION
         },
         FILES_FIELD: {
             "type": "array",

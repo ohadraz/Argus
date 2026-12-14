@@ -77,6 +77,7 @@ from anthropic_double.recordings import (
     save,
     save_arrival,
 )
+from codefix_agent import SUBMIT_FIX
 from core import get_settings, to_iso, utc_now
 from core.events import (
     ActionRecommended,
@@ -89,6 +90,7 @@ from core.events import (
     SimilarIncidentsRecalled,
     VerdictReached,
 )
+from core.llm import FLAGS_FIELD, JUDGE_TOOL_NAME, QUOTE_FIELD, ROWS_FIELD, WHY_FIELD
 from core.models import ROLL_BACK_DEPLOYMENT, FixOutcome, IncidentStatus, Verdict
 from executive_synopsis import OVERVIEW_TOOL_NAME
 from incident_record.repository import runs, synopses
@@ -97,19 +99,12 @@ from investigation_agent.tools.answer import ANSWER_TOOL
 from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
 from postmortem_writing import WRITE_UP_TOOLS
 from postmortem_writing.answer import LESSONS_FIELD, SUBMIT_TOOL_NAME, WENT_WELL_FIELD
-from postmortem_writing.grounding import (
-    FLAGS_FIELD,
-    JUDGE_TOOL_NAME,
-    QUOTE_FIELD,
-    ROWS_FIELD,
-    WHY_FIELD,
-)
 from pydantic import BaseModel
 
 import tests.e2e.framework.argus as the_e2e_suites_names
 from scripts.hold_the_stack import wait_until_told_to_stop
 from tests.e2e.framework.argus import (
-    JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
+    GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
     MITIGATION_TIMEOUT_SECONDS,
     RECORDED_ABSENCE_OF_EVIDENCE,
     RECORDED_ACCELERATOR_HETEROGENEITY,
@@ -147,8 +142,8 @@ from tests.e2e.framework.argus import (
     RECORDED_UPSTREAM_DEPENDENCY_FAILURE,
     THE_RECORDINGS_THAT_MUST_CARRY_A_FIX,
     THE_SERVICE_NAME,
+    grounding_judged_as,
     how_far_the_world_has_moved_since,
-    judged_as,
     rebased,
     stored_as,
     the_anchor_file_for,
@@ -228,7 +223,7 @@ _A_DOUBLE_S_STATE: Final = "/double-control/state"
 _THE_DOUBLES_KEPT: Final = (
     ("walk_double_state.json", ANTHROPIC_DOUBLE_BASE_URL),
     ("intent_double_state.json", INTENT_ANTHROPIC_DOUBLE_BASE_URL),
-    ("judge_double_state.json", JUDGE_ANTHROPIC_DOUBLE_BASE_URL)
+    ("grounding_judge_double_state.json", GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL)
 )
 
 # How long one recording's walk may take before this gives up on it.
@@ -1306,19 +1301,20 @@ def _arm_the_double(name: str) -> None:
                      json={"name": name, "keeps_arrivals": True}).raise_for_status()
 
 
-def _arm_the_judge(stored: str) -> None:
-    """The judge's double cleared and set to record what the grounding judge
-    answers for the set `stored`, under the name beside it (`judged_as`).
+def _arm_the_grounding_judge(stored: str) -> None:
+    """The grounding judge's double cleared and set to record what the
+    grounding judge answers for the set `stored`, under the name beside it
+    (`grounding_judged_as`).
 
     Armed on every capture that is not a plain replay: whatever is written
-    afresh is judged afresh, and a judge served the answers it gave an earlier
-    write-up would quote words the new one never said. After the walk is
-    seeded, since seeding resets the judge's double too.
+    afresh is judged afresh, and a grounding judge served the answers it gave
+    an earlier write-up would quote words the new one never said. After the
+    walk is seeded, since seeding resets the grounding judge's double too.
     """
-    with httpx2.Client(base_url=JUDGE_ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
+    with httpx2.Client(base_url=GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL, timeout=10.0) as control:
         control.post("/double-control/reset").raise_for_status()
         control.post("/double-control/record",
-                     json={"name": judged_as(stored)}).raise_for_status()
+                     json={"name": grounding_judged_as(stored)}).raise_for_status()
 
 
 class _AWalkIsStillLive(Exception):
@@ -1339,7 +1335,7 @@ def _no_walk_is_live() -> None:
 
     The worker is resumed so a paused one lets its run go; the walk's double is
     reset so the walk's next call finds nothing queued and fails. The intent's
-    and the judge's are reset with it, so every case starts with all three
+    and the grounding judge's are reset with it, so every case starts with all three
     empty, as the suite's do: a case that never reads one would otherwise keep
     an earlier case's served and diverged as its own. Then the wait, bounded
     by the longest walk there is, since a walk watching a verification asks
@@ -1347,7 +1343,7 @@ def _no_walk_is_live() -> None:
     """
     the_worker_resumes()
     for double in (ANTHROPIC_DOUBLE_BASE_URL, INTENT_ANTHROPIC_DOUBLE_BASE_URL,
-                   JUDGE_ANTHROPIC_DOUBLE_BASE_URL):
+                   GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL):
         with httpx2.Client(base_url=double, timeout=10.0) as control:
             control.post("/double-control/reset").raise_for_status()
 
@@ -1927,6 +1923,14 @@ def _the_held_call_is_the_answer(stored: str,
     then the write-up's, paid for as the investigation's. Both are what the
     double reports of the call it holds.
 
+    But for one call, new by design: the explanation judge's, offered its tool
+    alone, straight after an answer that submitted a fix. A set recorded before
+    the explanation judge existed gave its next answer to the call after the
+    submission there, so a cut right after a submission finds the explanation
+    judge's call where that answer was - and that answer is recorded over from
+    here on anyway, so the held call is the walk this code walks rather than one
+    it branched from. It is accepted whether or not that answer kept its question.
+
     `dry` says what was found and refuses the call whatever it was - with the
     shift the answers recorded afresh would be moved back by, and which of the
     set-aside answers do not come back to themselves moved there and back.
@@ -1950,23 +1954,31 @@ def _the_held_call_is_the_answer(stored: str,
         refused.append(f"answers before it were asked something their recordings were "
                        f"not, in {diverged} - record from the first of them")
 
-    if expected_tools is None:
-        refused.append(f"answer [{answer}] kept no question to tell its call by")
-    elif offered != expected_tools:
-        refused.append(f"the held call was offered {offered}, where answer [{answer}] was "
-                       f"given to a call offered {expected_tools}")
+    judged_in_its_place = (offered != expected_tools and offered == [JUDGE_TOOL_NAME]
+                           and _the_answer_before_submitted_a_fix(stored, answer))
+
+    if not judged_in_its_place:
+        if expected_tools is None:
+            refused.append(f"answer [{answer}] kept no question to tell its call by")
+        elif offered != expected_tools:
+            refused.append(f"the held call was offered {offered}, where answer [{answer}] "
+                           f"was given to a call offered {expected_tools}")
 
     if dry:
         print(f"shift: {shift}")
         print(f"diverged: {diverged or 'nothing'}")
         print(f"held call offered: {offered}")
         print(f"answer [{answer}] was given to a call offered: {expected_tools}")
+        if judged_in_its_place:
+            print(f"the held call is the explanation judge's, new by design after answer "
+                  f"[{answer - 1}] submitted a fix: a run that is not dry records over "
+                  f"answer [{answer}] on")
         unround = _what_does_not_come_back(stored, shift)
         print(f"moved there and back, not itself: {', '.join(unround) or 'none'}")
 
     if refused or dry:
         before_the_reset()
-        for double in (ANTHROPIC_DOUBLE_BASE_URL, JUDGE_ANTHROPIC_DOUBLE_BASE_URL):
+        for double in (ANTHROPIC_DOUBLE_BASE_URL, GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL):
             with httpx2.Client(base_url=double, timeout=10.0) as control:
                 control.post("/double-control/reset").raise_for_status()
 
@@ -1977,6 +1989,15 @@ def _the_held_call_is_the_answer(stored: str,
 
 # The field of a Messages API request listing the tools a call was offered.
 _THE_TOOLS_OFFERED: Final = "tools"
+
+
+def _the_answer_before_submitted_a_fix(stored: str, answer: int) -> bool:
+    """Whether the set's answer before its `answer`th called submit_fix - the
+    last the set holds once the walk from `answer` on is set aside."""
+    kept = _the_set_named(stored)
+
+    return (answer > 1 and len(kept) == answer - 1
+            and SUBMIT_FIX.name in _the_tools_called_in(kept[-1]))
 
 
 def _what_does_not_come_back(stored: str, shift: timedelta | None) -> list[str]:
@@ -2058,18 +2079,20 @@ def _the_double_stops_recording() -> None:
         control.post("/double-control/reset").raise_for_status()
 
 
-def _this_run_s_judging_moved_back(stored: str, shift: timedelta, started_at: float) -> None:
-    """The judge's answers for `stored` that this run wrote, moved back into the
-    anchor's world by `shift`.
+def _this_run_s_grounding_judging_moved_back(stored: str,
+                                             shift: timedelta,
+                                             started_at: float) -> None:
+    """The grounding judge's answers for `stored` that this run wrote, moved
+    back into the anchor's world by `shift`.
 
-    A replay seeds the judge's set by the walk's shift, as though it shared the
-    write-up's world, so a judge answer left in this run's world would quote
-    times that miss the replayed write-up by one such shift - and a flag on
-    them would never meet the words it names. Only this run's, by when each was
-    written: a walk that stopped before its write-up asked the judge nothing,
-    and an earlier answer was written in another run's world, which this run's
-    shift does not measure."""
-    for answer in _the_set_named(judged_as(stored)):
+    A replay seeds the grounding judge's set by the walk's shift, as though it
+    shared the write-up's world, so a grounding-judge answer left in this run's
+    world would quote times that miss the replayed write-up by one such shift -
+    and a flag on them would never meet the words it names. Only this run's, by
+    when each was written: a walk that stopped before its write-up asked the
+    grounding judge nothing, and an earlier answer was written in another run's
+    world, which this run's shift does not measure."""
+    for answer in _the_set_named(grounding_judged_as(stored)):
         if answer.stat().st_mtime >= started_at:
             _moved_back(answer.stem, shift)
 
@@ -2315,7 +2338,7 @@ class _CaptureMode(Enum):
     # The synopsis alone.
     SYNOPSIS_ONLY = auto()
     # The grounding judge alone.
-    JUDGE_ONLY = auto()
+    GROUNDING_JUDGE_ONLY = auto()
 
 
 def _the_doubles_state_is_kept(into: Path | None) -> None:
@@ -2325,8 +2348,8 @@ def _the_doubles_state_is_kept(into: Path | None) -> None:
     made by `main`, before any case is driven.
 
     Taken the moment the walk is done with, before anything resets a double:
-    the next case's first step resets the walk's, the intent's and the judge's
-    (`_no_walk_is_live`), and so does the quiet a `--hold` waits in, so a
+    the next case's first step resets the walk's, the intent's and the
+    grounding judge's (`_no_walk_is_live`), and so does the quiet a `--hold` waits in, so a
     capture read off a held stack afterwards finds them empty and cannot tell
     a replay that asked what was recorded from one that did not.
 
@@ -2410,22 +2433,25 @@ def _capture(recording: _Recording,
     replayed - and refuses, before anything is spent, a run whose write-up was
     asked anything its recording was not, unless `over_a_moved_write_up`.
 
-    `JUDGE_ONLY` records the grounding judge alone: the whole walk replays,
-    write-up and synopsis included, and only the judge's reading of them goes
-    to the real model. Every capture but a plain replay records the judge too,
-    since whatever is written afresh is judged afresh.
+    `GROUNDING_JUDGE_ONLY` records the grounding judge alone: the whole walk
+    replays, write-up and synopsis included, and only the grounding judge's
+    reading of them goes to the real model. Every capture but a plain replay
+    records the grounding judge too, since whatever is written afresh is judged
+    afresh.
 
     `from_answer`, a `WHOLE` capture's alone, records the walk from that answer
     of its set on, and everything after it: the answers before it replay, and
     the call none of them answers is held and refused, at no cost, unless each
     of them was asked what it was recorded to, as the double compares a
-    question, and the call is the one that answer was given to. `dry` stops at
+    question, and the call is the one that answer was given to - or, straight
+    after an answer that submitted a fix, the explanation judge's. `dry` stops at
     the held call - says what was found, refuses it, and puts the set back as
     it was.
 
     Whatever a capture records over a stored set - the walk from an answer on,
-    the write-up, the synopsis, or the judge's answers alone - is moved back
-    into the world the set's anchor names, the judge's this run wrote with it,
+    the write-up, the synopsis, or the grounding judge's answers alone - is
+    moved back into the world the set's anchor names, the grounding judge's
+    this run wrote with it,
     so the set replays as one walk.
 
     `state_into`, where given, keeps what each model double says of the walk
@@ -2434,10 +2460,10 @@ def _capture(recording: _Recording,
     replaying = mode is _CaptureMode.REPLAY
     postmortem_only = mode is _CaptureMode.POSTMORTEM_ONLY
     synopsis_only = mode is _CaptureMode.SYNOPSIS_ONLY
-    judge_only = mode is _CaptureMode.JUDGE_ONLY
+    grounding_judge_only = mode is _CaptureMode.GROUNDING_JUDGE_ONLY
     stored = stored_as(recording.name)
     # Whether the walk's own answers come from its stored set.
-    walk_replays = replaying or judge_only
+    walk_replays = replaying or grounding_judge_only
     # Handed to every refusal that resets a double, and called first on the
     # way out: whichever comes first keeps the state, and nothing after it
     # writes the emptied doubles over it.
@@ -2503,13 +2529,13 @@ def _capture(recording: _Recording,
 
         # The shift the seeding just moved the set by, taken once and from the
         # suite's own reading, so the answers recorded afresh - the walk's,
-        # the write-up's, the synopsis's or the judge's alone - go back into
+        # the write-up's, the synopsis's or the grounding judge's alone - go back into
         # the anchor's world by exactly what brought the others out of it.
         shift = (how_far_the_world_has_moved_since(stored)
-                 if spliced or judge_only else None)
+                 if spliced or grounding_judge_only else None)
 
         if not replaying and not dry:
-            _arm_the_judge(stored)
+            _arm_the_grounding_judge(stored)
 
         # After the seeding, never before it: seeding resets the double first,
         # and a reset ends whatever hold a case had already armed - which left a
@@ -2613,26 +2639,26 @@ def _capture(recording: _Recording,
         _the_walk_came_to_a_stop(incident_id, recording.may_take_seconds)
 
         # Once the walk has stopped, and only then: a walk that never got as
-        # far as the write-up asked the judge nothing, and the set it had
-        # before is still the last one taken.
+        # far as the write-up asked the grounding judge nothing, and the set it
+        # had before is still the last one taken.
         if not replaying:
-            _the_judge_s_set_is_this_run_s(stored, started_at)
+            _the_grounding_judge_s_set_is_this_run_s(stored, started_at)
 
-        if judge_only:
-            _the_replay_held_under_the_judge(stored, incident_id)
+        if grounding_judge_only:
+            _the_replay_held_under_the_grounding_judge(stored, incident_id)
     finally:
         # First, before anything below resets the walk's double - and nothing,
         # where a refusal already kept the state before its own reset.
         keep_the_doubles_state()
 
         # Once, for every mode that records over a stored set, and whatever
-        # stopped it: a refusal leaves the judge's answers on disk all the same.
-        # After the judge-only replay printed their flags, so each is printed
-        # as it was raised.
+        # stopped it: a refusal leaves the grounding judge's answers on disk all
+        # the same. After the grounding-judge-only replay printed their flags, so
+        # each is printed as it was raised.
         if not replaying and shift is not None:
-            _this_run_s_judging_moved_back(stored, shift, started_at)
+            _this_run_s_grounding_judging_moved_back(stored, shift, started_at)
 
-        # Put in place before the walk is judged, whatever the judgement: a
+        # Put in place before the walk is held to its case, whatever comes of it: a
         # capture refused is still kept on disk, as every one is, and git gives
         # the old answers back for nothing where the paid ones are gone.
         if from_answer is not None and asked_for_the_walk:
@@ -2672,7 +2698,7 @@ def _capture(recording: _Recording,
         for entry in _the_timeline_of(the_incidents_events(incident_id)):
             print(entry)
 
-    # Judged only once the walk has actually stopped, and after the timeline is
+    # Held to its case only once the walk has stopped, and after the timeline is
     # out - so a refusal is read beside the account of what earned it.
     _the_walk_did_what_this_recording_is_of(
         recording, incident_id, the_incidents_events(incident_id)
@@ -2682,12 +2708,12 @@ def _capture(recording: _Recording,
         _what_went_well_came_as_items(stored, started_at)
 
 
-def _the_replay_held_under_the_judge(stored: str, incident_id: str) -> None:
-    """Says every flag the judge raised on the replayed set - none, said as
-    such - and refuses the set where the judge moved the walk off its
-    recording.
+def _the_replay_held_under_the_grounding_judge(stored: str, incident_id: str) -> None:
+    """Says every flag the grounding judge raised on the replayed set - none,
+    said as such - and refuses the set where the grounding judge moved the
+    walk off its recording.
 
-    The judge reads a replayed write-up live, and a flag it keeps on a first
+    The grounding judge reads a replayed write-up live, and a flag it keeps on a first
     attempt sends that attempt back. The walk's double, seeded and not
     recording, then serves its next recorded answer to a question that answer
     never met - which the double reports as a divergence - or, where nothing
@@ -2698,8 +2724,8 @@ def _the_replay_held_under_the_judge(stored: str, incident_id: str) -> None:
     flags are printed, and the refusal rests on what the walk did. The judge
     answers are kept for the re-record to replace.
 
-    A divergence is the judge's only where it raised a flag. A judge moves a
-    walk by sending something back, and it has nothing to send without one -
+    A divergence is the grounding judge's only where it raised a flag. A judge
+    moves a walk by sending something back, and it has nothing to send without one -
     so a divergence beside no flag at all was there before the judge read
     anything: every replay of a set whose write-up is asked the number of the
     pull request it opens is asked a number its recording never saw. It is
@@ -2714,7 +2740,7 @@ def _the_replay_held_under_the_judge(stored: str, incident_id: str) -> None:
         diverged = state.json()["diverged"]
 
     flagged = False
-    for answer in _the_set_named(judged_as(stored)):
+    for answer in _the_set_named(grounding_judged_as(stored)):
         flags = _the_flags_in(answer)
         flagged = flagged or bool(flags)
         if not flags:
@@ -2725,13 +2751,13 @@ def _the_replay_held_under_the_judge(stored: str, incident_id: str) -> None:
 
     if diverged and not flagged:
         print(f"[{stored}] was asked something its recording was not, in {diverged}, "
-              f"with no flag raised - there before the judge, and held")
+              f"with no flag raised - there before the grounding judge, and held")
 
     with psycopg.connect(DATABASE_URL) as connection:
         synopsis = synopses.get_by_incident(connection, incident_id)
 
-    reasons = [*([f"the judge flagged a claim and the walk was asked something its "
-                  f"recording was not, in {diverged}"]
+    reasons = [*([f"the grounding judge flagged a claim and the walk was asked something "
+                  f"its recording was not, in {diverged}"]
                  if diverged and flagged else []),
                *([f"its overview was given up: {synopsis.withheld_because}"]
                  if synopsis is not None and synopsis.overview is None else [])]
@@ -2740,26 +2766,27 @@ def _the_replay_held_under_the_judge(stored: str, incident_id: str) -> None:
 
 
 def _the_flags_in(answer: Path) -> list[dict[str, Any]]:
-    """Each flag one of the judge's recorded answers raised, as it came."""
+    """Each flag one of the grounding judge's recorded answers raised, as it
+    came."""
     return [flag for block in load(answer.stem).get(CONTENT_KEY, [])
             if block.get(TYPE_FIELD) == TOOL_USE_TYPE and block.get(NAME_KEY) == JUDGE_TOOL_NAME
             and isinstance(flags := block.get(INPUT_KEY, {}).get(FLAGS_FIELD), list)
             for flag in flags if isinstance(flag, dict)]
 
 
-def _the_judge_s_set_is_this_run_s(stored: str, started_at: float) -> None:
-    """Leaves the judge's answers for `stored` as this run recorded them, and
-    says what they are - the earlier set's that this run did not answer
-    again discarded, for `_discard_what_was_not_answered_again`'s reason: a
-    judge served an answer to a reading it never made quotes words the
-    write-up does not say."""
-    judged = judged_as(stored)
+def _the_grounding_judge_s_set_is_this_run_s(stored: str, started_at: float) -> None:
+    """Leaves the grounding judge's answers for `stored` as this run recorded
+    them, and says what they are - the earlier set's that this run did not
+    answer again discarded, for `_discard_what_was_not_answered_again`'s
+    reason: a grounding judge served an answer to a reading it never made
+    quotes words the write-up does not say."""
+    judged = grounding_judged_as(stored)
     discarded = _discard_what_was_not_answered_again(judged, started_at)
     written = [path.stem for path in _the_set_named(judged)]
-    print(f"judged: {', '.join(written) or 'nothing'}")
+    print(f"grounding-judged: {', '.join(written) or 'nothing'}")
     if discarded:
-        print(f"discarded: {', '.join(path.stem for path in discarded)} - the judge's "
-              f"answers to an earlier write-up")
+        print(f"discarded: {', '.join(path.stem for path in discarded)} - the grounding "
+              f"judge's answers to an earlier write-up")
 
 
 def _what_went_well_came_as_items(stored: str, started_at: float) -> None:
@@ -2770,8 +2797,8 @@ def _what_went_well_came_as_items(stored: str, started_at: float) -> None:
     `checking` holds it to none of its rules about timing, so the recordings
     made in it still replay - which lets a live answer in it pass every check
     unread, a span of the model's own and all. Only this run's answers: the
-    set's older ones are in the old shape by right. After the walk is judged,
-    and with nothing deleted, as there.
+    set's older ones are in the old shape by right. After the walk is held to
+    its case, and with nothing deleted, as there.
     """
     plain = [answer.stem for answer in _the_set_named(stored)
              if answer.stat().st_mtime >= started_at
@@ -2951,7 +2978,7 @@ def main() -> int:
              "this change - saying so rather than refusing"
     )
     modes.add_argument(
-        "--judge-only",
+        "--grounding-judge-only",
         action="store_true",
         help="replay each walk, its write-up and its synopsis, and record only what the "
              "grounding judge answers of them"
@@ -2963,7 +2990,8 @@ def main() -> int:
         help="replay each walk's stored answers before its Nth, and record the walk "
              "afresh from there - refusing, before anything is spent, a walk whose "
              "earlier answers were asked anything their recordings were not, or whose "
-             "held call is not the one its Nth answer was given to"
+             "held call is not the one its Nth answer was given to, unless it is the "
+             "explanation judge's straight after an answer that submitted a fix"
     )
     parser.add_argument(
         "--dry",
@@ -2989,7 +3017,7 @@ def main() -> int:
     mode = (_CaptureMode.REPLAY if arguments.replay
             else _CaptureMode.POSTMORTEM_ONLY if arguments.postmortem_only
             else _CaptureMode.SYNOPSIS_ONLY if arguments.synopsis_only
-            else _CaptureMode.JUDGE_ONLY if arguments.judge_only
+            else _CaptureMode.GROUNDING_JUDGE_ONLY if arguments.grounding_judge_only
             else _CaptureMode.WHOLE)
 
     # The first answer is the whole walk, which a plain capture records.

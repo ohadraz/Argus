@@ -49,9 +49,10 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
+from codefix_agent import explanation_judge_policy
 from core import Holding, Settings, get_settings
 from core.llm import ModelProvider
-from core.models import ModelPolicy
+from core.models import ModelPolicy, Reasoning
 from incident_memory.records import RememberedIncident
 from llm_anthropic import AnthropicProvider, AnthropicSettings, context_window_of
 from orchestrator.walk.collaborators import Collaborators
@@ -88,11 +89,20 @@ SOME_WINDOW_END = "2026-08-29T22:15:00Z"
 # the incident. Every channel it reads is the binding's.
 WHAT_AN_INVESTIGATION_IS_GIVEN = frozenset({"alert", "incident_id"})
 
-# Where the agents' model is reached, and where the judge's is - two addresses,
-# so that a binding handing one the other's provider cannot pass as the right
-# one. With both left empty the judge's settings equal the agents'.
+# Where the agents' model is reached, and where the grounding judge's is - two
+# addresses, so that a binding handing one the other's provider cannot pass as
+# the right one. With both left empty the grounding judge's settings equal the
+# agents'.
 WHERE_THE_AGENTS_ARE_ANSWERED = "http://agents.invalid"
-WHERE_THE_JUDGE_IS_ANSWERED = "http://judge.invalid"
+WHERE_THE_GROUNDING_JUDGE_IS_ANSWERED = "http://grounding-judge.invalid"
+
+# A model and an effort the judges alone are set to, every other effort at
+# another - so a binding handing a judge another agent's model or effort cannot
+# pass as the right one. By default the judges share Code-Fix's and the
+# postmortem's model, and the answering model's effort.
+THE_JUDGES_MODEL = "a-model-the-judges-alone-run-on"
+THE_JUDGES_EFFORT = Reasoning.HIGHEST
+EVERY_OTHER_EFFORT = Reasoning.LOW
 
 
 @pytest.mark.unit
@@ -236,14 +246,14 @@ def test_the_postmortem_is_written_by_a_model_given_its_brief() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("writer", ["write_postmortem", "write_synopsis"])
-def test_both_writers_are_read_by_the_judge_under_its_own_model_and_provider(
+def test_both_writers_are_read_by_the_grounding_judge_under_the_judges_model_and_its_own_provider(
     writer: str
 ) -> None:
-    # Its own provider, so a replay serves the judge from a stand-in of its
-    # own; its own model and effort, since a reading against a record is not
-    # the writing it judges.
-    settings = get_settings()
-    vendors = Vendors.read()
+    # Its own provider, so a replay serves the grounding judge from a stand-in
+    # of its own; the judges' model and effort, since a reading against a
+    # record is not the writing it judges.
+    settings = _settings_with_the_judges_effort_alone()
+    vendors = _vendors_with_the_judges_model_alone()
 
     Scenario() \
         .given(
@@ -259,9 +269,42 @@ def test_both_writers_are_read_by_the_judge_under_its_own_model_and_provider(
                               vendors=vendors,
                               models=models)) \
         .then(
-            _judged_under(writer,
-                          judge_policy(vendors.model_settings.judge_model, settings.judge_effort),
-                          models.judge)
+            _read_by_the_grounding_judge_under(
+                writer,
+                judge_policy(vendors.model_settings.judge_model, settings.judge_effort),
+                models.grounding_judge)
+        )
+
+
+@pytest.mark.unit
+def test_code_fix_s_explanation_is_judged_through_the_agents_provider_under_its_own_brief() -> None:
+    # Through the agents' provider rather than the grounding judge's: its
+    # answers are recorded in the walk's own series, in the order they were
+    # given, so a recording cut at any answer cuts the judge's with it. Under
+    # its own brief, at the judges' model and effort. A binding that left
+    # Code-Fix its default judges nothing, and every fix goes out unjudged
+    # with every test downstream of here still green.
+    settings = _settings_with_the_judges_effort_alone()
+    vendors = _vendors_with_the_judges_model_alone()
+
+    Scenario() \
+        .given(
+            no_connections := _connections_that_must_not_be_opened(),
+            models := _models_that_must_not_be_asked()
+        ) \
+        .when(lambda: against(no_connections,
+                              _a_read_tier_that_must_not_be_reached(),
+                              _a_write_tier_that_must_not_be_reached(),
+                              None,
+                              Holding(),
+                              settings=settings,
+                              vendors=vendors,
+                              models=models)) \
+        .then(
+            _the_explanation_judged_under(
+                explanation_judge_policy(vendors.model_settings.judge_model,
+                                         settings.judge_effort),
+                models.agents)
         )
 
 
@@ -271,8 +314,8 @@ def test_both_writers_are_read_by_the_judge_under_its_own_model_and_provider(
 def test_every_agent_is_answered_by_the_provider_the_process_chose(agent: str) -> None:
     # Which provider answers is chosen once, where the process starts, and no
     # agent has a default of its own to fall back on - so an agent bound
-    # without it would not start, and one bound with the judge's would be
-    # answered from an address nobody configured for it.
+    # without it would not start, and one bound with the grounding judge's
+    # would be answered from an address nobody configured for it.
     Scenario() \
         .given(
             no_connections := _connections_that_must_not_be_opened(),
@@ -292,17 +335,18 @@ def test_every_agent_is_answered_by_the_provider_the_process_chose(agent: str) -
 
 
 @pytest.mark.unit
-def test_the_agents_and_the_judge_are_each_answered_where_their_settings_say() -> None:
+def test_the_agents_and_the_grounding_judge_are_each_answered_where_their_settings_say() -> None:
     # Two addresses, settled where the process starts, so a replay serves the
-    # judge from a stand-in of its own rather than out of the writer's
-    # recordings.
+    # grounding judge from a stand-in of its own rather than out of the
+    # writer's recordings.
     model_settings = _vendors_reaching_two_addresses().model_settings
 
     Scenario() \
         .when(lambda: _what_is_held_inside(the_models_for(model_settings))) \
         .then(all_of(
             _the_agents_answered_by(AnthropicProvider(model_settings)),
-            _the_judge_answered_by(AnthropicProvider(model_settings.for_the_judge()))
+            _the_grounding_judge_answered_by(
+                AnthropicProvider(model_settings.for_the_grounding_judge()))
         ))
 
 
@@ -434,13 +478,34 @@ def _nothing_was_refused() -> Assertion[Exception | None]:
 
 
 def _vendors_reaching_two_addresses() -> Vendors:
-    """The process's vendors' settings, with the agents' model and the judge's
-    at two different addresses."""
+    """The process's vendors' settings, with the agents' model and the
+    grounding judge's at two different addresses."""
     every_vendor = Vendors.read()
 
     return replace(every_vendor, model_settings=every_vendor.model_settings.model_copy(update={
         "anthropic_base_url": WHERE_THE_AGENTS_ARE_ANSWERED,
-        "judge_anthropic_base_url": WHERE_THE_JUDGE_IS_ANSWERED
+        "grounding_judge_anthropic_base_url": WHERE_THE_GROUNDING_JUDGE_IS_ANSWERED
+    }))
+
+
+def _settings_with_the_judges_effort_alone() -> Settings:
+    """The process's settings, with the judges asked at an effort no other
+    agent is asked at."""
+    settings = get_settings()
+
+    return settings.model_copy(update={
+        field: THE_JUDGES_EFFORT if field == "judge_effort" else EVERY_OTHER_EFFORT
+        for field in Settings.model_fields if field.endswith("_effort")
+    })
+
+
+def _vendors_with_the_judges_model_alone() -> Vendors:
+    """The process's vendors' settings, with the judges on a model no other
+    agent runs on."""
+    every_vendor = Vendors.read()
+
+    return replace(every_vendor, model_settings=every_vendor.model_settings.model_copy(update={
+        "judge_model": THE_JUDGES_MODEL
     }))
 
 
@@ -689,15 +754,16 @@ def _the_postmortem_is_asked_under(expected: ModelPolicy) -> Assertion[Collabora
 
 
 def _models_that_must_not_be_asked() -> Models:
-    """The agents' provider and the judge's, two of them, neither of which
-    builds a client.
+    """The agents' provider and the grounding judge's, two of them, neither
+    of which builds a client.
 
     Assembling binds each provider and asks neither for a client - a walk
     does that, per incident - so anything that asked would fail here rather
     than quietly be answered.
     """
     return Models(agents=_a_provider_that_must_not_be_asked("the agents'"),
-                  judge=_a_provider_that_must_not_be_asked("the judge's"))
+                  grounding_judge=_a_provider_that_must_not_be_asked(
+                      "the grounding judge's"))
 
 
 def _a_provider_that_must_not_be_asked(whose: str) -> ModelProvider:
@@ -709,11 +775,11 @@ def _a_provider_that_must_not_be_asked(whose: str) -> ModelProvider:
     return provider
 
 
-def _judged_under(writer: str, policy: ModelPolicy,
-                  provider: ModelProvider) -> Assertion[Collaborators]:
-    """The policy and the provider the judge of `writer` is built with, read
-    off the binding - where alone they can be seen, as the postmortem's own
-    model's are."""
+def _read_by_the_grounding_judge_under(writer: str, policy: ModelPolicy,
+                                       provider: ModelProvider) -> Assertion[Collaborators]:
+    """The policy and the provider the grounding judge of `writer` is built
+    with, read off the binding - where alone they can be seen, as the
+    postmortem's own model's are."""
     def assertion(collaborators: Collaborators) -> bool:
         judge_for = getattr(getattr(collaborators, writer), "keywords", {}).get("judge_for")
         bound = getattr(judge_for, "keywords", {})
@@ -721,7 +787,30 @@ def _judged_under(writer: str, policy: ModelPolicy,
 
         if bound.get("policy") != policy or reached is not provider:
             raise AssertionError(
-                f"Expected [{writer}] read by a judge asked under [{policy}] over "
+                f"Expected [{writer}] read by the grounding judge asked under [{policy}] over "
+                f"[{provider}], got [{bound.get('policy')}] over [{reached}].")
+
+        return True
+
+    return assertion
+
+
+def _the_explanation_judged_under(policy: ModelPolicy,
+                                  provider: ModelProvider) -> Assertion[Collaborators]:
+    """The policy and the provider Code-Fix's explanation judge is built with,
+    read off the binding - where alone they can be seen, as the grounding
+    judge's are: the judge is built per incident, inside the walk, over the
+    conversations its provider answers."""
+    def assertion(collaborators: Collaborators) -> bool:
+        judge = getattr(collaborators.propose_fix, "keywords", {}).get("judge")
+        bound = getattr(judge, "keywords", {})
+        conversations = next(iter(getattr(judge, "args", ())), None)
+        client_for = getattr(conversations, "keywords", {}).get("client_for")
+        reached = next(iter(getattr(client_for, "args", ())), None)
+
+        if bound.get("policy") != policy or reached is not provider:
+            raise AssertionError(
+                f"Expected Code-Fix's explanation judged under [{policy}] over "
                 f"[{provider}], got [{bound.get('policy')}] over [{reached}].")
 
         return True
@@ -766,14 +855,14 @@ def _the_agents_answered_by(expected: AnthropicProvider) -> Assertion[Models]:
     return assertion
 
 
-def _the_judge_answered_by(expected: AnthropicProvider) -> Assertion[Models]:
-    """That the judge's provider is reached where `expected` is."""
+def _the_grounding_judge_answered_by(expected: AnthropicProvider) -> Assertion[Models]:
+    """That the grounding judge's provider is reached where `expected` is."""
     def assertion(models: Models) -> bool:
-        if models.judge != expected:
+        if models.grounding_judge != expected:
             # By address alone: the settings carry the key.
             raise AssertionError(
-                f"Expected the judge answered at [{_the_address_of(expected)}], got "
-                f"[{_the_address_of(models.judge)}].")
+                f"Expected the grounding judge answered at [{_the_address_of(expected)}], "
+                f"got [{_the_address_of(models.grounding_judge)}].")
 
         return True
 

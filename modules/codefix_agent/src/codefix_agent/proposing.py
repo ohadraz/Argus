@@ -41,6 +41,7 @@ from core.llm import (
     ModelRefused,
     OutOfTime,
     converse_until,
+    has_anything_to_quote,
     the_call,
     told_next,
     within_room,
@@ -53,6 +54,7 @@ from core.models import (
     CodeUse,
     Exchange,
     FixClaimed,
+    FlaggedClaim,
     Hypothesis,
     Leads,
     ModelPolicy,
@@ -81,6 +83,14 @@ from write_mcp_client import WriteTier
 from codefix_agent.as_it_ran import the_files_as_they_ran, the_uses_as_they_ran
 from codefix_agent.budget import FixSettings, a_budget_for
 from codefix_agent.grouping import the_group_outside
+from codefix_agent.judging import (
+    ExplanationJudge,
+    ExplanationJudgeFor,
+    Read,
+    the_explanation_sent_back,
+    the_record,
+    unjudged,
+)
 from codefix_agent.opening import (
     the_opening_message,
     what_it_concluded,
@@ -90,6 +100,7 @@ from codefix_agent.opening import (
 from codefix_agent.prompting import (
     ANSWER_TOOL_NAME,
     EXPLANATION_FIELD,
+    EXPLANATION_INSTRUCTION,
     NOT_AN_ANSWER,
     NOT_RUN_WHILE_ASKED,
     NOT_RUN_WHILE_SENT_BACK,
@@ -299,7 +310,9 @@ def fixes_over(read: ReadTier,
                write: WriteTier,
                settings: FixSettings,
                conversations: Conversations,
-               recorder: Recorder = records_nothing) -> Fixer:
+               recorder: Recorder = records_nothing,
+               *,
+               judge: ExplanationJudgeFor) -> Fixer:
     """The fix channel, over each tier it needs.
 
     Two tiers rather than one, because the two halves of proposing a fix are
@@ -310,7 +323,10 @@ def fixes_over(read: ReadTier,
     to the read tier is a type error rather than a refusal mid-fix.
 
     `conversations` is how the model is reached, built over whichever provider
-    the process chose; nothing here has a default for it.
+    the process chose; nothing here has a default for it. Nor for `judge`,
+    the explanation judge: `propose_fix` judges nothing by default, so a
+    binding that dropped it would send every fix out unjudged and nothing
+    would notice.
 
     Bound where a process starts, so the walk is handed something it can call
     with an incident rather than the means to build one.
@@ -332,7 +348,8 @@ def fixes_over(read: ReadTier,
         branch_head=read.get_branch_head,
         write_branch=write.commit_to_new_branch,
         open_pull_request=write.open_pull_request,
-        recorder=recorder
+        recorder=recorder,
+        judge=judge
     )
 
 
@@ -359,7 +376,8 @@ def propose_fix(hypothesis: Hypothesis | None,
                 deployed: str | None = None,
                 claimed: FixClaimed = nothing_claimed,
                 claim: ClaimFix = claimed_as_asked,
-                now: Callable[[], float] = time.monotonic
+                now: Callable[[], float] = time.monotonic,
+                judge: ExplanationJudgeFor = unjudged
                 ) -> ProposedFix:
     """Proposes a fix for `hypothesis` as a draft pull request, or nothing -
     with what the model said of the code either way.
@@ -427,6 +445,14 @@ def propose_fix(hypothesis: Hypothesis | None,
 
     `now` is the clock the time bound is kept on, a seam so a test of it need
     not wait the bound out.
+
+    `judge` builds the explanation judge for this incident and `recorder`, so
+    its calls are this incident's spend. It is asked at most once a walk, of
+    the first submission every check lets through whose explanation has words
+    to quote, in the time Code-Fix has left, and not once `still_wanted` says
+    no; a claim it flags sends the submission back to be made again. Its own
+    tokens are recorded through its conversation and never charged to
+    Code-Fix's token bound. By default nothing is judged.
 
     Every read of the repository leaves a receipt with `recorder`, whoever
     asked for it, and so does each of the two writes, on whichever path reached
@@ -501,7 +527,8 @@ def propose_fix(hypothesis: Hypothesis | None,
         still_wanted=still_wanted,
         leads=leads,
         done=done,
-        now=now
+        now=now,
+        judge=judge(incident_id, recorder)
     )
 
     # Read once the model has answered, and only read: no request it is sent
@@ -637,7 +664,8 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               still_wanted: StillWanted,
                               leads: Leads,
                               done: Sequence[WhatArgusDid],
-                              now: Callable[[], float]
+                              now: Callable[[], float],
+                              judge: ExplanationJudge
                               ) -> tuple[SubmittedFix | AnswerToTheQuestion, list[CodeUse]]:
     """The conversation, until the model submits and answers for its patch, or
     runs out of budget - with how the code outside that patch uses what it
@@ -648,6 +676,14 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     pieces do as the code says it. Every slip of that kind was a sentence about
     a group: each piece said right alone, and the sentence about all of them
     counting among them the one that does something else.
+
+    The first submission every check lets through, its explanation holding
+    words to quote, is read by `judge` against the record of what Code-Fix was
+    handed and read, and one whose explanation it flags is sent back the same
+    way, with each claim and why. An
+    explanation is sent back at most once a walk, by either: a submission made
+    again after either send-back is checked by neither, and the judge reads
+    nothing after one.
 
     Every turn that is not a submission is answered and sent back, including the
     ones that failed: a model guessing at a path is doing its job badly for one
@@ -672,18 +708,18 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     tools = tools_for(read_tier_tools())
     # Every lead the model has been shown, in the order it was shown them.
     shown = leads()
-    transcript: list[Exchange] = [
-        Ask(text=the_opening_message(
-            hypothesis, settings, index_notice, list_files, shown, done,
-            read_at=read_at, deployed=deployed, holds_what_ran=holds_what_ran
-        ))
-    ]
+    opening = the_opening_message(
+        hypothesis, settings, index_notice, list_files, shown, done,
+        read_at=read_at, deployed=deployed, holds_what_ran=holds_what_ran
+    )
+    transcript: list[Exchange] = [Ask(text=opening)]
     spend = a_budget_for(settings, now=now)
 
     return converse_until(
         _Writing(tools, shown, spend, read_at=read_at, search=search,
                  search_by_meaning=search_by_meaning, list_files=list_files,
-                 read_file=read_file, code_outside=code_outside, leads=leads),
+                 read_file=read_file, code_outside=code_outside, leads=leads,
+                 opening=opening, judge=judge, still_wanted=still_wanted),
         converse=converse,
         transcript=transcript,
         record=spend.record,
@@ -736,7 +772,10 @@ class _Writing:
                  list_files: FileLister,
                  read_file: FileReader,
                  code_outside: CodeOutsideReader,
-                 leads: Leads) -> None:
+                 leads: Leads,
+                 opening: str,
+                 judge: ExplanationJudge,
+                 still_wanted: StillWanted) -> None:
         self._tools = tools
         self._shown = shown
         self._spend = spend
@@ -748,10 +787,20 @@ class _Writing:
         self._read_file = read_file
         self._code_outside = code_outside
         self._leads = leads
+        self._judge = judge
+        self._still_wanted = still_wanted
+        # What the judge reads an explanation against, kept as it was sent: the
+        # opening whole, every read in the order made as the model was sent it,
+        # and every lead handed after the opening, in the order handed.
+        self._opening = opening
+        self._reads: list[Read] = []
+        self._handed: list[ThreadMessage] = []
         self._phase: _Phase = _StillWriting()
-        # Whether a submission has been sent back for speaking of code outside its
-        # patch as a group - which happens once.
-        self._group_sent_back = False
+        # Whether a submission has been sent back for its explanation - by the
+        # group check or the judge - which happens once a walk.
+        self._explanation_sent_back = False
+        # Whether the judge has been asked: once a walk, whatever came back.
+        self._judge_asked = False
         # Whether the budget is stretched past its bounds by one call, for the
         # rewrite of a submission sent back or for the answer to its question -
         # granted by the turn that sent it back or asked it, and spent by the
@@ -833,7 +882,11 @@ class _Writing:
                                         self._list_files)
             group = (the_group_outside(submitted.explanation or "", submitted.patch(),
                                        outside.listing, outside.read.defined)
-                     if outside is not None and not self._group_sent_back else None)
+                     if outside is not None and not self._explanation_sent_back else None)
+            # Judged only where the group check let it through, and before the
+            # stretch is reckoned, so the room either is given in counts the
+            # time the judge took.
+            flagged = self._the_claims_flagged(submitted) if group is None else []
 
             if outside is not None and group is not None:
                 # Sent back before it is asked anything, with what the code
@@ -842,11 +895,22 @@ class _Writing:
                 # trips the check is asked its question rather than sent back
                 # until the budget runs out and the fix with it.
                 logger.info("explanation speaks of code outside the patch as a group")
-                self._group_sent_back = True
+                self._explanation_sent_back = True
                 self._phase = _SentBack()
                 self._one_call_past_the_bounds = (bool(self._spend.bounds_reached())
                                                   and not self._answer_room_given)
                 results = _sent_back(turn, _spoken_of_together(turn, group, outside.read))
+            elif flagged:
+                # Sent back down the group check's path, with each claim the
+                # judge flagged and why - the only words here that are the
+                # judge's. What comes back is not judged: it may change the
+                # patch, and it is the one asked, opened and graded.
+                logger.info("explanation sent back by its judge")
+                self._explanation_sent_back = True
+                self._phase = _SentBack()
+                self._one_call_past_the_bounds = (bool(self._spend.bounds_reached())
+                                                  and not self._answer_room_given)
+                results = _sent_back(turn, _flagged_by_its_judge(turn, flagged))
             else:
                 # Asked about rather than returned. A second submission
                 # replaces the first, and is asked about in turn.
@@ -915,6 +979,7 @@ class _Writing:
         # reply rather than waiting for a fix there may never be another of.
         written_since = not_yet_shown(self._leads(), self._shown)
         self._shown = [*self._shown, *written_since]
+        self._handed = [*self._handed, *written_since]
 
         # No warning to submit while a question is open: what is wanted then
         # is the answer, and "submit the fix now" would ask for the patch
@@ -941,9 +1006,59 @@ class _Writing:
             ),
             notice=""
         )
+        # Each read as the model was sent it - a withheld answer as withheld -
+        # for the judge; what Argus said in reply to anything else is no read.
+        calls = {call.id: call for call in turn.tool_calls}
+        self._reads = [*self._reads, *(
+            Read(calls[result.call_id].name, _the_argument_of(calls[result.call_id]),
+                 result.content, result.failed)
+            for result in sent.results if result.call_id in reads
+        )]
 
         return told_next(sent, nothing_asked=(THE_QUESTION_A_SUBMISSION_IS_ASKED if question_open
                                               else _A_TURN_THAT_ASKED_FOR_NOTHING))
+
+    def _the_claims_flagged(self, submitted: SubmittedFix) -> list[FlaggedClaim]:
+        """The claims the judge flags in `submitted`'s explanation - or none,
+        where it is not asked.
+
+        Asked once a walk, of the first submission every check lets through
+        whose explanation has words in it, and never after an explanation was
+        sent back: a submission made again after either send-back is checked by
+        neither. Once asked it is not asked again, whatever came back. An
+        explanation with nothing to quote is skipped without spending that one
+        ask, since no flag on it could be kept - so the next submission may
+        follow its question, and may fall in the stretch that question gave,
+        which is never judged: a claim flagged there would have no call left to
+        be answered in. So what it judges is never in a stretch, and the time
+        Code-Fix has left is always a figure.
+
+        Not asked once the incident is no longer wanted: its call would be
+        paid for on a fix nobody wants, and the walk stops before the next
+        turn. Out of time, the submission goes unjudged and is asked its
+        question, said in a warning - the one place a skipped check is said to
+        have been skipped. Anything else reaches the caller."""
+        explanation = submitted.explanation or ""
+
+        if (self._judge_asked or self._explanation_sent_back or self._stretching
+                or not has_anything_to_quote(explanation)):
+            return []
+
+        self._judge_asked = True
+
+        if not self._still_wanted():
+            return []
+
+        record = the_record(self._opening, self._reads, self._handed, submitted.patch(),
+                            EXPLANATION_INSTRUCTION)
+
+        try:
+            return self._judge(explanation, record=record,
+                               within=self._spend.seconds_left())
+        except OutOfTime:
+            logger.warning("explanation went unjudged, out of time")
+
+            return []
 
     def ran_out(self) -> NoReturn:
         raise self._not_answered(self._spend.bounds_reached())
@@ -1168,6 +1283,33 @@ def _spoken_of_together(turn: Turn, paragraph: str, outside: CodeOutsideThePatch
         ),
         failed=True
     )
+
+
+def _flagged_by_its_judge(turn: Turn, claims: Sequence[FlaggedClaim]) -> ToolResult:
+    """The submission sent back with each claim its judge flagged, and why.
+
+    A failure rather than a remark, as one spoken of as a group is: something
+    to recover from. The words are the judge's (`the_explanation_sent_back`),
+    and they name the tool, so what comes back is a submission, files and all.
+    """
+    submitting = the_call(turn, SUBMIT_TOOL_NAME)
+
+    return ToolResult(
+        call_id=submitting.id if submitting is not None else "",
+        content=the_explanation_sent_back(claims),
+        failed=True
+    )
+
+
+def _the_argument_of(call: ToolCall) -> str:
+    """What a read was asked for - the path, the query or the description -
+    as the judge's record heads its answer; nothing for a read that takes
+    none."""
+    for argument in (PATH_ARGUMENT, QUERY_ARGUMENT, DESCRIPTION_ARGUMENT):
+        if argument in call.arguments:
+            return str(call.arguments[argument])
+
+    return ""
 
 
 def _a_row(use: CodeUse) -> str:

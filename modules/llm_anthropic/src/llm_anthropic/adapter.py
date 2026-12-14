@@ -488,10 +488,12 @@ class AnthropicSettings(AdapterSettings):
     anthropic_base_url: str = Field(default="")
     # Where the grounding judge's requests go, which is a stand-in of its own
     # wherever every agent's is one: a replay serves each stand-in's calls in
-    # the order they were recorded, and the judge's calls are not the writer's.
-    # Empty means the real API, and only where every agent's is the real API
-    # too (`for_the_judge` refuses the rest).
-    judge_anthropic_base_url: str = Field(default="")
+    # the order they were recorded, and the grounding judge's calls are not the
+    # writer's. Empty means the real API, and only where every agent's is the
+    # real API too (`for_the_grounding_judge` refuses the rest). The grounding
+    # judge's alone: Code-Fix's explanation judge is answered where every agent
+    # is, in the incident's own series.
+    grounding_judge_anthropic_base_url: str = Field(default="")
 
     # Which model answers each agent. Per agent rather than once, because the
     # agents are not the same shape of work (`Settings` says how hard each is
@@ -516,7 +518,7 @@ class AnthropicSettings(AdapterSettings):
     # The shared default: asked to hold about forty rules at once, Sonnet kept a
     # different few of them in each of three re-records of one incident.
     postmortem_model: str = Field(default=MODEL)
-    # The grounding judge's: Opus, no weaker than the writer it judges.
+    # Both judges': Opus, no weaker than the writer each judges.
     judge_model: str = Field(default=MODEL)
     # The Intent Reader's two calls, each its own. Classifying a message is one
     # short question with five answers; answering a question is prose read
@@ -524,24 +526,25 @@ class AnthropicSettings(AdapterSettings):
     classifying_model: str = Field(default=QUICK_MODEL)
     answering_model: str = Field(default=ANSWERING_MODEL)
 
-    def for_the_judge(self) -> Self:
+    def for_the_grounding_judge(self) -> Self:
         """What it takes for the grounding judge to reach its model: the same
-        key, at the judge's own address.
+        key, at the grounding judge's own address.
 
-        Refused where every agent is pointed at a stand-in and the judge at
-        nothing, since neither default is safe there. The agents' stand-in
-        would serve the judge the writer's recordings out of turn, or record
-        the judge's calls into the writer's scenario; the real API would spend
-        on every write-up judged. Built at a process's start, so a stack
-        addressed that way never starts.
+        Refused where every agent is pointed at a stand-in and the grounding
+        judge at nothing, since neither default is safe there. The agents'
+        stand-in would serve the grounding judge the writer's recordings out of
+        turn, or record the grounding judge's calls into the writer's scenario;
+        the real API would spend on every write-up judged. Built at a process's
+        start, so a stack addressed that way never starts.
         """
-        if self.anthropic_base_url and not self.judge_anthropic_base_url:
+        if self.anthropic_base_url and not self.grounding_judge_anthropic_base_url:
             raise ValueError(
-                f"JUDGE_ANTHROPIC_BASE_URL is empty while ANTHROPIC_BASE_URL is "
+                f"GROUNDING_JUDGE_ANTHROPIC_BASE_URL is empty while ANTHROPIC_BASE_URL is "
                 f"{self.anthropic_base_url}: give the grounding judge a stand-in of "
                 f"its own, or point every agent at the real API")
 
-        return self.model_copy(update={"anthropic_base_url": self.judge_anthropic_base_url})
+        return self.model_copy(update={"anthropic_base_url":
+                                       self.grounding_judge_anthropic_base_url})
 
 
 @dataclass(frozen=True)

@@ -24,7 +24,7 @@ from slack_double.server import DEFAULT_BASE_URL as SLACK_DOUBLE_BASE_URL
 
 from tests.e2e.framework.argus import (
     ARGUS_WEB_BASE_URL,
-    JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
+    GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
     REQUEST_TIMEOUT_SECONDS,
 )
 from tests.e2e.framework.chat import INTENT_ANTHROPIC_DOUBLE_BASE_URL
@@ -45,7 +45,7 @@ from tests.e2e.framework.world import the_target_environment_was_put_back
 # are the Target Environment's, and put back with it.
 _THE_DOUBLES: Final = (
     ANTHROPIC_DOUBLE_BASE_URL,
-    JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
+    GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
     INTENT_ANTHROPIC_DOUBLE_BASE_URL,
     SLACK_DOUBLE_BASE_URL,
     GITHUB_DOUBLE_BASE_URL
@@ -61,9 +61,11 @@ _THE_HOLDER = _THE_REPOSITORY / "scripts" / "hold_the_stack.py"
 
 # Every double standing in for the model, by the role of whoever asks it, so a
 # report says which of them served a recording to a question it did not answer.
+# Code-Fix's explanation judge is answered by the walk's double, in the walk's
+# own series, so it is reported as the walk.
 _THE_MODEL_DOUBLES: Final = (
     ("walk", ANTHROPIC_DOUBLE_BASE_URL),
-    ("judge", JUDGE_ANTHROPIC_DOUBLE_BASE_URL),
+    ("grounding_judge", GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL),
     ("intent", INTENT_ANTHROPIC_DOUBLE_BASE_URL)
 )
 
@@ -182,11 +184,11 @@ def a_world_each_case_leaves_as_it_found_it(
       stopped, so it holds every question the case's walks asked. Report-only:
       a line that cannot be written is a warning, never the case's failure.
     - and then every double that is the suite's alone is emptied - the walk's
-      model, its judge's, the intent reader's, Slack and GitHub. They are the
-      parties here that are neither Argus nor the Target Environment, and each
-      keeps what a case left in it: answers seeded and never asked for, a call
-      held, record mode, messages posted, people staged, the branches a fix
-      wrote and the pull requests it opened. A case reading "was a fix
+      model, its grounding judge's, the intent reader's, Slack and GitHub. They
+      are the parties here that are neither Argus nor the Target Environment,
+      and each keeps what a case left in it: answers seeded and never asked for,
+      a call held, record mode, messages posted, people staged, the branches a
+      fix wrote and the pull requests it opened. A case reading "was a fix
       proposed" or "what did Slack hear" would otherwise be answered by every
       earlier case as well as its own.
     - and last, the index is waited for until it describes the deployed commit
@@ -408,7 +410,7 @@ def _every_double_was_emptied() -> None:
 
     A double cleared only by the next case that seeds it is never cleared for
     a case that does not - which is every case reading Slack, and every case
-    that leaves the judge or the intent reader alone.
+    that leaves the grounding judge or the intent reader alone.
 
     A double nothing is listening for is passed over: a run that reaches the
     real model, Slack or GitHub never started that one, and a double that never

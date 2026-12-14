@@ -63,7 +63,7 @@ from core.events import (
     StatusChanged,
     VerdictReached,
 )
-from core.llm import LLMClient, ModelUnavailable
+from core.llm import FLAGS_FIELD, LLMClient, ModelUnavailable
 from core.models import (
     CHAT_THREAD,
     DISCARD_CACHE_ENTRIES,
@@ -147,7 +147,6 @@ from orchestrator.gathering import (
 from orchestrator.walk.investigating import ASKING_THE_FLAG_PROVIDER
 from postgres import Connections, connect_from_env
 from postmortem_writing import CandidateRecord, DeploymentChangesRecord, IncidentEvidence, Sources
-from postmortem_writing.grounding import FLAGS_FIELD
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.

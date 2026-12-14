@@ -20,11 +20,14 @@ grader holds recorded patches to it rather than to a copy. `SUBMIT_FIX` is a
 door for it too: the model adapter gives an argument back out of the model's
 tag form only under a name the offered tool declares, so a recorded answer is
 read the way the agent is handed it only with the offer it was answering.
+`explanation_judge_over` and `explanation_judge_policy` are doors for the
+worker's root, which binds the explanation judge over the agents' provider.
 """
 
 from __future__ import annotations
 
 from codefix_agent.budget import FixSettings
+from codefix_agent.judging import explanation_judge_over, explanation_judge_policy
 from codefix_agent.prompting import SUBMIT_FIX, SubmittedFix, changes_only_configuration
 from codefix_agent.proposing import (
     FixDeclined,
@@ -44,6 +47,8 @@ __all__ = [
     "FixStopped",
     "SubmittedFix",
     "changes_only_configuration",
+    "explanation_judge_over",
+    "explanation_judge_policy",
     "fixes_over",
     "propose_fix"
 ]

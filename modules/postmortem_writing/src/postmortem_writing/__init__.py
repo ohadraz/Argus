@@ -38,7 +38,6 @@ from postmortem_writing.figure_rules import figure_faults
 from postmortem_writing.figures import Figure
 from postmortem_writing.figures_written import names_in, written_in
 from postmortem_writing.grounding import (
-    Flag,
     Flagging,
     Grounding,
     GroundingFor,
@@ -86,7 +85,6 @@ __all__ = [
     "Engagement",
     "EngagementAnswer",
     "Figure",
-    "Flag",
     "Flagging",
     "Grounding",
     "GroundingFor",

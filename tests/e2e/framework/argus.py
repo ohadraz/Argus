@@ -36,6 +36,7 @@ from argus_testkit import Assertion, all_of
 from codefix_agent.prompting import FILES_FIELD, SUBMIT_FIX
 from core import get_settings, parse_iso, to_iso, utc_now
 from core.events import ActionTaken, ChangesRetrieved, FixAttempted, StatusChanged
+from core.llm import JUDGE_TOOL_NAME
 from core.models import (
     ROLL_BACK_DEPLOYMENT,
     FailureMode,
@@ -68,7 +69,6 @@ from llm_anthropic import (
     TYPE_FIELD,
 )
 from postmortem_writing.answer import SUBMIT_TOOL_NAME
-from postmortem_writing.grounding import JUDGE_TOOL_NAME
 from pydantic import JsonValue
 
 from tests.e2e.framework.builders import a_link_to_the_rule
@@ -107,12 +107,12 @@ _SERVED_ONCE: Final = 1
 
 # Where the grounding judge's model double listens: a double of its own, since
 # one queue serving the writer and its judge would hand each the other's
-# answers. Kept in step with the noxfile's `_JUDGE_ANTHROPIC_DOUBLE_PORT` by
-# hand, as the other addresses here are - and by address rather than by
+# answers. Kept in step with the noxfile's `_GROUNDING_JUDGE_ANTHROPIC_DOUBLE_PORT`
+# by hand, as the other addresses here are - and by address rather than by
 # `localhost`, as the noxfile addresses it.
-JUDGE_ANTHROPIC_DOUBLE_BASE_URL: Final = "http://127.0.0.1:8088"
-# What a set's judge answers are stored under, ahead of the set's own name.
-_JUDGED: Final = "judge-"
+GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL: Final = "http://127.0.0.1:8088"
+# What a set's grounding-judge answers are stored under, ahead of the set's own name.
+_GROUNDING_JUDGED: Final = "grounding-judge-"
 
 # An investigation is bounded by `investigation_max_seconds`, but the budget is
 # only consulted between turns - a model call already in flight runs to
@@ -260,10 +260,10 @@ def stored_as(recording: str) -> str:
     return f"{get_settings().code_search.value}-{recording}"
 
 
-def judged_as(stored: str) -> str:
+def grounding_judged_as(stored: str) -> str:
     """The name the grounding judge's answers for the set `stored` are kept
-    under - beside the set, served by the judge's own double."""
-    return f"{_JUDGED}{stored}"
+    under - beside the set, served by the grounding judge's own double."""
+    return f"{_GROUNDING_JUDGED}{stored}"
 
 
 def argus_is_triggered_with_alert(
@@ -890,9 +890,9 @@ def the_model_answers_from(recording: str,
     double forwards the one call nothing answers to the real model.
 
     The grounding judge's answers too, into its own double, from the set
-    beside the walk's (`judged_as`). Not with `less_postmortem`: a write-up
-    recorded afresh is judged afresh, and whoever records it arms the judge's
-    double to record.
+    beside the walk's (`grounding_judged_as`). Not with `less_postmortem`: a
+    write-up recorded afresh is judged afresh, and whoever records it arms the
+    grounding judge's double to record.
     """
     def step() -> bool:
         with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL,
@@ -901,7 +901,7 @@ def the_model_answers_from(recording: str,
             _seed_the_answers(control, recording, less_code_fix=less_code_fix,
                               less_postmortem=less_postmortem)
         if not less_postmortem:
-            _seed_the_judge(recording)
+            _seed_the_grounding_judge(recording)
 
         return True
 
@@ -939,7 +939,7 @@ def the_held_model_answers_from(recording: str, *,
     which would fail the walk this exists to let go.
     """
     def step() -> bool:
-        _seed_the_judge(recording)
+        _seed_the_grounding_judge(recording)
         with httpx2.Client(base_url=ANTHROPIC_DOUBLE_BASE_URL,
                            timeout=REQUEST_TIMEOUT_SECONDS) as control:
             _seed_the_answers(control, recording, less_code_fix=less_code_fix)
@@ -998,12 +998,13 @@ def _seed_the_answers(control: httpx2.Client,
     _queue(control, answers, shift, load_arrival(stored))
 
 
-def _seed_the_judge(recording: str) -> None:
+def _seed_the_grounding_judge(recording: str) -> None:
     """Queues every answer the grounding judge gave for this case, in order,
     each once - rebased as the walk's are, since a flag quotes the write-up,
     and the write-up the judge reads is the rebased one.
 
-    Resets the judge's double first, for `the_model_answers_from`'s reason.
+    Resets the grounding judge's double first, for `the_model_answers_from`'s
+    reason.
     A set recorded before the judge existed has no answers of its own and is
     seeded none: the judge then answers nothing, and the walk logs that it
     did not.
@@ -1011,12 +1012,12 @@ def _seed_the_judge(recording: str) -> None:
     stored = stored_as(recording)
     shift = how_far_the_world_has_moved_since(stored)
 
-    with httpx2.Client(base_url=JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
+    with httpx2.Client(base_url=GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
                        timeout=REQUEST_TIMEOUT_SECONDS) as control:
         control.post("/double-control/reset").raise_for_status()
         state = control.get("/double-control/state")
         state.raise_for_status()
-        judged = judged_as(stored)
+        judged = grounding_judged_as(stored)
         answers = sorted((name for name in state.json().get("available_recordings", [])
                           if name == judged or _is_a_later_answer_of(name, judged)),
                          key=_the_order_it_was_answered_in)

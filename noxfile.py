@@ -1915,8 +1915,10 @@ _INTENT_ANTHROPIC_DOUBLE_BASE_URL = f"http://{_LOOPBACK}:{_INTENT_ANTHROPIC_DOUB
 # The grounding judge's model double, for the intent reader's reason: the judge
 # reads each write-up between the writer's own calls, and one queue serving
 # both would hand each the other's answers.
-_JUDGE_ANTHROPIC_DOUBLE_PORT = "8088"
-_JUDGE_ANTHROPIC_DOUBLE_BASE_URL = f"http://{_LOOPBACK}:{_JUDGE_ANTHROPIC_DOUBLE_PORT}"
+_GROUNDING_JUDGE_ANTHROPIC_DOUBLE_PORT = "8088"
+_GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL = (
+    f"http://{_LOOPBACK}:{_GROUNDING_JUDGE_ANTHROPIC_DOUBLE_PORT}"
+)
 
 # How many hex digits of `_this_checkouts_mark` a suite's compose project
 # carries: enough that two checkouts on one machine never draw the same, short
@@ -2002,8 +2004,8 @@ _INTEGRATION_PROJECT: Final = f"argus-integration-{_THIS_CHECKOUT}"
 # that reads one from the environment. Stated rather than defaulted, the way
 # the other stacks above state theirs - a party left on its default listens
 # wherever the environment it inherited says, and that is not only this
-# stack's to say. The judge's and the intent reader's doubles are given their
-# ports on the command line instead, which is why they are not here.
+# stack's to say. The grounding judge's and the intent reader's doubles are
+# given their ports on the command line instead, which is why they are not here.
 _THE_STACKS_OWN_PLACES: Final = _a_database_of_its_own("argus", _STACK_POSTGRES_PORT) | {
     "ARGUS_QDRANT_PORT": _STACK_QDRANT_PORT,
     "QDRANT_URL": f"http://localhost:{_STACK_QDRANT_PORT}",
@@ -2304,11 +2306,11 @@ _INTENT_ANTHROPIC_DOUBLE: tuple[str, list[str], str] = (
     f"{_INTENT_ANTHROPIC_DOUBLE_BASE_URL}/health"
 )
 
-_JUDGE_ANTHROPIC_DOUBLE: tuple[str, list[str], str] = (
-    "judge_anthropic_double",
+_GROUNDING_JUDGE_ANTHROPIC_DOUBLE: tuple[str, list[str], str] = (
+    "grounding_judge_anthropic_double",
     ["-m", "uvicorn", "anthropic_double.server:app",
-     "--port", _JUDGE_ANTHROPIC_DOUBLE_PORT],
-    f"{_JUDGE_ANTHROPIC_DOUBLE_BASE_URL}/health"
+     "--port", _GROUNDING_JUDGE_ANTHROPIC_DOUBLE_PORT],
+    f"{_GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL}/health"
 )
 
 _SLACK_DOUBLE: tuple[str, list[str], str] = (
@@ -2357,7 +2359,7 @@ _LOCAL_SERVICES: list[tuple[str, list[str], str | None]] = [
     ("write_mcp", ["-m", "apps.write_mcp"], f"http://localhost:{_WRITE_MCP_PORT}/mcp"),
     _ANTHROPIC_DOUBLE,
     _INTENT_ANTHROPIC_DOUBLE,
-    _JUDGE_ANTHROPIC_DOUBLE,
+    _GROUNDING_JUDGE_ANTHROPIC_DOUBLE,
     # Slack, for a stack that has no workspace and wants none. Up before the
     # relay, which posts to it from its first pass.
     _SLACK_DOUBLE,
@@ -2458,7 +2460,8 @@ _LOCAL_SERVICES: list[tuple[str, list[str], str | None]] = [
 # at different places.
 _THE_MODEL_AT_ITS_DOUBLES: Final = {
     "worker": {"ANTHROPIC_BASE_URL": _ANTHROPIC_DOUBLE_BASE_URL,
-               "JUDGE_ANTHROPIC_BASE_URL": _JUDGE_ANTHROPIC_DOUBLE_BASE_URL},
+               "GROUNDING_JUDGE_ANTHROPIC_BASE_URL":
+                   _GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL},
     "intent": {"ANTHROPIC_BASE_URL": _INTENT_ANTHROPIC_DOUBLE_BASE_URL}
 }
 
@@ -2502,7 +2505,7 @@ def _the_services_for(*, slack_stands_in: bool,
         # misleading kind: a process answering `/v1/messages` on a port, beside
         # a suite whose whole claim is that it spent real tokens.
         *([] if model_stands_in else [_ANTHROPIC_DOUBLE, _INTENT_ANTHROPIC_DOUBLE,
-                                      _JUDGE_ANTHROPIC_DOUBLE])
+                                      _GROUNDING_JUDGE_ANTHROPIC_DOUBLE])
     ]
 
     return [service for service in _LOCAL_SERVICES if service not in unwanted]
@@ -2512,8 +2515,8 @@ def _the_services_for(*, slack_stands_in: bool,
 # anything of Argus's does, and before the index is built: what they stand in
 # for is exactly what the rest of the stack reads.
 _THE_STAND_INS: Final = (
-    _ANTHROPIC_DOUBLE, _INTENT_ANTHROPIC_DOUBLE, _JUDGE_ANTHROPIC_DOUBLE, _SLACK_DOUBLE,
-    _GITHUB_DOUBLE, _PAGERDUTY_DOUBLE
+    _ANTHROPIC_DOUBLE, _INTENT_ANTHROPIC_DOUBLE, _GROUNDING_JUDGE_ANTHROPIC_DOUBLE,
+    _SLACK_DOUBLE, _GITHUB_DOUBLE, _PAGERDUTY_DOUBLE
 )
 
 
@@ -3187,7 +3190,7 @@ _RE_RECORDING_THE_WRITE_UP_ALONE: Final = "--postmortem-only"
 # And for the executive synopsis captured over a walk and write-up on disk.
 _RE_RECORDING_THE_SYNOPSIS_ALONE: Final = "--synopsis-only"
 # And for the grounding judge's readings captured over a whole walk on disk.
-_RE_RECORDING_THE_JUDGE_ALONE: Final = "--judge-only"
+_RE_RECORDING_THE_GROUNDING_JUDGE_ALONE: Final = "--grounding-judge-only"
 
 
 @_a_session()
@@ -3247,8 +3250,8 @@ def record(session: nox.Session, mode: str) -> None:
         # The stand-in, so a write-up re-recorded over an existing walk sees the
         # world that walk saw. With no anchor staged it is the shop unchanged.
         shop_stands_in=True,
-        # A write-up, a synopsis or the judge's readings re-recorded alone run
-        # on the replay's clock, because everything before them is a replay:
+        # A write-up, a synopsis or the grounding judge's readings re-recorded
+        # alone run on the replay's clock, because everything before them is a replay:
         # the walk they follow was recorded against the world a replay draws,
         # and the paid calls take their seconds whatever the clock says. A
         # fresh capture stays on the real clock, where a real model's answer
@@ -3262,7 +3265,7 @@ def record(session: nox.Session, mode: str) -> None:
         on_a_simulated_clock=any(flag in session.posargs
                                  for flag in (_RE_RECORDING_THE_WRITE_UP_ALONE,
                                               _RE_RECORDING_THE_SYNOPSIS_ALONE,
-                                              _RE_RECORDING_THE_JUDGE_ALONE)),
+                                              _RE_RECORDING_THE_GROUNDING_JUDGE_ALONE)),
         # The real repository, for the reason `e2e` uses it and one more. A
         # recording is a walk captured in a particular world, and the world a
         # code fix is decided by is the source Code-Fix reads - so a recording

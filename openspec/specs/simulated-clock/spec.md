@@ -58,8 +58,8 @@ a few simulated seconds, for the whole run.
 `e2e_replay` SHALL start its stack with an epoch of the session's start and a
 speed above 1, handed to every service and to the pytest process alike. `record`
 SHALL run on the same simulated clock where it re-records the write-up, the
-synopsis or the judge's readings alone (`--postmortem-only`, `--synopsis-only`,
-`--judge-only`), because everything before them is a replay of a walk recorded
+synopsis or the grounding judge's readings alone (`--postmortem-only`, `--synopsis-only`,
+`--grounding-judge-only`), because everything before them is a replay of a walk recorded
 against the world a replay draws. Every other session SHALL run on the real
 clock - `e2e` and every other `record` run included, because a real model's
 answer inside a walk takes real seconds that a faster clock turns into minutes.

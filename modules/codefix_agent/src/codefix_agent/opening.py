@@ -134,7 +134,7 @@ def what_people_wrote_since(written: Sequence[ThreadMessage]) -> str:
     return "\n\n" + "\n".join([
         "## Written in the incident's thread since you started",
         _HOW_A_LEAD_IS_TAKEN,
-        *(_a_lead_as_a_line(lead) for lead in written)
+        *(a_lead_as_handed(lead) for lead in written)
     ])
 
 
@@ -167,7 +167,7 @@ def _and_what_people_wrote(leads: Sequence[ThreadMessage],
         "## What people in the incident's thread wrote",
         "People working this incident wrote these in its thread.",
         _HOW_A_LEAD_IS_TAKEN,
-        *(_a_lead_as_a_line(lead) for lead in leads),
+        *(a_lead_as_handed(lead) for lead in leads),
         *(["", _WHAT_ARGUS_DID, *(_an_action_as_a_line(action) for action in done)]
           if done else [])
     ]
@@ -182,11 +182,16 @@ def _an_action_as_a_line(action: WhatArgusDid) -> str:
     return f"- {said}: {action.verdict.value}, {action.standing}"
 
 
-def _a_lead_as_a_line(lead: ThreadMessage) -> str:
+def a_lead_as_handed(lead: ThreadMessage) -> str:
     """One lead: when it was written and what the investigation made of it - or
     that it never weighed it, where no investigation got to - then its words,
     fenced, after what Argus says of it, so nothing the person wrote can pass
-    for that."""
+    for that.
+
+    Public because the explanation judge's record says each lead as Code-Fix
+    was handed it, and a claim resting on how the investigation weighed a late
+    lead needs that line to stand on: two accounts of a lead would drift apart.
+    """
     line = f"- written at {to_iso(lead.written_at)}"
 
     if lead.weighing is None:

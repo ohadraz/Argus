@@ -237,13 +237,13 @@ def _the_vendor_was_asked_for(api: Mock, room: int) -> Assertion[Turn]:
 
 
 SOME_STAND_IN = "http://every-agent.example"
-SOME_STAND_IN_FOR_THE_JUDGE = "http://the-judge.example"
-# The judge's address as an operator sets it, in the environment.
-THE_JUDGE_S_ADDRESS_SETTING: Final = "JUDGE_ANTHROPIC_BASE_URL"
+SOME_STAND_IN_FOR_THE_GROUNDING_JUDGE = "http://the-judge.example"
+# The grounding judge's address as an operator sets it, in the environment.
+THE_GROUNDING_JUDGE_S_ADDRESS_SETTING: Final = "GROUNDING_JUDGE_ANTHROPIC_BASE_URL"
 
 
 @pytest.mark.unit
-def test_the_judge_is_reached_at_its_own_address_where_one_is_set() -> None:
+def test_the_grounding_judge_is_reached_at_its_own_address_where_one_is_set() -> None:
     # Its own, so a replay can answer the writer from one stand-in and the
     # judge from another, each in the order its own calls were recorded.
     Scenario() \
@@ -251,26 +251,26 @@ def test_the_judge_is_reached_at_its_own_address_where_one_is_set() -> None:
             some_settings := AnthropicSettings(
                 anthropic_api_key=SOME_KEY,
                 anthropic_base_url=SOME_STAND_IN,
-                judge_anthropic_base_url=SOME_STAND_IN_FOR_THE_JUDGE)
+                grounding_judge_anthropic_base_url=SOME_STAND_IN_FOR_THE_GROUNDING_JUDGE)
         ) \
         .when(
-            lambda: some_settings.for_the_judge()
+            lambda: some_settings.for_the_grounding_judge()
         ) \
         .then(
-            _reaches(SOME_KEY, SOME_STAND_IN_FOR_THE_JUDGE)
+            _reaches(SOME_KEY, SOME_STAND_IN_FOR_THE_GROUNDING_JUDGE)
         )
 
 
 @pytest.mark.unit
-def test_the_judge_reaches_the_real_api_where_every_agent_does() -> None:
+def test_the_grounding_judge_reaches_the_real_api_where_every_agent_does() -> None:
     Scenario() \
         .given(
             some_settings := AnthropicSettings(anthropic_api_key=SOME_KEY,
                                                anthropic_base_url=THE_REAL_API,
-                                               judge_anthropic_base_url=THE_REAL_API)
+                                               grounding_judge_anthropic_base_url=THE_REAL_API)
         ) \
         .when(
-            lambda: some_settings.for_the_judge()
+            lambda: some_settings.for_the_grounding_judge()
         ) \
         .then(
             _reaches(SOME_KEY, THE_REAL_API)
@@ -278,7 +278,7 @@ def test_the_judge_reaches_the_real_api_where_every_agent_does() -> None:
 
 
 @pytest.mark.unit
-def test_a_judge_with_no_address_where_every_agent_has_a_stand_in_is_refused() -> None:
+def test_a_grounding_judge_with_no_address_where_every_agent_has_a_stand_in_is_refused() -> None:
     # Neither default is safe. The writer's stand-in would serve the judge the
     # writer's recordings out of turn, or record the judge's calls into the
     # writer's scenario; the real API would spend on every write-up judged.
@@ -286,15 +286,15 @@ def test_a_judge_with_no_address_where_every_agent_has_a_stand_in_is_refused() -
         .given(
             some_settings := AnthropicSettings(anthropic_api_key=SOME_KEY,
                                                anthropic_base_url=SOME_STAND_IN,
-                                               judge_anthropic_base_url=THE_REAL_API)
+                                               grounding_judge_anthropic_base_url=THE_REAL_API)
         ) \
         .when(
-            attempting(lambda: some_settings.for_the_judge())
+            attempting(lambda: some_settings.for_the_grounding_judge())
         ) \
         .then(
             all_of(
                 an_error_was_raised(ValueError),
-                the_error_mentioned(THE_JUDGE_S_ADDRESS_SETTING)
+                the_error_mentioned(THE_GROUNDING_JUDGE_S_ADDRESS_SETTING)
             )
         )
 
@@ -304,7 +304,7 @@ def _reaches(key: str, address: str) -> Assertion[AnthropicSettings]:
     def assertion(reached: AnthropicSettings) -> bool:
         if (reached.anthropic_api_key, reached.anthropic_base_url) != (key, address):
             raise AssertionError(
-                f"Expected the judge to reach [{address}] with the agents' key [{key}], "
+                f"Expected the grounding judge to reach [{address}] with the agents' key [{key}], "
                 f"got [{reached.anthropic_base_url}] with [{reached.anthropic_api_key}]."
             )
 
@@ -375,7 +375,7 @@ def test_a_client_the_provider_builds_asks_under_the_policy_it_was_given() -> No
 @pytest.mark.unit
 def test_two_providers_reached_the_same_way_are_the_same_provider() -> None:
     # A value, so a binding can be read for which provider it was given - the
-    # judge's at its own address, the agents' at theirs - without a client
+    # grounding judge's at its own address, the agents' at theirs - without a client
     # ever being built to find out.
     Scenario() \
         .given(
@@ -2335,7 +2335,7 @@ def _an_api_whose_stream_is_cut_by(cut: Exception) -> Mock:
 #
 # Before the deadline every failure is said as it always was. A call not bounded
 # in time is asked as it always was too, the SDK's retries and timeout
-# and all: the postmortem, the judge, the synopsis and the Intent Reader ask
+# and all: the postmortem, the grounding judge, the synopsis and the Intent Reader ask
 # that way.
 
 
