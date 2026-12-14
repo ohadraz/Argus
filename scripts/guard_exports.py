@@ -136,8 +136,19 @@ def unused_exports(repo_root: Path) -> list[str]:
     *else* reaches for it. The exception is an annotation: a type the package
     writes into one of its own signatures is a type a caller has to be able to
     name, and nothing outside has to import it to make that true.
+
+    Every file is read once, before any package is asked about: what a file
+    imports does not depend on which package is asking. Read again for each
+    package, the whole repository was parsed some seventy times, which took
+    minutes on a Windows disk read from WSL.
     """
     violations: list[str] = []
+    imports_by_file = {
+        source_file: names_imported_by(source_file)
+        for directory in SEARCHED
+        for source_file in (repo_root / directory).rglob("*.py")
+        if not any(part in SKIPPED_DIRECTORIES for part in source_file.parts)
+    }
 
     for package_init in sorted([*repo_root.glob("modules/*/src/*/__init__.py"),
                                 *repo_root.glob("test_support/*/src/*/__init__.py")]):
@@ -147,17 +158,11 @@ def unused_exports(repo_root: Path) -> list[str]:
         if not exported:
             continue
 
-        imported_elsewhere: set[str] = set()
-
-        for directory in SEARCHED:
-            for source_file in (repo_root / directory).rglob("*.py"):
-                if any(part in SKIPPED_DIRECTORIES for part in source_file.parts):
-                    continue
-
-                if package in source_file.parents:
-                    continue
-
-                imported_elsewhere |= names_imported_by(source_file)
+        imported_elsewhere = set[str]().union(*(
+            names
+            for source_file, names in imports_by_file.items()
+            if package not in source_file.parents
+        ))
 
         nameable = imported_elsewhere | names_annotated_in(package)
 
