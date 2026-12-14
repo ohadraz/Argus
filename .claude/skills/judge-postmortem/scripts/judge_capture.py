@@ -85,7 +85,9 @@ MODES = ("both", "grep", "meaning")
 SEARCH_TOOL = "search_repository"
 SEARCH_BY_MEANING_TOOL = "search_repository_by_meaning"
 INTENT_TOOLS = {"submit_meaning"}
-GROUNDING_JUDGE_TOOLS = {"flag_ungrounded_claims", "judge_claims"}
+# Code-Fix's explanation judge offers the same judge_claims, but its calls are the walk's own,
+# in the walk's own series; only the grounding judge asks for "The document, by field:".
+GROUNDING_JUDGE_ASK = "The document, by field:"
 WRITE_UP_TOOLS = {"submit_postmortem", "order_chain"}
 PRICES = {"opus": (4, 5, 0.20, 20), "sonnet": (2, 2.50, 0.20, 10)}
 PAGES = ("postmortem_page", "postmortem_pdf", "walk_page", "incident_page", "synopsis_pdf",
@@ -239,6 +241,15 @@ def transcript_of(request: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> 
 
 def tool_names(request: dict[str, Any]) -> list[str]:
     return [tool.get("name") for tool in request.get("tools", [])]
+
+
+def is_grounding_judge(request: dict[str, Any]) -> bool:
+    """A call to the postmortem's grounding judge, which is not one of the walk's calls."""
+    offered = set(tool_names(request))
+    if "flag_ungrounded_claims" in offered:
+        return True
+    return "judge_claims" in offered and any(
+        text.startswith(GROUNDING_JUDGE_ASK) for text in strings_of(request.get("transcript")))
 
 
 def render_calls(capture: Path, folder: Path) -> list[str]:
@@ -446,8 +457,8 @@ def judge_recordings(judge: Judge) -> list[Path]:
     committed with it, so hashed and priced with it."""
     found: list[Path] = []
     for stem in sorted({re.sub(r"-\d+$", "", answer.stem) for answer in judge.answers}):
-        exact = re.compile(rf"judge-{re.escape(stem)}(?:-\d+)?\.json")
-        found += sorted((path for path in RECORDINGS.glob(f"judge-{stem}*.json")
+        exact = re.compile(rf"grounding-judge-{re.escape(stem)}(?:-\d+)?\.json")
+        found += sorted((path for path in RECORDINGS.glob(f"grounding-judge-{stem}*.json")
                          if exact.fullmatch(path.name)), key=numbered)
     return found
 
@@ -594,15 +605,25 @@ def step_commits(judge: Judge) -> list[str]:
 # ---- the double, the pages, Slack and the record ---------------------------
 
 
-def state_of(capture: Path) -> dict[str, Any]:
-    state = capture / "walk_double_state.json"
+def state_of(capture: Path, double: str = "walk") -> dict[str, Any]:
+    state = capture / f"{double}_double_state.json"
     return read_json(state) if state.exists() else {}
 
 
+def judge_diverged(capture: Path) -> str:
+    """The grounding judge double's diverged map - or that the capture kept no state
+    for it, which captures made before it was saved did not."""
+    if not (capture / "grounding_judge_double_state.json").exists():
+        return "not captured"
+    return str(state_of(capture, "grounding_judge").get("diverged"))
+
+
 def step_diverged(judge: Judge) -> list[str]:
-    lines = [f"capture: {state_of(judge.capture).get('diverged')}"]
+    lines = [f"capture: {state_of(judge.capture).get('diverged')}",
+             f"capture, grounding judge: {judge_diverged(judge.capture)}"]
     for baseline in judge.baselines:
         lines.append(f"{judge.label(baseline)}: {state_of(baseline).get('diverged')}")
+        lines.append(f"{judge.label(baseline)}, grounding judge: {judge_diverged(baseline)}")
     return lines
 
 
@@ -632,7 +653,7 @@ def step_recorded_against_asked(judge: Judge) -> list[str]:
     with the walk's calls in order: the intent double's and the grounding judge's calls
     are not the walk's, and counting one shifts every pair after it."""
     walk = [(seq, request) for seq, _, request, _ in llm_calls(judge.capture)
-            if not set(tool_names(request)) & (INTENT_TOOLS | GROUNDING_JUDGE_TOOLS)]
+            if not set(tool_names(request)) & INTENT_TOOLS and not is_grounding_judge(request)]
     diverged = state_of(judge.capture).get("diverged") or {}
     lines = [f"{len(walk)} walk calls, {len(judge.answers)} answers in the set"]
     for (seq, request), answer in zip(walk, judge.answers, strict=False):
