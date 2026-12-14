@@ -2449,11 +2449,15 @@ def test_a_symptom_of_one_sentence_is_accepted() -> None:
     "The record shows no check that an old reader survives new entries."
 ], ids=["nothing-checks", "nothing-seen-checks", "no-check"])
 def test_a_root_cause_saying_a_check_is_missing_is_named(missing_check: str) -> None:
-    # A missing check is a contributing factor. Told so in the root cause's
-    # own description, three write-ups said one there anyway, in the words of
+    # A missing check that would have stopped the incident with its mechanism
+    # unchanged is a contributing factor. Told so in the root cause's own
+    # description, three write-ups said one there anyway, in the words of
     # the reading of the code they cited. Where the missing check is itself
     # the mechanism - a read path that does not check what it loaded - moving
     # it out would empty the root cause, so the fault says what to say instead.
+    # Told only that a missing check is a factor, a write-up listed the one
+    # that was its mechanism as a factor too - the root cause said again - so
+    # the fault says which checks are factors, and that that one is none.
     Scenario() \
         .given(
             an_answer_blaming_a_missing_check := _an_answer(root_cause=missing_check)
@@ -2465,7 +2469,9 @@ def test_a_root_cause_saying_a_check_is_missing_is_named(missing_check: str) -> 
             all_of(
                 _named(missing_check),
                 _named(CONTRIBUTING_FACTORS_FIELD),
+                _named("would have stopped it with the mechanism unchanged"),
                 _named("say what the code does rather than what it lacks"),
+                _named("give it no factor"),
                 _found(1)
             )
         )

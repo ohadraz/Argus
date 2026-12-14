@@ -513,14 +513,16 @@ def _missing_checks_outside_the_factors(answer: SubmittedPostmortem) -> _Placed:
     """The root cause and each step of the cause, where it says a check is
     missing.
 
-    A missing check is a contributing factor: it did not cause the incident,
-    it failed to stop it. Told so in both fields' descriptions, three
+    A missing check that would have stopped the incident with its mechanism
+    unchanged is a contributing factor: it did not cause the incident, it
+    failed to stop it. Told so in both fields' descriptions, three
     write-ups said one in the root cause or the chain anyway, in the words of
     the reading of the code they cited. The fault names the rule, not the
     words, so the claim moves rather than being said again in others. And says
     what to write where the missing check is itself the mechanism - a read
     path that does not check what it loaded - which moved out would leave the
-    root cause empty.
+    root cause empty, and that such a check is no factor: told only that a
+    missing check is one, a write-up listed its mechanism's as a factor too.
 
     By the sentence the check is in, not the whole field: handed the root
     cause entire, a model moved the check out by deleting its sentence, and
@@ -534,12 +536,14 @@ def _missing_checks_outside_the_factors(answer: SubmittedPostmortem) -> _Placed:
             if prose is not None]
 
     return [(place,
-             f"[{sentence}] says a check is missing - a missing check or safeguard is one "
-             f"of the {CONTRIBUTING_FACTORS_FIELD}: say it there, not in the "
-             f"{ROOT_CAUSE_FIELD} or the {CAUSAL_CHAIN_FIELD}. Move only the words saying "
-             f"no check was seen, and keep the rest of the sentence - what the code does - "
-             f"where it is; where the missing check is itself the mechanism, say what the "
-             f"code does rather than what it lacks")
+             f"[{sentence}] says a check is missing - a missing check or safeguard that "
+             f"would have stopped it with the mechanism unchanged is one of the "
+             f"{CONTRIBUTING_FACTORS_FIELD}: say it there, not in the {ROOT_CAUSE_FIELD} or "
+             f"the {CAUSAL_CHAIN_FIELD}. Move only the words saying no check was seen, and "
+             f"keep the rest of the sentence - what the code does - where it is; where the "
+             f"missing check is itself the mechanism, say what the code does rather than "
+             f"what it lacks, and give it no factor: one would only say the "
+             f"{ROOT_CAUSE_FIELD} again")
             for place, prose in said
             for sentence in _A_SENTENCE_END.split(prose.strip())
             if _A_MISSING_CHECK.search(sentence)]
