@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import assert_never
 
-from core.models import ActionType
+from core.models import ActionType, flag_state_name
 
 
 def for_the_candidate(label: str) -> str:
@@ -256,4 +256,4 @@ def what_was_tried(action_type: ActionType, subject: str, *, enabled: bool | Non
     if enabled is None:
         return tried
 
-    return f"{tried}, leaving it {'on' if enabled else 'off'}"
+    return f"{tried}, leaving it {flag_state_name(enabled=enabled)}"

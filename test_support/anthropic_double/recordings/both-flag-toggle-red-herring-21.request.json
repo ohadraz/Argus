@@ -1,0 +1,67 @@
+{
+  "cache_control": {
+    "type": "ephemeral"
+  },
+  "max_tokens": 16000,
+  "messages": [
+    {
+      "content": "Write the overview of the executive synopsis for the incident on io-shop below: a short paragraph in plain words, for the people who lead the company rather than the engineers who responded - what happened, how long it lasted, what it cost the business and the people who responded, and how it was resolved.\n\nWhat a reader saw: Account pages failed for some shoppers\nWhy, in plain words: Turning on a new monthly spending summary made some shoppers' account pages fail, likely because the summary tries to work out an average over this month's purchases, which cannot be done for a shopper who has bought before but nothing this month.\n\nFigures:\n- How long it lasted: at least 12m 51s {duration}\n- Requests failing at the worst minute: 37.0% {peak_error_rate}\n- What it cost the shop in takings (estimated by Argus): at least 8,253.46 USD {customer_loss}\n- Nobody was paged: no on-call incident was linked to this one.\n\nWhat was done to end it:\n- Argus: reverted the feature flag monthly-spend-feature - refuted, put back when it did not help\n- Argus: proposed a fix, PR #708 - opened as a draft\n\nName {duration} and {customer_loss} in your overview.\nWrite no figure yourself - not in digits, not spelled out, and not as a word that sizes it (\"a brief outage\", \"a minor loss\", \"tripled\"). Where a figure goes, write its name, braces and all, and the synopsis writes the figure in.\nSay nothing about how the incident was resolved beyond what the list of what was done says: a draft fix has not run, and nothing it would do has happened.\nSpeak of Argus by name, never as \"we\", \"our\" or \"us\": Argus is the system that responded, and each line of what was done says who did it.\nWhere you say who was affected, say which ones, as the cause does, or that some were, where it does not say which - never how many, and never all of them, where the cause does not say all.\nKeep \"likely\" on what the cause says is likely, and only there.\n\nCall submit_executive_overview with your overview.",
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "id": "toolu_014tj7sqHxAuUYYFVamdb56L",
+          "input": {
+            "overview": "For at least {duration}, some shoppers on io-shop found that their account pages failed to load. The problem began when a new monthly spending summary was turned on. The pages likely failed because the summary tries to work out an average of this month's purchases, which can't be done for a shopper who has bought before but has bought nothing this month. At the worst minute, {peak_error_rate} of requests failed, and Argus estimates the shop lost at least {customer_loss} in takings. No one on call was paged for this incident. Argus switched the new summary off by reverting its feature flag, but that didn't help, so Argus turned it back on. Argus has since proposed a fix, which is open as a draft and hasn't been applied yet."
+          },
+          "name": "submit_executive_overview",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": "Your overview was not accepted:\n  - correct or hedge this claim; keep everything else: \"Argus switched the new summary off by reverting its feature flag\" - Argus switched the flag off only at the provider; the service's own logs show it still evaluated monthly-spend-feature as on after the revert, so the summary was never actually turned off. (against Gce95, P2, T16)\n\nCall submit_executive_overview again with the whole overview, corrected.",
+          "is_error": true,
+          "tool_use_id": "toolu_014tj7sqHxAuUYYFVamdb56L",
+          "type": "tool_result"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "claude-opus-5-5",
+  "output_config": {
+    "effort": "high"
+  },
+  "thinking": {
+    "display": "summarized",
+    "type": "adaptive"
+  },
+  "tool_choice": {
+    "disable_parallel_tool_use": true,
+    "type": "auto"
+  },
+  "tools": [
+    {
+      "description": "Submit the overview of the executive synopsis: one short paragraph in plain words, naming figures rather than writing them.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "overview": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "overview"
+        ],
+        "type": "object"
+      },
+      "name": "submit_executive_overview",
+      "strict": true
+    }
+  ]
+}

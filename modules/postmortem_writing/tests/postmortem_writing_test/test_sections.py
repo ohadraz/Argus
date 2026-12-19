@@ -2310,6 +2310,25 @@ def test_candidates_blaming_the_same_move_judged_alike_are_one_row() -> None:
 
 
 @pytest.mark.unit
+def test_candidates_blaming_one_flag_s_move_are_one_row_whatever_case_its_states_are_in() -> None:
+    # The model words a flag's states afresh each round, as "off" in one and
+    # "OFF" in another. They are one state, so the candidates are one cause.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(candidates=[
+                a_candidate("dont care", subject=SOME_FLAG, from_state="off", to_state="on"),
+                a_candidate("dont care either", subject=SOME_FLAG, from_state="OFF",
+                            to_state="ON")])
+        ) \
+        .when(
+            lambda: [(hypothesis.label, hypothesis.also) for hypothesis in hypotheses_of(evidence)]
+        ) \
+        .then(
+            the_answer_was([("C1", ["C2"])])
+        )
+    
+    
+@pytest.mark.unit
 @pytest.mark.parametrize("candidates", [
     pytest.param([a_candidate("dont care", subject="categoriser.model", from_state="v1",
                               to_state="v2", tested=True, result=Verdict.REFUTED),

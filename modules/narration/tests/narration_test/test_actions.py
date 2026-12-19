@@ -193,8 +193,8 @@ def test_an_action_already_tried_is_said_as_the_action_it_was(action_type: Actio
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("enabled", "said"), [
-    (False, f"tried reverting {SOME_FLAG}, leaving it off"),
-    (True, f"tried reverting {SOME_FLAG}, leaving it on")
+    (False, f"tried reverting {SOME_FLAG}, leaving it OFF"),
+    (True, f"tried reverting {SOME_FLAG}, leaving it ON")
 ])
 def test_a_flag_already_tried_is_said_with_the_state_it_was_left_in(*, enabled: bool,
                                                                     said: str) -> None:

@@ -637,7 +637,7 @@ def test_a_later_round_is_shown_what_was_tried_and_what_was_read() -> None:
                 # The whole line, as the model reads it: the phrasebook's words
                 # for the attempt, then when, then why it did not help - and
                 # "refuted" where nothing recorded why.
-                f"- tried reverting {some_flag_that_did_not_help}, leaving it off "
+                f"- tried reverting {some_flag_that_did_not_help}, leaving it OFF "
                 f"at {some_time_the_flag_was_changed}: refuted",
                 some_window_start_already_read,
                 some_window_end_already_read

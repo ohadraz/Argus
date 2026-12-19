@@ -57,6 +57,7 @@ from narration import (
     A_PERSON,
     THE_PARTS_OF_ARGUS,
     as_a_clause,
+    said_as_a_state,
     said_as_the_document_shows,
 )
 
@@ -948,7 +949,10 @@ def causes_of(candidates: list[CandidateRecord]) -> list[OneCause]:
     by_move: dict[tuple[str | None, ...], list[tuple[int, str, CandidateRecord]]] = {}
     for position, candidate in enumerate(candidates, start=1):
         label = label_of(CANDIDATE_PREFIX, position)
-        move = ((candidate.subject, candidate.from_state, candidate.to_state)
+        # A flag's states in one spelling: the model words them afresh each
+        # round, and "off" beside "OFF" is one state rather than two causes.
+        move = ((candidate.subject,
+                 said_as_a_state(candidate.from_state), said_as_a_state(candidate.to_state))
                 if candidate.subject is not None else (label,))
         by_move.setdefault(move, []).append((position, label, candidate))
 
