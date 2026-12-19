@@ -23,8 +23,8 @@
   <div class="alert"
        data-live-incident="{{ incident.id }}"
        data-running="{{ 'false' if incident.status.is_terminal() else 'true' }}">
-    <strong>{{ incident.alert.alert_name }}</strong> on
-    <strong>{{ incident.alert.service }}</strong>
+    <h1><strong>{{ incident.alert.alert_name }}</strong> on
+        <strong>{{ incident.alert.service }}</strong></h1>
     <span class="status {{ incident.status }}">{{ incident.status }}</span>
     {# Live while it runs and static once it has finished, so a glance at the
        screen answers "is this still going" without reading the status word. #}
@@ -85,7 +85,7 @@
 {% else %}
   {# Argus is idle most of the time. A screen left open through a demo has to
      say so, rather than show an empty frame that reads as broken. #}
-  <p class="idle" data-idle="true">Nothing is happening. Argus is watching.</p>
+  <h1 class="idle" data-idle="true">Nothing is happening. Argus is watching.</h1>
   <p class="links"><a href="/history">every incident</a></p>
 {% endif %}
 </section>

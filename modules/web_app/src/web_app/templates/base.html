@@ -69,6 +69,7 @@
 
     frames(restore);
     elapse();
+    announceTheStatus();
     // A browser without `moveBefore` takes the focus from a control the redraw
     // carried over as it was.
     giveTheFocusBackTo(focused);
@@ -159,6 +160,29 @@
     var line = document.getElementById(id);
 
     if (line.textContent !== words) { line.textContent = words; }
+  }
+
+  // Somebody who cannot see the badge is told when it changes, and is told
+  // that alone: the timeline read out would be read out whole every time.
+  // Nothing is said of the status a page opens with, which is on it to read.
+  var announced = null;
+
+  document.addEventListener('DOMContentLoaded', function () { announced = theStatusShown(); });
+
+  function announceTheStatus() {
+    var status = theStatusShown();
+
+    if (status === null || status === announced) { return; }
+
+    announced = status;
+    say('announcement', status);
+  }
+
+  // With the incident's name, because the front page moves to a newer one.
+  function theStatusShown() {
+    var badge = document.querySelector('#now .status, #walk .status');
+
+    return badge && document.querySelector('h1').textContent.trim() + ': ' + badge.textContent;
   }
 
   // The incident the front page is showing, and null on every other page.
@@ -389,8 +413,8 @@
      is a reservation that is wrong by however far the animation had got. */
   header.measuring, header.measuring img { transition: none; }
   header.compact img { width: clamp(56px, 5vw, 92px); }
-  header.compact h1 { font-size: clamp(16px, 1.2vmin + 11px, 24px); }
-  header.compact h1 small { display: none; }
+  header.compact .brand { font-size: clamp(16px, 1.2vmin + 11px, 24px); }
+  header.compact .brand small { display: none; }
   /* The artwork is a photograph of a figurine on a dark ground, so its own
      edges are a hard rectangle against the page. Masking it to an oval with a
      feathered rim leaves the figure and dissolves the frame. */
@@ -410,19 +434,31 @@
                  transition: opacity .18s ease; }
   header .home:hover { opacity: .82; }
 
-  h1 { font-size: clamp(22px, 2.1vmin + 14px, 40px); margin: 0;
-       letter-spacing: .16em; font-weight: 500; text-transform: uppercase; }
-  h1 small { display: block; font-size: .45em; letter-spacing: .28em;
-             opacity: .8; margin-top: 6px; font-weight: 400;
-             text-transform: none; }
+  /* Not a heading: it is the same on every page, and a page's heading is what
+     tells it from the others. */
+  .brand { font-size: clamp(22px, 2.1vmin + 14px, 40px);
+           letter-spacing: .16em; font-weight: 500; text-transform: uppercase; }
+  .brand small { display: block; font-size: .45em; letter-spacing: .28em;
+                 opacity: .8; margin-top: 6px; font-weight: 400;
+                 text-transform: none; }
+  /* Off the screen until a keyboard reaches it, which is first of all. */
+  .skip { position: fixed; top: 0; left: 0; z-index: 30; padding: 10px 24px;
+          background: var(--ground); }
+  .skip:not(:focus) { transform: translateY(-100%); }
+  /* Where the skip link leads, clear of the masthead. */
+  main { scroll-margin-top: var(--masthead, 4.6em); }
+  /* For a screen reader alone. Not `display: none`, which hides it from
+     everybody. */
+  .unseen { position: absolute; width: 1px; height: 1px; margin: 0;
+            overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   a { color: var(--eye); }
 
   /* Section headings, column headings and the other quiet text used to sit
      around .5 opacity. That reads as "secondary" at desk distance and as
      "unreadable" from across a room, so everything quiet here is quiet by a
      smaller margin than it was. */
-  h2 { font-size: .82em; text-transform: uppercase; letter-spacing: .12em;
-       opacity: .75; margin: 26px 0 10px; }
+  h2, .list-title { font-size: .82em; text-transform: uppercase; letter-spacing: .12em;
+                    opacity: .75; margin: 26px 0 10px; }
   ul { list-style: none; padding: 0; margin: 0; }
 
   .status { display: inline-block; padding: 1px 9px; border-radius: 999px;
@@ -594,6 +630,9 @@
            background: var(--ground); margin: 0; padding: 10px 0;
            border-bottom: 1px solid var(--line);
            display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  /* The page's heading, and still the first words of the line, spaced as the
+     line spaces the rest. */
+  .alert h1 { font: inherit; margin: 0; display: flex; flex-wrap: wrap; gap: inherit; }
 
   nav { margin-left: auto; display: flex; gap: 22px; font-size: .8em;
         letter-spacing: .12em; text-transform: uppercase; }
@@ -723,7 +762,7 @@
   .head { display: grid; grid-template-columns: max-content 1fr; gap: 6px 22px; margin: 14px 0; }
   .head dt { opacity: .7; }
   .head dd { margin: 0; }
-  .idle { opacity: .8; padding: 40px 0; font-size: 1.15em; }
+  .idle { opacity: .8; padding: 40px 0; margin: 1em 0; font-size: 1.15em; font-weight: 400; }
 
   /* Each table gets its own bounded, scrollable frame. The four evidence tables
      are long and grow at different rates - a widening investigation adds log lines
@@ -853,6 +892,7 @@
 </style>
 </head>
 <body>
+<a class="skip" href="#main">skip to the content</a>
 <header>
   {# The same Argus the README opens on - the hundred-eyed herdsman set to
      watch. The favicon is a mark for a sixteen-pixel tab; this is the figure
@@ -862,17 +902,20 @@
      one thing worth watching is. #}
   <a class="home" href="/">
     <img src="/assets/argus.png" alt="Argus, the hundred-eyed herdsman">
-    <h1>Argus<small>{% block strapline %}what it saw, and what it did{% endblock %}</small></h1>
+    <span class="brand">Argus<small>{% block strapline %}what it saw, and what it did{% endblock %}</small></span>
   </a>
   {# Every screen reachable from every other one, so nobody has to know a URL
      to get from the incident in front of them to the one before it. #}
   <nav>
-    <a href="/">live</a>
-    <a href="/history">history</a>
+    <a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %}>live</a>
+    <a href="/history"{% if request.url.path == "/history" %} aria-current="page"{% endif %}>history</a>
   </nav>
 </header>
+<main id="main">
 {% block content %}{% endblock %}
+</main>
 {# Outside everything a poll replaces, so what they say outlives a redraw. #}
+<p id="announcement" class="unseen" role="status"></p>
 <div class="notices">
   <p id="connection" role="status"></p>
   <p id="refusal" role="alert"></p>

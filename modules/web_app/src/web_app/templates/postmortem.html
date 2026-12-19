@@ -69,10 +69,10 @@
 {% block content %}
 {% set the_incident = url_for("incident_page", incident_id=incident.id) | string %}
 {# The title is the way back to the incident it is about. #}
-<p class="document-title" data-title="{{ title.said }}">
+<h1 class="document-title" data-title="{{ title.said }}">
   <a href="{{ the_incident }}" data-incident-link="{{ the_incident }}">{{ said(title) }}</a>
   <span class="status {{ incident.status }}">{{ incident.status }}</span>
-</p>
+</h1>
 
 {# Absence is an answer here, not a failure: most incidents have no postmortem
    for most of their lives, and answering the ordinary case with an error

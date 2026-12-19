@@ -132,6 +132,20 @@ The page SHALL carry Argus's own identity - its favicon and name - so a browser 
 - **WHEN** the shop's console and Argus's page are open side by side
 - **THEN** the two tabs are distinguishable by their icons alone
 
+### Requirement: A page can be followed without seeing it
+
+Every page SHALL hold its content in one main region under one first-level heading of its own, so that a screen reader can go straight to it and say which page it is. While an incident runs, a change of its status SHALL be announced, and only that: the timeline read out in full on every change would leave no time to act on it.
+
+#### Scenario: Reaching the content
+
+- **WHEN** a reader opens any page with a keyboard or a screen reader
+- **THEN** one link takes them past the navigation to the content, and the heading there names the incident, the document or the list the page shows
+
+#### Scenario: The status changes while being listened to
+
+- **WHEN** the status of the incident on the page changes
+- **THEN** a screen reader is told the incident and its new status, and nothing else
+
 ### Requirement: The evidence shows the paging rule's series
 The page's metrics evidence SHALL show the paging rule's series as a column of its
 own beside the fixed signals, where an incident's metrics carry it, and the
