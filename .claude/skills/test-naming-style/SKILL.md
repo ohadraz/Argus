@@ -15,7 +15,7 @@ other value of the same type would do.
 
     some_service = "kuki-service"
     some_alert_name = "HighErrorRate"
-    some_high_confidence = a_high_enough_confidence()
+    some_branch = "main"
 
 **`dont_care_` - required but irrelevant.** The value exists only to satisfy a
 signature or a constructor. Nothing asserts on it, and nothing downstream reads
@@ -45,6 +45,22 @@ named as an indefinite article phrase, so call sites read as prose.
 
     an_incident_state(some_alert, IncidentStatus.INVESTIGATING)
     a_metric_at(some_loud_minute, error_rate=some_anomalous_error_rate)
+
+A value a test's body binds from a builder carries the article too, however
+it is bound:
+
+    a_postmortem = a_postmortem_document(...)
+    .given(a_payload := a_grafana_payload(...))
+    with a_running_double() as a_double:
+    an_alert_saying_it = an_alert().model_copy(update=...)
+    a_thread, a_message = _a_thread(...), _a_message(...)
+    a_get, a_post = a_github_holding(...)
+
+On a built value the article takes the place of `some_` - both say any one
+will do. It cannot say that nothing reads the value, so a built value that
+nothing reads stays `dont_care_`:
+
+    dont_care_connection = a_connection(...)
 
 **No prefix - the value is the point.** This is what the convention buys. An
 unprefixed name signals "this value was chosen deliberately, read it": a

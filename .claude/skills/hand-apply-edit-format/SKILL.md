@@ -7,6 +7,27 @@ Claude cannot write to `tests/` or `test_support/` - the testkit and every
 double - so every change there is a message the user pastes in by hand. The
 message is only as good as its addresses.
 
+## Default: the whole file, as a `Copy-Item` command
+
+The default is not a set of addressed edits at all. Copy the file to the
+scratchpad, apply the edits there, and run it from there. Then hand over one
+command a file, each in a code block of its own, with both paths written out in
+full:
+
+```
+Copy-Item "<scratch copy>" "<the file's full path in the repo>"
+```
+
+Every file of a change goes over in one message. Afterwards, compare each with
+its scratch copy (`git diff --no-index --ignore-cr-at-eol`). This has no
+addresses to get wrong. A code block copied out of chat carries no trailing
+newline, so a REPLACE pasted over whole selected lines joins the line after it
+onto its last line. That happened on 2026-12-07 and broke a file's syntax.
+
+Addressed edits below are for a change too small to be worth a whole file. Each
+REPLACE then has to say "press Enter after pasting", because the copy is missing
+its last newline.
+
 ## Check the draft before sending it
 
 There is a Stop hook that enforces all of this, but it reads the message out of
@@ -39,18 +60,19 @@ complaint is not a fix.
 Never a gap between two lines, never the neighbour of the place with the
 arithmetic left to the reader.
 
-The editor resolves `#LX-LY` with **the end exclusive**, so a range written as
-the lines it names selects one line short and silently leaves the last line
-behind. Replacing lines 101-104 is `#L101-L105`; replacing the single line 870
-is `#L870-L871`; adding at line 273 is `#L273`.
+The editor resolves `#LX-LY` with **the end inclusive**: lines X to Y are
+selected whole, and the cursor stops at the start of line Y+1. This was measured
+on 2026-12-07, when `#L3-L4` selected lines 3 and 4 only. Replacing lines
+101-104 is `#L101-L104`, replacing the single line 870 is `#L870-L870`, and
+adding at line 273 is `#L273`.
 
 ## The rest of the rules
 
 - **Every location is a clickable link.** Never a bare `file.py:293`, never a
   line number said in prose with no link on it.
 - **The link text says which lines**, because the label is the half a reader
-  sees. `[test_gating.py, lines 606-611](path#L606-L612)`, not
-  `[test_gating.py](path#L606-L612)` with the range in the prose beside it.
+  sees. `[test_gating.py, lines 606-611](path#L606-L611)`, not
+  `[test_gating.py](path#L606-L611)` with the range in the prose beside it.
 - **Several edits to one file are listed bottom-up** - highest line number
   first - so applying one never shifts the lines of the ones still to come.
 - **Re-read the numbers off disk with `grep -n` immediately before writing**,
