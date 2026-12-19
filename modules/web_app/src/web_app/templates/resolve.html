@@ -21,6 +21,8 @@
         hx-preserve
         data-resolve="{{ incident.id }}"
         hx-post="/incidents/{{ incident.id }}/resolve"
+        hx-request='{"timeout": 15000}'
+        hx-disabled-elt="find button"
         hx-swap="none">
     <input class="resolve-note" type="text" name="note" maxlength="500"
            placeholder="what ended it (optional)" aria-label="what ended it">

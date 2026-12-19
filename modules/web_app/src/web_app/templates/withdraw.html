@@ -14,14 +14,18 @@
    It confirms first. Withdrawing ends an incident and puts back what Argus
    changed, and neither is something to do by brushing a key.
 
-   Its id is what htmx gives the focus back by when a redraw replaces it, and
-   names the incident, so the focus never moves to a newer incident's button. #}
+   `hx-preserve` carries the button through a redraw as it is, so one that is
+   being answered stays switched off. It is matched by its id, which names the
+   incident, so a newer incident's button is a new one. #}
 <div id="withdraw-slot" class="withdraw-slot"{% if oob %} hx-swap-oob="true"{% endif %}>
   {% if not incident.status.is_terminal() %}
   <button id="withdraw-{{ incident.id }}"
           class="withdraw"
+          hx-preserve
           data-withdraw="{{ incident.id }}"
           hx-post="/incidents/{{ incident.id }}/withdraw"
+          hx-request='{"timeout": 15000}'
+          hx-disabled-elt="this"
           hx-confirm="Stop Argus working on this incident, and put back what it changed?"
           hx-swap="none">withdraw</button>
   {% endif %}

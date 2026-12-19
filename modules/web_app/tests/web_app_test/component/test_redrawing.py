@@ -141,11 +141,14 @@ def test_a_history_whose_incident_changed_status_polls_back_a_new_version() -> N
 
 
 @pytest.mark.component
-def test_a_redraw_keeps_the_note_being_typed_and_knows_each_control_by_its_incident() -> None:
-    # A real change still redraws, and the note is the one thing on the page a
-    # reader writes. Kept by the form's id, which names the incident, so a
-    # newer incident's form is a new one and starts empty. The button's id is
-    # what the focus is given back by.
+@pytest.mark.parametrize("asked_for", ["/incidents/{}", "/incidents/{}/walk"],
+                         ids=["the-page", "what-it-polls"])
+def test_a_redraw_keeps_both_controls_as_they_are_for_the_same_incident(asked_for: str) -> None:
+    # A real change still redraws, and a new control in place of the old one
+    # would lose the note half typed, and could be pressed again while the
+    # first press is being answered. Each is kept by its id, which names the
+    # incident, so a newer incident's controls are new ones. Asked of the poll
+    # too, because it is the arriving control that says the old one is kept.
     incident_id = _a_running_incident()
 
     Scenario() \
@@ -153,11 +156,11 @@ def test_a_redraw_keeps_the_note_being_typed_and_knows_each_control_by_its_incid
             incident_id
         ) \
         .when(
-            lambda: page_at(f"/incidents/{incident_id}")
+            lambda: page_at(asked_for.format(incident_id))
         ) \
         .then(all_of(
             _the_page_has(f"form[@id='resolve-{incident_id}'][@hx-preserve]"),
-            _the_page_has(f"button[@id='withdraw-{incident_id}']")
+            _the_page_has(f"button[@id='withdraw-{incident_id}'][@hx-preserve]")
         ))
 
 

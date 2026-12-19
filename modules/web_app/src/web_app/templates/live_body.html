@@ -14,6 +14,7 @@
          data-version="{{ incident.version if incident else 'nothing-is-happening' }}"
          hx-get="/now"
          hx-trigger="every 2s"
+         hx-request='{"timeout": 5000}'
          hx-swap="outerHTML">
 
 {% if incident %}

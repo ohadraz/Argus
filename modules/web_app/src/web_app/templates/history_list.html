@@ -10,6 +10,7 @@
     data-version="{{ version }}"
     hx-get="/history/list"
     hx-trigger="every 2s"
+    hx-request='{"timeout": 5000}'
     hx-swap="outerHTML">
 {% for incident in incidents %}
   <li class="incident" data-incident="{{ incident.id }}">

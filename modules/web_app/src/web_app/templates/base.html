@@ -27,6 +27,7 @@
 // the failure that made the two-second jump look unfixable.
 (function () {
   var scrolled = {};
+  var focused = null;
 
   function frames(fn) {
     document.querySelectorAll('[data-scroll]').forEach(fn);
@@ -52,6 +53,8 @@
         following: atTheEnd(frame),
       };
     });
+
+    focused = document.activeElement;
   });
 
   document.addEventListener('htmx:afterSwap', function () {
@@ -61,13 +64,108 @@
     if (theIncidentChanged()) {
       scrolled = {};
       window.scrollTo(0, 0);
+      say('refusal', '');
     }
 
     frames(restore);
     elapse();
+    // A browser without `moveBefore` takes the focus from a control the redraw
+    // carried over as it was.
+    giveTheFocusBackTo(focused);
   });
 
+  // htmx drops a failed reply without a word, so a page whose server has died
+  // looks like one with nothing new to say: "live", and a clock still running.
+  // What went wrong is said in the two lines at the foot of the window.
+  //
+  // `loadend` on the request itself, because it comes however the request
+  // ends. htmx's own event is sent from the element that asked, and never gets
+  // here once a redraw has taken that element off the page.
+  var answeredAt = new Date();
+
+  document.addEventListener('htmx:beforeRequest', function (event) {
+    var reply = event.detail.xhr;
+
+    if (event.detail.requestConfig.verb === 'get') {
+      reply.addEventListener('loadend', function () { heard(wentThrough(reply)); });
+      return;
+    }
+
+    var pressed = document.activeElement;
+    var about = showing;
+
+    // Emptied as a control is pressed, so the same refusal twice is said twice.
+    say('refusal', '');
+
+    reply.addEventListener('loadend', function () {
+      if (!wentThrough(reply)) { say('refusal', whyNot(reply, about)); }
+
+      // A control is switched off while it is being answered, and a browser
+      // takes the focus from what is switched off.
+      giveTheFocusBackTo(pressed);
+    });
+  });
+
+  // By the status rather than by htmx's `successful`, which it leaves unset on
+  // a reply that has the page reload - what "resolved" is answered with.
+  function wentThrough(reply) {
+    return reply.status >= 200 && reply.status < 300;
+  }
+
+  // Unless the reader has moved on to something else meanwhile.
+  function giveTheFocusBackTo(control) {
+    if (control && control.isConnected && document.activeElement === document.body) {
+      control.focus();
+    }
+  }
+
+  function heard(answered) {
+    if (answered) { answeredAt = new Date(); }
+
+    document.documentElement.classList.toggle('stale', !answered);
+    // On the page's own clock, which is UTC everywhere else on it.
+    say('connection', answered ? '' : 'This page has not been able to update since ' +
+        answeredAt.toISOString().slice(11, 19) + ' UTC. What it shows may be out of date.');
+  }
+
+  // Only a 4xx is certainly "not done". After a crash or a lost connection the
+  // press may have gone through, and the incident's status is what says whether
+  // it did - on this page only while it shows that incident and still asks.
+  function whyNot(reply, about) {
+    if (reply.status >= 400 && reply.status < 500) {
+      return 'Not done: ' + theReasonIn(reply) + '.';
+    }
+
+    if (about !== showing) {
+      return 'Argus did not confirm this for incident #' + about.slice(0, 8) +
+             '. The page of that incident will say whether it was done.';
+    }
+
+    return 'Argus did not confirm this. ' + (document.querySelector('[hx-get]')
+      ? 'The status on this page will say whether it was done.'
+      : 'Reload the page to see whether it was done.');
+  }
+
+  function theReasonIn(reply) {
+    try {
+      return JSON.parse(reply.responseText).detail;
+    } catch (notArguss) {
+      return 'it was refused, with no reason given';
+    }
+  }
+
+  // Written only when it changes, or a screen reader repeats it on every poll.
+  function say(id, words) {
+    var line = document.getElementById(id);
+
+    if (line.textContent !== words) { line.textContent = words; }
+  }
+
+  // The incident the front page is showing, and null on every other page.
   var showing = null;
+
+  // Asked once as the page opens, so the first redraw has one to compare with.
+  document.addEventListener('DOMContentLoaded', theIncidentChanged);
 
   function theIncidentChanged() {
     var shown = document.querySelector('[data-live-incident]');
@@ -406,6 +504,8 @@
   .withdraw:hover, .withdraw:focus-visible {
               background: var(--bad); color: #fff; }
   .withdraw:hover::before, .withdraw:focus-visible::before { color: #fff; }
+  /* Pressed, and waiting to be answered. */
+  .resolve:disabled, .withdraw:disabled { opacity: .45; cursor: default; }
 
   /* A status named inside a sentence is a word, not a control: it takes the
      colour and the capitals and none of the pill, because a badge in running
@@ -467,7 +567,20 @@
      from the shop's console beside it. */
   .live { color: var(--amber); font-size: .78em; letter-spacing: .16em;
           text-transform: uppercase; }
+  /* Nothing is live on a page Argus has stopped answering. */
+  .stale .live { display: none; }
+  .stale .status { animation: none; }
   .elapsed { font-variant-numeric: tabular-nums; opacity: .75; }
+
+  /* What went wrong, at the foot of the window rather than the top of the page:
+     the controls stay on screen however far the page is scrolled, and so must
+     the answer to pressing one. An empty line takes no room but is never
+     hidden, because a screen reader only says a change to a line it already
+     had. */
+  .notices { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; }
+  .notices p { margin: 0; }
+  .notices p:not(:empty) { padding: 10px 24px; background: #2a1715; color: #fff;
+                           border-top: 1px solid var(--bad); }
   /* Short, because eight characters of a uuid identify a demo run perfectly
      well and the whole of one is a wall of hex on a screen being read from
      across a room. The full id is on the element for anyone who needs it. */
@@ -715,5 +828,10 @@
   </nav>
 </header>
 {% block content %}{% endblock %}
+{# Outside everything a poll replaces, so what they say outlives a redraw. #}
+<div class="notices">
+  <p id="connection" role="status"></p>
+  <p id="refusal" role="alert"></p>
+</div>
 </body>
 </html>
