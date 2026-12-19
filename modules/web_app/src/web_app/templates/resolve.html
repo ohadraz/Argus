@@ -10,7 +10,7 @@
    is the only account of why the incident is over. The answer reloads the
    page, because an incident Argus had already ended has a page that stopped
    polling and would otherwise never show what the press did. #}
-<span id="resolve-slot" class="resolve-slot"{% if oob %} hx-swap-oob="true"{% endif %}>
+<div id="resolve-slot" class="resolve-slot"{% if oob %} hx-swap-oob="true"{% endif %}>
   {% if incident.status.accepts_resolution() %}
   <form class="resolve-form"
         data-resolve="{{ incident.id }}"
@@ -21,4 +21,4 @@
     <button class="resolve" type="submit">resolved</button>
   </form>
   {% endif %}
-</span>
+</div>

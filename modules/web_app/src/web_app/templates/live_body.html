@@ -17,9 +17,11 @@
          hx-swap="outerHTML">
 
 {% if incident %}
-  <p class="alert"
-     data-live-incident="{{ incident.id }}"
-     data-running="{{ 'false' if incident.status.is_terminal() else 'true' }}">
+  {# A `div`, for the reason incident.html gives: the form among the controls
+     would end a paragraph. #}
+  <div class="alert"
+       data-live-incident="{{ incident.id }}"
+       data-running="{{ 'false' if incident.status.is_terminal() else 'true' }}">
     <strong>{{ incident.alert.alert_name }}</strong> on
     <strong>{{ incident.alert.service }}</strong>
     <span class="status {{ incident.status }}">{{ incident.status }}</span>
@@ -45,7 +47,7 @@
        poll replaces, so the button comes and goes with it. #}
     {% include "resolve.html" %}
     {% include "withdraw.html" %}
-  </p>
+  </div>
 
   {# What fired, in a table of its own: the alert's own words are the one thing
      on this page Argus did not write, and a sentence set loose in the prose

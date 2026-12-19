@@ -42,6 +42,11 @@ dev = [
     # What the app's spans are asserted through: an SDK's in-memory exporter.
     # Never a runtime dependency - the process's root installs the SDK.
     "opentelemetry-sdk>=1.45",
+    # Builds a page the way a browser does, by HTML's own parsing rules, for a
+    # test asking where on the page something ends up rather than whether it
+    # was sent.
+    "html5lib>=1.1",
+    "types-html5lib",
 ]
 
 [tool.uv.sources]

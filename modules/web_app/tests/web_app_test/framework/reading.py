@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+import html5lib
 from fastapi.testclient import TestClient
 
 from web_app_test.framework.application import app
@@ -41,3 +42,20 @@ def attribute(name: str, html: str) -> list[str]:
     """Every value of one `data-` attribute, in the order the document carries
     them - which is the order a reader sees."""
     return re.findall(rf'data-{name}="([^"]*)"', html)
+
+
+def attribute_inside(container: str, name: str, html: str) -> list[str]:
+    """`attribute`, of what is inside one container alone - named as
+    ElementTree finds it, such as `.//*[@id='walk']`.
+
+    Asked of the page a browser builds rather than of the text it was sent.
+    HTML has a parser close some elements early and put what follows outside
+    them, and a control moved that way reads the same in the text.
+    """
+    document = html5lib.parse(html, namespaceHTMLElements=False)
+
+    return [
+        held.attrib[f"data-{name}"]
+        for around in document.iterfind(container)
+        for held in around.iterfind(f".//*[@data-{name}]")
+    ]
