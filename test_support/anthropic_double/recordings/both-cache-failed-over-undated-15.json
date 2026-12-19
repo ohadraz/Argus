@@ -1,0 +1,180 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQS7wUKEAgkGAI4AUIIdGhpbmtpbmcSDERNsIyouZoH7GXDjhoM1vag4UulBr4aLyEsIjBmliZdNa1cdtOm4e+auJzog3v//EJujMmFFzqVoJZo/OyC77qwv8A3bvtc8lNVCK4qjAVukyaRMbDRnGm7RPEfJRuRxqGzxGigU2TZzgRYJF++lryN8g5WVnFrZaIVtAW8eTtuCf5OEGzrVIro4chWxnhl/4jV6smth/ctYedRquZ/NXgXAarOFHsk6Cv92yOWmk78ZF28NA6ENcqafdEV+ucydDLLcarc5J3iJWxqQzQDnncm9SvwJo4fZqLeMPna925d+xkdv7/3RkIrpgL5f9gSDqGe5AItMunSPwzz00WR4cHTd/vUGUIOYoEZ/daasRw4/N/uLERwtq/ecPiTW3OnVnc/s4OrDGrAhPKnuoMFePpZXeQQOiAmj82Q+lh5/JF50tOP+K8C6+PrkXkQoqb/xvlDj1eAyql+5M789IAU8DDJ/NLThsITj1m6ShliyryTGr88KVF2j7NFN3ocPo9oD/W17xV3m5kRNwgX6Lns5yiwMy2cLVLtoGUY19IfVikkx6rbI0WGyL/2zyWSewTx+1vWX/5Y6gisPgm03ZN754lo6X6YuXoyBWdnShcy4h7SYG5B1+uGA9qynxOeuPq6NPvjpuhA+fR0BEiPqRff+Vywl2OeAsH+JPjRiZl2kcDEEGBoOfYOx1jGLfENWvS6l8KAny8kSqbLlb4L/ywrqbCzC/j69gUoNhnvMKAc1v4I7r8vAfLzrDUNemImg2IhYRaSb1sGsjQrlseXBai23EtUEfoBedNC8NqmYsj1zfeWnTGhW8FA/Sk0L+X2+OLgU6Mfr4LcxZ4fWkjoy7jDqFTLMjGsLgxYmQP0Ehyvzdzcdhx0D/KoitdyMN6odsohKK6Uwi+SSc7WRuNivI4Vf/xTatDslBA1waThJmUZkPFqRsYXwCUuGpBMTGTG4PEwThQhTuImutJM1QwYGAE=",
+      "thinking": "I'm changing the went_wrong line to say nobody was paged, since the alert wasn't linked to any on-call incident. The rest of the text stays as it is.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_014FXQ3o3ADbezwPk4kBJxS3",
+      "input": {
+        "action_items": [
+          {
+            "answers": [],
+            "item": "Have checkout-platform, which owns io-summary-cache, find out why the cache stopped taking in new purchases from {A5}.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Have cache reconciliation discard or rebuild each cached spend entry it finds stale, instead of only listing it.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-3"
+            ],
+            "item": "Add an alert that fires when io-summary-cache stops taking in new purchases from the purchase ledger.",
+            "type": "detect"
+          },
+          {
+            "answers": [],
+            "item": "Link CachedSpendTotalsAreStale to an on-call rotation so that a person is paged when it fires.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1"
+            ],
+            "ruled_out": [],
+            "step": "Some shoppers' account pages showed spend totals that left out their latest purchase. Their cached spend figures disagreed with the purchases behind them, and the purchase ledger itself was correct."
+          },
+          {
+            "cites": [
+              "AL1",
+              "T20",
+              "T21",
+              "T22"
+            ],
+            "ruled_out": [],
+            "step": "The pages served the cached copy of each spend figure, and some of those copies were behind the ledger. Discarding the stale copies sent those pages back to the ledger, and the store reported that what it removed was the whole of what was wrong."
+          },
+          {
+            "cites": [
+              "AL1"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T8",
+                  "T9"
+                ],
+                "what": "A deploy, release or flag change setting it off: no production changes came back for the window read before the alert, and that window covers {A5}."
+              },
+              {
+                "cites": [
+                  "T17"
+                ],
+                "what": "A flag change by anyone but Argus in the hour before the investigation: the flag provider's history showed none."
+              },
+              {
+                "cites": [
+                  "AL1",
+                  "T22"
+                ],
+                "what": "A fault in the purchase ledger, the store of record: the alert found the purchases correct and the ledger unmoved, and discarding only the cached copies removed everything that was wrong."
+              }
+            ],
+            "step": "From {A5}, the cached copies stopped taking in new purchases. Each stale copy was missing at most {A4} purchase."
+          },
+          {
+            "cites": [
+              "T14",
+              "F1",
+              "T5",
+              "T11",
+              "T13"
+            ],
+            "ruled_out": [],
+            "step": "The evidence stops here: the record does not show why the copies stopped being updated. They are kept by io-summary-cache, a separate internal service owned by checkout-platform. Nothing in the io-shop files Code-Fix read writes the cache. No metrics or log lines came back to show more."
+          }
+        ],
+        "cause_in_plain_words": "Saved copies of shoppers' spending totals, kept separately from the purchase record so their account pages load faster, stopped being updated with new purchases, so some of the copies fell behind the correct record; the record does not show why the updates stopped.",
+        "cause_rests_on_an_unrun_reading": false,
+        "contributing_factors": [
+          {
+            "addressed_by": [
+              "AI-2"
+            ],
+            "factor": "In the files Code-Fix read, io-shop's account page serves any cached entry that is not empty. It never compares the number of purchases the entry was worked out from with the number of purchases the account holds, so an entry that has fallen behind is shown as current. This is Code-Fix's reading of the code; nothing ran it.",
+            "had_it_been_otherwise": "The pages would have treated a stale entry as a miss and worked the figure out from the correct purchases, so shoppers would not have seen out-of-date totals even while the copies were behind.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "Nothing was seen putting stale cached copies right. The staleness check lists the entries that disagree but does not repair them, so each copy stayed stale until it was discarded and more went stale as shoppers bought again.",
+            "had_it_been_otherwise": "Stale copies would have been dropped or rebuilt as soon as they were found, keeping out-of-date totals off account pages while the update fault stood.",
+            "label": "CF-2"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No alert was seen that watches whether io-summary-cache keeps taking in new purchases. The fault was found only by the CachedSpendTotalsAreStale rule, which compares cached figures with the ledger, {alert_raised - A5} after the copies stopped keeping up.",
+            "had_it_been_otherwise": "The copies falling behind would have been caught near {A5}, shortening the stretch in which pages could show stale figures.",
+            "label": "CF-3"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent formed C1, the candidate Argus acted on, even though no deploys, flag changes, log lines or metrics came back.",
+              "timed_by": "T15"
+            },
+            {
+              "item": "The Mitigator discarded io-shop's stale cached figures, which sent those pages back to the correct purchase ledger.",
+              "timed_by": "T20"
+            },
+            {
+              "item": "Argus moved the incident to MITIGATED once the store reported that what it removed was the whole of what was wrong.",
+              "timed_by": "T22"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as draft pull request #698 for a person to review.",
+              "timed_by": "T23"
+            }
+          ],
+          "went_wrong": [
+            "Nobody was paged: CachedSpendTotalsAreStale was not linked to any on-call incident."
+          ]
+        },
+        "reaches_a_cause": false,
+        "root_cause": "The cached spend copies kept in io-summary-cache stopped taking in new purchases from {A5}, so some of them came to count fewer purchases than the accounts behind them hold, at most {A4} purchase short, while the purchase ledger stayed correct. The evidence does not show why the copies stopped being updated.",
+        "still_at_risk": "Any shopper who bought again could see an out-of-date spend total on their account page, and more cached copies could fall behind the purchase ledger.",
+        "symptom": "Some shoppers' account pages showed out-of-date spend totals"
+      },
+      "name": "submit_postmortem",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011CiAybaebRMEwtLo5vVamR",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 2326
+    },
+    "cache_creation_input_tokens": 2326,
+    "cache_read_input_tokens": 9342,
+    "inference_geo": "global",
+    "input_tokens": 2,
+    "output_tokens": 2217,
+    "output_tokens_details": {
+      "thinking_tokens": 46
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

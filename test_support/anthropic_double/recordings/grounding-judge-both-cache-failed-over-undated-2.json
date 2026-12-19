@@ -2,150 +2,121 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm going through the claims one by one. The root cause is supported by the first evidence: the cached spend copies stopped updating while the ledger stayed correct, and nothing in the record explains why, since no deploy, release, flag change or log line turned up. The plain-words version of the cause holds up too. The still-at-risk point is the weak one: nothing shows that the copies have been fixed, and the account page claim is only hedged, so it isn't firmly backed.\n\nI'm checking the account page claim against the evidence, and the page is described as serving the cached figures, which is reasonably supported. The symptom of totals missing recent purchases also follows from the cached figures disagreeing with the ledger. The cause chain holds: the cached copies in the summary cache were read for those totals, and the later fix attempts were confirmed as clearing the problem. The deploy, release and flag history over the window around 07:12 comes back clear, and the log queries cover that time too.\n\nI'm checking the remaining claims against the record: the cache-path finding holds, there's no watching check on the cache's updates, and the alert came three hours after the first missed purchase. The metrics couldn't be read and both log queries came back empty, though one covered the onset. I'm still weighing whether the claim that the response closed things out as fully explained holds up, since the record shows nothing that puts the copies right.\n\nChecking the last few points: the \"went wrong\" item about the response calling the discarded entries the whole problem looks like a valid mistake, and nothing excludes it. The plain-words version of the cause still needs a final pass before I wrap up.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking the claims one by one. The root cause is that some accounts stopped taking in new purchases, so they ended up counting fewer, and the evidence doesn't show why.\n\nI'm going through the remaining claims against the alert. The symptom and the at-risk point both hold up, since the alert implies pages are served from the stored copies, and the ledger is ruled out because it never changed. I'm now checking whether the checkout-platform service is linked to the problem.\n\nI'm checking the remaining claims against the evidence. Code-Fix's reading says the cache is served whenever an entry is present, and that nothing in the files it read writes the cache. Nothing was seen putting stale copies right, and the staleness check only lists the entries that disagree. No alert watches whether the cache keeps taking in purchases, so the problem was found only about three hours after it began.\n\nI'm checking whether the notice about nobody being paged was a finding of its own, and it holds up, since nothing excludes it. The action items aren't something I'm judging here.\n\n",
       "type": "thinking"
+    },
+    {
+      "text": "I found no claims to flag. Every factual claim in the document traces to the record, and the one went_wrong item is allowed in that field.\n\n- **Root cause and causal chain:** the alert (AL1) supports the copies stopping at 07:12:00Z, the one-purchase maximum shortfall and the ledger being correct. T22 supports the store reporting that what it removed was the whole fault. T14, T5, T11 and T13 support the cache being owned by checkout-platform and no metrics or logs coming back.\n- **Contributing factor 1:** this is credited to Code-Fix's reading and says nothing ran it, which matches F1. Calling the check \"not empty\" where Code-Fix says \"not None\" is close enough.\n- **Contributing factor 3:** the time to detection works out as 07:12:00Z to 10:11:12Z, about 2 hours 59 minutes, which is correct.\n- **Judgement call:** the document says the copies are kept apart \"so their account pages load faster\". The record doesn't give that reason. I treated it as general knowledge about caching rather than a claim about this incident, so I didn't flag it.\n- **went_wrong:** that nobody was paged is a finding the record names as its own. It isn't one of the things the field excludes.\n\nThe action items are proposals and weren't judged.",
+      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01FHdKCPyaHytyXAyftSDNxZ",
+      "id": "toolu_01UA54j4iLa1uo7TNyJqE55Z",
       "input": {
         "flags": [],
         "supported": [
           {
-            "quote": "From {A5}, the cached spend copies in io-summary-cache stopped being updated as new purchases were recorded, while the purchase ledger behind them stayed correct.",
-            "rows": [
-              "AL1",
-              "T14",
-              "C1"
-            ]
-          },
-          {
-            "quote": "The evidence does not show why the updates stopped: no deploy, release, flag change or log line was found that explains it.",
-            "rows": [
-              "T8",
-              "T9",
-              "T10",
-              "T11",
-              "T12",
-              "T13",
-              "T17"
-            ]
-          },
-          {
-            "quote": "Saved copies of shoppers' spending totals stopped being updated when new purchases came in, while the real purchase records stayed correct, and the record does not show why the copies stopped.",
-            "rows": [
-              "AL1",
-              "T9",
-              "T11",
-              "T13"
-            ]
-          },
-          {
-            "quote": "With nothing putting the cached copies right, any shopper's cached spend figure could go stale again as soon as they buy, and their account page could show it.",
-            "rows": [
-              "AL1",
-              "F1"
-            ]
-          },
-          {
-            "quote": "Shoppers' account pages showed spend totals missing recent purchases",
-            "rows": [
-              "AL1",
-              "F1"
-            ]
-          },
-          {
-            "quote": "Shoppers' account pages showed spend totals that left out a recent purchase, while the purchases behind them were correct.",
-            "rows": [
-              "AL1"
-            ]
-          },
-          {
-            "quote": "The pages read these totals from cached copies in io-summary-cache, and those copies had fallen behind the purchase ledger.",
+            "quote": "The cached spend copies kept in io-summary-cache stopped taking in new purchases from {A5}, so some of them came to count fewer purchases than the accounts behind them hold, at most {A4} purchase short, while the purchase ledger stayed correct.",
             "rows": [
               "AL1",
               "T14"
             ]
           },
           {
-            "quote": "Discarding the stale entries, with the store reporting what it removed, was confirmed as clearing what was wrong.",
+            "quote": "The evidence does not show why the copies stopped being updated.",
             "rows": [
+              "AL1",
+              "T5",
+              "T11",
+              "T13",
+              "T9"
+            ]
+          },
+          {
+            "quote": "Saved copies of shoppers' spending totals, kept separately from the purchase record so their account pages load faster, stopped being updated with new purchases, so some of the copies fell behind the correct record; the record does not show why the updates stopped.",
+            "rows": [
+              "AL1"
+            ]
+          },
+          {
+            "quote": "Any shopper who bought again could see an out-of-date spend total on their account page, and more cached copies could fall behind the purchase ledger.",
+            "rows": [
+              "AL1"
+            ]
+          },
+          {
+            "quote": "Some shoppers' account pages showed out-of-date spend totals",
+            "rows": [
+              "AL1"
+            ]
+          },
+          {
+            "quote": "Some shoppers' account pages showed spend totals that left out their latest purchase. Their cached spend figures disagreed with the purchases behind them, and the purchase ledger itself was correct.",
+            "rows": [
+              "AL1"
+            ]
+          },
+          {
+            "quote": "The pages served the cached copy of each spend figure, and some of those copies were behind the ledger. Discarding the stale copies sent those pages back to the ledger, and the store reported that what it removed was the whole of what was wrong.",
+            "rows": [
+              "AL1",
               "T20",
               "T21",
               "T22"
             ]
           },
           {
-            "quote": "The cached copies stopped keeping up with new purchases from {A5}. The record does not show why. No deploy, release or flag change came back for the window read, which covers that time.",
+            "quote": "From {A5}, the cached copies stopped taking in new purchases. Each stale copy was missing at most {A4} purchase.",
             "rows": [
-              "AL1",
-              "T8",
-              "T9"
+              "AL1"
             ]
           },
           {
-            "quote": "The log queries came back with no lines and no metrics could be read, so no change that set this off was found.",
-            "rows": [
-              "T5",
-              "T11",
-              "T13",
-              "T9"
-            ]
-          },
-          {
-            "quote": "The purchase ledger: it stayed correct and never moved, and discarding only the cached entries was confirmed as clearing what was wrong.",
+            "quote": "A fault in the purchase ledger, the store of record: the alert found the purchases correct and the ledger unmoved, and discarding only the cached copies removed everything that was wrong.",
             "rows": [
               "AL1",
               "T22"
             ]
           },
           {
-            "quote": "By Code-Fix's reading of the source, the account page serves any cached entry it finds without checking the entry's purchase count against the purchases it already has loaded for the account.",
+            "quote": "The evidence stops here: the record does not show why the copies stopped being updated. They are kept by io-summary-cache, a separate internal service owned by checkout-platform. Nothing in the io-shop files Code-Fix read writes the cache. No metrics or log lines came back to show more.",
+            "rows": [
+              "T14",
+              "F1",
+              "T5",
+              "T11",
+              "T13"
+            ]
+          },
+          {
+            "quote": "In the files Code-Fix read, io-shop's account page serves any cached entry that is not empty. It never compares the number of purchases the entry was worked out from with the number of purchases the account holds, so an entry that has fallen behind is shown as current. This is Code-Fix's reading of the code; nothing ran it.",
             "rows": [
               "F1"
             ]
           },
           {
-            "quote": "No check was seen that watches whether io-summary-cache is still being updated. The stale copies were found only by the alert comparing cached figures with the purchases, which came well after the oldest missed purchase.",
+            "quote": "Nothing was seen putting stale cached copies right. The staleness check lists the entries that disagree but does not repair them, so each copy stayed stale until it was discarded and more went stale as shoppers bought again.",
             "rows": [
               "AL1",
-              "alert_raised"
-            ]
-          },
-          {
-            "quote": "The CachedSpendTotalsAreStale alert was not linked to an on-call incident, so nobody was paged.",
-            "rows": [
-              "Nobody was paged: no on-call incident was linked to this one."
-            ]
-          },
-          {
-            "quote": "A person could have taken up why the cache stopped being updated, which the response did not resolve.",
-            "rows": [
-              "T9",
-              "T11",
-              "T13",
+              "T20",
               "T22"
             ]
           },
           {
-            "quote": "io-shop's per-minute metrics could not be read during the investigation, and both of its log queries, one of them covering the onset, came back with no lines.",
+            "quote": "No alert was seen that watches whether io-summary-cache keeps taking in new purchases. The fault was found only by the CachedSpendTotalsAreStale rule, which compares cached figures with the ledger, {alert_raised - A5} after the copies stopped keeping up.",
             "rows": [
-              "T5",
-              "T10",
-              "T11",
-              "T12",
-              "T13",
-              "Error rate: not measured by the metrics"
+              "AL1",
+              "Alert raised: 2026-12-06T10:11:12Z",
+              "T1"
             ]
           },
           {
-            "quote": "Argus moved the incident to MITIGATED and called the discarded entries the whole of what was wrong. The alert itself said nothing was putting the copies right and that a later check would name more.",
+            "quote": "Nobody was paged: CachedSpendTotalsAreStale was not linked to any on-call incident.",
             "rows": [
-              "T22",
-              "AL1"
+              "Nobody was paged: no on-call incident was linked to this one."
             ]
           }
         ]
@@ -155,7 +126,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkJBxgrnbC5vYxt66wwj",
+  "id": "msg_011CiAycjh68bYbqRiCrGQRf",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -165,15 +136,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1583
+      "ephemeral_5m_input_tokens": 1701
     },
-    "cache_creation_input_tokens": 1583,
-    "cache_read_input_tokens": 5945,
+    "cache_creation_input_tokens": 1701,
+    "cache_read_input_tokens": 5977,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 2167,
+    "output_tokens": 2597,
     "output_tokens_details": {
-      "thinking_tokens": 951
+      "thinking_tokens": 927
     },
     "service_tier": "standard",
     "speed": "standard"

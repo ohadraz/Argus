@@ -1,0 +1,164 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQSmwUKEAgkGAI4AUIIdGhpbmtpbmcSDEAI50+5SUHDGFK8GxoMOWXtkaN9rhczGAdxIjBjrp0EruL69qVLZv//UsnfPB0D+10lDkG3FWVLgBaUoVVwFNcLtdx5g30i98a/xTYquAT9WjdaclnKV93iKGx7eP7+PP0NOUKz9arnWhnOy6nI1VUf0uduNryhMeTWQ3uFZnXqUe3w/cE2y9kVEydwXkqGyHNOYeQ6QgPFwMf/cWI6/j+1IW5n2WEDJOdZA2LEG574zij1GOsIDBlBElywxPOku3krbFdGdZHINfETDDyJdreNjFryw0UNe1HUYpGgctvmH4ZjOL8MW3wcwxkKlVC4/uxiKsT+eSZv9RlhZUuW3qTTdBnixy+nyF8+mHVKbMp+nd0xQUBPOaXhSWY8CW+G79wl0tDj5fS2aYyNHLToeghFIFGhgwNd+I42EF+jQd2TYsvZX04PVgTZJV4F4XXJbGm3XH0UGA29LPoC4IYaAA0TKYCMv9UINv3VrpVBnkIaLMMfpCoFOf3XYHTN94cQlLg423bzi42/4hY056DrMOoQ5YyPk9n8zj7V6XWa+K+mCitLdLEEvGx/6O/3pg8Qn+uYrff4lcLZjqN4L07chSqTtOd9WXmrOVLzndgsI/AS82DgYLIze+37SqCt49kmtcrsb9EfMnjipfAW1vUKlyiuxDsO7ZMFDYEcWQfkdvAjMx+dNxtiAKDpHGdFjB6/Vq0VhIcJa7cGKbq87ZSk9RdIdx6FgxjS2wuyi82amfUZRy4zgHjJiix6QihM99ChkOkpoSgOmPVE7ctgxyhqkGP1jiThSiuQ0MrFIKqDycI4PNTUzDTkT0YrbYYAupDArPhcGleVA240Oxea8WPZrHqqrSys5ehGGAE=",
+      "thinking": "I'm dropping the revision name from the root cause.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01DjejTj5dLL6ZZ7zmAeNy7V",
+      "input": {
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Add a CI check, run on every change to a service's deploy/ directory, that fails when a ServiceMonitor endpoint's port name matches no portName defined in that service's values.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Alert when a ServiceMonitor or Prometheus scrape job is left with an empty target list after a sync.",
+            "type": "detect"
+          },
+          {
+            "answers": [
+              "CF-3"
+            ],
+            "item": "Route MetricsAbsent alerts on io-shop to the on-call rotation so that they page a person.",
+            "type": "process"
+          },
+          {
+            "answers": [],
+            "item": "Find the other services the estate-wide port-naming convention was applied to, and fix any ServiceMonitor that still selects a port by its old name.",
+            "type": "prevent"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1",
+              "T5",
+              "Gad41",
+              "G46bc",
+              "Gbac1"
+            ],
+            "ruled_out": [],
+            "step": "Nobody using the shop was seen to have anything go wrong. What was seen instead was that monitoring stopped receiving the shop's metrics, and nothing covered the minutes after that."
+          },
+          {
+            "cites": [
+              "P2",
+              "D1",
+              "T13"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "P1",
+                  "T5"
+                ],
+                "what": "The earlier deploy of revision 2c8f731: its metrics were still being collected after it went out, up to the onset."
+              },
+              {
+                "cites": [
+                  "T16"
+                ],
+                "what": "A feature-flag change: the flag provider's history shows no flag changes by anyone but Argus in the hour before the incident was read."
+              }
+            ],
+            "step": "The deploy of revision c3c36da at {P2.1} renamed every port the shop serves on to the platform's estate-wide `<protocol>[-<purpose>]` convention, including the metrics port, which went from `metrics` to `http-metrics`. As of {T13.1}, all {T13.2} replicas ran that revision."
+          },
+          {
+            "cites": [
+              "S1",
+              "S2"
+            ],
+            "ruled_out": [],
+            "step": "At the running revision, the ServiceMonitor still picks the endpoint to scrape by the old port name `metrics`, while the shop's values now name that port `http-metrics`, so the scrape asked for a port the service no longer had and found nothing to collect."
+          }
+        ],
+        "cause_in_plain_words": "A planned configuration change renamed the label the shop's monitoring uses to find where to collect the shop's measurements, but the monitoring setup still looked for the old label, so it found nothing to collect.",
+        "cause_rests_on_an_unrun_reading": false,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "No check was seen that the port name in scrape.yaml agrees with `metrics.portName` in values-production.yaml before a change goes out. The scrape file's own header says nothing checks that the two agree.",
+            "had_it_been_otherwise": "The rename would have been stopped before it was deployed, or would have been shipped together with the matching scrape change, and the metrics would have kept flowing.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "A ServiceMonitor port name that matches no port is not an error to the operator. It quietly produces an empty target list, and no signal was seen at deploy time that the scrape had lost its target.",
+            "had_it_been_otherwise": "The lost scrape target would have shown up as soon as the deploy landed, not only once the absence of samples was noticed.",
+            "label": "CF-2"
+          },
+          {
+            "addressed_by": [],
+            "factor": "The MetricsAbsent alert on io-shop paged nobody: no on-call incident was linked to it.",
+            "had_it_been_otherwise": "A person would have been brought in as the alert fired to take up the scrape fix, which would have shortened the time the shop went unmonitored.",
+            "label": "CF-3"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent tied the missing metrics to the metrics-port rename in the deploy of revision c3c36da.",
+              "timed_by": "T14"
+            },
+            {
+              "item": "Argus read the flag provider's history and found no flag changes by anyone but Argus.",
+              "timed_by": "T16"
+            },
+            {
+              "item": "Argus declined to roll back the rename because it was a deliberate convention applied across the estate, as the deploy's own diff states, and it left the rename in place for a person to handle."
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as a draft pull request for a person to review.",
+              "timed_by": "T20"
+            }
+          ],
+          "went_wrong": []
+        },
+        "logs_show_serving_as_before": true,
+        "reaches_a_cause": true,
+        "root_cause": "The ServiceMonitor in deploy/scrape.yaml picks the shop's metrics endpoint by the port name `metrics`. The deploy renamed that port to `http-metrics` in values-production.yaml and left scrape.yaml unchanged, so the scrape asked for a port name the service no longer had. In the file's own words, a name that matches no port gives Prometheus an empty target list rather than an error, so no samples were collected.",
+        "still_at_risk": "The shop's metrics could stay uncollected, so a real failure of the shop could go unseen by any alert built on those metrics.",
+        "symptom": "Nobody using the shop saw anything wrong; its metrics stopped reaching monitoring"
+      },
+      "name": "submit_postmortem",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011CiB1nwiQRQ2czk9GY4fCu",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 2071
+    },
+    "cache_creation_input_tokens": 2071,
+    "cache_read_input_tokens": 12333,
+    "inference_geo": "global",
+    "input_tokens": 2,
+    "output_tokens": 1995,
+    "output_tokens_details": {
+      "thinking_tokens": 14
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

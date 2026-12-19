@@ -2,24 +2,142 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQSlgsKEAgUGAI4AUIIdGhpbmtpbmcSDNDXTzHIyxvowz2zIhoMV/DRrOqRpiHOPpGKIjC/9EKIszSa1TsZZnqoiuU4gDXn8qwQfE2TVdAHOXdeZ0Sz6bleBiXfJ5BcWzN7KtwqswrxUTc2Vylxrh1jxE1YI9kWz+DpWAkLDVuh68SEyqasjcqoHKJDVI7t+JZW9CDGkJkvJgBA61bktyRQhZw66/ZloAZNg72KL8uxcyVRWf4v2dDxTmsAgchIZ9olY/cfvv3Kxmb0t98iyQzLgC85p9j9JxV+YrdZ/47j5Q0DE8tl85B3j/LSBgjAVQeu8KO7gsG3xwmRv4U6AgvWS2/y0WrAkuxlBxyz5WOFr54nOVJ926DMEbsMW7JVioJ12/x7zh5wUQUNiHWgTjB1X4D6Q1eoD06EMM+brOAstiwHFCTvtQkKtJRE5l//qmvz+B9g/rrymrFdmaHJmHIkPadyjOYBjcBDgIofjIwhii+pV72WV1fmPwVNV2svC4XS+8kSfSAC6JreQIuL7aGymwdH8yFoWcyc8X77N+4x/gkEdHgqR4GdAbND2f/4mx4iMytpUc3B78ZJnTWWj9lb8ihsZkhqQyq4lf6HqSKhvDWXQpg7pRZ8n+Hqxm+YzIjrXXN/96b6lu1L9C0TWCmOjUgiDg6tZggQJtGjzDNK2E4Jz0LgAiy3uAt9lwq1PDSwb5kBQtNGq3tnx7Wf4RsowfAqPc/nCYKFgxFZxcdNr3oM4FGpO3sF+h3BJ408MYENtd1Bo7lDqwDAX2qrSbJnTRAUF8dMtA242pY+RwNqypNZOv+cTK2xYdkZwb6T/4/BXpAXD+UETs8SKK26m4fCzzLDiaQKtMhqXHDpslnalx6ekPr+PdyU0VNUYQZU+yO5dthDoKoCrpEefdtye5X7TJcyjNpIA/11iqE4Yqz+2qum1dZ9DW+d5CSb8H74IXjCB3VpvuT0khfN6UenAzDhJdpbQLvXwv/OKe3Be8lnEP69s+kBVQ4bPBfTpTSJ2KDV018QhNnRzmapyIFN2KkNCHzq+3CIRdy7ID1O2Jz1Nup/hrdDiwrp3ax6B42SkDOFyVmT4GlXNh0NuRUzPRDHvlmJFmnc65MABS3dJ2ocJP5b/nt3pFg9bxCedDum/8OnCQyyHOjbmUDzfuJYYIGf6S1DMKIL+IhYc23T61I9wnOHZ4D0QK9Q5YorVDH0nnXaWtvYE83cB7gqKGJ1B0S7NLgQxwxXT+J2uTCcLUpKAgubFV5Th4OP9dKqlj4LGdYjhZ1ZpaXseDux6lYNs17m/OZRmSDaHuKTQTbWXnUweOnfv0rycJhnR3yjjx3bTW0oiVUsI+Po5rcE/xmGfrmVrdEL6D4JzXxLfeDui7k269KkGMeF/qsJ9JkXUpzXHPa/aPudN4vtfhcpjFGrCWceQheUD9Ck0/sKJT1GXi2AbZZjWUIeLWWx3QZZ3oybQ16vGUyuWU7hHEOwCBxAH1CB9xns9zfDKHYUSfEfechBQG/dzz5j+u/WO+XL1KpGtRuoL47w243e5Yt5CGhEZ1VN6kIrcQnOMul3uGv0mkliCnNcJvJ8FygJNsi826UHv/Vusb+uPDTNaAPfQroNPN6WHoqEQTPo55nPp6exzTH9ZQRcsq+cthQKHEbRs/3xvDFFd6b7KuqdzzdflblOk4avBtV/ebnJ0itVorzCL4yM6JsREOrgX0Buxj4ornCFgJfb5PZ4li9+3nD53pw8gqqolgWx8srXHFXJYjB1XaU5xQeGial0QmK2rWtFP2c6LptVURf1ODLAQ6tXpyz1UwXZYO7wqducA4HnyWuU2OFbof3yrwJwcLH1akKOe7upAKBj3HinjqGREvngeN1tegqkQpLnkBLQZr8Zm3iu9P6mgltBYoyqKA+15xgB",
-      "thinking": "I'm writing the paragraph and need to use the placeholders {duration} and {customer_loss} without stating any figures. The cause describes purchases left without something, so I'm considering how to name those purchases without giving a count. Saying \"some purchases\" seems safest, though naming the ones whose descriptions contain capitalized words is more precise and probably what's meant, so I'll lean toward that.\n\nI'm leaving out the PR number, since it's a digit string and the rules say to keep figures out, and I'll just say a proposed fix was opened as a draft pull request. Nobody was paged and no on-call responders were called, the rollback is confirmed and in place, and automatic sync stays off. The duration will go in as {duration}.\n\n",
+      "signature": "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",
+      "thinking": "I'm putting together the postmortem now. The deploy at 11:03:45 moved the categoriser from model v1 to v2, and the logs confirm the categoriser loaded v2 at that same time. Series volume dropped during the broken window, and error rates stayed flat with no customer loss. Rollback was confirmed at T22 and things are returning to normal.\n\nI'm checking the root cause now: the suspected mechanism rests on an unrun reading of the code on main, not on what the running revision does, so I can't yet confirm it from the logs or the deploy record. I'm also working out how to word the symptom so it describes what shoppers saw without overstating how many were affected.\n\nI'm writing out the causal chain: first the symptom, then the categoriser running model v2 from 11:03, then the deploy that switched the model from v1 to v2. I'm ruling out the earlier deploy at 07:03 because the metrics read between that deploy and the onset looked healthy, citing the metrics read and the onset readings for each step.\n\nI'm checking for other ruled-out causes: flag changes by anyone other than Argus in the hour before 11:10:42 are excluded, with no flag changes returned in the reads. The account page errors from 11:02 come before the model load, and the overall error rate didn't rise, so I'm considering whether those can be excluded as the cause too.\n\nI'm now moving on to the next step of the chain: the symptom shoppers saw, that purchases were filed under no confident category, so I'm checking whether the record backs up how many were affected before I state it.\n\nI'm laying out the causal chain now: the symptom first, then the categoriser loading model v2 in the minute the error began, and v2 still running on every replica when I read it back. The deploy that switched the model from v1 to v2 is the next link, and I'm ruling out the earlier deploy since the metrics between them looked healthy. The last step is why v2 categorises worse: it lowercases its vocabulary while serving passes titles through unchanged.\n\nI'm settling the root cause now: serving hands each title's words to the model unchanged, but v2's vocabulary was built from lowercased titles and it doesn't fold case, so capitalised words go unmatched and those purchases are filed uncategorised without any error being raised. I'm also wording the plain-language cause so it says a newer model likely couldn't recognise capitalised words, keeping the unrun part hedged.\n\nI'm now drafting the contributing factors, starting with the missing check: no test seems to have compared the new model's categorisation on real-cased titles before the config change reached production, since the existing tests only use lowercase words.\n\nI'm drafting the contributing factors and working out what to say about the missing pre-deploy check. The next item would cover nobody being paged, though I'm not sure yet whether that one actually shortens the incident.\n\nI'm weighing whether nobody being paged belongs among the factors that lengthened things, or whether it's a process gap rather than one that shortened the incident. I'm also drafting a contributing factor about the config change rolling out to every replica at once, with no canary gating on categorisation confidence, since that would likely have halted the change after a fraction of traffic.\n\nI'm turning to the action items now, starting with a pre-deploy check that runs any new categoriser model against real-cased production titles and blocks the change if its confident share drops below the current model's.\n\nI'm working through the lessons section now: what went well is the investigator's early link between the drop and the model switch, the rollback by Argus and the Mitigator, and the Mitigator confirming the rollback before marking the incident mitigated. I'm also noting the draft fix PR from Code-Fix and the flag history check that ruled out flags. For what went wrong, the main point is that nobody was paged, because the alert wasn't linked to an on-call incident.\n\nI'm going through the remaining candidates: the categoriser loading v2 at 11:03:00 sits before the 11:03:45 deploy, but the log is bucketed per minute, so that ordering is fine. I'm also checking whether the lack of customer loss counts as luck, and it doesn't, since the fault didn't fail any requests. On assumptions, the mechanism rests on the running revision matching main, which is the gap Code-Fix's read didn't cover.\n\nI'm adding the account page errors as background I'm treating as unrelated, since they began before the model load and the overall error rate did not rise. I'm also checking that the symptom line matches step one, so I'll say shoppers saw many purchases filed without a confident category\n\nI'm checking the flag provider history, which showed no flag changes by anyone other than Argus in the hour before the incident, so flags can be set aside as a cause. Next I'm writing the deploy step: revision 7c3ca00 changed categoriser.model from v1 to v2 in the production values file and nothing else, and I'm keeping Argus's rollback out of this step.\n\nI'm settling the contributing factors and action items now, making sure each factor has an action that addresses it: a pre-deploy check on categoriser models for the first, and a staged rollout gated on confidence for the second.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_011xBagdXZSNbnoVgC2FMK2T",
+      "id": "toolu_017YhXUzfJp4Y127sFU15iyH",
       "input": {
-        "overview": "For {duration}, the io-shop shop left some purchases without a confident category, even though nothing visibly failed. A settings change had moved the shop to a new version of the model that sorts purchases into categories. That version likely fails to recognise words written with capital letters, which left the affected purchases uncategorised. Argus estimates the cost to the shop in takings at {customer_loss}. Nobody was paged, so no on-call staff were called in. Argus ended the incident by rolling back the io-shop deployment. The rollback is confirmed and still in place, and automatic sync has been left off. Argus has also proposed a lasting fix, which is open as a draft and has not yet been applied."
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Add a pre-deploy check for changes to categoriser.model: run the newly selected model on a sample of real, mixed-case production purchase titles and block the change if its share of confident categorisations falls below the current model's.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Roll out changes to io-shop's deploy/values-production.yaml to one replica first, and hold the rest of the rollout until categorisation confidence on that replica stays at its baseline.",
+            "type": "prevent"
+          },
+          {
+            "answers": [],
+            "item": "Route CategorisationConfidenceLow on io-shop to an on-call rotation so that a person is paged when it fires.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1",
+              "T5",
+              "T6"
+            ],
+            "ruled_out": [],
+            "step": "Many shoppers' purchases were filed without a confident category, while failed requests stayed at their usual level."
+          },
+          {
+            "cites": [
+              "G743d",
+              "T10",
+              "S1"
+            ],
+            "ruled_out": [],
+            "step": "The categoriser was serving with model v2. It logged loading model v2 in the minute {G743d.3}. When read at {T10.1}, all {T10.2} replicas ran revision 7c3ca00c7528df68d533f6e87acd4f23a55ab342, whose configuration selects model v2."
+          },
+          {
+            "cites": [
+              "P2",
+              "D1"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T5",
+                  "T6"
+                ],
+                "what": "The earlier deploy of revision d268103129978816ce705c50c14cd42c7c5fe46e at {P1.1}. The metrics read cover the stretch after it, and they show the service healthy until the onset at {T6.2}."
+              },
+              {
+                "cites": [
+                  "T16",
+                  "T9"
+                ],
+                "what": "A feature flag change. The flag provider's history showed {T16.2} flag changes by anyone other than Argus in the {T16.3} hour before {T16.4}, and the search for production changes returned no flags."
+              }
+            ],
+            "step": "The deploy of revision 7c3ca00c7528df68d533f6e87acd4f23a55ab342 at {P2.1} changed categoriser.model from v1 to v2 in deploy/values-production.yaml. That is the only file its diff lists."
+          },
+          {
+            "cites": [
+              "F1"
+            ],
+            "ruled_out": [],
+            "step": "Model v2 expects lowercased words, but serving passes titles to it with their capitals intact, so many titles found no matching word and were filed with no confident category."
+          }
+        ],
+        "cause_in_plain_words": "A configuration change moved the shop to a newer model for sorting purchases into categories, and that model likely failed to recognise capitalised words in product names, so many purchases were left without a confident category.",
+        "cause_rests_on_an_unrun_reading": true,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "No check was seen that ran a newly selected categoriser model against real, mixed-case purchase titles before the configuration change reached production. Code-Fix reports that v2's existing tests rely on words that are already lowercase.",
+            "had_it_been_otherwise": "The drop in confident categorisation under v2 would have shown up before the deploy, and the change would have been held back.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No staged rollout of the configuration change was seen, such as one replica first with categorisation confidence watched before the rest. When read, every replica ran the new revision.",
+            "had_it_been_otherwise": "Only part of the traffic would have been categorised by v2 before the drop in confidence stopped the rollout, so fewer purchases would have been affected.",
+            "label": "CF-2"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent formed candidate C1, which tied the fall in confident categorisation to the move of categoriser.model to v2. Argus acted on it.",
+              "timed_by": "T14"
+            },
+            {
+              "item": "Argus checked the flag provider's history and found no flag changes by anyone else that could explain the drop.",
+              "timed_by": "T16"
+            },
+            {
+              "item": "The Mitigator rolled back the deployment of io-shop off revision 7c3ca00c7528df68d533f6e87acd4f23a55ab342.",
+              "timed_by": "T19"
+            },
+            {
+              "item": "The Mitigator looked at the service again and judged the rollback confirmed before Argus marked the incident mitigated.",
+              "timed_by": "T22"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as draft pull request #696 for a person to review.",
+              "timed_by": "T24"
+            }
+          ],
+          "went_wrong": [
+            "Nobody was paged: no on-call incident was linked to the alert, so no person was called in when it fired."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "The shop's serving code hands each purchase title's words to the categoriser exactly as written. Model v2's vocabulary was built from lowercased titles, and unlike v1 it does not lower the case itself. So capitalised words go unmatched, and a purchase with no exactly matching word is filed as uncategorised with confident=False, without raising any error.",
+        "still_at_risk": "If the shop is moved back to categoriser model v2, many purchases could again be left without a confident category.",
+        "symptom": "Many shoppers' purchases were filed without a confident category"
       },
-      "name": "submit_executive_overview",
+      "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkKyWFXdRP1NxBoLPzUD",
+  "id": "msg_011CiAy1PXujGnCu21SBuBqd",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -29,15 +147,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1019
+      "ephemeral_5m_input_tokens": 12109
     },
-    "cache_creation_input_tokens": 1019,
+    "cache_creation_input_tokens": 12109,
     "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 554,
+    "output_tokens": 5962,
     "output_tokens_details": {
-      "thinking_tokens": 286
+      "thinking_tokens": 4006
     },
     "service_tier": "standard",
     "speed": "standard"

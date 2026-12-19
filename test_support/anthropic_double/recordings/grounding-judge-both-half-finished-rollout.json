@@ -2,152 +2,136 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm checking the root-cause claims: the new revision switched the entry from a bare figure to text joined by a slash, which the data supports. I'm also verifying that replicas still on the old revision were reading entries as bare cents and so raised a ValueError on the new shape while the rollout was paused.\n\nI'm checking the remaining claims: the still-at-risk point rests on the repository still holding revision 696c33a, which the cited notes support, and the \"could break\" wording is hedged. I'm also confirming the causal chain, where the ValueError matches how the old reader treated entries as bare figures in cents, and that replicas still on the old revision were serving pages while the cache held the new shape.\n\nI'm checking the remaining claims against the metrics window: the onset at 09:23 falls inside the range, and the rollback is confirmed. I'm also noting that the failures from onset onward are the ValueError ones, and that the earlier window ends before onset, so it doesn't explain them.\n\nI'm checking the remaining went-well and went-wrong items against the record: the fix was kept out of the code because it only helps once the code changes are made elsewhere, and nobody was paged during the incident. I'm also confirming that the only cache-answer constructions in the tests match the shape the fix touches.\n\nI'm checking whether the generator fixture, which builds a cache answer in the new shape, is a leftover from the 696c33a revision, and I'm confirming that the main branch still holds that same revision for the summary cache. That makes it a supporting detail that doesn't contradict the root-cause claim.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking the root-cause claim against the evidence. D1 confirms the cache entry format changed to include the figure and purchase count, but I don't see anything there showing the key changed too, so I'm weighing that against F1, which suggests the current entries are keyed by bare shopper id.\n\nChecking whether the \"nothing kept those entries readable\" claim holds up: the diff shows no backward-compatibility handling, and the error traces point to the old reader failing on the new format, so that looks supported.\n\nNow I'm checking the remaining causal chain against the alert series and the error lines, which both run from 14:05 to 14:11. The rollback timing and the paused rollout at 14:11:05 also line up, with three replicas on each revision. I still need to confirm how the new reader handles entries it cannot parse.\n\nI'm checking whether the old reader's failure explains the errors: the error text says the value is \"not a figure in cents,\" which fits a reader expecting the bare figure. I'll also confirm that nothing in the change tested the old reader against the new entry shape.\n\nI'm now checking the claim that the change went out without the old reader being tested against the new entry shape. The record doesn't show that, and the test files were modified with their contents not shown, so I'll flag it as unverified. I'm also checking the cf2 point that the rollout was paused with replicas of both revisions serving.\n\nI'm going through the remaining checks, and the one about whether the rollout stopped on its own is unresolved: the record says the rollout was paused but not who paused it, so I can't count that as an automatic safeguard. I'm also leaving the \"what if\" questions aside, since only the parts that actually happened get judged here.\n\nI'm checking whether the record shows anyone being paged, and it doesn't settle that, so I'll treat it as a finding the record makes on its own.\n\n",
       "type": "thinking"
     },
     {
-      "text": "I checked every claim in the document against the record and found nothing to flag.\n\n- **Causal chain:** each step is backed by the diff of 696c33a (D1), the log lines (G3714, Gc956, Gbac1), the paused rollout (T12) and the deploy (P2). The two ruled-out causes follow from times in the record: the metrics reach back to before the earlier deploy, and the shopper-disconnect errors stopped at 09:22, a minute before the 09:23 onset.\n- **Still at risk:** the record supports this through AI-3, which implies the repository still holds 696c33a. The claim that it could break again is hedged with \"could\".\n- **Went wrong:** neither item is one the field excludes. \"Nobody was paged\" is a finding the record names as its own. The Code-Fix item says the diff shows `src/target_app/generator.py`, outside the tests, building a `CacheAnswer` in the new shape. That bears out its point that Code-Fix's reading may be incomplete, and it is hedged.\n- **Not judged:** the action items, and the \"had it been otherwise\" what-ifs beyond what they say did happen.",
+      "text": "I checked 15 claims against the record: 14 are supported and 1 is flagged.\n\n**Flagged:**\n- **Contributing factor 1:** \"The change went out without the old reader being tested against entries in the new shape.\" The document states this as fact, but the record can't show it. D1 lists the two test files as modified (`tests/io_shop/test_account_page.py` and `tests/io_shop/test_summary_cache.py`) and says what changed inside them is not shown. The sentence before it, \"No check was seen\u2026\", is fine because it's framed as what was seen.\n\n**Two supported claims that were close calls:**\n- **Root cause, \"kept the same key\":** I counted this as supported because no key change appears in D1. F1 also refers to the '2400/8' entries \"already sitting under bare shopper ids\".\n- **Causal chain 4, \"the readers throwing \u2026 were ones expecting the old bare-figure shape\":** this is stated as certain, but the record holds it up. The new reader in D1 returns `None` rather than throwing. The error lines G3714 and Gc956 also say the entry \"is not a figure in cents\", which is how the old shape reads.\n\n**Not judged:** the action items, and the two \"had it been otherwise\" sentences. Those are what-ifs, and what they say did happen (the alert, Argus's rollback) is in the record. The \"went_wrong\" item about nobody being paged is supported and belongs in that field, since the record calls it a finding of its own.",
       "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01FLWCHy5jrUCuXpVAkSRUP8",
+      "id": "toolu_01GL4ZJHaxPjcqggKwALm6of",
       "input": {
-        "flags": [],
+        "flags": [
+          {
+            "quote": "The change went out without the old reader being tested against entries in the new shape.",
+            "rows": [
+              "D1"
+            ],
+            "why": "The record does not show this: D1 lists two test files as modified and says what changed inside them is not shown."
+          }
+        ],
         "supported": [
           {
-            "quote": "The new revision changed a summary cache entry from a bare figure in cents to one piece of text holding the figure and the purchase count joined by a slash.",
+            "quote": "The change made each shopper's summary cache entry text carrying the figure and the purchase count, such as '{G3714.1}', where it used to be a bare figure in cents, and kept the same key.",
             "rows": [
               "D1",
-              "P2"
-            ]
-          },
-          {
-            "quote": "While its rollout was paused, replicas still on the previous revision served account pages beside it.",
-            "rows": [
-              "T12"
-            ]
-          },
-          {
-            "quote": "Those replicas read every entry as a bare figure in cents, so they raised ValueError on entries in the new shape and failed the page.",
-            "rows": [
-              "D1",
-              "G3714",
-              "Gc956"
-            ]
-          },
-          {
-            "quote": "A new version of the shop changed how it stores a saved summary of each shopper's spending, and the older version, still running beside it while the update was only partly rolled out, could not read the new form, so the account pages it served failed.",
-            "rows": [
-              "D1",
-              "T12",
+              "F1",
               "G3714"
             ]
           },
           {
-            "quote": "Revision 696c33a is still what the repository holds, and it could break account pages the same way the next time it rolls out beside replicas on 5470c1a.",
+            "quote": "Nothing in the change kept those entries readable to the revision before it.",
             "rows": [
-              "AI-3",
-              "F1",
+              "D1",
+              "Gc956",
+              "G3714"
+            ]
+          },
+          {
+            "quote": "While the rollout was paused, replicas of the previous revision were still serving, and a reader that expects a bare figure throws a ValueError in summary_cache.py when it meets one of these entries; some account page requests failed with that error.",
+            "rows": [
+              "T12",
+              "Gc956",
+              "G3714"
+            ]
+          },
+          {
+            "quote": "A new version of the shop changed how it stores each shopper's saved spending summary, and while the update was only partly rolled out, the copies of the older version still running (most likely) could not read the new format, so some account pages failed.",
+            "rows": [
+              "D1",
+              "T12",
+              "C1",
+              "G3714"
+            ]
+          },
+          {
+            "quote": "If the new cache entry format goes out again while replicas that read the old shape are still serving, account pages could fail again for some shoppers.",
+            "rows": [
+              "C1",
+              "D1",
               "T12"
             ]
           },
           {
             "quote": "Account pages failed for some shoppers",
             "rows": [
-              "G3714",
-              "Gbac1"
-            ]
-          },
-          {
-            "quote": "Shoppers' account page requests failed.",
-            "rows": [
-              "G3714",
-              "Gbac1",
-              "AL1"
-            ]
-          },
-          {
-            "quote": "The failing requests raised ValueError in src/io_shop/summary_cache.py. A summary cache entry such as '{G3714.1}' was read as a bare figure in cents, and it is not one.",
-            "rows": [
-              "G3714",
-              "Gc956"
-            ]
-          },
-          {
-            "quote": "Replicas still on 5470c1a were serving account pages while the cache held entries in the new shape. As of {T12.1}, the rollout of 696c33a was paused part way, with {T12.2} replicas on it and {T12.5} still on 5470c1a.",
-            "rows": [
-              "T12",
-              "Gc956"
-            ]
-          },
-          {
-            "quote": "The reader in 5470c1a takes an entry as a bare figure in cents. The new revision's reader returns nothing, rather than raising, for text it cannot read.",
-            "rows": [
-              "D1"
-            ]
-          },
-          {
-            "quote": "Revision 696c33a, deployed at {P2.1}, changed a summary cache entry into the figure in cents and the purchase count joined by a slash, and the revision still running beside it cannot read that shape.",
-            "rows": [
-              "P2",
-              "D1",
-              "T12",
               "G3714"
             ]
           },
           {
-            "quote": "The earlier deploy of 5470c1a: the metrics read back cover the time after it and place the onset at {T6.2}. Account pages rendered normally with it in place. Rolling back to it was confirmed to end the incident.",
+            "quote": "Some shoppers' account page requests failed, and the share of all requests answered with server errors rose until the alert fired.",
+            "rows": [
+              "AL1",
+              "G3714",
+              "Gbac1",
+              "The series behind the alert"
+            ]
+          },
+          {
+            "quote": "Those requests failed because reading the shopper's summary cache entry threw a ValueError: the entry '{G3714.1}' was not a figure in cents. Both error lines run over the minutes {G3714.4}.",
+            "rows": [
+              "G3714",
+              "Gc956"
+            ]
+          },
+          {
+            "quote": "The cache held entries in a new shape, the figure and the purchase count written together as '<cents>/<count>' text. Revision 696c33a introduced that shape, and it was deployed to io-shop at {P2.1}.",
+            "rows": [
+              "D1",
+              "P2"
+            ]
+          },
+          {
+            "quote": "The earlier deploy of revision 5470c1a at {P1.1}. The metrics read back over the hours between it and the onset put the incident's start at {T6.2}, account pages were logged as rendering normally over {Gad41.3} with it in place, and once the service was rolled back to it, the service was no longer at the incident's level.",
             "rows": [
               "P1",
               "T5",
               "T6",
               "Gad41",
+              "T21",
               "M1",
-              "T22"
+              "T23"
             ]
           },
           {
-            "quote": "The errors from shoppers closing the connection: they stopped before the onset, and the failures from the onset on are the cache entry ValueError.",
+            "quote": "Replicas of both revisions were serving: at {T12.1}, {T12.2} of {T12.3} replicas ran 696c33a and {T12.5} still ran 5470c1a, with the rolling update paused.",
             "rows": [
-              "G46bc",
-              "G3714",
-              "T6"
+              "T12"
             ]
           },
           {
-            "quote": "No check was seen that a change to the summary cache entry format can be read by the revision still running while a rollout is under way, or that the old revision's entries can be read by the new one.",
-            "rows": []
-          },
-          {
-            "quote": "No check was seen that rolled the deployment back when errors rose during its rollout. The rolling update stood paused with both revisions serving until the alert fired and the Mitigator rolled it back.",
+            "quote": "The new revision's own reader returns nothing for text it cannot read rather than throwing, so the readers throwing on the new entries were ones expecting the old bare-figure shape.",
             "rows": [
-              "T12",
-              "T19",
-              "alert_raised"
+              "D1",
+              "Gc956",
+              "G3714"
             ]
           },
           {
-            "quote": "The Code-Fix Agent kept none of the fix it wrote, because that fix helps only once code outside the repository changes as well.",
+            "quote": "The rolling update of 696c33a was paused with replicas of both revisions serving. No safeguard was seen that stops or reverses a rollout automatically when the error rate rises.",
             "rows": [
-              "T24"
+              "T12"
             ]
           },
           {
-            "quote": "Nobody was paged: no on-call incident was linked to this one.",
+            "quote": "Nobody was paged: the alert was not linked to any on-call incident.",
             "rows": [
               "Nobody was paged: no on-call incident was linked to this one."
-            ]
-          },
-          {
-            "quote": "Code-Fix's reading says the only CacheAnswer constructions it found are in tests. The diff of 696c33a shows src/target_app/generator.py building one, with an entry in the new shape. So its account of what hands entries to the shop may be incomplete for the fix AI-2 writes again.",
-            "rows": [
-              "F1",
-              "D1",
-              "AI-2"
             ]
           }
         ]
@@ -157,7 +141,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkF8hXrDM9bsbCqsSFET",
+  "id": "msg_011CiBEHeHsDcpXJdt1BGEZR",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -167,15 +151,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 12530
+      "ephemeral_5m_input_tokens": 12253
     },
-    "cache_creation_input_tokens": 12530,
+    "cache_creation_input_tokens": 12253,
     "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 3097,
+    "output_tokens": 3396,
     "output_tokens_details": {
-      "thinking_tokens": 1341
+      "thinking_tokens": 1685
     },
     "service_tier": "standard",
     "speed": "standard"

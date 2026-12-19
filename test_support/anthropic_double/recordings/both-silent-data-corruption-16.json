@@ -1,0 +1,200 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQSvgUKEAgkGAI4AUIIdGhpbmtpbmcSDBNp7SgpsJcwon4N+BoMutPlTbvC3sRd7NnOIjD37aoylK8HUJ93+RQr98OQCYyM1uVXiG60/wiQg/bGOpD8OmeY5izMmfrl2Cld+kcq2wRRcbpqmg912EzfXAmsgji/jmvAKRzb1nigwnkc/DcDfSKNwRGIuoqQHYkeQeVGWluMD0wGcjLfahdzUK5DVCink52zddqG0le0Ps6dlhU4AEQAWwaM7LFdbxa55rPx2AStlPjtWzfKEQKsCj+7zzfN4t2C0FmYNg4/4+MffFtPFRTfZTfW22E2nr2zbAcqQL9aCaf3C92jA/NRBGLiY2150FoS3aGF6gAR4evWkiEkEmtoRY+xlflQFGVsNR6AlgYZmJJmB9LXE+J7d1a3uUBGe1Vs340/VUyQSAMJNlsoTeQIRThJDudkC6nUPeTuj7rbSizrAmmuoX3TGMv3PoKsxCMat8UH2isiu8fsO9X3tDfl8TxfEtaHOOyT6GQQ4a8wK8A2kJRLzQybPx3mxpFfgVrQHjja2mlPqFEETIsJHKrr6XB0ic6fgB+tRY9an6FDEvUbaipsqznVpX58zdbQLY75zOMO2wjMDpZmmtIgz5oTKmrQVctOQcQoVhk630Nti5dWUlma8A53K6xYTVWToKh+RxdFubFY4LfTtxjNbmZCpiXUg0ynXpr9DSnamQpAODTLltuW5G9SK8R/bbCMaLhbVD6CmA9rwK2MKBi/9UMkMdcy1YTyGI0cS0PfNAoEcUcWY2jdRnf+mo9x+0Npp9NPqd5nNsddNR6plekYZSXuMH5+cWHHW0EJDi44inllyDM+9/QNb06zgqeqQz6f4EjsGfpkb2Xkja2RPpjUF5xomHXYLAXDEC1PawywoJnYvBqeA/+6iMCBEA99NlVQ9Oc/q9WWs5dQ9fQYAQ==",
+      "thinking": "I'm changing the root_cause wording and dropping the went_wrong item, leaving the rest as it is.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01EoexATFpwpzw6Ubetd7JLW",
+      "input": {
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Run the spend-integrity reconciliation far more often than once every {A5} days, and alert on any disagreement.",
+            "type": "detect"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Route SpendTotalsDoNotReconcile to the on-call rotation so it pages a person.",
+            "type": "detect"
+          },
+          {
+            "answers": [
+              "CF-3"
+            ],
+            "item": "Add a CI test that writes purchases through every path record_a_purchase can take and checks that reconcile_monthly_totals reports no disagreement afterwards, and require it for any new write path into account totals.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-4"
+            ],
+            "item": "Make running the spend reconciliation right after switching a flag that changes how purchases or totals are written a required step of the flag-change procedure.",
+            "type": "process"
+          },
+          {
+            "answers": [
+              "CF-5"
+            ],
+            "item": "Have the purchase write paths check the stored monthly total against the account's in-month purchases after each write, and raise or log a mismatch.",
+            "type": "prevent"
+          },
+          {
+            "answers": [],
+            "item": "Take an export of accounts in the current calendar month and dry-run the proposed repair script against it, reviewing each stored monthly total and its correction.",
+            "type": "mitigate"
+          },
+          {
+            "answers": [],
+            "item": "Once the corrections are reviewed, write the corrected file and load it back into storage to rewrite the monthly totals stored short.",
+            "type": "mitigate"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1"
+            ],
+            "ruled_out": [],
+            "step": "Shopper spend totals stopped matching the purchases behind them: the spend-integrity check found {A1} of {A2} shopper totals that do not reconcile with their purchases, the widest short by {A3}."
+          },
+          {
+            "cites": [
+              "AL1",
+              "P1",
+              "T9",
+              "T14"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T8",
+                  "T9"
+                ],
+                "what": "A deploy or release: the deploy search for the window before the onset returned none, and the only production change read back was the flag switch."
+              },
+              {
+                "cites": [
+                  "T14"
+                ],
+                "what": "Another flag change just before the onset: the flag provider's history held only the one flag change by anyone but Argus in the window read."
+              },
+              {
+                "cites": [
+                  "AL1",
+                  "P1"
+                ],
+                "what": "Any change made before the flag switch: the alert dates the oldest affected purchase at {A4}, after the switch at {P1.1}. No such earlier change was read."
+              }
+            ],
+            "step": "Stored totals fell behind the purchases written from the onset on: the oldest affected purchase was recorded at {A4}, just after admin switched on the feature flag monthly-spend-feature at {P1.1}. That switch was the only production change read back for the window searched, and the flag provider's history showed no other flag change by anyone but Argus in the window it covered."
+          },
+          {
+            "cites": [
+              "F1",
+              "U4",
+              "U5"
+            ],
+            "ruled_out": [],
+            "step": "In the files Code-Fix read, purchases written through the derive-the-month path never update the stored monthly total, while reconciliation checks that total against the sum of this month's purchases. No code was found that connects the flag to that path."
+          }
+        ],
+        "cause_in_plain_words": "After a setting that turns on a new monthly-spend feature was switched on, the shop likely began saving some purchases in a way that never added them to the shopper's stored total for the month, so those stored totals fell behind the purchases they should add up.",
+        "cause_rests_on_an_unrun_reading": true,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "The wrong totals were found only by the spend-integrity check, which runs once every {A5} days. No check comparing stored totals with their purchases more often was seen. So there was also no fast signal that could show whether reverting the flag worked.",
+            "had_it_been_otherwise": "A check that ran more often would have found the wrong totals soon after the flag switch, before most of them were written. It would also have given Argus a signal to test the revert itself instead of leaving it for a person.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "The SpendTotalsDoNotReconcile alert was not linked to any on-call incident, so nobody was paged when it fired.",
+            "had_it_been_otherwise": "A paged person could have taken up the recommended revert and the repair of stored totals as soon as the alert fired.",
+            "label": "CF-2"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No test was seen, before the flag went on, that writes purchases through the derive-the-month path and checks that the stored monthly total still equals the sum of this month's purchases.",
+            "had_it_been_otherwise": "Such a test would have failed against the derive-the-month path before it was used in production.",
+            "label": "CF-3"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No check of stored totals tied to switching monthly-spend-feature on in production was seen, such as a reconciliation run right after the switch.",
+            "had_it_been_otherwise": "A reconciliation run right after the switch would have shown totals falling behind their purchases soon after the onset, while the flag could still be switched back before many totals were wrong.",
+            "label": "CF-4"
+          },
+          {
+            "addressed_by": [],
+            "factor": "In the files Code-Fix read, the purchase write path raises nothing when the stored monthly total stops matching the purchases it holds.",
+            "had_it_been_otherwise": "A check at write time would have flagged the first purchase written short, instead of the fault staying silent until the next integrity run.",
+            "label": "CF-5"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent formed the leading candidate, which tied the wrong totals to the monthly-spend-feature switch.",
+              "timed_by": "T12"
+            },
+            {
+              "item": "Argus read the flag provider's history itself and found only the one flag change by anyone but Argus in the window before the onset.",
+              "timed_by": "T14"
+            },
+            {
+              "item": "Argus declined to revert the flag because no signal could show inside its wait whether the revert worked, and left the revert recommended for a person.",
+              "timed_by": "T16"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix, with tests and a repair script, as draft pull request #705.",
+              "timed_by": "T19"
+            }
+          ],
+          "went_wrong": []
+        },
+        "reaches_a_cause": true,
+        "root_cause": "When `record_a_purchase` is called with `derive_the_month=True`, it routes the write to `record_purchase_deriving_the_month`, which appends the purchase and adds its price to `total_cents` but never updates `total_this_month_cents` and raises nothing, so each in-month purchase written that way leaves the stored monthly total short of the sum of `in_current_month` purchase prices that `reconcile_monthly_totals` compares it with. Code-Fix found no code that sets `derive_the_month` from monthly-spend-feature, so the flag's link to this write path rests on the investigation's timing and on the shape of the finding.",
+        "still_at_risk": "Monthly totals already stored short stay wrong and can keep feeding wrong figures into monthly statements, comparisons with usual spend and per-item averages, and new purchases written through the same path can add more wrong totals while the flag stays on and the code is unchanged.",
+        "symptom": "Shopper spend totals stopped matching the purchases behind them"
+      },
+      "name": "submit_postmortem",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011CiBAoGssq2etEXuumWVYh",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 2919
+    },
+    "cache_creation_input_tokens": 2919,
+    "cache_read_input_tokens": 10277,
+    "inference_geo": "global",
+    "input_tokens": 2,
+    "output_tokens": 2633,
+    "output_tokens_details": {
+      "thinking_tokens": 28
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

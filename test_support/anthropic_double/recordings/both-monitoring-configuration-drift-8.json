@@ -2,29 +2,35 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQSjggKEAgUGAI4AUIIdGhpbmtpbmcSDK9tzr54Mz1Pt//7axoMIyj/HnIQqzRZTsMFIjBpPDEuMnliibxOdGs4tw0RjthvsRQQsaJKFg/6Zs6n4QFuEu2A3rPfxmsZY+oqhRUqqwe6rsNLX2zV7Ku4a4cAVb/XPqdZeHOHnSh/eBbzO+eXSQZJdunnYk3MQVCSrKBVe9/VbCDA9JXzJ+ocJzKncuwV5a+dqls3CJe5forh4d4GYpqmbR/Lj4DjSEioFOhS1QzbQs1z74hFVtlhUz+8Rc6NiCJi3RZdn10QUHhVsTj3qoZMzW2vYV6gCklNlZirPrhjqD+T17tXTKnR42VoKahx5ruQ6t5UQcgq+dIAKjZnZ0WDoMlxc/EyDUBfHoxHyjdAacTm5hSS4BtjKeZKZgoo7BQ1VMJHk0YNlXH0uoKXd+4/PVVB2uYQ20wWtn8VPm8aYaqk4lOGLEKABHH1c9eS6N7kALAsudVjTVAFtLYkDaf7pEgqmdjTsuoey53XCjaj244goCI10E0PlOG4MHIWlX6ANKoTYrG8DLFAjH01r1Mla3cmLz9pqn9cOzhz0eiC9/7YqC9GpsQ9RT8saFqHz9kyEGQbnlhmSvPKsFxV9/HHCZDmKcnt+P57o3GCK1zxvQ1M9k3x0ZBaSvrrYyNGRC/dmdwPxExb0BMdxXvDHr7ku3wI3HxWlp0eL+2Q4AyfybN3JyOMgEjvPWInPvZ9/yMQOvJbwYazpR7kJyw1aPlsyfAcHBYmsohleCn/0XEytImdRfxClxlzIPSzaSJ3gOUkcowOpfYLS+jNJLX8XcKhKbt6rg2cpC5NRXNW+q+BmbapU59sudUL+vM8na6UUeicFX4SsgoD1jXCGhoLaSIbGAwJh4xemqmvtBP+/dh5JcHXIxrWlgoebA8uj7qDxt0Rpwg5uPpPCwhinqNnk5lPTEEu1RIkA9edkVEQ6qx3JuE619MYNRjPhFZkkKBECQa/f5ihGthXSSwTpwm7cDHR75uhgTPtP+Cu9GHvEQRD1tepCd2jHoag/X+lAmTfXTk351UPQI/29dfdiXsE5x90bgxAiUgSycrx/wPy6SBht33yaTNBUxIkFP6+oyw6Wy1t2MpIYlQA+78Tef68W4BOSqskfGfexw7FjSk3cC+MbLAkvR56AnG7NuSucuITy/pqYBXk8Amyv0u0mF8Q9WyAMqLjmBgZJcNWI1K8JeESh+vCDXL6r6GCVEK6nIYHQOiMV//eo+K4mH63OitVvR81MlnHvmnHrqYrcbJSVCJm/x/BdcJrdHUFcKd/VDjWbQUo0i6zth42CWaZ0wm30Zc7WRDrH0uDSNesszk5pOeNMH1CagKZUOmQtwFfm8ATk1bOZc2wpmxM+0wYAQ==",
-      "thinking": "I'm checking the order of the causal chain: the symptom, then the missing endpoint, then the rename that caused it, with the last step closing the sequence. The first and last links look settled, and I'm confirming that the middle two each answer the step before them.\n\nI'm confirming that the timing note holds up: the metric series ends after 09:57, while the deploy happened at 09:58:51, so there's no claim that they occurred in the same minute.\n\n",
+      "signature": "CAQSqgUKEAgUGAI4AUIIdGhpbmtpbmcSDJTcQWFkwRmRZXZJSBoMBnUaO8NJVd7EtZ8eIjCNcF4xyn9MZXb6EFfveAo93qLIs+BdnHScnx4H1nz88/ZaJGgb7ov/aaTV49MhVPwqxwTcIB1jSz1gfXHd1E+PIMmH1Gp6hf36ruCyKzf9B5IZKDrsX+5f1dsfs3vujBNYxK9iNYoc8cp25DtfwDBHdHMK3tlf7udQI8Q30eIAsLwwZxtgp3KjeYjFOpSd2LfxdDKLyBk3CC7uvb5BVfvPhHMBUMFQkf2Z2qlmV4hhWz0KAuetEWAivE0/ikJfAVnvAiVrFECbrwS1S982NbFmygOq5keIv54iQLesh/+4EOgqRM29SGKrjuIStqdZMUwhm/c7Nhexw5CNPoe63ipxOB6TAkQeRcpMZV+E2LXkLY5tUa+3+qnRipSsjxV4UUW7vFJyjRS6puBBZHDMyimL7sZovsODq7j/RFAZTtZiwDZl9EAewTYlwsyoxO1ZnGobsx6YiGOHfeXfdqhQzng+IvLGGF5/1dUUbGWYCjSJISiB4CxLnJ2KnPmytAtXbyQVL48dFvcs6GTOZhG3QmpHCE9WhA9QJbB3gEPBxWTkrfx232idC7SpMAtJdI1hdWXJvVk47n5dX74Z6O0mkOt+IpdStN66JXU0zU6pLhW3X9dhxAhdwOGdHuEWu8Zey5DvKqUAgprn52brKXNFHsxeApq/R2fzkgc/1+qSKyBnhn0TQ6vo7BWVy5LOBmvJ+SDeRp2Dt3cosYKCB7X5AfN3hnRiy9vmroROr+2JtUZGCsIVTL2jKgF8T4NraVU/NcUSzrTLGycvgnbrinhneZu/CCQCDHGdwnnOm32X2/8XSjsGaHbBMQOpaFRbwpXO5Ux8cNwEUb9YsQM/GAE=",
+      "thinking": "I'm stripping out the claims about src and keeping the focus tight.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01HSGz7DzpGbz4VTYDdTPok5",
+      "id": "toolu_01PqwbeRn8biyQ6m5ws6d6C8",
       "input": {
-        "order": [
-          1,
-          2,
-          3,
-          4
-        ]
+        "explanation": "The fault: on main, `deploy/values-production.yaml` names the metrics port `http-metrics` (`metrics.portName: http-metrics`). `deploy/scrape.yaml`, the ServiceMonitor, still picks its endpoint with `port: metrics`. Its own header says it picks by port *name*, that this name must be the one `metrics.portName` gives, and that \"nothing checks that the two agree\": a name that matches no port gives an empty target list, not an error. So once the port was renamed, Prometheus had nothing to scrape. That is the incident's missing samples.\n\nWhich revision: everything above describes main. The running revision c3c36da3 is not in main's history, so I have not read its copy of these files. The investigation's diff shows the same rename (metrics -> http-metrics) going out in that deploy.\n\nThe change:\n- `deploy/scrape.yaml`: the endpoint now selects `port: http-metrics`, so the scrape follows the estate-wide naming convention. I left the rename in place rather than reverting it.\n- `tests/io_shop/test_deploy_config.py` (new): reads `metrics.portName` from values-production.yaml and every endpoint `port:` from scrape.yaml, and asserts each scrape port equals the values port name. It is written to fail against main's current scrape.yaml (`metrics` vs `http-metrics`). It is also the missing check the scrape.yaml comment describes: if either file is renamed again without the other, this test is meant to fail in review instead of the samples going quiet in production. It parses both files with plain line matching rather than importing a YAML library, because I could not confirm the test environment has one. Nothing has run this test.\n\nStill open: if the platform applies a ServiceMonitor from somewhere other than this file, it needs the same one-line change.",
+        "files": [
+          {
+            "content": "# How the platform's Prometheus collects the shop's metrics.\n#\n# The ServiceMonitor the platform applies with the shop's chart, kept in the\n# repository beside how the shop is deployed, so that how it is collected\n# changes in the same pull request as what it is collected from.\n#\n# It selects the shop's Service by label, then the endpoint to scrape on that\n# Service by the port's *name* - never its number - so a port can move without\n# anything here being touched.\n#\n# The name here has to be the one `metrics.portName` in values-production.yaml\n# gives the port. A name that matches no port is not an error to the operator,\n# it is a target list with nothing in it - so tests/io_shop/test_deploy_config.py\n# checks that the two agree.\napiVersion: monitoring.coreos.com/v1\nkind: ServiceMonitor\nmetadata:\n  name: io-shop\n  labels:\n    release: prometheus\nspec:\n  selector:\n    matchLabels:\n      app: io-shop\n  endpoints:\n    - port: http-metrics\n      path: /metrics\n      interval: 15s\n",
+            "path": "deploy/scrape.yaml"
+          },
+          {
+            "content": "\"\"\"The scrape config and the deployment have to name the metrics port the same way.\n\nThe ServiceMonitor in deploy/scrape.yaml selects the endpoint to scrape by port\n*name*, and the name is given by `metrics.portName` in\ndeploy/values-production.yaml. When they disagree nothing errors - Prometheus\nsimply has no targets and the shop's metrics stop. This test is the check that\nkeeps a rename in one file from shipping without the other.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport re\nfrom pathlib import Path\n\nDEPLOY = Path(__file__).resolve().parents[2] / \"deploy\"\n\n\ndef _metrics_port_name() -> str:\n    in_metrics_block = False\n    for line in (DEPLOY / \"values-production.yaml\").read_text().splitlines():\n        if not line.strip() or line.lstrip().startswith(\"#\"):\n            continue\n        if not line.startswith(\" \"):\n            in_metrics_block = line.rstrip() == \"metrics:\"\n            continue\n        if in_metrics_block:\n            match = re.match(r\"\\s+portName:\\s*(\\S+)\\s*$\", line)\n            if match:\n                return match.group(1).strip(\"'\\\"\")\n    raise AssertionError(\"values-production.yaml has no metrics.portName\")\n\n\ndef _scrape_ports() -> list[str]:\n    ports = []\n    for line in (DEPLOY / \"scrape.yaml\").read_text().splitlines():\n        match = re.match(r\"\\s*-?\\s*port:\\s*(\\S+)\\s*$\", line)\n        if match:\n            ports.append(match.group(1).strip(\"'\\\"\"))\n    return ports\n\n\ndef test_scrape_selects_the_port_name_the_deployment_gives_the_metrics_port():\n    port_name = _metrics_port_name()\n    ports = _scrape_ports()\n\n    assert ports, \"scrape.yaml selects no endpoint port\"\n    for port in ports:\n        assert port == port_name, (\n            f\"scrape.yaml selects port {port!r} but values-production.yaml \"\n            f\"names the metrics port {port_name!r}\"\n        )\n",
+            "path": "tests/io_shop/test_deploy_config.py"
+          }
+        ],
+        "summary": "Point the ServiceMonitor at the renamed `http-metrics` port and add a test that checks it matches values-production.yaml"
       },
-      "name": "order_chain",
+      "name": "submit_fix",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkHVdnSrpdLmzYjjoLDD",
+  "id": "msg_011Ci23JrKsrtnoqEJSL1Egz",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -34,15 +40,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1460
+      "ephemeral_5m_input_tokens": 2332
     },
-    "cache_creation_input_tokens": 1460,
-    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 2332,
+    "cache_read_input_tokens": 7287,
     "inference_geo": "global",
-    "input_tokens": 4,
-    "output_tokens": 252,
+    "input_tokens": 2,
+    "output_tokens": 2001,
     "output_tokens_details": {
-      "thinking_tokens": 194
+      "thinking_tokens": 17
     },
     "service_tier": "standard",
     "speed": "standard"

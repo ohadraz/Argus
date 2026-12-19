@@ -1,0 +1,50 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQSowcKEAgkGAI4AUIIdGhpbmtpbmcSDGczzAvxDrrzrcU90hoMJzrNrdzvSEc0TfZvIjDMWHFpyhHp50tV7vNrWuDEBHi0/JBHBcU/39oEzRcl/WGtdUbqbtCRIC2ZIOznJK4qwAYRtD5ScLpLJlo99jcfyM/vZSjRIgI02Xt41IUPGRMvHGzzer5/e4HPfE8DU3JH7DWdHUTw2y+rmFq2bsL26/p88PoNWWUpvrUNXLNccG4BwNBO0AM/9jKLdlHvEfNX23DqYRDdIVcT3fmSEFhF/C6nL0ZdlovVhDB1jTmy05vVL5XQy+QeKZyjqAEPW/1dMSkbqr9kbCxqU+xz4fNE21y1wyBEngJP2IDzIUGIfURdm1XKoOepyTCqTG7mXglH1GksWa9K+lSdhZJNadznZH9FFuMsOky48ZMUTc18W0ggxAQOCqTonRQiEaHfLU8k6UQWFwse4XwIXuqL89zrbrJX3I7L4hc4W/bvhrxPNVMboEiSoykQiiiXqCnOQ/07YIlPLY0axDKOhCKuhWSSEmbvS5bdgT54f40PkEtNHmgC7QTs55BvUS4L9mNbK5YcHX6+8PtAavfnKrCN2dhCTb0RgY3ejknpW9dvfJ7qbOqSVy76ycvBdN0QlXLhnzcqbx3Z+xdpxgATQq704OHqbDVVUyHuwa9+uASVEpvTiinhdoBZI8kG+/ue4XvVJtO5UVuVLAX7LoYz4y93V7/eyiPPtlg1pL9Xi1upGxVEJph8FpEyAgdh66exIZFKJQqPM75V6CcZk1VYc8UeKpsGZM6hE+2lrOT0qwcZLG5h4J9V8Kgck8CSDu7RDq0tbnrEzTqmOGW+/I6xE4bjR0YrWwiseUPWRaHwZX5Nl336wivKM29pazcXtUy2j659fQ/ixB96OmZbrP2gCOkJl/XfV4AcvU6An+9JIaJ0NsUGY9ihxMCYFM9ptq61u/3oQPTgYSezMz+yLPoOCaa+Hc7iNRq0+WgibYz9CpHfSrh2IzNW8W63zUMdBtbphGiAEiWRflOG5i/0CaxFvTT7gh656LWVPQPVaiUEmmqmQ/9ebIwCq4rfC8LdF9Qv9zGEpMxLuf/0mLneIqDI/TqDyUqP38j8/royCjyPEIN1aVtOHMWXqWJRyYBtMZSP/TKi8zM2sRhdaWroX+TlHcd8Lzf/lHpwwZbd3l5mp6kK/fheto2tAw767low1z/QBt2hWE/UF84sHapk623KLpzmYa94sL5LGAE=",
+      "thinking": "I'm settling the order of the steps: the symptom comes first, then the ZeroDivisionError, and the last step stays fixed at the end. I'm weighing whether the switched-off flag belongs as step 3 and the mechanism behind it as the final step, but the final slot has to stay where it is, so I'm leaning toward ordering the first three steps and keeping the last one in place.\n\nI'm settling on the order as 1, 2, 3, 4, with the mechanism landing last.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01U5ucYQWGgcgokYJwWKLAdD",
+      "input": {
+        "order": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "name": "order_chain",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011CiB1RUQ1U2XXbVAoMh7nq",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 1429
+    },
+    "cache_creation_input_tokens": 1429,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 4,
+    "output_tokens": 213,
+    "output_tokens_details": {
+      "thinking_tokens": 155
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

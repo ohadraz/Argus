@@ -2,19 +2,143 @@
   "container": null,
   "content": [
     {
+      "signature": "CAQS7wUKEAgkGAI4AUIIdGhpbmtpbmcSDFqdZMSIJnpFfme2ERoMBUA4Rh7EDJsmY6qwIjAh+DTwSVDWn3uaLj71wPfe3AXwpSpmbqmqKW4mZC1dQ/AfVB3fHDjc1+nvc3qY6TcqjAX/VjYkjjHivPN0y28bpBHNTXvb1E5ACq3jmXMV8O/Blt/DWz49mvmmkD87fmCA05R3vQjxF6Hd65Qc5YxnepWxmbcdD1dcQrnGxXweT2RJsPm+508dHY9OlCMsg4jhrYPQqL1lBszQvGVVcaxKqpDaIopr6xsl5zTv3znlL90Ovv2mGsauYqCI60ZuerS/m8g0k5btq2GieizjRPvP6hjVLYcYB/Z2Fti2Ou9Ia+87hs8og5wmSdo1qcefs2OSMb0wF6/NKPWB3lu1VmMqniQMYbHegcBBvHCM1cpa6RLzcX2+D7ytE8xiZZpcZGW8lqWDT4HZZ3o+VaCKBaiXnDZ9ET7WcP4T4Yz6bK/S+igOa+1zjDIdGsexj2IJADnPdZL/5HMNqqFJ6H2jLCS5eXwSgsipqqq+E32xia9UHCEJrVBEnOdiPo1SInR2rQjze5ww0C5t6JSbA/mOD+7Gg2Ce8jp8YlUHD/SHz9vn0PSepzEuvNSJahA2hbzaWtmotW5x3ixbwF3EGbDCLPHrLbkEKDPm0E3dJMkbvKzxWMJTW78hRFU3Z7piAkX6+zYWJbCB2F55tCHDhz1F3pGesgyZSLcY/OnT8c42VXA1r1IIoDvc6iJ7IsRyO5cht3nQuAvTpBTBBPS2lmHSPn5yNGlUo52Upf5BSfaYieT+KBt+gO2zbHNlJ4S9CoGAgKI02Dnz0yr3xR9agF0YhflqgZR6qRa+uXQeSlL38hxDAgR7Oe6VMCTZ3Fjs3HhxhFDrfeJlDtw5pNCzyN6drdYgPq4UnBxIsbfRHf35qxP24hHTeiAQMJ8ocD5Zz7ga1Rot2QT2rawjdnEWTOXHYrTgcyweMBbwtBINsxboQB1BGAE=",
+      "thinking": "I need to cite S1 alongside F1 in that step, since S1 already shows the v2 model selected, which checks out. I'll also take another look at a few other things before resubmitting.\n\n",
+      "type": "thinking"
+    },
+    {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01D2psUGmF8DErT6vGmBwY5C",
+      "id": "toolu_01SY9cBHjmoJaeP6aB685KQF",
       "input": {
-        "overview": "For {duration}, the io-shop shop left some purchases without a confident category, even though nothing visibly failed. A settings change had moved the shop to a new version of the model that sorts purchases into categories. That version likely fails to recognise words written with capital letters, which left the affected purchases without a confident category. Argus estimates the cost to the shop in takings at {customer_loss}. Nobody was paged, so no on-call staff were called in. Argus ended the incident by rolling back the io-shop deployment. The rollback is confirmed and still in place, and automatic sync has been left off. Argus has also proposed a lasting fix, which is open as a draft and has not yet been applied."
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Add a pre-deploy check for changes to categoriser.model: run the newly selected model on a sample of real, mixed-case production purchase titles and block the change if its share of confident categorisations falls below the current model's.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Roll out changes to io-shop's deploy/values-production.yaml to one replica first, and hold the rest of the rollout until categorisation confidence on that replica stays at its baseline.",
+            "type": "prevent"
+          },
+          {
+            "answers": [],
+            "item": "Route CategorisationConfidenceLow on io-shop to an on-call rotation so that a person is paged when it fires.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1",
+              "T5",
+              "T6"
+            ],
+            "ruled_out": [],
+            "step": "Many shoppers' purchases were filed without a confident category, while failed requests stayed at their usual level."
+          },
+          {
+            "cites": [
+              "G743d",
+              "T10",
+              "S1"
+            ],
+            "ruled_out": [],
+            "step": "The categoriser was serving with model v2. It logged loading model v2 in the minute {G743d.3}. When read at {T10.1}, all {T10.2} replicas ran revision 7c3ca00c7528df68d533f6e87acd4f23a55ab342, whose configuration selects model v2."
+          },
+          {
+            "cites": [
+              "P2",
+              "D1"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T5",
+                  "T6"
+                ],
+                "what": "The earlier deploy of revision d268103129978816ce705c50c14cd42c7c5fe46e at {P1.1}. The metrics read cover the stretch after it, and they show the service healthy until the onset at {T6.2}."
+              },
+              {
+                "cites": [
+                  "T16",
+                  "T9"
+                ],
+                "what": "A feature flag change. The flag provider's history showed {T16.2} flag changes by anyone other than Argus in the {T16.3} hour before {T16.4}, and the search for production changes returned no flags."
+              }
+            ],
+            "step": "The deploy of revision 7c3ca00c7528df68d533f6e87acd4f23a55ab342 at {P2.1} changed categoriser.model from v1 to v2 in deploy/values-production.yaml. That is the only file its diff lists."
+          },
+          {
+            "cites": [
+              "S1",
+              "F1"
+            ],
+            "ruled_out": [],
+            "step": "The running configuration selects model v2, which expects lowercased words, but serving passes titles to it with their capitals intact. So many titles found no matching word and were filed with no confident category."
+          }
+        ],
+        "cause_in_plain_words": "A configuration change moved the shop to a newer model for sorting purchases into categories, and that model likely failed to recognise capitalised words in product names, so many purchases were left without a confident category.",
+        "cause_rests_on_an_unrun_reading": true,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "No check was seen that ran a newly selected categoriser model against real, mixed-case purchase titles before the configuration change reached production. Code-Fix reports that v2's existing tests rely on words that are already lowercase.",
+            "had_it_been_otherwise": "The drop in confident categorisation under v2 would have shown up before the deploy, and the change would have been held back.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No staged rollout of the configuration change was seen, such as one replica first with categorisation confidence watched before the rest. When read, every replica ran the new revision.",
+            "had_it_been_otherwise": "Only part of the traffic would have been categorised by v2 before the drop in confidence stopped the rollout, so fewer purchases would have been affected.",
+            "label": "CF-2"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent formed candidate C1, which tied the fall in confident categorisation to the move of categoriser.model to v2. Argus acted on it.",
+              "timed_by": "T14"
+            },
+            {
+              "item": "Argus checked the flag provider's history and found no flag changes by anyone else that could explain the drop.",
+              "timed_by": "T16"
+            },
+            {
+              "item": "The Mitigator rolled back the deployment of io-shop off revision 7c3ca00c7528df68d533f6e87acd4f23a55ab342.",
+              "timed_by": "T19"
+            },
+            {
+              "item": "The Mitigator looked at the service again and judged the rollback confirmed before Argus marked the incident mitigated.",
+              "timed_by": "T22"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as draft pull request #696 for a person to review.",
+              "timed_by": "T24"
+            }
+          ],
+          "went_wrong": [
+            "Nobody was paged: no on-call incident was linked to the alert, so no person was called in when it fired."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "The shop's serving code hands each purchase title's words to the categoriser exactly as written. Model v2's vocabulary was built from lowercased titles, and unlike v1 it does not lower the case itself. So capitalised words go unmatched, and a purchase with no exactly matching word is filed as uncategorised with confident=False, without raising any error.",
+        "still_at_risk": "If the shop is moved back to categoriser model v2, many purchases could again be left without a confident category.",
+        "symptom": "Many shoppers' purchases were filed without a confident category"
       },
-      "name": "submit_executive_overview",
+      "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkKzsuYoPmpjiphUz8t1",
+  "id": "msg_011CiAy5sy4KQm9Aa6UkZPYp",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -24,15 +148,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 420
+      "ephemeral_5m_input_tokens": 2126
     },
-    "cache_creation_input_tokens": 420,
-    "cache_read_input_tokens": 1019,
+    "cache_creation_input_tokens": 2126,
+    "cache_read_input_tokens": 12109,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 267,
+    "output_tokens": 2019,
     "output_tokens_details": {
-      "thinking_tokens": 0
+      "thinking_tokens": 54
     },
     "service_tier": "standard",
     "speed": "standard"

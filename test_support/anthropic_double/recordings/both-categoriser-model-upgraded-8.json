@@ -2,20 +2,187 @@
   "container": null,
   "content": [
     {
+      "signature": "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",
+      "thinking": "I'm checking each claim against the source. The first one holds: what I read is the main branch, and the running revision isn't in its history, so I'm treating that as an assumption. The second is supported by the code at categorising.py lines 97-100: the comment says the tokeniser moved into the training pipeline, that pipeline lowercases every title before building the vocabulary, and the model is set not to lowercase its input.\n\nNext I'm checking the claim that serving never applied the lowercasing step, which the code confirms: categorise passes the raw split title straight to predict, so capitalised words like \"Kettle\" miss V2's all-lowercase vocabulary and the purchase falls through to UNCATEGORISED. V1 avoided this by folding case inside predict, and nothing in that path raises an error.\n\nI'm checking the remaining claims against the code: the V2 tests only use lowercase keywords, so they never exposed the capitalisation gap. Switching the model in values-production.yaml just picks which model loads, and the real problem is that serving feeds input to the selected model differently from how it was trained. The patch lowercases titles in categorise before predict, which leaves V1 unchanged since it already folds case.\n\nI'm verifying the remaining claims against the test file: the new V2 cases each have a capitalised word as their only recognisable term, so they would fail against the current code and pass with the patch.\n\nI'm confirming the last two claims against the patch: the new V2 tests each rely on a capitalised word that the current code would miss, and the cross-model test checks that V1 and V2 agree on a set of mixed-case titles.\n\n",
+      "type": "thinking"
+    },
+    {
+      "text": "I checked 19 claims in the explanation and flagged one: \"Selecting either v1 or v2 is safe.\" That sentence says the fix works. It isn't framed as what the change should do, and the instruction forbids claiming the fix works.\n\nThe other 18 are supported by the lines Code-Fix read:\n- **The fault:** v2 doesn't lower-case words, its vocabulary is all lower-case, and `categorise` handed it the title split but not lower-cased (`src/io_shop/categorising.py:119`).\n- **The change:** the patch makes that `title.lower().split()`. v1's results stay the same because it already lower-cases inside `predict`.\n- **The only caller:** the search for `predict(` found only `categorising.py:119`, so \"`categorise` is the only caller of `predict`\" holds.\n- **The new tests:** each new v2 title's only known word is capitalised. The sentence saying these would fail against the old code is framed as what the tests should do, not as having been run.",
+      "type": "text"
+    },
+    {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01Trf8qPX3Qec7QMKmrjn6wg",
+      "id": "toolu_01JX34P2h2X6mvH6CjBZgdkh",
       "input": {
-        "answer": false,
-        "explanation": "Everything needed is inside this repository. Both models and their vocabularies live in src/io_shop/categorising.py, and `categorise()` there is the only place `predict` is called. With the fix, `categorise()` lowercases each word of the title before v2 sees it. That restores capitalised matches as soon as this service is deployed with `categoriser.model: v2`, and nothing outside the repo has to change. One caveat: I read only main. The running revision 7c3ca00c came from another branch, so the fix has to be deployed from a revision that includes it."
+        "flags": [
+          {
+            "quote": "Selecting either v1 or v2 is safe.",
+            "rows": [],
+            "why": "This says the fix works for the service, not what the change should do, and nothing has run the change."
+          }
+        ],
+        "supported": [
+          {
+            "quote": "What I read is main. The running revision, 7c3ca00c7528df68d533f6e87acd4f23a55ab342, is not in main's history, so I am assuming its `src/io_shop/categorising.py` matches main's.",
+            "rows": [
+              "You are reading main. The revision that was running when the alert fired, 7c3ca00c7528df68d533f6e87acd4f23a55ab342, is not in main's history"
+            ]
+          },
+          {
+            "quote": "The comment on `V2` says its tokeniser moved into the training pipeline.",
+            "rows": [
+              "src/io_shop/categorising.py:97",
+              "src/io_shop/categorising.py:98"
+            ]
+          },
+          {
+            "quote": "That pipeline lowercases every title before the vocabulary is built, and the model \"takes words exactly as it is given them\" (`lowercases_its_input=False`).",
+            "rows": [
+              "src/io_shop/categorising.py:99",
+              "src/io_shop/categorising.py:100",
+              "src/io_shop/categorising.py:108"
+            ]
+          },
+          {
+            "quote": "Serving never took over that lowercasing step. `categorise` passes `title.split()` to `model.predict`, and for V2, `predict` looks each word up unchanged.",
+            "rows": [
+              "src/io_shop/categorising.py:119",
+              "src/io_shop/categorising.py:59",
+              "src/io_shop/categorising.py:60",
+              "src/io_shop/categorising.py:108"
+            ]
+          },
+          {
+            "quote": "So a capitalised word like \"Kettle\", \"KEYBOARD\" or \"Speaker\" is not found in V2's all-lowercase vocabulary.",
+            "rows": [
+              "src/io_shop/categorising.py:68",
+              "src/io_shop/categorising.py:70",
+              "src/io_shop/categorising.py:71",
+              "src/io_shop/categorising.py:74",
+              "src/io_shop/categorising.py:103",
+              "src/io_shop/categorising.py:104",
+              "src/io_shop/categorising.py:105",
+              "src/io_shop/categorising.py:106"
+            ]
+          },
+          {
+            "quote": "If none of the title's words match exactly, the purchase is filed as `UNCATEGORISED` with `confident=False`.",
+            "rows": [
+              "src/io_shop/categorising.py:58",
+              "src/io_shop/categorising.py:62",
+              "src/io_shop/categorising.py:65"
+            ]
+          },
+          {
+            "quote": "Nothing raises an error, so error rate and latency would not change.",
+            "rows": [
+              "src/io_shop/categorising.py:58",
+              "src/io_shop/categorising.py:65",
+              "Error rate, latency, traffic, memory and CPU stayed at baseline"
+            ]
+          },
+          {
+            "quote": "V1 folds case inside `predict`, which is why it handled the same titles.",
+            "rows": [
+              "src/io_shop/categorising.py:59",
+              "src/io_shop/categorising.py:94"
+            ]
+          },
+          {
+            "quote": "The existing V2 tests didn't catch this because the word they rely on is already lowercase in each title (\"Portable speaker\", \"Fitness smartwatch\").",
+            "rows": [
+              "tests/io_shop/test_categorising.py:36",
+              "tests/io_shop/test_categorising.py:37",
+              "tests/io_shop/test_categorising.py:41",
+              "tests/io_shop/test_categorising.py:42"
+            ]
+          },
+          {
+            "quote": "Setting `categoriser.model: v2` in `deploy/values-production.yaml` only picks which model loads.",
+            "rows": [
+              "deploy/values-production.yaml:55",
+              "deploy/values-production.yaml:57",
+              "deploy/values-production.yaml:58",
+              "deploy/values-production.yaml:61"
+            ]
+          },
+          {
+            "quote": "The bug is that serving prepared input differently from how the selected model was trained.",
+            "rows": [
+              "src/io_shop/categorising.py:98",
+              "src/io_shop/categorising.py:99",
+              "src/io_shop/categorising.py:119"
+            ]
+          },
+          {
+            "quote": "`categorise` now passes `title.lower().split()`, so every model gets words the way the v2 training pipeline prepared them.",
+            "rows": [
+              "PATCH src/io_shop/categorising.py:124",
+              "src/io_shop/categorising.py:99"
+            ]
+          },
+          {
+            "quote": "V1 already lowercases inside `predict`, so its results don't change.",
+            "rows": [
+              "src/io_shop/categorising.py:59",
+              "src/io_shop/categorising.py:94"
+            ]
+          },
+          {
+            "quote": "V2 now matches regardless of capitalisation.",
+            "rows": [
+              "PATCH src/io_shop/categorising.py:124",
+              "PATCH src/io_shop/categorising.py:59"
+            ]
+          },
+          {
+            "quote": "`categorise` is the only caller of `predict` in the repository.",
+            "rows": [
+              "SEARCH_REPOSITORY ANSWER for 'predict(':",
+              "src/io_shop/categorising.py:119"
+            ]
+          },
+          {
+            "quote": "I added V2 cases whose only recognisable word is capitalised: \"Kettle in brushed steel\", \"KEYBOARD with backlight\" and \"Smartwatch for running\". They assert the right category with confidence.",
+            "rows": [
+              "PATCH tests/io_shop/test_categorising.py:46",
+              "PATCH tests/io_shop/test_categorising.py:47",
+              "PATCH tests/io_shop/test_categorising.py:48",
+              "PATCH tests/io_shop/test_categorising.py:50",
+              "PATCH tests/io_shop/test_categorising.py:51",
+              "PATCH tests/io_shop/test_categorising.py:52",
+              "PATCH tests/io_shop/test_categorising.py:54",
+              "PATCH tests/io_shop/test_categorising.py:55",
+              "PATCH tests/io_shop/test_categorising.py:56"
+            ]
+          },
+          {
+            "quote": "Against the current code each of those titles would be filed under General with no confidence, so these assertions would fail there.",
+            "rows": [
+              "src/io_shop/categorising.py:119",
+              "src/io_shop/categorising.py:59",
+              "src/io_shop/categorising.py:65",
+              "src/io_shop/categorising.py:108"
+            ]
+          },
+          {
+            "quote": "I also added a test that V1 and V2 put the same set of mixed-case titles in the same category.",
+            "rows": [
+              "PATCH tests/io_shop/test_categorising.py:59",
+              "PATCH tests/io_shop/test_categorising.py:60",
+              "PATCH tests/io_shop/test_categorising.py:69"
+            ]
+          }
+        ]
       },
-      "name": "answer_question",
+      "name": "judge_claims",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkKqXrYTJHzZKirdwPpo",
+  "id": "msg_011Ci2BeBcTW4SF5GS29T4Xd",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -25,15 +192,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 3952
+      "ephemeral_5m_input_tokens": 18555
     },
-    "cache_creation_input_tokens": 3952,
-    "cache_read_input_tokens": 7571,
+    "cache_creation_input_tokens": 18555,
+    "cache_read_input_tokens": 0,
     "inference_geo": "global",
-    "input_tokens": 2,
-    "output_tokens": 247,
+    "input_tokens": 4,
+    "output_tokens": 3731,
     "output_tokens_details": {
-      "thinking_tokens": 0
+      "thinking_tokens": 1275
     },
     "service_tier": "standard",
     "speed": "standard"

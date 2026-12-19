@@ -1,0 +1,50 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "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",
+      "thinking": "I'm working out the order of the steps in the chain: the symptom comes first and the mechanism comes last, so the two middle steps have to fill in between them, either as 2 then 3 or 3 then 2.\n\nI'm settling on 1, 2, 3, 4 as the order, since 4 has to stay last and 1 has to stay first. Swapping 2 and 3 doesn't work because deploy can't explain the serving choice. Step 4 is a hedged candidate drawn from an unrun reading of main, so I'll flag that to the user.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01S7c4gA2JrfLY3J7bsQ8YMC",
+      "input": {
+        "order": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "name": "order_chain",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011CiAyB6Q4PAYs5pRzE1xNV",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 1433
+    },
+    "cache_creation_input_tokens": 1433,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 4,
+    "output_tokens": 452,
+    "output_tokens_details": {
+      "thinking_tokens": 394
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

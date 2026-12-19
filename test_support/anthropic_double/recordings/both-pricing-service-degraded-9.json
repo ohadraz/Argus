@@ -2,24 +2,229 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm working out how to word the paragraph about who was affected. The cause doesn't name the shoppers, so I'll say \"some shoppers,\" and I'll go with \"waited longer than usual\" instead of \"much longer,\" since I don't have a figure to back up a stronger size. The cost line still needs the customer loss figure that Argus estimated.\n\nI'm settling the wording for the cost line and the resolution. The restart was confirmed, so I can say the pricing service was restarted, but I won't claim it ended the incident. I'll leave out the PR number, since naming a draft fix isn't needed here and it's safer not to include an identifier I don't need.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking the claims one by one, starting with `basket_total` at line 102 in pricing_service.py, which calls `ask(shopper_id)` directly and waits as long as it takes. That one holds up. The second claim is less clear: the function doesn't write a log line, it returns the `slow_call` words, and account_page then puts those into pricing_delay, so I need to pin down what \"wrote a log line\" actually refers to.\n\nI'm checking whether \"wrote a log line\" is the right description, since the function only builds the slow-call words and hands them back. The docstring does say the shop can log them, so it's a loose reading, but I'll accept it with lines 110-113 and 116-130 as support.\n\nNext I'm checking the timing claims: the thread pool with 8 workers and the 300ms default deadline, and whether calls that finish between 200 and 300ms still get priced and reported as slow. The reported took_ms and the wait measurement seem to support that, so I'll accept it.\n\nI'm confirming that an exception from `ask` itself still reaches the caller unchanged, since `call.result()` re-raises it, though I'm still working out how that holds when the deadline has already passed.\n\nI'm flagging the exception claim: it only holds when `ask` raises inside the deadline, since a later failure gets replaced by `PricingServiceFailed`. I'm also checking whether \"still unchanged\" is fair, because before this change every exception propagated, and now that only holds within the deadline.\n\nI'm checking the existing tests next. Their fake services don't all report the same took_ms, since some report 12, 8, or 6 rather than 1500, so the claim that they all return a 1500ms reading doesn't hold.\n\nI'm checking the old-code test next: with the deadline set to 50ms, the pricing service that blocks until released means the assertion has to fire before the release, so the original code would sit waiting and hang the test.\n\nNow I'm checking the old-code test against the new signature: passing `deadline_ms=50` to the original `basket_total(shopper_id, ask)` would raise a TypeError before `ask` is ever called, so the claim that the old code would hang doesn't hold. I'm also noting that the test's `released.wait(timeout=5)` would cap any hang regardless. Next I'm checking the account page test, which uses a blocking service and asserts the page renders with the figure, the card, `pricing_unavailable` and `pricing_failure` set, no basket total, and returns within one second. That one matches the code.\n\nThe rest of the claim list was a fragment about checking the \"against record\" point, so I'm skipping that item and moving on.\n\n",
       "type": "thinking"
+    },
+    {
+      "text": "I checked each claim in the explanation against the code Code-Fix read and its patch. I flagged three claims; the rest are supported.\n\n1. **Exceptions from `ask` (states the rule too broadly).** The explanation says an exception raised by `ask` always reaches the caller unchanged. In the patched code, that only holds if `ask` raises before the 300ms deadline. If it raises after, the not-done branch runs first and `PricingServiceFailed` is raised instead.\n2. **\"Existing tests report 1500\" (not true of all of them).** The explanation says the existing tests' fake services all report a `took_ms` of 1500. They don't: the fakes report 12, 8, 6, `SLOW_CALL_MS` and 1500.\n3. **\"The old code would hang the test\" (wrong).** The old `basket_total` takes no `deadline_ms` argument, so the new test's call would fail at once with a `TypeError` and never block. Even if it did reach the fake service, the 5-second timeout on that service's wait means it would not hang.\n\nI also let two loose phrasings stand. \"Wrote a log line\": `basket_total` only builds the `slow_call` words and puts no line in the logs itself. \"The change, in src/io_shop/pricing_service.py only\": the patch also edits two test files, but the explanation covers those separately and account_page.py really is unchanged.",
+      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01BJVKdmK7jxghuEt4jfeC1f",
+      "id": "toolu_0149CHsqMGFffmf3kHEFgXnx",
       "input": {
-        "overview": "For {duration}, some shoppers on io-shop waited longer than usual for the shop's pages to load. The shop's pages depend on an answer from a separate internal pricing service. When that service slowed down, the pages likely waited for it with no time limit, so each page loaded only as fast as the pricing service answered. Argus estimates the cost in lost takings at {customer_loss}. Nobody was paged, and no on-call incident was linked to this one. Argus restarted the pricing service, io-pricing, and the restart was confirmed. Argus also proposed a lasting fix, but it is still a draft and has not yet been reviewed or put into use."
+        "flags": [
+          {
+            "quote": "An exception raised by `ask` itself still reaches the caller unchanged, because `call.result()` re-raises it.",
+            "rows": [
+              "PATCH src/io_shop/pricing_service.py:126",
+              "PATCH src/io_shop/pricing_service.py:128",
+              "PATCH src/io_shop/pricing_service.py:133"
+            ],
+            "why": "Only when `ask` raises within the deadline; if it has not finished by `deadline_ms`, the not-done branch raises `PricingServiceFailed` first and `call.result()` is never reached."
+          },
+          {
+            "quote": "The existing tests, whose fake services return immediately with a reported `took_ms` of 1500, are unaffected.",
+            "rows": [
+              "tests/io_shop/test_account_page.py:43",
+              "tests/io_shop/test_account_page.py:53",
+              "tests/io_shop/test_pricing_service.py:31",
+              "tests/io_shop/test_pricing_service.py:35",
+              "tests/io_shop/test_pricing_service.py:47"
+            ],
+            "why": "The existing fake services report took_ms values of 12, 8, 6, SLOW_CALL_MS and 1500, not 1500 throughout."
+          },
+          {
+            "quote": "Against the old code that call would block until released, which happens only after the assertion, so the old code would hang the test.",
+            "rows": [
+              "src/io_shop/pricing_service.py:89",
+              "PATCH tests/io_shop/test_pricing_service.py:40",
+              "PATCH tests/io_shop/test_pricing_service.py:94",
+              "PATCH tests/io_shop/test_pricing_service.py:95"
+            ],
+            "why": "The old `basket_total(shopper_id, ask)` takes no `deadline_ms`, so the test's call would fail right away with a TypeError instead of blocking, and the fake's wait is itself capped at 5 seconds anyway."
+          }
+        ],
+        "supported": [
+          {
+            "quote": "`basket_total` in src/io_shop/pricing_service.py called `ask(shopper_id)` directly and waited for however long it took.",
+            "rows": [
+              "src/io_shop/pricing_service.py:102"
+            ]
+          },
+          {
+            "quote": "It only wrote a log line (`slow_call`) once the answer was already back.",
+            "rows": [
+              "src/io_shop/pricing_service.py:102",
+              "src/io_shop/pricing_service.py:110",
+              "src/io_shop/pricing_service.py:111",
+              "src/io_shop/pricing_service.py:112",
+              "src/io_shop/pricing_service.py:113"
+            ]
+          },
+          {
+            "quote": "src/io_shop/account_page.py calls it inside the page render, before the card lookup.",
+            "rows": [
+              "src/io_shop/account_page.py:150",
+              "src/io_shop/account_page.py:151",
+              "src/io_shop/account_page.py:152",
+              "src/io_shop/account_page.py:153"
+            ]
+          },
+          {
+            "quote": "So every millisecond io-pricing spent went straight into the page's own latency.",
+            "rows": [
+              "src/io_shop/account_page.py:113",
+              "src/io_shop/account_page.py:114",
+              "src/io_shop/account_page.py:115",
+              "src/io_shop/account_page.py:116"
+            ]
+          },
+          {
+            "quote": "the page's own docstring calls the basket total \"a convenience - the page is still worth showing without it\"",
+            "rows": [
+              "src/io_shop/account_page.py:112",
+              "src/io_shop/account_page.py:113"
+            ]
+          },
+          {
+            "quote": "`_the_basket_for` already renders the page without a basket when `PricingServiceFailed` is raised.",
+            "rows": [
+              "src/io_shop/account_page.py:182",
+              "src/io_shop/account_page.py:183",
+              "src/io_shop/account_page.py:184",
+              "src/io_shop/account_page.py:185",
+              "src/io_shop/account_page.py:168",
+              "src/io_shop/account_page.py:170"
+            ]
+          },
+          {
+            "quote": "When io-pricing went to ~1500ms, nothing in io-shop stopped waiting, so the shop's p50 and p95 followed it.",
+            "rows": [
+              "By 2026-12-06T09:16:00Z every call took about 1500ms, and p50 and p95 latency rose to roughly 1.5s and 1.7s",
+              "src/io_shop/pricing_service.py:102"
+            ]
+          },
+          {
+            "quote": "The change, in src/io_shop/pricing_service.py only:",
+            "rows": [
+              "PATCH src/io_shop/pricing_service.py:1"
+            ]
+          },
+          {
+            "quote": "`basket_total` now runs the call on a small module-level thread pool (8 workers). It waits at most `deadline_ms`, which defaults to the new `PRICING_DEADLINE_MS = 300`.",
+            "rows": [
+              "PATCH src/io_shop/pricing_service.py:51",
+              "PATCH src/io_shop/pricing_service.py:56",
+              "PATCH src/io_shop/pricing_service.py:57",
+              "PATCH src/io_shop/pricing_service.py:108",
+              "PATCH src/io_shop/pricing_service.py:123",
+              "PATCH src/io_shop/pricing_service.py:124"
+            ]
+          },
+          {
+            "quote": "That sits above the existing 200ms `SLOW_CALL_MS` reporting threshold, so calls between 200 and 300ms are still priced and still reported as slow.",
+            "rows": [
+              "PATCH src/io_shop/pricing_service.py:45",
+              "PATCH src/io_shop/pricing_service.py:51",
+              "PATCH src/io_shop/pricing_service.py:141",
+              "PATCH src/io_shop/pricing_service.py:143",
+              "PATCH src/io_shop/pricing_service.py:155"
+            ]
+          },
+          {
+            "quote": "If the call is not done by then, the queued call is cancelled if it has not started yet. Then `PricingServiceFailed` is raised with words naming the host, the path and the deadline.",
+            "rows": [
+              "PATCH src/io_shop/pricing_service.py:126",
+              "PATCH src/io_shop/pricing_service.py:127",
+              "PATCH src/io_shop/pricing_service.py:128",
+              "PATCH src/io_shop/pricing_service.py:129",
+              "PATCH src/io_shop/pricing_service.py:130"
+            ]
+          },
+          {
+            "quote": "`_the_basket_for` in account_page.py already catches this type, so the page renders with `pricing_unavailable` and `pricing_failure` set instead of waiting.",
+            "rows": [
+              "src/io_shop/account_page.py:184",
+              "src/io_shop/account_page.py:185",
+              "src/io_shop/account_page.py:170",
+              "src/io_shop/account_page.py:171"
+            ]
+          },
+          {
+            "quote": "account_page.py is unchanged and calls `basket_total` with the default deadline.",
+            "rows": [
+              "src/io_shop/account_page.py:183"
+            ]
+          },
+          {
+            "quote": "The timeout is detected with `wait()` returning the future as not done, not by catching TimeoutError, so a TimeoutError raised by `ask` is not mistaken for the deadline.",
+            "rows": [
+              "PATCH src/io_shop/pricing_service.py:124",
+              "PATCH src/io_shop/pricing_service.py:126",
+              "PATCH src/io_shop/pricing_service.py:133"
+            ]
+          },
+          {
+            "quote": "A call that answers within the deadline behaves exactly as before, including `slow_call` built from the reported `took_ms`.",
+            "rows": [
+              "PATCH src/io_shop/pricing_service.py:133",
+              "PATCH src/io_shop/pricing_service.py:135",
+              "PATCH src/io_shop/pricing_service.py:141",
+              "PATCH src/io_shop/pricing_service.py:143"
+            ]
+          },
+          {
+            "quote": "A call that hangs keeps its pool thread until it returns. With the pool full, later calls queue, hit the same deadline and are cancelled. So a hung io-pricing costs at most 8 threads and each page at most the deadline. It does not pile up unbounded threads.",
+            "rows": [
+              "PATCH src/io_shop/pricing_service.py:56",
+              "PATCH src/io_shop/pricing_service.py:57",
+              "PATCH src/io_shop/pricing_service.py:124",
+              "PATCH src/io_shop/pricing_service.py:127"
+            ]
+          },
+          {
+            "quote": "tests/io_shop/test_pricing_service.py gets a pricing service that blocks until released. The test asserts that `basket_total` with a 50ms deadline raises `PricingServiceFailed` naming the host within 1 second.",
+            "rows": [
+              "PATCH tests/io_shop/test_pricing_service.py:38",
+              "PATCH tests/io_shop/test_pricing_service.py:93",
+              "PATCH tests/io_shop/test_pricing_service.py:95",
+              "PATCH tests/io_shop/test_pricing_service.py:100",
+              "PATCH tests/io_shop/test_pricing_service.py:101"
+            ]
+          },
+          {
+            "quote": "A second test checks that an exception from `ask` still propagates as itself.",
+            "rows": [
+              "PATCH tests/io_shop/test_pricing_service.py:105",
+              "PATCH tests/io_shop/test_pricing_service.py:107",
+              "PATCH tests/io_shop/test_pricing_service.py:109",
+              "PATCH tests/io_shop/test_pricing_service.py:110"
+            ]
+          },
+          {
+            "quote": "tests/io_shop/test_account_page.py gets a page served through the blocking service. It asserts the page renders with figure and card and with `pricing_unavailable`, `pricing_failure` and no basket total, and that `serve_account_page` returns within 1 second.",
+            "rows": [
+              "PATCH tests/io_shop/test_account_page.py:312",
+              "PATCH tests/io_shop/test_account_page.py:318",
+              "PATCH tests/io_shop/test_account_page.py:320",
+              "PATCH tests/io_shop/test_account_page.py:321",
+              "PATCH tests/io_shop/test_account_page.py:322",
+              "PATCH tests/io_shop/test_account_page.py:323",
+              "PATCH tests/io_shop/test_account_page.py:324"
+            ]
+          }
+        ]
       },
-      "name": "submit_executive_overview",
+      "name": "judge_claims",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkEaGu8EXoCtzuYis3yS",
+  "id": "msg_011Ci1tMKJ7dqusjKf4tyhMq",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -29,15 +234,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1003
+      "ephemeral_5m_input_tokens": 58604
     },
-    "cache_creation_input_tokens": 1003,
+    "cache_creation_input_tokens": 58604,
     "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 686,
+    "output_tokens": 5840,
     "output_tokens_details": {
-      "thinking_tokens": 428
+      "thinking_tokens": 2162
     },
     "service_tier": "standard",
     "speed": "standard"

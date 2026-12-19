@@ -2,76 +2,123 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm checking the overview's claims one by one against the supporting sections. The first claim, that some purchases lacked a confident category while nothing visibly failed, is backed by the \"what a reader saw\" and \"why in plain words\" parts, and \"some\" is the right word. The second, that a settings change moved the shop to a new categorisation model version, is supported by the trigger notes. I'm now starting on the third claim about that version failing on certain words.\n\nI'm weighing whether \"uncategorised\" fits the record, since the purchases were filed under \"General\" with low confidence rather than left with no category at all. The causation sentence is hedged with \"likely,\" so that part holds. I'm starting to consider the cost estimate in the fourth claim next.\n\nI'm going through the remaining overview claims against the figures and the record. The paging claim checks out against the figures and assumptions, and the rollback claim matches the ending of the incident. I'm now confirming that the rollback is still in place and that sync stays off, which the same record supports. The last claim, about the proposed fix being a draft that hasn't been applied, also matches the record, so I'm finishing the check here.\n\n",
+      "signature": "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",
+      "thinking": "I'm going through each claim in turn. The root cause is stated as fact, but its own qualifier says it rests on F1, a reading of the source that nothing has run, so the hedge in that field covers it. F1 describes main rather than the running revision, which the field already acknowledges.\n\nI'm checking the ruled-out claims against the timing: the 360-minute window anchored at 11:10 reaches back to about 05:10, so it covers the 07:03 stretch, and the service reading healthy until the 11:04 onset holds.\n\nNext I'm checking the remaining claims against the record. The proposed causal step about the categoriser's lowercasing rests on Code-Fix's reading of the existing tests, and that hedge holds. I'm also confirming that no newly selected model was ever run against real titles before release, and that no staged rollout appears, since every replica ran the new revision when read. Finally, nobody was paged when the alert fired, and I'm treating that as supported.\n\n",
       "type": "thinking"
+    },
+    {
+      "text": "I checked 14 claims against the record. All of them are supported, so I'm raising no flags.\n\n- **Root cause and causal chain 4:** These rest on Code-Fix's reading of main, which nothing ran. Both say so in the same field, and that hedge covers them.\n- **\"The only file its diff lists\":** D1 lists one modified file, and the record says any file D1 doesn't list is unchanged.\n- **Ruling out the 06:26 deploy:** The 360 minutes of metrics read at 10:33 reach back to about 04:33. That covers the stretch after the earlier deploy, and the onset was placed at 10:27.\n- **The went_wrong item:** It belongs in its field, since the record calls \"nobody was paged\" a finding of its own. Its wording \"no person was called in when it fired\" says the same thing as \"not paged\". It doesn't claim nobody knew of the incident or took part, so I let it stand.\n\nThe action items and the two \"had it been otherwise\" sentences weren't judged.",
+      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_017chxftaBW1CkkekJJCZNff",
+      "id": "toolu_01GMgKBGbwDaU4tgMdHnuqgE",
       "input": {
-        "flags": [
-          {
-            "quote": "That version likely fails to recognise words written with capital letters, which left the affected purchases uncategorised.",
-            "rows": [
-              "F1",
-              "Why, in plain words"
-            ],
-            "why": "The record says these purchases were still given a category - filed under \"General\" with confident=False - and only left without a confident one, so \"uncategorised\" is wrong."
-          }
-        ],
+        "flags": [],
         "supported": [
           {
-            "quote": "For {duration}, the io-shop shop left some purchases without a confident category, even though nothing visibly failed.",
+            "quote": "The shop's serving code hands each purchase title's words to the categoriser exactly as written. Model v2's vocabulary was built from lowercased titles, and unlike v1 it does not lower the case itself. So capitalised words go unmatched, and a purchase with no exactly matching word is filed as uncategorised with confident=False, without raising any error. It rests on F1, a reading of the source nothing ran, so it is unverified.",
             "rows": [
-              "What a reader saw",
-              "Why, in plain words",
-              "AL1"
-            ]
-          },
-          {
-            "quote": "A settings change had moved the shop to a new version of the model that sorts purchases into categories.",
-            "rows": [
-              "D1",
-              "P2",
-              "Trigger"
-            ]
-          },
-          {
-            "quote": "Argus estimates the cost to the shop in takings at {customer_loss}.",
-            "rows": [
-              "What it cost the shop in takings (estimated by Argus): none {customer_loss}"
-            ]
-          },
-          {
-            "quote": "Nobody was paged, so no on-call staff were called in.",
-            "rows": [
-              "Nobody was paged: no on-call incident was linked to this one.",
-              "No engineer minutes: no on-call incident was linked"
-            ]
-          },
-          {
-            "quote": "Argus ended the incident by rolling back the io-shop deployment.",
-            "rows": [
-              "M1",
-              "Ended by: Argus: rolled back the deployment of io-shop"
-            ]
-          },
-          {
-            "quote": "The rollback is confirmed and still in place, and automatic sync has been left off.",
-            "rows": [
-              "M1",
-              "T20"
-            ]
-          },
-          {
-            "quote": "Argus has also proposed a lasting fix, which is open as a draft and has not yet been applied.",
-            "rows": [
-              "T22",
-              "Argus: proposed a fix, PR #653 - opened as a draft",
               "F1"
+            ]
+          },
+          {
+            "quote": "A configuration change moved the shop to a newer model for sorting purchases into categories, and that model likely failed to recognise capitalised words in product names, so many purchases were left without a confident category.",
+            "rows": [
+              "P2",
+              "D1",
+              "F1",
+              "series_while_broken"
+            ]
+          },
+          {
+            "quote": "If the shop is moved back to categoriser model v2, many purchases could again be left without a confident category.",
+            "rows": [
+              "F1",
+              "M1"
+            ]
+          },
+          {
+            "quote": "Many shoppers' purchases were filed without a confident category",
+            "rows": [
+              "AL1",
+              "series_while_broken"
+            ]
+          },
+          {
+            "quote": "Many shoppers' purchases were filed without a confident category, while failed requests stayed at their usual level.",
+            "rows": [
+              "AL1",
+              "series_while_broken",
+              "errors_before",
+              "errors_while_broken",
+              "Rise above baseline: none"
+            ]
+          },
+          {
+            "quote": "The categoriser was serving with model v2. It logged loading model v2 in the minute {G743d.3}. When read at {T10.1}, all {T10.2} replicas ran revision 7c3ca00, whose configuration selects model v2.",
+            "rows": [
+              "G743d",
+              "T10",
+              "S1"
+            ]
+          },
+          {
+            "quote": "The deploy of revision 7c3ca00 at {P2.1} changed categoriser.model from v1 to v2 in deploy/values-production.yaml. That is the only file its diff lists.",
+            "rows": [
+              "P2",
+              "D1",
+              "A file [D1] does not list is as it was"
+            ]
+          },
+          {
+            "quote": "The earlier deploy of revision d268103 at {P1.1}. The metrics read cover the stretch after it, and they show the service healthy until the onset at {T6.2}.",
+            "rows": [
+              "P1",
+              "T4",
+              "T5",
+              "T6",
+              "series_before"
+            ]
+          },
+          {
+            "quote": "The running configuration selects model v2. Going by Code-Fix's reading of main, which nothing ran and which it assumes matches the running revision, model v2 likely expects lowercased words while serving passes titles with their capitals intact. Many titles would then find no matching word and be filed with no confident category.",
+            "rows": [
+              "S1",
+              "F1"
+            ]
+          },
+          {
+            "quote": "No check was seen that ran a newly selected categoriser model against real, mixed-case purchase titles before the configuration change reached production.",
+            "rows": [
+              "P2"
+            ]
+          },
+          {
+            "quote": "Code-Fix reports that v2's existing tests rely on words that are already lowercase.",
+            "rows": [
+              "F1"
+            ]
+          },
+          {
+            "quote": "No staged rollout of the configuration change was seen, such as one replica first with categorisation confidence watched before the rest.",
+            "rows": [
+              "P2",
+              "T10"
+            ]
+          },
+          {
+            "quote": "When read, every replica ran the new revision.",
+            "rows": [
+              "T10"
+            ]
+          },
+          {
+            "quote": "Nobody was paged: no on-call incident was linked to the alert, so no person was called in when it fired.",
+            "rows": [
+              "Nobody was paged: no on-call incident was linked to this one"
             ]
           }
         ]
@@ -81,7 +128,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkKz2nKKo6FNP71g3bBp",
+  "id": "msg_011CiAy9j96ZGzy7jCJRCyEg",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -91,15 +138,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 6908
+      "ephemeral_5m_input_tokens": 1526
     },
-    "cache_creation_input_tokens": 6908,
-    "cache_read_input_tokens": 2311,
+    "cache_creation_input_tokens": 1526,
+    "cache_read_input_tokens": 8744,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 1316,
+    "output_tokens": 2328,
     "output_tokens_details": {
-      "thinking_tokens": 696
+      "thinking_tokens": 872
     },
     "service_tier": "standard",
     "speed": "standard"

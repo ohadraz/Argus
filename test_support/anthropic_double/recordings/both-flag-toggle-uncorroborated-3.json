@@ -5,7 +5,7 @@
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01QxaUxVzMUfiBSNgsQ6pDE1",
+      "id": "toolu_01Gepk9kSaGi7dbihiR3mePY",
       "input": {
         "path": "src/io_shop/spend_summary.py"
       },
@@ -16,7 +16,7 @@
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01KUT1vBtD4wE3SHpuVL1yat",
+      "id": "toolu_017kpQTvUqTbHRsShVKRLuXR",
       "input": {
         "path": "tests/io_shop/test_spend_summary.py"
       },
@@ -25,7 +25,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkBFYKSchoG7vHtUBj29",
+  "id": "msg_011Ci1s8brY4FxdyLR6RbEvG",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -35,10 +35,10 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1089
+      "ephemeral_5m_input_tokens": 3991
     },
-    "cache_creation_input_tokens": 1089,
-    "cache_read_input_tokens": 2889,
+    "cache_creation_input_tokens": 3991,
+    "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
     "output_tokens": 126,

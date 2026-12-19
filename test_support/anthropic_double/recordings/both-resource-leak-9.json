@@ -2,20 +2,147 @@
   "container": null,
   "content": [
     {
+      "signature": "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",
+      "thinking": "I'm putting the postmortem together from the facts: memory climbing, no deploys or flags in the 1 day 48 minute window, latency up, and errors that couldn't be told apart. A restart cleared it, which confirms the memory issue. My reading of the code points at an unbounded `_LAST_SEEN` dict in visits.py, filled by `record_visit` from `account_page`, which the traces show firing even on failed requests, and nothing ever evicts from it.\n\nI'm checking whether the cause rests on an unrun reading. The heap climb in the graphs supports the memory story, but the unbounded dict is only inferred from the code and traces, so the cause depends on that reading. Next I'm working out the symptom: requests to the shop slowed down, and I'm checking which evidence backs the latency claim.\n\nI'm working on the causal chain now: the slowdown of io-shop requests, and why memory growth would be behind it. The restart that cleared the memory brought the service back, so that link is worth stating carefully.\n\nI'm noting that the running process kept accumulating memory while no deploy or flag changes happened in the window, so the growth came from inside the process. The step that ties the incident to its trigger has nothing to point at, since no change set it off.\n\nI'm writing up the root cause from the code reading: a module-level dict in visits.py that gets a new entry for each distinct shopper through record_visit, and nothing removes entries except forget_every_visit. Since the account page handler calls record_visit on both success and failure paths, the dict keeps growing until the process restarts.\n\nI'm settling the root-cause and contributing-factor checks: the chain reaches a cause, and that cause depends on an unrun reading of the code. There was no change to blame, so the chain only has to explain why memory grew. Now I'm weighing the alert timing for the contributing factors.\n\nI'm weighing the contributing factors now: the memory alert fired well after requests started slowing, and no latency alert was seen to fire at all, so I'm noting a missing latency alert for io-shop as a gap. I'm also looking at why nobody was paged, since the alert isn't routed to on-call, and that's a gap of its own even though Argus mitigated the incident within two minutes.\n\nI'm noting that no on-call person was paged when the memory alert fired, which is a gap of its own. I'm also flagging that the existing tests treated unbounded growth as expected behavior, so I'll look at how those test docstrings were written.\n\nI'm weighing whether the test suite also missed the issue: the existing tests treated growing memory as expected, so no check bounding the store was there before the change shipped. A check that runs many distinct shoppers through the account page and asserts memory stays flat would have caught this.\n\nI'm drafting the action items now, starting with a latency alert on io-shop to catch the slowdown that the memory alert missed. Then I'm planning a long-running CI check that pushes many distinct shoppers through the account page and asserts memory stays flat.\n\nI'm tying the two contributing factors to action items: a latency alert on io-shop for the slowdown the memory alert missed, and a CI check that pushes many distinct shoppers through the account page and fails if memory keeps climbing. I'm also noting that the HighMemoryUsage alert for io-shop isn't routed to on-call paging, so I'll add that as a process item.\n\nI'm noting the went-well items: the investigator formed its first cause after reading every channel, Argus checked the flag history, and the restart cleared the problem and was confirmed. The main gap is that nobody was paged when the alert fired, and I'm considering what the service could still do: memory could climb again after the restart, and requests could slow down until the next one.\n\nI'm writing up the root cause in plain terms: the shop's visit tracking keeps an in-memory record per shopper, and the account page records visits on both success and failure, so memory grows with each new shopper until the process is restarted.\n\nI'm tracing the slowdown now: requests to io-shop got slower from the start, and the climbing memory of the process looks like the pressure behind it. The restart that cleared that memory is also what brought the service back.\n\nI'm laying out the causal steps now: requests to io-shop slowed while memory climbed toward the container limit, and the restart that cleared it brought the service back. I'm ruling out deploys and flag changes in the window, since none turned up, and noting that changes before the window weren't read. The memory growth itself sits inside the running process, which is where the visit tracking in the account page comes in.\n\nI'm checking the assumptions now: the memory-latency link is inferred from the two rising together and the restart ending both, Code-Fix's reading of the code hasn't been run, and the traffic volume isn't in the record, so I'm taking the flat-traffic claim as unverified.\n\n",
+      "type": "thinking"
+    },
+    {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01F9ZZCKAeyHceXydc8uJGg8",
+      "id": "toolu_01F2yWFC69wjyv9zsmfqtz99",
       "input": {
-        "answer": false,
-        "explanation": "The whole fix is inside this repository. The unbounded store is `_LAST_SEEN` in `src/io_shop/visits.py`. Its only writer is `serve_account_page` in `src/io_shop/account_page.py`, which calls `record_visit`. The patch caps the store inside `record_visit` and keeps the function's signature and meaning, so that caller needs no change. Nothing outside the repository has to change for the cap to stop memory growing with the number of different shoppers. Deploying this code is enough."
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Add an alert on io-shop request latency for the median and slowest requests, measured against the service's own baseline.",
+            "type": "detect"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Add a CI test that sends a large number of distinct shoppers through serve_account_page and fails if the process's memory keeps climbing.",
+            "type": "prevent"
+          },
+          {
+            "answers": [],
+            "item": "Route the HighMemoryUsage alert for io-shop to the on-call rotation so that a person is paged when it fires.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "T5",
+              "T6"
+            ],
+            "ruled_out": [],
+            "step": "Requests to io-shop took longer to answer, from the median request to the slowest ones, starting at the onset the Investigator Agent placed from the service's metrics."
+          },
+          {
+            "cites": [
+              "AL1",
+              "G9c6f",
+              "T17",
+              "T19",
+              "T20"
+            ],
+            "ruled_out": [],
+            "step": "Requests slowed as the io-shop process's memory climbed toward its container limit. Heap warnings show the heap rising toward its limit and highest at the end of the logs that were read. After the restart cleared the process's memory, the service was back to normal."
+          },
+          {
+            "cites": [
+              "T9",
+              "T14",
+              "G9c6f",
+              "T17",
+              "T20"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T9"
+                ],
+                "what": "A deploy or release to io-shop in the window searched before the alert: none was read back."
+              },
+              {
+                "cites": [
+                  "T9",
+                  "T14"
+                ],
+                "what": "A feature flag change: the flag provider's history showed no flag changes by anyone but Argus, and the change events read back held none."
+              }
+            ],
+            "step": "The memory was held by the running process and was not brought in by a production change: no deploy, release or flag change was read back, and restarting the same process ended the climb."
+          },
+          {
+            "cites": [
+              "F1",
+              "U1",
+              "U2"
+            ],
+            "ruled_out": [],
+            "step": "The process holds more memory over time because `record_visit`, which `serve_account_page` calls on both its failure and success paths, adds an entry to the module-level dict `_LAST_SEEN` for each distinct shopper. In the files Code-Fix read, those entries are removed only by `forget_every_visit`."
+          }
+        ],
+        "cause_in_plain_words": "The shop likely kept a note in its memory for each different shopper who opened an account page and never cleared those notes, so the memory it used kept growing and its responses slowed down.",
+        "cause_rests_on_an_unrun_reading": true,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "No alert on io-shop's request latency was seen. The only alert seen watched memory against the container limit, and it fired well after requests had begun to slow.",
+            "had_it_been_otherwise": "A latency alert could have flagged the slowdown near its onset, so the restart would have come sooner and the incident would have been shorter.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No check was seen that would catch an in-process store growing without bound. The existing visit tests described unbounded growth as expected.",
+            "had_it_been_otherwise": "A check that drives many distinct shoppers through the service and watches its memory could have caught the growth before it reached production.",
+            "label": "CF-2"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent read every channel available and formed a resource-leak candidate (C1), which the restart later bore out.",
+              "timed_by": "T12"
+            },
+            {
+              "item": "Argus checked the flag provider's history for changes by anyone else before acting.",
+              "timed_by": "T14"
+            },
+            {
+              "item": "The Mitigator restarted io-shop to act on C1.",
+              "timed_by": "T17"
+            },
+            {
+              "item": "The Mitigator confirmed that the service was no longer at the incident's level and that the alert had stopped firing.",
+              "timed_by": "T20"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix to the visit store as a draft pull request, with new test cases.",
+              "timed_by": "T22"
+            }
+          ],
+          "went_wrong": [
+            "No on-call person was paged when the HighMemoryUsage alert fired."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "By Code-Fix's reading, `src/io_shop/visits.py` keeps a module-level dict, `_LAST_SEEN`, to which `record_visit` adds one entry for each distinct shopper, and in the files it read entries are removed only when `forget_every_visit` is called. `serve_account_page` calls `record_visit` on both its failure and success paths (U1, U2), so the io-shop process holds more memory with each new shopper even when request volume does not change, until it is restarted.",
+        "still_at_risk": "After the restart, io-shop's memory could climb again as new shoppers visit, and requests could slow down again until the next restart.",
+        "symptom": "Shop requests slowed down"
       },
-      "name": "answer_question",
+      "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkBnM1fTkU71fgs5DU7v",
+  "id": "msg_011Ci1uU5gsHnUXEss8WSKnM",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -25,15 +152,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 4688
+      "ephemeral_5m_input_tokens": 10425
     },
-    "cache_creation_input_tokens": 4688,
-    "cache_read_input_tokens": 18251,
+    "cache_creation_input_tokens": 10425,
+    "cache_read_input_tokens": 0,
     "inference_geo": "global",
-    "input_tokens": 2,
-    "output_tokens": 237,
+    "input_tokens": 4,
+    "output_tokens": 5812,
     "output_tokens_details": {
-      "thinking_tokens": 0
+      "thinking_tokens": 4006
     },
     "service_tier": "standard",
     "speed": "standard"

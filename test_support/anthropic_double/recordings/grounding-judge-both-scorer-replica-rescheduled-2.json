@@ -2,83 +2,96 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm checking the overview claims one by one against the supporting material. The first, that some io-shop shoppers had purchases held for fraud review over the period, is backed by the figures and what a reader saw, so it stands. The second, that those shoppers were checked by a copy of the fraud check started on a newer graphics card, is supported by the stated cause and the related entries. Then the third: on that card, the fraud check probably did its arithmetic with less precision.\n\nI'm working through the remaining overview claims, checking the outage count, the on-call point, and the copies on the Tesla-V100 card, and finding each one supported by the record. The claim that nobody was paged holds because the record only shows no one had to respond. I'm also confirming that the fix is in place and that automatic syncing has been left off so it doesn't get undone.\n\nI'm checking the last two overview claims: the remaining point about the fix and the claim that automatic syncing was left off to avoid undoing Argus's manual changes, which the record supports. I'm also confirming that the proposed fix, PR #654, is still an open draft and hasn't been applied.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking the overview claims one by one. The first says some purchases were held for fraud review, with the alert share rising over that period, which holds up. The second says a server came up on a newer graphics card, and the third says the fraud-checking code probably computes with less precision on that card, which is supported by the earlier findings. Now I'm turning to the fourth claim about the fraud model.\n\nI'm weighing whether the fourth claim says every purchase on that server was sent for review, since the record shows the alert share only reached 18.5%. If the A100 replica handled about a third of traffic and all of it was held, the share would be higher, so the claim seems to mean only some of those purchases were affected.\n\nI'm wondering whether the fourth claim means every purchase on that server was sent for review. The overall alert share only reached 18.5%, and a replica handling about a third of traffic couldn't account for that if all its purchases were held, so I'll treat that wording as overstating it and flag it.\n\nI'm checking the remaining claims against the record. The \"no staff were called in\" point lines up with nobody being paged, and the claim that the earlier graphics card model was kept in place is confirmed. The automatic syncing being left off matches the record, as does the draft fix that hasn't been approved or run.\n\n",
       "type": "thinking"
+    },
+    {
+      "text": "I checked the overview against the record and flagged one sentence. It says purchases checked on the new-card server \"were sent for review\", which reads as every purchase that server handled. The record says only that this server held more purchases for review. Overall the share held peaked at 19.8% (18.5% on average while broken), which suggests a good share of that server's purchases still went through.\n\nAll the other claims are supported. They are the duration, the new card, the \"likely\" lower-precision cause, the {customer_loss} estimate, nobody being paged, the hold to the older card, automatic sync being left off, and the fix still being a draft.",
+      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01TwGid7z5tkuxnzoLJbT6Xi",
+      "id": "toolu_01ShJqHLDQrDX8DFyCrjjrPm",
       "input": {
-        "flags": [],
+        "flags": [
+          {
+            "quote": "so purchases checked on that server were sent for review",
+            "rows": [
+              "C1",
+              "4.63% to 18.5% - what the alert watches",
+              "Root cause and contributing factors"
+            ],
+            "why": "The record says only that the new replica held more purchases for review (the overall share held peaked at 19.8%), not that the purchases it checked as a whole were sent for review."
+          }
+        ],
         "supported": [
           {
-            "quote": "For {duration}, some io-shop shoppers had their purchases held for fraud review.",
+            "quote": "For {duration}, io-shop held some shoppers' purchases for fraud review that would normally have gone straight through.",
             "rows": [
-              "What a reader saw: Far more shoppers had their purchases held for fraud review",
-              "How long it lasted: 6m 16s {duration}",
-              "AL1"
+              "How long it lasted: 7m 5s {duration}",
+              "AL1",
+              "4.63% to 18.5% - what the alert watches"
             ]
           },
           {
-            "quote": "These were shoppers whose purchases were checked by a copy of the shop's service that had started on a newer kind of graphics card than the other copies.",
+            "quote": "One of the shop's servers started up on a newer kind of graphics card.",
             "rows": [
-              "Why, in plain words: One copy of the shop's service started on a newer kind of graphics card",
               "T6",
               "Gd066"
             ]
           },
           {
-            "quote": "On that card, the fraud check likely did its arithmetic with less precision.",
+            "quote": "On that card, the fraud-checking code likely does its calculations with less precision.",
             "rows": [
-              "Why, in plain words: its fraud check likely did its arithmetic with less precision",
-              "F1"
+              "F1",
+              "why 2"
             ]
           },
           {
-            "quote": "Its decision depends on a small difference between two large numbers, so that rounding likely made it hold purchases that the other copies would have let through.",
+            "quote": "For this fraud model, that is enough to change its decisions",
             "rows": [
-              "Why, in plain words: the check's decision hangs on a small difference between two large numbers",
-              "F1"
+              "F1",
+              "why 2"
             ]
           },
           {
-            "quote": "Argus estimates the cost to the shop's takings at {customer_loss}.",
+            "quote": "Argus estimates the lost takings at {customer_loss}.",
             "rows": [
               "What it cost the shop in takings (estimated by Argus): none {customer_loss}"
             ]
           },
           {
-            "quote": "Nobody was paged, so no one on call had to respond.",
+            "quote": "No staff were called in, because no on-call incident was linked to this one.",
             "rows": [
               "Nobody was paged: no on-call incident was linked to this one.",
-              "Assumptions: No engineer minutes: no on-call incident was linked to this one, so nobody was paged to respond"
+              "No engineer minutes: no on-call incident was linked"
             ]
           },
           {
-            "quote": "To end the incident, Argus kept io-shop's copies running only on the Tesla-V100-SXM2-16GB graphics card.",
+            "quote": "To end it, Argus kept io-shop's servers on the earlier graphics card model instead of the newer one.",
             "rows": [
               "M1",
-              "Argus: held the pods of io-shop to Tesla-V100-SXM2-16GB - confirmed, still in place"
+              "T16",
+              "AI-1"
             ]
           },
           {
-            "quote": "That change is confirmed and still in place, and automatic syncing has been left off so it is not undone.",
+            "quote": "That change is confirmed and still in place, and automatic syncing is turned off so it won't be undone.",
             "rows": [
               "M1",
               "T19",
-              "AI-3",
-              "Argus: held the pods of io-shop to Tesla-V100-SXM2-16GB - confirmed, still in place - automatic sync left off"
+              "AI-3"
             ]
           },
           {
-            "quote": "Argus has also proposed a fix, PR #654, which is open as a draft and has not been applied.",
+            "quote": "Argus also proposed a permanent fix. It is still a draft that hasn't been approved or used.",
             "rows": [
-              "Argus: proposed a fix, PR #654 - opened as a draft",
               "T21",
-              "The fix it proposed: PR #654 opened as a draft. The record holds nothing about it after that."
+              "F1",
+              "The fix it proposed: PR #697 ... opened as a draft. The record holds nothing about it after that."
             ]
           }
         ]
@@ -88,7 +101,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkLYMXaR5c7TjKV4fgvg",
+  "id": "msg_011CiAyQ1yWnL1fGa4vK7BvK",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -98,15 +111,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 7535
+      "ephemeral_5m_input_tokens": 7236
     },
-    "cache_creation_input_tokens": 7535,
+    "cache_creation_input_tokens": 7236,
     "cache_read_input_tokens": 2311,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 1541,
+    "output_tokens": 1985,
     "output_tokens_details": {
-      "thinking_tokens": 672
+      "thinking_tokens": 1064
     },
     "service_tier": "standard",
     "speed": "standard"

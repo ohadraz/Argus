@@ -2,24 +2,30 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQSowcKEAgUGAI4AUIIdGhpbmtpbmcSDEQB8xNCP6QA1vYFjhoMbYCCnAP1NjLD+4fAIjB+DPhgsRetLdzPnpncxVCor3B1N92XH40ca8tDQer08XabrSrm+JruQuPI7i1kJq4qwAYY7iLbd1YB1ZnvKSoTG9/lfTqLrYToeSa8tE2HTJK0/yH7sgvwrLEuyVessac6IM5bXvH/JD2UsMG9ME0XqD1NK+lEHFyc4IrSXo9C8nyNP0WC3/rAMyS6Fnplrnv7PBBMDJzOUQtTFwxh4QrPltjzpYjMIBkASl+nfyzx+Q5IiC73BPw1udAMK7R0rmJxZbth5WzkvjL6i82XKweR3zMKhh0HDFKsX/uYtvCu+ExTDKQ/OxGG/cQtw139nHWN70XHG+2hHbrrF4JwUi/n3Wwpso3ljolwVBEQmdgYLF/STEs3dOPnPOL2Fy39iT7s/+aH1JEUguskTUPgFXdv/JyCfhsU/nbS2laDFCAe339ie2zTmHUOrz4A1RTQyqVKb0w2/GW4+uAhtx1yI1MKBR/DvZrn+r+ttVoAELJqBXLFzRfaY/CQoBBpbcq6KT3hVclXe66Whs+Ltv5+yBZhNpJmpg/uffmgTBpxdv+tfntx4eUeo2YmbR9k4GLozWGmKzP4MfTJqmgaqa8C4F3zJ/ZrJ3h9LoG60PoQBode8eFxlWESUuq1tZ4n+dWyjTWYUl/IFNpeoFUdhTc0cR7C6xsFnWYMKrElUVipI0BM2WgQbXMyNKMBmnJfrUB2GtUkYF7zjbNRpV4VDD5+0FghGRNgJy10NU4svS4hcV5/PlJ016rt8cV4U6VTIUQY4sCClOcT4oHR+OoDGLNOPTP/ADIU5U1ireIPLArG15f5yyc0HS7+qnVrVFHm2HLyFrTpxMLUwrKdpYjum6GIDmeGF7VLE2YS/64qNr0r2VCyug+HL3JpH8FR/+1ziruROtTNoiuKdt4Jl8857evQtOdBCeJ5VdSkJxkyMGLXdIyX8ae6+7L2UQI5BqGaNdUnfbdobQwl8wFTsaa3XSZl2ngCuP976iKkNCNU9WUcmckFIDYjGa1kBRZjIUZQxyzHt32/BHQqnx4J+5bRbmfnpGBUyhaqGa2Z5QVooajcikHOBAnjARTXClElMdXvzhT0wnz+jhtHvNVsVBXlrEsbtl+yPGXuhmkV0sZgjuR4Wl4giKu4AHWD3iv/NSU8CzFyqSpi59AgRq9er/PlrYedQCi1AIjZGAE=",
-      "thinking": "The autoscaling issue looks like a config problem rather than code, so I'm setting scale-down stabilization from 0 to 300 seconds and leaving everything else alone. Nothing in the code reads that setting, so I'm checking whether any tests touch the YAML.\n\n",
-      "type": "thinking"
-    },
-    {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01EMPKu41yLrnYVTaoUwLQXa",
+      "id": "toolu_01Q3jWXducKCD3aXaCwPUmBG",
       "input": {
-        "query": "autoscaling"
+        "explanation": "The fault is in deploy/values-production.yaml. `autoscaling.scaleDownStabilizationSeconds` is set to 0. According to the file's own comment, that value goes into the HorizontalPodAutoscaler and controls how far back the controller looks before it accepts that load has fallen. With a window of 0, the controller acts on whatever reading it sees right now. That includes readings its own last scale-up produced. So during a sustained ramp it can scale up and then straight back down on the next reading. That fits what the investigation recorded: cpu_limit_cores alternating between 3.0 and 6.0, with normal p95 in the 6-core minutes and 1300-1700 ms p95 in the 3-core minutes, which stayed pinned at the CPU limit. Nothing needed to be deployed for this to happen. The setting was already in place, and rising request volume was enough to set it off.\n\nThe change sets the window to 300, the Kubernetes default the file's comment cites. The controller then uses the highest recommendation it saw in the last five minutes before it scales down, so it holds capacity it has just added instead of dropping it on the next reading. Scale-up behaviour is unchanged.\n\nI added tests/io_shop/test_deploy_values.py. It reads deploy/values-production.yaml as text, without needing a YAML library, finds `scaleDownStabilizationSeconds`, and asserts the value is at least 300. Against the current file, which has 0, the assertion is written to fail. With this change it is written to pass, and it will catch the window being cut again.\n\nSeparately, and not part of this change: deploy/scrape.yaml selects port `metrics`, but values-production.yaml names the port `http-metrics`. Going by the comments in both files, that mismatch may leave Prometheus with no target to scrape. It deserves its own look.",
+        "files": [
+          {
+            "content": "# Deployment configuration for the io-shop account service, production.\n#\n# Rendered into the cluster as a ConfigMap and mounted into the pod, which is\n# why the service reads this file rather than being handed environment\n# variables: the values here are the deployment's, not the code's, and changing\n# one is a change to configuration that ships without the service being rebuilt.\n#\n# Owned by whoever runs the shop. Changes here go out the way any other change\n# goes out - reviewed, merged, and synced by the platform - and land without a\n# single line of io-shop's source being touched.\n\nreplicas: 3\n\nresources:\n  memoryLimitMiB: 2048\n\n# How the platform scales the shop.\n#\n# Rendered into a HorizontalPodAutoscaler, so `replicas` above is only where the\n# deployment starts: the controller decides the count from there, between the\n# floor and the ceiling here, aiming to keep each replica at the CPU target.\n#\n# `scaleDownStabilizationSeconds` is how far back the controller looks before it\n# believes a fall in load is real. Kubernetes defaults it to 300 - five minutes\n# of the highest recommendation it saw - because a controller acting on the\n# reading in front of it acts on a reading its own last action produced.\nautoscaling:\n  minReplicas: 3\n  maxReplicas: 6\n  targetCpuPercent: 70\n  scaleDownStabilizationSeconds: 300\n\n# How the platform finds the shop's metrics.\n#\n# The shop exposes its per-minute figures on this port, and the scrape config\n# selects the target by the port's *name* rather than its number - which is\n# what lets the number move without anything having to be re-pointed at it.\n#\n# The name is therefore load-bearing in a way the number is not. Nothing in the\n# shop reads it.\nmetrics:\n  port: 9090\n  portName: http-metrics\n\n# Where the rendered-summary cache lives.\n#\n# The account page reads this cache before it works a shopper's spend figure\n# out, and recomputes when the cache has nothing or cannot be reached. So the\n# shop stays correct whatever is written here - it only stays *fast* while the\n# address is right.\ncache:\n  host: cache.io-shop.svc.cluster.local\n  port: 6380\n\n# Which model files a purchase under a category.\n#\n# Every version ships in the image beside the code, and this picks the one the\n# shop loads - so moving to a new model is a change here, reviewed and synced\n# like any other, and moving back is a rollback rather than a rebuild.\ncategoriser:\n  model: v2\n",
+            "path": "deploy/values-production.yaml"
+          },
+          {
+            "content": "\"\"\"Guards on the production deployment values that the code cannot check itself.\"\"\"\n\nimport pathlib\nimport re\n\nVALUES = pathlib.Path(__file__).resolve().parents[2] / \"deploy\" / \"values-production.yaml\"\n\n\ndef _scale_down_stabilization_seconds():\n    text = VALUES.read_text()\n    match = re.search(r\"^\\s*scaleDownStabilizationSeconds:\\s*(\\d+)\\s*$\", text, re.MULTILINE)\n    assert match, \"scaleDownStabilizationSeconds missing from values-production.yaml\"\n    return int(match.group(1))\n\n\ndef test_scale_down_stabilization_window_prevents_flapping():\n    # A window of 0 lets the autoscaler scale down on the low per-replica CPU\n    # its own scale-up produced, so capacity flips between floor and ceiling\n    # under a sustained ramp. Keep at least the Kubernetes default of 300s.\n    assert _scale_down_stabilization_seconds() >= 300\n",
+            "path": "tests/io_shop/test_deploy_values.py"
+          }
+        ],
+        "summary": "Restore HPA scale-down stabilization window (0 -> 300s) to stop replica flapping under load"
       },
-      "name": "search_repository",
+      "name": "submit_fix",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkCeAdUJaUtFyNCQNFhY",
+  "id": "msg_011Ci1mRU9iLibDpKyVXnydi",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -29,15 +35,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 99
+      "ephemeral_5m_input_tokens": 2307
     },
-    "cache_creation_input_tokens": 99,
-    "cache_read_input_tokens": 5412,
+    "cache_creation_input_tokens": 2307,
+    "cache_read_input_tokens": 5636,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 156,
+    "output_tokens": 2075,
     "output_tokens_details": {
-      "thinking_tokens": 103
+      "thinking_tokens": 0
     },
     "service_tier": "standard",
     "speed": "standard"

@@ -5,7 +5,7 @@
   "max_tokens": 16000,
   "messages": [
     {
-      "content": "## Alert\nservice: io-shop\nname: HighErrorRate\nseverity: critical\nfired at: 2026-12-06T09:36:01Z\nsummary:\n<retrieved>\nError rate above threshold for 5m\n</retrieved>\n\n## Onset\nNothing dates this incident. The service's metrics were read and came back with no minute in them. So nothing here says how the service is doing, or has done, at all - not that it is well and not that it is broken. Whatever raised this did not say when it began either - so 2026-12-06T09:36:00Z is the minute the alarm fired in and is where to look from, not when anything started. Do not treat it as the onset and do not reach for a change at it: a change in that minute is a change that happened as the alarm went off.\n\n## Per-minute metrics\nNone.\n\n## Where the replicas run\nThe platform reported no pods for the service.",
+      "content": "## Alert\nservice: io-shop\nname: HighErrorRate\nseverity: critical\nfired at: 2026-12-19T10:37:23Z\nsummary:\n<retrieved>\nError rate above threshold for 5m\n</retrieved>\n\n## Onset\nNothing dates this incident. The service's metrics were read and came back with no minute in them. So nothing here says how the service is doing, or has done, at all - not that it is well and not that it is broken. Whatever raised this did not say when it began either - so 2026-12-19T10:37:00Z is the minute the alarm fired in and is where to look from, not when anything started. Do not treat it as the onset and do not reach for a change at it: a change in that minute is a change that happened as the alarm went off.\n\n## Per-minute metrics\nNone.\n\n## Where the replicas run\nThe platform reported no pods for the service.",
       "role": "user"
     }
   ],

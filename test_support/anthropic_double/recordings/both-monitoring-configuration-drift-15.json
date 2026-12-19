@@ -1,0 +1,40 @@
+{
+  "container": null,
+  "content": [
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01EBrGkj2m3m1TL5JMhUVNvK",
+      "input": {
+        "overview": "Nobody using the io-shop online shop saw anything wrong, as far as the shop's own records show, but the shop's measurements stopped reaching the company's monitoring for {duration}. The cause was a planned configuration change. It renamed the label that monitoring uses to find where to collect the shop's measurements. Monitoring still looked for the old label, so it found nothing to collect. Argus estimates the cost to the shop in lost takings at {customer_loss}. Nobody was paged, so no on-call staff were called out. Argus decided not to test its suspected cause, because the only way to test it was to undo a change that had been made on purpose. Instead, Argus opened a proposed fix as a draft. That fix has not been applied, so the problem has not been resolved yet."
+      },
+      "name": "submit_executive_overview",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011CiB1sfisUkX14zpS2RBNe",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 460
+    },
+    "cache_creation_input_tokens": 460,
+    "cache_read_input_tokens": 1041,
+    "inference_geo": "global",
+    "input_tokens": 2,
+    "output_tokens": 296,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

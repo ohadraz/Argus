@@ -2,98 +2,209 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm checking each claim in the draft against the cause line. The duration, the peak error rate, and the two-part cause all line up so far, and the code-change part is supported too. I'm partway into the fifth point, about the feature being switched on at the same moment.\n\nI'm checking the seventh claim, that nobody was paged so the response team lost no time out of hours. The record only shows zero engineer time as an assumption, and it doesn't say anything about when the incident happened, so I'm weighing whether \"out of hours\" is supported or overstated.\n\nI'm going through the remaining claims against the record. The seventh one, that nobody was paged and so cost the responders no time out of hours, rests only on the record's assumption of no engineer time. Nothing in the record says when the incident happened, so \"out of hours\" isn't supported, and I'll flag that. The eighth and ninth claims check out against the timeline, but the tenth calls the proposed fix \"permanent,\" which I'm doubting since it's only a draft.\n\nLooking at the last few claims, the tenth one, the \"permanent\" fix, is where I'm stuck. The draft fix targets main, which doesn't contain the running revision, so whether it actually fixes the live code is unclear. I'm weighing whether calling it \"permanent\" overstates what a draft can do, and I'm leaning toward treating the wording as a choice the record can still support.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking the root-cause claim against the commit: the average divides by a count of this month's purchases, and the deploy removed the zero-return guard. So shoppers with no purchases this month would raise ZeroDivisionError once the monthly-spend feature routed requests down that path.\n\nI'm checking the cache path and the request boundary: the failing case only shows up if the request actually reaches the average calculation, and I'm verifying that the error is caught and turned into a failed page. I'm also confirming the zero-purchase filter that skips shoppers with no recorded time.\n\nI'm checking whether the flag actually drives the monthly-average path, since the doc assumes it does. The record links the flag to that path, but I still need to confirm how use_typical_spend interacts with it before accepting the claim.\n\nI'm checking whether the flag really drives the monthly-average path: the flag being off stopped the errors while the deploy stayed in place, which suggests it does gate that path, though I still need to confirm the use_typical_spend condition before accepting that.\n\nI'm reading through the start of the source file, which is a module docstring and imports for the spend-summary code, and the function definition that follows it.\n\nI'm going back through the function itself: the monthly average divides by the count of this month's purchases, and the return line there is what the deploy changed. I'm checking how the docstring and the guard line up with the commit before I accept that part of the root-cause claim.\n\nI'm checking whether the flag really gates the monthly-average path. Turning it off stopped the errors while the deploy stayed in place, which points toward it driving that path, but I still need to confirm how use_typical_spend interacts with it.\n\nI'm checking whether the flag really is what routes requests onto the monthly-average path: switching it off stopped the errors while the deploy stayed, which fits. The flag's use_typical_spend condition still matters, but it doesn't overturn that. I'm also testing the earlier deploy as an alternative: its revision went out around 13:13, and the metrics I'm reading back reach far enough to cover the window between that deploy and the onset at 17:13.\n\nI'm checking the causal chain's fourth link: the monthly average in revision 383534e has no guard against an empty month, and that deploy landed at the same instant the flag was switched on. I'm also noting that its diff removed the guard, so this deploy is part of the cause, not something ruled out.\n\nI'm checking that the test helper's description of the shopper and the file's state at that commit match what the record holds, and that the new tests would fail on the current code. Then I'll look at how the error rate changed once the flag went from off for every evaluation.\n\nNext I'm checking the rollback path: the API server was unreachable, so the revision without the empty-month guard stayed live on every replica.\n\nNow I'm checking the remaining contributing points against the record, and checking whether the account page's own description of its average agrees with what the commit actually does.\n\nI'm going through the remaining contributing points against the record and checking each claim about the flag rollout and the missing tests, and finding that they are all supported.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01GecDA9rY4SWuM2dCLfctzN",
+      "id": "toolu_018uEVs71bmJiWuX79X8ksHb",
       "input": {
-        "flags": [
-          {
-            "quote": "Nobody was paged and no on-call incident was linked to this one, so it cost the people who respond no time out of hours.",
-            "rows": [
-              "Nobody was paged: no on-call incident was linked to this one.",
-              "No engineer minutes: no on-call incident was linked to this one, so nobody was paged to respond"
-            ],
-            "why": "The record only shows that nobody was paged; that this meant no responder time is an assumption it makes, not a fact it shows, and nothing in it mentions \"out of hours\" or when anyone's working hours are."
-          }
-        ],
+        "flags": [],
         "supported": [
           {
-            "quote": "For {duration}, account pages on io-shop failed to load for shoppers who had bought nothing this month.",
+            "quote": "In revision 383534e, average_spend_per_item_this_month divides the month's total by the number of purchases whose recorded time falls in the current month.",
             "rows": [
-              "Why, in plain words",
-              "What a reader saw",
+              "S2"
+            ]
+          },
+          {
+            "quote": "The deploy removed the check that returned zero when there were none.",
+            "rows": [
+              "D1",
+              "P2"
+            ]
+          },
+          {
+            "quote": "So once monthly-spend-feature sent requests down this path, requests for shoppers with no purchase counted this month raised ZeroDivisionError.",
+            "rows": [
+              "S2",
+              "G5309",
+              "P3",
+              "T23",
+              "T25"
+            ]
+          },
+          {
+            "quote": "That includes shoppers whose purchases have no recorded time.",
+            "rows": [
+              "S2"
+            ]
+          },
+          {
+            "quote": "The page's request boundary caught the error and returned a failed page.",
+            "rows": [
+              "S1",
               "G5309"
             ]
           },
           {
-            "quote": "At the worst minute, {peak_error_rate} of requests were failing.",
+            "quote": "A code update removed a safeguard from the shop's calculation of a shopper's average spend this month, and when a feature switch turned that calculation on, account pages failed for some shoppers who had no purchases counted for this month.",
             "rows": [
-              "Requests failing at the worst minute"
-            ]
-          },
-          {
-            "quote": "Two things happened together to cause it.",
-            "rows": [
-              "Why, in plain words",
+              "D1",
               "P2",
-              "P3"
-            ]
-          },
-          {
-            "quote": "A code change removed the shop's protection for these shoppers when it works out their average spend for the month.",
-            "rows": [
-              "Why, in plain words",
-              "D1"
-            ]
-          },
-          {
-            "quote": "At the same moment, a newly switched-on feature started sending account pages through that calculation.",
-            "rows": [
-              "Why, in plain words",
               "P3",
-              "G971b"
+              "G5309",
+              "S2"
             ]
           },
           {
-            "quote": "Argus estimates the lost takings at {customer_loss}.",
+            "quote": "Switching monthly-spend-feature back on while revision 383534e runs could make account pages fail again for shoppers with no purchases counted this month.",
             "rows": [
-              "What it cost the shop in takings (estimated by Argus)"
-            ]
-          },
-          {
-            "quote": "Argus tried to roll back the code change, but it couldn't reach the platform, so nothing was changed there.",
-            "rows": [
+              "T10",
+              "S2",
               "M1",
-              "T17",
-              "T18"
+              "T23",
+              "T25"
             ]
           },
           {
-            "quote": "Argus then turned the new feature back off, and that change is confirmed and still in place.",
+            "quote": "Account pages failed for some shoppers",
             "rows": [
-              "M2",
+              "G5309",
+              "Gbac1"
+            ]
+          },
+          {
+            "quote": "Some shoppers who loaded their account page got a failed page.",
+            "rows": [
+              "G5309",
+              "Gbac1"
+            ]
+          },
+          {
+            "quote": "Those requests raised a ZeroDivisionError in the spend-summary code. The account page's request boundary catches any exception and turns it into a failed page.",
+            "rows": [
+              "G5309",
+              "S1"
+            ]
+          },
+          {
+            "quote": "The division ran because monthly-spend-feature was switched on at P3's instant.",
+            "rows": [
+              "P3",
+              "G971b",
+              "G5309",
+              "T23",
+              "T25",
+              "T27"
+            ]
+          },
+          {
+            "quote": "Before that, every evaluation was off. In the minute of the switch most evaluations came out on, and from the next minute all of them did.",
+            "rows": [
+              "G7e5d",
+              "G971b",
+              "Gce95"
+            ]
+          },
+          {
+            "quote": "With the flag on, render_spend_summary works out the figure through the monthly average instead of the lifetime one.",
+            "rows": [
+              "S2",
+              "S1",
+              "T23",
+              "T25"
+            ]
+          },
+          {
+            "quote": "The earlier deploy of revision 65279ee (P1): the metrics read back cover the stretch between it and the onset and show the service at its normal error level, and account pages were logged rendering normally with it in place.",
+            "rows": [
+              "P1",
+              "T4",
+              "T5",
+              "errors_before",
+              "Gad41"
+            ]
+          },
+          {
+            "quote": "The monthly average in revision 383534e has no guard against an empty month.",
+            "rows": [
+              "S2"
+            ]
+          },
+          {
+            "quote": "That revision was deployed at P2's instant, the same instant as the flag switch, and T10 read it running on all {T10.2} replicas as of {T10.1}.",
+            "rows": [
+              "P2",
+              "P3",
+              "T10"
+            ]
+          },
+          {
+            "quote": "Its diff removed the guard that returned zero when no purchase fell in this month. This deploy was not ruled out; it is part of the cause.",
+            "rows": [
+              "D1",
+              "S2",
+              "G5309"
+            ]
+          },
+          {
+            "quote": "No test was seen exercising the monthly average for a shopper with no purchases this month before revision 383534e went out.",
+            "rows": [
+              "F1"
+            ]
+          },
+          {
+            "quote": "The test module's own helper describes that shopper as the ordinary case, and Code-Fix reads its new tests for that case as ones that would hit the division by zero.",
+            "rows": [
+              "F1"
+            ]
+          },
+          {
+            "quote": "monthly-spend-feature went from off for every evaluation to on for most evaluations in the minute of the switch, and to on for every evaluation from the next minute.",
+            "rows": [
+              "G7e5d",
+              "G971b",
+              "Gce95"
+            ]
+          },
+          {
+            "quote": "No staged rollout of the flag was seen.",
+            "rows": [
+              "P3",
+              "G971b",
+              "Gce95"
+            ]
+          },
+          {
+            "quote": "Nobody was paged: the alert was linked to no on-call incident.",
+            "rows": [
+              "Nobody was paged: no on-call incident was linked to this one"
+            ]
+          },
+          {
+            "quote": "The rollback of the io-shop deployment for C1 could not be done because the deployment platform's API server answered that it was unavailable. Revision 383534e, without the empty-month guard, stayed on every replica.",
+            "rows": [
+              "T19",
               "T20",
-              "T23"
+              "M1",
+              "T10",
+              "S2"
             ]
           },
           {
-            "quote": "Argus has also proposed a permanent fix to the code.",
+            "quote": "The revision that broke the monthly average went out at the same instant as the flag that gates that path. Turning the flag off therefore took the broken code out of the request path, even though the deployment platform could not be reached to roll the revision back.",
             "rows": [
+              "P2",
+              "P3",
+              "T23",
               "T25",
-              "Argus: proposed a fix, PR #647 - opened as a draft"
-            ]
-          },
-          {
-            "quote": "It is still a draft and hasn't been put into use.",
-            "rows": [
-              "T25",
-              "What Code-Fix read in the source and proposed - nothing ran its test or its fix"
+              "T27",
+              "T19",
+              "T20"
             ]
           }
         ]
@@ -103,7 +214,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkH1v3iCvqPSP6E2i2Fx",
+  "id": "msg_011Ci21YQTHeeLP8rHd8yvbG",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -113,15 +224,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 8791
+      "ephemeral_5m_input_tokens": 2039
     },
-    "cache_creation_input_tokens": 8791,
-    "cache_read_input_tokens": 2311,
+    "cache_creation_input_tokens": 2039,
+    "cache_read_input_tokens": 13395,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 1874,
+    "output_tokens": 4990,
     "output_tokens_details": {
-      "thinking_tokens": 1093
+      "thinking_tokens": 3403
     },
     "service_tier": "standard",
     "speed": "standard"

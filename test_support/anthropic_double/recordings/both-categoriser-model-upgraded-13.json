@@ -1,0 +1,164 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQS/QcKEAgkGAI4AUIIdGhpbmtpbmcSDExjMMuSF/RF2iJPyhoMtJTA94mNMereCY+VIjCPw9p83GLJCAtjn51xh366EeS8aj1SSCDNoR1XpIBvtukC35lzXpmW3qUm2HiqXdEqmgdKJnv40xbsoSe4yhQ9RxWMpo/C7U3vQKmddJ12HBhlJ1VUc6CwMUUEnrQHktVW1QWglLjJSU9POivhSFa7oY/UPFem+0jvHAaPLvDYg3h2PJoe7uU9OEtVqplzM2hm1dy4OUxtHcoH9RQoW0luvBoNuTBY7RvZPbtVg2IFnpkIMrU5pLkUwwDIKlg/fgeEChK/gnDCNBH8fwgc0aok9hkcFak7E8+NWMnv+SMyX7PSrt6Q2+ETCD4SUqLesg9h8M44yheXa0gSqDvM18qVWJpdCJupqY9WFzEm/1jUxmhrSvltixkOw11VN8UBjv7vqtUcA7JSB4+CpS+O6Z0TcV615JT7Isjido12PkUFfwlTkl8OJOBE+oBE47zJiuD1RDqpNn6fde++8PLkITyw1ankI/DjrmD0UKpTEFNgi7Cu/nNWLyHNbQO1Nrwa7hxYaj3htSScRVPa5ItWAduc3QCAnLnW30zcGOCmKSNmTf6Qg0yx9PZZfyNW7lDMJEb0D+y7zZMzgVkAyVxHqhN3Fbrv0b8Vx+zPrDD5V93RfwZo13DQoo7/oCYL4bRijO/DGQR21jek+9eTGAwSxqKpwugs23FClh3LIp5q51wKYfjTzupmGiOywfgavyB0swN6s80RAIVMXOv0IqKUZgDIueBVv5MmugBkX8LkfXqlqo9AP3M+7g74ffrR0jcW1gl7Mq4+nETMiA/hRmFpTOTWVgyS9XLEjuw16vGbV5czpGtXqu3ilE5knX3zAMKiUPSpWEV7ZSr3qAKR/YR6btpTIzXcPKejE8bLEcTPP477dlcB145xTjOzBRwad17vj/1VXNz409eKW4WlGgzXLl22iqqSfzXi7DwAxvy/J0JaHyTk7CZE0w4l0VFJMORaC7rbhSQTd6of6CGyPIZtI+IsQGt980CnmGkOcC8cUABkhuryM5trbGQZXLANLjw5byUpTU2c36SPOBziIbqJxFVWnh4m3gqGL/bJXPNz7F5+Vi7KISqzWlGLWmhdS0cLa7Uob9q18W6s3s2k2fiNDDRG10fPdI/sgITeMgOCfRVBvzHrIjCljv9M+Mw1FM4gHxSPUL7NupwlxIWGN5hRBRPl9dDuNEQqTW8ev30DxQMjuoRAQUNLII1yre84B377++mTAFvw+k4XiMGZJYpEsHEdZLEKpP6TQGkIEOiVGpj552Df/ESXRfiKULvugzsNAUDtWDULRl18Pe4o1N/aGAE=",
+      "thinking": "I'm deciding whether to hedge the root_cause line or only the chain step. The document says the cause is unverified beside root cause, and the instructions say to leave root_cause unhedged, so I'm keeping that line as is and hedging only the chain step.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_0151qAcLYgorzNReErrifSw8",
+      "input": {
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Add a pre-deploy check for changes to categoriser.model: run the newly selected model on a sample of real, mixed-case production purchase titles and block the change if its share of confident categorisations falls below the current model's.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Roll out changes to io-shop's deploy/values-production.yaml to one replica first, and hold the rest of the rollout until categorisation confidence on that replica stays at its baseline.",
+            "type": "prevent"
+          },
+          {
+            "answers": [],
+            "item": "Route CategorisationConfidenceLow on io-shop to an on-call rotation so that a person is paged when it fires.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1",
+              "T5",
+              "T6"
+            ],
+            "ruled_out": [],
+            "step": "Many shoppers' purchases were filed without a confident category, while failed requests stayed at their usual level."
+          },
+          {
+            "cites": [
+              "G743d",
+              "T10",
+              "S1"
+            ],
+            "ruled_out": [],
+            "step": "The categoriser was serving with model v2. It logged loading model v2 in the minute {G743d.3}. When read at {T10.1}, all {T10.2} replicas ran revision 7c3ca00c7528df68d533f6e87acd4f23a55ab342, whose configuration selects model v2."
+          },
+          {
+            "cites": [
+              "P2",
+              "D1"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T5",
+                  "T6"
+                ],
+                "what": "The earlier deploy of revision d268103129978816ce705c50c14cd42c7c5fe46e at {P1.1}. The metrics read cover the stretch after it, and they show the service healthy until the onset at {T6.2}."
+              },
+              {
+                "cites": [
+                  "T16",
+                  "T9"
+                ],
+                "what": "A feature flag change. The flag provider's history showed {T16.2} flag changes by anyone other than Argus in the {T16.3} hour before {T16.4}, and the search for production changes returned no flags."
+              }
+            ],
+            "step": "The deploy of revision 7c3ca00c7528df68d533f6e87acd4f23a55ab342 at {P2.1} changed categoriser.model from v1 to v2 in deploy/values-production.yaml. That is the only file its diff lists."
+          },
+          {
+            "cites": [
+              "S1",
+              "F1"
+            ],
+            "ruled_out": [],
+            "step": "The running configuration selects model v2. Going by Code-Fix's reading of main, which nothing ran and which it assumes matches the running revision, model v2 likely expects lowercased words while serving passes titles with their capitals intact. Many titles would then find no matching word and be filed with no confident category."
+          }
+        ],
+        "cause_in_plain_words": "A configuration change moved the shop to a newer model for sorting purchases into categories, and that model likely failed to recognise capitalised words in product names, so many purchases were left without a confident category.",
+        "cause_rests_on_an_unrun_reading": true,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "No check was seen that ran a newly selected categoriser model against real, mixed-case purchase titles before the configuration change reached production. Code-Fix reports that v2's existing tests rely on words that are already lowercase.",
+            "had_it_been_otherwise": "The drop in confident categorisation under v2 would have shown up before the deploy, and the change would have been held back.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No staged rollout of the configuration change was seen, such as one replica first with categorisation confidence watched before the rest. When read, every replica ran the new revision.",
+            "had_it_been_otherwise": "Only part of the traffic would have been categorised by v2 before the drop in confidence stopped the rollout, so fewer purchases would have been affected.",
+            "label": "CF-2"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent formed candidate C1, which tied the fall in confident categorisation to the move of categoriser.model to v2. Argus acted on it.",
+              "timed_by": "T14"
+            },
+            {
+              "item": "Argus checked the flag provider's history and found no flag changes by anyone else that could explain the drop.",
+              "timed_by": "T16"
+            },
+            {
+              "item": "The Mitigator rolled back the deployment of io-shop off revision 7c3ca00c7528df68d533f6e87acd4f23a55ab342.",
+              "timed_by": "T19"
+            },
+            {
+              "item": "The Mitigator looked at the service again and judged the rollback confirmed before Argus marked the incident mitigated.",
+              "timed_by": "T22"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as draft pull request #696 for a person to review.",
+              "timed_by": "T24"
+            }
+          ],
+          "went_wrong": [
+            "Nobody was paged: no on-call incident was linked to the alert, so no person was called in when it fired."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "The shop's serving code hands each purchase title's words to the categoriser exactly as written. Model v2's vocabulary was built from lowercased titles, and unlike v1 it does not lower the case itself. So capitalised words go unmatched, and a purchase with no exactly matching word is filed as uncategorised with confident=False, without raising any error.",
+        "still_at_risk": "If the shop is moved back to categoriser model v2, many purchases could again be left without a confident category.",
+        "symptom": "Many shoppers' purchases were filed without a confident category"
+      },
+      "name": "submit_postmortem",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011CiAy8UJMBDfeLSajqyJ71",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 2167
+    },
+    "cache_creation_input_tokens": 2167,
+    "cache_read_input_tokens": 14235,
+    "inference_geo": "global",
+    "input_tokens": 2,
+    "output_tokens": 2124,
+    "output_tokens_details": {
+      "thinking_tokens": 121
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

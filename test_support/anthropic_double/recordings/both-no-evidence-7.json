@@ -1,0 +1,45 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQSlgcKEAgkGAI4AUIIdGhpbmtpbmcSDPSox0hsxbNxovU4fBoMzONz1ye1hnJysfKDIjBS4mQ3GVEVpikwgW1aCWvdr6MxKKNys43UT9/xunv4WIjVxT+u0wvQ3lb98XMIDd8qswZp54uH/38qNXG70aH46XY5r3S0jpYMxD6NvoM1SS9fOjnx5C1DoiAcXkpcIkKfe7lNkgN3mkiRukwVMso4erDIdi5roXE54EYanTgilwHrzHUAn+IQuluj3HU+1ax90NxVYTRx7Vc3DB+uSwTFQdjYMuXJ/5oz5iQSXNuhvS5ugoY3ELsDlXkEIOjPe2x4+5QNDjQrfoBJh6mCS9A4i5W0kJLwbP+ipPyF9c8dXPqYgVSezKNAoYF00afMigbOKHi6xlYj8np6FcjMjABOqMyKdB3eeJXhnAlvs9yQho9vKisgNvwA/Qs9m42+2sYXKfjEpUnOmDemkkwGtfZpxQTUHvd/04LZFof8hknYRoQyMXK1adBjg7P94QN4QS4zibEyYFB6kBgfacJ0AW8t6fjg5eH8vz90uRQRMVs8o5IGQ6Ccyd3UzZMefj6IGoISxNLItPV5G7lK85Y+Qfy4zsHjmfbJWAu33A6vxAbtlSWmq9XHo/PKnLlGwubCJqXHGKyqZyvCLYcpD3eGygEmn4Qh13Gb+jCgqRP4kIiltU73mBcHMvzuCNPzdg3X48ZoYPSO/bt+w4VY0kgYR9D7xlbnFIWa7P740OCOx5VrTsrGUYFCBKmNaWYThgCJXeGe0gXyPyMNmBpn82Y6+MWyTB5p8xIu8eZ+wp99/eQfxLctA+sTf6BiInTmizrDEEmpmt4EjWepgcMyB3XppeLwmfwRjeoZ6dSxikC1mBbXU+V2G0xaGpMrxeeqfSeGs9CiroSXY+m02cx5kr5+BDJhiRoUhjrtthl4aFKXRj0I3E3bf0chnQVOyfTpdffe14AQxUQ68zIwsE6ix0s1N/+xvyqRGnhUXIozM9M3fJ1Bea6wJyN2sEktbeIiCQb5T8XMNrhAUmicqvG5LGwsYwfUORjWNm2GZc+XWYIyHvITFb9NdKLnRgwWPykfw8nY2we7NlJ/wKke3ge6trfHEQQ8dm6R3RJ6bJtxCFZ9IItG/nNhm754c0/ywY+t6CNYCO6paFcrO7t6cwql23llFyAqaLiDuXYGgnyiGGljZrHWyocMnnuj/8/2cmZSInCsbPA3dkgk/aoYAQ==",
+      "thinking": "I'm noting that the cost wasn't estimated and failed requests weren't counted. Nobody was paged, but Argus did post in Slack and escalated it to a person. Still, escalating doesn't count as ending the incident, so \"nothing\" for what was done to end it is wrong. The duration placeholder is fine, since the figure is \"at least 19s.\"\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_013yBjLZuHYBX3B34XMvhi5q",
+      "input": {
+        "overview": "Some requests to io-shop failed, so some of its users saw errors. The problem lasted {duration}, and its cause is not known. The cost to the business was not estimated, and the failed requests were not counted. Nobody was paged and no on-call incident was linked to it. Argus posted about it in Slack and escalated it to a person. Nothing was done to end it."
+      },
+      "name": "submit_executive_overview",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011CiAwX9SSVa3yT33Pt1Fqw",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 333
+    },
+    "cache_creation_input_tokens": 333,
+    "cache_read_input_tokens": 867,
+    "inference_geo": "global",
+    "input_tokens": 2,
+    "output_tokens": 273,
+    "output_tokens_details": {
+      "thinking_tokens": 108
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

@@ -5,7 +5,192 @@
   "max_tokens": 16000,
   "messages": [
     {
-      "content": "The causal chain of a postmortem, its steps numbered as written:\n1. Shoppers' account page requests failed, and the account page error rate rose far above its usual level.\n2. The failing account page requests raised ZeroDivisionError: division by zero at src/io_shop/spend_summary.py:47. That error was logged over 11:59\u201312:06 UTC and not before. Over 11:33\u201311:55 UTC, account pages had rendered normally.\n3. Requests began reaching that code when monthly-spend-feature began to evaluate as on. Over 11:29\u201311:58 UTC, every evaluation was off. In the minute 11:59 UTC, some evaluations were on. In every minute over 12:00\u201312:06 UTC, every evaluation was on.\n4. An admin switched monthly-spend-feature on at 11:59:48 UTC.\n5. The flag broke the service because the code it turns on divides by zero at src/io_shop/spend_summary.py:47 when it serves an account page.\n\nPut the steps in the order in which each step answers why the step directly before it happened - the first and the last stay where they are. Call order_chain with the steps' numbers in that order.",
+      "content": "Write the postmortem for the incident below.\n\nAlert: HighErrorRate on io-shop\nWhat the alert said [AL1]: Error rate above threshold for 5m {A1}\nAlert raised: 2026-12-14T14:22:04Z {alert_raised}\nNobody was paged: no on-call incident was linked to this one. An alert rule fires; a person is paged. Argus first posted about the incident in Slack at 2026-12-14T14:22:26Z {first_told}, and the document says so already: leave that post out, and do not say that no person was told or took part. That nobody was paged is a finding of its own.\nThe alert rule waits 5 minutes {rule_waits} with its condition holding before it fires. The alert came 6 minutes 4 seconds {detection_gap} after its series passed its line, within the 7 minutes 30 seconds {accounted_for} accounted for by its rule waiting 5 minutes {rule_waits} with its condition holding, its evaluation at intervals of 1 minute {rule_evaluated_every}, an unmeasured allowance of 30 seconds {scraping_allowance} for scraping and storing its samples and the whole minute its series is read in.\nBroken from 2026-12-14T14:15:00Z {began} (the onset, dated to its minute: a change came during that minute) to 2026-12-14T14:23:29Z {back_to_normal}, when Some Person reported it resolved [XW3] - their report is the end, as given. A report is not a hypothesis: do not test it against the rest of the record, and do not propose checking reports like it. Argus stopping at the report before it judged an action is the design: do not say it went wrong.\nThat is 8 minutes 29 seconds {duration}, and every impact figure below is measured over that stretch.\nArgus held the incident for 1 minute 4 seconds {held}, until 2026-12-14T14:23:29Z {argus_stopped}. That is not how long the fault lasted, nor how long Argus went on working - leave it out of your answer.\nThe service's error rate over all its requests, before it began: 1.0% {errors_before}.\nThe same rate while it was broken: 30.4% {errors_while_broken}, peaking at 39.0% {errors_at_worst}.\nRise above baseline: 29.4% {errors_rise} of traffic failed that otherwise would not have.\nThe series behind the alert, `sum(rate(http_requests_total{code=~\"5..\"}[1m])) / sum(rate(http_requests_total[1m]))` - its alert said \"Error rate above threshold for 5m {A1}\" - which its alert rule evaluates and calls worse rising: 1% {series_before} before it began, 30.44444444444444% {series_while_broken} on average while it was broken, and 39% {series_at_worst} at its worst. Say what it measures in words, not by its query.\nCustomer loss: 5,890.09 USD {customer_loss} - how far the shop's takings over the incident fell short of the same hours whole weeks earlier, beyond how much those hours vary on their own.\n\nWhat Argus did, in order:\n  - [T1] 2026-12-14T14:22:25Z {T1.1} Argus: Received HighErrorRate on io-shop\n  - [T2] 2026-12-14T14:22:28Z {T2.1} Argus: Moved the incident to INVESTIGATING - a worker took the incident up\n  - [T3] 2026-12-14T14:22:28Z {T3.1} Argus: Called in the Investigator Agent\n  - [T4] 2026-12-14T14:22:28Z {T4.1} Investigator Agent: Asked for the service's per-minute metrics, anchored on 14:22:04 {T4.2}\n  - [T5] 2026-12-14T14:22:33Z {T5.1} Investigator Agent: Read back 360 {T5.2} minutes of metrics\n  - [T6] 2026-12-14T14:22:33Z {T6.1} Investigator Agent: Placed the start of the incident at 14:15 {T6.2}\n  - [T7] 2026-12-14T14:22:34Z {T7.1} Investigator Agent: Recorded where the 3 {T7.2} replicas run - all on Tesla-V100-SXM2-16GB\n  - [XW1] 2026-12-14T14:22:57Z {XW1.1} Some Person: Reported the incident resolved in the thread: rolled the flag back by hand, we're fine\n  - [XW2] 2026-12-14T14:22:59Z {XW2.1} Intent Reader: Classified the message as a resolution\n  - [T8] 2026-12-14T14:22:58Z {T8.1} Investigator Agent: Asked for production change events - deploys and releases, and flag changes from the flag provider's history, the 1 {T8.2} day 1 {T8.3} minute before Dec 14 14:16 {T8.4}\n  - [T9] 2026-12-14T14:22:59Z {T9.1} Investigator Agent: Read back 1 {T9.2} production change\n  - [T10] 2026-12-14T14:22:59Z {T10.1} Investigator Agent: Asked for the service's log lines, the 37 {T10.2} minutes 4 {T10.3} seconds before 14:22:04 {T10.4}\n  - [T11] 2026-12-14T14:22:59Z {T11.1} Investigator Agent: Read back 132 {T11.2} log lines\n  - [T12] 2026-12-14T14:23:00Z {T12.1} Investigator Agent: Read how far the deployment had rolled out - all 3 {T12.2} replicas run one revision, which the history does not name\n  - [T13] 2026-12-14T14:23:02Z {T13.1} Investigator Agent: Formed 1 {T13.2} candidate cause, best first: C1\n  - [T14] 2026-12-14T14:23:02Z {T14.1} Investigator Agent: Read every channel available\n  - [T15] 2026-12-14T14:23:02Z {T15.1} Argus: Read the flag provider's history - 1 {T15.2} flag change by anyone but Argus, the 1 {T15.3} hour before 14:23:02 {T15.4}\n  - [XW3] 2026-12-14T14:23:29Z {XW3.1} Some Person: Moved the incident to RESOLVED from Slack - rolled the flag back by hand, we're fine\nA person's message never stops a step already running: between steps, Argus starts no new one while a message waits to be answered.\n\nChanges to production it read:\n  - [P1] 2026-12-14T14:15:48Z {P1.1} flag-toggle monthly-spend-feature by admin: feature flag monthly-spend-feature was switched on\n  - Deploys read, none came back.\n\nLog lines it read, one per message:\n  - [G7e5d] INFO io-shop: monthly-spend-feature=off - 200 {G7e5d.1} evaluations - 30 {G7e5d.2} occurrences in 30 {G7e5d.3} minutes, 13:45\u201314:14 {G7e5d.4}\n  - [G46bc] ERROR io-shop: account page request failed - ClientDisconnected: the shopper closed the connection - 41 {G46bc.1} occurrences in 33 {G46bc.2} minutes, 13:45\u201314:17 {G46bc.3}\n  - [Gbac1] WARN io-shop: account page error rate at #% over the last minute - 33 {Gbac1.1} occurrences in 38 {Gbac1.2} minutes, 13:45\u201314:22 {Gbac1.3}; # was 0.50% {Gbac1.4} to 39.00% {Gbac1.5}, typically 1.50% {Gbac1.6}, highest at 14:18 {Gbac1.7}\n  - [Gad41] INFO io-shop: account pages rendered normally - 5 {Gad41.1} occurrences in 23 {Gad41.2} minutes, 13:49\u201314:11 {Gad41.3}\n  - [G971b] INFO io-shop: monthly-spend-feature=off 168 {G971b.1} / on 32 {G971b.2} - 200 {G971b.3} evaluations - 1 {G971b.4} occurrence in 1 {G971b.5} minute, 14:15 {G971b.6}\n  - [G5309] ERROR io-shop: account page request failed - ZeroDivisionError: division by zero at src/io_shop/spend_summary.py:47 - 15 {G5309.1} occurrences in 8 {G5309.2} minutes, 14:15\u201314:22 {G5309.3}\n  - [Gce95] INFO io-shop: monthly-spend-feature=on - 200 {Gce95.1} evaluations - 7 {Gce95.2} occurrences in 7 {Gce95.3} minutes, 14:16\u201314:22 {Gce95.4}\n\nCandidates it considered, in the Investigator's words - name them by their labels, but cite none; what they claim is not what happened unless a row of the record shows it:\n  - [C1] The feature flag monthly-spend-feature was switched on at 2026-12-14T14:15:48Z {C1.1}. Account page requests that take the new path then fail with ZeroDivisionError at src/io_shop/spend_summary.py:47, and the error rate rose from about 1% {C1.2} to about 30\u201339% {C1.3}. No deployment was involved. [feature-flag-toggle, confidence 0.93 {C1.4}, never tried]\n\nActions it took:\n  - none\n\nAction items the record already holds:\n  - none\nThe document already states what set it off, in a section of its own: the change [P1] - suspected, not confirmed.\n\nCite evidence in causal_chain by its label. In a contributing factor's addressed_by, name the record's own action items that answer it, by their number; an item you propose names the factors it answers in its answers, by their labels.\n\nCall submit_postmortem with your answer.",
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "id": "toolu_011RRwkwhSUSXgyxjMzMUPbJ",
+          "input": {
+            "action_items": [
+              {
+                "answers": [],
+                "item": "Guard the division at src/io_shop/spend_summary.py:47 against a zero value, and render the account page sensibly in that case.",
+                "type": "prevent"
+              },
+              {
+                "answers": [],
+                "item": "Keep monthly-spend-feature off until the guarded spend-summary code is released.",
+                "type": "mitigate"
+              },
+              {
+                "answers": [
+                  "CF-2"
+                ],
+                "item": "Add a test that runs the spend-summary calculation with a zero-valued input and expects no error.",
+                "type": "prevent"
+              },
+              {
+                "answers": [
+                  "CF-2"
+                ],
+                "item": "Require that the code paths behind an io-shop feature flag have tests covering edge-case inputs before the flag can be switched on in production.",
+                "type": "process"
+              },
+              {
+                "answers": [
+                  "CF-1"
+                ],
+                "item": "Roll out io-shop feature flags to a growing share of traffic in stages, instead of switching them on for everyone at once.",
+                "type": "prevent"
+              },
+              {
+                "answers": [
+                  "CF-1"
+                ],
+                "item": "Automatically revert an io-shop flag change when the service's error rate rises during its rollout.",
+                "type": "prevent"
+              },
+              {
+                "answers": [
+                  "CF-3"
+                ],
+                "item": "Route the HighErrorRate alert on io-shop to the on-call rotation so that it pages a person.",
+                "type": "detect"
+              }
+            ],
+            "causal_chain": [
+              {
+                "cites": [
+                  "Gbac1",
+                  "G5309"
+                ],
+                "ruled_out": [],
+                "step": "Some shoppers' account page requests failed, and the account page error rate rose."
+              },
+              {
+                "cites": [
+                  "G5309"
+                ],
+                "ruled_out": [],
+                "step": "The failing account page requests raised ZeroDivisionError: division by zero at src/io_shop/spend_summary.py:47. These errors were seen only from the onset minute on."
+              },
+              {
+                "cites": [
+                  "G971b",
+                  "Gce95",
+                  "G7e5d"
+                ],
+                "ruled_out": [],
+                "step": "That code ran once requests found monthly-spend-feature on. In the minute at {G971b.6}, some evaluations came back on and the rest off. In every minute logged after that, every evaluation came back on. Before the onset, every evaluation came back off."
+              },
+              {
+                "cites": [
+                  "P1"
+                ],
+                "ruled_out": [
+                  {
+                    "cites": [
+                      "T8",
+                      "T9"
+                    ],
+                    "what": "A deployment: none came back in the day of production changes read before the onset, and the only change read was the flag switch."
+                  },
+                  {
+                    "cites": [
+                      "T12",
+                      "T9",
+                      "Gad41"
+                    ],
+                    "what": "The revision running at the time: every replica ran one revision at {T12.1}, no deploy came back in the day before the onset, and account pages were logged rendering normally with it in place before the onset."
+                  },
+                  {
+                    "cites": [
+                      "T15",
+                      "P1"
+                    ],
+                    "what": "Any other flag change: the flag provider's history showed only one flag change by anyone but Argus in the hour read, which is the switch itself."
+                  },
+                  {
+                    "cites": [
+                      "G46bc",
+                      "Gad41"
+                    ],
+                    "what": "ClientDisconnected failures on account pages: they were logged from before the onset, while account pages were also logged rendering normally."
+                  }
+                ],
+                "step": "The flag monthly-spend-feature was switched on by admin at {P1.1}."
+              },
+              {
+                "cites": [
+                  "G5309",
+                  "Gce95"
+                ],
+                "ruled_out": [],
+                "step": "The code path the flag turned on fails with an unhandled division by zero for some of the account page requests that take it."
+              }
+            ],
+            "cause_in_plain_words": "Turning on a new monthly-spending feature sent shoppers' account pages through new code that tried to divide by zero for some of them, so those pages failed.",
+            "cause_rests_on_an_unrun_reading": false,
+            "contributing_factors": [
+              {
+                "addressed_by": [],
+                "factor": "The flag went from off to on for every evaluation within about a minute. No staged rollout was seen, and no check was seen that would stop or revert the rollout as account page errors rose.",
+                "had_it_been_otherwise": "A staged rollout that halted on rising errors would have kept the failing path to a small share of requests and stopped it early.",
+                "label": "CF-1"
+              },
+              {
+                "addressed_by": [],
+                "factor": "No test or check was seen that ran the new spend-summary path with a zero-valued input before the flag was switched on in production.",
+                "had_it_been_otherwise": "The division by zero would have been caught before the flag went on, and no shopper would have hit it.",
+                "label": "CF-2"
+              },
+              {
+                "addressed_by": [],
+                "factor": "Nobody was paged: the HighErrorRate alert on io-shop was linked to no on-call incident.",
+                "had_it_been_otherwise": "An on-call person would have been called in when the alert fired, instead of the fix depending on someone happening to roll the flag back.",
+                "label": "CF-3"
+              }
+            ],
+            "lessons": {
+              "got_lucky": [],
+              "went_well": [
+                {
+                  "item": "The Investigator Agent placed the start of the incident in the minute the flag was switched on.",
+                  "timed_by": "T6"
+                },
+                {
+                  "item": "The Investigator Agent formed candidate C1, which named the monthly-spend-feature switch and the ZeroDivisionError at src/io_shop/spend_summary.py:47.",
+                  "timed_by": "T13"
+                },
+                {
+                  "item": "Some Person rolled the flag back by hand and reported it in the incident thread.",
+                  "timed_by": "XW1"
+                }
+              ],
+              "went_wrong": []
+            },
+            "reaches_a_cause": true,
+            "root_cause": "The code path that monthly-spend-feature switches on divides at src/io_shop/spend_summary.py:47 by a value that is zero for some account page requests. Nothing guards or handles that case, so those requests fail with an unhandled ZeroDivisionError.",
+            "still_at_risk": "If monthly-spend-feature is switched on again, account page requests could fail again with the same division-by-zero error at src/io_shop/spend_summary.py:47.",
+            "symptom": "Some shoppers' account pages failed to load"
+          },
+          "name": "submit_postmortem",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": "Your postmortem was not accepted:\n  - your answer says [a minute] in words - write a figure the incident gave as the name shown after it, braces and all, or a working of two such names ({a - b}, {a / b}), and say any other size with no number in it (\"most requests\", \"several minutes\")\n\nCall submit_postmortem again with the whole answer, corrected.",
+          "is_error": true,
+          "tool_use_id": "toolu_011RRwkwhSUSXgyxjMzMUPbJ",
+          "type": "tool_result"
+        }
+      ],
       "role": "user"
     }
   ],
@@ -32,24 +217,220 @@
   },
   "tools": [
     {
-      "description": "Give the order the causal chain's steps should be read in, as their numbers. Change nothing else.",
+      "description": "Submit the postmortem for this incident. Every field is required. Write no figure yourself anywhere in your answer - no time, duration, percentage, count or amount, not in digits and not spelled out in words. Every figure you are shown is followed by its name in braces, like {A3} or {duration}: where your prose states one, write its name, braces and all, and the document writes the figure in. A figure you were not shown but could work out from two you were - the span between two instants, how far one share is above another, how many times one is the other - is written as that working, braces and all: {back_to_normal - began}, {T3.1 - alert_raised}, {errors_at_worst / errors_before}. The document works it out from the figures as you were shown them. Say any other size with no number in it, not even in a word - \"most requests\", \"for several minutes\", never \"twenty minutes\", \"a third\" or \"tripled\". A number is a figure even with a unit or a clock's marks on it (5m, 10ms, 3x, 12:05Z). Any other word with a digit in it is a name - a label (T2, G3fa2, C1, AI-1), a version (v2), a revision, a pod - and is written as given. State only what the evidence you are shown says: where the record does not show something - a check that was or was not run, how many replicas - leave it out or say it was not seen.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
-          "order": {
-            "description": "Every step's number, each once, in the order that makes each step answer why the step directly before it happened. The first and the last stay where they are.",
+          "action_items": {
+            "description": "What should be done that the record does not already hold, each one thing a person could take on: two things to do are two items. Empty where the record's own items answer every factor. Propose nothing to confirm a cause the record already confirmed - a mitigation that worked, a hypothesis marked confirmed - and no check of what the evidence you are shown already shows: a diff states what changed. Where an F row says to check something a D row shows, say what the D row shows, and the item is what follows from it. Where Code-Fix proposed a fix, propose no item to run or check its reading: where the cause rests on it, the review checklist says what would confirm it, under the record's own item for the fix.",
             "items": {
-              "type": "integer"
+              "additionalProperties": false,
+              "properties": {
+                "answers": {
+                  "description": "The labels of the contributing factors it answers: CF-1. Empty where it answers none.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "item": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "mitigate",
+                    "prevent",
+                    "detect",
+                    "process"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "item",
+                "type",
+                "answers"
+              ],
+              "type": "object"
             },
             "type": "array"
+          },
+          "assumptions": {
+            "description": "Anything else the reader should know was assumed rather than measured. Empty is a valid answer.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "causal_chain": {
+            "description": "The cause as the five whys, from the symptom down: the first step is what users saw - or, where nobody using the service saw anything wrong, that and what was seen instead - and each step after it answers why the step directly before it happened. The first why says why the symptom happened, not the symptom again in more detail. Where the record holds them, the document says itself how bad it got, which change set it off, what put the service back and the root cause: a step cites the row that shows one of those and does not say it again - no figure the impact gives in the first step, no action Argus took, nor its verdict, in the step naming the change, and, where the chain says why the change broke the service, its last step says that in one sentence, its mechanism left to the root cause. Where the incident needed two things at once - something going wrong, and nothing in place to contain it - follow the one that leads to what set it off; the other is one of the contributing_factors, not named in the chain. A safeguard that did not stop it is never a step of its own: it is one of the contributing_factors. Every step cites at least one piece of evidence by its label. Date a change by its own row's instant - the T or P row that records it - never by an effect it had. A state a row read - how many replicas run a revision, which way a flag is set - is known as of the row that read it, by that row's instant, which is its first figure, as T3.1 is T3's - not from when the change was made. What else the record ruled out - an earlier change, a flag the provider showed unchanged, a candidate refuted - goes in the ruled_out of the step that ties the incident to the change that set it off, citing what ruled it out, and never as a step. An earlier change is ruled out only by the service measured healthy with it in place - in metrics read between it and the onset, in an alert that dates the first harm itself at or after a later change (at, where the two instants are the same), or after a confirmed action that left it there - never by how long before the onset it came. Where the record shows none of these, it was not ruled out: say so in that step itself. Stop where the evidence stops. Where you say what failed, say which ones, or that some did, where the record shows only a share failing: never all of them.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "cites": {
+                  "description": "The labels of the evidence that shows this step: T3, G3fa2. Not rows that merely happened at the same time.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ruled_out": {
+                  "description": "What else the record ruled out at this step, each what it was and why. Empty on every step but the one that ties the incident to the change that set it off.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "cites": {
+                        "description": "The labels of what ruled it out.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "what": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "what",
+                      "cites"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "step": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "step",
+                "cites",
+                "ruled_out"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "cause_in_plain_words": {
+            "description": "What caused the incident, in one sentence for a reader who does not work on the service: no component names unless they are unavoidable. When it began, for how long, how bad it got, what customers lost and what was done the document says itself - say none of them. Say only what the record says - of a change, of the service, of the people - and nothing it does not. Where part of it rests only on a reading nothing ran, say that part as likely, in plain words, without mentioning the reading. Where you say what failed, say which ones, or that some did, where the record shows only a share failing: never all of them.",
+            "type": "string"
+          },
+          "cause_rests_on_an_unrun_reading": {
+            "description": "Whether the mechanism in root_cause rests on an F row - a reading of the code nothing ran - with no S or D row showing what it rests on. Where you answer true, the document says itself, beside the root cause, that the cause is unverified, and leaves its root-cause review box for a person: say neither in root_cause.",
+            "type": "boolean"
+          },
+          "contributing_factors": {
+            "description": "Conditions that had to hold for the incident to happen and did not cause it alone - a safeguard that did not stop it, a gap in detection or review. A factor held before the incident began: what the response did, declined or left behind - an action taken or not, automatic sync left off - is not one; where it went wrong, say it under went_wrong. Not the root cause again in other words: a factor is something that, had it been otherwise, would have stopped or shortened the incident even with what root_cause says still true. A safeguard the record does not show is one not seen, never one absent: write that no check was seen, not that none ran - and of a check the record does show, say that no other check was seen, never that it is the only one, unless a line of the record says so. An alert finds what its rule watches, not the cause behind it: say a fault was found only by what the record shows found it. Each is answered by at least one action item: one of the record's, named in its addressed_by, or one you propose, whose answers name it.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "addressed_by": {
+                  "description": "The record's own action items that answer it, by the numbers the record gives them: AI-1. Empty where none of them does. Never an item you propose: that item names, in its own answers, the factors it answers. The record's item that merges this incident's fix answers the fault its own tests cover, never a check missing before the change went out: answer that with an item that puts the check in place for every change like it.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "factor": {
+                  "type": "string"
+                },
+                "had_it_been_otherwise": {
+                  "description": "What would have gone differently had this been otherwise - stopped, shortened or caught sooner - with what root_cause says still true. A factor that only says the root cause again cannot answer this: leave it out of the list.",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "CF-1 for the first factor, CF-2 for the next, and so on in the order you give them. Written here and in an item's answers, never in your prose: the reader never sees it.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "factor",
+                "had_it_been_otherwise",
+                "addressed_by"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "lessons": {
+            "additionalProperties": false,
+            "description": "What went well, what went wrong, and where the incident got lucky - a risk that went unnoticed this time. Any list may be empty. A safeguard the record does not show is one not seen, never one absent: write that no check was seen, not that none ran - and of a check the record does show, say that no other check was seen, never that it is the only one, unless a line of the record says so. How soon the alert came is weighed by the document already, from what was measured: say nothing of it here.",
+            "properties": {
+              "got_lucky": {
+                "description": "Something the record shows went the fortunate way by chance, and how it kept the harm down - never what would have happened otherwise. Empty where the record shows none. Not what kind of fault it was, which the impact already says, nor a limit of what the record shows, which is said in assumptions as what was assumed. Not how the service did over a stretch its metrics did not cover, nor what a failure there would have done - the document says how it did.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "went_well": {
+                "description": "Only what went well; empty where nothing did. A timed item says one thing, done at its row; what came later goes in an item of its own. Say no span of time, in figures or in words (\"within seconds\"): name the row in timed_by instead, and begin an item timed so with who did it (\"The Investigator Agent ...\", \"Argus ...\"), since the document says the time ahead of it. Set a purpose or a reason beside the action it belongs to, and say it once. Name what Code-Fix proposed without saying what it does: the action items and Code-Fix's own reading say that, with its conditions.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "item": {
+                      "type": "string"
+                    },
+                    "timed_by": {
+                      "description": "The T or XW row the item happened on (T13), where when it happened is part of why it went well: the document says how long after the alert that was. Left out where its time is not the point. An item crediting who found a candidate Argus acted on is timed by the row that formed it, not by an earlier one.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "item"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "went_wrong": {
+                "description": "A change the response left in place on purpose, which one of the record's own action items undoes (automatic sync left off), went as designed and did not go wrong; so did what the design leaves to a person - a draft fix to review and merge, a change Argus refused to undo, for a reason the record bears out, and left for a person - a refusal the record contradicts did go wrong, and belongs here. Not a limit of what the record shows - logs nobody read, metrics that stop short of the onset: the document says what was read, and anything assumed is said in assumptions. Not the root cause or a contributing factor again - the document says those already. Not that Code-Fix read another revision than the one that ran, or that nothing ran its reading: where the record holds them, the document says the first in its summary and the second beside the root cause.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "went_well",
+              "went_wrong",
+              "got_lucky"
+            ],
+            "type": "object"
+          },
+          "reaches_a_cause": {
+            "description": "Whether the chain says why the change that set the incident off broke the service, rather than stopping at that change. A step resting on F rows - a reading of the code nothing ran - counts: whether that leaves the cause unverified is cause_rests_on_an_unrun_reading's to say. That a new version does worse is what the change did, not why it broke the service: answer false where the chain says the evidence does not show why.",
+            "type": "boolean"
+          },
+          "root_cause": {
+            "description": "What caused the incident, in one or two sentences, written for an engineer who was not on the call: the mechanism - why the change that set it off broke the service, as far as the evidence goes, a missing protection or not. Not the trigger, how it was confirmed, what resolved it or what was ruled out - the document states each of those itself. Not one of the contributing_factors: a safeguard that would have stopped it with this mechanism unchanged is said there, not here. What the service did over the stretch the metrics did not watch is not the mechanism: the document says it itself. Whether it was verified the document says itself, from your answer to cause_rests_on_an_unrun_reading - do not say it. Where you say what failed, say which ones, or that some did, where the record shows only a share failing: never all of them.",
+            "type": "string"
+          },
+          "still_at_risk": {
+            "description": "What was still at risk at the end of the time Argus held the incident, in one sentence for the same reader - what the fault still in place then could yet do, or the same thing able to happen again. Empty where nothing was. Not whether the service or its metrics were back, nor why - the summary says both. Not what Argus left to a person - a draft fix, automatic sync left off, a recommended action - which the document says itself. Say what could happen, never why it would: no \"because\". The summary says the cause, or that none was found. Say only what the record says: nothing of the service after that was read.",
+            "type": "string"
+          },
+          "symptom": {
+            "description": "What went wrong as somebody using the service saw it, as short as it can be: it is the document's title. One sentence with no number in it, never over 16 words - the thing that went wrong and what happened to it, with an active verb: 'Account pages failed'. Not the metric the alert fired on, not the cause - the document adds the change it began with itself, after your sentence and a 'while', so end on what went wrong, with no clause after it - and not how it was found, which the document's Detection says. Where nobody using the service saw anything wrong, say that and what was seen instead, in that one sentence.",
+            "type": "string"
           }
         },
         "required": [
-          "order"
+          "root_cause",
+          "cause_in_plain_words",
+          "still_at_risk",
+          "symptom",
+          "causal_chain",
+          "contributing_factors",
+          "action_items",
+          "lessons",
+          "reaches_a_cause",
+          "cause_rests_on_an_unrun_reading"
         ],
         "type": "object"
       },
-      "name": "order_chain",
+      "name": "submit_postmortem",
       "strict": true
     }
   ]

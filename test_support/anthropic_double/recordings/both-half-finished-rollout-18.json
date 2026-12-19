@@ -1,0 +1,169 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQSkQYKEAgkGAI4AUIIdGhpbmtpbmcSDOqNt2mkm5ud/c9BiBoMuG7DUpLqlganBMjiIjASFyX4PKSgxUwvfezl37YjrPzbAKie1W4PuNwP0epQDiDBtk25LP9pAA64T9k9qlcqrgVTVQrgbi0uOQ8kVZxD+pfmjFH+iXrJaTAj9XVAc3MFEBCS5DuswGAKR3s/KuoVdPvAAJ1bJmPezq9OVzrtQeOuj1uFMBAVlcSbDmkskIM14TMrhT80IG/BUm8JevrkdG5HClhENrTLLEETmV6boOvucNp0m9aM1+EX1b0F34K9JAvxmpQLjBlRaKqhsDTegkLO+P40zASHS4wUQpq+KIEtQu2ME2MLBDkKCtaD3WCp8MxLaENb/5ZfJP46cwCO/Y/P8sTRK3XWqfJbrgHrlfRRpqdeyMnKs297i+Lh4AEVew8enxKTLkL3zGKnODScjVw74W591yyunv7Z4YYGfgr0QHKTDDLLPvMhXemwK11iDHjDj6ki99RL+CPEU/feyrC4voD0qUjhdDFqpLWTqdoodpiaFF4pCA0TZRrGMM1dY3ImrWkQROcz+G93h1RnJ2d5WySIXGS2zt3fNndxRA77seUPGcQIHuPMv+z8TPjR/8wxiAHShoPITZn26Yw6xv/tnJij8+zDG/tdzgkqhxFd6DCX47gSBNr+MI8bMyOjYKCh0djvr4I13L4JYo0DPGJhJdesM52DObxFO7QOXfDQwK5buuMXFtFJ7dxA9frihIf6UxCIF7Juun3iJQG8SOsLEsYWtCDStBEshM0Z5+l9t9Q+RqnPiOfToteAWcCVygmBGlkHViIAogT22O3kCQ+rl6JEBKLgEkI1giEahmqDFzwSpNCTwCCS2CV3yu6JipS9xtlCONBJxJ73ICwXiSg7mpsm1l0nXq+ZvxTzEL6hMsuFSj1vfGAY2HmBuKX/ZoNBWisFG1b+qVE3W+FeIZJZZtn0PEsIO2DcRM7/+yQquUYi+U5zpJQsmLslFj7ss0ZHZvSEcE7d7y39W1MUxvIAblbdizYvjwMocLRuYBgB",
+      "thinking": "I'm fixing the root cause message so it no longer leaves out the revision name, and I'm phrasing it as \"over\" the Gad41.3 revision. I also note that step 4's claim, that the new revision's own reader returns nothing, still holds.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01RDbKfBqgEqX1UjBhERiNQF",
+      "input": {
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Add a CI check, for changes that touch summary cache entries, that runs the previous revision's cache reader against entries the new revision writes and fails the build when they cannot be read.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Gate io-shop rollouts on the service's error rate, halting the rollout and rolling back automatically when the rate rises above its baseline.",
+            "type": "detect"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Find out why the rolling update of 696c33a paused with replicas of both revisions serving and more replicas running than the deployment is sized for, and fix what left it there.",
+            "type": "process"
+          },
+          {
+            "answers": [],
+            "item": "Link the HighErrorRate alert on io-shop to the on-call rotation so a person is paged when it fires.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1",
+              "G3714",
+              "Gbac1"
+            ],
+            "ruled_out": [],
+            "step": "Some shoppers' account page requests failed, and the share of all requests answered with server errors rose until the alert fired."
+          },
+          {
+            "cites": [
+              "G3714",
+              "Gc956"
+            ],
+            "ruled_out": [],
+            "step": "Those requests failed because reading the shopper's summary cache entry threw a ValueError: the entry '{G3714.1}' was not a figure in cents. Both error lines run over the minutes {G3714.4}."
+          },
+          {
+            "cites": [
+              "P2",
+              "D1"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T5",
+                  "T6",
+                  "Gad41",
+                  "T21",
+                  "M1"
+                ],
+                "what": "The earlier deploy of revision 5470c1a at {P1.1}. The metrics read back over the hours between it and the onset put the incident's start at {T6.2}, account pages were logged as rendering normally over {Gad41.3} with it in place, and once the service was rolled back to it, the service was no longer at the incident's level."
+              },
+              {
+                "cites": [
+                  "T16",
+                  "T8"
+                ],
+                "what": "A feature flag change. The flag provider's history showed no flag changes by anyone but Argus in the hour before {T16.4}, and no flags came back from the change events read."
+              }
+            ],
+            "step": "The cache held entries in a new shape, the figure and the purchase count written together as '<cents>/<count>' text. Revision 696c33a introduced that shape, and it was deployed to io-shop at {P2.1}."
+          },
+          {
+            "cites": [
+              "T12",
+              "D1"
+            ],
+            "ruled_out": [],
+            "step": "Replicas of both revisions were serving: at {T12.1}, {T12.2} of {T12.3} replicas ran 696c33a and {T12.5} still ran 5470c1a, with the rolling update paused. The new revision's own reader returns nothing for text it cannot read rather than throwing, so the readers throwing on the new entries were ones expecting the old bare-figure shape."
+          }
+        ],
+        "cause_in_plain_words": "A new version of the shop changed how it stores each shopper's saved spending summary, and while the update was only partly rolled out, the copies of the older version still running (most likely) could not read the new format, so some account pages failed.",
+        "cause_rests_on_an_unrun_reading": false,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "No check was seen that a change to the shape of data shared through the summary cache stays readable by the revision still serving during a rollout. The change went out without the old reader being tested against entries in the new shape.",
+            "had_it_been_otherwise": "A check that ran the previous revision's reader against entries the new revision writes would have caught the mismatch before the deploy.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "The rolling update of 696c33a was paused with replicas of both revisions serving. No safeguard was seen that stops or reverses a rollout automatically when the error rate rises.",
+            "had_it_been_otherwise": "An automatic halt and rollback on the error rate rising would have ended the mixed-revision window without waiting for the alert and Argus's rollback.",
+            "label": "CF-2"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent tied the incident to the deploy of 696c33a and the paused, mixed-revision rollout, forming C1 as its best candidate.",
+              "timed_by": "T14"
+            },
+            {
+              "item": "Argus read the flag provider's history before acting, which ruled out a flag change.",
+              "timed_by": "T16"
+            },
+            {
+              "item": "The Mitigator rolled back the io-shop deployment for C1.",
+              "timed_by": "T19"
+            },
+            {
+              "item": "The Mitigator judged the rollback confirmed once the service was no longer at the incident's level.",
+              "timed_by": "T22"
+            }
+          ],
+          "went_wrong": [
+            "Nobody was paged: the alert was not linked to any on-call incident."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "The change made each shopper's summary cache entry text carrying the figure and the purchase count, such as '{G3714.1}', where it used to be a bare figure in cents, and kept the same key. Nothing in the change kept those entries readable to the revision before it. While the rollout was paused, replicas of the previous revision were still serving, and a reader that expects a bare figure throws a ValueError in summary_cache.py when it meets one of these entries; some account page requests failed with that error.",
+        "still_at_risk": "If the new cache entry format goes out again while replicas that read the old shape are still serving, account pages could fail again for some shoppers.",
+        "symptom": "Account pages failed for some shoppers"
+      },
+      "name": "submit_postmortem",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011CiBEGXu7cRyhNQvT2qjju",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 2171
+    },
+    "cache_creation_input_tokens": 2171,
+    "cache_read_input_tokens": 13965,
+    "inference_geo": "global",
+    "input_tokens": 2,
+    "output_tokens": 2088,
+    "output_tokens_details": {
+      "thinking_tokens": 66
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

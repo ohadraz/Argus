@@ -1,0 +1,45 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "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",
+      "thinking": "I'm drafting the paragraph with placeholders for the duration and customer loss, and maybe an optional peak error rate. I'll keep the wording vague, without sizing words, and avoid \"we\" and \"briefly.\" The draft opens with a line about the duration and some shoppers.\n\nI'm settling on the wording for the outage paragraph: some shoppers couldn't load their account pages after a new monthly-spending feature went live, with a placeholder for how many requests failed at the worst point. I'm noting that the estimated takings loss goes in as a placeholder too, and that nobody was paged. The feature flag was rolled back by hand, and I'm keeping the wording close to that.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01RCvHEZRCwavYaGH6RxpB2M",
+      "input": {
+        "overview": "For {duration}, some shoppers on io-shop could not load their account pages. Turning on a new monthly-spending feature sent shoppers' account pages through new code that tried to divide by zero for some of them, so those pages failed. At the worst minute, {peak_error_rate} of requests were failing. Argus estimates the shop lost {customer_loss} in takings. No one was paged because no on-call incident was linked to this one. Some Person ended the incident by rolling back the feature flag by hand and reported it resolved in Slack."
+      },
+      "name": "submit_executive_overview",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011Ci1kfKAjyVyVzJypB5eQ4",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 1007
+    },
+    "cache_creation_input_tokens": 1007,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 4,
+    "output_tokens": 590,
+    "output_tokens_details": {
+      "thinking_tokens": 369
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

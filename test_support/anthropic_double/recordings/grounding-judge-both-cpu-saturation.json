@@ -2,102 +2,82 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm checking the root-cause claim against the data: the request volume to io-shop went from 1200 to 5400, about 4.5 times. The \"rose steadily\" wording comes only from C1, and R1 itself only gives before, average, and peak figures, so I need to see whether a row actually supports the word \"steadily.\"\n\nI'm going through the remaining claims against the data: the replica count and CPU limit were fixed, and the CPU use hit that limit during the slowdown. Latency rose well above normal, and the request failure rate stayed at its baseline. Adding capacity is what ended the slowdown. I'm also checking whether the Gbac1 peak at 08:44 stays within its usual range.\n\nI'm checking the remaining causal links: p95 latency rose far above normal while failures stayed at baseline, and the CPU reached its limit. The Gbac1 errors and the ClientDisconnected lines fall before the onset, so they don't explain the slowdown. I'm also verifying the replica count, which looks to have stayed at three until the manual scale-up.\n\nI'm checking the remaining contributing factors and the undetected alert. The automatic scaling never ran, and the slowdown was only found by the latency alert after requests had already slowed, at 08:53:15, well after onset. Nobody was paged, since the alert was not linked to any on-call incident.\n\nI'm checking the last few items: the still-at-risk judgement and the symptom and plain-words summaries. The symptom is backed by the latency series, and the plain-words cause by the request volume and CPU figures.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking the root-cause claim that request volume to io-shop rose steadily to several times its usual level. The jump from 1200 to 5400 is about 4.5x, so \"several times\" holds. \"Steadily\" isn't shown by those numbers alone, so I'm relying on the confirmed C1 note for it, and I'll accept it on that basis. Next I'm looking at how the CPU limit makes requests wait and slow responses.\n\nI'm checking the remaining claims against the record: the symptom and the still-at-risk note are supported, and the p95 wording is close enough. The fixed-replica claim is the one I'm still weighing, since the record shows three replicas and no scaling events but doesn't say outright that the count was fixed.\n\nChecking the remaining claims, the fault attribution is the one I'm weighing now: the record says the latency alert caught it, and that no alert fired on CPU nearing its limit. I'm accepting the point that CPU was climbing with the load before onset, since the CPU readings in the record support that.\n\nChecking the remaining points: the \"nobody paged\" item is a finding of its own, and it holds up against the record. The had-it-been-otherwise items are only being weighed against what the record states.\n\n",
       "type": "thinking"
+    },
+    {
+      "text": "I found nothing to flag: every claim in the document is backed by the record, and the one went_wrong item is not something that field excludes.\n\n- **Lines taken from the investigation's reading:** The root cause says volume rose \"steadily\", and contributing factor 3 says CPU was climbing before the onset. Argus's own measurements (R1, R2) give only before, average and peak figures, so these two points come from candidate cause C1's account, which the record confirmed.\n- **\"Slowest twentieth\":** This loosely describes what the 95th-percentile series measures. I read it as a wording choice rather than a wrong fact.\n- **Code-Fix's conditions:** Contributing factor 2 leaves out one of the conditions Code-Fix gives (that there is no cache at all). It is attributed to Code-Fix and says no more than F1 does, so I let it stand.",
+      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01Wn1ewzuatT4WMgGM3KKbBK",
+      "id": "toolu_012kwfhEpSUUoVXymQwKSmvj",
       "input": {
         "flags": [],
         "supported": [
           {
-            "quote": "Request volume to io-shop rose steadily to several times its earlier level while the service ran on a fixed number of replicas under a fixed CPU limit.",
-            "rows": [
-              "R1",
-              "T7",
-              "T21",
-              "R2",
-              "The record confirmed [C1]: the load outgrew the CPU the service had"
-            ]
-          },
-          {
-            "quote": "Its CPU use reached that limit, so requests had to wait for CPU and took much longer to complete.",
-            "rows": [
-              "R2",
-              "series_before",
-              "series_while_broken",
-              "series_at_worst",
-              "The record confirmed [C1]: the load outgrew the CPU the service had"
-            ]
-          },
-          {
-            "quote": "Far more shoppers' requests arrived than before, and the shop had a fixed amount of computing power that this demand used up, so requests had to wait their turn.",
+            "quote": "Request volume to io-shop rose steadily to several times its usual level, and the CPU its replicas had under their fixed CPU limit could not keep up: CPU use reached the limit and requests had to wait for CPU, so responses slowed.",
             "rows": [
               "R1",
               "R2",
-              "The record confirmed [C1]: the load outgrew the CPU the service had"
+              "C1",
+              "The record confirmed [C1]"
             ]
           },
           {
-            "quote": "Another rise in demand like this one could again use up io-shop's CPU and slow requests for shoppers.",
+            "quote": "Traffic to the shop kept rising until the servers had used all the computing power they were allowed, so requests had to wait their turn and were answered slowly.",
             "rows": [
               "R1",
               "R2",
-              "The record confirmed [C1]: the load outgrew the CPU the service had"
+              "The record confirmed [C1]"
             ]
           },
           {
-            "quote": "Shop requests slowed for shoppers",
+            "quote": "If traffic keeps growing past what the added replicas can serve, requests could slow down the same way again.",
+            "rows": [
+              "M1",
+              "T21"
+            ]
+          },
+          {
+            "quote": "Shop requests slowed down for shoppers",
+            "rows": [
+              "AL1",
+              "series_while_broken"
+            ]
+          },
+          {
+            "quote": "Shoppers' requests to io-shop were answered much more slowly than usual: the time within which the slowest twentieth of requests were answered rose well above its normal level, while no more requests failed than before.",
             "rows": [
               "AL1",
               "series_before",
               "series_while_broken",
-              "series_at_worst"
-            ]
-          },
-          {
-            "quote": "Shoppers' requests to io-shop slowed down: the time within which nearly all requests finished rose far above its usual level. No more requests failed than before.",
-            "rows": [
-              "AL1",
-              "series_before",
-              "series_while_broken",
-              "series_at_worst",
+              "errors_before",
+              "errors_while_broken",
               "Rise above baseline: none"
             ]
           },
           {
-            "quote": "Requests had to wait for CPU. While the service was broken, its CPU use rose to the service's CPU limit, and adding capacity ended the slowdown.",
+            "quote": "Requests had to wait for CPU: the service's CPU use, as a share of its CPU limit, climbed until it reached the limit.",
             "rows": [
               "R2",
-              "M1",
-              "T19",
-              "T20",
-              "T21",
-              "The record confirmed [C1]: the load outgrew the CPU the service had, and adding capacity ended it"
+              "The record confirmed [C1]"
             ]
           },
           {
-            "quote": "Request volume rose steadily to several times its level before the onset, and CPU use climbed with it.",
+            "quote": "Request volume rose steadily, from {R1.1} before the onset to a high of {R1.3}, and outgrew the CPU that the service's {T7.2} replicas had under their fixed limit.",
             "rows": [
               "R1",
-              "R2"
+              "R2",
+              "T7",
+              "The record confirmed [C1]"
             ]
           },
           {
-            "quote": "A failure in the account page: its error-rate warnings stayed within their usual range and peaked before the onset. Its errors were shoppers closing the connection, and these were seen from before the onset.",
-            "rows": [
-              "Gbac1",
-              "G46bc",
-              "began",
-              "errors_at_worst"
-            ]
-          },
-          {
-            "quote": "io-shop ran on a fixed {T7.2} replicas when read at {T7.1}, and the raised load outgrew the CPU their limit allowed.",
+            "quote": "io-shop ran on a fixed number of replicas, {T7.2} of them, as rising load pushed CPU toward its limit. No automatic scaling was seen adding replicas as CPU use climbed.",
             "rows": [
               "T7",
               "T21",
@@ -105,32 +85,24 @@
             ]
           },
           {
-            "quote": "No automatic scaling of io-shop was seen. The replica count stayed where it was as the load rose, until the Mitigator scaled it out by hand.",
-            "rows": [
-              "T7",
-              "T17",
-              "T21",
-              "AI-3"
-            ]
-          },
-          {
-            "quote": "Code-Fix read the source, but nothing ran that reading. By that reading, on the account page path taken when a request is in neither rollout and the cache gave no figure, the spend summary likely adds up a shopper's purchases again for each purchase. That work grows quadratically with the length of the purchase history, on every such request.",
+            "quote": "Code-Fix's reading of the source says that the default branch of the account page's spend summary, used when there is no cache entry or the cache can't be reached and neither rollout flag is set, does far more CPU work per request than it needs, and the work grows with the length of a shopper's purchase history.",
             "rows": [
               "F1"
             ]
           },
           {
-            "quote": "No alert on io-shop's CPU use nearing its limit was seen. The slowdown was found by the latency alert, after requests had already slowed.",
+            "quote": "The fault was found by the latency alert. No alert was seen on CPU use nearing the service's limit, even though CPU had been climbing with the load since before the onset.",
             "rows": [
               "AL1",
-              "alert_raised",
-              "began"
+              "C1",
+              "R2",
+              "The record confirmed [C1]"
             ]
           },
           {
-            "quote": "Nobody was paged: the alert was linked to no on-call incident.",
+            "quote": "Nobody was paged: the alert fired, but no on-call incident was linked to it.",
             "rows": [
-              "Nobody was paged: no on-call incident was linked to this one."
+              "Nobody was paged: no on-call incident was linked to this one"
             ]
           }
         ]
@@ -140,7 +112,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkCK1osVa1xTr535drZL",
+  "id": "msg_011Ci1pdVFNt5ZHWUxQZQf82",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -150,15 +122,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 8007
+      "ephemeral_5m_input_tokens": 7921
     },
-    "cache_creation_input_tokens": 8007,
+    "cache_creation_input_tokens": 7921,
     "cache_read_input_tokens": 0,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 2432,
+    "output_tokens": 2264,
     "output_tokens_details": {
-      "thinking_tokens": 1214
+      "thinking_tokens": 1022
     },
     "service_tier": "standard",
     "speed": "standard"

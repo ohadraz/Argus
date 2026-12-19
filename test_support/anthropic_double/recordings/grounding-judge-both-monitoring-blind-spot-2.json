@@ -2,66 +2,124 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm going through the overview's claims one by one. The first says the io-shop figures stopped reaching monitoring for the stated duration while shoppers saw nothing wrong, which matches what the reader-view section says. The second attributes it to a configuration change that renamed a label, and I'm checking that against the plain-language explanation. The third is about the likely ongoing effect, which also holds up. I'm now looking at the cost estimate, still in its placeholder form.\n\nI'm checking the remaining overview claims against the source sections. The \"nobody was paged\" point holds, since no on-call incident was linked to this one. The rollback is confirmed and still in place, and the sync stays off. The proposed fix, from Argus's Code-Fix Agent, is an open draft that hasn't been applied.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking the root-cause claim: the ServiceMonitor selects the shop's target by port name, so it requests `metrics`. That's F1's reading of the source, which nothing has actually run, so it stays unverified, and the S1 note about name-based selection lines up with it.\n\nI'm going through the remaining claims: the renamed port and the empty target list are tied to F1's unverified reading, and the rollback and unchecked-rename risks follow from the same source. Next I'm checking whether the metrics stop lines up with the deploy time of revision 9f4ad14.\n\nI'm checking whether the F1 reading actually holds, since nothing has run against it. The one thing I can't confirm yet is whether the warning about an unmatched port name, which F1 quotes from the scrape.yaml comment, is attributed to that file or stated as fact.\n\nI'm checking the last two claims against the record. The \"no error, just an empty target list\" behavior comes from F1's quote of the scrape config comment and is broadly consistent with S1, so it holds. Nothing in the record shows a check that would flag a scrape left with no target after a sync, and nobody was paged, so that stays as stated.\n\n",
       "type": "thinking"
+    },
+    {
+      "text": "I found nothing to flag. Every claim in the document traces to the record, and the one went_wrong item (nobody was paged) is not something that field excludes.\n\n- **Cause:** The claims that rest on Code-Fix's reading of `deploy/scrape.yaml` are covered by their hedges. The root cause names F1 as unverified, and the causal chain says \"according to Code-Fix's reading\u2026 which nothing ran\" and \"likely.\"\n- **Ruled-out step:** The working holds. Metrics are present up to 09:54 with revision e283ba3 in place, and the rollback was confirmed with metrics readable again from 10:00.\n- **Closest call:** Contributing factor 2 says, without hedging, that a port name matching no port \"is not an error to the operator.\" I counted it as supported. It's what the `scrape.yaml` comment quoted in F1 says, and the `values-production.yaml` comment in S1 says the same thing. It's also general knowledge of how the operator behaves.\n\nThe \"had it been otherwise\" lines are what-ifs and weren't judged. Neither were the three action items.",
+      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01E7AcS9Y7KhJZAFzDegG6ec",
+      "id": "toolu_0124fniY6Ep7VGonJXaGDQ6E",
       "input": {
         "flags": [],
         "supported": [
           {
-            "quote": "For {duration}, the figures from the io-shop stopped reaching the monitoring system, though shoppers saw nothing wrong.",
+            "quote": "The ServiceMonitor in deploy/scrape.yaml picks the shop's scrape target by port name, and as main holds it, it asks for `metrics`.",
             "rows": [
-              "What a reader saw: Shoppers saw nothing wrong, but the shop's metrics stopped arriving",
-              "How long it lasted: 5m 41s {duration}",
+              "F1",
+              "S1"
+            ]
+          },
+          {
+            "quote": "The deploy renamed that port to `http-metrics` in deploy/values-production.yaml, so the name it asks for likely matched no port.",
+            "rows": [
+              "D1",
+              "P2",
+              "F1"
+            ]
+          },
+          {
+            "quote": "The operator was then left with an empty target list and raised no error, and collection stopped. It rests on F1, a reading of the source nothing ran, so it is unverified.",
+            "rows": [
+              "F1",
+              "T5",
               "AL1"
             ]
           },
           {
-            "quote": "A configuration change renamed the label the monitoring system uses to find the shop's figures.",
+            "quote": "A configuration change renamed the label the monitoring system uses to find the shop's figures, and the monitoring setup was likely still looking for the old name, so it stopped collecting them.",
             "rows": [
-              "Why, in plain words: A configuration change renamed the label",
               "D1",
-              "P2"
+              "S1",
+              "F1",
+              "T5"
             ]
           },
           {
-            "quote": "The monitoring setup was likely still looking for the old label, so it stopped collecting them.",
+            "quote": "Putting back what the repository's main branch holds would likely stop the shop's metrics from being collected again, and a port renamed in one deploy file but not the other could still go out with nothing seen to check it.",
             "rows": [
-              "Why, in plain words: ... the monitoring setup was likely still looking for the old label, so it stopped collecting them",
               "F1"
             ]
           },
           {
-            "quote": "Argus estimates the cost to the shop in takings at {customer_loss}.",
+            "quote": "Nobody using the shop was seen to hit a fault; the shop's metrics stopped being collected",
             "rows": [
-              "What it cost the shop in takings (estimated by Argus): none {customer_loss}"
+              "G46bc",
+              "Gbac1",
+              "Gad41",
+              "T5",
+              "AL1"
             ]
           },
           {
-            "quote": "Nobody was paged, because no on-call incident was linked to this one.",
+            "quote": "Nobody using the shop was seen to hit anything wrong. What was seen instead was that the shop's metrics stopped arriving and the MetricsAbsent alert fired.",
+            "rows": [
+              "G46bc",
+              "Gbac1",
+              "Gad41",
+              "T5",
+              "AL1"
+            ]
+          },
+          {
+            "quote": "The monitoring scrape stopped collecting the shop's metrics after the deploy of revision 9f4ad14 at {P2.1}. That deploy renamed metrics.portName in deploy/values-production.yaml from metrics to http-metrics, and that name is how the scrape config finds the metrics port.",
+            "rows": [
+              "P2",
+              "D1",
+              "S1",
+              "T5"
+            ]
+          },
+          {
+            "quote": "The earlier deploy of revision e283ba3: metrics were collected with it in place up to the minute before the onset, and the confirmed rollback that put it back brought the metrics back.",
+            "rows": [
+              "P1",
+              "T5",
+              "T18",
+              "T20",
+              "T21",
+              "D1"
+            ]
+          },
+          {
+            "quote": "The scrape config picks the metrics port by its name. According to Code-Fix's reading of deploy/scrape.yaml as main holds it, which nothing ran, it still asks for metrics. If so, after the rename it likely matched no port and had nothing to collect from.",
+            "rows": [
+              "S1",
+              "F1"
+            ]
+          },
+          {
+            "quote": "No check was seen that compares the port name the ServiceMonitor selects with metrics.portName before a change to the deploy files goes out. Code-Fix's reading says nothing checks it.",
+            "rows": [
+              "F1"
+            ]
+          },
+          {
+            "quote": "A port name that matches no port is not an error to the operator: it leaves an empty target list. No check was seen that flags a scrape left with no target after a sync, so the only sign was the series stopping.",
+            "rows": [
+              "F1",
+              "S1"
+            ]
+          },
+          {
+            "quote": "Nobody was paged: the alert was linked to no on-call incident.",
             "rows": [
               "Nobody was paged: no on-call incident was linked to this one."
-            ]
-          },
-          {
-            "quote": "Argus rolled back the deployment of io-shop. The rollback is confirmed and still in place, and automatic sync has been left off.",
-            "rows": [
-              "Argus: rolled back the deployment of io-shop - confirmed, still in place - automatic sync left off",
-              "M1"
-            ]
-          },
-          {
-            "quote": "Argus has also proposed a fix, which is open as a draft and has not been applied.",
-            "rows": [
-              "Argus: proposed a fix, PR #648 - opened as a draft",
-              "T21",
-              "F1"
             ]
           }
         ]
@@ -71,7 +129,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkHHq9itHtpDfaHtAU2x",
+  "id": "msg_011CiBCruaZiwSjr926fqdHi",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -81,15 +139,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 7230
+      "ephemeral_5m_input_tokens": 1537
     },
-    "cache_creation_input_tokens": 7230,
-    "cache_read_input_tokens": 2311,
+    "cache_creation_input_tokens": 1537,
+    "cache_read_input_tokens": 8708,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 974,
+    "output_tokens": 2614,
     "output_tokens_details": {
-      "thinking_tokens": 357
+      "thinking_tokens": 1131
     },
     "service_tier": "standard",
     "speed": "standard"

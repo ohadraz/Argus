@@ -2,24 +2,137 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQS+g8KEAgUGAI4AUIIdGhpbmtpbmcSDJjffEbGAHb+jW/ZPhoMyEWsOyCvzCrUHxxjIjAvnmNZfCmzmymKWoIoEmCMCWg2OQB3XjVWBls0yRvvxlH6DPZlTKe+eYuMCbaZ0a4qlw900zdfgoHby4Cvz97XeRvI5+4YkSjJpDSFFQxLakeUf15Ezss2JYuGG1a39vGG2LCpFQBc42rnU4pDgWHF4EyZ9sWfspuNO5sXF5Pl4C+n315XtIhLZVFUXq/gytkn3FVFum6Q00BVPjmfBY37Id3d6QXIsdTrESr1OTfd9p29F99z2NRLt0PDhF6osuqWwsI2deM9yhE9CiSsL7yXGji4vkKH7kTixDmFKpk0UdTcf0gvS8jdHGfS2paABxKfVZpo6TfUmvdztt7Z+Rbb74u6Zv12D1JclLrKy+yoHfsm9S8oToG2RDAHly8KiWvPTzlwwTni7+0JXHcDKZg39pRppg8YcE682/mgzIuw8bRuLnumcyhbAY/ALxIH9YWgECsCjrg/geeSztbr+tmyh7BxuXjkUZ5t1t9ghotUEGlyPBgulinmpOYGme90lCFdpz9duf7K/q9AIpgTdf3xLmO3G80kxNnZal7qRkrtoPdbCKlp9ZapEWGBKXcgzD7jRmFH5rsHu6Q7sDkao/+8ObfoZg+8QQw4YE/PaTuTqi2mOOoJyXFA/IkkcLLf2toXWYud2g9w/fANR9n7MgyCgDPsFCdGSq/DLpf68+7Aowqnr0kutjme0JcJuyfNeCgOeymXM4/u7R0uB/XX9FghZ9UmOogTOXsKhd2mxccfXUzeLqLX6Wp+akyOtDBoLOIAOE292WgGcrpL2Jdrqh0Q9xySyCZ6k5B3Utu0q6OWEE/oa9xL/4lbk1QMOgn0zfQGsejiyU0ieid76+NcjmOMM2mh1hBSYB/iuMWfOr9l6TEjswGordihAOm9oUT3YDG3thewfNmsUmlGqrhIX378FoswPgPGkfhUPzv4S+Zxm941Qg9FdfacDgl/+Vqe79EY6tgzOMREbo0YIxh2HAKRWe+gUBMfgolDgPZ52sKmOhuW7PJ6s5Z3guHzQYeVMTdjz2a02pUDsHrxLRQl51O+yYF8edc8JrUiWaXHx7Rxpgj8oRv3u7poOW8DMZSF/LRnuox3wO7E24HDe7ai8r0A7ny/JmJJa0SjwI8JbHpkxTXbesED2mhIn4wzdyvfLscKbfUafmauDZBWJ4USLgTL+ImsK/saRL4nSu/DIXQXA/1NCf+4OXonyd8eORPrkqi1KtTGQJMtLBBVHLZrZ4fJl8/AhkmG0trOL0XTWSGD9SbSx7ioWd0yJS/Z36IXir6GjDmO3RxoGFuV9olE/OdUSKRX4knFGUpsh3ttRokvl0k210fbUp2qs1gV7WZ9jNZbSUwm2FlQJW+OcNVR2S9Xsw4/W+LypnZ4cPLpKyxYeu7oBAP3zuWVOxp2Qw12xSjikDOn+5+hkNbTHpIrNTTcNg/KZyVYZsGOm4gohUR2/i3mfwdtilk6+0RU3El9O5gu1u3+AQF+9wSHXiipNufXwudh9lYy3jSBXLT1Zpq7oOGNsnyGHs3TcALLlt8ennQk/6QzVJNTQQTGU3cp9PbobTWmCFRI4GtzmauL20GsIKaAzd9K0oH9oenezuA2vKo92UsmAxb+PzwJekt4xpGriveB0jYr0A/w3mREaOyNNcDa93QN3J1PchSPCgfFyiqcl/r50cZhvFLckmka6iIQmjC3fepcID8nB2G7zBxqNB0+FXFIRsSgBfgf/qksXZ8xfPU4nAFs13hI1Oxk4BbEgRvtwIC+NclYcHJYNc2uxlcX2pWxFhG2VCKmSwH1pNHeh8YgRmOTH+Tw7kI/0G59B4nrI5EeVrF1NGlNExua3EjVvBKOYLSTQFnXvXB8MG2NI30tfHH6IbSvpJiqSD388AA68Kd356VObfB4wwn67cCPlHj1DK629KAqoxKlY7qXAGJ61oSbNSAN96Jojvna3TXeGgwg6gMnrAtKcuKvBf+jrt/niWN/PzSejQz2mHaLkn+2Lhs4Gw3RBV6wY7GS7DkRN0us+f2K0Ma5UmE+S7eFNUAm+AYAQJtNvG6xl5FlkpxzItFv6aRNpj7GKlf9LFFHFm22kKg39ltnGNB/rBWVQftG3avdwVLvelTDzDnoSlMYCAkKAIQreDzhbJ5wTW8mH3+PC7BKUiSVb8Fj9DvDCF4wYyNtusoQqnPLgosaAmkC966RN6JRkAJVwoUtjbtCLdUzDQx72k9xTNe9T0hMphVTqKJTmZUfpR2nLHOhyThj9czEmHVCfCLKEwkNzrZKqcRuXSPjXaPi9Z5Ly2zqbsukGz3BGEmd1wpIaxWNz6agOeDXkuTk1o6HPqo4xL7Fzr6TYg9AZTxvH+S8IGzRsRSa1+gC+VQwvUWbVmIbr1VymEUvJrZLsTsn7ELzs85nWSLnIba8KSfLjQf+uTQlt8AjPgACLRtqEnrLL0yTdPOtIYVm3/6j3l43zbA5EAJceUXf3wHFCk2B44yGUkmpl94FJNO450tp0cYqqJJExXCjXq7c0xlPjNmY8UNi08J6ElKlU+/pbPLA+RtTF62bQl0UdFInhyJH5r5/7FVE0kFrIyoGthSr0wsJtfMnuJKb+sV1oNVpYCE+lzniqRusoCMFH22dP9w7tjfRpwTKssjCcRsifIdQxA9LcYdUApMgtbvJkJcZ2xgB",
-      "thinking": "I'm drafting the overview without writing out any figures, using the {duration} and {customer_loss} placeholders instead. Nobody was paged, so the responder cost is zero. I'm weighing who was affected: the cause points to the account page being slow, so I'm considering whether to say \"some shoppers\" without being sure which ones.\n\nI'm settling on \"some shoppers found shop pages loading slowly, because the account page had become slow to respond,\" since the cause doesn't say exactly who was hit. For the resolution, Argus rolled the deployment back, it's still in place, and automatic syncing is left switched off. A draft fix has been opened but not run yet, and I'm leaving its number out to keep things simple.\n\n",
+      "signature": "CAQShQYKEAgkGAI4AUIIdGhpbmtpbmcSDAqhcXOJ+/obJYD72RoMGLFScAJUk9QpWNMaIjBRmSPVbYJhbi3VNer1qibm87SQUgCtMcCxgvpfEVUIVRQlkc7X6PS9SUcWTPkRFacqogXvqG9R7aXJqmv9HBq5LNbdBU6QYix9DgtSLpn5UE7dMK/6OYiUN8de0yD9msfj1cCBSB7XNVrK3vo+AfhQG851ssvA40nBrWHhKlgVuy3cpcqj3cmb7RrJvh67KMrAXxGlrUxgDat/8/+R4e6BEVDBacxE8n0UZ7lIPSuaUmmS6pEHlv18PmIC7CtEpa+5ker1xMoN6PSN5iZ3pjWtZwwTjsuj7wlNsFrjkMyHZsibRnIpVeN6YMVWdY0b6BmoVXTaZR0ucTYiiSF7v2YXMGgRqaEI00sc5FoKr5R/WJUyrsLOsyrVbpqNgj56ff4RWuAf2TIQovcov9kpOUmlbuUsw4/XznOc4ewhTywOK68xDcFFCjQ3HTtgvNYnejwC5v0/UGBk3rktth7bDjdFdExoXerYnFP1ppX9fwzkW16ViCmz8r1qAcSsy+yRQ7CWyq1sH9UiM8apycH9NK/xwkhMn2ofO8rX9aS5dLA8qOzqkVBOjhAgOhJ4immWDCQcn4LVnNHn6lTi+BWFrqCLnQCor2mMtW7S7EqEjDCSYg7uUPJRun76AGlTzG0x1JMX+RV0xTejY6tdkR3TwelrBoFfG0To0LxJ6AITgHgjuJOjwa4OLlYsKX8Qg5en+qWQmzkAUmW7vyx8ftUJldhBI1+Bf3GN6by96ozdwaWRfcE79m9QCJpvtM8sAWPPHPiHg2wiAT/QN4Fyn/j6LvWID9NOFgJR30Bhx5+T6ogeIT15XB0hgbt+eFHElyJDw3CRbdjTpPgsz4Oh83ffY53LK+nUjheKM+HTFfYMoAQ7/1dqPE8pV7urKx1ogeyBXieqANcDLYxyJFtsIkucylAcMzCtf8cBEXNCBboJCMkLpyDDSD8si0EK7wKn6j7+uF8Xui3C+hgB",
+      "thinking": "I'm removing the revision name from root_cause, then checking the chain steps. Step 3 doesn't name the revision, so it's fine, and the plain-language wording is fine too.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01Mjnvcj9J44VwXpM9rCfxxZ",
+      "id": "toolu_01C7ZEhMJHuFKfv6zizqueUG",
       "input": {
-        "overview": "For {duration}, some shoppers on io-shop found shop pages loading slowly. A software update changed how the shop works out a shopper's average spend per item. Before the update, the shop read a total it already held. After it, the shop added up the shopper's past purchases again once for every purchase they had made, and this made the account page slow to respond. Argus estimates the cost to the shop in takings at {customer_loss}. Nobody was paged, and no on-call incident was linked to this one. Argus ended the incident by rolling back the update to io-shop. The rollback is confirmed and still in place, and automatic syncing has been left switched off. Argus has also proposed a permanent fix, but it is still a draft and has not been put into use."
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Add a performance test to the io-shop CI that builds the account page's spend figures for accounts with long purchase histories, and fails when the work grows faster than the number of purchases.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Roll io-shop deploys out to a canary first, and stop the rollout automatically when p95 latency on the canary rises above that of the replicas still on the old revision.",
+            "type": "prevent"
+          },
+          {
+            "answers": [],
+            "item": "Route HighLatency alerts on io-shop to an on-call rotation so that a person is paged when they fire.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1",
+              "T5",
+              "T6"
+            ],
+            "ruled_out": [],
+            "step": "Shoppers' requests to io-shop became slow. The time taken by its slowest requests rose far above its usual level from the onset at {T6.2}, but no more requests failed than before."
+          },
+          {
+            "cites": [
+              "P2",
+              "T14"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T5",
+                  "T6"
+                ],
+                "what": "Deploy P1 of revision 70dbcfde2b549d110a3817d92d60b6dd9786e78b at {P1.1}. The metrics read show the service healthy with it in place until the onset at {T6.2}."
+              },
+              {
+                "cites": [
+                  "T17",
+                  "T9"
+                ],
+                "what": "A feature-flag change. The flag provider showed {T17.2} flag changes by anyone but Argus in the {T17.3} hour before {T17.4}, and the read of production changes returned no flags."
+              },
+              {
+                "cites": [
+                  "Gbac1",
+                  "G46bc"
+                ],
+                "what": "The account-page errors and client disconnects in the logs. They were already being logged before the onset, the error rate peaked first at {Gbac1.7}, before the onset, and no more requests failed while the service was slow than before."
+              }
+            ],
+            "step": "io-shop was running revision 5e07d73148d0a704b8fefe5f379bc652bb773655, which deploy P2 put out at {P2.1}. As of {T14.1}, all {T14.2} replicas ran it."
+          },
+          {
+            "cites": [
+              "D1",
+              "S1"
+            ],
+            "ruled_out": [],
+            "step": "That revision changed average_spend_per_item, the lifetime average-spend figure that render_spend_summary returns for the account page when a request is in neither rollout. The function now sums the purchase list up to each purchase, once for every purchase, instead of reading the total the account already carries, so building the page takes much more work for shoppers with many purchases."
+          }
+        ],
+        "cause_in_plain_words": "A code change made the shop work out each shopper's total spending over and over, once for every purchase in their history, instead of reading the total it already kept, and that slowed the shop's responses.",
+        "cause_rests_on_an_unrun_reading": false,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "No performance check was seen before the deploy. The tests the change added and kept check the figure's correctness only, on accounts with a handful of purchases, so how the work grows with a long purchase history was never tested.",
+            "had_it_been_otherwise": "A check that built the figure for an account with a long purchase history would have shown the quadratic work before the revision reached production, and the change would not have shipped.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "The revision reached every replica of io-shop. No canary stage or latency-gated rollout was seen that could have held it on a few replicas.",
+            "had_it_been_otherwise": "A rollout that stopped on rising latency would have kept the slow revision on a few replicas, so fewer requests would have been slowed and the slowdown would have been found sooner.",
+            "label": "CF-2"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent tied the slowdown to the deploy of revision 5e07d73148d0a704b8fefe5f379bc652bb773655 and formed candidate C1.",
+              "timed_by": "T15"
+            },
+            {
+              "item": "The Mitigator rolled back the io-shop deployment to act on C1.",
+              "timed_by": "T20"
+            },
+            {
+              "item": "The Mitigator saw that the service was no longer at the incident's level and judged the rollback confirmed.",
+              "timed_by": "T23"
+            },
+            {
+              "item": "The Code-Fix Agent proposed a fix as draft pull request #706 for a person to review.",
+              "timed_by": "T25"
+            }
+          ],
+          "went_wrong": [
+            "Nobody was paged: no on-call incident was linked to the HighLatency alert on io-shop."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "The change rewrote average_spend_per_item, the lifetime average-spend figure that render_spend_summary returns for the account page when a request is in neither rollout. It now loops over the shopper's purchases and, on every pass, copies the purchase list up to that point and sums it again, instead of reading account.total_cents. Each render's work therefore grows quadratically with the number of purchases, and only the value from the last pass is ever used.",
+        "still_at_risk": "A deploy from the repository as it stood, or automatic sync turned back on before the fix lands, could put the slow revision back into production.",
+        "symptom": "Shoppers' requests to the shop became slow"
       },
-      "name": "submit_executive_overview",
+      "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011Chk9SuMZDuzUB7z9ykasA",
+  "id": "msg_011CiBBz5yxc8nVGVPDsBynf",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -29,15 +142,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 1023
+      "ephemeral_5m_input_tokens": 2020
     },
-    "cache_creation_input_tokens": 1023,
-    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 2020,
+    "cache_read_input_tokens": 13690,
     "inference_geo": "global",
-    "input_tokens": 4,
-    "output_tokens": 784,
+    "input_tokens": 2,
+    "output_tokens": 1976,
     "output_tokens_details": {
-      "thinking_tokens": 503
+      "thinking_tokens": 50
     },
     "service_tier": "standard",
     "speed": "standard"

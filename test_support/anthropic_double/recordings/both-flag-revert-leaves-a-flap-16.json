@@ -1,0 +1,40 @@
+{
+  "container": null,
+  "content": [
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_015Wdi9rMsExQFUWRYCdYCwu",
+      "input": {
+        "overview": "On io-shop, account pages failed for some shoppers after a new monthly spending summary was switched on. The cause is likely that the summary divides by the number of items a shopper has bought this month, which is zero for shoppers who have bought nothing yet this month, so those shoppers' pages broke. The problem lasted {duration}, and Argus estimates it cost the shop {customer_loss} in lost takings. Nobody on call was paged for this incident. Argus switched off the monthly-spend-feature setting, but that did not help, so Argus switched it back on. Argus has also proposed a fix in PR #690. That fix is still a draft and has not been applied."
+      },
+      "name": "submit_executive_overview",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011Ci29tvej96HBcYiu8guzZ",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 403
+    },
+    "cache_creation_input_tokens": 403,
+    "cache_read_input_tokens": 1055,
+    "inference_geo": "global",
+    "input_tokens": 2,
+    "output_tokens": 260,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

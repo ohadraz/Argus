@@ -2,48 +2,65 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQS0wUKEAgUGAI4AUIIdGhpbmtpbmcSDG+fXKHopXS84eOEcxoMdEvB8ucNXtYS13iAIjCqfORxakgBz5Ch7LeJm7V6OVT4s6TANaiDqN2DNCdOTzIHva11JaHeBqeg0H2RWuYq8AQ3hSIK43ORhywUxN7eti6kokGg9aH8uTyF/jt3VQzDk1znUAE98K+WiFRUVnU0vEawP3p+0ZiZTB9WugGSisshu5s3WHpNGBeN8kZJB4gdysyTVXD3a3ixRk+Z9X0orXlqUrGabX8mYpLCFngypXVyBzWrz1ROZ2JrccxcRq/pCJdpdATdbUwXg/oU29BsnMcPFmL3wwknvP72N94rRQGq1SUd+cAVEoFYjAAYLY62YaiH9K8JuuZ7QrM8fb1YaN484tiNXwcpmQY2CSnfzcyduBQZeiIQfb/Nmh0HTuRPULOiIK0uOZB6c+MHodIdm5AB2+sPacDNMrgMUahktbYVy9n051R5HTw+wT6p8WskDQxqQckfCvdY5CaCCGmC4wCvgFG12ukr+bPx9cpR7R5N78dS9npEENbK1EHeVc7gr9yuV241J3sa1v6iC7pxk5MZ51nLFXm27/9eAth869dZ2e56rj9GpFQItBc45W9EPg9k61rbgRc6E63eMghsnwkAd+StipQvYdzTk+2vUI808+yJpHBPnWcFyWl7ZrD0RF+3x1gd//mKxs6UtPldxKM4qnNWH1tdC44wnun4Jsx7meUmlWyy0TCt/QFOmq2oT2RIiFULbJcn1QJNEUv4aQMVxJWrK4tlNichlqJ25NUQWNeuAG2UJPsdnuEyrBq3GDNMGFNrUuAwHU3eVycQSLiLu4TFNOLJWyYBuohSkhVfJx01LGRKPPZlyYFgbT1RJ9f9+wO6ogmyPDo3idjAoqWvnrTbd/m1sFZuIdUXbANcpEkiJiOWnR1078pVbGy/bD2t95gq2TT+v8qurrd277QYAQ==",
-      "thinking": "I need to tighten two claims, and I'll also soften the \"Every purchase\" line in still_at_risk with a hedge. The CF-1 \"had_it_been_otherwise\" item is fine as it stands.\n\n",
+      "signature": "CAQS8gYKEAgkGAI4AUIIdGhpbmtpbmcSDII3pYEcCAO7NRRbPhoMSLcj6vYaCu2JbCnzIjAhUZH9IC5S/f8Rbxr2VD301X/Ug5FYFrAhGcfPnkkleGZV6r5AfD0Tqnns/Jn1tacqjwZcj921bVhhqzE79ETriOOZQt3IvvqdpojtrkNn3W4NA/opwQskj8dPaXQ2Lrdc/tOESh7hHeuEqENIZI1n0Pvy+LbMcXC4n7cN5nfAEXMdMt8eUL1/LfW+PpNLgYEOAIP+Bpj1AHAZLS99XPAqzmDnwbdRCrUNaK5UZSti8And9qYcfejViqaTLbV5Mt61ZgxCwHJoUDIFNOmtw8P9Rx5UANCN13TKdGl+SrXOOjKpbg3W7WvpY6J1NU44OSsK1S82XUTARDU9m98ZnkzM5/Xq426J+JZm2b9gDs97RnC948iNs6CWMkSwpoWKP/AiLH5O20desr0v6+V4iSmic4erd2234nOgDutlD4IDt/FnRTDeAifPtxudf/WWXNdJxiMjUUqk9hqHvPRUypTUIcuwnnquZZK6iSG7SuWi1eFra8NnPFTJ/lLNQIKkbPtkgsw0Z/pjVETuJ3llYsw0qQq/W/6Lrqxryb6MSosYS6tZA7EYXuO/dJv8kgDWjmpp4Qx7GSdzPoF1g+iCbjW3UOmWObfkKnR4Hs9Q15a19K88UGbz76/mSZ8iNLd14ZJ1RIEPp1ZifIO/dlqDQBy5G5OYa5iqIgPn9QZRLpg0sH7+dxGcsUmCrGvAC1jlPL287L4gPegD/hC9wyGgf/EBq6o6rvD1MLf4Yow2vx/ypzZ/z6MLGZTECccy4a6lOBSCbNCBt9lw07lbuqEGsAAI9Ra8xWcxUC6+AqylCyQX2lDDpDJqdUwHyuc6hpoSQmPon4l8cwgvWBxzeCB9+eCb0XUasJC/K0GkegJTCt9uw5KyYD63gzmJdgSgF/nnZdN8fTBLkh1C4zt8jj2cxcdQkHqWQzfiekL3nsVO4qIw6u2f+4AaHWMBgp3PBHHrGN9BilQNqLk7zeIrGUT3g+a9wH7+hmuhAqU1YaBzglYCKBXUy20N/MaBjLSMzBBYEJ1EnbYnlJ1TXM8pkwkWpiZRdefs0HYCzTCr7oIfA1OmQCCLp4ALPpu46M5d62Iz5LZQ0xLyzQAyk4CL2Wtv37gpAQ8YAQ==",
+      "thinking": "I'm going to fix the root_cause line so it doesn't name a revision, and stop summarizing the U rows as one block. I'll either drop the \"meanwhile\" sentence or describe each row on its own, keeping the explanation to the mechanism. I also want to check the rest of the text for any other revision names; root_cause is the only one flagged, so the remainder can stay as it is.\n\n",
       "type": "thinking"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_0119zn4aSv8QzDY227eeBrUQ",
+      "id": "toolu_01WmeRUZYytRq7X986QxgEpG",
       "input": {
         "action_items": [
           {
             "answers": [
               "CF-1"
             ],
-            "item": "Add a test, run on every change before deploy, that records purchases in the current month and in an earlier month through both record_purchase and record_purchase_deriving_the_month, and asserts that reconcile_monthly_totals reports nothing.",
+            "item": "Make a reconciliation test a required pre-deploy check for every change to how purchases or accounts are written: record purchases through record_a_purchase with derive_the_month both true and false, then require reconcile_monthly_totals to report no disagreement.",
             "type": "prevent"
           },
           {
             "answers": [
               "CF-2"
             ],
-            "item": "Add a review-checklist step: a change that stops writing a stored field must list the code that uses the field and either keep the field in step or change that code in the same change.",
-            "type": "process"
+            "item": "Run the spend-integrity check automatically after every io-shop deploy.",
+            "type": "detect"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Run the spend-integrity check on a much shorter schedule than it runs now.",
+            "type": "detect"
           },
           {
             "answers": [
               "CF-3"
             ],
-            "item": "Run the spend-integrity reconciliation after every io-shop deploy and on a short schedule, instead of only every {A5} days.",
-            "type": "detect"
+            "item": "Route SpendTotalsDoNotReconcile to on-call paging so that a person is paged when it fires.",
+            "type": "process"
           },
           {
             "answers": [
               "CF-4"
             ],
-            "item": "Link SpendTotalsDoNotReconcile to the io-shop on-call rotation so that it pages a person when it fires.",
-            "type": "detect"
+            "item": "Block production deploys of io-shop revisions that are not in main's history.",
+            "type": "process"
           },
           {
             "answers": [],
-            "item": "Export the affected accounts, run the repair script proposed in PR #646 in its default report-only mode, review its list, then write the corrected month totals and load them back before the month rolls over.",
+            "item": "Deploy a revision that carries the PR #701 fix to io-shop once it is merged. Revision 26f1d7e2 is not in main's history, so merging alone does not change what runs.",
+            "type": "mitigate"
+          },
+          {
+            "answers": [],
+            "item": "Keep derive_the_month off for every shopper while io-shop is rolled back to 4c810f22 and until a deploy carries a fix. D1 changes only record_purchase, so at 4c810f22 record_purchase_deriving_the_month also leaves the month total unmoved.",
+            "type": "mitigate"
+          },
+          {
+            "answers": [],
+            "item": "Rewrite the stored month totals written short since the deploy. Start from the draft repair script scripts/repair_monthly_totals_2026_12_12.py in PR #701, and have a person look at the disagreements it leaves untouched.",
             "type": "mitigate"
           }
         ],
@@ -53,7 +70,7 @@
               "AL1"
             ],
             "ruled_out": [],
-            "step": "Shoppers' stored month-to-date spend totals no longer matched the purchases behind them. The shop's spend-integrity check found the totals short."
+            "step": "The stored spending totals of the shoppers the spend-integrity check looked at no longer reconciled with the purchases behind them: the stored totals were short. The record does not show any shopper reporting it."
           },
           {
             "cites": [
@@ -62,7 +79,7 @@
               "U5"
             ],
             "ruled_out": [],
-            "step": "Recording a purchase on the revision that ran added the purchase to the account and moved the lifetime total, but left total_this_month_cents where it was. This was true on both write paths, record_purchase and record_purchase_deriving_the_month. The reconciliation check compares that stored figure with the sum of the purchases marked in_current_month, so each new purchase in the current month widened the gap it reports."
+            "step": "Those shoppers' stored month total (total_this_month_cents) was not being raised when they bought something in the current month. The reconciliation check compares that stored figure with the sum of their current-month purchases, so the gap grew with every such purchase."
           },
           {
             "cites": [
@@ -77,53 +94,51 @@
                   "P1",
                   "P2"
                 ],
-                "what": "The earlier deploy of 4c810f22894e612ced87f5ee3f3062dfeb785050 at {P1.1}: the alert dates the oldest affected purchase at {A4}, after the later deploy at {P2.1}."
+                "what": "The earlier deploy of revision 4c810f22 (P1): the alert dates the oldest affected purchase at {A4}, after revision 26f1d7e2 was deployed at {P2.1}."
               },
               {
                 "cites": [
                   "T16"
                 ],
-                "what": "A flag change selecting the derive-the-month write path: the flag provider's history showed no flag changes by anyone but Argus in the window read around the onset."
+                "what": "A flag change: the flag provider's history shows no flag changes by anyone but Argus in the window before Dec 12 09:47 {T16.5}."
               }
             ],
-            "step": "The deploy of revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 at {P2.1} removed the addition to total_this_month_cents from record_purchase. When read at {T13.1}, every replica was running that revision."
+            "step": "Purchases were being written by revision 26f1d7e2, deployed at {P2.1} (P2). Its diff removes the month-total update from record_purchase (D1). As of {T13.1}, all {T13.2} replicas ran that revision (T13)."
           },
           {
             "cites": [
-              "D1",
               "S1",
-              "U3",
-              "U4"
+              "D1"
             ],
             "ruled_out": [],
-            "step": "The change stopped storing the month total, on the idea that it could be worked out from the purchases on demand, but left the field on the account. The reconciliation check still compares it with the sum of this month's purchases, and the monthly statement still reads it as the month's total."
+            "step": "At that revision neither write path moves the month total: record_purchase no longer adds to it, and record_purchase_deriving_the_month, which record_a_purchase picks when derive_the_month is true, leaves it as it was too. So whichever way a shopper's flag was set, the stored month total stayed put while their current-month purchases grew."
           }
         ],
-        "cause_in_plain_words": "A software update changed how purchases are recorded so that each shopper's stored total for the month stopped going up with new purchases made this month, while other parts of the shop still use that stored total.",
+        "cause_in_plain_words": "A code change released to the shop stopped updating each shopper's saved total of what they had spent this month when they bought something, so those saved totals fell behind the purchases they are supposed to add up to.",
         "cause_rests_on_an_unrun_reading": false,
         "contributing_factors": [
           {
             "addressed_by": [],
-            "factor": "No test or pre-deploy check was seen that records a purchase through each write path and checks that the stored month total still reconciles with the purchases. The change went out without one being seen.",
-            "had_it_been_otherwise": "Such a test would have failed on the change before it was deployed, and the month totals would not have been written short.",
+            "factor": "No test or pre-deploy check was seen that records a purchase and checks that the stored month total still agrees with the account's current-month purchases. The diff removed the month-total write without such a check catching it.",
+            "had_it_been_otherwise": "The change to record_purchase would have failed that check before revision 26f1d7e2 reached production, and no totals would have been written short.",
             "label": "CF-1"
           },
           {
             "addressed_by": [],
-            "factor": "No review check was seen that weighed a change that stops writing a stored field against the code that still uses that field: the monthly statement, the spend summary and the reconciliation check.",
-            "had_it_been_otherwise": "The review would have flagged that other code still uses total_this_month_cents, and the change would have kept the field in step or changed that code first.",
+            "factor": "The spend-integrity check, which found the mismatch, runs only every {A5} days. No other check on the stored totals was seen.",
+            "had_it_been_otherwise": "With a check run after the deploy or far more often, the mismatch would have been caught soon after the onset, and far fewer totals would have been written short.",
             "label": "CF-2"
           },
           {
             "addressed_by": [],
-            "factor": "The fault was found only by the spend-integrity check, which runs every {A5} days. No other check on the stored totals was seen.",
-            "had_it_been_otherwise": "A check that ran after each deploy or on a short schedule would have caught the short totals soon after the deploy, and far fewer purchases would have been recorded against a stale total.",
+            "factor": "No on-call person was paged for SpendTotalsDoNotReconcile: no on-call incident was linked to the alert.",
+            "had_it_been_otherwise": "A person would have been engaged to take the recommended rollback or deploy a fix, rather than the fault waiting on a recommendation.",
             "label": "CF-3"
           },
           {
             "addressed_by": [],
-            "factor": "Nobody was paged: the SpendTotalsDoNotReconcile alert had no on-call incident linked to it.",
-            "had_it_been_otherwise": "A person would have been told when the alert fired and could have taken up the rollback Argus left for a person, shortening the time more purchases were written against a stale total.",
+            "factor": "The revision deployed to production, 26f1d7e2, is not in main's history. No check was seen that keeps production deploys to revisions that have reached main.",
+            "had_it_been_otherwise": "The change would have had to reach main, and whatever review main requires, before it could run in production.",
             "label": "CF-4"
           }
         ],
@@ -131,39 +146,37 @@
           "got_lucky": [],
           "went_well": [
             {
-              "item": "The Investigator Agent placed the start of the incident at {T6.2}, in line with the oldest affected purchase the alert reports.",
-              "timed_by": "T6"
+              "item": "The Investigator Agent read what the deployment of revision 26f1d7e2 changed, and that diff shows the month-total write removed from record_purchase.",
+              "timed_by": "T12"
             },
             {
-              "item": "The Investigator Agent read the deployment's diff and how far it had rolled out, which tied the fault to the revision running on every replica.",
-              "timed_by": "T13"
+              "item": "The Investigator Agent formed C1, which named the dropped month-total write in revision 26f1d7e2, as its best candidate.",
+              "timed_by": "T14"
             },
             {
-              "item": "Argus read the flag provider's history and found no flag changes by anyone else around the onset, which ruled out a flag flip.",
+              "item": "Argus read the flag provider's history, which showed no flag changes by anyone else before the onset, ruling out a flag change as the trigger.",
               "timed_by": "T16"
             },
             {
-              "item": "Argus declined to roll io-shop back by itself, because nothing would show inside its wait whether a rollback had worked, and left the rollback for a person.",
-              "timed_by": "T18"
-            },
-            {
-              "item": "The Code-Fix Agent proposed a fix as draft pull request #646.",
+              "item": "The Code-Fix Agent proposed a fix and a repair script as draft pull request #701.",
               "timed_by": "T21"
             }
           ],
-          "went_wrong": []
+          "went_wrong": [
+            "The candidates described only the change to record_purchase. None of them noted that record_purchase_deriving_the_month also leaves the month total unmoved, so the recommended rollback to 4c810f22 restores month-total writes only for purchases recorded with derive_the_month false."
+          ]
         },
         "reaches_a_cause": true,
-        "root_cause": "The change removed the addition to total_this_month_cents from record_purchase, and record_purchase_deriving_the_month does not move that field either, yet the field stayed on the account and is still used. render_monthly_statement reads it as month_total_cents, and _compared_with_usual reads it as this_month_cents. the_mean_purchase_this_month divides it by len(bought), and average_spend_per_item_this_month divides it by len(bought_this_month). reconcile_monthly_totals compares it with the sum of the purchases marked in_current_month. So every current-month purchase recorded since the change has left the stored figure further behind that sum.",
-        "still_at_risk": "Every current-month purchase recorded on the running revision could still leave a shopper's stored month total short, the totals already written short stay wrong until someone repairs them, and the same fault could come back through the derive-the-month write path whenever that path is selected.",
-        "symptom": "Shoppers' stored month-to-date spend totals fell behind the purchases they had made"
+        "root_cause": "The change removed the month-total update from record_purchase in src/io_shop/purchase_ledger.py, so it now adds the purchase and its price to the lifetime total but leaves total_this_month_cents as it was. The other write path, record_purchase_deriving_the_month (which record_a_purchase picks when derive_the_month is true), also leaves it unmoved. So every current-month purchase left that shopper's stored month total further short of the sum of their current-month purchases.",
+        "still_at_risk": "While revision 26f1d7e2 runs, each further current-month purchase can leave another stored month total short of its purchases, and the totals already written short stay wrong for the monthly statement and spend-summary code that reads or divides with the stored figure.",
+        "symptom": "Shoppers' stored spending totals fell short of the purchases behind them"
       },
       "name": "submit_postmortem",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkGRe1MrpcA3sGDE3hJy",
+  "id": "msg_011CiB2QihpbmtgRjZvt8tSS",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -173,15 +186,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 2756
+      "ephemeral_5m_input_tokens": 3140
     },
-    "cache_creation_input_tokens": 2756,
-    "cache_read_input_tokens": 16040,
+    "cache_creation_input_tokens": 3140,
+    "cache_read_input_tokens": 13275,
     "inference_geo": "global",
     "input_tokens": 2,
-    "output_tokens": 2557,
+    "output_tokens": 2753,
     "output_tokens_details": {
-      "thinking_tokens": 52
+      "thinking_tokens": 91
     },
     "service_tier": "standard",
     "speed": "standard"

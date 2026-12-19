@@ -1,0 +1,67 @@
+{
+  "cache_control": {
+    "type": "ephemeral"
+  },
+  "max_tokens": 16000,
+  "messages": [
+    {
+      "content": "Write the overview of the executive synopsis for the incident on io-shop below: a short paragraph in plain words, for the people who lead the company rather than the engineers who responded - what happened, how long it lasted, what it cost the business and the people who responded, and how it was resolved.\n\nWhat a reader saw: Nobody using the shop saw anything wrong; its metrics stopped reaching monitoring\nWhy, in plain words: A planned configuration change renamed the label the shop's monitoring uses to find where to collect the shop's measurements, but the monitoring setup still looked for the old label, so it found nothing to collect.\n\nFigures:\n- How long it lasted: at least 6m 59s {duration}\n- What it cost the shop in takings (estimated by Argus): none so far {customer_loss}\n- Nobody was paged: no on-call incident was linked to this one.\n\nWhat was done to end it:\n- Argus: refused to act on a suspected cause - the only action that would test the candidate undoes a change that was made on purpose - not taken\n- Argus: proposed a fix, PR #700 - opened as a draft\n\nName {duration} and {customer_loss} in your overview.\nWrite no figure yourself - not in digits, not spelled out, and not as a word that sizes it (\"a brief outage\", \"a minor loss\", \"tripled\"). Where a figure goes, write its name, braces and all, and the synopsis writes the figure in.\nSay nothing about how the incident was resolved beyond what the list of what was done says: a draft fix has not run, and nothing it would do has happened.\nSpeak of Argus by name, never as \"we\", \"our\" or \"us\": Argus is the system that responded, and each line of what was done says who did it.\nWhere you say who was affected, say which ones, as the cause does, or that some were, where it does not say which - never how many, and never all of them, where the cause does not say all.\nKeep \"likely\" on what the cause says is likely, and only there.\n\nCall submit_executive_overview with your overview.",
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "id": "toolu_01PyLk3AVBpcpBRxkmLwF73m",
+          "input": {
+            "overview": "The io-shop online shop kept serving customers as normal and nobody using it saw anything wrong, but the shop's measurements stopped reaching the company's monitoring for {duration}. The cause was a planned configuration change. It renamed the label that monitoring uses to find where to collect the shop's measurements. Monitoring still looked for the old label, so it found nothing to collect. Argus estimates the cost to the shop in lost takings at {customer_loss}. Nobody was paged, so no on-call staff were called out. Argus decided not to test its suspected cause, because the only way to test it was to undo a change that had been made on purpose. Instead, Argus opened a proposed fix as a draft. That fix has not been applied, so the problem has not been resolved yet."
+          },
+          "name": "submit_executive_overview",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": "Your overview was not accepted:\n  - correct or hedge this claim; keep everything else: \"The io-shop online shop kept serving customers as normal\" - The record holds this only as far as the service's logs show, which reach only to 11:32 UTC, and the alert says nothing about whether the shop was well, so normal service is stated as certain where the record only suggests it. (against AL1, Gbac1)\n\nCall submit_executive_overview again with the whole overview, corrected.",
+          "is_error": true,
+          "tool_use_id": "toolu_01PyLk3AVBpcpBRxkmLwF73m",
+          "type": "tool_result"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "claude-opus-5-5",
+  "output_config": {
+    "effort": "high"
+  },
+  "thinking": {
+    "display": "summarized",
+    "type": "adaptive"
+  },
+  "tool_choice": {
+    "disable_parallel_tool_use": true,
+    "type": "auto"
+  },
+  "tools": [
+    {
+      "description": "Submit the overview of the executive synopsis: one short paragraph in plain words, naming figures rather than writing them.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "overview": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "overview"
+        ],
+        "type": "object"
+      },
+      "name": "submit_executive_overview",
+      "strict": true
+    }
+  ]
+}

@@ -2,82 +2,166 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm checking each overview claim against its source. The first, about the shop being slow for some shoppers over the stated duration, matches the reader-facing line and the duration. The second, about the shop giving back capacity and easing load as traffic grew, is backed by the cause line. The third, that each time it fell back to too little capacity to answer shoppers quickly, is the one I still need to trace.\n\nI'm going back over the third claim: whether the \"too little capacity\" fallback is really backed by the record, since the cause line hedged it with \"likely.\" The capacity does flip between 3 and 6 cores, and the slow minutes line up with the 3-core ones, so I'll accept it as supported.\n\nI'm checking the remaining overview claims against their sources: the minimum capacity raised for io-shop's scaling, the confirmation that the change held, automatic sync left off, and the draft fix in PR #641, which hasn't been applied yet.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking the root-cause claim against the attributed reading: the controller is set to {F1.1}, and with that setting it can remove io-shop capacity on the reading right after adding it, a point the document hedges as unverified and ties to F1.\n\nI'm checking the remaining causal claims against the series and the confirmed mitigation, and the claim that io-shop had fewer replicas than its load needed looks like a reasonable inference from the floor being raised from 3 to 6.\n\nI'm checking whether the record actually backs the claim that the setting was already in place before the onset, since the only evidence for that is Code-Fix's reading, and the absence of a production change in the window doesn't by itself show it.\n\nI'm checking whether the record really shows the setting was in production before the onset, since what I have is Code-Fix's reading of the repository, and the absence of a deploy in the day before 14:10 doesn't prove what was running, especially with automatic sync turned off.\n\nI'm checking whether the record really shows the setting was in production before the onset, and the no-change finding covers the day before, but the setting being in place is still Code-Fix's reading of the repository, which isn't the same as what was running.\n\nI'm checking whether the record backs the claim that io-shop's floor of 3 replicas was too few for its load, and the raise to 6 that was confirmed and followed by recovery at 14:18 points that way.\n\nChecking the io-shop floor claim against the record: the raise from 3 to 6 replicas was confirmed and recovery followed at 14:18, so the claim that 3 replicas was too few holds. The one inconsistency I'll note is that cpu_limit_cores is in cores, while the record is reasoning in replicas.\n\n",
       "type": "thinking"
     },
     {
-      "text": "I found no claims to flag: all nine statements in the overview are backed by the record.\n\n- **The split cause sentence:** the overview moves \"Each time, it fell back to too little capacity to answer shoppers quickly\" into a sentence of its own, without \"likely\". I still counted it as supported. The fall back to too few replicas is something the metrics showed (C1: capacity flipping between 3.0 and 6.0 cores, with the 3-core minutes slow). Only the reason behind it is held as likely, and that part keeps its \"likely\" in the sentence before.\n- **\"Lasting fix\":** I read this as plain wording for PR #641. The record lists it as Argus's proposed fix, opened as a draft that nothing has run.",
+      "text": "I found nothing to flag: every claim in the document is backed by the record.\n\n- **Root cause and plain-words cause:** These are credited to Code-Fix's reading of the production values file or hedged (\"likely\", \"unverified\"). Code-Fix's finding (F1) supports them.\n- **Replica claims:** \"Fewer replicas than the load needed\" and \"too few for the load\" are stated as fact. They rest on three rows together: 3 replicas recorded (T7), the floor raised from 3 to 6 (T21), and that action judged confirmed (T20).\n- **\"The setting was already in place before the onset\":** This was the closest call. Taken alone, it is Code-Fix's statement presented as the record's. But no deploys or flag changes came back for the day before the onset (T9, T14), and the field is hedged and credited to Code-Fix, so I let it stand.\n- **The two \"had it been otherwise\" sentences:** I judged only what they say actually happened, that the automated response ended the slowdown. T19\u2013T21 back that.\n- **Not judged:** The action items are proposals. There is no went_wrong field, so none of its exclusions applied.",
       "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_012JsWZaJEeq1sBHkJCn9ero",
+      "id": "toolu_01R7KnzGLbchHxZq6i7gSXKX",
       "input": {
         "flags": [],
         "supported": [
           {
-            "quote": "For {duration}, the shop was slow to respond for some shoppers on io-shop.",
+            "quote": "According to Code-Fix's reading of deploy/values-production.yaml, the production autoscaler's scale-down stabilization window (`autoscaling.scaleDownStabilizationSeconds`) is set to {F1.1}.",
             "rows": [
-              "What a reader saw: Shop requests slowed down for shoppers",
-              "How long it lasted: 8m 0s {duration}"
+              "F1"
             ]
           },
           {
-            "quote": "When traffic grew, the shop's automatic scaling likely gave back the extra capacity it had just added as soon as that capacity eased the load.",
+            "quote": "With that setting, the controller acts only on its current reading, so it can remove io-shop capacity on the reading straight after it added it.",
             "rows": [
-              "Why, in plain words: When traffic grew, the shop's automatic scaling likely gave back the extra capacity",
+              "F1"
+            ]
+          },
+          {
+            "quote": "That leaves some minutes served by fewer replicas than the load needs, and responses slow down in those minutes.",
+            "rows": [
+              "F1",
               "C1"
             ]
           },
           {
-            "quote": "Each time, it fell back to too little capacity to answer shoppers quickly.",
+            "quote": "It rests on F1, a reading of the source nothing ran, so it is unverified.",
             "rows": [
-              "Why, in plain words: ... so it kept falling back to too little capacity",
+              "F1"
+            ]
+          },
+          {
+            "quote": "The system that adds and removes copies of the shop's service was likely set to remove copies as soon as load looked lower, so it kept dropping capacity it had just added and the remaining copies answered shoppers slowly.",
+            "rows": [
+              "F1",
               "C1"
             ]
           },
           {
-            "quote": "Argus estimates the cost to the shop in takings at {customer_loss}.",
+            "quote": "If requests climb past what the raised floor can serve, the service could again slow down as the autoscaler adds capacity and then gives it straight back.",
             "rows": [
-              "What it cost the shop in takings (estimated by Argus): none {customer_loss}"
+              "F1",
+              "M1"
             ]
           },
           {
-            "quote": "No on-call responder was paged, because no on-call incident was linked to this one.",
+            "quote": "Shop pages loaded slowly for shoppers",
             "rows": [
-              "Nobody was paged: no on-call incident was linked to this one."
+              "AL1",
+              "series_while_broken",
+              "series_before"
             ]
           },
           {
-            "quote": "To end the slowdown, Argus raised the minimum capacity that the automatic scaling for io-shop keeps running.",
+            "quote": "Shoppers waited longer for the shop's pages. The response time that all but the slowest few requests stay under rose well above its usual level, and failed requests stayed within their normal variation.",
             "rows": [
-              "Argus: raised the autoscaler floor of io-shop - confirmed, still in place",
-              "M1",
-              "T19"
+              "AL1",
+              "series_before",
+              "series_while_broken",
+              "errors_before",
+              "errors_while_broken"
             ]
           },
           {
-            "quote": "Argus confirmed that change worked, and it is still in place.",
+            "quote": "io-shop had fewer replicas serving than its load needed.",
             "rows": [
-              "Argus: raised the autoscaler floor of io-shop - confirmed, still in place",
-              "T18"
+              "T7",
+              "T20",
+              "T21"
             ]
           },
           {
-            "quote": "Automatic sync was left off.",
+            "quote": "It ran {T7.2} replicas as of {T7.1}, and adding capacity is the action the record confirmed.",
             "rows": [
-              "M1",
-              "Argus: raised the autoscaler floor of io-shop - confirmed, still in place - automatic sync left off"
+              "T7",
+              "T20",
+              "T21"
             ]
           },
           {
-            "quote": "Argus has also proposed a lasting fix, but it is only a draft so far and has not been applied.",
+            "quote": "The autoscaler likely gave back capacity right after adding it.",
             "rows": [
-              "Argus: proposed a fix, PR #641 - opened as a draft",
-              "T20"
+              "F1",
+              "C1"
+            ]
+          },
+          {
+            "quote": "Code-Fix read deploy/values-production.yaml and found the scale-down stabilization window set to {F1.1}.",
+            "rows": [
+              "F1"
+            ]
+          },
+          {
+            "quote": "The file's comment says this value controls how far back the controller looks before it accepts that load has fallen.",
+            "rows": [
+              "F1"
+            ]
+          },
+          {
+            "quote": "Code-Fix infers that, with this setting, the controller acts only on its current reading.",
+            "rows": [
+              "F1"
+            ]
+          },
+          {
+            "quote": "The record found no production change: the setting was already in place before the onset.",
+            "rows": [
+              "T8",
+              "T9",
+              "T14",
+              "F1"
+            ]
+          },
+          {
+            "quote": "The HighLatency alert on io-shop was not linked to any on-call incident, so nobody was paged when it fired.",
+            "rows": [
+              "Nobody was paged: no on-call incident was linked to this one"
+            ]
+          },
+          {
+            "quote": "A person would have been told as soon as the alert fired, and could have stepped in if the automated response had not ended the slowdown.",
+            "rows": [
+              "T19",
+              "T20",
+              "T21"
+            ]
+          },
+          {
+            "quote": "No check was seen that would stop an autoscaling scale-down window below the default from reaching production values.",
+            "rows": []
+          },
+          {
+            "quote": "The zero window would have been caught before it reached production, so capacity would not have been given back during a rise in load.",
+            "rows": [
+              "F1"
+            ]
+          },
+          {
+            "quote": "io-shop's autoscaler floor allowed it to drop back to the replica count it held as of {T7.1}, which was too few for the load it was serving.",
+            "rows": [
+              "T7",
+              "T20",
+              "T21"
+            ]
+          },
+          {
+            "quote": "Even with the zero window still in place, a higher floor would have kept enough replicas serving, and responses would not have slowed.",
+            "rows": [
+              "T21",
+              "M1"
             ]
           }
         ]
@@ -87,7 +171,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkCr64E4H3PcYhJkFs44",
+  "id": "msg_011Ci1maiUvhjMXEyLk6oJnR",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -97,15 +181,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 6298
+      "ephemeral_5m_input_tokens": 1411
     },
-    "cache_creation_input_tokens": 6298,
-    "cache_read_input_tokens": 2311,
+    "cache_creation_input_tokens": 1411,
+    "cache_read_input_tokens": 6777,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 1641,
+    "output_tokens": 3531,
     "output_tokens_details": {
-      "thinking_tokens": 684
+      "thinking_tokens": 1880
     },
     "service_tier": "standard",
     "speed": "standard"

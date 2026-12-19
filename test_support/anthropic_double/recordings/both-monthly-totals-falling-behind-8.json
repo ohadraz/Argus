@@ -2,39 +2,223 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQS+wgKEAgUGAI4AUIIdGhpbmtpbmcSDEJ3lSijYGGNEqjaHhoM2Ges0HBcSqO6IDJCIjD0XMj0DLfkU2/JeAM+kfdZQpcKAJ72Ls0DHFFLGrBH0psIQ9vygXI98cSOehUdy8gqmAi8KpQVjEKAH3RMhVIxYilIAd+lsjpe1MRvhyR8Id0vcDhXPOkxZFnZqMI6AfBfmvrOyj8FJC1BRPcqbVSpPPplKAvCWenO1gXNOPfGHhLK2PoVXXYwO9O5oIGqQm30NWBCKjevUn9wPHIBUDux1LFyUZqaeo8c9Jca/+nyk7vrQhF8+C4t450iwVjhx1LdV5UXmhui9kNk2HSYRWcO3BL+LiU05rgD1fUaoe9xCq/qYF/i4NCuWJJJRkWng87pXaiWo2Yw126Fmg6mN4OGXEzUG31UM97uIa75fONHyyG9JlNh6OSM2gvkbmPOv24Z2c5FK2QFLv/yrLN98zfGL1dUM7sQydaueKQzrdCNkP+bjXJYNL7vQF6+L70MUpJ26qPUjCduai3UYMe1doBSSzajIWE9WTrhI23VefPjWkKcLc6di3UaQUTQVmENQ/UVP+ijesaz2666ZLiJOfEM9EC8CQs8GZi98KpoyRdeCUXPoDLffMCalUalPUrYzTjT1pcqrNyFmMEJXQshvO+Sa1uY26AH2ZGlM4XK5EBvLpC8cA/S3PPVKn4suud9xZaTB76dAShEyTN0/Erfqy8ZmOg/+sHE7Un3DyaW1DtDFA0xxuUn4lp3uGm6prxQgb9ADOaQMsfUOiYah1lpttRd4N21rrbNTvu/JzDIzNfaYhEEW0nUmsY4P5wjTIrovv7RqIP5JGmqj4YveDa7myuJL0axF2AkMcciWkBAgKSNTbRl6qkqv/0Ncp3NG20hGwYd+QWC2Ata0Zh/pYh5KxZvpTOyZQKUp32QulbDrYedf/dwWJGwnx4KWxRfbO0UEnAZIjK55IODBtPKNxcUjQ1RTgIM0hE6XtjvdpPEBn1rnJ/p34zgWy4oYsaaefGi9+odQsYEXUzgkSqS9EwAl1HayyiIyvvYXnq5GO5wGptKUY/haLtYkpmdAX4sG1Dm2Z7ju+0cOXf91Ta+7nkC2So1b5a0SwZXv5w0BGsK5HQRk60BV2rXUSYlDgbKP5d6pv+cDVoeO6tNEunbJNaGfnQrIRCnkSV6a/9nFdc7CURhs/2m6dUxqkBVFGp/gJPK0LGWM52cyvDGPpqt5umGmHbKjOLobl1K/vtDwnNif4ulmJCynD2RumiOH0zUsJWcwDvKAUy3rXbrD/rfrUyi9JMzWb3MYgI66FvOEwNHDZ5CvCvqM5ARqssQNfG513DkY7XbFX8yriJsxVwlvYM09F5MDYWcq1gW8W39wvvDBg/dm2C8dn4ylzBnVUJHOZ5uailZiWBjGsqw8iTnBq51W/MbTExGXlWYCiqddyVLZeYHFiNBsGnmlUbRg2hRl1AuY/yD+n9Xgo6e0weYJ1NJ8hGnuZ6cvg8A6f2AcU+Iogse2PpEKa44/1bQPqBiGAE=",
-      "thinking": "I need to rewrite the explanation so it doesn't describe outside code. The purchase_ledger docstring claims readers like the monthly statement and reconciliation, and I should take those claims out. The script and test file both use reconcile_monthly_totals, which matches what the script does, so those can stay. I'll keep the code itself unchanged and only adjust the purchase_ledger docstring.\n\nDropping the reader claims from the purchase_ledger docstring.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking the claims against the code, and there's a mismatch: the script sets the deploy time to December 7, while the explanation and investigation both say December 12. The claim about the oldest affected purchase relies on that deploy time, so the discrepancy matters.\n\nI'm checking the rollback claim next, since the investigation never mentions a rollback, so that one gets flagged too. The claim that the month assertions fail on main looks supported by the first test, where the month figure stays at 2700 and the 3500 assertion fails, so I'll accept it.\n\nI'm checking the claims about the purchase path against the code and the investigation. The fix description and the stated tests line up with the patch, and the remaining claims about the derive switch and the unchanged record_purchase path hold up too.\n\nI'm checking the claims about the repair script against the code: it reads the JSON lines and passes them to reconcile, sets the total, and only dry-runs by default, with --output working only alongside --apply. The script's own docstring says it hasn't been run yet, and I'm also confirming the opening claim about revision 26f1d7e2 dropping the addition to total_this_month_cents, which the investigation's diff supports.\n\nI'm confirming that the opening claim holds: record_purchase on main doesn't carry the change from that revision. The derive-the-month path still copies the account without touching the month total, and that's switched on and off by the flag.\n\n",
       "type": "thinking"
+    },
+    {
+      "text": "I found two claims to flag. The rest of the explanation is supported by what Code-Fix read and wrote.\n\n1. **Deploy time in the repair script.** The explanation says the script only rewrites accounts whose oldest affected purchase is \"at or after the deploy time, 2026-11-29T09:45:52Z\". The time is right for the incident, but the script actually checks against 2026-11-24 16:28:52Z (`DEPLOYED_AT` at line 35, compared at line 84). The script's own header and file name use 2026-11-23 too.\n2. **\"The rollback removed the symptom.\"** Nothing in the investigation mentions a rollback. It describes the deploy converging onto the faulty revision, not being rolled back.\n\nOn the test claims: in the second test (earlier-month purchase), the month assertion would pass against main's current code. I read \"the month assertions are written to fail\" as meaning the first test's assertions, which would fail, so I left that claim as supported.",
+      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_012wRLbqFGw1WLP9xNZg3bmP",
+      "id": "toolu_01DDBgSX8FYhWSy9cSrN2dEA",
       "input": {
-        "explanation": "**Which code these claims are about.** I could only read main. Revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 is not in main's history, so I haven't read it. What I say about it comes from the investigation's diff, which shows `record_purchase` no longer adding to `total_this_month_cents`.\n\n**The fault, in main.** In main, `src/io_shop/purchase_ledger.py` still has `record_purchase` updating the month total. But it also has `record_purchase_deriving_the_month`, which `record_a_purchase` calls when `derive_the_month` is true. That function writes the purchase and `total_cents` and copies the old `total_this_month_cents` forward unchanged. Its docstring says the month total can be worked out from the history whenever someone wants it. What the function actually writes is a stored total that falls behind the purchases on every sale it records. That is the same thing the investigation's reconciliation alert reports for the deployed revision, so turning that flag on would bring the incident back.\n\n**The change.** `record_purchase_deriving_the_month` now sets `total_this_month_cents` to the sum of `price_cents` over the purchases marked `in_current_month`, counting the new one. The stored figure matches the purchases by construction, so the path is safe with the flag on or off. `record_purchase` and `record_a_purchase` are unchanged, and the field stays required on the account, so nothing that builds an account has to change. The cost is one pass over the account's purchases on that path; the plain path stays two additions.\n\n**Tests.** I added tests in `tests/io_shop/test_purchase_ledger.py`. With `derive_the_month=True`, they check that:\n- the month total matches the purchases;\n- `reconcile_monthly_totals` finds nothing to report;\n- a purchase from an earlier month leaves the month total alone;\n- both paths produce the same account.\n\nAgainst main as it stands, the first two would fail: the month total would stay at 4000 / 0 instead of 4500 / 500. Nothing has run these tests yet.\n\n**Repair script: `scripts/repair_month_totals.py`.** This has not been run, and a person has to run it. What it does:\n- It reads accounts as JSON, one per line, with each purchase's `recorded_at` as an ISO time.\n- It uses `reconcile_monthly_totals` to find accounts that disagree.\n- For accounts where the total is too low (positive gap), it sets `total_this_month_cents` to the sum of this month's purchases.\n- It never touches a total that is too high, because that is not this fault; it lists those accounts for someone to look at.\n- By default it only reports. It writes the corrected accounts only when given `--write OUTPUT`.\n\nThere's no storage code in this repository for it to call, so whoever runs it has to export the accounts and load the output back. It has to run before the month rolls over, because `in_current_month` is relative to the current month.",
-        "files": [
+        "flags": [
           {
-            "content": "\"\"\"Writing a purchase down - the other side of what the account page reads.\n\nAn account carries two running totals beside its purchases: what the shopper has\nspent altogether, and what they have spent this month. Recording a sale means\nwriting the purchase and moving both of them, and this is where that happens.\n\nRunning totals rather than figures derived on demand, because that is what they\nare for. The account page is the most-visited page the shop has and a history is\nlong; a total that was summed on every render would make every page pay for the\nwhole of a shopper's past. What that buys costs something in return, and the cost\nis the only thing worth knowing about this module: a total is a second copy of\nwhat the purchases already say, so a write that moves one and not the other leaves\nthe shop holding two answers to the same question. Nothing here notices if that\nhappens - see `io_shop.spend_reconciliation`, which is the shop's own check on\nexactly this.\n\nWhich path a purchase is recorded through arrives here already decided, exactly\nas the choice of figure does on the read side - see `io_shop.spend_summary`.\nNothing in this module reads a flag, and nothing in it knows a rollout is\nhappening.\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom dataclasses import replace\n\nfrom io_shop.accounts import Account, Purchase\n\n\ndef record_purchase(account: Account, purchase: Purchase) -> Account:\n    \"\"\"The account with this purchase written into it, and both totals moved.\n\n    How a purchase has always been recorded. Each total is added to rather than\n    worked out again: the account already carries what has been spent, and a sale\n    changes it by exactly the price of the thing sold.\n\n    The month is the part worth reading twice. A purchase counts towards the\n    month's total only if it falls in the month being counted, so that addition is\n    conditional where the lifetime one is not - and a shopper backfilling an older\n    order leaves this month's figure exactly where it was.\n    \"\"\"\n    return replace(\n        account,\n        purchases=(*account.purchases, purchase),\n        total_cents=account.total_cents + purchase.price_cents,\n        total_this_month_cents=(\n            account.total_this_month_cents + purchase.price_cents\n            if purchase.in_current_month\n            else account.total_this_month_cents\n        )\n    )\n\n\ndef record_purchase_deriving_the_month(account: Account,\n                                       purchase: Purchase) -> Account:\n    \"\"\"The same account, with the month's total derived from the purchases.\n\n    The month is worked out from the history rather than added to: every\n    purchase says which month it falls in, so what a shopper has spent this\n    month is the sum of those purchases. It is still written onto the account,\n    because the account carries `total_this_month_cents` as a stored figure, and\n    a write that left it where it was would leave that figure behind the\n    purchases on every sale this path records.\n    \"\"\"\n    purchases = (*account.purchases, purchase)\n\n    return replace(\n        account,\n        purchases=purchases,\n        total_cents=account.total_cents + purchase.price_cents,\n        total_this_month_cents=sum(\n            each.price_cents for each in purchases if each.in_current_month\n        )\n    )\n\n\ndef record_a_purchase(account: Account,\n                      purchase: Purchase,\n                      derive_the_month: bool) -> Account:\n    \"\"\"The account this purchase leaves behind, written through whichever path\n    the rollout selects.\n\n    The decision arrives made, like every other rollout decision in this shop:\n    whoever handled the sale was told by the flag SDK which cohort this shopper\n    is in, and hands the answer down. A write path that evaluated a flag for\n    itself would be a second place the rollout is decided, and the two would\n    eventually disagree about which shoppers are in it.\n    \"\"\"\n    if derive_the_month:\n        return record_purchase_deriving_the_month(account, purchase)\n\n    return record_purchase(account, purchase)\n",
-            "path": "src/io_shop/purchase_ledger.py"
+            "quote": "the reported oldest affected purchase is at or after the deploy time, 2026-11-29T09:45:52Z.",
+            "rows": [
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:35",
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:84"
+            ],
+            "why": "The script compares against DEPLOYED_AT = 2026-11-24T16:28:52Z, not 2026-11-29T09:45:52Z."
           },
           {
-            "content": "from __future__ import annotations\n\nfrom datetime import UTC, datetime\n\nfrom io_shop.accounts import Account, Purchase\nfrom io_shop.purchase_ledger import record_a_purchase, record_purchase\nfrom io_shop.spend_reconciliation import reconcile_monthly_totals\n\n\"\"\"Writing a purchase down, and moving the totals that describe it.\n\nBoth totals are added to rather than re-derived, which is what makes them worth\ncarrying and is also the whole of what can go wrong with them: a total is a\nsecond copy of what the purchases already say. The cases below pin what each\naddition depends on - the lifetime figure on nothing but the price, the month's on\nwhether the purchase falls in the month being counted.\n\nWhat a purchase costs to record is not asserted anywhere. Two additions and a\ntuple, and a test timing them would measure the machine it ran on.\n\"\"\"\n\nSOME_INSTANT = datetime(2026, 9, 22, 14, 10, tzinfo=UTC)\n\n\ndef an_account_with(*prices: int, spent_this_month: int = 0) -> Account:\n    \"\"\"A shopper with a history, and whatever they have spent this month.\"\"\"\n    return Account(\n        shopper_id=\"shopper-with-a-history\",\n        purchases=tuple(\n            Purchase(price_cents=price, in_current_month=False) for price in prices\n        ),\n        total_cents=sum(prices),\n        total_this_month_cents=spent_this_month,\n    )\n\n\ndef a_purchase_of(price_cents: int, *, this_month: bool = True) -> Purchase:\n    return Purchase(\n        price_cents=price_cents,\n        in_current_month=this_month,\n        recorded_at=SOME_INSTANT,\n    )\n\n\ndef test_recording_a_purchase_keeps_it_in_the_history() -> None:\n    account = an_account_with(1000, 2000)\n\n    recorded = record_purchase(account, a_purchase_of(500))\n\n    assert [purchase.price_cents for purchase in recorded.purchases] == [1000, 2000, 500]\n\n\ndef test_recording_a_purchase_moves_both_totals() -> None:\n    account = an_account_with(1000, 2000)\n\n    recorded = record_purchase(account, a_purchase_of(500))\n\n    assert (recorded.total_cents, recorded.total_this_month_cents) == (3500, 500)\n\n\ndef test_the_month_is_added_to_what_was_already_spent_in_it() -> None:\n    # Added to, never worked out again: the figure the account arrived carrying\n    # is what the sale moves.\n    account = an_account_with(1000, spent_this_month=4000)\n\n    recorded = record_purchase(account, a_purchase_of(500))\n\n    assert recorded.total_this_month_cents == 4500\n\n\ndef test_an_earlier_months_purchase_leaves_this_months_figure_alone() -> None:\n    # A purchase counts towards a month only if it falls in it, so a shopper\n    # backfilling last month's order does not move what they have spent now.\n    account = an_account_with(1000, spent_this_month=4000)\n\n    recorded = record_purchase(account, a_purchase_of(500, this_month=False))\n\n    assert recorded.total_this_month_cents == 4000\n\n\ndef test_an_earlier_months_purchase_still_moves_the_lifetime_total() -> None:\n    account = an_account_with(1000, spent_this_month=4000)\n\n    recorded = record_purchase(account, a_purchase_of(500, this_month=False))\n\n    assert recorded.total_cents == 1500\n\n\ndef test_the_instant_a_purchase_was_recorded_at_is_kept() -> None:\n    # No page reads it. The shop's own integrity check does, and it is the only\n    # thing in a purchase that could ever date a fault in what was written.\n    account = an_account_with(1000)\n\n    recorded = record_purchase(account, a_purchase_of(500))\n\n    assert recorded.purchases[-1].recorded_at == SOME_INSTANT\n\n\ndef test_a_shopper_with_no_history_can_be_written_to() -> None:\n    a_new_shopper = Account(\n        shopper_id=\"shopper-who-just-registered\",\n        purchases=(),\n        total_cents=0,\n        total_this_month_cents=0,\n    )\n\n    recorded = record_purchase(a_new_shopper, a_purchase_of(500))\n\n    assert (recorded.total_cents, recorded.total_this_month_cents) == (500, 500)\n\n\ndef a_shopper_who_spent_this_month(*prices: int) -> Account:\n    \"\"\"A shopper whose stored month total agrees with this month's purchases.\"\"\"\n    return Account(\n        shopper_id=\"shopper-buying-this-month\",\n        purchases=tuple(a_purchase_of(price) for price in prices),\n        total_cents=sum(prices),\n        total_this_month_cents=sum(prices),\n    )\n\n\ndef test_deriving_the_month_still_keeps_the_stored_month_total_with_the_purchases() -> None:\n    # The derive-the-month path has to leave the stored figure agreeing with the\n    # purchases, not where it was.\n    account = a_shopper_who_spent_this_month(4000)\n\n    recorded = record_a_purchase(account, a_purchase_of(500), derive_the_month=True)\n\n    assert (recorded.total_cents, recorded.total_this_month_cents) == (4500, 4500)\n\n\ndef test_deriving_the_month_leaves_nothing_for_the_reconciliation_to_find() -> None:\n    account = a_shopper_who_spent_this_month()\n\n    for price in (500, 1200, 300):\n        account = record_a_purchase(account, a_purchase_of(price), derive_the_month=True)\n\n    assert not reconcile_monthly_totals([account]).anything_disagrees\n\n\ndef test_deriving_the_month_ignores_an_earlier_months_purchase() -> None:\n    account = a_shopper_who_spent_this_month(4000)\n\n    recorded = record_a_purchase(\n        account, a_purchase_of(500, this_month=False), derive_the_month=True\n    )\n\n    assert (recorded.total_cents, recorded.total_this_month_cents) == (4500, 4000)\n\n\ndef test_both_paths_agree_on_the_month() -> None:\n    account = a_shopper_who_spent_this_month(1000, 2000)\n\n    added = record_a_purchase(account, a_purchase_of(700), derive_the_month=False)\n    derived = record_a_purchase(account, a_purchase_of(700), derive_the_month=True)\n\n    assert added == derived\n",
-            "path": "tests/io_shop/test_purchase_ledger.py"
-          },
-          {
-            "content": "\"\"\"One-off repair: put back the monthly totals that stopped keeping up.\n\nNOT RUN. A person has to run this, deliberately, against an export of the\naccounts - it rewrites stored totals, which is irreversible.\n\nAfter revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 was deployed\n(2026-11-29T09:45:52Z), purchases were written without `total_this_month_cents`\nbeing moved, so the stored figure fell behind what the purchases add up to.\nThis reads accounts, finds those that disagree using\n`io_shop.spend_reconciliation.reconcile_monthly_totals`, and for those whose\ntotal is *low* - the direction this fault produces - sets it to the sum of this\nmonth's purchases.\n\nA total that is *high* is not this fault and is not touched: such accounts are\nlisted for a person to look at.\n\nIt must be run before the month rolls over: `in_current_month` is relative to\nthe month being counted, so a run after the rollover would rebuild a different\nmonth's figure.\n\nInput: JSON lines, one account per line, shaped like `io_shop.accounts.Account`\n(`shopper_id`, `purchases`, `total_cents`, `total_this_month_cents`), each\npurchase shaped like `Purchase` with `recorded_at` as an ISO-8601 string or null.\n\nUsage:\n    python scripts/repair_month_totals.py accounts.jsonl            # report only\n    python scripts/repair_month_totals.py accounts.jsonl --write out.jsonl\n\nThe output holds every input account, corrected where corrected; loading it back\ninto the shop's store is a separate, deliberate step.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport argparse\nimport json\nimport sys\nfrom dataclasses import asdict, replace\nfrom datetime import datetime\n\nfrom io_shop.accounts import Account, Purchase\nfrom io_shop.spend_reconciliation import reconcile_monthly_totals\n\n\ndef _purchase_from(raw: dict) -> Purchase:\n    raw = dict(raw)\n    recorded_at = raw.get(\"recorded_at\")\n    raw[\"recorded_at\"] = (\n        datetime.fromisoformat(recorded_at) if recorded_at is not None else None\n    )\n    return Purchase(**raw)\n\n\ndef _account_from(raw: dict) -> Account:\n    return Account(\n        shopper_id=raw[\"shopper_id\"],\n        purchases=tuple(_purchase_from(p) for p in raw[\"purchases\"]),\n        total_cents=raw[\"total_cents\"],\n        total_this_month_cents=raw[\"total_this_month_cents\"],\n    )\n\n\ndef _account_to(account: Account) -> dict:\n    raw = asdict(account)\n    raw[\"purchases\"] = [\n        {\n            **purchase,\n            \"recorded_at\": (\n                purchase[\"recorded_at\"].isoformat()\n                if purchase[\"recorded_at\"] is not None\n                else None\n            ),\n        }\n        for purchase in raw[\"purchases\"]\n    ]\n    return raw\n\n\ndef _bought_this_month(account: Account) -> int:\n    return sum(p.price_cents for p in account.purchases if p.in_current_month)\n\n\ndef plan_repairs(accounts: list[Account]) -> tuple[dict[str, Account], list[str]]:\n    \"\"\"Corrected accounts by shopper, and shoppers left alone for a person.\"\"\"\n    finding = reconcile_monthly_totals(accounts)\n    by_shopper = {account.shopper_id: account for account in accounts}\n\n    repaired: dict[str, Account] = {}\n    left_alone: list[str] = []\n\n    for disagreeing in finding.accounts_that_disagree:\n        account = by_shopper[disagreeing.shopper_id]\n        if disagreeing.gap_cents > 0:\n            repaired[account.shopper_id] = replace(\n                account, total_this_month_cents=_bought_this_month(account)\n            )\n        else:\n            left_alone.append(account.shopper_id)\n\n    return repaired, left_alone\n\n\ndef main(argv: list[str] | None = None) -> int:\n    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])\n    parser.add_argument(\"accounts\", help=\"JSON-lines export of accounts\")\n    parser.add_argument(\"--write\", metavar=\"OUTPUT\",\n                        help=\"write corrected accounts here; omit for a dry run\")\n    args = parser.parse_args(argv)\n\n    with open(args.accounts, encoding=\"utf-8\") as handle:\n        accounts = [_account_from(json.loads(line)) for line in handle if line.strip()]\n\n    repaired, left_alone = plan_repairs(accounts)\n\n    for shopper_id, account in repaired.items():\n        before = next(a for a in accounts if a.shopper_id == shopper_id)\n        print(f\"repair {shopper_id}: total_this_month_cents \"\n              f\"{before.total_this_month_cents} -> {account.total_this_month_cents}\")\n    for shopper_id in left_alone:\n        print(f\"left alone {shopper_id}: stored month total is higher than its \"\n              f\"purchases - not this fault, needs a person\", file=sys.stderr)\n\n    print(f\"{len(accounts)} checked, {len(repaired)} to repair, \"\n          f\"{len(left_alone)} left alone\")\n\n    if args.write:\n        with open(args.write, \"w\", encoding=\"utf-8\") as out:\n            for account in accounts:\n                fixed = repaired.get(account.shopper_id, account)\n                out.write(json.dumps(_account_to(fixed)) + \"\\n\")\n        print(f\"wrote {args.write}\")\n    else:\n        print(\"dry run: nothing written\")\n\n    return 0\n\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n",
-            "path": "scripts/repair_month_totals.py"
+            "quote": "The rollback removed the symptom.",
+            "rows": [
+              "Rollout converged: all 3 replicas on 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
+            ],
+            "why": "The investigation mentions no rollback; it says the rollout converged on the faulty revision."
           }
         ],
-        "summary": "Keep total_this_month_cents in step with the purchases on the derive-the-month write path, and add a one-off repair script"
+        "supported": [
+          {
+            "quote": "According to the investigation's diff, revision 26f1d7e2 (which is not in main's history) changed record_purchase so it no longer adds to total_this_month_cents.",
+            "rows": [
+              "Diff of purchase_ledger.py: total_this_month_cents is no longer added to in record_purchase",
+              "is not in main's history - it was deployed from another branch"
+            ]
+          },
+          {
+            "quote": "Main does not have that change in record_purchase. It has the same behaviour on another path.",
+            "rows": [
+              "src/io_shop/purchase_ledger.py:46",
+              "src/io_shop/purchase_ledger.py:47",
+              "src/io_shop/purchase_ledger.py:66",
+              "src/io_shop/purchase_ledger.py:69"
+            ]
+          },
+          {
+            "quote": "record_purchase still moves both totals.",
+            "rows": [
+              "src/io_shop/purchase_ledger.py:45",
+              "src/io_shop/purchase_ledger.py:46",
+              "src/io_shop/purchase_ledger.py:47",
+              "src/io_shop/purchase_ledger.py:48"
+            ]
+          },
+          {
+            "quote": "record_purchase_deriving_the_month, which record_a_purchase picks when derive_the_month is true, copies the account and leaves total_this_month_cents as it was.",
+            "rows": [
+              "src/io_shop/purchase_ledger.py:85",
+              "src/io_shop/purchase_ledger.py:86",
+              "src/io_shop/purchase_ledger.py:66",
+              "src/io_shop/purchase_ledger.py:67",
+              "src/io_shop/purchase_ledger.py:68",
+              "src/io_shop/purchase_ledger.py:69"
+            ]
+          },
+          {
+            "quote": "Its docstring says the month figure can be added up from the history instead.",
+            "rows": [
+              "src/io_shop/purchase_ledger.py:59",
+              "src/io_shop/purchase_ledger.py:60"
+            ]
+          },
+          {
+            "quote": "So on main, every month purchase recorded through that path leaves the stored month total further behind its purchases.",
+            "rows": [
+              "src/io_shop/purchase_ledger.py:66",
+              "src/io_shop/purchase_ledger.py:68",
+              "src/io_shop/purchase_ledger.py:69"
+            ]
+          },
+          {
+            "quote": "That is the mismatch the investigation's reconciliation alert reports.",
+            "rows": [
+              "Alert: 240 of 240 shopper totals do not reconcile",
+              "src/io_shop/spend_reconciliation.py:109"
+            ]
+          },
+          {
+            "quote": "On main the fault is still there, behind the derive_the_month switch.",
+            "rows": [
+              "src/io_shop/purchase_ledger.py:85",
+              "src/io_shop/purchase_ledger.py:86"
+            ]
+          },
+          {
+            "quote": "record_purchase_deriving_the_month now writes total_this_month_cents as the sum of price_cents over the account's purchases (including the new one) where in_current_month is true. It still works the month out from the history instead of adding to it, but it stores the result, so the account's month total and its purchases agree.",
+            "rows": [
+              "PATCH src/io_shop/purchase_ledger.py:65",
+              "PATCH src/io_shop/purchase_ledger.py:71",
+              "PATCH src/io_shop/purchase_ledger.py:72",
+              "PATCH src/io_shop/purchase_ledger.py:73",
+              "PATCH src/io_shop/purchase_ledger.py:74"
+            ]
+          },
+          {
+            "quote": "record_purchase is unchanged, so behaviour with the flag off is the same.",
+            "rows": [
+              "PATCH src/io_shop/purchase_ledger.py:30",
+              "PATCH src/io_shop/purchase_ledger.py:94",
+              "src/io_shop/purchase_ledger.py:88"
+            ]
+          },
+          {
+            "quote": "record_a_purchase keeps the same signature.",
+            "rows": [
+              "PATCH src/io_shop/purchase_ledger.py:79",
+              "PATCH src/io_shop/purchase_ledger.py:81",
+              "src/io_shop/purchase_ledger.py:73",
+              "src/io_shop/purchase_ledger.py:75"
+            ]
+          },
+          {
+            "quote": "two purchases in the current month should leave total_this_month_cents equal to that month's purchases, and reconcile_monthly_totals should report nothing disagreeing;",
+            "rows": [
+              "PATCH tests/io_shop/test_purchase_ledger.py:132",
+              "PATCH tests/io_shop/test_purchase_ledger.py:133",
+              "PATCH tests/io_shop/test_purchase_ledger.py:135",
+              "PATCH tests/io_shop/test_purchase_ledger.py:136"
+            ]
+          },
+          {
+            "quote": "a purchase from an earlier month should leave the month figure where it was while the lifetime total moves;",
+            "rows": [
+              "PATCH tests/io_shop/test_purchase_ledger.py:142",
+              "PATCH tests/io_shop/test_purchase_ledger.py:146"
+            ]
+          },
+          {
+            "quote": "both flag states should store identical accounts.",
+            "rows": [
+              "PATCH tests/io_shop/test_purchase_ledger.py:152",
+              "PATCH tests/io_shop/test_purchase_ledger.py:153",
+              "PATCH tests/io_shop/test_purchase_ledger.py:155"
+            ]
+          },
+          {
+            "quote": "Against main's current code, the month assertions are written to fail, because the derive path leaves the month figure unchanged.",
+            "rows": [
+              "src/io_shop/purchase_ledger.py:66",
+              "src/io_shop/purchase_ledger.py:69",
+              "PATCH tests/io_shop/test_purchase_ledger.py:135"
+            ]
+          },
+          {
+            "quote": "It has NOT been run, and a person has to run it against the shop's account data.",
+            "rows": [
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:7"
+            ]
+          },
+          {
+            "quote": "It reads accounts as JSON lines (one account per line, with its purchases) and passes them to reconcile_monthly_totals.",
+            "rows": [
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:126",
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:128",
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:75"
+            ]
+          },
+          {
+            "quote": "the reported gap is positive, and",
+            "rows": [
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:82"
+            ]
+          },
+          {
+            "quote": "For those accounts it sets total_this_month_cents to the sum of price_cents over the purchases with in_current_month true.",
+            "rows": [
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:94",
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:65"
+            ]
+          },
+          {
+            "quote": "Every other reported disagreement (negative, undated, or beginning before the deploy) is printed and left unchanged for a person to look at.",
+            "rows": [
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:87",
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:88",
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:96",
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:108"
+            ]
+          },
+          {
+            "quote": "By default it is a dry run that only reports. It writes corrected records to --output only when --apply is given.",
+            "rows": [
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:130",
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:131",
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:134",
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:137"
+            ]
+          },
+          {
+            "quote": "Getting the real accounts into that format and writing the output back to the store is up to whoever runs it.",
+            "rows": [
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:15",
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:16",
+              "PATCH scripts/repair_monthly_totals_2026_12_07.py:17"
+            ]
+          }
+        ]
       },
-      "name": "submit_fix",
+      "name": "judge_claims",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkG6H6VH2Gf3sJ1CyiSn",
+  "id": "msg_011CiB278S5i3VmBh2S4T7r8",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -44,15 +228,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 8290
+      "ephemeral_5m_input_tokens": 39157
     },
-    "cache_creation_input_tokens": 8290,
-    "cache_read_input_tokens": 12626,
+    "cache_creation_input_tokens": 39157,
+    "cache_read_input_tokens": 0,
     "inference_geo": "global",
-    "input_tokens": 2,
-    "output_tokens": 7405,
+    "input_tokens": 4,
+    "output_tokens": 4519,
     "output_tokens_details": {
-      "thinking_tokens": 164
+      "thinking_tokens": 1288
     },
     "service_tier": "standard",
     "speed": "standard"

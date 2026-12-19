@@ -1,0 +1,50 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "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",
+      "thinking": "I'm tracing the chain backward from the slowdown: summaries are slow because they're rendered with a quadratic calculation, that happens because requests got a flag turned on, and the admin switched that flag on. The order has to keep the symptom first and the root cause last, so I'm weighing whether the middle two steps go 3 then 2 or 2 then 3.\n\nI'm settling on the order 1, 2, 3, 4: the slowdown comes from the flag being on, the admin's flip turned it on, and the quadratic calculation is the mechanism where the flip causes harm, so the chain already reads correctly as written.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_01K4VpwYC7pXu6P2oV97TTc6",
+      "input": {
+        "order": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "name": "order_chain",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011Ci1w2h2dpXBMihV7WL7F9",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 1401
+    },
+    "cache_creation_input_tokens": 1401,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 4,
+    "output_tokens": 496,
+    "output_tokens_details": {
+      "thinking_tokens": 438
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

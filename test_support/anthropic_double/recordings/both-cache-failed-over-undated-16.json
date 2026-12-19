@@ -1,0 +1,50 @@
+{
+  "container": null,
+  "content": [
+    {
+      "signature": "CAQS0wYKEAgkGAI4AUIIdGhpbmtpbmcSDPFgeHL+W3lLP67CkRoMeC3AF3cxo9IHmtEFIjBD8GmGCmne9B8a/tmFU1H1d9MQpJyKPBujreroi6Q60hNRTT3ui3ReNIqNMcYxorcq8AWlV8C2vMZiHuEIlpINW04fIJ4ds6uwC8y+yaQtgUZYxfLzXbda+SgALbNUyfoaCXoRYdr5hAyBjwFxeii9c5nivAvQMCTNKhxBTHwNlXYoG/sU55rl2/e/KrWO9XsXet2Hsm3AflOv6MufWvu4nv9/EHGyIrhPqq3/HtcPnlir1eA7MMCseNPsEMrt+vmIluPG9hxAyKQnSdYfzWWreY8vzJJXk3nmcqW3yACNUA8b0EBzoLR+FvDxPgWo98rMKmstBeUkDiHGS49ypZGKctl6gHdN1XNt0071fbPnFEYKnRaaNseFrVyH0upTQmPbNxtnyBC4G6zvwoOl/29jVT1LMHyRvEVd4F4V4llIJbpLxS6gAMMazSJLqrG0AWZqSFrmmONmJQGClIq3qgAeTwU2FB5vweXjtf5oxfigA52D+ksiA7mhumAJpNx9zcQKSjy/1UZUT6+ZtzLrxX1/2t06sxtudRVYbH+A5brjwyUWC3X899xXkN/MlkCKex8yCxJhUbt/+Zm+qinJKTzbQWRUqmhThtBArSgFnCdo6u8oEH+JSzrS2rMPH1NB6eHypHEf1Nh2XkMfB6QmjjmUx4VTBpH7YNG7ur7+H/HCGytO5qT6TiJ2yTyuZU5Zl8j1Hr0xigvT7NAXkiyAZo3fyk36DJ/vp897byrO+bVJfLpRTB2u9Vwpe+lnKIBRUrwUOJlcZA2HfepKm5uPEj0myvNyUXrPT09cP8ML9aubrAW9cKZ0hawo9xYUKJbcm6hNQm29pC2U4fa9bnejAnkzeC4khZ9yungg1DGI9hg1wDcr1JttGl7mvFAM0irDRt+WZpwRRkMDGZTlHLF/Ohr2rDu570JjorWC4YqJqrpvIilxQ/upHytqfAKB5TtaQXedydlWFcrjjwld1oj6Cyx6e2wQqUY5ufAPmB36LeLqrQN5tbYXHdQbwZuj3J8kyHhNGh32MWkOMXp33vbScD8CYWaUglT+5J5d6O+UFmi6pkPvmBgB",
+      "thinking": "I'm putting the steps in order: the symptom first, then the stale cached pages, then the copies that stopped taking purchases, and the evidence stopping last. Step 2 explains why the symptom happens and step 3 explains the stale copies, so the sequence 1, 2, 3, 4 holds.\n\n",
+      "type": "thinking"
+    },
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_015k3e3j2hNdXgrznW8xFM77",
+      "input": {
+        "order": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "name": "order_chain",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011CiAyeEfPry6wanGesNyY8",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 1429
+    },
+    "cache_creation_input_tokens": 1429,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 4,
+    "output_tokens": 160,
+    "output_tokens_details": {
+      "thinking_tokens": 102
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

@@ -5,46 +5,63 @@
   "max_tokens": 16000,
   "messages": [
     {
-      "content": "Write the postmortem for the incident below.\n\nAlert: SpendTotalsDoNotReconcile on io-shop\nWhat the alert said [AL1]: 240 {A1} of 240 {A2} shopper totals do not reconcile with the purchases behind them. The widest is short by 1,297.31 {A3}, and the oldest affected purchase was recorded at 2026-11-29T09:46:00Z {A4}. Found by the spend-integrity check, which runs every 7 {A5} days, so the fault is up to that old.\nAlert raised: 2026-12-06T09:45:53Z {alert_raised}\nNobody was paged: no on-call incident was linked to this one. An alert rule fires; a person is paged. Argus first posted about the incident in Slack at 2026-12-06T09:45:54Z {first_told}, and the document says so already: leave that post out, and do not say that no person was told or took part. That nobody was paged is a finding of its own.\nThe alert rule fires as soon as its condition holds. The alert came 6 days 23 hours 59 minutes 53 seconds {alerted_after_the_onset} after the onset.\nBroken from 2026-11-29T09:46:00Z {began} (the onset). The service was not back to normal by 2026-12-06T09:46:13Z {argus_stopped}, so it was broken for at least 7 days 13 seconds {duration} - a lower bound, not a measurement, and every impact figure below is bounded the same way.\nArgus held the incident for 20 seconds {held}, until 2026-12-06T09:46:13Z {argus_stopped}. That is not how long the fault lasted, nor how long Argus went on working - leave it out of your answer.\nError rate: not measured by the metrics - metrics were read, but none from the hour before the onset, so there is no calm level to measure a rise against.\nCustomer loss: none so far - the shop's takings over the incident fell short of the same hours whole weeks earlier by no more than those hours vary on their own, if at all; a lower bound, counted with the service not seen back to normal.\n\nWhat Argus did, in order:\n  - [T1] 2026-12-06T09:45:53Z {T1.1} Argus: Received SpendTotalsDoNotReconcile on io-shop\n  - [T2] 2026-12-06T09:45:55Z {T2.1} Argus: Moved the incident to INVESTIGATING - a worker took the incident up\n  - [T3] 2026-12-06T09:45:55Z {T3.1} Argus: Called in the Investigator Agent\n  - [T4] 2026-12-06T09:45:55Z {T4.1} Investigator Agent: Asked for the service's per-minute metrics, anchored on 09:45:53 {T4.2}\n  - [T5] 2026-12-06T09:45:56Z {T5.1} Investigator Agent: Read back 360 {T5.2} minutes of metrics\n  - [T6] 2026-12-06T09:45:56Z {T6.1} Investigator Agent: Placed the start of the incident at Nov 29 09:46 {T6.2}\n  - [T7] 2026-12-06T09:45:56Z {T7.1} Investigator Agent: Recorded where the 3 {T7.2} replicas run - all on Tesla-V100-SXM2-16GB, started at Dec 05 21:45:52 {T7.3}, after the onset\n  - [T8] 2026-12-06T09:45:59Z {T8.1} Investigator Agent: Asked for production change events - deploys and releases, and flag changes from the flag provider's history, the 16 {T8.2} days 9 {T8.3} hours 46 {T8.4} minutes before Dec 06 09:46 {T8.5}\n  - [T9] 2026-12-06T09:45:59Z {T9.1} Investigator Agent: Read back 2 {T9.2} production changes\n  - [T10] 2026-12-06T09:45:59Z {T10.1} Investigator Agent: Asked for the service's log lines, the 30 {T10.2} minutes before Nov 29 10:00 {T10.3}\n  - [T11] 2026-12-06T09:45:59Z {T11.1} Investigator Agent: Read back 0 {T11.2} log lines\n  - [T12] 2026-12-06T09:46:01Z {T12.1} Investigator Agent: Read what the deployment of 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 changed\n  - [T13] 2026-12-06T09:46:01Z {T13.1} Investigator Agent: Read how far the deployment had rolled out - all 3 {T13.2} replicas run revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2, deployed at Nov 29 09:45:52 {T13.3}\n  - [T14] 2026-12-06T09:46:12Z {T14.1} Investigator Agent: Formed 3 {T14.2} candidate causes, best first: C1, C2, C3\n  - [T15] 2026-12-06T09:46:12Z {T15.1} Investigator Agent: Read every channel available\n  - [T16] 2026-12-06T09:46:12Z {T16.1} Argus: Read the flag provider's history - 0 {T16.2} flag changes by anyone but Argus, the 1 {T16.3} hour 1 {T16.4} minute before Nov 29 09:47 {T16.5}\n  - [T17] 2026-12-06T09:46:13Z {T17.1} Argus: Moved the incident to MITIGATING to act on a candidate\n  - [T18] 2026-12-06T09:46:13Z {T18.1} Argus: Refused to act on C1 - nothing would say whether the action that would test the candidate worked inside the time Argus waits, so it is recommended rather than taken\n  - [T19] 2026-12-06T09:46:13Z {T19.1} Argus: Left for a person to do - rolling io-shop back for C1\n  - [T20] 2026-12-06T09:46:13Z {T20.1} Argus: Moved the incident to RECOMMENDED - action recommended\n  - [T21] 2026-12-06T09:48:45Z {T21.1} Code-Fix Agent: Proposed a fix as a draft pull request - https://github.com/ohadraz/Argus-Demo-Target-App/pull/646\n\nChanges to production it read:\n  - [P1] 2026-11-29T05:45:52Z {P1.1} deploy 4c810f22894e612ced87f5ee3f3062dfeb785050 by kuki: deployed revision 4c810f22894e612ced87f5ee3f3062dfeb785050 from the ohadraz/Argus-Demo-Target-App repository's deploy/ directory\n  - [P2] 2026-11-29T09:45:52Z {P2.1} deploy 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 by kuki: deployed revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 from the ohadraz/Argus-Demo-Target-App repository's deploy/ directory\n  - Flags read, none came back.\n\nLog lines it read, one per message:\n  - Read; none came back.\n\nCandidates it considered, in the Investigator's words - name them by their labels, but cite none; what they claim is not what happened unless a row of the record shows it:\n  - [C1, also C2, C3] Candidates blaming the same move of 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2, each reading it as a different kind of failure - different accounts of what it did, not one cause counted twice - each in its own words:\n      C1: The deploy of revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 at 2026-11-29T09:45:52Z {C1.1} changed record_purchase so that it no longer maintains the account's month total (total_this_month_cents). Totals written from then on do not match the purchases behind them. Requests, errors and latency stayed at baseline, so only the reconciliation check shows it. All 240 {C1.2} checked totals are off, and the oldest affected purchase dates from 2026-11-29T09:46:00Z {C1.3}. [silent-data-corruption, confidence 0.6 {C1.4}, never tried: nothing would say whether the action that would test the candidate worked inside the time Argus waits, so it is recommended rather than taken]\n      C2: The code released in 26f1d7e2 dropped maintenance of the stored month total. Totals therefore stopped matching purchases from the deploy onward. [bad-deployment, confidence 0.25 {C1.5}, never tried: nothing would say whether the action that would test the candidate worked inside the time Argus waits, so it is recommended rather than taken]\n      C3: The stored month total is a derived copy that stopped being kept in step with the purchases, so it is stale rather than the record being wrong. [state-divergence, confidence 0.1 {C1.6}, never tried: nothing would say whether the action that would test the candidate worked inside the time Argus waits, so it is recommended rather than taken]\n\nActions it took:\n  - none\n\nWhat each deployment it looked into changed:\n  - [D1] Deployment of revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 to io-shop, compared against 4c810f22894e612ced87f5ee3f3062dfeb785050 - the revision deployed before it.\n      modified src/io_shop/purchase_ledger.py\n        @@ -28,26 +28,23 @@\n         \n         \n         def record_purchase(account: Account, purchase: Purchase) -> Account:\n        -    \"\"\"The account with this purchase written into it, and both totals moved.\n        +    \"\"\"The account with this purchase written into it, and its total moved.\n         \n        -    How a purchase has always been recorded. Each total is added to rather than\n        -    worked out again: the account already carries what has been spent, and a sale\n        -    changes it by exactly the price of the thing sold.\n        +    How a purchase is recorded. The lifetime total is added to rather than worked\n        +    out again: the account already carries what has been spent, and a sale changes\n        +    it by exactly the price of the thing sold.\n         \n        -    The month is the part worth reading twice. A purchase counts towards the\n        -    month's total only if it falls in the month being counted, so that addition is\n        -    conditional where the lifetime one is not - and a shopper backfilling an older\n        -    order leaves this month's figure exactly where it was.\n        +    The month is no longer carried. Every purchase says whether it falls in the\n        +    current month, so what a shopper has spent this month adds up from the history\n        +    whenever anybody wants it - exactly as the lifetime average is derived from the\n        +    purchases rather than read off the account. A second copy of a figure the\n        +    purchases already hold is a copy that has to be kept in step, and the cheapest\n        +    way to keep it in step is not to keep it.\n             \"\"\"\n             return replace(\n                 account,\n                 purchases=(*account.purchases, purchase),\n        -        total_cents=account.total_cents + purchase.price_cents,\n        -        total_this_month_cents=(\n        -            account.total_this_month_cents + purchase.price_cents\n        -            if purchase.in_current_month\n        -            else account.total_this_month_cents\n        -        )\n        +        total_cents=account.total_cents + purchase.price_cents\n             )\n         \n         \n  - A file [D1] does not list is as it was at the revision [D1] compares against.\n\nWhat Code-Fix read in the source and proposed, in Code-Fix's words - nothing ran its test or its fix, and what it claims is not what happened unless a row of the record shows it:\n  - [F1] **Which code these claims are about.** I could only read main. Revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 is not in main's history, so I haven't read it. What I say about it comes from the investigation's diff, which shows `record_purchase` no longer adding to `total_this_month_cents`.\n      \n      **The fault, in main.** In main, `src/io_shop/purchase_ledger.py` still has `record_purchase` updating the month total. But it also has `record_purchase_deriving_the_month`, which `record_a_purchase` calls when `derive_the_month` is true. That function writes the purchase and `total_cents` and copies the old `total_this_month_cents` forward unchanged. Its docstring says the month total can be worked out from the history whenever someone wants it. What the function actually writes is a stored total that falls behind the purchases on every sale it records. That is the same thing the investigation's reconciliation alert reports for the deployed revision, so turning that flag on would bring the incident back.\n      \n      **The change.** `record_purchase_deriving_the_month` now sets `total_this_month_cents` to the sum of `price_cents` over the purchases marked `in_current_month`, counting the new one. The stored figure matches the purchases by construction, so the path is safe with the flag on or off. `record_purchase` and `record_a_purchase` are unchanged, and the field stays required on the account, so nothing that builds an account has to change. The cost is one pass over the account's purchases on that path; the plain path stays two additions.\n      \n      **Tests.** I added tests in `tests/io_shop/test_purchase_ledger.py`. With `derive_the_month=True`, they check that:\n      - the month total matches the purchases;\n      - `reconcile_monthly_totals` finds nothing to report;\n      - a purchase from an earlier month leaves the month total alone;\n      - both paths produce the same account.\n      \n      Against main as it stands, the first two would fail: the month total would stay at 4000 {F1.1} / 0 {F1.2} instead of 4500 {F1.3} / 500 {F1.4}. Nothing has run these tests yet.\n      \n      **Repair script: `scripts/repair_month_totals.py`.** This has not been run, and a person has to run it. What it does:\n      - It reads accounts as JSON, one per line, with each purchase's `recorded_at` as an ISO time.\n      - It uses `reconcile_monthly_totals` to find accounts that disagree.\n      - For accounts where the total is too low (positive gap), it sets `total_this_month_cents` to the sum of this month's purchases.\n      - It never touches a total that is too high, because that is not this fault; it lists those accounts for someone to look at.\n      - By default it only reports. It writes the corrected accounts only when given `--write OUTPUT`.\n      \n      There's no storage code in this repository for it to call, so whoever runs it has to export the accounts and load the output back. It has to run before the month rolls over, because `in_current_month` is relative to the current month.\n  - Say what the files Code-Fix read do, with the conditions it gives - a default as a default, never as all it does - and no wider: 'nothing in the files it read', never 'nothing in the code'. [F1] was written against main, which does not contain the revision running when the alert fired: merged, its fix changes what runs only once a deploy carries it. [F1] names tests/io_shop/test_purchase_ledger.py on main as it was at 26f1d7e, which ran. What [F1] says of that file holds for what ran; what it says of the rest of main does not. [F1] names revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 and [D1] is that revision's own diff - say what it shows rather than ask for it to be checked.\n\nWhat ran, read at the revision running when the alert fired:\n  - [S1] src/io_shop/purchase_ledger.py at 26f1d7e\n      \"\"\"Writing a purchase down - the other side of what the account page reads.\n      \n      An account carries two running totals beside its purchases: what the shopper has\n      spent altogether, and what they have spent this month. Recording a sale means\n      writing the purchase and moving both of them, and this is where that happens.\n      \n      Running totals rather than figures derived on demand, because that is what they\n      are for. The account page is the most-visited page the shop has and a history is\n      long; a total that was summed on every render would make every page pay for the\n      whole of a shopper's past. What that buys costs something in return, and the cost\n      is the only thing worth knowing about this module: a total is a second copy of\n      what the purchases already say, so a write that moves one and not the other leaves\n      the shop holding two answers to the same question. Nothing here notices if that\n      happens - see `io_shop.spend_reconciliation`, which is the shop's own check on\n      exactly this.\n      \n      Which path a purchase is recorded through arrives here already decided, exactly\n      as the choice of figure does on the read side - see `io_shop.spend_summary`.\n      Nothing in this module reads a flag, and nothing in it knows a rollout is\n      happening.\n      \"\"\"\n      \n      from __future__ import annotations\n      \n      from dataclasses import replace\n      \n      from io_shop.accounts import Account, Purchase\n      \n      \n      def record_purchase(account: Account, purchase: Purchase) -> Account:\n          \"\"\"The account with this purchase written into it, and its total moved.\n      \n          How a purchase is recorded. The lifetime total is added to rather than worked\n          out again: the account already carries what has been spent, and a sale changes\n          it by exactly the price of the thing sold.\n      \n          The month is no longer carried. Every purchase says whether it falls in the\n          current month, so what a shopper has spent this month adds up from the history\n          whenever anybody wants it - exactly as the lifetime average is derived from the\n          purchases rather than read off the account. A second copy of a figure the\n          purchases already hold is a copy that has to be kept in step, and the cheapest\n          way to keep it in step is not to keep it.\n          \"\"\"\n          return replace(\n              account,\n              purchases=(*account.purchases, purchase),\n              total_cents=account.total_cents + purchase.price_cents\n          )\n      \n      \n      def record_purchase_deriving_the_month(account: Account,\n                                             purchase: Purchase) -> Account:\n          \"\"\"The same account, without the month's total being moved.\n      \n          One total to carry instead of two, which is the saving: a month is not\n          something the shop has to keep a figure for. Every purchase says which month\n          it falls in, so what a shopper has spent this month adds up from the history\n          whenever anybody wants it - exactly as the lifetime average is derived from the\n          purchases rather than read off the account (see\n          `io_shop.spend_summary.average_spend_per_item`). Keeping a second copy of a\n          figure the purchases already hold is the work this path exists to drop.\n          \"\"\"\n          return replace(\n              account,\n              purchases=(*account.purchases, purchase),\n              total_cents=account.total_cents + purchase.price_cents\n          )\n      \n      \n      def record_a_purchase(account: Account,\n                            purchase: Purchase,\n                            derive_the_month: bool) -> Account:\n          \"\"\"The account this purchase leaves behind, written through whichever path\n          the rollout selects.\n      \n          The decision arrives made, like every other rollout decision in this shop:\n          whoever handled the sale was told by the flag SDK which cohort this shopper\n          is in, and hands the answer down. A write path that evaluated a flag for\n          itself would be a second place the rollout is decided, and the two would\n          eventually disagree about which shoppers are in it.\n          \"\"\"\n          if derive_the_month:\n              return record_purchase_deriving_the_month(account, purchase)\n      \n          return record_purchase(account, purchase)\n      \n\nHow the code outside Code-Fix's patch uses what it changes, read on main by Argus:\n  - [U1] total_this_month_cents at src/io_shop/monthly_statement.py:650, in the_mean_purchase_this_month: divides with it: account.total_this_month_cents // len(bought)\n  - [U2] total_this_month_cents at src/io_shop/monthly_statement.py:882, in _compared_with_usual: reads it: this_month_cents = account.total_this_month_cents\n  - [U3] total_this_month_cents at src/io_shop/monthly_statement.py:918, in render_monthly_statement: reads it: month_total_cents = account.total_this_month_cents\n  - [U4] total_this_month_cents at src/io_shop/spend_reconciliation.py:109, in reconcile_monthly_totals: compares it with _bought_this_month(account), where _bought_this_month(account) returns sum(purchase.price_cents for purchase in account.purchases if purchase.in_current_month)\n  - [U5] total_this_month_cents at src/io_shop/spend_reconciliation.py:115, in _the_disagreement_in: subtracts with it: _bought_this_month(account) - account.total_this_month_cents, where _bought_this_month(account) returns sum(purchase.price_cents for purchase in account.purchases if purchase.in_current_month)\n  - [U6] total_this_month_cents at src/io_shop/spend_summary.py:47, in average_spend_per_item_this_month: divides with it: account.total_this_month_cents // len(bought_this_month)\n  - Where [F1] says otherwise of these lines, they stand. src/io_shop/monthly_statement.py, src/io_shop/spend_reconciliation.py and src/io_shop/spend_summary.py are on main as they were at 26f1d7e, which ran: what these lines say of them holds for what ran.\n\nAction items the record already holds:\n  - AI-1 (mitigate, open): Review and merge the proposed fix\n  - AI-2 (mitigate, open): Roll io-shop back\nRewriting what the incident wrote wrong is left to a person by design: say it in still_at_risk and the action items, never under went_wrong.\nPR #646 is a draft Argus opened for a person to review and merge. The record holds nothing about it after that: do not say it was reviewed, approved or merged, or that it was not - nor that the record holds nothing, which the document says itself. Nothing ran its test or its fix: say what it proposes, not that it corrects anything.\nThe document already states what set it off, in a section of its own: the change [P2] - suspected, not confirmed.\n\nCite evidence in causal_chain by its label. In a contributing factor's addressed_by, name the record's own action items that answer it, by their number; an item you propose names the factors it answers in its answers, by their labels.\n\nCall submit_postmortem with your answer.",
+      "content": "Write the postmortem for the incident below.\n\nAlert: SpendTotalsDoNotReconcile on io-shop\nWhat the alert said [AL1]: 240 {A1} of 240 {A2} shopper totals do not reconcile with the purchases behind them. The widest is short by 1,297.31 {A3}, and the oldest affected purchase was recorded at 2026-12-12T11:39:00Z {A4}. Found by the spend-integrity check, which runs every 7 {A5} days, so the fault is up to that old.\nAlert raised: 2026-12-19T11:38:53Z {alert_raised}\nNobody was paged: no on-call incident was linked to this one. An alert rule fires; a person is paged. Argus first posted about the incident in Slack at 2026-12-19T11:38:54Z {first_told}, and the document says so already: leave that post out, and do not say that no person was told or took part. That nobody was paged is a finding of its own.\nThe alert rule fires as soon as its condition holds. The alert came 6 days 23 hours 59 minutes 53 seconds {alerted_after_the_onset} after the onset.\nBroken from 2026-12-12T11:39:00Z {began} (the onset). The service was not back to normal by 2026-12-19T11:38:56Z {argus_stopped}, so it was broken for at least 6 days 23 hours 59 minutes 56 seconds {duration} - a lower bound, not a measurement, and every impact figure below is bounded the same way.\nArgus held the incident for 2 seconds {held}, until 2026-12-19T11:38:56Z {argus_stopped}. That is not how long the fault lasted, nor how long Argus went on working - leave it out of your answer.\nError rate: not measured by the metrics - metrics were read, but none from the hour before the onset, so there is no calm level to measure a rise against.\nCustomer loss: none so far - the shop's takings over the incident fell short of the same hours whole weeks earlier by no more than those hours vary on their own, if at all; a lower bound, counted with the service not seen back to normal.\n\nWhat Argus did, in order:\n  - [T1] 2026-12-19T11:38:53Z {T1.1} Argus: Received SpendTotalsDoNotReconcile on io-shop\n  - [T2] 2026-12-19T11:38:54Z {T2.1} Argus: Moved the incident to INVESTIGATING - a worker took the incident up\n  - [T3] 2026-12-19T11:38:54Z {T3.1} Argus: Called in the Investigator Agent\n  - [T4] 2026-12-19T11:38:54Z {T4.1} Investigator Agent: Asked for the service's per-minute metrics, anchored on 11:38:53 {T4.2}\n  - [T5] 2026-12-19T11:38:55Z {T5.1} Investigator Agent: Read back 360 {T5.2} minutes of metrics\n  - [T6] 2026-12-19T11:38:55Z {T6.1} Investigator Agent: Placed the start of the incident at Dec 12 11:39 {T6.2}\n  - [T7] 2026-12-19T11:38:55Z {T7.1} Investigator Agent: Recorded where the 3 {T7.2} replicas run - all on Tesla-V100-SXM2-16GB, started at Dec 18 23:38:52 {T7.3}, after the onset\n  - [T8] 2026-12-19T11:38:55Z {T8.1} Investigator Agent: Asked for production change events - deploys and releases, and flag changes from the flag provider's history, the 16 {T8.2} days 9 {T8.3} hours 45 {T8.4} minutes 58 {T8.5} seconds before Dec 19 11:38:58 {T8.6}\n  - [T9] 2026-12-19T11:38:55Z {T9.1} Investigator Agent: Read back 2 {T9.2} production changes\n  - [T10] 2026-12-19T11:38:55Z {T10.1} Investigator Agent: Asked for the service's log lines, the 30 {T10.2} minutes before Dec 12 11:53 {T10.3}\n  - [T11] 2026-12-19T11:38:55Z {T11.1} Investigator Agent: Read back 0 {T11.2} log lines\n  - [T12] 2026-12-19T11:38:56Z {T12.1} Investigator Agent: Read what the deployment of 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 changed\n  - [T13] 2026-12-19T11:38:56Z {T13.1} Investigator Agent: Read how far the deployment had rolled out - all 3 {T13.2} replicas run revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2, deployed at Dec 12 11:38:52 {T13.3}\n  - [T14] 2026-12-19T11:38:56Z {T14.1} Investigator Agent: Formed 3 {T14.2} candidate causes, best first: C1, C2, C3\n  - [T15] 2026-12-19T11:38:56Z {T15.1} Investigator Agent: Read every channel available\n  - [T16] 2026-12-19T11:38:56Z {T16.1} Argus: Read the flag provider's history - 0 {T16.2} flag changes by anyone but Argus, the 1 {T16.3} hour 1 {T16.4} minute before Dec 12 11:40 {T16.5}\n  - [T17] 2026-12-19T11:38:56Z {T17.1} Argus: Moved the incident to MITIGATING to act on a candidate\n  - [T18] 2026-12-19T11:38:56Z {T18.1} Argus: Refused to act on C1 - nothing would say whether the action that would test the candidate worked inside the time Argus waits, so it is recommended rather than taken\n  - [T19] 2026-12-19T11:38:56Z {T19.1} Argus: Left for a person to do - rolling io-shop back for C1\n  - [T20] 2026-12-19T11:38:56Z {T20.1} Argus: Moved the incident to RECOMMENDED - action recommended\n  - [T21] 2026-12-19T11:40:49Z {T21.1} Code-Fix Agent: Proposed a fix as a draft pull request - https://github.com/ohadraz/Argus-Demo-Target-App/pull/701\n\nChanges to production it read:\n  - [P1] 2026-12-12T07:38:52Z {P1.1} deploy 4c810f22894e612ced87f5ee3f3062dfeb785050 by kuki: deployed revision 4c810f22894e612ced87f5ee3f3062dfeb785050 from the ohadraz/Argus-Demo-Target-App repository's deploy/ directory\n  - [P2] 2026-12-12T11:38:52Z {P2.1} deploy 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 by kuki: deployed revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 from the ohadraz/Argus-Demo-Target-App repository's deploy/ directory\n  - Flags read, none came back.\n\nLog lines it read, one per message:\n  - Read; none came back.\n\nCandidates it considered, in the Investigator's words - name them by their labels, but cite none; what they claim is not what happened unless a row of the record shows it:\n  - [C1, also C2, C3] Candidates blaming the same move of 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2, each reading it as a different kind of failure - different accounts of what it did, not one cause counted twice - each in its own words:\n      C1: The deploy of revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 at 2026-12-12T11:38:52Z {C1.1} changed record_purchase so that it no longer maintains the account's month total (total_this_month_cents). Totals written from then on do not match the purchases behind them. Requests, errors and latency stayed at baseline, so only the reconciliation check shows it. All 240 {C1.2} checked totals are off, and the oldest affected purchase dates from 2026-12-12T11:39:00Z {C1.3}. [silent-data-corruption, confidence 0.6 {C1.4}, never tried: nothing would say whether the action that would test the candidate worked inside the time Argus waits, so it is recommended rather than taken]\n      C2: The code released in 26f1d7e2 dropped maintenance of the stored month total. Totals therefore stopped matching purchases from the deploy onward. [bad-deployment, confidence 0.25 {C1.5}, never tried: nothing would say whether the action that would test the candidate worked inside the time Argus waits, so it is recommended rather than taken]\n      C3: The stored month total is a derived copy that stopped being kept in step with the purchases, so it is stale rather than the record being wrong. [state-divergence, confidence 0.1 {C1.6}, never tried: nothing would say whether the action that would test the candidate worked inside the time Argus waits, so it is recommended rather than taken]\n\nActions it took:\n  - none\n\nWhat each deployment it looked into changed:\n  - [D1] Deployment of revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 to io-shop, compared against 4c810f22894e612ced87f5ee3f3062dfeb785050 - the revision deployed before it.\n      modified src/io_shop/purchase_ledger.py\n        @@ -28,26 +28,23 @@\n         \n         \n         def record_purchase(account: Account, purchase: Purchase) -> Account:\n        -    \"\"\"The account with this purchase written into it, and both totals moved.\n        +    \"\"\"The account with this purchase written into it, and its total moved.\n         \n        -    How a purchase has always been recorded. Each total is added to rather than\n        -    worked out again: the account already carries what has been spent, and a sale\n        -    changes it by exactly the price of the thing sold.\n        +    How a purchase is recorded. The lifetime total is added to rather than worked\n        +    out again: the account already carries what has been spent, and a sale changes\n        +    it by exactly the price of the thing sold.\n         \n        -    The month is the part worth reading twice. A purchase counts towards the\n        -    month's total only if it falls in the month being counted, so that addition is\n        -    conditional where the lifetime one is not - and a shopper backfilling an older\n        -    order leaves this month's figure exactly where it was.\n        +    The month is no longer carried. Every purchase says whether it falls in the\n        +    current month, so what a shopper has spent this month adds up from the history\n        +    whenever anybody wants it - exactly as the lifetime average is derived from the\n        +    purchases rather than read off the account. A second copy of a figure the\n        +    purchases already hold is a copy that has to be kept in step, and the cheapest\n        +    way to keep it in step is not to keep it.\n             \"\"\"\n             return replace(\n                 account,\n                 purchases=(*account.purchases, purchase),\n        -        total_cents=account.total_cents + purchase.price_cents,\n        -        total_this_month_cents=(\n        -            account.total_this_month_cents + purchase.price_cents\n        -            if purchase.in_current_month\n        -            else account.total_this_month_cents\n        -        )\n        +        total_cents=account.total_cents + purchase.price_cents\n             )\n         \n         \n  - A file [D1] does not list is as it was at the revision [D1] compares against.\n\nWhat Code-Fix read in the source and proposed, in Code-Fix's words - nothing ran its test or its fix, and what it claims is not what happened unless a row of the record shows it:\n  - [F1] What ran compared with what is on main. According to the investigation's diff, revision 26f1d7e2 (which is not in main's history) changed record_purchase so it no longer adds to total_this_month_cents. Main does not have that change in record_purchase. It has the same behaviour on another path. In main's src/io_shop/purchase_ledger.py:\n      - record_purchase still moves both totals.\n      - record_purchase_deriving_the_month, which record_a_purchase picks when derive_the_month is true, copies the account and leaves total_this_month_cents as it was. Its docstring says the month figure can be added up from the history instead.\n      \n      So on main, every month purchase recorded through that path leaves the stored month total further behind its purchases. That is the mismatch the investigation's reconciliation alert reports. On main the fault is still there, behind the derive_the_month switch.\n      \n      The fix is in src/io_shop/purchase_ledger.py:\n      - record_purchase_deriving_the_month now writes total_this_month_cents as the sum of price_cents over the account's purchases (including the new one) where in_current_month is true. It still works the month out from the history instead of adding to it, but it stores the result, so the account's month total and its purchases agree.\n      - record_purchase is unchanged, so behaviour with the flag off is the same.\n      - record_a_purchase keeps the same signature.\n      \n      Test. tests/io_shop/test_purchase_ledger.py adds cases that record through record_a_purchase(..., derive_the_month=True):\n      - two purchases in the current month should leave total_this_month_cents equal to that month's purchases, and reconcile_monthly_totals should report nothing disagreeing;\n      - a purchase from an earlier month should leave the month figure where it was while the lifetime total moves;\n      - both flag states should store identical accounts.\n      \n      Against main's current code, the month assertions are written to fail, because the derive path leaves the month figure unchanged. Nothing has run these tests or this fix.\n      \n      Repair script: scripts/repair_monthly_totals_2026_12_12.py. It has NOT been run, and a person has to run it against the shop's account data. It reads accounts as JSON lines (one account per line, with its purchases) and passes them to reconcile_monthly_totals. It only rewrites accounts where:\n      - the reported gap is positive, and\n      - the reported oldest affected purchase is at or after DEPLOYED_AT, which the script sets to 2026-12-12T11:38:52Z {F1.1} (the deploy time the investigation gives).\n      \n      For those accounts it sets total_this_month_cents to the sum of price_cents over the purchases with in_current_month true. Every other reported disagreement (negative, undated, or beginning before DEPLOYED_AT) is printed and left unchanged for a person to look at. By default it is a dry run that only reports. It writes corrected records to --output only when --apply is given. Getting the real accounts into that format and writing the output back to the store is up to whoever runs it.\n  - Say what the files Code-Fix read do, with the conditions it gives - a default as a default, never as all it does - and no wider: 'nothing in the files it read', never 'nothing in the code'. [F1] was written against main, which does not contain the revision running when the alert fired: merged, its fix changes what runs only once a deploy carries it. [F1] names tests/io_shop/test_purchase_ledger.py on main as it was at 26f1d7e, which ran. What [F1] says of that file holds for what ran; what it says of the rest of main does not. [F1] names revision 26f1d7e2 and [D1] is that revision's own diff - say what it shows rather than ask for it to be checked.\n\nWhat ran, read at the revision running when the alert fired:\n  - [S1] src/io_shop/purchase_ledger.py at 26f1d7e\n      \"\"\"Writing a purchase down - the other side of what the account page reads.\n      \n      An account carries two running totals beside its purchases: what the shopper has\n      spent altogether, and what they have spent this month. Recording a sale means\n      writing the purchase and moving both of them, and this is where that happens.\n      \n      Running totals rather than figures derived on demand, because that is what they\n      are for. The account page is the most-visited page the shop has and a history is\n      long; a total that was summed on every render would make every page pay for the\n      whole of a shopper's past. What that buys costs something in return, and the cost\n      is the only thing worth knowing about this module: a total is a second copy of\n      what the purchases already say, so a write that moves one and not the other leaves\n      the shop holding two answers to the same question. Nothing here notices if that\n      happens - see `io_shop.spend_reconciliation`, which is the shop's own check on\n      exactly this.\n      \n      Which path a purchase is recorded through arrives here already decided, exactly\n      as the choice of figure does on the read side - see `io_shop.spend_summary`.\n      Nothing in this module reads a flag, and nothing in it knows a rollout is\n      happening.\n      \"\"\"\n      \n      from __future__ import annotations\n      \n      from dataclasses import replace\n      \n      from io_shop.accounts import Account, Purchase\n      \n      \n      def record_purchase(account: Account, purchase: Purchase) -> Account:\n          \"\"\"The account with this purchase written into it, and its total moved.\n      \n          How a purchase is recorded. The lifetime total is added to rather than worked\n          out again: the account already carries what has been spent, and a sale changes\n          it by exactly the price of the thing sold.\n      \n          The month is no longer carried. Every purchase says whether it falls in the\n          current month, so what a shopper has spent this month adds up from the history\n          whenever anybody wants it - exactly as the lifetime average is derived from the\n          purchases rather than read off the account. A second copy of a figure the\n          purchases already hold is a copy that has to be kept in step, and the cheapest\n          way to keep it in step is not to keep it.\n          \"\"\"\n          return replace(\n              account,\n              purchases=(*account.purchases, purchase),\n              total_cents=account.total_cents + purchase.price_cents\n          )\n      \n      \n      def record_purchase_deriving_the_month(account: Account,\n                                             purchase: Purchase) -> Account:\n          \"\"\"The same account, without the month's total being moved.\n      \n          One total to carry instead of two, which is the saving: a month is not\n          something the shop has to keep a figure for. Every purchase says which month\n          it falls in, so what a shopper has spent this month adds up from the history\n          whenever anybody wants it - exactly as the lifetime average is derived from the\n          purchases rather than read off the account (see\n          `io_shop.spend_summary.average_spend_per_item`). Keeping a second copy of a\n          figure the purchases already hold is the work this path exists to drop.\n          \"\"\"\n          return replace(\n              account,\n              purchases=(*account.purchases, purchase),\n              total_cents=account.total_cents + purchase.price_cents\n          )\n      \n      \n      def record_a_purchase(account: Account,\n                            purchase: Purchase,\n                            derive_the_month: bool) -> Account:\n          \"\"\"The account this purchase leaves behind, written through whichever path\n          the rollout selects.\n      \n          The decision arrives made, like every other rollout decision in this shop:\n          whoever handled the sale was told by the flag SDK which cohort this shopper\n          is in, and hands the answer down. A write path that evaluated a flag for\n          itself would be a second place the rollout is decided, and the two would\n          eventually disagree about which shoppers are in it.\n          \"\"\"\n          if derive_the_month:\n              return record_purchase_deriving_the_month(account, purchase)\n      \n          return record_purchase(account, purchase)\n      \n\nHow the code outside Code-Fix's patch uses what it changes, read on main by Argus:\n  - [U1] total_this_month_cents at src/io_shop/monthly_statement.py:650, in the_mean_purchase_this_month: divides with it: account.total_this_month_cents // len(bought)\n  - [U2] total_this_month_cents at src/io_shop/monthly_statement.py:882, in _compared_with_usual: reads it: this_month_cents = account.total_this_month_cents\n  - [U3] total_this_month_cents at src/io_shop/monthly_statement.py:918, in render_monthly_statement: reads it: month_total_cents = account.total_this_month_cents\n  - [U4] total_this_month_cents at src/io_shop/spend_reconciliation.py:109, in reconcile_monthly_totals: compares it with _bought_this_month(account), where _bought_this_month(account) returns sum(purchase.price_cents for purchase in account.purchases if purchase.in_current_month)\n  - [U5] total_this_month_cents at src/io_shop/spend_reconciliation.py:115, in _the_disagreement_in: subtracts with it: _bought_this_month(account) - account.total_this_month_cents, where _bought_this_month(account) returns sum(purchase.price_cents for purchase in account.purchases if purchase.in_current_month)\n  - [U6] total_this_month_cents at src/io_shop/spend_summary.py:47, in average_spend_per_item_this_month: divides with it: account.total_this_month_cents // len(bought_this_month)\n  - Where [F1] says otherwise of these lines, they stand. src/io_shop/monthly_statement.py, src/io_shop/spend_reconciliation.py and src/io_shop/spend_summary.py are on main as they were at 26f1d7e, which ran: what these lines say of them holds for what ran.\n\nAction items the record already holds:\n  - AI-1 (mitigate, open): Review and merge the proposed fix\n  - AI-2 (mitigate, open): Roll io-shop back\nRewriting what the incident wrote wrong is left to a person by design: say it in still_at_risk and the action items, never under went_wrong.\nPR #701 is a draft Argus opened for a person to review and merge. The record holds nothing about it after that: do not say it was reviewed, approved or merged, or that it was not - nor that the record holds nothing, which the document says itself. Nothing ran its test or its fix: say what it proposes, not that it corrects anything.\nThe document already states what set it off, in a section of its own: the change [P2] - suspected, not confirmed.\n\nCite evidence in causal_chain by its label. In a contributing factor's addressed_by, name the record's own action items that answer it, by their number; an item you propose names the factors it answers in its answers, by their labels.\n\nCall submit_postmortem with your answer.",
       "role": "user"
     },
     {
       "content": [
         {
-          "id": "toolu_01GUjtnjY7yQvoJJAvfu5AQH",
+          "id": "toolu_01KFMSA7FBjBKutHHpAnbjXB",
           "input": {
             "action_items": [
               {
                 "answers": [
                   "CF-1"
                 ],
-                "item": "Add a test, run on every change before deploy, that records purchases in the current month and in an earlier month through both record_purchase and record_purchase_deriving_the_month, and asserts that reconcile_monthly_totals reports nothing.",
+                "item": "Make a reconciliation test a required pre-deploy check for every change to how purchases or accounts are written: record purchases through record_a_purchase with derive_the_month both true and false, then require reconcile_monthly_totals to report no disagreement.",
                 "type": "prevent"
               },
               {
                 "answers": [
                   "CF-2"
                 ],
-                "item": "Add a review-checklist step: a change that stops writing a stored field must list the field's readers and either keep the field in step or change those readers in the same change.",
-                "type": "process"
+                "item": "Run the spend-integrity check automatically after every io-shop deploy.",
+                "type": "detect"
+              },
+              {
+                "answers": [
+                  "CF-2"
+                ],
+                "item": "Run the spend-integrity check on a much shorter schedule than it runs now.",
+                "type": "detect"
               },
               {
                 "answers": [
                   "CF-3"
                 ],
-                "item": "Run the spend-integrity reconciliation after every io-shop deploy and on a short schedule, instead of only every {A5} days.",
-                "type": "detect"
+                "item": "Route SpendTotalsDoNotReconcile to on-call paging so that a person is paged when it fires.",
+                "type": "process"
               },
               {
                 "answers": [
                   "CF-4"
                 ],
-                "item": "Link SpendTotalsDoNotReconcile to the io-shop on-call rotation so that it pages a person when it fires.",
-                "type": "detect"
+                "item": "Block production deploys of io-shop revisions that are not in main's history.",
+                "type": "process"
               },
               {
                 "answers": [],
-                "item": "Export the affected accounts, run the repair script proposed in PR #646 in its default report-only mode, review its list, then write the corrected month totals and load them back before the month rolls over.",
+                "item": "Deploy a revision that carries the PR #701 fix to io-shop once it is merged. Revision 26f1d7e2 is not in main's history, so merging alone does not change what runs.",
+                "type": "mitigate"
+              },
+              {
+                "answers": [],
+                "item": "Keep derive_the_month off for every shopper while io-shop is rolled back to 4c810f22 and until a deploy carries a fix. D1 changes only record_purchase, so at 4c810f22 record_purchase_deriving_the_month also leaves the month total unmoved.",
+                "type": "mitigate"
+              },
+              {
+                "answers": [],
+                "item": "Rewrite the stored month totals written short since the deploy. Start from the draft repair script scripts/repair_monthly_totals_2026_12_12.py in PR #701, and have a person look at the disagreements it leaves untouched.",
                 "type": "mitigate"
               }
             ],
@@ -54,7 +71,7 @@
                   "AL1"
                 ],
                 "ruled_out": [],
-                "step": "Shoppers' stored month-to-date spend totals no longer matched the purchases behind them. The shop's spend-integrity check found the totals short."
+                "step": "The stored spending totals of the shoppers the spend-integrity check looked at no longer reconciled with the purchases behind them: the stored totals were short. The record does not show any shopper reporting it."
               },
               {
                 "cites": [
@@ -63,7 +80,7 @@
                   "U5"
                 ],
                 "ruled_out": [],
-                "step": "Recording a purchase on the revision that ran added the purchase to the account and moved the lifetime total, but left total_this_month_cents where it was. This was true on both write paths, record_purchase and record_purchase_deriving_the_month. The reconciliation check compares that stored figure with the sum of the purchases marked in_current_month, so each new purchase widened the gap it reports."
+                "step": "Those shoppers' stored month total (total_this_month_cents) was not being raised when they bought something in the current month. The reconciliation check compares that stored figure with the sum of their current-month purchases, so the gap grew with every such purchase."
               },
               {
                 "cites": [
@@ -78,54 +95,51 @@
                       "P1",
                       "P2"
                     ],
-                    "what": "The earlier deploy of 4c810f22894e612ced87f5ee3f3062dfeb785050 at {P1.1}: the alert dates the oldest affected purchase at {A4}, after the later deploy of 26f1d7e at {P2.1}."
+                    "what": "The earlier deploy of revision 4c810f22 (P1): the alert dates the oldest affected purchase at {A4}, after revision 26f1d7e2 was deployed at {P2.1}."
                   },
                   {
                     "cites": [
                       "T16"
                     ],
-                    "what": "A flag change selecting the derive-the-month write path: the flag provider's history showed no flag changes by anyone but Argus in the window read around the onset."
+                    "what": "A flag change: the flag provider's history shows no flag changes by anyone but Argus in the window before Dec 12 11:40 {T16.5}."
                   }
                 ],
-                "step": "The deploy of revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 at {P2.1} removed the addition to total_this_month_cents from record_purchase. When read at {T13.1}, every replica was running that revision."
+                "step": "Purchases were being written by revision 26f1d7e2, deployed at {P2.1} (P2). Its diff removes the month-total update from record_purchase (D1). As of {T13.1}, all {T13.2} replicas ran that revision (T13)."
               },
               {
                 "cites": [
-                  "D1",
                   "S1",
-                  "U3",
-                  "U4",
-                  "U6"
+                  "D1"
                 ],
                 "ruled_out": [],
-                "step": "The change treated the month total as something to be worked out on demand and stopped storing it, but left the field on the account for code that still reads it as the stored running total."
+                "step": "At that revision neither write path moves the month total: record_purchase no longer adds to it, and record_purchase_deriving_the_month, which record_a_purchase picks when derive_the_month is true, leaves it as it was too. So whichever way a shopper's flag was set, the stored month total stayed put while their current-month purchases grew."
               }
             ],
-            "cause_in_plain_words": "A software update changed how purchases are recorded so that each shopper's stored total for the month stopped going up with new purchases, while other parts of the shop still read that stored total as if it were up to date.",
+            "cause_in_plain_words": "A code change released to the shop stopped updating each shopper's saved total of what they had spent this month when they bought something, so those saved totals fell behind the purchases they are supposed to add up to.",
             "cause_rests_on_an_unrun_reading": false,
             "contributing_factors": [
               {
                 "addressed_by": [],
-                "factor": "No test or pre-deploy check was seen that records a purchase through each write path and checks that the stored month total still reconciles with the purchases. The change went out without one being seen.",
-                "had_it_been_otherwise": "Such a test would have failed on revision 26f1d7e before it was deployed, and the month totals would not have been written short.",
+                "factor": "No test or pre-deploy check was seen that records a purchase and checks that the stored month total still agrees with the account's current-month purchases. The diff removed the month-total write without such a check catching it.",
+                "had_it_been_otherwise": "The change to record_purchase would have failed that check before revision 26f1d7e2 reached production, and no totals would have been written short.",
                 "label": "CF-1"
               },
               {
                 "addressed_by": [],
-                "factor": "No review check was seen that weighed a change that stops writing a stored field against the code that still reads that field: the monthly statement, the spend summary and the reconciliation check.",
-                "had_it_been_otherwise": "The review would have flagged that the readers still use total_this_month_cents as the stored figure, and the change would have kept the field in step or changed its readers first.",
+                "factor": "The spend-integrity check, which found the mismatch, runs only every {A5} days. No other check on the stored totals was seen.",
+                "had_it_been_otherwise": "With a check run after the deploy or far more often, the mismatch would have been caught soon after the onset, and far fewer totals would have been written short.",
                 "label": "CF-2"
               },
               {
                 "addressed_by": [],
-                "factor": "The fault was found only by the spend-integrity check, which runs every {A5} days. No other check on the stored totals was seen.",
-                "had_it_been_otherwise": "A check that ran after each deploy or on a short schedule would have caught the short totals soon after the deploy, and far fewer purchases would have been recorded against a stale total.",
+                "factor": "No on-call person was paged for SpendTotalsDoNotReconcile: no on-call incident was linked to the alert.",
+                "had_it_been_otherwise": "A person would have been engaged to take the recommended rollback or deploy a fix, rather than the fault waiting on a recommendation.",
                 "label": "CF-3"
               },
               {
                 "addressed_by": [],
-                "factor": "Nobody was paged: the SpendTotalsDoNotReconcile alert had no on-call incident linked to it.",
-                "had_it_been_otherwise": "A person would have been told when the alert fired and could have taken up the rollback Argus left for a person, shortening the time more purchases were written against a stale total.",
+                "factor": "The revision deployed to production, 26f1d7e2, is not in main's history. No check was seen that keeps production deploys to revisions that have reached main.",
+                "had_it_been_otherwise": "The change would have had to reach main, and whatever review main requires, before it could run in production.",
                 "label": "CF-4"
               }
             ],
@@ -133,34 +147,30 @@
               "got_lucky": [],
               "went_well": [
                 {
-                  "item": "The Investigator Agent placed the start of the incident at {T6.2}, in line with the oldest affected purchase the alert reports.",
-                  "timed_by": "T6"
+                  "item": "The Investigator Agent read what the deployment of revision 26f1d7e2 changed, and that diff shows the month-total write removed from record_purchase.",
+                  "timed_by": "T12"
                 },
                 {
-                  "item": "The Investigator Agent read the deployment's diff and how far it had rolled out, which tied the fault to revision 26f1d7e running on every replica.",
-                  "timed_by": "T13"
+                  "item": "The Investigator Agent formed C1, which named the dropped month-total write in revision 26f1d7e2, as its best candidate.",
+                  "timed_by": "T14"
                 },
                 {
-                  "item": "Argus read the flag provider's history and found no flag changes by anyone else around the onset, which ruled out a flag flip.",
+                  "item": "Argus read the flag provider's history, which showed no flag changes by anyone else before the onset, ruling out a flag change as the trigger.",
                   "timed_by": "T16"
                 },
                 {
-                  "item": "Argus declined to roll io-shop back by itself, because nothing would show inside its wait whether a rollback had worked, and left the rollback for a person.",
-                  "timed_by": "T18"
-                },
-                {
-                  "item": "The Code-Fix Agent proposed a fix as draft pull request #646.",
+                  "item": "The Code-Fix Agent proposed a fix and a repair script as draft pull request #701.",
                   "timed_by": "T21"
                 }
               ],
               "went_wrong": [
-                "Candidate C1 said requests, errors and latency stayed at baseline, but none of the metrics read covered the hour before the onset."
+                "The candidates described only the change to record_purchase. None of them noted that record_purchase_deriving_the_month also leaves the month total unmoved, so the recommended rollback to 4c810f22 restores month-total writes only for purchases recorded with derive_the_month false."
               ]
             },
             "reaches_a_cause": true,
-            "root_cause": "Revision 26f1d7e removed the addition to total_this_month_cents from record_purchase, on the idea that the month's spend could be worked out from the purchases whenever it was needed. record_purchase_deriving_the_month, the other write path in that revision, does not move the field either. But the field stayed on the account, and the reconciliation check, the monthly statement and the per-item average still read it as the stored running total, so every purchase recorded since then has left it short of the purchases behind it.",
-            "still_at_risk": "Every purchase recorded on the running revision could still leave a shopper's stored month total short, the totals already written short stay wrong until someone repairs them, and the same fault could come back through the derive-the-month write path whenever that path is selected.",
-            "symptom": "Shoppers' stored month-to-date spend totals fell behind the purchases they had made"
+            "root_cause": "At revision 26f1d7e2, neither write path in src/io_shop/purchase_ledger.py moves the stored month total: record_purchase adds the purchase and its price to the lifetime total but no longer adds to total_this_month_cents, and record_purchase_deriving_the_month (which record_a_purchase picks when derive_the_month is true) also leaves it as it was. Meanwhile the statement, spend-summary and reconciliation code still read total_this_month_cents as the month's running total, so each current-month purchase left that shopper's stored month total further short of the purchases behind it.",
+            "still_at_risk": "While revision 26f1d7e2 runs, each further current-month purchase can leave another stored month total short of its purchases, the totals already written short stay wrong, and the monthly statements and spend summaries that read the stored figure can show those wrong amounts.",
+            "symptom": "Shoppers' stored spending totals fell short of the purchases behind them"
           },
           "name": "submit_postmortem",
           "type": "tool_use"
@@ -171,177 +181,9 @@
     {
       "content": [
         {
-          "content": "Your postmortem was not accepted:\n  - the root_cause names [26f1d7e] by its revision - the document states which change set it off; say why that change broke the service\n  - the root_cause [But the field stayed on the account, and the reconciliation check, the monthly statement and the per-item average still read it as the stored running total, so every purchase recorded since then has left it short of the purchases behind it.] says one thing of code whose rows differ - [U1] divides with it: account.total_this_month_cents // len(bought); [U2] reads it: this_month_cents = account.total_this_month_cents; [U3] reads it: month_total_cents = account.total_this_month_cents; [U4] compares it with _bought_this_month(account), where _bought_this_month(account) returns sum(purchase.price_cents for purchase in account.purchases if purchase.in_current_month); [U5] subtracts with it: _bought_this_month(account) - account.total_this_month_cents, where _bought_this_month(account) returns sum(purchase.price_cents for purchase in account.purchases if purchase.in_current_month) - say of each only what its own row says\n\nCall submit_postmortem again with the whole answer, corrected.",
+          "content": "Your postmortem was not accepted:\n  - the root_cause names [26f1d7e] by its revision - the document states which change set it off; say why that change broke the service\n  - the root_cause [Meanwhile the statement, spend-summary and reconciliation code still read total_this_month_cents as the month's running total, so each current-month purchase left that shopper's stored month total further short of the purchases behind it.] says one thing of code whose rows differ - [U1] divides with it: account.total_this_month_cents // len(bought); [U2] reads it: this_month_cents = account.total_this_month_cents; [U3] reads it: month_total_cents = account.total_this_month_cents; [U4] compares it with _bought_this_month(account), where _bought_this_month(account) returns sum(purchase.price_cents for purchase in account.purchases if purchase.in_current_month); [U5] subtracts with it: _bought_this_month(account) - account.total_this_month_cents, where _bought_this_month(account) returns sum(purchase.price_cents for purchase in account.purchases if purchase.in_current_month); [U6] divides with it: account.total_this_month_cents // len(bought_this_month) - say of each only what its own row says\n\nCall submit_postmortem again with the whole answer, corrected.",
           "is_error": true,
-          "tool_use_id": "toolu_01GUjtnjY7yQvoJJAvfu5AQH",
-          "type": "tool_result"
-        }
-      ],
-      "role": "user"
-    },
-    {
-      "content": [
-        {
-          "id": "toolu_0136ok3gb49CS96qKFwntSBu",
-          "input": {
-            "action_items": [
-              {
-                "answers": [
-                  "CF-1"
-                ],
-                "item": "Add a test, run on every change before deploy, that records purchases in the current month and in an earlier month through both record_purchase and record_purchase_deriving_the_month, and asserts that reconcile_monthly_totals reports nothing.",
-                "type": "prevent"
-              },
-              {
-                "answers": [
-                  "CF-2"
-                ],
-                "item": "Add a review-checklist step: a change that stops writing a stored field must list the code that uses the field and either keep the field in step or change that code in the same change.",
-                "type": "process"
-              },
-              {
-                "answers": [
-                  "CF-3"
-                ],
-                "item": "Run the spend-integrity reconciliation after every io-shop deploy and on a short schedule, instead of only every {A5} days.",
-                "type": "detect"
-              },
-              {
-                "answers": [
-                  "CF-4"
-                ],
-                "item": "Link SpendTotalsDoNotReconcile to the io-shop on-call rotation so that it pages a person when it fires.",
-                "type": "detect"
-              },
-              {
-                "answers": [],
-                "item": "Export the affected accounts, run the repair script proposed in PR #646 in its default report-only mode, review its list, then write the corrected month totals and load them back before the month rolls over.",
-                "type": "mitigate"
-              }
-            ],
-            "causal_chain": [
-              {
-                "cites": [
-                  "AL1"
-                ],
-                "ruled_out": [],
-                "step": "Shoppers' stored month-to-date spend totals no longer matched the purchases behind them. The shop's spend-integrity check found the totals short."
-              },
-              {
-                "cites": [
-                  "S1",
-                  "U4",
-                  "U5"
-                ],
-                "ruled_out": [],
-                "step": "Recording a purchase on the revision that ran added the purchase to the account and moved the lifetime total, but left total_this_month_cents where it was. This was true on both write paths, record_purchase and record_purchase_deriving_the_month. The reconciliation check compares that stored figure with the sum of the purchases marked in_current_month, so each new purchase widened the gap it reports."
-              },
-              {
-                "cites": [
-                  "P2",
-                  "D1",
-                  "T13"
-                ],
-                "ruled_out": [
-                  {
-                    "cites": [
-                      "AL1",
-                      "P1",
-                      "P2"
-                    ],
-                    "what": "The earlier deploy of 4c810f22894e612ced87f5ee3f3062dfeb785050 at {P1.1}: the alert dates the oldest affected purchase at {A4}, after the later deploy at {P2.1}."
-                  },
-                  {
-                    "cites": [
-                      "T16"
-                    ],
-                    "what": "A flag change selecting the derive-the-month write path: the flag provider's history showed no flag changes by anyone but Argus in the window read around the onset."
-                  }
-                ],
-                "step": "The deploy of revision 26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2 at {P2.1} removed the addition to total_this_month_cents from record_purchase. When read at {T13.1}, every replica was running that revision."
-              },
-              {
-                "cites": [
-                  "D1",
-                  "S1",
-                  "U3",
-                  "U4"
-                ],
-                "ruled_out": [],
-                "step": "The change stopped storing the month total, on the idea that it could be worked out from the purchases on demand, but left the field on the account. The reconciliation check still compares it with the sum of this month's purchases, and the monthly statement still reads it as the month's total."
-              }
-            ],
-            "cause_in_plain_words": "A software update changed how purchases are recorded so that each shopper's stored total for the month stopped going up with new purchases, while other parts of the shop still use that stored total.",
-            "cause_rests_on_an_unrun_reading": false,
-            "contributing_factors": [
-              {
-                "addressed_by": [],
-                "factor": "No test or pre-deploy check was seen that records a purchase through each write path and checks that the stored month total still reconciles with the purchases. The change went out without one being seen.",
-                "had_it_been_otherwise": "Such a test would have failed on the change before it was deployed, and the month totals would not have been written short.",
-                "label": "CF-1"
-              },
-              {
-                "addressed_by": [],
-                "factor": "No review check was seen that weighed a change that stops writing a stored field against the code that still uses that field: the monthly statement, the spend summary and the reconciliation check.",
-                "had_it_been_otherwise": "The review would have flagged that other code still uses total_this_month_cents, and the change would have kept the field in step or changed that code first.",
-                "label": "CF-2"
-              },
-              {
-                "addressed_by": [],
-                "factor": "The fault was found only by the spend-integrity check, which runs every {A5} days. No other check on the stored totals was seen.",
-                "had_it_been_otherwise": "A check that ran after each deploy or on a short schedule would have caught the short totals soon after the deploy, and far fewer purchases would have been recorded against a stale total.",
-                "label": "CF-3"
-              },
-              {
-                "addressed_by": [],
-                "factor": "Nobody was paged: the SpendTotalsDoNotReconcile alert had no on-call incident linked to it.",
-                "had_it_been_otherwise": "A person would have been told when the alert fired and could have taken up the rollback Argus left for a person, shortening the time more purchases were written against a stale total.",
-                "label": "CF-4"
-              }
-            ],
-            "lessons": {
-              "got_lucky": [],
-              "went_well": [
-                {
-                  "item": "The Investigator Agent placed the start of the incident at {T6.2}, in line with the oldest affected purchase the alert reports.",
-                  "timed_by": "T6"
-                },
-                {
-                  "item": "The Investigator Agent read the deployment's diff and how far it had rolled out, which tied the fault to the revision running on every replica.",
-                  "timed_by": "T13"
-                },
-                {
-                  "item": "Argus read the flag provider's history and found no flag changes by anyone else around the onset, which ruled out a flag flip.",
-                  "timed_by": "T16"
-                },
-                {
-                  "item": "Argus declined to roll io-shop back by itself, because nothing would show inside its wait whether a rollback had worked, and left the rollback for a person.",
-                  "timed_by": "T18"
-                },
-                {
-                  "item": "The Code-Fix Agent proposed a fix as draft pull request #646.",
-                  "timed_by": "T21"
-                }
-              ],
-              "went_wrong": []
-            },
-            "reaches_a_cause": true,
-            "root_cause": "The change removed the addition to total_this_month_cents from record_purchase, and record_purchase_deriving_the_month does not move that field either, yet the field stayed on the account and is still used. render_monthly_statement reads it as month_total_cents, and _compared_with_usual reads it as this_month_cents. the_mean_purchase_this_month divides it by len(bought), and average_spend_per_item_this_month divides it by len(bought_this_month). reconcile_monthly_totals compares it with the sum of the purchases marked in_current_month. So every purchase recorded since the change has left the stored figure further behind that sum.",
-            "still_at_risk": "Every purchase recorded on the running revision could still leave a shopper's stored month total short, the totals already written short stay wrong until someone repairs them, and the same fault could come back through the derive-the-month write path whenever that path is selected.",
-            "symptom": "Shoppers' stored month-to-date spend totals fell behind the purchases they had made"
-          },
-          "name": "submit_postmortem",
-          "type": "tool_use"
-        }
-      ],
-      "role": "assistant"
-    },
-    {
-      "content": [
-        {
-          "content": "Your postmortem was not accepted:\n  - correct or hedge this claim; keep everything else: \"So every purchase recorded since the change has left the stored figure further behind that sum.\" - The reconciliation sum counts only purchases marked in_current_month, so a purchase from an earlier month leaves both the sum and the stored figure where they were and does not widen the gap. Not every purchase does. (against U4, U5, D1)\n  - correct or hedge this claim; keep everything else: \"so each new purchase widened the gap it reports\" - The check sums only purchases marked in_current_month, so a new purchase from an earlier month does not change the gap. Only purchases in the current month widen it. (against U4, U5, D1)\n\nCall submit_postmortem again with the whole answer, corrected.",
-          "is_error": true,
-          "tool_use_id": "toolu_0136ok3gb49CS96qKFwntSBu",
+          "tool_use_id": "toolu_01KFMSA7FBjBKutHHpAnbjXB",
           "type": "tool_result"
         }
       ],
@@ -417,7 +259,7 @@
             "type": "array"
           },
           "causal_chain": {
-            "description": "The cause as the five whys, from the symptom down: the first step is what users saw - or, where nobody using the service saw anything wrong, that and what was seen instead - and each step after it answers why the step directly before it happened. The first why says why the symptom happened, not the symptom again in more detail. Where the record holds them, the document says itself how bad it got, which change set it off, what put the service back and the root cause: a step cites the row that shows one of those and does not say it again - no figure the impact gives in the first step, no action Argus took, nor its verdict, in the step naming the change, and, where the chain says why the change broke the service, its last step says that in one sentence, its mechanism left to the root cause. Where the incident needed two things at once - something going wrong, and nothing in place to contain it - follow the one that leads to what set it off; the other is one of the contributing_factors, not named in the chain. A safeguard that did not stop it is never a step of its own: it is one of the contributing_factors. Every step cites at least one piece of evidence by its label. Date a change by its own row's instant - the T or P row that records it - never by an effect it had. A state a row read - how many replicas run a revision, which way a flag is set - is known as of the row that read it, by that row's instant, which is its first figure, as T3.1 is T3's - not from when the change was made. What else the record ruled out - an earlier change, a flag the provider showed unchanged, a candidate refuted - goes in the ruled_out of the step that ties the incident to the change that set it off, citing what ruled it out, and never as a step. An earlier change is ruled out only by the service measured healthy with it in place - in metrics read between it and the onset, in an alert that dates the first harm itself at or after a later change (at, where the two instants are the same), or after a confirmed action that left it there - never by how long before the onset it came. Where the record shows none of these, it was not ruled out: say so in that step itself. Stop where the evidence stops.",
+            "description": "The cause as the five whys, from the symptom down: the first step is what users saw - or, where nobody using the service saw anything wrong, that and what was seen instead - and each step after it answers why the step directly before it happened. The first why says why the symptom happened, not the symptom again in more detail. Where the record holds them, the document says itself how bad it got, which change set it off, what put the service back and the root cause: a step cites the row that shows one of those and does not say it again - no figure the impact gives in the first step, no action Argus took, nor its verdict, in the step naming the change, and, where the chain says why the change broke the service, its last step says that in one sentence, its mechanism left to the root cause. Where the incident needed two things at once - something going wrong, and nothing in place to contain it - follow the one that leads to what set it off; the other is one of the contributing_factors, not named in the chain. A safeguard that did not stop it is never a step of its own: it is one of the contributing_factors. Every step cites at least one piece of evidence by its label. Date a change by its own row's instant - the T or P row that records it - never by an effect it had. A state a row read - how many replicas run a revision, which way a flag is set - is known as of the row that read it, by that row's instant, which is its first figure, as T3.1 is T3's - not from when the change was made. What else the record ruled out - an earlier change, a flag the provider showed unchanged, a candidate refuted - goes in the ruled_out of the step that ties the incident to the change that set it off, citing what ruled it out, and never as a step. An earlier change is ruled out only by the service measured healthy with it in place - in metrics read between it and the onset, in an alert that dates the first harm itself at or after a later change (at, where the two instants are the same), or after a confirmed action that left it there - never by how long before the onset it came. Where the record shows none of these, it was not ruled out: say so in that step itself. Stop where the evidence stops. Where you say what failed, say which ones, or that some did, where the record shows only a share failing: never all of them.",
             "items": {
               "additionalProperties": false,
               "properties": {
@@ -466,7 +308,7 @@
             "type": "array"
           },
           "cause_in_plain_words": {
-            "description": "What caused the incident, in one sentence for a reader who does not work on the service: no component names unless they are unavoidable. When it began, for how long, how bad it got, what customers lost and what was done the document says itself - say none of them. Say only what the record says - of a change, of the service, of the people - and nothing it does not. Where part of it rests only on a reading nothing ran, say that part as likely, in plain words, without mentioning the reading.",
+            "description": "What caused the incident, in one sentence for a reader who does not work on the service: no component names unless they are unavoidable. When it began, for how long, how bad it got, what customers lost and what was done the document says itself - say none of them. Say only what the record says - of a change, of the service, of the people - and nothing it does not. Where part of it rests only on a reading nothing ran, say that part as likely, in plain words, without mentioning the reading. Where you say what failed, say which ones, or that some did, where the record shows only a share failing: never all of them.",
             "type": "string"
           },
           "cause_rests_on_an_unrun_reading": {
@@ -527,7 +369,7 @@
                       "type": "string"
                     },
                     "timed_by": {
-                      "description": "The T or XW row the item happened on (T13), where when it happened is part of why it went well: the document says how long after the alert that was. Left out where its time is not the point.",
+                      "description": "The T or XW row the item happened on (T13), where when it happened is part of why it went well: the document says how long after the alert that was. Left out where its time is not the point. An item crediting who found a candidate Argus acted on is timed by the row that formed it, not by an earlier one.",
                       "type": "string"
                     }
                   },
@@ -558,7 +400,7 @@
             "type": "boolean"
           },
           "root_cause": {
-            "description": "What caused the incident, in one or two sentences, written for an engineer who was not on the call: the mechanism - why the change that set it off broke the service, as far as the evidence goes, a missing protection or not. Not the trigger, how it was confirmed, what resolved it or what was ruled out - the document states each of those itself. Not one of the contributing_factors: a safeguard that would have stopped it with this mechanism unchanged is said there, not here. What the service did over the stretch the metrics did not watch is not the mechanism: the document says it itself. Whether it was verified the document says itself, from your answer to cause_rests_on_an_unrun_reading - do not say it.",
+            "description": "What caused the incident, in one or two sentences, written for an engineer who was not on the call: the mechanism - why the change that set it off broke the service, as far as the evidence goes, a missing protection or not. Not the trigger, how it was confirmed, what resolved it or what was ruled out - the document states each of those itself. Not one of the contributing_factors: a safeguard that would have stopped it with this mechanism unchanged is said there, not here. What the service did over the stretch the metrics did not watch is not the mechanism: the document says it itself. Whether it was verified the document says itself, from your answer to cause_rests_on_an_unrun_reading - do not say it. Where you say what failed, say which ones, or that some did, where the record shows only a share failing: never all of them.",
             "type": "string"
           },
           "still_at_risk": {

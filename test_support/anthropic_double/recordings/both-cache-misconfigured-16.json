@@ -1,0 +1,180 @@
+{
+  "container": null,
+  "content": [
+    {
+      "caller": {
+        "type": "direct"
+      },
+      "id": "toolu_011TcpHxPCBAcDZxxhuSUHwn",
+      "input": {
+        "action_items": [
+          {
+            "answers": [
+              "CF-1"
+            ],
+            "item": "Add a pre-deploy check that fails an io-shop deploy when the cache host and port in its deploy values do not accept connections.",
+            "type": "prevent"
+          },
+          {
+            "answers": [
+              "CF-2"
+            ],
+            "item": "Add an alert on io-shop's summary cache lookup failures (connection refused).",
+            "type": "detect"
+          },
+          {
+            "answers": [
+              "CF-3"
+            ],
+            "item": "Roll io-shop deploys out to a canary replica first, and halt the rollout when its latency rises above the other replicas'.",
+            "type": "prevent"
+          },
+          {
+            "answers": [],
+            "item": "Link io-shop's HighLatency alert to an on-call rotation so that a person is paged when it fires.",
+            "type": "process"
+          }
+        ],
+        "causal_chain": [
+          {
+            "cites": [
+              "AL1",
+              "T5",
+              "T6"
+            ],
+            "ruled_out": [],
+            "step": "Shoppers waited longer for io-shop's pages: the median request response time rose well above its usual level from the onset the Investigator placed in the metrics, and the latency alert fired on it."
+          },
+          {
+            "cites": [
+              "S1",
+              "Gd3f7"
+            ],
+            "ruled_out": [],
+            "step": "The account page was working shoppers' spend figures out again instead of reading them from the summary cache. The running configuration says this is what it does when it cannot reach the cache, and the logs show cache lookups failing over the same minutes."
+          },
+          {
+            "cites": [
+              "Gd3f7"
+            ],
+            "ruled_out": [],
+            "step": "The cache could not be reached: lookups to redis://cache.io-shop.svc.cluster.local:6380 got connection refused, typically for {Gd3f7.7} of every {Gd3f7.1} requests logged, over {Gd3f7.4}."
+          },
+          {
+            "cites": [
+              "P2",
+              "D1",
+              "T14",
+              "S1"
+            ],
+            "ruled_out": [
+              {
+                "cites": [
+                  "T5",
+                  "T6",
+                  "P1"
+                ],
+                "what": "The earlier deploy of revision 544cef36a8eaf45c5b030c3d5c21473d8176cef3 at {P1.1}: the metrics read cover the stretch from before it up to the onset, and they show the service at its usual level with it in place until the Investigator placed the onset at {T6.2}."
+              },
+              {
+                "cites": [
+                  "T17",
+                  "T9"
+                ],
+                "what": "A feature flag change: the flag provider's history shows {T17.2} flag changes by anyone but Argus in the hour before {T17.4}, and the change search returned no flags."
+              }
+            ],
+            "step": "The service was set to reach the cache on that port because the deploy of revision 0d8e826225f0de73958a8a8dd3d867b2ae249e72 at {P2.1} changed cache.port in deploy/values-production.yaml from {D1.1} to {D1.2}. As of {T14.1}, all {T14.2} replicas ran that revision, and its file reads port {S1.3}."
+          },
+          {
+            "cites": [
+              "D1",
+              "Gd3f7",
+              "S1"
+            ],
+            "ruled_out": [],
+            "step": "The change broke the service because the cache host refused connections on the new port, so the cache lookups failed and the page fell back to its slow path."
+          }
+        ],
+        "cause_in_plain_words": "A configuration change pointed the shop at an address where its store of ready-made account page data could not be reached, so account pages had to work each shopper's figures out from scratch, which kept them correct but made them slow.",
+        "cause_rests_on_an_unrun_reading": false,
+        "contributing_factors": [
+          {
+            "addressed_by": [],
+            "factor": "No check was seen, before the deploy went out, that the cache host and port in io-shop's production deploy values would accept connections.",
+            "had_it_been_otherwise": "The change to a port where connections were refused would have been stopped before it reached production.",
+            "label": "CF-1"
+          },
+          {
+            "addressed_by": [],
+            "factor": "The account page falls back silently when the cache cannot be reached, so the failures did not show in the error rate. No alert on cache lookup failures was seen: only the latency alert found the fault, after its rule had waited with its condition holding.",
+            "had_it_been_otherwise": "An alert on refused cache lookups, which the logs show over {Gd3f7.4}, could have caught the fault sooner and shortened the incident.",
+            "label": "CF-2"
+          },
+          {
+            "addressed_by": [],
+            "factor": "No staged rollout or canary gate that halts a deploy when latency rises was seen. By the time the rollout was read, every replica ran the new revision.",
+            "had_it_been_otherwise": "A canary showing the latency rise would have halted the rollout before most shoppers' requests reached the bad revision.",
+            "label": "CF-3"
+          }
+        ],
+        "lessons": {
+          "got_lucky": [],
+          "went_well": [
+            {
+              "item": "The Investigator Agent formed candidate C1, tying the slowdown to the deploy's cache port change.",
+              "timed_by": "T15"
+            },
+            {
+              "item": "The Mitigator rolled back the io-shop deployment for C1.",
+              "timed_by": "T20"
+            },
+            {
+              "item": "The Mitigator confirmed the rollback once the service was no longer at the incident's level.",
+              "timed_by": "T23"
+            },
+            {
+              "item": "The account page's fallback to working figures out again kept pages correct while the cache could not be reached, so no more requests failed than before."
+            },
+            {
+              "item": "The Code-Fix Agent opened draft pull request #704 for a person to review."
+            }
+          ],
+          "went_wrong": [
+            "Nobody was paged: no on-call incident was linked to the alert."
+          ]
+        },
+        "reaches_a_cause": true,
+        "root_cause": "The change pointed io-shop's summary cache client at port {D1.2} on the cache host instead of {D1.1}, and connections there were refused. The account page reads that cache before it works out a shopper's spend figure, and works the figure out again whenever the cache cannot be reached. So every request whose lookup failed took the slow path: pages stayed correct but got slower, and the error rate did not rise.",
+        "still_at_risk": "A sync or redeploy of io-shop from a repository that still names the refused cache port could put that port back and slow account pages again.",
+        "symptom": "Account pages loaded slowly for shoppers"
+      },
+      "name": "submit_postmortem",
+      "type": "tool_use"
+    }
+  ],
+  "diagnostics": null,
+  "id": "msg_011CiB6zd69ZNSHgCkvU9Aqv",
+  "model": "claude-opus-5-5",
+  "role": "assistant",
+  "stop_details": null,
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 2401
+    },
+    "cache_creation_input_tokens": 2401,
+    "cache_read_input_tokens": 11054,
+    "inference_geo": "global",
+    "input_tokens": 2,
+    "output_tokens": 2180,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+  }
+}

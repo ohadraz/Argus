@@ -2,25 +2,139 @@
   "container": null,
   "content": [
     {
-      "signature": "CAQS6wYKEAgUGAI4AUIIdGhpbmtpbmcSDEPBrYjXb8W1lm1r4xoMbCdDqmEYzksSDKEcIjCLGZNuTPI/HyKf+/gPgFfwp/plcoNX4k/3TT8kWRL1Up/PAXfSqIUtBuitSgBTrDwqiAbkX55lwKBvaiI7UqWsPsFe1t0oNws4AzW0CAbN/qRYjVgRZK/KaIzdy0NoPWdqcNZ4biU9eaRJdDS0YLzCPMo6CVl6TETnrantIAwiFpKZMI3OE+D4/Ke129bA4+YHelz/oAVsV9m5WGNMs7xG+179+qg8t7/UZYDP6TNsWfmc0Fy4tMNx43pp7VVkv1rc74dYdR+c9zJcWd4coPosuYJULY7sYaXcswuIh+rz86YymFsnf9yK8MaAaNTPCnWVQeXLYfVHHTAuulatWwCxCG/++Z+oqyPN/3R+dkOEF07/CN84r2SL56CWQsNhGX9dlSpMsp8VDuOk9o5M8QrT1RCWsxHc7sAaNQWvlotL9y2fDECnQowlGs0f5yf5XYTt/NXW4FRw6Y6gxMG9rzGLLJ4UJ5wLnDLeliYjK74/PLt8ARAyU1iL8k9ur2D0EebOe9vnerfUlIL45GwqkAFQEsEzq2yvgZbDPX0A1vwkOAQs+5pbOS9GHJYW4OtTG7ay0/6o+pOa0h01J3uvd4De9vccROc7AaOhPkL15bp3rKYiwmwBvTjKHfICPwqp3wWU1r+SLW1N4GpPuN6f9wXfk/5BscDyBQNMh9SeyYsIGlIJ2I5zjMtYXQLaoSXiNbpR5rP4KsTFr0myg2ZUqEUiIEbWgeAGbDAPu/LabuTESL5yFgk1KyRqikoKiTkh947j8PoSz8zCD3/StgE2SasgFYjJWOsi1WPoO0IfF2+y0culvPyVln3pg01zHBvk3akyvrEE//COrYd/UbMrSrZS0dVeQZSNycHDMbT3HBGl7YlT8ajjsM2sXWsyS8YgPSQ7FtvVEG1vsVk/yonKATjXZT6dgyqEtkXFmnQCcftAyA4yRW1q5TkriHMqx1TOLGmuZ+iYugTGINXyyoMkSYkuMeq3Vkc14sArICgeOQuY93jxDbik1RKTN7yVrNcfvfFyYeUflelpiBUOUk4wZyhis752hkDOBwU7W2XbUn1QAuXzHbDn2fkq/O7ODQyIFJzV1liZ8klJ59j3XRgB",
-      "thinking": "The ServiceMonitor lives in this repo and the platform applies it with the shop's chart, so nothing external needs to change. That means the answer is false.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking the claims one by one: the ServiceMonitor selects its scrape target by port name, and nothing validates that name against the port the deployment defines, which is supported by scrape.yaml lines 7\u201313. The comment in deploy/scrape.yaml at lines 11\u201313 also backs that up. Now I'm turning to the third claim, about the deploy that changed the port name from metrics to http-metrics.\n\nI'm working through the remaining claims: the investigation says the 13:51:18Z deploy, revision 9f4ad145, changed the port name, and that reasoning fits metrics stopping while the service kept serving. Then I'm checking the main branch, where values-production.yaml still uses http-metrics but scrape.yaml selects metrics, so the two files disagree.\n\nI'm checking that the chart's ServiceMonitor would still collect from the right place, and the file's own comment suggests a mismatched port name would leave the target list empty. The renamed port is the one I'm keeping, and the patch only touches that single line while a test confirms every selected port name matches `metrics.portName`.\n\nI'm checking the test's regexes against the actual file layout, starting with the values block: the multiline pattern should capture the indented port lines and stop at the next top-level comment, so the `portName` match lands on `http-metrics`. I'm also confirming that the `\\s*\\n` after `metrics:` backtracks correctly across the line break, which it does.\n\nI'm checking whether the test would catch a port-name mismatch in CI, but nothing I've read so far shows a CI config, so I can't confirm that yet. The claim that nothing in src/ reads the port name rests on a comment in values-production.yaml, not on code I've looked at, so I'll treat it as unverified.\n\nI'm checking whether the values file's comment, \"Nothing in the shop reads it,\" is enough to say no service code depends on the port name, which would mean the fix touches only the chart. That comment is the only support I have for it, so I'll take it as backing for the claim.\n\n",
       "type": "thinking"
+    },
+    {
+      "text": "I checked 13 claims in the explanation and flagged one.\n\n**Flagged:** the sentence saying the test \"catches it in CI instead of it turning up as missing metrics in production\". Code-Fix read no CI or pipeline file, so nothing shows this test runs in CI. The sentence also says what will happen in production, as if the fix were already known to work.\n\n**Supported:**\n- **The fault.** The comment in `deploy/scrape.yaml` (lines 7\u201313) says the scrape target is picked by port name and nothing checks it against `metrics.portName`. Its quoted line is copied exactly.\n- **The rename.** The investigation says the deploy of 9f4ad145 changed `metrics.portName` from `metrics` to `http-metrics`. The reading that a scraper still on `metrics` would match no port fits its finding that metrics stopped while the service kept serving.\n- **The two revisions.** On main, `deploy/values-production.yaml:43` holds `http-metrics` and `deploy/scrape.yaml:25` selects `metrics`. The record's own note says `scrape.yaml` was not in revision 9f4ad145.\n- **\"Syncing this chart would collect no metrics.\"** I'm treating this as supported, though it's a judgement call. It follows from the `scrape.yaml` comment that a mismatched name leaves \"a target list with nothing in it\".\n- **The patch.** The only line it changes in `scrape.yaml` is line 25, now `port: http-metrics`, and it leaves `values-production.yaml` alone.\n- **The test.** It reads both files with regexes and no YAML library, and checks every selected port name against `metrics.portName`. It's described as written to fail on main and expected to pass with the change, never as having run. I traced the regexes and they would behave that way.\n- **\"Nothing in src/ reads the port name.\"** I'm also treating this as supported, though it's another judgement call. Code-Fix read no `src/` files, but the sentence names its source: `values-production.yaml:39-40` says \"Nothing in the shop reads it.\"",
+      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01D4ZXvCgxibXUq39sNQ7oM8",
+      "id": "toolu_01HAjieZhUKL8ZrNwewuPiUx",
       "input": {
-        "answer": false,
-        "explanation": "The comment in deploy/scrape.yaml says this ServiceMonitor is the one the platform applies with the shop's chart, and that it is kept in this repository so the scrape config changes in the same pull request as the port. The rest of the fix is also in this repository: the port name comes from deploy/values-production.yaml, and the new test in tests/io_shop checks the two agree. Once this merges and the platform syncs it as usual, Prometheus selects the port named http-metrics and scraping resumes. Nothing outside the repository has to change. The only thing to watch is timing: if the mitigation rolled the port name back, this should go out together with the http-metrics value."
+        "flags": [
+          {
+            "quote": "If someone renames the port in one file and not the other, the test catches it in CI instead of it turning up as missing metrics in production.",
+            "rows": [],
+            "why": "Code-Fix read no CI or pipeline file showing this test runs in CI, and the sentence presents the outcome in production as fact rather than as what should happen."
+          }
+        ],
+        "supported": [
+          {
+            "quote": "the ServiceMonitor picks its scrape target by port *name*, and nothing checks that name against the one the deployment gives the port.",
+            "rows": [
+              "deploy/scrape.yaml:7",
+              "deploy/scrape.yaml:8",
+              "deploy/scrape.yaml:11",
+              "deploy/scrape.yaml:12",
+              "deploy/scrape.yaml:13"
+            ]
+          },
+          {
+            "quote": "The comment in deploy/scrape.yaml (as main holds it now) says so directly: the name has to match `metrics.portName` in values-production.yaml, and \"a name that matches no port is not an error to the operator, it is a target list with nothing in it\".",
+            "rows": [
+              "deploy/scrape.yaml:11",
+              "deploy/scrape.yaml:12",
+              "deploy/scrape.yaml:13"
+            ]
+          },
+          {
+            "quote": "According to the investigation, the deploy of 9f4ad145 changed `metrics.portName` in deploy/values-production.yaml from `metrics` to `http-metrics`.",
+            "rows": [
+              "What the investigation concluded: The metrics stopped because the deploy at 2026-12-06T09:55:18Z changed metrics.portName",
+              "deployed revision 9f4ad14582c99c497eb6c2d2af87566cd4493020"
+            ]
+          },
+          {
+            "quote": "A scraper still selecting `metrics` would match no port, and that fits metrics stopping while the service kept serving.",
+            "rows": [
+              "deploy/scrape.yaml:12",
+              "deploy/scrape.yaml:13",
+              "The service kept serving: its logs show normal rendering"
+            ]
+          },
+          {
+            "quote": "deploy/values-production.yaml on main still has `portName: http-metrics`, so the renamed value is still there now.",
+            "rows": [
+              "deploy/values-production.yaml:43"
+            ]
+          },
+          {
+            "quote": "deploy/scrape.yaml was not in revision 9f4ad145.",
+            "rows": [
+              "held no file at this path: main has gained it since"
+            ]
+          },
+          {
+            "quote": "On main it selects `port: metrics`.",
+            "rows": [
+              "deploy/scrape.yaml:25"
+            ]
+          },
+          {
+            "quote": "So on main the two files disagree, and syncing this chart would collect no metrics.",
+            "rows": [
+              "deploy/scrape.yaml:3",
+              "deploy/scrape.yaml:12",
+              "deploy/scrape.yaml:13",
+              "deploy/scrape.yaml:25",
+              "deploy/values-production.yaml:43"
+            ]
+          },
+          {
+            "quote": "deploy/scrape.yaml: the endpoint now selects `port: http-metrics`, which matches `metrics.portName` in deploy/values-production.yaml. I kept the renamed port instead of reverting it, so the deploy's change stays and the scrape config follows it. Nothing else in the file changes.",
+            "rows": [
+              "PATCH deploy/scrape.yaml:25",
+              "deploy/values-production.yaml:43",
+              "deploy/scrape.yaml:25"
+            ]
+          },
+          {
+            "quote": "reads both deploy files and checks that every port name the ServiceMonitor selects equals `metrics.portName`.",
+            "rows": [
+              "PATCH tests/io_shop/test_deploy_metrics_port.py:14",
+              "PATCH tests/io_shop/test_deploy_metrics_port.py:26",
+              "PATCH tests/io_shop/test_deploy_metrics_port.py:27",
+              "PATCH tests/io_shop/test_deploy_metrics_port.py:34",
+              "PATCH tests/io_shop/test_deploy_metrics_port.py:35"
+            ]
+          },
+          {
+            "quote": "It reads the files with small regexes instead of a YAML library so it adds no dependency.",
+            "rows": [
+              "PATCH tests/io_shop/test_deploy_metrics_port.py:8",
+              "PATCH tests/io_shop/test_deploy_metrics_port.py:16",
+              "PATCH tests/io_shop/test_deploy_metrics_port.py:27"
+            ]
+          },
+          {
+            "quote": "Against the files as main holds them now (`metrics` vs `http-metrics`) this test is written to fail. With this change it should pass.",
+            "rows": [
+              "deploy/scrape.yaml:25",
+              "deploy/values-production.yaml:43",
+              "PATCH deploy/scrape.yaml:25",
+              "PATCH tests/io_shop/test_deploy_metrics_port.py:35"
+            ]
+          },
+          {
+            "quote": "Nothing in src/ reads the port name (values-production.yaml says \"Nothing in the shop reads it\"), so no service code changes.",
+            "rows": [
+              "deploy/values-production.yaml:39",
+              "deploy/values-production.yaml:40"
+            ]
+          }
+        ]
       },
-      "name": "answer_question",
+      "name": "judge_claims",
       "type": "tool_use"
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkH9TcD8MA4yNcigqmUK",
+  "id": "msg_011CiBCf92rc1nCw3uE9rWiE",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -30,15 +144,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 2033
+      "ephemeral_5m_input_tokens": 9204
     },
-    "cache_creation_input_tokens": 2033,
-    "cache_read_input_tokens": 5387,
+    "cache_creation_input_tokens": 9204,
+    "cache_read_input_tokens": 0,
     "inference_geo": "global",
-    "input_tokens": 2,
-    "output_tokens": 368,
+    "input_tokens": 4,
+    "output_tokens": 3873,
     "output_tokens_details": {
-      "thinking_tokens": 84
+      "thinking_tokens": 1561
     },
     "service_tier": "standard",
     "speed": "standard"

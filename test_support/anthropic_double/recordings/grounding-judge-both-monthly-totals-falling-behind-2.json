@@ -2,165 +2,67 @@
   "container": null,
   "content": [
     {
-      "signature": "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",
-      "thinking": "I'm checking the claims against the code: the removed addition from record_purchase is the root cause, since the month-tracking path doesn't add it back. The field stays on the account and is still read by the statement renderer, the comparison logic, the mean-per-purchase calculation, and the average-spend helper.\n\nI'm comparing the monthly totals against the sum of current-month purchases, and the stored figure keeps falling further behind since the change. The cause is fairly clear from the diff, though whether the deploy is the trigger is still a suspicion I'd want to keep in mind.\n\nI'm going through the remaining claims against the evidence: the running revision and the deploy-time history together cover the short totals, and the cause chains hold up on the code paths I've been checking. The timing also rules out the earlier release, since the alert fired after the deploy, and the docstring's \"adds up from history\" reasoning lines up with the monthly statement and reconciliation readers.\n\nI'm checking the remaining items against the record: the spend-integrity check that runs every seven days is the only other control I can see, and nobody was paged during the incident. The what-if about the rollback Argus left for a person is a hypothetical, so I'm leaving it unjudged, along with the action items, though one of them points to a repair script in PR #646 that I haven't assessed.\n\n",
+      "signature": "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",
+      "thinking": "I'm checking the first claim against the root cause section and the cause line, which says plainly that a code change stopped updating shoppers' saved monthly totals after purchases. The Trigger is only suspected, not confirmed, but the cause and the ask both state the effect as fact, so I'm marking it as supported. Now I'm moving on to the second claim, about stored totals falling behind for shoppers who bought after the change.\n\nI'm checking whether the shoppers affected by the change are the ones who bought something this month after it went out, since the record says each such purchase left their stored total short. Backfill purchases for earlier months wouldn't change this month's total, but the point still holds, so I'm marking it as supported. Moving on through the rest of the claims, which the figures and the record back up.\n\n",
       "type": "thinking"
-    },
-    {
-      "text": "I found nothing to flag in this document. Every claim is backed by the record.\n\n- **Root cause and causal chain:** These match the diff (D1), the code that was running (S1), the six lines that use the field (U1\u2013U6), the deploy record (P2) and the rollout read (T13). Ruling out the earlier deploy rests on the alert's oldest affected purchase, 09:46:00, which falls just after the later deploy at 09:45:52.\n- **Contributing factors:** The \"no test, review or other check was seen\" factors stand because the record holds none of these. The seven-day schedule comes from the alert (A5), and \"nobody was paged\" comes from the record's own line saying so.\n- **One borderline call:** The record says the change only triggered the incident on suspicion, not confirmation. The document still states plainly that the change removed the month-total update. I let that stand because the deploy's own diff (D1) and the running code (S1) show it directly.\n- **Not judged:** The document has no went_wrong field, so there was nothing to check for placement. I left the action items and the what-if sentences out of the judging, as instructed.",
-      "type": "text"
     },
     {
       "caller": {
         "type": "direct"
       },
-      "id": "toolu_01LUoD1jd3SBnSMzPmv9RoQ9",
+      "id": "toolu_01BGyCKgSJhcWHeCubLszAPM",
       "input": {
         "flags": [],
         "supported": [
           {
-            "quote": "The change removed the addition to total_this_month_cents from record_purchase, and record_purchase_deriving_the_month does not move that field either, yet the field stayed on the account and is still used.",
+            "quote": "A code change released to io-shop stopped updating shoppers' saved totals of what they had spent this month when they bought something.",
             "rows": [
+              "Why, in plain words",
               "D1",
               "S1",
-              "U1",
-              "U2",
-              "U3",
-              "U4",
-              "U5",
-              "U6"
-            ]
-          },
-          {
-            "quote": "render_monthly_statement reads it as month_total_cents, and _compared_with_usual reads it as this_month_cents.",
-            "rows": [
-              "U3",
-              "U2"
-            ]
-          },
-          {
-            "quote": "the_mean_purchase_this_month divides it by len(bought), and average_spend_per_item_this_month divides it by len(bought_this_month).",
-            "rows": [
-              "U1",
-              "U6"
-            ]
-          },
-          {
-            "quote": "reconcile_monthly_totals compares it with the sum of the purchases marked in_current_month.",
-            "rows": [
-              "U4"
-            ]
-          },
-          {
-            "quote": "So every current-month purchase recorded since the change has left the stored figure further behind that sum.",
-            "rows": [
-              "S1",
-              "U4",
-              "U5",
-              "P2",
-              "T13"
-            ]
-          },
-          {
-            "quote": "A software update changed how purchases are recorded so that each shopper's stored total for the month stopped going up with new purchases made this month, while other parts of the shop still use that stored total.",
-            "rows": [
-              "D1",
-              "S1",
-              "U1",
-              "U2",
-              "U3",
-              "U6"
-            ]
-          },
-          {
-            "quote": "Every current-month purchase recorded on the running revision could still leave a shopper's stored month total short, the totals already written short stay wrong until someone repairs them, and the same fault could come back through the derive-the-month write path whenever that path is selected.",
-            "rows": [
-              "S1",
-              "T13",
-              "F1"
-            ]
-          },
-          {
-            "quote": "Shoppers' stored month-to-date spend totals fell behind the purchases they had made",
-            "rows": [
-              "AL1"
-            ]
-          },
-          {
-            "quote": "Shoppers' stored month-to-date spend totals no longer matched the purchases behind them. The shop's spend-integrity check found the totals short.",
-            "rows": [
-              "AL1"
-            ]
-          },
-          {
-            "quote": "Recording a purchase on the revision that ran added the purchase to the account and moved the lifetime total, but left total_this_month_cents where it was. This was true on both write paths, record_purchase and record_purchase_deriving_the_month.",
-            "rows": [
-              "S1"
-            ]
-          },
-          {
-            "quote": "The reconciliation check compares that stored figure with the sum of the purchases marked in_current_month, so each new purchase in the current month widened the gap it reports.",
-            "rows": [
-              "U4",
-              "U5",
-              "S1"
-            ]
-          },
-          {
-            "quote": "The deploy of revision 26f1d7e at {P2.1} removed the addition to total_this_month_cents from record_purchase. When read at {T13.1}, every replica was running that revision.",
-            "rows": [
-              "P2",
-              "D1",
-              "T13"
-            ]
-          },
-          {
-            "quote": "The earlier deploy of 4c810f2 at {P1.1}: the alert dates the oldest affected purchase at {A4}, after the later deploy at {P2.1}.",
-            "rows": [
-              "AL1",
-              "P1",
               "P2"
             ]
           },
           {
-            "quote": "The change stopped storing the month total, on the idea that it could be worked out from the purchases on demand, but left the field on the account.",
+            "quote": "As a result, the stored totals for shoppers who made purchases after the change fell behind the purchases they are supposed to add up to.",
             "rows": [
-              "D1",
-              "S1"
+              "Why, in plain words",
+              "AL1",
+              "U4"
             ]
           },
           {
-            "quote": "The reconciliation check still compares it with the sum of this month's purchases, and the monthly statement still reads it as the month's total.",
+            "quote": "Argus estimates the lost takings at {customer_loss}, and nobody was paged.",
             "rows": [
-              "U4",
-              "U3"
-            ]
-          },
-          {
-            "quote": "No test or pre-deploy check was seen that records a purchase through each write path and checks that the stored month total still reconciles with the purchases. The change went out without one being seen.",
-            "rows": []
-          },
-          {
-            "quote": "No review check was seen that weighed a change that stops writing a stored field against the code that still uses that field: the monthly statement, the spend summary and the reconciliation check.",
-            "rows": [
-              "U1",
-              "U2",
-              "U3",
-              "U4",
-              "U5",
-              "U6"
-            ]
-          },
-          {
-            "quote": "The fault was found only by the spend-integrity check, which runs every {A5} days. No other check on the stored totals was seen.",
-            "rows": [
-              "AL1"
-            ]
-          },
-          {
-            "quote": "Nobody was paged: the SpendTotalsDoNotReconcile alert had no on-call incident linked to it.",
-            "rows": [
+              "What it cost the shop in takings (estimated by Argus): none so far {customer_loss}",
               "Nobody was paged: no on-call incident was linked to this one."
+            ]
+          },
+          {
+            "quote": "The incident has not been resolved.",
+            "rows": [
+              "Date: Dec 12, 2026, 09:46 UTC, not back to normal by Dec 19, 2026, 09:45:56 UTC"
+            ]
+          },
+          {
+            "quote": "Argus did not act on the suspected cause because nothing could confirm, within the time Argus waits, whether the action that would test it worked.",
+            "rows": [
+              "T17"
+            ]
+          },
+          {
+            "quote": "Instead, Argus recommends rolling io-shop back.",
+            "rows": [
+              "T18",
+              "Argus: refused to act on a suspected cause"
+            ]
+          },
+          {
+            "quote": "Argus has also proposed a fix, but it is still a draft and has not been put into effect.",
+            "rows": [
+              "T20",
+              "Argus: proposed a fix, PR #701 - opened as a draft",
+              "F1"
             ]
           }
         ]
@@ -170,7 +72,7 @@
     }
   ],
   "diagnostics": null,
-  "id": "msg_011ChkGSxGF6VgbDWj6BZVAh",
+  "id": "msg_011CiB2UxQhHw2hPYjeMDqi5",
   "model": "claude-opus-5-5",
   "role": "assistant",
   "stop_details": null,
@@ -180,15 +82,15 @@
   "usage": {
     "cache_creation": {
       "ephemeral_1h_input_tokens": 0,
-      "ephemeral_5m_input_tokens": 2041
+      "ephemeral_5m_input_tokens": 8993
     },
-    "cache_creation_input_tokens": 2041,
-    "cache_read_input_tokens": 9919,
+    "cache_creation_input_tokens": 8993,
+    "cache_read_input_tokens": 2311,
     "inference_geo": "global",
     "input_tokens": 4,
-    "output_tokens": 2782,
+    "output_tokens": 1068,
     "output_tokens_details": {
-      "thinking_tokens": 1015
+      "thinking_tokens": 516
     },
     "service_tier": "standard",
     "speed": "standard"
