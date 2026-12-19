@@ -2470,6 +2470,16 @@ def _capture(recording: _Recording,
     keep_the_doubles_state = _a_keeper_of_the_doubles_state(state_into)
     print(f"=== {stored} ===")
 
+    # A set that seeds no scenario has no anchor, so its stored answers replay
+    # with the dates they were recorded at, and what is recorded over them is
+    # asked about an alert of today: a write-up once blamed the Investigator
+    # for a window that had ended at its own alert, eight days before.
+    if recording.scenario is None and (
+            from_answer is not None
+            or mode not in (_CaptureMode.WHOLE, _CaptureMode.REPLAY)):
+        raise RuntimeError(f"[{stored}] seeds no scenario, so it has no anchor to move its "
+                           f"stored answers by - record it whole")
+
     # First, before the double is armed: arming resets it and enters record
     # mode, which would put a walk still live from earlier on the paid line,
     # under this case's name.
