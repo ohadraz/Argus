@@ -23,7 +23,7 @@ import os
 import time
 import uuid
 from collections import deque
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 import httpx2
@@ -428,6 +428,10 @@ def _moved_on_arrival(seed: Seed, body: dict[str, Any]) -> dict[str, Any]:
     """A seeded body with the times its seed marks moved by how much later than
     expected its question arrived - in its tool calls only, never its prose.
 
+    Never moved earlier. A question that comes early reads the window as it was
+    recorded: pulled back by a few seconds, a window ending on a minute loses
+    that minute's lines, and the answers recorded over them no longer fit.
+
     Moved here, as the answer is served, because only here is the arrival
     known: a replay seeds the whole walk up front, before any question has
     been asked.
@@ -435,9 +439,9 @@ def _moved_on_arrival(seed: Seed, body: dict[str, Any]) -> dict[str, Any]:
     if seed.arrives_at is None or not seed.moves_on_arrival:
         return body
 
-    late_by = _the_stacks_now() - seed.arrives_at
+    late_by = max(_the_stacks_now() - seed.arrives_at, timedelta(0))
     marked = frozenset(seed.moves_on_arrival)
-
+    
     return {**body, "content": [
         {**block, "input": moved_in(block.get("input") or {}, late_by, marked)}
         if block.get("type") == _TOOL_USE_TYPE else block
