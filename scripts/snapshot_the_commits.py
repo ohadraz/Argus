@@ -11,10 +11,12 @@ patch its recording read; staged whole, as the commit holds them, the two agree.
 
 Two kinds of file, and nothing else, because nothing else is read. Every path
 the pair changes, so the comparison names what GitHub's named. And each path in
-the pair's `also_read`: the files Code-Fix's reading names, and the ones holding
-a use of what its patch changes, are read again at the revision that ran, and a
-staged commit holds only what the case staged - so a file left out is a 404 in
-the replay where its recording, reading GitHub, read it. Both kinds at both
+the pair's `also_read`: the files Code-Fix's reading names, the ones holding a
+use of what its patch changes, and - where `main` holds the revision that ran -
+the ones Code-Fix read from `main`, each compared with the one that ran, are read
+at that revision, and a staged commit holds only what the case staged - so a file
+left out is a 404 in the replay where its recording, reading GitHub, read it, and
+Code-Fix is told the revision held no such file. Both kinds at both
 commits: the comparison reads the two staged trees whole, and a file staged at
 one only would be named as added.
 

@@ -21,9 +21,11 @@ Whole rather than an excerpt, because a recording is captured against the real
 repository: GitHub's patch numbers its hunks from where the change sits in the
 file and heads each with the line above it, and an excerpt starts every file at
 line one, so the walk a replay reads would not be the walk its recording read.
-The files the pair changes, for the comparison; and the ones Code-Fix's reading
-names or that hold a use of what its patch changes, which are read again at
-`after` - one not staged is a 404 in the replay where its recording read it.
+The files the pair changes, for the comparison; and the ones read at `after`
+besides: those Code-Fix's reading names, those holding a use of what its patch
+changes, and, where `main` holds `after`, those Code-Fix read from `main`, each
+compared with the one that ran. One not staged is a 404 in the replay where its
+recording read it, and Code-Fix is told that what ran held no such file.
 Both kinds at both commits, since the comparison reads the two staged trees
 whole and a file staged on one side only would be named as added. Nothing else,
 because nothing else is read.
@@ -62,8 +64,10 @@ class DeploymentPair:
     `also_read` is every file the walk reads at `after` that the pair does not
     change: in any mode's recordings, the ones the final Code-Fix reading names
     and the ones holding a use of what its patch changes, each read again where
-    it ran. A fact of the recording rather than of the history, so a re-record
-    that reads another file there adds it here.
+    it ran - and, where `on_main`, the ones Code-Fix read from `main` that
+    `after` held too, since each is compared with the one that ran. A fact of
+    the recording rather than of the history, so a re-record that reads another
+    file there adds it here.
     """
 
     before: str
@@ -137,7 +141,11 @@ THE_PORTS_NAMED_FOR_THEIR_PROTOCOL = DeploymentPair(
 THE_CACHE_PORT_MOVED = DeploymentPair(
     before="544cef36a8eaf45c5b030c3d5c21473d8176cef3",
     after="0d8e826225f0de73958a8a8dd3d867b2ae249e72",
-    on_main=True
+    on_main=True,
+    also_read=(
+        "src/io_shop/account_page.py",
+        "src/io_shop/summary_cache.py"
+    )
 )
 
 # `bad-deployment`: the lifetime average derived from the purchases, once per
@@ -175,7 +183,8 @@ THE_MONTH_BOUNDARY_MOVED = DeploymentPair(
 THE_CACHE_ENTRY_RESHAPED = DeploymentPair(
     before="5470c1a64205bb28f9f2e8a96dc6ffa5eb2e611e",
     after="696c33a68b36aed6456cdc5b3806f33038488515",
-    on_main=True
+    on_main=True,
+    also_read=("src/io_shop/rollout.py",)
 )
 
 # `monthly-totals-falling-behind`: a purchase no longer moves its shopper's

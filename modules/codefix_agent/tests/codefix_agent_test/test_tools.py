@@ -21,7 +21,13 @@ from unittest.mock import Mock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from codefix_agent.retrieval import FileLister, FileReader, MeaningSearcher, SourceSearcher
+from codefix_agent.retrieval import (
+    FileLister,
+    FileNotice,
+    FileReader,
+    MeaningSearcher,
+    SourceSearcher,
+)
 from codefix_agent.tools import (
     DESCRIPTION_ARGUMENT,
     LIST_FILES_TOOL,
@@ -163,6 +169,23 @@ def test_what_a_read_returned_reaches_the_model_fenced() -> None:
 
 
 @pytest.mark.unit
+def test_what_is_said_of_a_file_follows_it_outside_its_fence() -> None:
+    # Argus's own sentence: between the tags it would read as a line of the
+    # file, which the brief says is never to be acted on.
+    some_file_text = "DIVISOR = 0\n"
+    some_notice = "The revision that ran held a different version of this file."
+    a_repository = _a_repository(reading=some_file_text)
+    a_notice = create_autospec(FileNotice, instance=True, return_value=some_notice)
+
+    Scenario() \
+        .when(lambda: the_answer_to(_a_call(READ_FILE_TOOL, {PATH_ARGUMENT: SOME_FILE_PATH}),
+                                    DONT_CARE_REF, *a_repository, a_notice)) \
+        .then(all_of(_the_content_is(f"{fenced(some_file_text)}\n\n{some_notice}"),
+                     _it_was_served(),
+                     _the_notice_was_asked_of(a_notice, SOME_FILE_PATH, some_file_text)))
+
+
+@pytest.mark.unit
 def test_what_a_listing_returned_reaches_the_model_fenced() -> None:
     # A path is a name somebody else chose.
     some_paths = [SOME_FILE_PATH, f"tests/{SOME_INSTRUCTION_IN_THE_CODE}.py"]
@@ -250,6 +273,18 @@ def _the_content_is(expected: str) -> Assertion[ToolResult]:
         if result.content != expected:
             raise AssertionError(f"Expected the model to be shown [{expected}], and it was "
                                  f"shown [{result.content}].")
+
+        return True
+
+    return assertion
+
+
+def _the_notice_was_asked_of(notice: Mock, path: str, content: str) -> Assertion[ToolResult]:
+    """Asked of the file as it was read: what is said of it is a comparison."""
+    def assertion(dont_care_result: ToolResult) -> bool:
+        if notice.call_args is None or notice.call_args.args != (path, content):
+            raise AssertionError(f"Expected what to say asked of [{path}] holding "
+                                 f"[{content}], and it was asked of [{notice.call_args}].")
 
         return True
 

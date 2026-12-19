@@ -82,6 +82,7 @@ from write_mcp_client import WriteTier
 
 from codefix_agent.as_it_ran import the_files_as_they_ran, the_uses_as_they_ran
 from codefix_agent.budget import FixSettings, a_budget_for
+from codefix_agent.changed_since import how_files_changed_since
 from codefix_agent.grouping import the_group_outside
 from codefix_agent.judging import (
     ExplanationJudge,
@@ -130,6 +131,7 @@ from codefix_agent.retrieval import (
     BranchMembership,
     CodeOutsideReader,
     FileLister,
+    FileNotice,
     FileReader,
     IndexNotice,
     MeaningSearcher,
@@ -438,7 +440,8 @@ def propose_fix(hypothesis: Hypothesis | None,
     `deployed` is the revision running when the alert fired, where one is
     known. `contains` is asked once whether the commit read has it: the
     opening says so only where it does not, and the answer comes back on
-    whatever is proposed, for the write-up.
+    whatever is proposed, for the write-up. Where it does have it, each file
+    the model reads that differs at `deployed`, or was not there, says so.
 
     `read_tier_tools` is the repository tools the model is offered, as the read
     tier declares them - asked once, before the conversation starts.
@@ -449,8 +452,9 @@ def propose_fix(hypothesis: Hypothesis | None,
     `judge` builds the explanation judge for this incident and `recorder`, so
     its calls are this incident's spend. It is asked at most once a walk, of
     the first submission every check lets through whose explanation has words
-    to quote, in the time Code-Fix has left, and not once `still_wanted` says
-    no; a claim it flags sends the submission back to be made again. Its own
+    to quote - one made again after the group check sent it back included - in
+    the time Code-Fix has left, and not once `still_wanted` says no; a claim
+    it flags sends the submission back to be made again. Its own
     tokens are recorded through its conversation and never charged to
     Code-Fix's token bound. By default nothing is judged.
 
@@ -680,10 +684,10 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     The first submission every check lets through, its explanation holding
     words to quote, is read by `judge` against the record of what Code-Fix was
     handed and read, and one whose explanation it flags is sent back the same
-    way, with each claim and why. An
-    explanation is sent back at most once a walk, by either: a submission made
-    again after either send-back is checked by neither, and the judge reads
-    nothing after one.
+    way, with each claim and why. Each of the two sends an explanation back at
+    most once a walk, the group check first: a submission made again after its
+    send-back is not checked for a group again and is read by the judge, and
+    one made again after the judge's is checked by neither.
 
     Every turn that is not a submission is answered and sent back, including the
     ones that failed: a model guessing at a path is doing its job badly for one
@@ -718,7 +722,13 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     return converse_until(
         _Writing(tools, shown, spend, read_at=read_at, search=search,
                  search_by_meaning=search_by_meaning, list_files=list_files,
-                 read_file=read_file, code_outside=code_outside, leads=leads,
+                 read_file=read_file,
+                 notice=how_files_changed_since(
+                     read_at=read_at, deployed=deployed, branch=settings.deployed_branch,
+                     holds_what_ran=holds_what_ran, list_files=list_files,
+                     read_file=read_file
+                 ),
+                 code_outside=code_outside, leads=leads,
                  opening=opening, judge=judge, still_wanted=still_wanted),
         converse=converse,
         transcript=transcript,
@@ -771,6 +781,7 @@ class _Writing:
                  search_by_meaning: MeaningSearcher,
                  list_files: FileLister,
                  read_file: FileReader,
+                 notice: FileNotice,
                  code_outside: CodeOutsideReader,
                  leads: Leads,
                  opening: str,
@@ -785,6 +796,8 @@ class _Writing:
         self._search_by_meaning = search_by_meaning
         self._list_files = list_files
         self._read_file = read_file
+        # What is said beside a file read that is not the file that ran.
+        self._notice = notice
         self._code_outside = code_outside
         self._leads = leads
         self._judge = judge
@@ -796,8 +809,8 @@ class _Writing:
         self._reads: list[Read] = []
         self._handed: list[ThreadMessage] = []
         self._phase: _Phase = _StillWriting()
-        # Whether a submission has been sent back for its explanation - by the
-        # group check or the judge - which happens once a walk.
+        # Whether a submission has been sent back for its explanation, by the
+        # group check or the judge - after which the group check reads no other.
         self._explanation_sent_back = False
         # Whether the judge has been asked: once a walk, whatever came back.
         self._judge_asked = False
@@ -969,7 +982,7 @@ class _Writing:
                 if call.name == ANSWER_TOOL_NAME
                 else the_answer_to(
                     call, self._read_at, self._search, self._search_by_meaning,
-                    self._list_files, self._read_file
+                    self._list_files, self._read_file, self._notice
                 )
                 for call in turn.tool_calls
             ]
@@ -1023,15 +1036,17 @@ class _Writing:
         where it is not asked.
 
         Asked once a walk, of the first submission every check lets through
-        whose explanation has words in it, and never after an explanation was
-        sent back: a submission made again after either send-back is checked by
-        neither. Once asked it is not asked again, whatever came back. An
-        explanation with nothing to quote is skipped without spending that one
-        ask, since no flag on it could be kept - so the next submission may
-        follow its question, and may fall in the stretch that question gave,
-        which is never judged: a claim flagged there would have no call left to
-        be answered in. So what it judges is never in a stretch, and the time
-        Code-Fix has left is always a figure.
+        whose explanation has words in it - one made again after the group
+        check sent it back included: a revision nobody read said a rollback
+        had happened where none had. Once asked it is not asked again, whatever
+        came back.
+
+        An explanation with nothing to quote is skipped without spending that
+        one ask, since no flag on it could be kept - so the next submission may
+        follow its question. One made in a stretch, whether that question or the
+        group check's send-back gave it, is never judged: a claim flagged there
+        would have no call left to be answered in. So what it judges is never in
+        a stretch, and the time Code-Fix has left is always a figure.
 
         Not asked once the incident is no longer wanted: its call would be
         paid for on a fix nobody wants, and the walk stops before the next
@@ -1040,7 +1055,7 @@ class _Writing:
         have been skipped. Anything else reaches the caller."""
         explanation = submitted.explanation or ""
 
-        if (self._judge_asked or self._explanation_sent_back or self._stretching
+        if (self._judge_asked or self._stretching
                 or not has_anything_to_quote(explanation)):
             return []
 

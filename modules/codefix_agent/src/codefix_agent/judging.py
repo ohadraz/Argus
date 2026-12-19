@@ -16,13 +16,15 @@ corrects.
 
 The record is laid out as the prototype that measured the brief laid it out
 (the investigation, each read in the order made, the patch, the instruction),
-but for three departures the judge never read: a failed read, a withheld one
+but for four departures the judge never read: a failed read, a withheld one
 included, goes under its tool's answer heading unnumbered, where the prototype
 numbered every file read; the retrieved fence is stripped wherever it sits,
-where the prototype stripped it only at an answer's start and end; and the
-leads people wrote while Code-Fix worked have a section of their own, which the
-prototype's records never needed. As in the prototype, answer_question's
-replies are left out: only results whose call is a read are kept.
+where the prototype stripped it only at an answer's start and end; the leads
+people wrote while Code-Fix worked have a section of their own, which the
+prototype's records never needed; and a file read that is not the file that ran
+is followed by Argus's sentence saying so, unnumbered, which no read in the
+prototype's records carried. As in the prototype, answer_question's replies are
+left out: only results whose call is a read are kept.
 
 And the request departs from the measured one twice: the record and the
 explanation go as two user messages, where the prototype sent one message of
@@ -30,7 +32,7 @@ two blocks; and the adapter marks the brief and the request to be cached, so
 each judgement writes its whole request to the cache at $5 a million tokens
 rather than paying $4 for it uncached, and never reads it back - as the
 postmortem's judge does. A submission judged costs the judge's own tokens at
-that rate: 8K-37K in, 2K-5K out, $0.09-0.28 a submission ($1.33 for the nine
+that rate: 8K-81K in, 2K-5K out, $0.09-0.48 a submission ($1.33 for the nine
 measured, at the measured $4 rate). A send-back costs about $0.10 more: the
 resubmission's output (feature-flag-toggle: 3,861 tokens, $0.077), that turn
 written to the cache by the request after it (3,602 tokens, $0.018 - as
@@ -206,7 +208,8 @@ def the_record(opening: str,
     submitted; and the instruction the explanation was written under, last -
     each under its heading, with a blank line after each but the last.
 
-    A file read is labelled line by line, `<path>:<n> | `, out of its fence.
+    A file read is labelled line by line, `<path>:<n> | `, out of its fence,
+    and what Argus said beside it follows unlabelled: it is no line of the file.
     Any other read, and any read that failed, is under its tool's answer
     heading as it answered, out of its fence and unnumbered: its lines are not
     a file's. A lead is as Code-Fix was handed it, out of its fence. No
@@ -296,11 +299,25 @@ def _flagging_nothing(explanation: str, *, record: str, within: float) -> list[F
 def _as_read(read: Read) -> list[str]:
     """One read as the record holds it, under its heading."""
     if read.tool == READ_FILE_TOOL and not read.failed:
+        content, said = _the_file_and_what_was_said(read.answer)
+
         return [_A_FILE_READ.format(path=read.argument),
-                _numbered(read.argument, _unfenced(read.answer))]
+                _numbered(read.argument, content),
+                *([said] if said else [])]
 
     return [_AN_ANSWER.format(tool=read.tool.upper(), argument=read.argument),
             _unfenced(read.answer)]
+
+
+def _the_file_and_what_was_said(answer: str) -> tuple[str, str]:
+    """What a read's fence held, and what Argus said after it - nothing, for a
+    file read as it ran."""
+    fence = _A_FENCE.match(answer)
+
+    if fence is None:
+        return _unfenced(answer), ""
+
+    return fence[1], answer[fence.end():].strip()
 
 
 def _numbered(label: str, body: str) -> str:

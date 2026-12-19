@@ -56,6 +56,14 @@ class FileReader(Protocol):
     def __call__(self, path: str, ref: str, /) -> str: ...
 
 
+class FileNotice(Protocol):
+    """What has to be said beside a file that was read, given its path and what
+    it holds: that it is not the file that ran. Empty when there is nothing to
+    say, which is the ordinary state."""
+
+    def __call__(self, path: str, content: str, /) -> str: ...
+
+
 class BranchMembership(Protocol):
     """Whether the commit read contains the revision that ran.
 

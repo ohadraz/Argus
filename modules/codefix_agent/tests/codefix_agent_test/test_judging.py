@@ -260,6 +260,34 @@ def test_the_record_is_what_code_fix_was_handed_read_and_wrote_each_under_its_he
 
 
 @pytest.mark.unit
+def test_what_was_said_beside_a_file_read_follows_it_in_the_record_unnumbered() -> None:
+    # Code-Fix was told the file is not the one that ran, so the judge is too:
+    # a claim about what ran, resting on this file, is one the read does not
+    # support. Numbered, it would read as the file's last line.
+    some_notice = "The revision that ran held a different version of this file."
+
+    Scenario() \
+        .when(
+            lambda: the_record(
+                SOME_OPENING,
+                [Read(READ_FILE_TOOL, SOME_PATH, f"{fenced(SOME_SOURCE)}\n\n{some_notice}",
+                      failed=False)],
+                [],
+                {SOME_PATH: SOME_FIXED_SOURCE},
+                SOME_INSTRUCTION
+            )
+        ) \
+        .then(
+            the_answer_was("\n".join([
+                THE_INVESTIGATION_HEADING, SOME_OPENING, A_BLANK_LINE,
+                THE_FILE_READ_HEADING, *THE_FILE_AS_READ, some_notice, A_BLANK_LINE,
+                THE_PATCH_HEADING, *THE_FIX_AS_PATCHED, A_BLANK_LINE,
+                THE_INSTRUCTION_HEADING, SOME_INSTRUCTION
+            ]))
+        )
+
+
+@pytest.mark.unit
 def test_a_walk_that_read_nothing_and_was_handed_no_lead_has_neither_in_its_record() -> None:
     # No heading over nothing: the measured records held no lead written
     # while Code-Fix worked, and a heading with nothing under it is a section

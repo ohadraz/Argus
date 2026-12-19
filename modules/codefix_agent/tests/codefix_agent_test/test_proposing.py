@@ -322,7 +322,8 @@ SOME_OTHER_FIXED_SOURCE = SOME_FIXED_SOURCE.replace("return 0", "return None")
 SUBMIT_THE_FIX_AGAIN = "submit the fix again"
 # Every explanation sent back before it is asked about, with what the judge finds
 # in each explanation it is handed and what the send-back says: the group
-# check's, which no judge then reads, and the judge's own.
+# check's, whose rewrite on the last call falls where no judge reads, and the
+# judge's own.
 EXPLANATIONS_SENT_BACK = [
     pytest.param(SOME_GROUP, (), SPOKEN_OF_TOGETHER, id="spoken-of-as-a-group"),
     pytest.param(SOME_FLAGGED_EXPLANATION, ([SOME_FLAGGED_CLAIM],), SOME_WHY_IT_IS_UNSUPPORTED,
@@ -1806,6 +1807,39 @@ def test_a_request_to_read_a_file_is_answered_with_its_source() -> None:
         .then(
             all_of(
                 _the_model_was_told(model, SOME_SOURCE)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_file_read_that_is_not_the_file_that_ran_is_said_to_be_another() -> None:
+    # The branch holds the revision that ran and has moved on since, so the
+    # opening says nothing of it - and the file read is a later one. Told
+    # nothing, the model said every request had paid for a loop that was not
+    # there yet.
+    some_source_that_ran = "average = total // count\n"
+    repository = a_repository(containing_what_ran=True)
+    repository.read_file.side_effect = lambda path, ref, /: (
+        some_source_that_ran if ref == SOME_REVISION_THAT_RAN else SOME_SOURCE)
+    model = a_model_that(
+        asks_to_read(SOME_PATH), submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: propose_fix(
+                DONT_CARE_HYPOTHESIS,
+                DONT_CARE_INCIDENT,
+                settings=some_settings(),
+                conversations=model.conversations,
+                deployed=SOME_REVISION_THAT_RAN,
+                **repository.ports()
+            )
+        ) \
+        .then(
+            all_of(
+                _the_model_was_told(model, SOME_SOURCE),
+                _the_model_was_told(model, SOME_REVISION_THAT_RAN)
             )
         )
 
@@ -3407,16 +3441,14 @@ def test_a_submission_speaking_of_code_outside_its_patch_as_a_group_is_sent_back
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("first", "again", "findings", "told", "judged"), [
-    pytest.param(SOME_GROUP, SOME_GROUP, (), SPOKEN_OF_TOGETHER, [],
+    pytest.param(SOME_GROUP, SOME_GROUP, ([],), SPOKEN_OF_TOGETHER, [SOME_GROUP],
                  id="spoken-of-as-a-group-twice"),
     pytest.param(SOME_FLAGGED_EXPLANATION, SOME_FLAGGED_EXPLANATION, ([SOME_FLAGGED_CLAIM],),
                  SOME_WHY_IT_IS_UNSUPPORTED, [SOME_FLAGGED_EXPLANATION],
                  id="flagged-then-the-same-again"),
     pytest.param(SOME_FLAGGED_EXPLANATION, SOME_GROUP, ([SOME_FLAGGED_CLAIM],),
                  SOME_WHY_IT_IS_UNSUPPORTED, [SOME_FLAGGED_EXPLANATION],
-                 id="flagged-then-spoken-of-as-a-group"),
-    pytest.param(SOME_GROUP, SOME_FLAGGED_EXPLANATION, (), SPOKEN_OF_TOGETHER, [],
-                 id="spoken-of-as-a-group-then-flagged")
+                 id="flagged-then-spoken-of-as-a-group")
 ])
 def test_a_submission_sent_back_once_is_asked_its_question_the_second_time(
         first: str,
@@ -3424,11 +3456,11 @@ def test_a_submission_sent_back_once_is_asked_its_question_the_second_time(
         findings: tuple[list[FlaggedClaim], ...],
         told: str,
         judged: list[str]) -> None:
-    # Sent back once for its explanation before it is believed, as an empty
-    # patch is - whether the group check or the judge sent it. A rewrite that
-    # still trips the check was sent back until the budget ran out, and the fix
-    # was lost to a sentence about it; and the judge, asked once a walk, reads
-    # no explanation after one was sent back.
+    # Sent back once by the check that caught it, as an empty patch is, before
+    # it is believed. A rewrite that still trips the group check was sent back
+    # until the budget ran out, and the fix was lost to a sentence about it; and
+    # the judge is asked once a walk - of the rewrite, where the group check
+    # sent the first explanation back.
     repository = a_repository(holding=[SOME_PATH, SOME_READER, SOME_CHECKER])
     model = a_model_that(
         submits_a_fix_touching(SOME_PATH, explanation=first),
@@ -3455,6 +3487,83 @@ def test_a_submission_sent_back_once_is_asked_its_question_the_second_time(
                 _judged_only(a_judge, judged),
                 _the_patch_written_was(repository, {SOME_PATH: SOME_FIXED_SOURCE,
                                                     SOME_TEST_PATH: SOME_TEST_SOURCE})
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("last", [
+    SOME_REWRITTEN_EXPLANATION,
+    SOME_FLAGGED_EXPLANATION,
+    SOME_GROUP
+], ids=["corrected", "flagged-claim-kept", "spoken-of-as-a-group-again"])
+def test_a_rewrite_for_the_group_check_is_judged_and_sent_back_once_more_where_it_is_flagged(
+        last: str) -> None:
+    # A walk the group check sent back went unjudged, and the rewrite nobody
+    # read told its approver that a rollback had removed the symptom, where none
+    # was taken (monthly-totals-falling-behind). Each check sends back once, so
+    # whatever the third submission says, it is asked its question.
+    repository = a_repository(holding=[SOME_PATH, SOME_READER, SOME_CHECKER])
+    model = a_model_that(
+        submits_a_fix_touching(SOME_PATH, explanation=SOME_GROUP),
+        submits_a_fix_touching(SOME_PATH, explanation=SOME_FLAGGED_EXPLANATION),
+        submits_a_fix_touching(SOME_PATH, explanation=last),
+        answers_it_works_on_its_own()
+    )
+    a_judge = a_judge_finding([SOME_FLAGGED_CLAIM])
+
+    Scenario() \
+        .when(
+            lambda: propose_fix(
+                DONT_CARE_HYPOTHESIS,
+                DONT_CARE_INCIDENT,
+                settings=some_settings(),
+                conversations=model.conversations,
+                judge=a_judge_for(a_judge),
+                **repository.ports()
+            )
+        ) \
+        .then(
+            all_of(
+                _the_conversation_said(model, SPOKEN_OF_TOGETHER, times=1),
+                _the_conversation_said(model, SOME_WHY_IT_IS_UNSUPPORTED, times=1),
+                _the_conversation_said(model, THE_QUESTION_A_SUBMISSION_IS_ASKED, times=1),
+                _judged_only(a_judge, [SOME_FLAGGED_EXPLANATION]),
+                _it_explained(last)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_submission_both_checks_send_back_by_the_last_call_is_still_rewritten_and_asked(
+) -> None:
+    # The second send-back lands on the last call, and its rewrite is part of
+    # the submission as a first one's is: a fix is not lost to the check that
+    # read its words last.
+    two_calls = 2
+    repository = a_repository(holding=[SOME_PATH, SOME_READER, SOME_CHECKER])
+    model = a_model_that(
+        submits_a_fix_touching(SOME_PATH, explanation=SOME_GROUP),
+        submits_a_fix_touching(SOME_PATH, explanation=SOME_FLAGGED_EXPLANATION),
+        submits_a_fix_touching(SOME_PATH, explanation=SOME_REWRITTEN_EXPLANATION),
+        answers_it_works_on_its_own()
+    )
+
+    Scenario() \
+        .when(
+            lambda: propose_fix(
+                DONT_CARE_HYPOTHESIS,
+                DONT_CARE_INCIDENT,
+                settings=some_settings(max_tool_calls=two_calls),
+                conversations=model.conversations,
+                judge=a_judge_for(a_judge_finding([SOME_FLAGGED_CLAIM])),
+                **repository.ports()
+            )
+        ) \
+        .then(
+            all_of(
+                _a_pull_request_was_opened(repository),
+                _it_explained(SOME_REWRITTEN_EXPLANATION)
             )
         )
 
@@ -3496,7 +3605,7 @@ def test_a_submission_sent_back_on_the_last_call_is_still_rewritten_and_asked(
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("files", "explanation", "findings"), [
-    pytest.param(SOME_SOUND_FILES, SOME_GROUP, (), id="speaking-of-code-outside-as-a-group"),
+    pytest.param(SOME_SOUND_FILES, SOME_GROUP, ([],), id="speaking-of-code-outside-as-a-group"),
     *(pytest.param(*sent_back.values, ([],), id=sent_back.id)
       for sent_back in SUBMISSIONS_THEIR_FILES_SEND_BACK),
     pytest.param(SOME_SOUND_FILES, SOME_FLAGGED_EXPLANATION, ([SOME_FLAGGED_CLAIM],),
@@ -4332,8 +4441,10 @@ def test_every_read_the_fix_makes_leaves_a_receipt_whoever_asked_for_it() -> Non
     # The model's reads and the loop's own alike - the head every read is made
     # at, the listing and the history for the opening, the index's freshness,
     # the code outside a submission and the listing beside it, the listing at
-    # the revision that ran - each is a call to the read tier, filed with what
-    # it was asked, and a run is examined later from what it read.
+    # the revision that ran, for what is said of a file read and again for the
+    # files the answer names, and the file read there to compare - each is a
+    # call to the read tier, filed with what it was asked, and a run is
+    # examined later from what it read.
     some_query = "monthly_spend"
     some_description = "divides by the purchases this month"
     branch = some_settings().deployed_branch
@@ -4368,6 +4479,9 @@ def test_every_read_the_fix_makes_leaves_a_receipt_whoever_asked_for_it() -> Non
                 (SEARCH_BY_MEANING_TOOL, {DESCRIPTION_ARGUMENT: some_description,
                                           REF_ARGUMENT: read_at}),
                 (READ_FILE_TOOL, {PATH_ARGUMENT: SOME_PATH, REF_ARGUMENT: read_at}),
+                (READ_FILE_TOOL, {PATH_ARGUMENT: SOME_PATH,
+                                  REF_ARGUMENT: SOME_REVISION_THAT_RAN}),
+                (LIST_FILES_TOOL, {REF_ARGUMENT: SOME_REVISION_THAT_RAN}),
                 (CODE_OUTSIDE_TOOL, {FILES_ARGUMENT: {SOME_PATH: SOME_FIXED_SOURCE,
                                                       SOME_TEST_PATH: SOME_TEST_SOURCE},
                                      REF_ARGUMENT: read_at}),

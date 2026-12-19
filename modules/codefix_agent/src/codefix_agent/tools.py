@@ -22,9 +22,11 @@ from typing import Final
 from core.llm import fenced, served_by_name
 from core.models import CodeSearch, ToolCall, ToolDefinition, ToolResult
 
+from codefix_agent.changed_since import nothing_to_say
 from codefix_agent.prompting import ANSWER_QUESTION, REPORT_NOTHING_TO_CHANGE, SUBMIT_FIX
 from codefix_agent.retrieval import (
     FileLister,
+    FileNotice,
     FileReader,
     MeaningSearcher,
     SourceSearcher,
@@ -85,12 +87,16 @@ def the_answer_to(call: ToolCall,
                   search: SourceSearcher,
                   search_by_meaning: MeaningSearcher,
                   list_files: FileLister,
-                  read_file: FileReader) -> ToolResult:
+                  read_file: FileReader,
+                  notice: FileNotice = nothing_to_say) -> ToolResult:
     """One tool call, answered at `read_at` - including when answering it
     failed.
 
     `read_at` is the commit every read of the fix is made at, so a call
     answered late in the conversation reads what one answered early did.
+
+    `notice` is what is said beside a file read, where anything is: Argus's own
+    sentence, so it follows the file outside its fence.
 
     A failure comes back as a result the model reads rather than as an
     exception the loop dies on. What it did wrong is usually recoverable in one
@@ -100,7 +106,8 @@ def the_answer_to(call: ToolCall,
     try:
         return ToolResult(
             call_id=call.id,
-            content=_ran(call, read_at, search, search_by_meaning, list_files, read_file)
+            content=_ran(call, read_at, search, search_by_meaning, list_files, read_file,
+                         notice)
         )
     except Exception as error:
         logger.warning("tool call failed", exc_info=True, extra={"tool": call.name})
@@ -119,7 +126,8 @@ def _ran(call: ToolCall,
          search: SourceSearcher,
          search_by_meaning: MeaningSearcher,
          list_files: FileLister,
-         read_file: FileReader) -> str:
+         read_file: FileReader,
+         notice: FileNotice) -> str:
     """What the call came to, as the model reads it: what the repository
     returned fenced, as text written outside Argus, and Argus's own sentences -
     nothing found, no such tool - plain, so neither can pass for the other."""
@@ -129,10 +137,16 @@ def _ran(call: ToolCall,
         ),
         SEARCH_TOOL: lambda call: _searched(call, read_at, search),
         LIST_FILES_TOOL: lambda call: fenced("\n".join(list_files(read_at))),
-        READ_FILE_TOOL: lambda call: fenced(read_file(
-            str(call.arguments.get(PATH_ARGUMENT, "")), read_at
-        ))
+        READ_FILE_TOOL: lambda call: _read(call, read_at, read_file, notice)
     }, unknown=lambda call: f"there is no tool called {call.name}")
+
+
+def _read(call: ToolCall, read_at: str, read_file: FileReader, notice: FileNotice) -> str:
+    path = str(call.arguments.get(PATH_ARGUMENT, ""))
+    content = read_file(path, read_at)
+    said = notice(path, content)
+
+    return f"{fenced(content)}\n\n{said}" if said else fenced(content)
 
 
 def _searched_by_meaning(call: ToolCall,
