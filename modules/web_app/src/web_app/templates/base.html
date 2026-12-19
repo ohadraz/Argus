@@ -334,10 +334,14 @@
        browser calls dark" is not a colour they can be given. */
     --ground: #101319;
     --ink:   #141a2c;
-    --eye:   #3f7d8c;
+    --eye:   #6fb3c2;
     --gold:  #c9a227;
     --bad:   #c0392b;
     --good:  #27865a;
+    /* The same two as words. On this ground the ones above are too dark to
+       read easily: they are for a border, or for a ground with white on it. */
+    --bad-text:  #e5675a;
+    --good-text: #3fae7a;
     --amber: #d08214;
     --line:  rgba(63,125,140,.30);
     --muted: rgba(128,128,128,.16);
@@ -429,37 +433,41 @@
      word: red while nobody knows what is wrong, amber once Argus is acting on
      an answer, green and finally still when it is over. The pulse stopping is
      as much of the signal as the colour changing - a screen that keeps moving
-     after the incident ends never says it ended. */
+     after the incident ends never says it ended. What pulses is a dot beside
+     the word: a word that fades cannot be read while it is faded. */
   @keyframes breathing { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 
-  /* Acknowledged is red and breathing like investigating - something is wrong
-     and nobody has answered it yet - but dimmed, because what is happening is
-     that the incident is waiting for a worker rather than being worked. A
-     screen showing it exactly like investigating would say attention is on the
-     incident before any is. */
-  .status.acknowledged  { color: var(--bad); border-color: var(--bad);
-                          opacity: .7;
-                          animation: breathing 1.6s ease-in-out infinite; }
-  .status.investigating { color: var(--bad); border-color: var(--bad);
-                          animation: breathing 1.6s ease-in-out infinite; }
+  .status::before { content: ""; display: inline-block; box-sizing: border-box;
+                    width: .6em; height: .6em; margin-right: .5em;
+                    border: 1px solid currentColor; border-radius: 50%;
+                    background: currentColor; }
+  .status.investigating::before, .status.mitigating::before, .status.fixing::before {
+                    animation: breathing 1.6s ease-in-out infinite; }
+  /* Acknowledged is red like investigating - something is wrong and nobody has
+     answered it yet - but its dot is hollow and still, because what is
+     happening is that the incident is waiting for a worker rather than being
+     worked. A screen showing it exactly like investigating would say attention
+     is on the incident before any is. */
+  .status.acknowledged::before { background: none; }
+  .status.acknowledged, .status.investigating {
+                          color: var(--bad-text); border-color: var(--bad); }
   .status.mitigating, .status.fixing {
-                          color: var(--amber); border-color: var(--amber);
-                          animation: breathing 1.6s ease-in-out infinite; }
+                          color: var(--amber); border-color: var(--amber); }
   /* The service is well and something is still owed: the symptom stopped, and
      the fault that caused it is still in the code behind a flag somebody
      reverted. Green, because the shop is serving; dashed, because the incident
      is not closed the way a resolved one is, and a reader scanning a list of
      endings should be able to see which ones still want something. Still, like
      every other ending - Argus has done what it can. */
-  .status.mitigated { color: var(--good);  border-color: var(--good);
+  .status.mitigated { color: var(--good-text);  border-color: var(--good);
                       border-style: dashed; }
   /* Solid green, and currently unreachable: what resolves a mitigated incident
      is the permanent fix being merged, which is outside Argus's autonomy. Kept
      because the status exists and something will one day set it. */
-  .status.resolved  { color: var(--good);  border-color: var(--good); }
+  .status.resolved  { color: var(--good-text);  border-color: var(--good); }
   /* Escalated is over too - it stops moving for the same reason resolved
      does - and stays red because it ended by giving up. */
-  .status.escalated { color: var(--bad);   border-color: var(--bad); }
+  .status.escalated { color: var(--bad-text);   border-color: var(--bad); }
   /* Recommended is over too, and it is the one ending that leaves an
      instruction. Not red: nothing failed, Argus knows what to do, and a
      responder reading this from across the room is being asked to act rather
@@ -482,7 +490,7 @@
      screen read from across a room must not show a well service in the colour
      of a failure. What is left to look at is the rule, which the stream says
      and a colour cannot. */
-  .status.disproven { color: var(--good); border-color: var(--good); }
+  .status.disproven { color: var(--good-text); border-color: var(--good); }
 
   /* The resolve and withdraw buttons. They read as controls rather than
      statuses - square rather than a pill, and they take the pointer - because
@@ -514,6 +522,7 @@
                   min-width: 0;
                   color: #e8e8ea; background: rgba(255,255,255,.05);
                   border: 1px solid var(--line); border-radius: 3px; }
+  .resolve-note::placeholder { color: #9aa0a6; opacity: 1; }
   .resolve { padding: 4px 14px; border-radius: 3px;
              font: inherit; font-size: .72em; letter-spacing: .12em;
              text-transform: uppercase; cursor: pointer;
@@ -527,7 +536,7 @@
               color: #e8e8ea; background: rgba(255,255,255,.07);
               border: 1px solid transparent;
               display: inline-flex; align-items: center; gap: 7px; }
-  .withdraw::before { content: "\25A0"; font-size: .8em; color: var(--bad); }
+  .withdraw::before { content: "\25A0"; font-size: .8em; color: var(--bad-text); }
   .withdraw:hover, .withdraw:focus-visible {
               background: var(--bad); color: #fff; }
   .withdraw:hover::before, .withdraw:focus-visible::before { color: #fff; }
@@ -539,24 +548,24 @@
      text reads as something you could press. The header keeps the badge, where
      it is the state of the incident rather than a mention of one. */
   .moved-to { font-weight: 600; letter-spacing: .04em; }
-  .moved-to.acknowledged { color: var(--bad); }
-  .moved-to.investigating { color: var(--bad); }
+  .moved-to.acknowledged { color: var(--bad-text); }
+  .moved-to.investigating { color: var(--bad-text); }
   .moved-to.mitigating, .moved-to.fixing { color: var(--amber); }
   /* In the stream it is a mention of the ending rather than the ending itself,
      so it takes the colour and not the dashed border the header badge wears. */
-  .moved-to.mitigated { color: var(--good); }
-  .moved-to.resolved { color: var(--good); }
-  .moved-to.escalated { color: var(--bad); }
+  .moved-to.mitigated { color: var(--good-text); }
+  .moved-to.resolved { color: var(--good-text); }
+  .moved-to.escalated { color: var(--bad-text); }
   .moved-to.recommended { color: var(--amber); }
   .moved-to.withdrawn { color: #9aa0a6; }
-  .moved-to.disproven { color: var(--good); }
+  .moved-to.disproven { color: var(--good-text); }
 
   /* The verdict is the sentence the whole mitigation was for. Red or green and
      in capitals, so it is findable on a screen being read from across a room
      without reading the line it sits in. */
   .verdict { font-weight: 600; letter-spacing: .04em; }
-  .verdict.confirmed { color: var(--good); }
-  .verdict.refuted   { color: var(--bad); }
+  .verdict.confirmed { color: var(--good-text); }
+  .verdict.refuted   { color: var(--bad-text); }
 
   /* A change, not two words: the state it left struck through and greyed to
      silver, the state it is in now picked out in gold. Gold rather than red or
@@ -568,7 +577,7 @@
   .moved .now { color: var(--gold); font-weight: 600; }
 
   @media (prefers-reduced-motion: reduce) {
-    .status { animation: none !important; }
+    .status::before { animation: none !important; }
   }
 
   .when { opacity: .78; font-variant-numeric: tabular-nums; }
@@ -596,7 +605,7 @@
           text-transform: uppercase; }
   /* Nothing is live on a page Argus has stopped answering. */
   .stale .live, .stale .since { display: none; }
-  .stale .status { animation: none; }
+  .stale .status::before { animation: none; }
   .elapsed, .since { font-variant-numeric: tabular-nums; opacity: .75; }
   /* Empty until there is something to say, and an empty item in the header
      line would still take its gap. */
@@ -647,7 +656,7 @@
   /* The four markers are the timeline's spine - began, detected, mitigation
      applied, ended - so their rows stand out from the narration between them. */
   section[data-section] h2 .zone { font-size: .75em; text-transform: none; letter-spacing: 0;
-                                   opacity: .6; font-weight: 400; }
+                                   opacity: .75; font-weight: 400; }
   .postmortem-timeline table.timeline td { padding: 9px 14px; border-bottom: 1px solid var(--muted);
                                                 vertical-align: top; }
   /* The time, after the label a citation of the row names. */
@@ -660,33 +669,35 @@
      or seen, put right, over. */
   .postmortem-timeline span.marker { font-family: ui-monospace, monospace;
                                           font-size: .85em; letter-spacing: .06em; margin-right: .5em; }
-  .postmortem-timeline span.marker.impact-begins { color: var(--bad); }
+  .postmortem-timeline span.marker.impact-begins { color: var(--bad-text); }
   .postmortem-timeline span.marker.metrics-stop,
   .postmortem-timeline span.marker.detected { color: var(--amber); }
   .postmortem-timeline span.marker.mitigation-applied,
-  .postmortem-timeline span.marker.impact-ends { color: var(--good); }
+  .postmortem-timeline span.marker.impact-ends { color: var(--good-text); }
   /* Who did it, apart from what they did. */
   .postmortem-timeline .who { color: var(--eye); font-weight: 600; margin-right: .3em; }
   .checks li { display: flex; gap: 14px; align-items: baseline; margin: 6px 0; }
   .checks .tick { width: 1em; text-align: center; font-weight: 600; }
-  .checks [data-met="yes"] .tick { color: var(--good); }
-  .checks [data-met="no"] .tick { color: var(--bad); }
+  .checks [data-met="yes"] .tick { color: var(--good-text); }
+  .checks [data-met="no"] .tick { color: var(--bad-text); }
   .checks [data-met="left"] .tick { opacity: .55; }
   .checks .because { display: block; opacity: .75; font-size: .9em; margin-top: 2px; }
   .lessons { display: grid; grid-template-columns: repeat(auto-fit, minmax(16em, 1fr)); gap: 0 80px; }
   .lessons h3 { margin-top: .4em; }
   .lessons ul, ul.assumptions { list-style: disc; padding-left: 1.2em; }
   .lessons li { margin-bottom: .5em; }
-  .action-items .status-done { color: var(--good); }
+  .action-items .status-done { color: var(--good-text); }
   .action-items .status-open { color: var(--gold); }
-  .action-items .unassigned { color: var(--bad); }
+  .action-items .unassigned { color: var(--bad-text); }
   ol.chain { list-style: none; padding: 0; margin: 0; }
   ol.chain > li { display: grid; grid-template-columns: 6.5em 1fr; gap: 0 14px;
                   padding: 12px 0; border-bottom: 1px solid var(--muted); }
   ol.chain .why { font-family: ui-monospace, monospace; font-size: .85em; color: var(--eye);
                   padding-top: .2em; }
   ol.chain .claim { margin: 0 0 4px; }
-  ol.chain .evidence { display: block; margin: 0; font-size: .82em; opacity: .65; }
+  /* Quiet by its colour and not by fading, which would fade the links and the
+     statuses named in it too. */
+  ol.chain .evidence { display: block; margin: 0; font-size: .82em; color: #c3c4c6; }
   ol.chain .cited { display: block; font-size: .95em; }
   ol.chain .ruled { margin: 4px 0 0; font-size: .85em; }
   table.evidence-read td.label, table.timeline td.label, table.resolution-steps td.label,
@@ -797,8 +808,9 @@
            text-transform: uppercase; color: var(--amber); }
 
   .buckets, .logs-table { font-variant-numeric: tabular-nums; }
-  /* The same red the shop's console reddens an elevated minute in. */
-  .buckets .bad { color: var(--bad); font-weight: 600; }
+  /* Red in the minutes the shop's console reddens, and lighter than its red so
+     it reads as text. */
+  .buckets .bad { color: var(--bad-text); font-weight: 600; }
   /* The minute a new process first served, set beside its time the way a
      proposed fix is marked beside its link. */
   .buckets .restart { margin-left: 6px; font-size: .78em; letter-spacing: .06em;
@@ -815,10 +827,12 @@
 
   .logs-table { font-size: .88em; }
   .logs-table .level { text-transform: uppercase; font-size: .85em;
-                       letter-spacing: .08em; opacity: .9; }
+                       letter-spacing: .08em; }
+  /* A row is coloured by its level, and fading its time fades that colour. */
+  .logs-table .when { opacity: 1; }
   .logs-table .message { word-break: break-word; }
   .logs-table .warn  { color: var(--amber); }
-  .logs-table .error { color: var(--bad); }
+  .logs-table .error { color: var(--bad-text); }
 
   .changes { margin: 6px 0 0; }
   .changes li { padding: 2px 0; }
