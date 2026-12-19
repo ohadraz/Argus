@@ -128,15 +128,24 @@ _LATENCIES: Final = ("p50_ms", "p95_ms", "p99_ms")
 
 
 def _what_it_measures(query: str) -> Measure:
-    laid_out = _without_whitespace(query)
+    field = _the_field_read_by(query)
 
-    if laid_out == _without_whitespace(QUERIES["error_rate"]):
+    if field == "error_rate":
         return Measure.ERROR_RATE
 
-    if laid_out in {_without_whitespace(QUERIES[field]) for field in _LATENCIES}:
+    if field in _LATENCIES:
         return Measure.LATENCY
 
     return Measure.OTHER
+
+
+def _the_field_read_by(query: str) -> str | None:
+    """The bucket field `query` is the one to read, however it is laid out, or
+    `None` where it reads none of them."""
+    laid_out = _without_whitespace(query)
+
+    return next((field for field, its_query in QUERIES.items()
+                 if _without_whitespace(its_query) == laid_out), None)
 
 
 def _without_whitespace(query: str) -> str:
@@ -163,7 +172,8 @@ def buckets_between(started_at: datetime,
     reach.
 
     `rule_series` is one more query, the paging rule's own, asked the same way
-    and set on each minute it answers for. Where Prometheus refuses it, answers
+    and set on each minute it answers for - or, where it is a query a field was
+    just read by, that field's readings. Where Prometheus refuses it, answers
     it in a shape this cannot read, or answers nothing, the window is served
     without it: the rule's query is whatever somebody wrote into the rule, and
     a query Argus could not read costs the window its sixth series rather than
@@ -188,7 +198,7 @@ def buckets_between(started_at: datetime,
             readings[minute][field] = value
 
     rule_readings = (
-        _the_rules_readings(get, url, window, rule_series)
+        _the_rules_readings(get, url, window, rule_series, readings)
         if rule_series is not None
         else {}
     )
@@ -213,15 +223,32 @@ def buckets_between(started_at: datetime,
 def _the_rules_readings(get: Get,
                         url: str,
                         window: Mapping[str, str],
-                        rule_series: RuleSeries) -> dict[datetime, RuleReading]:
+                        rule_series: RuleSeries,
+                        fields: Mapping[datetime, Mapping[str, float]]
+                        ) -> dict[datetime, RuleReading]:
     """The rule's series by minute, or nothing where Prometheus would not
     answer it, or answered in a shape this cannot read.
+
+    Taken from `fields`, the readings the window's own fields were just given,
+    where the rule's query is one of theirs. Asked again, a minute still moving
+    answers a second figure, and whoever reads the bucket is then told one
+    measurement as two.
 
     Nothing too where it answers with more than one series. An unaggregated
     query is answered once for every instance it matches, and which of them
     paged is the rule's own reduction to decide - read as one, the series
     would be whichever the answer happened to list last.
     """
+    field = _the_field_read_by(rule_series.query)
+
+    if field is not None:
+        return {
+            minute: RuleReading(value=reading[field], worse_when=rule_series.worse_when,
+                                line=rule_series.line)
+            for minute, reading in fields.items()
+            if field in reading
+        }
+
     try:
         answer = _asked(get, url, {QUERY: rule_series.query, **window})
 

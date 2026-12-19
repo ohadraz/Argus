@@ -533,6 +533,41 @@ def test_the_paging_rules_line_rides_on_the_buckets_with_its_reading() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("field", QUERY_FOR)
+def test_a_rule_over_a_query_already_read_is_given_that_reading(field: str) -> None:
+    # Asked a second time, a minute still moving answers a second figure, and
+    # the page then gives one measurement as two. Laid out differently it is
+    # the same query, and here it is how the double tells a second asking from
+    # the first. The reading is the one Prometheus gave, not the whole number
+    # some fields of a bucket are rounded to.
+    some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    some_reading = "0.9"
+    some_reading_a_moment_later = "0.6"
+    the_query_laid_out_differently = SeriesQuery(QUERY_FOR[field].replace("(", "(\n  "))
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({
+                **_every_fixed_query_answering_for(some_minute),
+                QUERY_FOR[field]: [(_the_end_of(some_minute), some_reading)],
+                the_query_laid_out_differently: [
+                    (_the_end_of(some_minute), some_reading_a_moment_later)]
+            })
+        ) \
+        .when(
+            lambda: buckets_between(
+                some_minute, some_minute,
+                settings=PrometheusSettings(prometheus_base_url=SOME_BASE_URL),
+                get=prometheus,
+                rule_series=RuleSeries(query=the_query_laid_out_differently,
+                                       worse_when="above"))
+        ) \
+        .then(
+            _every_bucket_carried(RuleReading(value=float(some_reading), worse_when="above"))
+        )
+    
+    
+@pytest.mark.unit
 def test_a_rules_query_prometheus_refuses_leaves_the_fixed_window_intact() -> None:
     # The rule's query is somebody else's PromQL, and Prometheus may refuse it.
     # That costs the window its sixth series and nothing else: the five a
