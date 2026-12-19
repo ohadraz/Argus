@@ -13,9 +13,10 @@ what was changed, which way and at which instant, because the flag that moved
 twice - tried and then put back - is exactly the one whose second move a reader
 must not lose.
 
-The rest are about the header: how long the incident has been running, and the
-version the page polls against. That version has to change when the content
-does and not otherwise, or the page either never updates or updates constantly.
+The rest are about the header: how long the incident has been running, when its
+last step was, and the version the page polls against. That version has to
+change when the content does and not otherwise, or the page either never updates
+or updates constantly.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from argus_testkit import Assertion, Scenario, all_of
 from core import new_id, to_iso
 from core.events import (
     ActionTaken,
+    AlertAcknowledged,
     ChangesRetrieved,
     FixAttempted,
     FlagChangesRetrieved,
@@ -34,7 +36,9 @@ from core.events import (
     LogsRetrieved,
     MetricsRetrieved,
     OnsetDetected,
+    PersonWrote,
     PostmortemWritten,
+    RecoveryChecked,
     StatusChanged,
 )
 from core.models import (
@@ -48,6 +52,7 @@ from core.models import (
     IncidentStatus,
     MetricBucket,
     OpenedPullRequest,
+    Reference,
     RevisionSource,
     as_a_change,
 )
@@ -99,6 +104,9 @@ DONT_CARE_CPU_USED = 0.77
 DONT_CARE_CPU_CAPACITY = 3.0
 DONT_CARE_SUMMARY = "dont care"
 DONT_CARE_DETAIL = "dont care"
+DONT_CARE_MESSAGE = Reference(source="dont-care", kind="dont-care", value="dont-care")
+DONT_CARE_PERSON_ID = "dont-care-person-id"
+DONT_CARE_WORDS = "dont care what they wrote"
 
 
 @pytest.mark.unit
@@ -140,6 +148,103 @@ def test_a_finished_incident_stops_counting_at_the_moment_it_finished() -> None:
             now=lambda: long_afterwards
         )) \
         .then(_it_has_been_running_for(int(some_time_it_lasted.total_seconds())))
+
+
+@pytest.mark.unit
+def test_the_last_step_is_the_last_thing_the_walk_did() -> None:
+    # What the page counts from to say a run has gone quiet.
+    the_walk_s_last_step = _OPENED_AT + timedelta(minutes=2)
+
+    Scenario() \
+        .given(
+            a_walk_of_two_steps := list[IncidentEvent]([
+                _a_step_at(_OPENED_AT),
+                _a_step_at(the_walk_s_last_step)
+            ])
+        ) \
+        .when(lambda: build_story(a_walk_of_two_steps)) \
+        .then(_the_last_step_was_at(the_walk_s_last_step))
+
+
+@pytest.mark.unit
+def test_receiving_the_alert_is_the_first_step() -> None:
+    # A worker that was down from the start records nothing at all, and the
+    # alert being received is then the one thing there is to count from.
+    Scenario() \
+        .given(
+            an_alert_nobody_took_up := list[IncidentEvent]([
+                AlertAcknowledged(incident_id=new_id(), at=_OPENED_AT, alert=_an_alert())
+            ])
+        ) \
+        .when(lambda: build_story(an_alert_nobody_took_up)) \
+        .then(_the_last_step_was_at(_OPENED_AT))
+
+
+@pytest.mark.unit
+def test_a_step_recorded_late_does_not_set_the_count_back() -> None:
+    # A walk taken up again records the change it had made at the moment it
+    # made it, after steps that came later.
+    the_latest_step = _OPENED_AT + timedelta(minutes=2)
+
+    Scenario() \
+        .given(
+            a_walk_taken_up_again := list[IncidentEvent]([
+                _a_step_at(the_latest_step),
+                _a_step_at(the_latest_step - timedelta(minutes=1))
+            ])
+        ) \
+        .when(lambda: build_story(a_walk_taken_up_again)) \
+        .then(_the_last_step_was_at(the_latest_step))
+
+
+@pytest.mark.unit
+def test_a_person_writing_is_no_step_of_the_walk() -> None:
+    # People go on writing in the thread while the worker is down. Counted, a
+    # message would have the page say Argus has just done something.
+    the_walk_s_last_step = _OPENED_AT + timedelta(minutes=2)
+    some_time_later = the_walk_s_last_step + timedelta(minutes=3)
+
+    Scenario() \
+        .given(
+            a_walk_somebody_wrote_after := list[IncidentEvent]([
+                _a_step_at(the_walk_s_last_step),
+                _a_person_writing_at(some_time_later)
+            ])
+        ) \
+        .when(lambda: build_story(a_walk_somebody_wrote_after)) \
+        .then(_the_last_step_was_at(the_walk_s_last_step))
+
+
+@pytest.mark.unit
+def test_a_look_that_found_the_same_as_the_last_is_a_step_of_its_own() -> None:
+    # The page shows the two as one line, at the first look's time. Counted
+    # from there, a long wait for recovery would read as a run that stopped.
+    the_first_look = _OPENED_AT + timedelta(minutes=2)
+    the_look_after_it = the_first_look + timedelta(seconds=5)
+
+    Scenario() \
+        .given(
+            two_looks_alike := list[IncidentEvent]([
+                _a_look_that_found_it_failing_at(the_first_look),
+                _a_look_that_found_it_failing_at(the_look_after_it)
+            ])
+        ) \
+        .when(lambda: build_story(two_looks_alike)) \
+        .then(_the_last_step_was_at(the_look_after_it))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("recorded", [
+    pytest.param([], id="nothing-recorded"),
+    pytest.param([PersonWrote(incident_id=new_id(), message=DONT_CARE_MESSAGE,
+                              person_id=DONT_CARE_PERSON_ID, text=DONT_CARE_WORDS)],
+                 id="only-a-person-writing")
+])
+def test_an_incident_with_no_step_recorded_has_no_last_step(recorded: list[IncidentEvent]) -> None:
+    Scenario() \
+        .given(recorded) \
+        .when(lambda: build_story(recorded)) \
+        .then(_the_last_step_was_at(None))
 
 
 @pytest.mark.unit
@@ -612,6 +717,20 @@ def _an_alert(service: str = DONT_CARE_SERVICE,
     return Alert(service=service, alert_name=alert_name, severity=severity)
 
 
+def _a_step_at(moment: datetime) -> IncidentEvent:
+    """Something the walk did: any event it records itself would do."""
+    return OnsetDetected(incident_id=new_id(), at=moment, onset=SOME_MINUTE)
+
+
+def _a_look_that_found_it_failing_at(moment: datetime) -> IncidentEvent:
+    return RecoveryChecked(incident_id=new_id(), at=moment, minute=SOME_MINUTE, recovered=False)
+
+
+def _a_person_writing_at(moment: datetime) -> IncidentEvent:
+    return PersonWrote(incident_id=new_id(), at=moment, message=DONT_CARE_MESSAGE,
+                       person_id=DONT_CARE_PERSON_ID, text=DONT_CARE_WORDS)
+
+
 def _a_metrics_read_showing(bucket_id: str,
                             error_rate: float,
                             process_started_at: float = DONT_CARE_STARTED_AT) -> MetricsRetrieved:
@@ -812,6 +931,18 @@ def _it_has_been_running_for(expected: int) -> Assertion[LiveIncident]:
         if live.elapsed_seconds != expected:
             raise AssertionError(
                 f"Expected [{expected}] seconds elapsed, got [{live.elapsed_seconds}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_last_step_was_at(expected: datetime | None) -> Assertion[Story]:
+    def assertion(story: Story) -> bool:
+        if story.last_step_at != expected:
+            raise AssertionError(
+                f"Expected the last step at [{expected}], got [{story.last_step_at}]."
             )
 
         return True

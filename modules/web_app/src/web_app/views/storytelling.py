@@ -42,6 +42,7 @@ from narration import (
     ShownRevision,
     a_flag_history,
     a_moment,
+    a_narration_line,
     build_narration,
     in_minute_order,
     pointed_at,
@@ -97,6 +98,10 @@ class Story(BaseModel):
     # finding - it is what rules a deploy out - and a table that simply did not
     # appear would leave that finding unsaid.
     read_changes: bool
+    # When the incident's last step was, or `None` where none is recorded. The
+    # page counts from it, so a run that has stopped does not go on reading as
+    # one at work.
+    last_step_at: datetime | None
     # Each revision the incident read and how the page says it, for what is
     # shown beside the story - the walk's candidates - to say it alike.
     revisions: dict[str, ShownRevision] = Field(default_factory=dict)
@@ -195,6 +200,7 @@ def build_story(events: Sequence[IncidentEvent]) -> Story:
                                                key=lambda read: read[0].occurred_at)],
         flag_changes=flag_history,
         read_changes=any(isinstance(event, ChangesRetrieved) for event in events),
+        last_step_at=_when_the_last_step_was(events),
         revisions=revisions
     )
 
@@ -287,6 +293,24 @@ def _pointed_at(line: NarrationLine, held: RowsHeld) -> NarrationLine:
         ]})
         for candidate in line.candidates
     ]})
+
+
+def _when_the_last_step_was(events: Sequence[IncidentEvent]) -> datetime | None:
+    """The latest moment anything but the chat recorded.
+
+    The alert being received counts, though it is recorded before the walk
+    begins: a worker that was down from the start leaves nothing else to count
+    from. What people write, and what the chat makes of it, is passed over - it
+    goes on arriving while the walk stands still, and counted it would hide
+    exactly that.
+
+    Read off the events rather than the lines: repeated looks at the service
+    are one line, and it keeps the first look's time. And the latest of them
+    rather than the last recorded, because a walk taken up again may record a
+    change it made before, dated when it made it.
+    """
+    return max((event.at for event in events
+                if not a_narration_line(event).outside_the_walk), default=None)
 
 
 def _when_it_finished(incident: Incident,

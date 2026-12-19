@@ -61,6 +61,11 @@ While an incident is still running, the page SHALL keep itself current by pollin
 - **WHEN** an action is refuted and undone during an incident the page is showing
 - **THEN** the page reflects that refutation and the move to the next candidate without a manual refresh
 
+#### Scenario: Nothing has happened for a while
+
+- **WHEN** an incident is still running and its last step, the alert being received counting as one, was more than 30 seconds ago
+- **THEN** the page says how long ago that was, whatever people have written in the chat since
+
 #### Scenario: An incident that has just ended
 
 - **WHEN** the incident being shown reached a terminal status less than 30 minutes ago

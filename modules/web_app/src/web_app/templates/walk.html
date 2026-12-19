@@ -25,6 +25,7 @@
     <span class="status {{ incident.status }}">{{ incident.status }}</span>
     {% if not incident.status.is_terminal() %}
       <span class="live">still running</span>
+      {% with last_step_at = story.last_step_at %}{% include "since.html" %}{% endwith %}
     {% endif %}
 
   </p>

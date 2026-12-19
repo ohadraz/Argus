@@ -219,6 +219,26 @@
       shown.textContent = Math.floor(seconds / 60) + ':' +
                           String(seconds % 60).padStart(2, '0');
     });
+
+    document.querySelectorAll('.since[data-since]').forEach(function (shown) {
+      var said = howLongAgo(Date.now() - Date.parse(shown.dataset.since));
+
+      if (shown.textContent !== said) { shown.textContent = said; }
+    });
+  }
+
+  // A run goes on reading as "live" while nothing is working on it: its worker
+  // has stopped, or the model cannot be reached. So once a step is later than
+  // they usually are, the page says how long ago the last one was.
+  var WORTH_SAYING = 30;
+
+  function howLongAgo(milliseconds) {
+    var seconds = Math.floor(milliseconds / 1000);
+
+    if (seconds < WORTH_SAYING) { return ''; }
+
+    return 'last step ' + (seconds < 60 ? seconds + ' s'
+                                        : Math.floor(seconds / 60) + ' min') + ' ago';
   }
 
   document.addEventListener('DOMContentLoaded', elapse);
@@ -477,14 +497,20 @@
      against the alert beside it, and legible on its own. It carries a stop
      mark as well as the word, because the mark is what reads at that distance
      and the word is what removes any doubt about which kind of stop it is. */
-  .withdraw-slot { margin-left: auto; }
+  /* The two are one item of the line, so a line too short for both never parts
+     them. The note gives up its spare width before the line wraps: words that
+     come and go on the line - how long ago the last step was - would otherwise
+     drop the controls to a second one, and the whole page with them. */
+  .controls { margin-left: auto; flex: 1 1 22em; min-width: 0; max-width: max-content;
+              display: flex; align-items: center; gap: 8px; }
+  .withdraw-slot { flex: none; }
   /* Resolving is the quieter of the two: it ends nothing Argus is doing that
      needs stopping in a hurry, so it carries no stop mark and no alarm colour,
      and sits before the withdraw button rather than taking its place. */
-  .resolve-slot { margin-left: auto; }
-  .resolve-slot + .withdraw-slot { margin-left: 8px; }
-  .resolve-form { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+  .resolve-slot { min-width: 0; }
+  .resolve-form { display: flex; gap: 6px; align-items: center; margin: 0; }
   .resolve-note { font: inherit; font-size: .72em; padding: 4px 8px; width: 16em;
+                  min-width: 0;
                   color: #e8e8ea; background: rgba(255,255,255,.05);
                   border: 1px solid var(--line); border-radius: 3px; }
   .resolve { padding: 4px 14px; border-radius: 3px;
@@ -568,9 +594,12 @@
   .live { color: var(--amber); font-size: .78em; letter-spacing: .16em;
           text-transform: uppercase; }
   /* Nothing is live on a page Argus has stopped answering. */
-  .stale .live { display: none; }
+  .stale .live, .stale .since { display: none; }
   .stale .status { animation: none; }
-  .elapsed { font-variant-numeric: tabular-nums; opacity: .75; }
+  .elapsed, .since { font-variant-numeric: tabular-nums; opacity: .75; }
+  /* Empty until there is something to say, and an empty item in the header
+     line would still take its gap. */
+  .since:empty { display: none; }
 
   /* What went wrong, at the foot of the window rather than the top of the page:
      the controls stay on screen however far the page is scrolled, and so must

@@ -28,7 +28,8 @@
     <span class="status {{ incident.status }}">{{ incident.status }}</span>
     {# Live while it runs and static once it has finished, so a glance at the
        screen answers "is this still going" without reading the status word. #}
-    {% if not incident.status.is_terminal() %}<span class="live">live</span>{% endif %}
+    {% if not incident.status.is_terminal() %}<span class="live">live</span>
+    {% with last_step_at = incident.story.last_step_at %}{% include "since.html" %}{% endwith %}{% endif %}
     {# The incident's own name. A demo run twice looks identical on screen
        otherwise, and this is what tells one run from the one before it - the
        same id the history lists and the URL carries. #}
@@ -46,8 +47,10 @@
     </span>
     {# No out-of-band swap here: this whole section is what the front page's
        poll replaces, so the button comes and goes with it. #}
-    {% include "resolve.html" %}
-    {% include "withdraw.html" %}
+    <div class="controls">
+      {% include "resolve.html" %}
+      {% include "withdraw.html" %}
+    </div>
   </div>
 
   {# What fired, in a table of its own: the alert's own words are the one thing
