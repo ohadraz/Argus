@@ -5,8 +5,12 @@
    it, so the reply to a poll carries its own instruction to poll again - and a
    reply for an incident that has since finished simply arrives without one.
    That is how the polling stops: the page does not have to be told, and there
-   is no timer left running behind a finished incident. #}
+   is no timer left running behind a finished incident.
+
+   `data-version` is what the page compares a reply against, as on the front
+   page: a reply at the version already on screen is not swapped in. #}
 <section id="walk"
+         data-version="{{ version }}"
          {% if not incident.status.is_terminal() %}
          hx-get="/incidents/{{ incident.id }}/walk"
          hx-trigger="every 2s"

@@ -60,7 +60,7 @@ from web_app.chat import receive_chat_delivery
 from web_app.formatting import from_markdown, marked_up, with_references
 from web_app.oncall import receive_delivery
 from web_app.pushes import PushSettings, Watermark, receive_push
-from web_app.views import IncidentDetail, Story, the_rows_held
+from web_app.views import IncidentDetail, Story, a_version_of, the_rows_held
 
 logger = logging.getLogger(__name__)
 
@@ -753,9 +753,13 @@ def history_page(request: Request, connections: ReadingAtOneMoment) -> HTMLRespo
     this page having an opinion about incidents, which is not its job.
     """
     with connections() as conn:
-        return templates.TemplateResponse(
-            request, "history.html", {"incidents": reads.read_history(conn)}
-        )
+        incidents = reads.read_history(conn)
+
+    return templates.TemplateResponse(
+        request,
+        "history.html",
+        {"incidents": incidents, "version": a_version_of(*incidents)}
+    )
 
 
 @router.get("/history/list", response_class=HTMLResponse)
@@ -767,9 +771,13 @@ def history_list(request: Request, connections: ReadingAtOneMoment) -> HTMLRespo
     exactly what somebody watching this screen is waiting for.
     """
     with connections() as conn:
-        return templates.TemplateResponse(
-            request, "history_list.html", {"incidents": reads.read_history(conn)}
-        )
+        incidents = reads.read_history(conn)
+
+    return templates.TemplateResponse(
+        request,
+        "history_list.html",
+        {"incidents": incidents, "version": a_version_of(*incidents)}
+    )
 
 
 @router.get("/incidents/{incident_id}", response_class=HTMLResponse)
@@ -783,7 +791,9 @@ def incident_page(request: Request,
         incident = _an_incident_or_404(conn, incident_id, beside=story)
 
     return templates.TemplateResponse(
-        request, "incident.html", {"incident": incident, "story": story}
+        request,
+        "incident.html",
+        {"incident": incident, "story": story, "version": a_version_of(incident, story)}
     )
 
 
@@ -810,7 +820,10 @@ def incident_walk(request: Request,
     return templates.TemplateResponse(
         request,
         "walk.html",
-        {"incident": incident, "story": story, "polled": True}
+        {"incident": incident,
+         "story": story,
+         "version": a_version_of(incident, story),
+         "polled": True}
     )
 
 

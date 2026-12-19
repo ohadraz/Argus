@@ -23,6 +23,7 @@ from web_app.views.incidents import (
 from web_app.views.storytelling import (
     LiveIncident,
     Story,
+    a_version_of,
     build_live_incident,
     build_story,
     the_rows_held,
@@ -36,6 +37,7 @@ __all__ = [
     "LiveIncident",
     "RowsHeld",
     "Story",
+    "a_version_of",
     "build_incident_detail",
     "build_incident_summary",
     "build_live_incident",

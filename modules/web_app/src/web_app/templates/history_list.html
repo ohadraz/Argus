@@ -2,8 +2,12 @@
 
    It always asks again, with no terminal state to stop at: an incident page
    can finish, but the history cannot - the next incident is exactly what
-   somebody watching this screen is waiting for. #}
+   somebody watching this screen is waiting for.
+
+   `data-version` is what the page compares a reply against, as on the front
+   page: a reply at the version already on screen is not swapped in. #}
 <ul class="incidents"
+    data-version="{{ version }}"
     hx-get="/history/list"
     hx-trigger="every 2s"
     hx-swap="outerHTML">

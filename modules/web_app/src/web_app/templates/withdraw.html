@@ -12,10 +12,14 @@
    whole section is what the poll replaces.
 
    It confirms first. Withdrawing ends an incident and puts back what Argus
-   changed, and neither is something to do by brushing a key. #}
+   changed, and neither is something to do by brushing a key.
+
+   Its id is what htmx gives the focus back by when a redraw replaces it, and
+   names the incident, so the focus never moves to a newer incident's button. #}
 <div id="withdraw-slot" class="withdraw-slot"{% if oob %} hx-swap-oob="true"{% endif %}>
   {% if not incident.status.is_terminal() %}
-  <button class="withdraw"
+  <button id="withdraw-{{ incident.id }}"
+          class="withdraw"
           data-withdraw="{{ incident.id }}"
           hx-post="/incidents/{{ incident.id }}/withdraw"
           hx-confirm="Stop Argus working on this incident, and put back what it changed?"

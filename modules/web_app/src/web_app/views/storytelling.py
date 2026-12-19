@@ -54,6 +54,7 @@ from postmortem_rendering import Run, a_reference, what_a_change_did
 from pydantic import BaseModel, Field
 
 from web_app.views.decorating import DecoratedLine, RowsHeld, decorated
+from web_app.views.incidents import build_incident_summary
 
 
 class ChangeRow(BaseModel):
@@ -218,8 +219,26 @@ def build_live_incident(incident: Incident,
         finished_at=finished_at,
         elapsed_seconds=int(((finished_at or now()) - incident.created_at).total_seconds()),
         story=story,
-        version=_a_version_of(incident, finished_at, story)
+        version=a_version_of(build_incident_summary(incident), finished_at, story)
     )
+
+
+def a_version_of(*shown: BaseModel | datetime | None) -> str:
+    """A short value that changes exactly when what a page shows does.
+
+    Everything the page renders goes in except an elapsed time, which is a
+    clock rather than a fact about the incident and is counted by the browser
+    for that reason. Including it would make every poll a change, which is the
+    same as having no version at all.
+
+    A hash rather than a counter: there is no writer to keep a counter, and the
+    question being asked - "is this the same page I am already showing?" - is
+    answered by the content itself.
+    """
+    said = "|".join(each.model_dump_json() if isinstance(each, BaseModel) else str(each)
+                    for each in shown)
+
+    return sha256(said.encode()).hexdigest()[:16]
 
 
 def _a_row(change: ChangeEvent, revisions: Mapping[str, ShownRevision],
@@ -268,25 +287,6 @@ def _pointed_at(line: NarrationLine, held: RowsHeld) -> NarrationLine:
         ]})
         for candidate in line.candidates
     ]})
-
-
-def _a_version_of(incident: Incident,
-                  finished_at: datetime | None,
-                  story: Story) -> str:
-    """A short value that changes exactly when the page's content does.
-
-    Everything the page renders goes in except the elapsed time, which is a
-    clock rather than a fact about the incident and is counted by the browser
-    for that reason. Including it would make every poll a change, which is the
-    same as having no version at all.
-
-    A hash rather than a counter: there is no writer to keep a counter, and the
-    question being asked - "is this the same page I am already showing?" - is
-    answered by the content itself.
-    """
-    said = f"{incident.id}|{incident.status}|{finished_at}|{story.model_dump_json()}"
-
-    return sha256(said.encode()).hexdigest()[:16]
 
 
 def _when_it_finished(incident: Incident,

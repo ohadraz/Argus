@@ -1,0 +1,237 @@
+"""When a page that asks every two seconds redraws, and what it keeps when it does.
+
+A redraw replaces every element, and takes the reader's focus, their selection
+and the row they followed a link to with it. So a polled page carries a version
+of what it says, and the script in `base.html` skips a reply at the version
+already on screen. These hold the two halves of that: the version stands still
+while nothing happens, and moves when something does.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+import html5lib
+import pytest
+from argus_testkit import Assertion, Scenario, all_of
+from core import utc_now
+from core.events import OnsetDetected
+from core.models import Alert, IncidentStatus
+from incident_record.repository import events, incidents
+from postgres import connect_from_env
+
+from web_app_test.framework.reading import attribute_inside, page_at
+
+DONT_CARE_ALERT = Alert(service="dont-care-service", alert_name="DontCareAlert")
+DONT_CARE_ONSET = "2026-08-30T10:14Z"
+
+THE_HISTORY: Final = "/history"
+WHAT_THE_HISTORY_POLLS: Final = "/history/list"
+
+# The `data-` attribute a polled page carries its version in.
+THE_VERSION: Final = "version"
+
+# Where on the page it is looked for. Never in the head, whose script names the
+# attribute too.
+THE_BODY: Final = ".//body"
+
+
+@pytest.mark.component
+def test_an_incident_nothing_happened_on_polls_back_the_version_its_page_opened_at() -> None:
+    # The poll against the page rather than against another poll: it is the
+    # page's version the first reply is compared with.
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            the_page_opened := page_at(f"/incidents/{incident_id}")
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}/walk")
+        ) \
+        .then(
+            _it_is_at_the_version_of(the_page_opened)
+        )
+
+
+@pytest.mark.component
+def test_an_incident_with_a_new_step_polls_back_a_new_version() -> None:
+    incident_id = _a_running_incident()
+    the_page_opened = page_at(f"/incidents/{incident_id}")
+
+    Scenario() \
+        .given(
+            _a_step_recorded_on(incident_id)
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}/walk")
+        ) \
+        .then(
+            _it_has_moved_on_from(the_page_opened)
+        )
+
+
+@pytest.mark.component
+def test_an_incident_whose_status_moved_polls_back_a_new_version() -> None:
+    # The status alone, with no step recorded beside it: the two controls in
+    # the header come and go by it.
+    incident_id = _a_running_incident()
+    the_page_opened = page_at(f"/incidents/{incident_id}")
+
+    Scenario() \
+        .given(
+            _the_status_moved_on(incident_id)
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}/walk")
+        ) \
+        .then(
+            _it_has_moved_on_from(the_page_opened)
+        )
+
+
+@pytest.mark.component
+def test_a_history_nothing_was_added_to_polls_back_the_version_it_opened_at() -> None:
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            the_page_opened := page_at(THE_HISTORY)
+        ) \
+        .when(
+            lambda: page_at(WHAT_THE_HISTORY_POLLS)
+        ) \
+        .then(
+            _it_is_at_the_version_of(the_page_opened)
+        )
+
+
+@pytest.mark.component
+def test_a_history_with_a_new_incident_polls_back_a_new_version() -> None:
+    _a_running_incident()
+    the_page_opened = page_at(THE_HISTORY)
+
+    Scenario() \
+        .given(
+            _a_running_incident()
+        ) \
+        .when(
+            lambda: page_at(WHAT_THE_HISTORY_POLLS)
+        ) \
+        .then(
+            _it_has_moved_on_from(the_page_opened)
+        )
+
+
+@pytest.mark.component
+def test_a_history_whose_incident_changed_status_polls_back_a_new_version() -> None:
+    incident_id = _a_running_incident()
+    the_page_opened = page_at(THE_HISTORY)
+
+    Scenario() \
+        .given(
+            _the_status_moved_on(incident_id)
+        ) \
+        .when(
+            lambda: page_at(WHAT_THE_HISTORY_POLLS)
+        ) \
+        .then(
+            _it_has_moved_on_from(the_page_opened)
+        )
+
+
+@pytest.mark.component
+def test_a_redraw_keeps_the_note_being_typed_and_knows_each_control_by_its_incident() -> None:
+    # A real change still redraws, and the note is the one thing on the page a
+    # reader writes. Kept by the form's id, which names the incident, so a
+    # newer incident's form is a new one and starts empty. The button's id is
+    # what the focus is given back by.
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}")
+        ) \
+        .then(all_of(
+            _the_page_has(f"form[@id='resolve-{incident_id}'][@hx-preserve]"),
+            _the_page_has(f"button[@id='withdraw-{incident_id}']")
+        ))
+
+
+def _a_running_incident() -> str:
+    with connect_from_env() as conn:
+        return incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+
+
+def _a_step_recorded_on(incident_id: str) -> OnsetDetected:
+    step = OnsetDetected(incident_id=incident_id, onset=DONT_CARE_ONSET)
+
+    with connect_from_env() as conn:
+        events.record(conn, step)
+
+    return step
+
+
+def _the_status_moved_on(incident_id: str) -> IncidentStatus:
+    moved_to = IncidentStatus.INVESTIGATING
+
+    with connect_from_env() as conn:
+        incidents.transition(conn, incident_id, moved_to, at=utc_now())
+
+    return moved_to
+
+
+def _it_is_at_the_version_of(earlier: str) -> Assertion[str]:
+    def assertion(page: str) -> bool:
+        opened_at, now_at = _the_version_of(earlier), _the_version_of(page)
+
+        if now_at != opened_at:
+            raise AssertionError(
+                f"Expected the reply to be at version [{opened_at}], the page's "
+                f"own, got [{now_at}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_has_moved_on_from(earlier: str) -> Assertion[str]:
+    def assertion(page: str) -> bool:
+        now_at = _the_version_of(page)
+
+        if now_at == _the_version_of(earlier):
+            raise AssertionError(
+                f"Expected the reply to be at a new version, it is still at [{now_at}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_version_of(page: str) -> str:
+    """The one version a page carries, insisting it carries one: two pages
+    with none would otherwise agree about nothing."""
+    versions = attribute_inside(THE_BODY, THE_VERSION, page)
+
+    if len(versions) != 1:
+        raise AssertionError(f"Expected the page to carry one version, got {versions}.")
+
+    return versions[0]
+
+
+def _the_page_has(element: str) -> Assertion[str]:
+    """One element, named as ElementTree finds it, and only one."""
+    def assertion(page: str) -> bool:
+        found = html5lib.parse(page, namespaceHTMLElements=False).findall(f".//{element}")
+
+        if len(found) != 1:
+            raise AssertionError(f"Expected the page to have one [{element}], got {len(found)}.")
+
+        return True
+
+    return assertion
