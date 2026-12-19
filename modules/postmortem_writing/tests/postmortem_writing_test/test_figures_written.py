@@ -464,6 +464,68 @@ def test_a_floor_the_sentence_already_qualifies_is_written_in_qualified_once(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("floor", [
+    NO_LESS_THAN, "not less than", "no fewer than", "a minimum of"
+])
+def test_a_floor_the_sentence_says_in_other_words_is_not_said_again(floor: str) -> None:
+    # An overview put the lost takings "at no less than at least 6,370.09 USD":
+    # two ways of saying one floor. The sentence's own words are the ones kept.
+    Scenario() \
+        .given(
+            figures := {DURATION_FIGURE: A_SPAN_STILL_GOING}
+        ) \
+        .when(
+            lambda: written_in(f"It ran for {floor} {{{DURATION_FIGURE}}}.", figures)
+        ) \
+        .then(
+            the_answer_was(f"It ran for {floor} {SOME_SPAN}.")
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("said", "written"), [
+    (f"It ran for more than {{{DURATION_FIGURE}}}.", f"It ran for {AT_LEAST} {SOME_SPAN}."),
+    (f"More than {{{DURATION_FIGURE}}} went by.",
+     f"{AT_LEAST.capitalize()} {SOME_SPAN} went by."),
+    (f"It stood at more than {{{DURATION_FIGURE}}}.",
+     f"It stood at {NO_LESS_THAN} {SOME_SPAN}.")
+], ids=["within-a-sentence", "opening-one", "after-an-at"])
+def test_a_floor_the_sentence_says_more_than_of_is_said_as_the_floor_it_is(
+        said: str, written: str) -> None:
+    # A floor says the figure may be exactly that, and "more than" says it is
+    # not. The sentence's words give way, as they claim what nobody measured.
+    Scenario() \
+        .given(
+            figures := {DURATION_FIGURE: A_SPAN_STILL_GOING}
+        ) \
+        .when(
+            lambda: written_in(said, figures)
+        ) \
+        .then(
+            the_answer_was(written)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("qualifying_it", ["no", "not", "little", "much"])
+def test_a_more_than_the_sentence_qualifies_is_left_as_it_was_written(
+        qualifying_it: str) -> None:
+    # "No more than" is no floor, and taking its "more than" out would leave
+    # the "no" standing before the figure.
+    Scenario() \
+        .given(
+            figures := {DURATION_FIGURE: A_SPAN_STILL_GOING}
+        ) \
+        .when(
+            lambda: written_in(
+                f"It ran for {qualifying_it} more than {{{DURATION_FIGURE}}}.", figures)
+        ) \
+        .then(
+            the_answer_was(f"It ran for {qualifying_it} more than {AT_LEAST} {SOME_SPAN}.")
+        )
+    
+    
+@pytest.mark.unit
 @pytest.mark.parametrize("said", [
     f"It stood at {{{DURATION_FIGURE}}}.",
     f"It stood at {AT_LEAST} {{{DURATION_FIGURE}}}."

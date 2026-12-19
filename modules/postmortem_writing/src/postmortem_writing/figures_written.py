@@ -98,6 +98,20 @@ _SPELLINGS_LONGEST_FIRST: Final = sorted(_UNITS, key=len, reverse=True)
 # A floor as prose says it, and the same floor after an "at" of the prose's.
 _AT_LEAST: Final = "at least"
 _NO_LESS_THAN: Final = "no less than"
+# Every way the prose says a floor of its own just before a figure.
+_SAYINGS_OF_A_FLOOR: Final = (
+    _AT_LEAST, _NO_LESS_THAN, "not less than", "no fewer than", "a minimum of"
+)
+# "More than" just before a figure, which says it is past the floor rather than
+# at it - but not where a word before it makes it another claim: taken out of
+# "no more than", it would leave the "no" standing before the figure.
+_MORE_THAN: Final = re.compile(
+    r"(?:^|(?<=\W))"
+    + "".join(rf"(?<!\b{word} )"
+              for word in ("no", "not", "little", "much", "far", "slightly", "well"))
+    + r"more than $",
+    re.IGNORECASE
+)
 # Where a clause ends: punctuation that a space or the text's end follows,
 # which a figure's own "1,840.01" never is.
 _A_CLAUSE_ENDS: Final = r"[.,;:!?](?:\s|$)"
@@ -293,6 +307,11 @@ def _said_once(before: str, written: str, after: str) -> tuple[str, str]:
     figure's own clause says it anywhere. Each whole or not at all, and never
     the figure itself.
 
+    The prose may say the floor in other words than the figure does - "no less
+    than {customer_loss}" read "no less than at least 6,370.09 USD" - and they
+    are kept as its own "at least" is. "More than" is not a floor but a claim
+    past one, which nobody measured, so it gives way to the figure's.
+
     Shown a floor's tile, a model writes "at least {duration}", and the duration
     as prose says it carries its own "at least": written in whole, it read "at
     least at least 7 days". The prose's own words are the ones kept, so a
@@ -321,12 +340,17 @@ def _said_once(before: str, written: str, after: str) -> tuple[str, str]:
     in_front = figured[0]
     behind = len(words) - figured[-1] - 1 - _the_unit_s_words(words[figured[-1] + 1:])
     qualifier = " ".join(words[:in_front])
-    if (qualifier.lower() == _AT_LEAST
-            and re.search(rf"(?:^|\W)at {_AT_LEAST} $", before, re.IGNORECASE)):
+    is_a_floor = qualifier.lower() == _AT_LEAST
+    if is_a_floor and re.search(rf"(?:^|\W)at {_AT_LEAST} $", before, re.IGNORECASE):
         before = before[:-len(f"{_AT_LEAST} ")]
+    if is_a_floor and (more_than := _MORE_THAN.search(before)):
+        before = before[:more_than.start()]
+        if more_than.group()[0].isupper():
+            words[0] = words[0].capitalize()
+    sayings = "|".join(map(re.escape, _SAYINGS_OF_A_FLOOR if is_a_floor else (qualifier,)))
     lead = in_front if in_front and re.search(
-        rf"(?:^|\W){re.escape(qualifier)} $", before, re.IGNORECASE) else 0
-    if (not lead and qualifier.lower() == _AT_LEAST
+        rf"(?:^|\W)(?:{sayings}) $", before, re.IGNORECASE) else 0
+    if (not lead and is_a_floor
             and re.search(r"(?:^|\W)at $", before, re.IGNORECASE)):
         words = [*_NO_LESS_THAN.split(" "), *words[in_front:]]
     rest = words[lead:]
