@@ -295,6 +295,45 @@
     document.documentElement.style.setProperty(
       '--masthead', masthead.getBoundingClientRect().height + 'px'
     );
+
+    // The line itself covers what is linked to as much as the masthead does,
+    // and it is a different height once it wraps. Not every page has one.
+    var line = document.querySelector('.alert');
+
+    document.documentElement.style.setProperty(
+      '--header-line', (line ? line.getBoundingClientRect().height : 0) + 'px'
+    );
+  }
+
+  // A table in a frame has a heading of its own that sticks, as tall as its
+  // longest column name wraps to: three lines, for the metrics on a small screen.
+  function fitTheHeadings() {
+    document.querySelectorAll('.scroll').forEach(function (frame) {
+      frame.style.setProperty(
+        '--heading', frame.querySelector('thead th').getBoundingClientRect().height + 'px'
+      );
+    });
+  }
+
+  // Any of them can change height with no scroll to say so: the masthead over
+  // the moments it takes to shrink, the line when words that come and go take it
+  // to a second one, a heading as its columns fill. So they are measured again
+  // whenever their height changes, and what a poll has swapped in is new to watch.
+  function fitWhatSticks() {
+    fitTheMasthead();
+    fitTheHeadings();
+  }
+
+  var resized = new ResizeObserver(fitWhatSticks);
+
+  function watchWhatSticks() {
+    // At once as well, because a page opened at a row is scrolled to it before
+    // the first change of height is reported.
+    fitWhatSticks();
+    resized.disconnect();
+    document.querySelectorAll('header, .alert, .scroll thead th:first-child').forEach(function (each) {
+      resized.observe(each, {box: 'border-box'});
+    });
   }
 
   // The space the page keeps for the masthead: its *full* height, whatever
@@ -341,7 +380,8 @@
   // The artwork decides the full height and is not measurable until it has
   // loaded, so the reservation is taken again once it has.
   window.addEventListener('load', fitAndReserve);
-  document.addEventListener('htmx:afterSwap', fitTheMasthead);
+  document.addEventListener('DOMContentLoaded', watchWhatSticks);
+  document.addEventListener('htmx:afterSwap', watchWhatSticks);
   window.addEventListener('scroll', fitTheMasthead, {passive: true});
   window.addEventListener('resize', fitAndReserve, {passive: true});
 })();
@@ -445,8 +485,13 @@
   .skip { position: fixed; top: 0; left: 0; z-index: 30; padding: 10px 24px;
           background: var(--ground); }
   .skip:not(:focus) { transform: translateY(-100%); }
-  /* Where the skip link leads, clear of the masthead. */
-  main { scroll-margin-top: var(--masthead, 4.6em); }
+  /* Whatever a link or the keyboard leads to stops clear of what stays on
+     screen: the masthead, and the header line under it on the pages that have
+     one. Both are measured (see `fitTheMasthead`). Not while the focus is in
+     that line: its own controls are in this room, and the browser would scroll
+     the page up to bring them out of it, at every letter of a note. */
+  html:not(:has(.alert :focus)) {
+         scroll-padding-top: calc(var(--masthead, 4.6em) + var(--header-line, 0px) + 12px); }
   /* For a screen reader alone. Not `display: none`, which hides it from
      everybody. */
   .unseen { position: absolute; width: 1px; height: 1px; margin: 0;
@@ -814,11 +859,13 @@
              text-align: left; font-weight: 400; opacity: 1; font-size: .78em;
              text-transform: uppercase; letter-spacing: .1em;
              padding: 6px 14px; border-bottom: 1px solid var(--line); }
-  /* A row linked to from the timeline stops clear of the sticky heading
-     rather than underneath it - and with a line's worth of room under the
-     heading, because a highlighted row pressed right against it reads as part
-     of the heading rather than as the row that was pointed at. */
-  tbody tr { scroll-margin-top: 4.4em; }
+  /* A row linked to from the timeline stops clear of its table's own sticky
+     heading rather than underneath it - and with a line's worth of room under
+     the heading, because a highlighted row pressed right against it reads as
+     part of the heading rather than as the row that was pointed at. Only a
+     table that scrolls in a frame of its own has a heading that sticks, and its
+     height is measured (see `fitTheHeadings`). */
+  .scroll tbody tr { scroll-margin-top: calc(var(--heading, 2.9em) + 1.5em); }
   td { padding: 4px 14px; vertical-align: top;
        border-bottom: 1px solid var(--muted); }
 
@@ -854,14 +901,16 @@
      proposed fix is marked beside its link. */
   .buckets .restart { margin-left: 6px; font-size: .78em; letter-spacing: .06em;
                       text-transform: uppercase; color: var(--amber); }
-  /* Any row jumped to from the timeline, so a link lands somewhere visible
-     rather than leaving a reader to work out which row moved. Every table, not
-     just the metrics: a link into the logs that highlighted nothing would look
-     like a link that had not worked. */
+  /* Whatever a link leads to, so it lands somewhere visible rather than
+     leaving a reader to work out which row moved. Not only rows: a postmortem
+     cites an alert's finding and a person's lead as well. A candidate merged
+     into another is an empty mark in that one's row, so the row is what lights
+     up. The skip link's target is the whole page, and is left alone. */
   /* Tinted as well as outlined: an outline on a table row is painted
      inconsistently between browsers, and a link that highlights nothing looks
      like a link that did not work. */
-  tbody tr:target { outline: 1px solid var(--gold);
+  :target:not(main, span:empty), tr:has(span:empty:target) {
+                    outline: 1px solid var(--gold);
                     background: rgba(201, 162, 39, .12); }
 
   .logs-table { font-size: .88em; }
