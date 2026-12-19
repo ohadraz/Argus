@@ -584,6 +584,63 @@ def test_a_double_asterisk_nothing_closes_stays_in_what_code_fix_read_as_written
 
 
 @pytest.mark.unit
+def test_what_code_fix_read_sets_what_it_stressed_as_strong_without_its_marks() -> None:
+    # One asterisk either side is Markdown's other stress. Neither the page nor
+    # the paper sets italics here, so it is set as the bold is.
+    some_reading = CitedEvidence(label="F1", text="The scrape finds its port by *name*, not number")
+
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(code_read=[some_reading])
+        ) \
+        .when(
+            lambda: the_supporting_information(some_postmortem,
+                                               SOME_INCIDENT_ADDRESS).code_read[0].said
+        ) \
+        .then(
+            the_answer_was(Line(runs=(Run(text="The scrape finds its port by "),
+                                      Run(text="name", role=Role.STRONG),
+                                      Run(text=", not number")))))
+
+
+@pytest.mark.unit
+def test_an_asterisk_with_a_space_beside_it_stays_in_what_code_fix_read_as_written() -> None:
+    # A sum, not a stress: what is stressed neither starts nor ends with a
+    # space.
+    some_reading = CitedEvidence(label="F1", text="It costs 2 * 3 * 4")
+
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(code_read=[some_reading])
+        ) \
+        .when(
+            lambda: the_supporting_information(some_postmortem,
+                                               SOME_INCIDENT_ADDRESS).code_read[0].said
+        ) \
+        .then(
+            the_answer_was(Line(runs=(Run(text="It costs 2 * 3 * 4"),))))
+
+
+@pytest.mark.unit
+def test_asterisks_in_the_code_code_fix_quotes_stay_in_it_as_written() -> None:
+    # What is between backticks is code and nothing else, whatever it holds.
+    some_reading = CitedEvidence(label="F1", text="It calls `log(*lines*2)` twice")
+
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(code_read=[some_reading])
+        ) \
+        .when(
+            lambda: the_supporting_information(some_postmortem,
+                                               SOME_INCIDENT_ADDRESS).code_read[0].said
+        ) \
+        .then(
+            the_answer_was(Line(runs=(Run(text="It calls "),
+                                      Run(text="log(*lines*2)", role=Role.CODE),
+                                      Run(text=" twice")))))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("named", [SOME_DEPLOYED_REVISION, SOME_DEPLOYED_REVISION[:7]],
                          ids=["whole", "short"])
 def test_a_revision_what_code_fix_read_names_is_said_short_and_leads_where_it_opens(
