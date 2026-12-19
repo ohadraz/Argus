@@ -59,6 +59,16 @@ def is_a_code_reading(label: str) -> bool:
     return label.startswith(CODE_READING_PREFIX) and label[len(CODE_READING_PREFIX):].isdigit()
 
 
+def is_a_use_outside(label: str) -> bool:
+    """Whether `label` cites how code outside the patch uses what it changes."""
+    return label.startswith(USES_OUTSIDE_PREFIX) and label[len(USES_OUTSIDE_PREFIX):].isdigit()
+
+
+def is_the_alert(label: str) -> bool:
+    """Whether `label` cites what the alert said."""
+    return label.startswith(ALERT_PREFIX) and label[len(ALERT_PREFIX):].isdigit()
+
+
 def action_item_number(position: int) -> str:
     """What the action item at `position` (from 1) is called in conversation."""
     return f"{ACTION_ITEM_PREFIX}{position}"

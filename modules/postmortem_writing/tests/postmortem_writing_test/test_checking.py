@@ -73,6 +73,7 @@ from postmortem_writing.figures import Figure, figures_of
 from postmortem_writing_test.framework.builders import (
     a_lead,
     a_measured_incident,
+    a_timeline_entry,
     an_evidence_bundle,
 )
 
@@ -106,6 +107,15 @@ SOME_GIVEN_ASKING_WHY_IT_DID_NOT_HELP = SOME_GIVEN.model_copy(
 # What a model shown Code-Fix's reading and a deployment's diff was given.
 SOME_GIVEN_WITH_A_READING = SOME_GIVEN.model_copy(update={
     "labels": SOME_GIVEN.labels | {"F1", "D1"}})
+
+# What a model shown two alerts, a use of what the patch changes and three lines
+# of the walk was given: the line that dated the incident, the one a walk that
+# could not date it has in its place, and one that dates nothing.
+SOME_GIVEN_WITH_WHAT_A_STEP_RESTS_ON = SOME_GIVEN.model_copy(update={
+    "labels": SOME_GIVEN.labels | {"AL1", "AL2", "U1", "T1", "T2", "T3"},
+    "rows": {label: a_timeline_entry(DONT_CARE_PROSE, kind=kind)
+             for label, kind in (("T1", "onset-detected"), ("T2", "anchored-on-the-alarm"),
+                                 ("T3", "flag-changes-retrieved"))}})
 
 # The figures an incident that recovered gives, which a working is worked out
 # from: it began at noon and recovered ten minutes later.
@@ -2012,6 +2022,62 @@ def test_a_step_citing_a_candidate_cause_is_named() -> None:
                 _named("[C1]"),
                 _found(1)
             )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("cites", [
+    ["AL1", "U1"], ["U1"], ["AL1", "T1"], ["T1"], ["AL1", "T2"], ["AL1", "U1", "T1"]
+], ids=["the-alert-and-a-use", "a-use-alone", "the-alert-and-the-onset", "the-onset-alone",
+        "the-alert-and-the-alarm-s-minute", "all-three"])
+def test_a_step_resting_on_nothing_that_could_say_why_is_named(cites: list[str]) -> None:
+    # A use says what other code does with the figure, which it does however the
+    # figure came to be wrong, and the line that dated the incident says when it
+    # began. One write-up gave as its first why that the totals did not reconcile
+    # because they no longer equalled what they are compared with; the next, that
+    # they were short rather than over, and since when. Both are the symptom again.
+    Scenario() \
+        .given(
+            an_answer_saying_the_symptom_twice := _an_answer(causal_chain=[
+                SubmittedStep(step="the totals did not reconcile", cites=["AL1"]),
+                SubmittedStep(step="the totals no longer matched", cites=cites)
+            ])
+        ) \
+        .when(
+            lambda: faults_in(an_answer_saying_the_symptom_twice,
+                              given=SOME_GIVEN_WITH_WHAT_A_STEP_RESTS_ON)
+        ) \
+        .then(
+            all_of(
+                _named("the totals no longer matched"),
+                _found(1)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("cites", [
+    ["AL1", "U1", "T1", "E2"], ["AL1"], ["AL2"], ["AL2", "T1"], ["E1"], ["AL1", "T3"]
+], ids=["something-read-beside-them", "the-symptom-s-alert-alone",
+        "an-alert-the-symptom-does-not-cite", "that-alert-and-the-onset",
+        "a-line-the-symptom-cites-too", "a-line-of-the-walk-that-dates-nothing"])
+def test_a_step_resting_on_anything_that_could_say_why_is_accepted(cites: list[str]) -> None:
+    # The symptom's own alert can say when something stopped and what did, a
+    # second alert may be what shows the cause, and one log line can show both
+    # that pages failed and the error they failed with.
+    Scenario() \
+        .given(
+            an_answer_giving_a_why := _an_answer(causal_chain=[
+                SubmittedStep(step="account pages failed", cites=["AL1", "E1"]),
+                SubmittedStep(step="the divisor was zero", cites=cites)
+            ])
+        ) \
+        .when(
+            lambda: faults_in(an_answer_giving_a_why,
+                              given=SOME_GIVEN_WITH_WHAT_A_STEP_RESTS_ON)
+        ) \
+        .then(
+            _found_nothing_wrong()
         )
 
 

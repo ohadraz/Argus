@@ -99,6 +99,8 @@ from postmortem_writing.labels import (
     action_item_number,
     contributing_factor_label,
     is_a_code_reading,
+    is_a_use_outside,
+    is_the_alert,
     label_of,
 )
 from postmortem_writing.revisions import unknown_revisions_in
@@ -186,6 +188,10 @@ _A_TIMED_ITEM_S_OPENINGS: Final = frozenset({"The", "A", "An", "Argus"})
 # What a first word may carry after the name it is - "Argus's", "Argus," - and
 # still open the item with who did it.
 _A_WORD_S_TAIL: Final = re.compile(r"(?:['’]s)?\W*$")
+
+# The kinds of the timeline's two lines that date the incident (`core.events`):
+# by what the metrics or the alert show, or by the alarm where neither does.
+_DATING_THE_INCIDENT: Final = frozenset({"onset-detected", "anchored-on-the-alarm"})
 
 
 class Given(BaseModel):
@@ -287,6 +293,7 @@ def faults_by_check(answer: SubmittedPostmortem,
         partial(_one_role_said_of_lines_whose_rows_differ, answer, given),
         partial(_leads_left_unanswered, answer, leads),
         partial(_steps_resting_on_nothing, answer, given),
+        partial(_steps_saying_the_symptom_again, answer, given),
         partial(_readings_beside_no_file_as_it_ran, answer, given),
         partial(_a_reading_the_answer_says_otherwise_of, answer),
         partial(_factors_nothing_answers, answer, given),
@@ -732,6 +739,41 @@ def _steps_resting_on_nothing(answer: SubmittedPostmortem, given: Given) -> _Pla
                           if label in given.hypotheses or label not in given.labels)
 
     return faults
+
+
+def _steps_saying_the_symptom_again(answer: SubmittedPostmortem, given: Given) -> _Placed:
+    """Each step after the first resting on what code outside the patch does with
+    the figure or on the line that dated the incident, and on nothing else but
+    the alert the first step already cites.
+
+    Told that the first why is not the symptom again in more detail, a write-up
+    said the totals did not reconcile because they no longer equalled what they
+    are compared with. Whether a sentence gives a cause is not code's to judge;
+    what it rests on is. A use says what a line does with a figure, and the line
+    does the same however the figure came to be wrong, so it is no evidence for
+    a why, and the alert the symptom was told from adds none to it. Nor does the
+    line that dated the incident, which says when it began: another write-up of
+    the same incident gave as its first why which way the totals were out, and
+    since when. The alert cited with neither is left alone: an alert can say when
+    something stopped and what did. So are an alert the first step does not cite,
+    which may be what shows the cause, and a log line both steps cite, which can
+    name the error.
+    """
+    chain = answer.causal_chain or []
+    seen = {label for step in chain[:1] for label in step.cites if is_the_alert(label)}
+    dated = {label for label, row in given.rows.items() if row.kind in _DATING_THE_INCIDENT}
+
+    def says_no_why(label: str) -> bool:
+        return is_a_use_outside(label) or label in dated
+
+    return [(_a_step_s_place(position),
+             f"the step [{step.step}] in {CAUSAL_CHAIN_FIELD} says the symptom again: "
+             f"{', '.join(step.cites)} show what was seen, when it began or what other "
+             f"code does with it, not why it happened - say why, citing the evidence that "
+             f"shows it, or leave the step out")
+            for position, step in enumerate(chain[1:], start=2)
+            if any(says_no_why(label) for label in step.cites)
+            and all(label in seen or says_no_why(label) for label in step.cites)]
 
 
 def _readings_beside_no_file_as_it_ran(answer: SubmittedPostmortem,
