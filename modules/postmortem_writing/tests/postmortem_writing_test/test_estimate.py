@@ -1213,6 +1213,38 @@ def test_latency_past_the_calm_by_no_more_than_two_of_its_own_steps_has_not_depa
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("while_broken", "departed"), [
+    pytest.param(386, False, id="within-its-single-minutes"),
+    pytest.param(395, True, id="beyond-them")
+])
+def test_latency_past_the_calm_s_stretches_departed_only_past_its_single_minutes_too(
+        while_broken: int, *, departed: bool) -> None:
+    # A series whose calm minutes swing by far more than its finest step: the
+    # slow ones average out over a stretch, so a broken stretch passes every
+    # calm one as long, by more than two steps, at a level the calm reaches one
+    # minute in three. Told as a slowdown, categoriser-model-upgraded's page
+    # said requests took longer where nothing had slowed.
+    the_calm = [365, 366, 394] * 14
+
+    Scenario() \
+        .given(
+            buckets := [
+                *(_a_bucket(at=INCIDENT_START - timedelta(minutes=len(the_calm) - minute),
+                            p50_ms=p50)
+                  for minute, p50 in enumerate(the_calm)),
+                _a_bucket(at=INCIDENT_START + timedelta(minutes=5), p50_ms=while_broken),
+                _a_bucket(at=INCIDENT_START + timedelta(minutes=6), p50_ms=while_broken)
+            ]
+        ) \
+        .when(
+            lambda: latency_over(buckets, INCIDENT_START, INCIDENT_END)[0].departed
+        ) \
+        .then(
+            the_answer_was(departed)
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("while_broken", "rose"), [
     pytest.param(0.02, False, id="within-two-of-its-steps"),
     pytest.param(0.30, True, id="beyond-them")

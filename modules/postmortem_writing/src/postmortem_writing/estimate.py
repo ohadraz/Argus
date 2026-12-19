@@ -442,9 +442,10 @@ class LatencyLevels(BaseModel):
     nobody using it saw anything wrong.
 
     `departed` is the broken stretch's average going higher than stretches as
-    long go on their own, by the error rate's own rule, and by more than two of
-    the series' own steps: a quantile wobbles from minute to minute, and a
-    stretch within that wobble is no slowdown.
+    long go on their own, by the error rate's own rule, higher than the calm's
+    single minutes go by that same rule, and by more than two of the series'
+    own steps: a quantile wobbles from minute to minute, and a stretch within
+    that wobble is no slowdown.
     """
 
     quantile: Quantile
@@ -464,7 +465,14 @@ def latency_over(buckets: list[MetricBucket],
     Departed only where it also rose by more than two of the series' own steps:
     a median read to the millisecond, swinging a millisecond either way, passes
     the calm's stretches whenever the broken minutes land on its slow ones, and
-    told as a slowdown, that is noise."""
+    told as a slowdown, that is noise.
+
+    Held to the calm's single minutes too, since two steps is no floor for a
+    quantile that swings by many: a p99 whose calm minutes ran from 365 ms to
+    395 averaged 389 over six, past every calm stretch as long, with nothing
+    slower. Held to their 95th percentile and not to the slowest, so one calm
+    spike hides no slowdown. Over the 29 rises in the recorded incidents of
+    2026-12-14 that stops the six that were noise and keeps the other 23."""
     sides = _either_side_of(buckets, began, until)
 
     if not sides.the_hour or not sides.broken:
@@ -474,8 +482,9 @@ def latency_over(buckets: list[MetricBucket],
         while_broken = [float(reading(bucket)) for bucket in sides.broken]
         calm = [float(reading(bucket)) for bucket in sides.calm]
         baseline = _mean([float(reading(bucket)) for bucket in sides.the_hour])
-        departed = (_beyond(_mean(while_broken),
-                            _how_high_alone(calm, len(while_broken)).ceiling, max(calm)) is True
+        departed = (all(_beyond(_mean(while_broken),
+                                _how_high_alone(calm, length).ceiling, max(calm)) is True
+                        for length in (len(while_broken), 1))
                     and not is_within_its_own_noise(_mean(while_broken) - baseline, calm))
 
         return LatencyLevels(
