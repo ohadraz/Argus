@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from typing import Final
 
 from core.models import (
+    FlaggedClaim,
     HypothesisConsidered,
     ImpactExtent,
     PostmortemDocument,
@@ -26,6 +27,7 @@ from core.models import (
     why_it_was_refused,
 )
 
+from postmortem_writing.answer import WENT_WRONG_FIELD
 from postmortem_writing.conversation import AskingStopped
 from postmortem_writing.labels import is_a_code_reading
 
@@ -53,7 +55,7 @@ def review_of(document: PostmortemDocument,
               reaches_a_cause: bool,
               rests_on_an_unrun_reading: bool | None = None,
               stopped: AskingStopped | None = None,
-              doubts: Sequence[str] = ()) -> list[ReviewCriterion]:
+              doubts: Sequence[FlaggedClaim] = ()) -> list[ReviewCriterion]:
     """The five criteria, in Google's order, judged against `document`.
 
     `faults` are what the checks still found in the model's answer, and
@@ -85,12 +87,14 @@ def review_of(document: PostmortemDocument,
     document fell short where Argus could have done more, and here the next
     step is a person's - which is what each says.
 
-    `doubts` are the claims of the answer kept that the grounding judge says
-    the record may not hold, each in the answer's own words. Nothing has
-    measured how often the judge is right, so a doubt is for a person to
-    settle: an analysis complete but for its doubts is left to one, naming
-    each, and one short already stays as it is, with the doubts said after its
-    own reasons. Never a fault the checks found, which a cross would say.
+    `doubts` are the claims of the answer kept that the grounding judge
+    flagged, each said in the answer's own words: one the record may not hold,
+    or an item under What went wrong, which the judge also flags where the item
+    is true and does not belong there. Nothing has measured how often the judge
+    is right, so a doubt is for a person to settle: an analysis complete but
+    for its doubts is left to one, naming each, and one short already stays as
+    it is, with the doubts said after its own reasons. Never a fault the checks
+    found, which a cross would say.
     """
     short = _what_the_analysis_lacks(document, faults, stopped, reaches_a_cause=reaches_a_cause)
     unrun = (_the_readings_it_rests_on(document,
@@ -218,15 +222,34 @@ def _the_impact_assessed(document: PostmortemDocument) -> ReviewCriterion:
                            because=f"the loss is measured to {measured_to}; {end}")
 
 
-def _with_the_doubts(analysis: ReviewCriterion, doubts: Sequence[str]) -> ReviewCriterion:
+def _with_the_doubts(analysis: ReviewCriterion,
+                     doubts: Sequence[FlaggedClaim]) -> ReviewCriterion:
     """The analysis with the judge's doubts said after its own reasons, joined
     as `_a_criterion` joins them - and, where it was met, left to a person."""
-    said = [f'a claim the record may not hold: "{quote}"' for quote in doubts]
-
     return ReviewCriterion(criterion=analysis.criterion,
                            met=None if analysis.met else analysis.met,
                            because="; ".join([*([analysis.because] if analysis.because else []),
-                                              *said]))
+                                              *(_as_doubted(doubt) for doubt in doubts)]))
+
+
+def _as_doubted(doubt: FlaggedClaim) -> str:
+    """One doubt as the review says it, in the answer's words.
+
+    An item under What went wrong is judged for where it sits as well as for its
+    facts, and the flag does not say which of the two it fails. Said as a claim
+    the record may not hold, a true item that does not belong there sent its
+    reader to check a fact the record holds."""
+    if any(_is_an_item_that_went_wrong(field) for field in doubt.fields):
+        return ("an item under What went wrong that the record may not hold, or that may "
+                f'not belong there: "{doubt.quote}"')
+
+    return f'a claim the record may not hold: "{doubt.quote}"'
+
+
+def _is_an_item_that_went_wrong(field: str) -> bool:
+    """Whether `field` names one item of the list - the list's name, then the
+    item's position (`SubmittedPostmortem.placed_sentences`)."""
+    return field.split(" ")[0] == WENT_WRONG_FIELD
 
 
 def _a_criterion(criterion: str, lacks: list[str]) -> ReviewCriterion:

@@ -29,6 +29,7 @@ from core.models import (
     ChainStep,
     CitedEvidence,
     ContributingFactor,
+    FlaggedClaim,
     PostmortemDocument,
     PostmortemLead,
     ReviewCriterion,
@@ -123,7 +124,7 @@ class Review(Protocol):
                  reaches_a_cause: bool,
                  rests_on_an_unrun_reading: bool | None = None,
                  stopped: AskingStopped | None = None,
-                 doubts: Sequence[str] = ()) -> list[ReviewCriterion]: ...
+                 doubts: Sequence[FlaggedClaim] = ()) -> list[ReviewCriterion]: ...
 
 
 def write_postmortem(evidence: IncidentEvidence,
@@ -258,7 +259,7 @@ def write_postmortem(evidence: IncidentEvidence,
     return document.model_copy(update={
         "review": review(document, faults, reaches_a_cause=answer.reaches_a_cause,
                          rests_on_an_unrun_reading=answer.cause_rests_on_an_unrun_reading,
-                         stopped=stopped, doubts=[doubt.quote for doubt in doubts])
+                         stopped=stopped, doubts=doubts)
     })
 
 

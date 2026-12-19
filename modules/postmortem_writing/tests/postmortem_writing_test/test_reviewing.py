@@ -27,6 +27,7 @@ from core.models import (
     CitedEvidence,
     ContributingFactor,
     Detection,
+    FlaggedClaim,
     HypothesisConsidered,
     Impact,
     ImpactExtent,
@@ -46,6 +47,7 @@ from core.models import (
     WhatBecame,
     why_it_was_refused,
 )
+from postmortem_writing.answer import CAUSAL_CHAIN_FIELD, ROOT_CAUSE_FIELD, WENT_WRONG_FIELD
 from postmortem_writing.conversation import AskingStopped
 from postmortem_writing.reviewing import (
     ANALYSIS_COMPLETE,
@@ -411,11 +413,39 @@ def test_an_analysis_the_judge_doubts_a_claim_of_is_left_for_a_person_naming_it(
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
-                              doubts=[some_claim])
+                              doubts=[_a_doubt(some_claim)])
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
                           because=f'a claim the record may not hold: "{some_claim}"')
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("fields", [
+    (f"{WENT_WRONG_FIELD} 2",),
+    (f"{CAUSAL_CHAIN_FIELD} 3", f"{WENT_WRONG_FIELD} 1")
+], ids=["there-alone", "there-and-in-the-chain"])
+def test_a_doubt_on_an_item_that_went_wrong_says_it_may_only_not_belong_there(
+        fields: tuple[str, ...]) -> None:
+    # The judge flags an item of this list for where it sits as well as for its
+    # facts, and does not say which. cache-failed-over-undated's item was true
+    # and did not belong there, and the review sent its reader to check a claim
+    # the record held.
+    some_item = "the service's metrics and log lines came back empty"
+
+    Scenario() \
+        .given(
+            a_complete_document := _a_document()
+        ) \
+        .when(
+            lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
+                              doubts=[_a_doubt(some_item, fields=fields)])
+        ) \
+        .then(
+            _says_because(ANALYSIS_COMPLETE, met=None,
+                          because="an item under What went wrong that the record may not hold, "
+                                  f'or that may not belong there: "{some_item}"')
         )
 
 
@@ -430,7 +460,7 @@ def test_an_analysis_the_judge_doubts_two_claims_of_names_each_in_order() -> Non
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
-                              doubts=[some_claim, another_claim])
+                              doubts=[_a_doubt(some_claim), _a_doubt(another_claim)])
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -452,7 +482,7 @@ def test_an_analysis_with_faults_the_judge_also_doubts_a_claim_of_is_not_complet
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[SOME_FAULT], reaches_a_cause=True,
-                              doubts=[some_claim])
+                              doubts=[_a_doubt(some_claim)])
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -478,7 +508,7 @@ def test_an_analysis_resting_on_a_reading_the_judge_also_doubts_is_left_for_a_pe
         ) \
         .when(
             lambda: review_of(a_document_resting_on_a_reading, faults=[], reaches_a_cause=True,
-                              doubts=[some_claim])
+                              doubts=[_a_doubt(some_claim)])
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -499,7 +529,7 @@ def test_a_doubt_on_the_analysis_leaves_the_other_criteria_as_they_were() -> Non
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
-                              doubts=[dont_care_claim])
+                              doubts=[_a_doubt(dont_care_claim)])
         ) \
         .then(
             all_of(
@@ -1144,6 +1174,12 @@ def _says_because(criterion: str, *, met: bool | None,
         return True
 
     return assertion
+
+
+def _a_doubt(quote: str, *, fields: tuple[str, ...] = (ROOT_CAUSE_FIELD,)) -> FlaggedClaim:
+    """A claim the grounding judge flagged on the answer kept, quoted from
+    `fields` - the root cause unless a test is about where it was said."""
+    return FlaggedClaim(quote=quote, rows=(), why="dont care", fields=fields)
 
 
 def _a_step(text: str) -> ChainStep:

@@ -65,6 +65,7 @@ from core.models import (
 from postmortem_writing import DeploymentChangesRecord, EngagedResponder, write_postmortem
 from postmortem_writing.answer import (
     ROOT_CAUSE_FIELD,
+    WENT_WRONG_FIELD,
     SubmittedFactor,
     SubmittedItem,
     SubmittedPostmortem,
@@ -514,24 +515,22 @@ def test_why_the_asking_stopped_goes_to_the_review_apart_from_the_faults(
 
 
 @pytest.mark.unit
-def test_the_review_is_handed_what_the_judge_doubts_by_the_answer_s_words_apart_from_the_faults(
-) -> None:
+def test_the_review_is_handed_what_the_judge_doubts_apart_from_the_faults() -> None:
     # A doubt is for a person to settle, never a fault the checks found: the
-    # faults reach the review as they were, and each doubt as the quote the
-    # judge took from the answer - its reason stays in the log.
-    some_claim = "the fallback went off for everyone"
-    another_claim = "nobody else changed a flag"
+    # faults reach the review as they were, and each doubt whole, since the
+    # review words one by the field it was quoted from.
     dont_care_reason = "the record shows otherwise"
+    some_doubt = FlaggedClaim(quote="the fallback went off for everyone", rows=(),
+                              why=dont_care_reason, fields=(ROOT_CAUSE_FIELD,))
+    another_doubt = FlaggedClaim(quote="nobody else changed a flag", rows=(),
+                                 why=dont_care_reason, fields=(f"{WENT_WRONG_FIELD} 1",))
     a_reviewer = _reviewing_that_returns([])
 
     Scenario() \
         .given(
             an_answer_the_judge_doubts := _asking_that_answers(
                 a_submitted_answer(),
-                doubts=[FlaggedClaim(quote=some_claim, rows=(), why=dont_care_reason,
-                                     fields=(ROOT_CAUSE_FIELD,)),
-                        FlaggedClaim(quote=another_claim, rows=(), why=dont_care_reason,
-                                     fields=(ROOT_CAUSE_FIELD,))])
+                doubts=[some_doubt, another_doubt])
         ) \
         .when(
             lambda: write_postmortem(an_evidence_bundle(),
@@ -546,7 +545,7 @@ def test_the_review_is_handed_what_the_judge_doubts_by_the_answer_s_words_apart_
         .then(
             all_of(
                 _reviewed_as_written(a_reviewer, []),
-                _reviewed_doubting(a_reviewer, [some_claim, another_claim])
+                _reviewed_doubting(a_reviewer, [some_doubt, another_doubt])
             )
         )
 
@@ -2234,14 +2233,14 @@ def _reviewed_as_written(reviewing: MagicMock,
 
 
 def _reviewed_doubting(reviewing: MagicMock,
-                       quotes: list[str]) -> Assertion[PostmortemDocument]:
-    """The review was handed exactly these quotes as the judge's doubts."""
+                       doubts: list[FlaggedClaim]) -> Assertion[PostmortemDocument]:
+    """The review was handed exactly these flags as the judge's doubts."""
     def assertion(dont_care_document: PostmortemDocument) -> bool:
         told = list(reviewing.call_args.kwargs.get("doubts", ()))
 
-        if told != quotes:
+        if told != doubts:
             raise AssertionError(
-                f"Expected the review to be handed the doubts {quotes}, got {told}.")
+                f"Expected the review to be handed the doubts {doubts}, got {told}.")
 
         return True
 
