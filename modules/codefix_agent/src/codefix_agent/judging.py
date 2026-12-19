@@ -32,7 +32,7 @@ two blocks; and the adapter marks the brief and the request to be cached, so
 each judgement writes its whole request to the cache at $5 a million tokens
 rather than paying $4 for it uncached, and never reads it back - as the
 postmortem's judge does. A submission judged costs the judge's own tokens at
-that rate: 8K-81K in, 2K-5K out, $0.09-0.48 a submission ($1.33 for the nine
+that rate: 8K-101K in, 2K-6K out, $0.09-0.60 a submission ($1.33 for the nine
 measured, at the measured $4 rate). A send-back costs about $0.10 more: the
 resubmission's output (feature-flag-toggle: 3,861 tokens, $0.077), that turn
 written to the cache by the request after it (3,602 tokens, $0.018 - as
