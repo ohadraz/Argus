@@ -37,6 +37,11 @@ The one exception is a person ending the incident themselves. The incident page 
 - **WHEN** any route the view serves to read an incident is called
 - **THEN** no incident, hypothesis, action or timeline row is created, modified or deleted
 
+#### Scenario: A person is asked to confirm an ending
+
+- **WHEN** a person presses the withdraw button or the resolved button
+- **THEN** the page asks them to confirm first, naming the alert, the service and the incident it would end
+
 #### Scenario: A person ends the incident from the page
 
 - **GIVEN** a live incident shown on its page

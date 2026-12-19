@@ -484,25 +484,26 @@
      and a colour cannot. */
   .status.disproven { color: var(--good); border-color: var(--good); }
 
-  /* The one control on the page. It reads as a control rather than a status -
-     square rather than a pill, and it takes the pointer - because everything
-     else in this line is something to read and this is something to press.
+  /* The resolve and withdraw buttons. They read as controls rather than
+     statuses - square rather than a pill, and they take the pointer - because
+     everything else in this line is something to read and these are something
+     to press.
 
      Pushed to the far end of the header line, which is the line that stays on
      screen: an incident's tables scroll for pages, and a button to stop what is
      happening is no use at the top of a page nobody is looking at any more.
 
-     Quiet, not hidden. Stopping Argus is a real thing to want and the button
+     One item of the line, so a line too short for both never parts them. The
+     note gives up its spare width before the line wraps: words that come and go
+     on the line - how long ago the last step was - would otherwise drop the
+     controls to a second one, and the whole page with them. */
+  .controls { margin-left: auto; flex: 1 1 22em; min-width: 0; max-width: max-content;
+              display: flex; align-items: center; gap: 8px; }
+  /* Quiet, not hidden. Stopping Argus is a real thing to want and the button
      has to be findable at a glance from across a room - it is understated
      against the alert beside it, and legible on its own. It carries a stop
      mark as well as the word, because the mark is what reads at that distance
      and the word is what removes any doubt about which kind of stop it is. */
-  /* The two are one item of the line, so a line too short for both never parts
-     them. The note gives up its spare width before the line wraps: words that
-     come and go on the line - how long ago the last step was - would otherwise
-     drop the controls to a second one, and the whole page with them. */
-  .controls { margin-left: auto; flex: 1 1 22em; min-width: 0; max-width: max-content;
-              display: flex; align-items: center; gap: 8px; }
   .withdraw-slot { flex: none; }
   /* Resolving is the quieter of the two: it ends nothing Argus is doing that
      needs stopping in a hurry, so it carries no stop mark and no alarm colour,
@@ -577,9 +578,9 @@
      scrolled away, the tables below are numbers belonging to nothing. The
      offset is measured (see `fitTheMasthead`), because the masthead is a
      different height once it shrinks. */
-  /* A flex row rather than a run of inline words, so the one control on the
-     line can sit at the far end of it however wide the screen is. The gap
-     replaces the whitespace the words were separated by. */
+  /* A flex row rather than a run of inline words, so the controls can sit at
+     the far end of it however wide the screen is. The gap replaces the
+     whitespace the words were separated by. */
   .alert { position: sticky; top: var(--masthead, 4.6em); z-index: 8;
            background: var(--ground); margin: 0; padding: 10px 0;
            border-bottom: 1px solid var(--line);

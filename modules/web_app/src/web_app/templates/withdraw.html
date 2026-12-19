@@ -1,5 +1,4 @@
-{# The one control Argus's screen offers, on both pages that can show a running
-   incident.
+{# The control that stops Argus, on both pages that can show a running incident.
 
    In the header line rather than beside the timeline, because that line is
    sticky: an incident's tables scroll for pages, and a button to stop what is
@@ -12,7 +11,9 @@
    whole section is what the poll replaces.
 
    It confirms first. Withdrawing ends an incident and puts back what Argus
-   changed, and neither is something to do by brushing a key.
+   changed, and neither is something to do by brushing a key. The question
+   names the incident, because the front page moves to a newer one by itself:
+   a press that lands just after it has is about an incident nobody meant.
 
    `hx-preserve` carries the button through a redraw as it is, so one that is
    being answered stays switched off. It is matched by its id, which names the
@@ -26,7 +27,7 @@
           hx-post="/incidents/{{ incident.id }}/withdraw"
           hx-request='{"timeout": 15000}'
           hx-disabled-elt="this"
-          hx-confirm="Stop Argus working on this incident, and put back what it changed?"
+          hx-confirm="Stop Argus working on {{ incident.alert.alert_name }} on {{ incident.alert.service }} (#{{ incident.id[:8] }}), and put back what it changed?"
           hx-swap="none">withdraw</button>
   {% endif %}
 </div>
