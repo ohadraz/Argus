@@ -2,18 +2,21 @@
    whole of what the poll swaps in.
 
    The polling attributes live on this fragment rather than on the page around
-   it, so the reply to a poll carries its own instruction to poll again - and a
-   reply for an incident that has since finished simply arrives without one.
-   That is how the polling stops: the page does not have to be told, and there
-   is no timer left running behind a finished incident.
+   it, so the reply to a poll carries its own instruction to poll again. The
+   status ends before Argus does - putting a change back, Code-Fix and the
+   write-up come after it - so an incident that has ended is asked about for a
+   while yet, more slowly. After that a reply simply arrives without the
+   instruction. That is how the polling stops: the page does not have to be
+   told, and there is no timer left running behind a finished incident.
 
    `data-version` is what the page compares a reply against, as on the front
-   page: a reply at the version already on screen is not swapped in. #}
+   page: a reply at the version already on screen is not swapped in. Whether to
+   ask again is part of it, so the reply that ends the asking always is. #}
 <section id="walk"
          data-version="{{ version }}"
-         {% if not incident.status.is_terminal() %}
+         {% if incident.still_told %}
          hx-get="/incidents/{{ incident.id }}/walk"
-         hx-trigger="every 2s"
+         hx-trigger="every {{ '10s' if incident.status.is_terminal() else '2s' }}"
          hx-request='{"timeout": 5000}'
          hx-swap="outerHTML"
          {% endif %}>

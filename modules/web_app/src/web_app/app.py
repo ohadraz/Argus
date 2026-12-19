@@ -170,9 +170,9 @@ def a_moment_of(connections: Annotated[Connections, Depends(connections_of)]) ->
     actions, its account, its write-ups - and at the database's own isolation
     each would see whatever had been committed when it ran: a page torn
     between two moments, an action told of in the story and missing from the
-    walk. A polled page shows the next moment two seconds later; the
-    postmortem's page, its PDF and an ended incident's page are not polled, and
-    a PDF is kept as it was read.
+    walk. A polled page shows the next moment at its next poll; the
+    postmortem's page, its PDF and the page of an incident that ended a while
+    ago are not polled, and a PDF is kept as it was read.
 
     A dependency of its own, beside the connections the routes that write take,
     since a moment refuses a write.
@@ -687,7 +687,7 @@ def resolve(incident_id: str,
     has ended for its own reason, and answering "done" would have somebody
     believe they had closed it.
 
-    The page is told to reload on success. An incident Argus had already ended
+    The page is told to reload on success. An incident Argus ended a while ago
     has a page that stopped polling, so without it nothing would show the
     person what their press did.
     """
@@ -734,10 +734,11 @@ def live_page(request: Request, connections: ReadingAtOneMoment) -> HTMLResponse
 def live_body(request: Request, connections: ReadingAtOneMoment) -> HTMLResponse:
     """The front page's own poll, and the whole of what it swaps in.
 
-    It never stops asking, unlike an incident's walk. An incident can finish;
-    the front page cannot, because the next alert is exactly what somebody
-    watching this screen is waiting for - and a page that stopped polling when
-    the incident it happened to be showing resolved would never show them.
+    It never stops asking, unlike an incident's walk. Argus finishes with an
+    incident; the front page is never done, because the next alert is exactly
+    what somebody watching this screen is waiting for - and a page that stopped
+    polling when the incident it happened to be showing resolved would never
+    show them.
     """
     with connections() as conn:
         return templates.TemplateResponse(
@@ -766,9 +767,9 @@ def history_page(request: Request, connections: ReadingAtOneMoment) -> HTMLRespo
 def history_list(request: Request, connections: ReadingAtOneMoment) -> HTMLResponse:
     """The list on its own, for the history's poll to swap in.
 
-    It never stops asking, unlike an incident's walk: an incident reaches a
-    terminal status and has nothing further to say, while the next incident is
-    exactly what somebody watching this screen is waiting for.
+    It never stops asking, unlike an incident's walk: some time after an
+    incident ends there is nothing further to say of it, while the next incident
+    is exactly what somebody watching this screen is waiting for.
     """
     with connections() as conn:
         incidents = reads.read_history(conn)
@@ -804,8 +805,8 @@ def incident_walk(request: Request,
     """The part of the page that changes while the incident runs.
 
     Served on its own so a poll swaps exactly what can move. The fragment
-    carries its own instruction to poll again, so an incident that has since
-    finished answers without one and the polling stops - see `walk.html`.
+    carries its own instruction to poll again, so an incident that ended a while
+    ago answers without one and the polling stops - see `walk.html`.
 
     `polled` tells the fragment it is the whole of the reply rather than part
     of a page. The withdraw button lives in the sticky header and is refreshed

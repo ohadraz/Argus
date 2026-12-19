@@ -35,6 +35,7 @@ from core.models import (
     Verdict,
 )
 from narration import ShownRevision
+from web_app.views import a_version_of
 from web_app.views.incidents import (
     Candidate,
     IncidentDetail,
@@ -44,6 +45,7 @@ from web_app.views.incidents import (
 )
 
 _OPENED_AT = datetime(2026, 8, 30, 10, 15, tzinfo=UTC)
+_ENDED_AT = _OPENED_AT + timedelta(minutes=10)
 
 NOTHING_WAS_TRIED: list[TakenAction] = []
 NOTHING_WAS_SAID: list[IncidentEvent] = []
@@ -454,6 +456,107 @@ def test_an_incident_that_formed_no_candidate_is_shown_as_empty() -> None:
             account=NOTHING_WAS_SAID
         )) \
         .then(_the_attempts_shown_per_candidate_are([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("ended_ago", "still_told"), [
+    (timedelta(0), True),
+    (timedelta(minutes=29, seconds=59), True),
+    (timedelta(minutes=30), False),
+    (timedelta(days=1), False)
+], ids=["just-ended", "inside-the-window", "at-its-end", "long-ago"])
+def test_an_incident_is_still_told_for_half_an_hour_after_it_ended(
+        ended_ago: timedelta, *, still_told: bool) -> None:
+    # The put-back, Code-Fix and the write-up all come after the status says it
+    # is over, and a page that stopped listening there never showed them.
+    Scenario() \
+        .given(
+            an_incident_that_ended := _an_incident_that_ended()
+        ) \
+        .when(lambda: build_incident_detail(
+            an_incident_that_ended,
+            candidates=NOTHING_WAS_FORMED,
+            attempts=NOTHING_WAS_TRIED,
+            account=NOTHING_WAS_SAID,
+            now=lambda: _ENDED_AT + ended_ago
+        )) \
+        .then(_the_incident_is_still_told(expected=still_told))
+
+
+@pytest.mark.unit
+def test_an_incident_still_running_is_still_told_however_long_it_takes() -> None:
+    Scenario() \
+        .given(
+            an_incident_still_running := _an_incident()
+        ) \
+        .when(lambda: build_incident_detail(
+            an_incident_still_running,
+            candidates=NOTHING_WAS_FORMED,
+            attempts=NOTHING_WAS_TRIED,
+            account=NOTHING_WAS_SAID,
+            now=lambda: _OPENED_AT + timedelta(days=1)
+        )) \
+        .then(_the_incident_is_still_told(expected=True))
+
+
+@pytest.mark.unit
+def test_an_incident_no_longer_told_is_at_a_new_version() -> None:
+    # With nothing else changed. A page skips a reply at the version it already
+    # shows, so the reply that ends the asking has to be at another - skipped,
+    # it would leave the page asking for good.
+    an_incident = _an_incident_that_ended()
+    while_still_told = build_incident_detail(
+        an_incident,
+        candidates=NOTHING_WAS_FORMED,
+        attempts=NOTHING_WAS_TRIED,
+        account=NOTHING_WAS_SAID,
+        now=lambda: _ENDED_AT
+    )
+
+    Scenario() \
+        .given(
+            while_still_told
+        ) \
+        .when(lambda: build_incident_detail(
+            an_incident,
+            candidates=NOTHING_WAS_FORMED,
+            attempts=NOTHING_WAS_TRIED,
+            account=NOTHING_WAS_SAID,
+            now=lambda: _ENDED_AT + timedelta(days=1)
+        )) \
+        .then(_it_is_at_another_version_than(while_still_told))
+
+
+def _an_incident_that_ended() -> Incident:
+    return _an_incident().model_copy(update={"status": IncidentStatus.MITIGATED,
+                                             "ended_at": _ENDED_AT})
+
+
+def _the_incident_is_still_told(*, expected: bool) -> Assertion[IncidentDetail]:
+    def assertion(detail: IncidentDetail) -> bool:
+        if detail.still_told != expected:
+            raise AssertionError(
+                f"Expected the incident's still being told to be [{expected}], "
+                f"got [{detail.still_told}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_is_at_another_version_than(earlier: IncidentDetail) -> Assertion[IncidentDetail]:
+    def assertion(detail: IncidentDetail) -> bool:
+        now_at = a_version_of(detail)
+
+        if now_at == a_version_of(earlier):
+            raise AssertionError(
+                f"Expected the incident to be at a new version, it is still at [{now_at}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _an_incident(alert: Alert | None = None) -> Incident:

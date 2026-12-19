@@ -718,17 +718,19 @@ def test_a_running_incident_keeps_asking_for_more() -> None:
 
 
 @pytest.mark.component
-def test_a_finished_incident_stops_asking() -> None:
+def test_an_incident_that_ended_long_ago_stops_asking() -> None:
     # A finished incident's page that keeps polling is a page that will still
-    # be polling tomorrow.
+    # be polling tomorrow. Long ago, because Argus works on past the ending:
+    # `test_listening.py` has the page of one that has just ended.
+    ended_at = utc_now() - timedelta(hours=1)
 
     with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=ended_at - timedelta(minutes=1))
         incidents.transition(
             conn,
             incident_id,
             IncidentStatus.RESOLVED,
-            at=utc_now()
+            at=ended_at
         )
 
     Scenario() \

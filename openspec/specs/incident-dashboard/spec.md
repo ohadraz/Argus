@@ -54,16 +54,21 @@ A request for an incident the database does not hold SHALL be answered as not fo
 
 ### Requirement: A live incident updates while it runs
 
-While an incident is still running, the page SHALL keep itself current by polling, so a walk can be watched as it happens rather than read afterwards. An incident that has finished stops updating.
+While an incident is still running, the page SHALL keep itself current by polling, so a walk can be watched as it happens rather than read afterwards. It SHALL go on polling, more slowly, for 30 minutes after the incident ends, because Argus works on past the ending: putting a change back, the code fix and the postmortem all come after it. Then it stops.
 
 #### Scenario: A candidate is refuted while being watched
 
 - **WHEN** an action is refuted and undone during an incident the page is showing
 - **THEN** the page reflects that refutation and the move to the next candidate without a manual refresh
 
-#### Scenario: A finished incident
+#### Scenario: An incident that has just ended
 
-- **WHEN** the incident being shown has reached a terminal status
+- **WHEN** the incident being shown reached a terminal status less than 30 minutes ago
+- **THEN** the page goes on polling, more slowly than while it ran
+
+#### Scenario: An incident that ended long ago
+
+- **WHEN** the incident being shown reached a terminal status 30 minutes ago or more
 - **THEN** the page stops polling
 
 ### Requirement: The walk is shown as a walk

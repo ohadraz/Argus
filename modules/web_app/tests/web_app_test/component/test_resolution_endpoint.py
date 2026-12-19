@@ -111,9 +111,9 @@ def test_a_resolution_with_a_blank_note_records_no_note() -> None:
 
 @pytest.mark.component
 def test_a_resolution_tells_the_page_to_reload() -> None:
-    # An incident Argus had already ended has a page that stopped polling, so
-    # nothing would ever show the person what their press did unless the page
-    # is told to fetch itself again.
+    # Whenever the incident ended: one Argus ended a while ago has a page that
+    # stopped polling, so nothing would ever show the person what their press
+    # did unless the page is told to fetch itself again.
     some_alert = Alert(service="tuki-service", alert_name="HighErrorRate")
 
     with connect_from_env() as conn:

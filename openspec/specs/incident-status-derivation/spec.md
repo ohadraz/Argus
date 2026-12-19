@@ -136,7 +136,7 @@ do.
 
 #### Scenario: Mitigated has nowhere left to go
 - **WHEN** anything asks whether a mitigated incident is still going
-- **THEN** it is told the incident has ended, so a page polling it stops
+- **THEN** it is told the incident has ended
 
 ### Requirement: The status answers whether the symptom stopped
 The system SHALL derive the status from whether the symptom stopped, asking

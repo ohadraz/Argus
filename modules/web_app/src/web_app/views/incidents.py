@@ -11,12 +11,12 @@ explanation?" is the question a reader has while looking at one.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from datetime import datetime
+from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime, timedelta
 from types import MappingProxyType
 from typing import Final
 
-from core import UuidStr, to_iso
+from core import UuidStr, to_iso, utc_now
 from core.events import IncidentEvent
 from core.models import (
     Alert,
@@ -43,6 +43,11 @@ from pydantic import BaseModel, Field
 
 # A walk shown with no revision the incident read to say short.
 _NO_REVISIONS: Final[Mapping[str, ShownRevision]] = MappingProxyType({})
+
+# How long after an incident ends its page goes on asking for more. The status
+# ends before Argus does: putting a change back, Code-Fix and the write-up all
+# come after it.
+_STILL_TOLD_FOR: Final = timedelta(minutes=30)
 
 
 class Attempt(BaseModel):
@@ -126,6 +131,9 @@ class IncidentDetail(BaseModel):
     alert: Alert
     status: IncidentStatus
     created_at: datetime
+    # Whether there may be more to tell: it is still being worked, or ended so
+    # lately that Argus may not have finished. A page asks on while it holds.
+    still_told: bool
     candidates: list[Candidate]
     unattributed_attempts: list[Attempt]
 
@@ -147,7 +155,8 @@ def build_incident_detail(
     account: Sequence[IncidentEvent],
     minutes: Sequence[str] = (),
     logged: Sequence[str] = (),
-    revisions: Mapping[str, ShownRevision] = _NO_REVISIONS
+    revisions: Mapping[str, ShownRevision] = _NO_REVISIONS,
+    now: Callable[[], datetime] = utc_now
 ) -> IncidentDetail:
     """Arranges an incident's rows into the walk a reader follows.
 
@@ -170,6 +179,9 @@ def build_incident_detail(
     them on the clock and read against the day the incident opened, and each
     of `revisions` - the ones the incident read - by its short form, leading
     to its commit.
+
+    `now` is injected because whether the incident is still told is the one
+    value here that does not come out of the rows.
     """
     attached: dict[str, list[Attempt]] = {}
     unattributed: list[Attempt] = []
@@ -187,6 +199,7 @@ def build_incident_detail(
         alert=incident.alert,
         status=incident.status,
         created_at=incident.created_at,
+        still_told=_is_still_told(incident, now()),
         candidates=[
             _a_candidate(candidate, attached.get(candidate.id, []), minutes, logged,
                          opened=to_iso(incident.created_at), revisions=revisions)
@@ -194,6 +207,12 @@ def build_incident_detail(
         ],
         unattributed_attempts=unattributed
     )
+
+
+def _is_still_told(incident: Incident, now: datetime) -> bool:
+    """Whether Argus may have more to say of an incident: always while it is
+    being worked, and for a while after it ended."""
+    return incident.ended_at is None or now - incident.ended_at < _STILL_TOLD_FOR
 
 
 def _an_attempt(taken_action: TakenAction,

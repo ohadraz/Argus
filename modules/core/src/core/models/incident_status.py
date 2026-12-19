@@ -87,14 +87,14 @@ class IncidentStatus(StrEnum):
         `mitigated` is terminal in the same sense `escalated` is - it is as far
         as Argus can take the incident, and what would move it on is a person's
         to do. Something is still owed there, which is exactly what the status
-        is for saying; it is not something Argus is still working on, so a page
-        polling it would poll forever.
+        is for saying. Code-Fix and the write-up still come after it, and
+        neither moves the incident on.
 
         `recommended` is terminal for that same reason, and the thing owed is
         the sharpest of any status here: a named action nobody has taken. Argus
-        has stopped not because it ran out of moves but because it declined the
-        one it had, so there is nothing of its own still running and nothing it
-        is waiting for.
+        tries nothing more not because it ran out of moves but because it
+        declined the one it had. Code-Fix and the write-up come after it here
+        too.
 
         `disproven` is the plainest terminal of the set, and the only one with
         nothing owed at all. Every other ending is as far as Argus could take
