@@ -29,6 +29,9 @@ AN_INCIDENTS_PAGE: Final = "/incidents/{}"
 A_POSTMORTEM: Final = "/incidents/{}/postmortem"
 
 THE_STATUS_LINE: Final = "p[@id='announcement'][@role='status']"
+THE_LINK_HOME: Final = ".//a[@class='home']"
+THE_LOGO: Final = f"{THE_LINK_HOME}/img"
+THE_NOTE: Final = ".//input[@name='note']"
 
 
 @pytest.mark.component
@@ -108,6 +111,58 @@ def test_a_page_that_follows_an_incident_can_announce_its_status(address: str) -
         )
 
 
+@pytest.mark.component
+@pytest.mark.parametrize("address", [
+    THE_FRONT_PAGE, AN_INCIDENTS_PAGE, A_POSTMORTEM, THE_HISTORY
+], ids=["front-page", "incident-page", "postmortem", "history"])
+def test_every_link_on_a_page_leads_somewhere(address: str) -> None:
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(address.format(incident_id))
+        ) \
+        .then(
+            _every_link_leads_somewhere
+        )
+
+
+@pytest.mark.component
+def test_the_link_home_says_its_name_once() -> None:
+    # The name is written beside the logo, so a logo that says it too has it
+    # read out twice.
+    Scenario() \
+        .given() \
+        .when(
+            lambda: page_at(THE_HISTORY)
+        ) \
+        .then(
+            all_of(
+                _the_one(THE_LOGO, has="alt", of=""),
+                _the_words_of(THE_LINK_HOME, begin_with="Argus")
+            )
+        )
+
+
+@pytest.mark.component
+def test_the_note_is_said_to_be_optional() -> None:
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(AN_INCIDENTS_PAGE.format(incident_id))
+        ) \
+        .then(
+            _the_one(THE_NOTE, has="aria-label", of="what ended it (optional)")
+        )
+
+
 def _a_running_incident() -> str:
     with connect_from_env() as conn:
         return incidents.create(
@@ -163,6 +218,44 @@ def _the_navigation_marks(expected: list[str]) -> Assertion[str]:
         if marked != expected:
             raise AssertionError(
                 f"Expected the navigation to mark {expected} as the page being read, got {marked}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _every_link_leads_somewhere(page: str) -> bool:
+    nowhere = [words_of(link) for link in as_a_browser_builds(page).findall(".//a")
+               if not link.get("href")]
+
+    if nowhere:
+        raise AssertionError(f"Expected every link to lead somewhere, {nowhere} do not.")
+
+    return True
+
+
+def _the_one(element: str, *, has: str, of: str) -> Assertion[str]:
+    """One such element on the page, with that attribute of that value."""
+    def assertion(page: str) -> bool:
+        found = [each.get(has) for each in as_a_browser_builds(page).findall(element)]
+
+        if found != [of]:
+            raise AssertionError(f"Expected one [{element}] with a [{has}] of [{of}], got {found}.")
+
+        return True
+
+    return assertion
+
+
+def _the_words_of(element: str, *, begin_with: str) -> Assertion[str]:
+    """One such element on the page, and how what it says begins."""
+    def assertion(page: str) -> bool:
+        found = [words_of(each) for each in as_a_browser_builds(page).findall(element)]
+
+        if len(found) != 1 or not found[0].startswith(begin_with):
+            raise AssertionError(
+                f"Expected one [{element}], its words beginning with [{begin_with}], got {found}."
             )
 
         return True

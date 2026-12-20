@@ -30,7 +30,7 @@
         hx-confirm="Report {{ incident.alert.alert_name }} on {{ incident.alert.service }} (#{{ incident.id[:8] }}) as resolved? This cannot be taken back."
         hx-swap="none">
     <input class="resolve-note" type="text" name="note" maxlength="500"
-           placeholder="what ended it (optional)" aria-label="what ended it">
+           placeholder="what ended it (optional)" aria-label="what ended it (optional)">
     <button class="resolve" type="submit">resolved</button>
   </form>
   {% endif %}

@@ -10,7 +10,7 @@
   <h1><strong>{{ incident.alert.alert_name }}</strong> on
       <strong>{{ incident.alert.service }}</strong></h1>
   {% if incident.alert.severity %}<span class="severity">{{ incident.alert.severity }}</span>{% endif %}
-  <a class="incident-id" title="{{ incident.id }}">#{{ incident.id[:8] }}</a>
+  <span class="incident-id" title="{{ incident.id }}">#{{ incident.id[:8] }}</span>
   <span class="when">opened {{ incident.created_at | utc }}</span>
   <div class="controls">
     {% include "resolve.html" %}
