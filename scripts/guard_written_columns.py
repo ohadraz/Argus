@@ -153,8 +153,14 @@ def _read_the_schema(migrations: Path) -> tuple[dict[str, Table], list[str]]:
     """Every table the migration chain leaves behind, and what could not be read."""
     tables: dict[str, Table] = {}
     unreadable: list[str] = []
+    revisions = sorted(migrations.glob("rev_*.py"))
 
-    for revision in sorted(migrations.glob("rev_*.py")):
+    # A chain that moved reads as one declaring no tables, whose every column
+    # has a writer: said, or this passes whatever the schema comes to hold.
+    if not revisions:
+        unreadable.append(f"{migrations}: holds no revision, so there is no schema to read.")
+
+    for revision in revisions:
         ddl = _the_ddl_in(revision)
 
         if ddl is None:
@@ -593,7 +599,7 @@ def the_findings_over(migrations: Path, modules: Path) -> Findings:
 def main() -> None:
     repo_root = Path(__file__).resolve().parent.parent
     migrations = (
-        repo_root / "modules" / "core" / "src" / "core"
+        repo_root / "modules" / "postgres" / "src" / "postgres"
         / "migrations" / "versions"
     )
 
