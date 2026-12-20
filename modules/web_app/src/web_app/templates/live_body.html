@@ -11,7 +11,7 @@
    without it, everything a reader is doing inside this section is destroyed
    every two seconds. #}
 <section id="now"
-         data-version="{{ incident.version if incident else 'nothing-is-happening' }}"
+         data-version="{{ incident.version if incident else unreadable or 'nothing-is-happening' }}"
          hx-get="/now"
          hx-trigger="every 2s"
          hx-request='{"timeout": 5000}'
@@ -82,6 +82,14 @@
     <a href="/incidents/{{ incident.id }}">the whole walk</a> ·
     <a href="/history">every incident</a>
   </p>
+{% elif unreadable %}
+  {# Not idle: there is an incident, and saying nothing is happening would deny
+     it. It goes on asking, so the next incident is shown as it opens. #}
+  <h1 class="idle" data-unreadable="{{ unreadable }}">Argus has an incident it cannot read.</h1>
+  <p>This page cannot show incident
+     <span class="incident-id" title="{{ unreadable }}">#{{ unreadable[:8] }}</span>.
+     The history lists every incident Argus can read.</p>
+  <p class="links"><a href="/history">every incident</a></p>
 {% else %}
   {# Argus is idle most of the time. A screen left open through a demo has to
      say so, rather than show an empty frame that reads as broken. #}

@@ -8,12 +8,15 @@ so the role answers them, on the connection the page reads on.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, the_answer_was
+from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, the_answer_was
 from core.models import Alert, Incident
-from incident_record import incidents_on_show_on
+from incident_record import CurrentIncidentUnreadable, incidents_on_show_on
 from postgres import connect_from_env
 
-from incident_record_test.framework.builders import an_incident_created_for
+from incident_record_test.framework.builders import (
+    an_incident_created_for,
+    an_incident_whose_alert_cannot_be_read,
+)
 
 DONT_CARE_ALERT = Alert(service="kuki-service", alert_name="HighErrorRate")
 
@@ -48,6 +51,18 @@ def test_the_current_incident_is_the_newest_still_running() -> None:
         Scenario() \
             .when(lambda: incidents_on_show_on(conn).current()) \
             .then(_the_incident_is(the_newest))
+
+
+@pytest.mark.component
+def test_an_older_incident_is_not_current_where_the_newest_cannot_be_read() -> None:
+    # Answering with the older one would say that nothing newer is wrong.
+    with connect_from_env() as conn:
+        an_incident_created_for(conn, DONT_CARE_ALERT)
+        an_incident_whose_alert_cannot_be_read(conn, DONT_CARE_ALERT)
+
+        Scenario() \
+            .when(attempting(lambda: incidents_on_show_on(conn).current())) \
+            .then(an_error_was_raised(CurrentIncidentUnreadable))
 
 
 def _the_incidents_are(expected: set[str]) -> Assertion[list[Incident]]:

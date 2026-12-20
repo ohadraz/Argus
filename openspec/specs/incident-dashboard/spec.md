@@ -57,6 +57,25 @@ A request for an incident the database does not hold SHALL be answered as not fo
 - **WHEN** a page is opened for an incident id that never existed
 - **THEN** the response is 404, and not an empty incident
 
+#### Scenario: What is asked for is not an incident id
+
+- **WHEN** an incident's page, its downloads or one of its controls is asked for by text no id could be, such as the eight characters a page shows of one
+- **THEN** the response is the same 404
+
+#### Scenario: A browser is refused a page
+
+- **WHEN** a browser opens an address the application refuses or does not know
+- **THEN** it is shown a page that says so, with the navigation on it, under the same status code any other caller is answered with in JSON
+
+### Requirement: An incident that cannot be read does not take the front page down
+
+Where the row of the incident the front page would show cannot be read, the page SHALL say that there is an incident Argus cannot read, and which, link to the history, and go on polling. It SHALL NOT show another incident in its place, or say that nothing is happening. The failure is logged. Any other failure to read SHALL stay a failure.
+
+#### Scenario: The row of the incident to show cannot be read
+
+- **WHEN** the front page is opened and the row of the incident it would show cannot be read
+- **THEN** the response is 200 and says that there is an incident Argus cannot read
+
 ### Requirement: A live incident updates while it runs
 
 While an incident is still running, the page SHALL keep itself current by polling, so a walk can be watched as it happens rather than read afterwards. It SHALL go on polling, more slowly, for 30 minutes after the incident ends, because Argus works on past the ending: putting a change back, the code fix and the postmortem all come after it. Then it stops.

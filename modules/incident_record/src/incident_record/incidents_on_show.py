@@ -28,7 +28,10 @@ class IncidentsOnShow(Protocol):
 
     def current(self) -> Incident | None:
         """The newest incident still running, else the newest there is - or
-        `None` where there has never been one."""
+        `None` where there has never been one.
+
+        Raises `CurrentIncidentUnreadable` where there is one and its row
+        cannot be read."""
         ...
 
 

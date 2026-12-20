@@ -263,6 +263,19 @@ def resolve(conn: psycopg.Connection, incident_id: str, *, at: datetime) -> bool
     return resolved
 
 
+class CurrentIncidentUnreadable(Exception):
+    """The incident a live view opens on is there, and its row cannot be read.
+
+    Told apart from every other failure of that read, such as a database that
+    does not answer: this one is about a single row, and a page can say so and
+    go on.
+    """
+
+    def __init__(self, incident_id: str) -> None:
+        super().__init__(f"the row of incident {incident_id} cannot be read")
+        self.incident_id = incident_id
+
+
 def get_recent(conn: psycopg.Connection, shapes: Shapes = SHIPPED) -> list[Incident]:
     """Every incident that can be read, newest first.
 
@@ -315,7 +328,9 @@ def get_current(conn: psycopg.Connection, shapes: Shapes = SHIPPED) -> Incident 
     whole rule is one query: `false` sorts before `true`, which puts every
     unfinished incident above every finished one, newest first within each.
 
-    Raises where the incident's row cannot be read, as `get` does.
+    Raises `CurrentIncidentUnreadable`, from what stopped it, where that
+    incident's row cannot be read. The next one is not answered in its place: a
+    live view showing another would hide that this one is there.
     """
     terminal = [status for status in IncidentStatus if status.is_terminal()]
 
@@ -329,7 +344,14 @@ def get_current(conn: psycopg.Connection, shapes: Shapes = SHIPPED) -> Incident 
         )
         row = cursor.fetchone()
 
-    return _an_incident(row, shapes) if row is not None else None
+    if row is None:
+        return None
+
+    # Any failure, for the reason `_read` gives.
+    try:
+        return _an_incident(row, shapes)
+    except Exception as failure:
+        raise CurrentIncidentUnreadable(str(row["id"])) from failure
 
 
 def get_open_by_rule_and_service(conn: psycopg.Connection,

@@ -81,6 +81,8 @@ def read_live_incident(conn: psycopg.Connection) -> LiveIncident | None:
     Which incident that is belongs to the repository - "the newest one still
     running, else the newest there is" is a question about the rows, and
     answering it here would be this page deciding what counts as current.
+
+    Raises `CurrentIncidentUnreadable` where that incident's row cannot be read.
     """
     incident = incidents_on_show_on(conn).current()
 

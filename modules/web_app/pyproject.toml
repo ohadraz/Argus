@@ -28,6 +28,9 @@ dependencies = [
     # What reads a form's fields. The resolve control posts its note as one,
     # which is what a browser sends without a line of script to say otherwise.
     "python-multipart>=0.0.9",
+    # What FastAPI is built on. An address no route answers is refused with
+    # Starlette's own exception, so the handler that answers one names it.
+    "starlette>=0.46.0",
 ]
 
 # `reset_schema` runs the migration chain, so this suite needs the extra the

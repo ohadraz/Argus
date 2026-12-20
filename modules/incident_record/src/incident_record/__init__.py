@@ -104,7 +104,7 @@ from incident_record.publishing import (
     publish_beside,
 )
 from incident_record.rates_cache import RatesCache, rates_cache_on
-from incident_record.repository.incidents import NO_TRACE_CONTEXT
+from incident_record.repository.incidents import NO_TRACE_CONTEXT, CurrentIncidentUnreadable
 from incident_record.repository.runs import ChangeInFlight, Run
 from incident_record.repository.taken_actions import NoLongerOpen
 from incident_record.resolution import resolve_incident
@@ -122,6 +122,7 @@ __all__ = [
     "AtAPersonsWord",
     "Backlog",
     "ChangeInFlight",
+    "CurrentIncidentUnreadable",
     "EndedAsSaid",
     "EndedByAPerson",
     "IncidentConversation",

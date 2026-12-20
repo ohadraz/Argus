@@ -3,8 +3,10 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
+from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated, Final, assert_never
+from uuid import UUID
 
 import psycopg
 from alert_source import AlertSource, AlertUnreadable, OnlyResolved
@@ -13,12 +15,14 @@ from core import DatabaseSettings
 from core.models import IncidentStatus, Lifespan, Reference, Report, ReportChannel
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request, Response
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from incident_record import (
     Accepted,
     AtAPersonsWord,
+    CurrentIncidentUnreadable,
     EndedAsSaid,
     NoSuchIncident,
     NotAccepted,
@@ -54,13 +58,14 @@ from postmortem_rendering import (
 )
 from push_source import PushSource, PushUnreadable, PushUnverified
 from repository_index.records import record_pushed
+from starlette.exceptions import HTTPException as AnyHTTPException
 
 from web_app import reads
 from web_app.chat import receive_chat_delivery
 from web_app.formatting import from_markdown, marked_up, with_references
 from web_app.oncall import receive_delivery
 from web_app.pushes import PushSettings, Watermark, receive_push
-from web_app.views import IncidentDetail, Story, a_version_of, the_rows_held
+from web_app.views import IncidentDetail, LiveIncident, Story, a_version_of, the_rows_held
 
 logger = logging.getLogger(__name__)
 
@@ -145,8 +150,34 @@ def an_app(*,
     # the container as in a local checkout.
     app.mount("/assets", StaticFiles(directory=Path(__file__).parent / "assets"), name="assets")
     app.include_router(router)
+    # Starlette's, which FastAPI's own is one of: an address no route answers is
+    # refused with it too.
+    app.exception_handler(AnyHTTPException)(said_as_a_page)
 
     return app
+
+
+async def said_as_a_page(request: Request, refused: AnyHTTPException) -> Response:
+    """A refusal as whoever asked can read it: a page for a browser opening an
+    address, and FastAPI's own JSON for everybody else.
+
+    The page's script is among everybody else. It asks for anything rather than
+    for HTML, and reads a refused press's reason out of the JSON. So is whoever
+    posts a webhook, whatever it says it accepts: some HTTP clients name HTML
+    unless told otherwise, and opening an address is a GET.
+    """
+    opens_an_address = request.method == "GET"
+
+    if not opens_an_address or "text/html" not in request.headers.get("accept", ""):
+        return await http_exception_handler(request, refused)
+
+    return templates.TemplateResponse(
+        request,
+        "refused.html",
+        {"refusal": HTTPStatus(refused.status_code).phrase, "detail": refused.detail},
+        status_code=refused.status_code,
+        headers=refused.headers
+    )
 
 
 def connections_of(request: Request) -> Connections:
@@ -282,6 +313,20 @@ def at_a_persons_word_of(connections: Annotated[Connections, Depends(connections
     return at_a_persons_word_over(connections, tracer)
 
 
+def the_incident_asked_for(incident_id: str) -> str:
+    """The id in an incident's address, or the 404 of an incident there is none of.
+
+    The database refuses text no id could be rather than finding nothing by it,
+    so a link cut short - or the eight characters a page shows of an id - would
+    answer as a fault of Argus's.
+    """
+    try:
+        return str(UUID(incident_id))
+    except ValueError as not_an_id:
+        raise HTTPException(status_code=404, detail=f"no incident {incident_id}") from not_an_id
+
+
+type TheIncidentAskedFor = Annotated[str, Depends(the_incident_asked_for)]
 type UsingConnections = Annotated[Connections, Depends(connections_of)]
 type ReadingAtOneMoment = Annotated[Connections, Depends(a_moment_of)]
 type UsingPushSettings = Annotated[PushSettings, Depends(push_settings_of)]
@@ -639,7 +684,7 @@ def _the_watermark_kept_by(connections: Connections) -> Watermark:
 
 
 @router.post("/incidents/{incident_id}/withdraw")
-def withdraw(incident_id: str, ending: EndingAtAPersonsWord) -> dict[str, str]:
+def withdraw(incident_id: TheIncidentAskedFor, ending: EndingAtAPersonsWord) -> dict[str, str]:
     """Withdraws an incident from Argus, at somebody's say-so.
 
     The one thing this application exposes that changes an incident, and it is
@@ -669,7 +714,7 @@ def withdraw(incident_id: str, ending: EndingAtAPersonsWord) -> dict[str, str]:
 
 
 @router.post("/incidents/{incident_id}/resolve")
-def resolve(incident_id: str,
+def resolve(incident_id: TheIncidentAskedFor,
             response: Response,
             ending: EndingAtAPersonsWord,
             note: Annotated[str, Form()] = "") -> dict[str, str]:
@@ -724,10 +769,7 @@ def live_page(request: Request, connections: ReadingAtOneMoment) -> HTMLResponse
     incident came for the incident, and a list in front of it is one click of
     indirection ahead of the only thing they wanted.
     """
-    with connections() as conn:
-        return templates.TemplateResponse(
-            request, "live.html", {"incident": reads.read_live_incident(conn)}
-        )
+    return templates.TemplateResponse(request, "live.html", _what_is_happening(connections))
 
 
 @router.get("/now", response_class=HTMLResponse)
@@ -740,10 +782,25 @@ def live_body(request: Request, connections: ReadingAtOneMoment) -> HTMLResponse
     polling when the incident it happened to be showing resolved would never
     show them.
     """
-    with connections() as conn:
-        return templates.TemplateResponse(
-            request, "live_body.html", {"incident": reads.read_live_incident(conn)}
-        )
+    return templates.TemplateResponse(request, "live_body.html", _what_is_happening(connections))
+
+
+def _what_is_happening(connections: Connections) -> dict[str, LiveIncident | str | None]:
+    """What the front page shows: the current incident, or which one it is where
+    its row cannot be read.
+
+    That failure alone is caught. One bad row would otherwise take the page down
+    for as long as it is the current one, and any other failure - a database that does
+    not answer - is not something the page can say it knows.
+    """
+    try:
+        with connections() as conn:
+            return {"incident": reads.read_live_incident(conn), "unreadable": None}
+    except CurrentIncidentUnreadable as failure:
+        logger.warning("current incident cannot be shown: its row cannot be read",
+                       exc_info=True, extra={ARGUS_INCIDENT_ID: failure.incident_id})
+
+        return {"incident": None, "unreadable": failure.incident_id}
 
 
 @router.get("/history", response_class=HTMLResponse)
@@ -783,7 +840,7 @@ def history_list(request: Request, connections: ReadingAtOneMoment) -> HTMLRespo
 
 @router.get("/incidents/{incident_id}", response_class=HTMLResponse)
 def incident_page(request: Request,
-                  incident_id: str,
+                  incident_id: TheIncidentAskedFor,
                   connections: ReadingAtOneMoment) -> HTMLResponse:
     """One incident's whole walk: the alert it opened on, every ranked
     candidate with what was tried for it, and the transitions it went through."""
@@ -800,7 +857,7 @@ def incident_page(request: Request,
 
 @router.get("/incidents/{incident_id}/walk", response_class=HTMLResponse)
 def incident_walk(request: Request,
-                  incident_id: str,
+                  incident_id: TheIncidentAskedFor,
                   connections: ReadingAtOneMoment) -> HTMLResponse:
     """The part of the page that changes while the incident runs.
 
@@ -830,7 +887,7 @@ def incident_walk(request: Request,
 
 @router.get("/incidents/{incident_id}/postmortem", response_class=HTMLResponse)
 def postmortem_page(request: Request,
-                    incident_id: str,
+                    incident_id: TheIncidentAskedFor,
                     connections: ReadingAtOneMoment) -> HTMLResponse:
     """The postmortem, where one has been written.
 
@@ -864,7 +921,7 @@ def postmortem_page(request: Request,
 
 @router.get("/incidents/{incident_id}/postmortem.pdf")
 def postmortem_pdf(request: Request,
-                   incident_id: str,
+                   incident_id: TheIncidentAskedFor,
                    connections: ReadingAtOneMoment) -> Response:
     """The postmortem as a file to save: the page's words, printed.
 
@@ -887,7 +944,7 @@ def postmortem_pdf(request: Request,
 
 @router.get("/incidents/{incident_id}/synopsis.pdf")
 def synopsis_pdf(request: Request,
-                 incident_id: str,
+                 incident_id: TheIncidentAskedFor,
                  connections: ReadingAtOneMoment) -> Response:
     """The executive synopsis as a file to save - what its Slack message links
     to, so the message carries a link rather than a file.

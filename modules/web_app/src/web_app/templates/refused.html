@@ -1,0 +1,15 @@
+{# What a browser is shown in place of a page it cannot have: an address that
+   leads nowhere, most often a link to an incident from before the database was
+   last emptied. Under the masthead like any other page, so there is a way on
+   from it. Everybody but a browser is answered in JSON - see `said_as_a_page`. #}
+{% extends "base.html" %}
+{% block title %}Argus - {{ refusal }}{% endblock %}
+
+{% block content %}
+<h1 class="idle">{{ refusal }}</h1>
+{% if detail != refusal %}<p>{{ detail }}</p>{% endif %}
+<p class="links">
+  <a href="/">what is happening now</a> ·
+  <a href="/history">every incident</a>
+</p>
+{% endblock %}
