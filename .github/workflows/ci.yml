@@ -27,8 +27,6 @@ jobs:
   # nothing.
   guards:
     runs-on: ubuntu-latest
-    # Report-only until it has been green here once; then this line goes.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.0.1

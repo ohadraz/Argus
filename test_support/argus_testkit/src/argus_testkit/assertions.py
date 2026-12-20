@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from argus_testkit.collecting import Kept
 
@@ -172,6 +172,31 @@ def nothing_was_collected[T](kept: Kept[T]) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
         if kept.taken:
             raise AssertionError(f"Expected nothing to be collected, got {kept.taken}.")
+
+        return True
+
+    return assertion
+
+
+def these_were_collected[T](kept: Kept[T], expected: Sequence[object]) -> Assertion[object]:
+    """Asserts exactly what a collaborator was handed, in order."""
+    def assertion(dont_care_result: object) -> bool:
+        if kept.taken != list(expected):
+            raise AssertionError(f"Expected {expected} to be collected, got {kept.taken}")
+
+        return True
+
+    return assertion
+
+
+def it_waited(waits: Kept[float], times: int) -> Assertion[object]:
+    """Asserts that many waits, each of them some time: a wait of nothing is no
+    wait. For a poll whose `sleep` is `waits.take`."""
+    def assertion(dont_care_result: object) -> bool:
+        if len(waits.taken) != times or any(seconds <= 0 for seconds in waits.taken):
+            raise AssertionError(
+                f"Expected [{times}] waits, each longer than nothing, got {waits.taken}"
+            )
 
         return True
 

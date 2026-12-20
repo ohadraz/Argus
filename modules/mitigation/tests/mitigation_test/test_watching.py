@@ -10,9 +10,11 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from argus_testkit import (
     Assertion,
+    Kept,
     Scenario,
     all_of,
     dont_care_sleep,
+    it_waited,
     one_record_was_logged,
 )
 from core import new_id, to_iso_minute
@@ -805,6 +807,53 @@ def test_a_change_still_arriving_is_not_judged_until_it_has() -> None:
             _the_verdict_is(Verdict.CONFIRMED),
             _the_looks_published_number(published, 1)
         ))
+
+
+@pytest.mark.unit
+def test_a_change_still_arriving_is_asked_about_again_only_after_a_wait() -> None:
+    # Two answers that it is still arriving, so two waits. With none, the
+    # platform would be asked as fast as it answers until the time allowed ran out.
+    waits = Kept[float]()
+
+    Scenario() \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_recovered_window()),
+                _a_platform_that_takes_two_passes_to_apply_it(),
+                now=a_clock_frozen_at(ACTION_TIME),
+                sleep=waits.take,
+                still_wanted=wanted_throughout,
+                settings=_some_mitigation_settings(),
+                thresholds=_some_thresholds(),
+                action_type=REVERT_FEATURE_FLAG,
+                acted_from=_CLAIMED_AT
+            )
+        ) \
+        .then(it_waited(waits, times=2))
+
+
+@pytest.mark.unit
+def test_a_service_not_settled_at_one_look_is_looked_at_again_only_after_a_wait() -> None:
+    # The change is in force at once and the second look settles it, so the one
+    # wait is the one between the two looks.
+    waits = Kept[float]()
+
+    Scenario() \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_whose_readings_return_on_the_second_look(),
+                an_action_in_force_at_once,
+                now=a_clock_frozen_at(ACTION_TIME),
+                sleep=waits.take,
+                still_wanted=wanted_throughout,
+                settings=_some_mitigation_settings(),
+                thresholds=_some_thresholds(),
+                action_type=REVERT_FEATURE_FLAG,
+                acted_from=_CLAIMED_AT,
+                onset=THE_ONSET
+            )
+        ) \
+        .then(it_waited(waits, times=1))
 
 
 @pytest.mark.unit

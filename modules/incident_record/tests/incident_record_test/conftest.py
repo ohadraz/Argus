@@ -1,9 +1,9 @@
 """The database this module's tests run against, and its state between them.
 
 Autouse, unlike the same fixtures in the modules that keep a database at arm's
-length: every test here writes rows and reads them back, because writing rows
-and reading them back is what this module does. A suite in which no test can
-run without a database is one where asking per test is ceremony.
+length: writing rows and reading them back is what this module does, so nearly
+every test here needs one and asking per test is ceremony. The tests marked
+`unit` touch no database, and neither bring one up nor wait for one.
 
 The same shape as the orchestrator's and the integration suite's own conftests,
 deliberately: each needs one database for a whole run and an empty one for each
@@ -56,8 +56,10 @@ def postgres() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
-def a_clean_database(postgres: None) -> Iterator[None]:
-    """Empties every table after each test.
+def a_clean_database(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Empties every table after each test, but for a `unit` one, which has none
+    to empty. `postgres` is asked for by name rather than as a parameter, since
+    a parameter would bring it up for those too.
 
     After rather than before, so that a test which failed leaves nothing behind
     for the next one to trip over - and so the rows are still there to look at
@@ -67,6 +69,11 @@ def a_clean_database(postgres: None) -> Iterator[None]:
     be a second statement of the schema, and the day a table is added the suite
     would keep passing while quietly leaking its rows into the next test.
     """
+    if request.node.get_closest_marker("unit") is not None:
+        yield
+        return
+
+    request.getfixturevalue("postgres")
     yield
 
     with connect_from_env() as conn, conn.cursor() as cursor:

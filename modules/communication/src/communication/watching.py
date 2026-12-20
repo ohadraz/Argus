@@ -13,6 +13,7 @@ would go quiet exactly while an incident was most worth hearing about.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 
 from incident_record import Backlog, Place
 
@@ -22,7 +23,9 @@ from communication.relaying import Destination, relay_once
 def watch_forever(backlog: Backlog,
                   place: Place,
                   say: Destination,
-                  pause: float) -> None:
+                  pause: float,
+                  *,
+                  sleep: Callable[[float], None] = time.sleep) -> None:
     """Says what is new for as long as the process lives.
 
     Looks again immediately after saying anything and waits only when it found
@@ -34,7 +37,10 @@ def watch_forever(backlog: Backlog,
     process, and the place it kept is what makes that harmless - a relay
     restarted carries on from the last line anybody saw, saying at worst one
     line twice.
+
+    `sleep` is how the pause is spent, injected so that a test can end a loop
+    that never returns.
     """
     while True:
         if not relay_once(backlog, place, say):
-            time.sleep(pause)
+            sleep(pause)

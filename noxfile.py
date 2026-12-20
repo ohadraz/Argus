@@ -920,11 +920,11 @@ def paid_contract(session: nox.Session) -> None:
     """
     Registers `paid_contract` as a nox session, i.e., runnable via
     `uv run python -m nox -s paid_contract`.
-    Runs the Anthropic contract tests, which check that the recording the
-    suites replay still matches what the real API answers. Brings up the
-    Anthropic double, because half of each comparison is a replayed recording;
-    the other half talks to the real API and skips itself when no key is
-    configured.
+    Runs the Anthropic contract tests, which check that the real API still
+    behaves as Argus's adapter assumes, and that the Anthropic double still
+    answers as that API does. Brings up the double, because one comparison
+    sends it a request of its own. Every case asks the real API, and skips
+    itself when no key is configured.
 
     Apart from `contract` because it spends tokens: a run that wanted the free
     parties checked should not have to pay for the model's.

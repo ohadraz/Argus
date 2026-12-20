@@ -24,6 +24,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
     the_same_error_reached_the_caller,
+    these_were_collected,
 )
 from core.llm import (
     AnswerTruncated,
@@ -145,7 +146,7 @@ def test_a_turn_that_never_arrived_ends_as_the_policy_says_and_is_charged_nothin
                            charged=charged)) \
         .then(all_of(the_answer_was(ending),
                      _handed_exactly(handed, [failure]),
-                     _kept(charged, []),
+                     these_were_collected(charged, []),
                      _the_conversation_holds(transcript, [SOME_OPENING])))
 
 
@@ -164,7 +165,7 @@ def test_the_time_left_is_asked_of_the_policy_before_each_turn_and_the_model_giv
         .given(a_policy := _a_policy(ending_on_turn=2,
                                      seconds_left=[some_seconds_left, fewer_seconds_left])) \
         .when(lambda: _run(a_policy, _a_model_answering(_a_turn(), _a_turn(), given=given))) \
-        .then(_kept(given, list[float | None]([some_seconds_left, fewer_seconds_left])))
+        .then(these_were_collected(given, [some_seconds_left, fewer_seconds_left]))
 
 
 @pytest.mark.unit
@@ -196,8 +197,8 @@ def test_each_turn_is_charged_and_kept_before_the_policy_reads_it() -> None:
         .when(lambda: _run(a_policy, _a_model_answering(some_turn),
                            transcript=transcript, charged=charged)) \
         .then(all_of(_handed_exactly(handed, [some_turn]),
-                     _kept(saw_charged, [[some_turn]]),
-                     _kept(saw_kept, [list[Exchange]([SOME_OPENING, some_turn])])))
+                     these_were_collected(saw_charged, [[some_turn]]),
+                     these_were_collected(saw_kept, [[SOME_OPENING, some_turn]])))
 
 
 @pytest.mark.unit
@@ -416,16 +417,6 @@ def _the_conversation_holds(transcript: list[Exchange],
         if transcript != expected:
             raise AssertionError(f"Expected the conversation to hold {expected}, it held "
                                  f"{transcript}.")
-
-        return True
-
-    return assertion
-
-
-def _kept[T](kept: Kept[T], expected: list[T]) -> Assertion[object]:
-    def assertion(_: object) -> bool:
-        if kept.taken != expected:
-            raise AssertionError(f"Expected {expected} kept, got {kept.taken}.")
 
         return True
 

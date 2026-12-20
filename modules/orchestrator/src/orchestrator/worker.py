@@ -593,7 +593,9 @@ def work_forever(connections: Connections,
                  unwind: Unwind,
                  ended_by_a_person: EndedByAPerson,
                  holding: Holding,
-                 settings: RunSettings) -> None:
+                 settings: RunSettings,
+                 *,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
     """Takes runs for as long as the process lives.
 
     Looks again immediately after taking work and waits only when it found
@@ -606,6 +608,8 @@ def work_forever(connections: Connections,
     the claim, the lease and the settling.
 
     `settings` is how the loop paces itself, read by the process's root.
+    `sleep` is how its wait is spent, injected so that a test can end a loop
+    that never returns.
     """
     lease = timedelta(seconds=settings.run_lease_seconds)
     idle_wait = settings.run_poll_interval_seconds
@@ -616,7 +620,7 @@ def work_forever(connections: Connections,
         while True:
             if not take_one_run(conn, me, lease, walk, unwind, ended_by_a_person,
                                 connections, holding=holding, trying_again=trying_again):
-                time.sleep(idle_wait)
+                sleep(idle_wait)
 
 
 def this_worker() -> str:

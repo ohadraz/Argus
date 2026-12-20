@@ -201,6 +201,9 @@ class _State:
         # The tools the call held was offered, so whoever holds it can tell
         # which call it is - a walk at its ending can still be in Code-Fix.
         self.held_tools: list[str] = []
+        # How many resets there have been, so a call held can tell that the one
+        # who held it is done. The only thing here a reset does not clear.
+        self.resets: int = 0
         # A hold for the first call the queue cannot answer, asked for and not
         # yet caught.
         self.holding_when_dry: bool = False
@@ -217,6 +220,7 @@ class _State:
         self.questions_asked: dict[str, dict[str, Any]] = {}
 
     def reset(self) -> None:
+        self.resets += 1
         self.seeds.clear()
         self.record_as = None
         self.recorded = 0
@@ -389,9 +393,15 @@ def record(request: RecordRequest) -> dict[str, str]:
 
 
 @app.post("/double-control/reset")
-def reset() -> dict[str, str]:
+async def reset() -> dict[str, str]:
     """Clears the queue, leaves record mode, and ends a hold - a call held is
-    refused, so no case leaves one hanging into the next."""
+    refused, so no case leaves one hanging into the next.
+
+    Async, as the other controls need not be, so that it runs on the event loop
+    the calls are answered on. FastAPI runs a plain function on a thread beside
+    them, where a call could be caught halfway through a reset, and go on to
+    take the next case's answer.
+    """
     _state.reset()
     return {"status": "reset"}
 
@@ -559,6 +569,26 @@ async def _record_upstream(request: Request, *, streaming: bool) -> Response:
     return JSONResponse(status_code=status, content=answered)
 
 
+def _nothing_to_answer_with() -> JSONResponse:
+    """The loud 400: what a call gets that no seed and no recording answers, and
+    a call held when the double was reset."""
+    return JSONResponse(
+        status_code=400,
+        content={
+            "type": "error",
+            "error": {
+                "type": "invalid_request_error",
+                "message": (
+                    "the anthropic double has nothing queued: POST /double-control/seed "
+                    "before the call under test, or /double-control/record to capture a "
+                    "real response. Stored recordings: "
+                    f"{', '.join(recordings.available()) or 'none'}"
+                )
+            }
+        }
+    )
+
+
 @app.post("/v1/messages")
 async def messages(request: Request) -> Response:
     """The one route the SDK calls. Seeded answer, or recorded one, or a loud 400.
@@ -584,13 +614,17 @@ async def messages(request: Request) -> Response:
     asked: dict[str, Any] = json.loads(await request.body())
     streaming = bool(asked.get("stream"))
 
-    # Held: wait for the test to release - or reset, which releases too. The
-    # answer is chosen only after, so a seed queued while waiting is the one
-    # this call takes.
+    # Held: wait for the test to release it. The answer is chosen only after, so
+    # a seed queued while waiting is the one this call takes. A reset refuses it
+    # instead: whatever is queued by the time it looks is the next case's.
     if _state.catches() or _state.catches_when_dry():
         _state.held_tools = [tool["name"] for tool in asked.get("tools", [])]
-        while _state.held:
+        resets_when_held = _state.resets
+        while _state.held and _state.resets == resets_when_held:
             await asyncio.sleep(_A_HELD_CALL_LOOKS_EVERY)
+
+        if _state.resets != resets_when_held:
+            return _nothing_to_answer_with()
 
     if _state.seeds:
         return _serve(_state.take_next_seed(), streaming=streaming, asked=asked)
@@ -598,21 +632,7 @@ async def messages(request: Request) -> Response:
     if _state.record_as is not None:
         return await _record_upstream(request, streaming=streaming)
 
-    return JSONResponse(
-        status_code=400,
-        content={
-            "type": "error",
-            "error": {
-                "type": "invalid_request_error",
-                "message": (
-                    "the anthropic double has nothing queued: POST /double-control/seed "
-                    "before the call under test, or /double-control/record to capture a "
-                    "real response. Stored recordings: "
-                    f"{', '.join(recordings.available()) or 'none'}"
-                )
-            }
-        }
-    )
+    return _nothing_to_answer_with()
 
 
 if __name__ == "__main__":

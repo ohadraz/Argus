@@ -18,6 +18,9 @@ on (`message_intent.retrying` says when). A failure that cannot itself be kept
 - the database gone - is said, and the record is left as it was for the next
 look to find again.
 
+Each look is taken for as long as the process lives: again at once after one
+that did anything, and after a pause after one that did nothing.
+
 The two looks run side by side, each on a thread of its own, and the first to
 stop takes the process down with it - a process understanding and no longer
 answering would leave questions unanswered and say nothing of it.
@@ -38,12 +41,15 @@ from unittest.mock import Mock, create_autospec
 import pytest
 from argus_testkit import (
     Assertion,
+    Kept,
     Scenario,
+    a_sleep_that_ends_the_loop,
     all_of,
     an_error_was_raised,
     attempting,
     one_record_was_logged,
     the_answer_was,
+    these_were_collected,
 )
 from core import new_id
 from core.llm import ModelUnavailable, RequestRejected
@@ -61,6 +67,7 @@ from message_intent.retrying import LONGEST_TRIED, MOST_COUNTED_FAILURES, tried_
 from message_intent.watching import (
     KeepFailure,
     answer_once,
+    look_forever,
     side_by_side,
     status_from,
     watch_once,
@@ -77,6 +84,9 @@ SOME_NOW = datetime(2026, 10, 11, 2, 0, tzinfo=UTC)
 # How a message that has failed once, and is nowhere near given up, has
 # failed so far.
 FAILED_ONCE = FailedSoFar(counted=1, since=SOME_NOW)
+
+# One look taken, beside the pauses in what a loop did.
+LOOKED = "looked"
 
 
 class _Look(Protocol):
@@ -350,6 +360,19 @@ def test_a_look_asks_for_what_is_due_when_it_looks_and_no_more_than_a_batch(
 
 
 @pytest.mark.unit
+def test_the_loop_looks_again_at_once_after_doing_something_and_pauses_after_nothing() -> None:
+    # A pause after every look would add itself to each batch of a backlog, and
+    # no pause at all would ask the database without end while nobody writes.
+    some_pause = 2.5
+    happened = Kept[str | float]()
+
+    Scenario() \
+        .when(attempting(lambda: look_forever(_looks_doing([3, 0], happened), some_pause,
+                                              sleep=a_sleep_that_ends_the_loop(happened.take)))) \
+        .then(these_were_collected(happened, [LOOKED, LOOKED, some_pause]))
+
+
+@pytest.mark.unit
 def test_side_by_side_raises_what_the_first_to_stop_raised(released: threading.Event) -> None:
     # None of them returns, so one that stops has failed - and the process goes
     # down with it rather than understanding without answering, or the other
@@ -393,6 +416,20 @@ def test_where_an_incident_stands_is_asked_without_reading_its_alert(
 class _TheTestIsDone(Exception):
     """What a loop raises once its test lets it go - read by nobody, since the
     test has its answer by then."""
+
+
+def _looks_doing(counts: list[int], happened: Kept[str | float]) -> Callable[[], int]:
+    """Looks that did each of `counts` in turn, and fail once there are no more,
+    so a loop that never pauses ends too."""
+    left = iter(counts)
+
+    def look() -> int:
+        did = next(left)
+        happened.take(LOOKED)
+
+        return did
+
+    return look
 
 
 def _a_person_writing(words: str) -> ThreadMessage:

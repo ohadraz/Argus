@@ -1,10 +1,11 @@
 """That the double still stands for the API it stands in for.
 
-Two halves, and neither means much alone. One asks the real service whether it
-still behaves as Argus's adapter assumes - that a model given tools asks for
-one, that the schemas the loop offers are accepted, that a repeated prefix is
-served from cache. The other asks whether a body recorded months ago still
-parses into the same thing, since every offline suite replays one.
+Every case asks the real service. Some ask whether it still behaves as Argus's
+adapter assumes - that a model given tools asks for one, that the schemas the
+loop offers are accepted, that a repeated prefix is served from cache. The rest
+compare it with the double - the error a refusal raises, and the message a
+stream is read into. That the stored answers still parse needs no service, so
+`llm_anthropic`'s own suite holds it.
 
 Driven through the SDK rather than through Argus's adapter throughout. The
 third party here is Anthropic, and a check routed through Argus's own code
@@ -20,7 +21,6 @@ import anthropic
 import httpx2
 import pytest
 from anthropic.types import ToolParam
-from anthropic_double import recordings
 from anthropic_double.server import DEFAULT_BASE_URL
 from anthropic_double.streaming import SSE_MEDIA_TYPE, from_stream
 from argus_testkit import Assertion, Scenario, all_of, calling
@@ -42,7 +42,6 @@ from llm_anthropic import (
     PROPERTIES_KEY,
     REQUIRED_KEY,
     ROLE_KEY,
-    STOP_REASON_KEY,
     STREAM_KEY,
     STRICT_KEY,
     STRING_TYPE,
@@ -122,26 +121,6 @@ def _what_the_investigator_offers() -> list[ToolParam]:
     return [
         to_tool(tool)
         for tool in investigator_tools(what_the_read_tier_offers_the_investigator())
-    ]
-
-
-def _recordings_that_stopped_for(reason: str) -> list[str]:
-    """The stored recordings whose own `stop_reason` is `reason`.
-
-    The store holds two kinds of answer now, and they are checked differently:
-    a verdict is parsed into hypotheses, a tool-use turn is parsed into the
-    calls it requests. Which kind a file is, is not a naming convention to be
-    maintained by hand - it is written in the recording, so it is read from
-    there and cannot drift out of step with the file it describes.
-
-    Read at collection time, like `recordings.available()` already is. A
-    recording that fails to load is a broken store and should fail loudly
-    during collection rather than as a puzzling parametrize of nothing.
-    """
-    return [
-        name
-        for name in recordings.available()
-        if recordings.load(name).get(STOP_REASON_KEY) == reason
     ]
 
 
@@ -260,38 +239,6 @@ def test_the_real_api_still_serves_a_repeated_prefix_from_cache() -> None:
 
 
 @pytest.mark.contract
-@pytest.mark.parametrize("recording", _recordings_that_stopped_for(TOOL_USE_STOP_REASON))
-def test_a_stored_tool_use_recording_still_parses_as_a_tool_use_turn(
-    double: httpx2.Client, recording: str
-) -> None:
-    # The same staleness check for the other kind of answer, and it is needed
-    # for the same reason: a tool-use recording is what the Investigator's loop
-    # replays, and a body the SDK can no longer parse into tool calls would
-    # leave every replayed investigation reading nothing while the suite stayed
-    # green.
-    replaying = anthropic.Anthropic(api_key="not-used", base_url=DEFAULT_BASE_URL)
-
-    Scenario() \
-        .given(
-            calling(lambda: double.post("/double-control/seed", json={"recording": recording}))
-        ) \
-        .when(
-            lambda: replaying.messages.create(
-                model=MODEL,
-                max_tokens=MAX_TOKENS,
-                tools=[TOOL_THE_MODEL_MUST_USE_TO_ANSWER],
-                messages=[{ROLE_KEY: USER_ROLE, CONTENT_KEY: SOME_QUESTION_ONLY_THE_TOOL_ANSWERS}]
-            )
-        ) \
-        .then(all_of(
-            _the_turn_stopped_for(TOOL_USE_STOP_REASON),
-            _a_tool_was_asked_for(),
-            _every_tool_call_carried_an_id(),
-            _every_tool_call_carried_an_input()
-        ))
-
-
-@pytest.mark.contract
 @needs_the_real_api
 def test_a_rejected_request_raises_the_same_error_class_from_both(
     double: httpx2.Client
@@ -374,24 +321,6 @@ def _every_tool_asked_for_was(name: str) -> Assertion[anthropic.types.Message]:
 
         if any(called != name for called in named):
             raise AssertionError(f"Expected every call to be [{name}], got {named}.")
-
-        return True
-
-    return assertion
-
-
-def _every_tool_call_carried_an_id() -> Assertion[anthropic.types.Message]:
-    """That each call can be answered.
-
-    A result is returned against the id of the call it answers, so a block
-    without one is a call the loop cannot reply to - and the conversation stops
-    there rather than anywhere a reader would look.
-    """
-    def assertion(answer: anthropic.types.Message) -> bool:
-        unanswerable = [call.name for call in _the_tool_calls_in(answer) if not call.id]
-
-        if unanswerable:
-            raise AssertionError(f"Expected every call to carry an id, {unanswerable} did not.")
 
         return True
 

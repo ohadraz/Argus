@@ -29,6 +29,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
     the_same_error_reached_the_caller,
+    these_were_collected,
 )
 from core.llm import OutOfTime
 from llm_anthropic import within_the_time
@@ -81,7 +82,7 @@ def test_an_attempt_runs_in_a_thread_a_stopping_process_does_not_wait_for() -> N
     Scenario() \
         .given(an_attempt := _an_attempt_noting_its_thread(daemon)) \
         .when(lambda: within_the_time(an_attempt, SECONDS_ENOUGH)) \
-        .then(_kept(daemon, [True]))
+        .then(these_were_collected(daemon, [True]))
 
 
 def _an_attempt_returning(answer: str) -> Attempt:
@@ -134,16 +135,6 @@ def _the_attempt_was_told(told: Kept[bool], finished: threading.Event) -> Assert
         if not finished.wait(SECONDS_ENOUGH) or told.taken != [True]:
             raise AssertionError(
                 f"Expected the attempt told it ran over, it kept [{told.taken}].")
-
-        return True
-
-    return assertion
-
-
-def _kept[T](kept: Kept[T], expected: list[T]) -> Assertion[object]:
-    def assertion(_: object) -> bool:
-        if kept.taken != expected:
-            raise AssertionError(f"Expected {expected} kept, got {kept.taken}.")
 
         return True
 

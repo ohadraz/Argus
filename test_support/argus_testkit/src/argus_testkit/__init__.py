@@ -4,15 +4,18 @@ from argus_testkit.assertions import (
     an_error_was_raised,
     at_least,
     eventually,
+    it_waited,
     nothing_was_collected,
     the_answer_was,
     the_error_mentioned,
     the_same_error_reached_the_caller,
+    these_were_collected,
 )
 from argus_testkit.collecting import Kept
 from argus_testkit.compose_projects import refuse_the_e2e_stacks_project
 from argus_testkit.doubles import (
     a_factory_that_must_not_be_called,
+    a_sleep_that_ends_the_loop,
     dont_care_sleep,
     raising,
     returning,
@@ -28,6 +31,7 @@ __all__ = [
     "Scenario",
     "a_factory_that_must_not_be_called",
     "a_free_port",
+    "a_sleep_that_ends_the_loop",
     "all_of",
     "an_error_was_raised",
     "at_least",
@@ -35,6 +39,7 @@ __all__ = [
     "calling",
     "dont_care_sleep",
     "eventually",
+    "it_waited",
     "nothing_was_collected",
     "one_record_was_logged",
     "raising",
@@ -42,5 +47,6 @@ __all__ = [
     "returning",
     "the_answer_was",
     "the_error_mentioned",
-    "the_same_error_reached_the_caller"
+    "the_same_error_reached_the_caller",
+    "these_were_collected"
 ]

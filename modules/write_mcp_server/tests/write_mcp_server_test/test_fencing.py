@@ -24,6 +24,7 @@ from contextlib import AbstractContextManager, contextmanager
 from typing import Any, Final, NamedTuple
 
 import pytest
+from anyio import CancelScope, Event, create_task_group, from_thread
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -253,6 +254,28 @@ def test_a_change_that_failed_is_answered_with_its_own_failure_and_lets_the_run_
             _nothing_was_logged_saying("the change was made and its run could not be let go",
                                        caplog)
         ))
+
+
+@pytest.mark.unit
+def test_a_change_cancelled_while_it_is_being_made_still_lets_its_run_go() -> None:
+    # A run kept past its change is one no claim can take back until the database
+    # closes the connection, and a caller that went away is when nobody is left
+    # to notice.
+    made: list[str] = []
+
+    Scenario() \
+        .when(lambda: _cancelled_while_being_made(_a_hold_only_its_exit_lets_go(made))) \
+        .then(_happened_in_order(made, ["held", "let go"]))
+
+
+@pytest.mark.unit
+def test_a_change_cancelled_just_as_it_was_made_still_lets_its_run_go() -> None:
+    # The change is there by then, and letting its run go is all that is left.
+    made: list[str] = []
+
+    Scenario() \
+        .when(lambda: _cancelled_just_as_it_was_made(_a_hold_only_its_exit_lets_go(made), made)) \
+        .then(_happened_in_order(made, ["held", "changed", "let go"]))
 
 
 @pytest.mark.unit
@@ -525,8 +548,7 @@ def _the_database_was_asked_about(asked_about: list[DatabaseSettings],
 def _a_tier_making(made: list[str], hold: HoldForAChange) -> FencedMCPServer:
     """A tier with a change, which says it was made into `made`, the same change
     marked, a change whose platform is not there, and a read."""
-    server = FencedMCPServer("some-tier", hold_for_a_change=hold,
-                             host=DONT_CARE_HOST, port=DONT_CARE_PORT)
+    server = _a_tier(hold)
 
     @server.change()
     def make_a_change() -> list[str]:
@@ -549,6 +571,48 @@ def _a_tier_making(made: list[str], hold: HoldForAChange) -> FencedMCPServer:
         return ["read"]
 
     return server
+
+
+def _a_tier(hold: HoldForAChange) -> FencedMCPServer:
+    return FencedMCPServer("some-tier", hold_for_a_change=hold,
+                           host=DONT_CARE_HOST, port=DONT_CARE_PORT)
+
+
+def _cancelled_while_being_made(hold: HoldForAChange) -> None:
+    """A change asked of the tier and cancelled while its tool is running."""
+    async def asked_then_cancelled() -> None:
+        server = _a_tier(hold)
+        being_made = Event()
+
+        @server.change()
+        async def make_a_change_that_never_ends() -> None:
+            being_made.set()
+            await Event().wait()
+
+        async with create_task_group() as asking:
+            asking.start_soon(server.answer, "make_a_change_that_never_ends", {},
+                              _sent(SOME_FENCE), None)
+            await being_made.wait()
+            asking.cancel_scope.cancel()
+
+    asyncio.run(asked_then_cancelled())
+
+
+def _cancelled_just_as_it_was_made(hold: HoldForAChange, made: list[str]) -> None:
+    """A change asked of the tier and cancelled as its tool's last act, so the
+    cancellation meets the call on its way to letting the run go."""
+    async def asked_then_cancelled() -> None:
+        server = _a_tier(hold)
+
+        with CancelScope() as asking:
+            @server.change()
+            def make_a_change_and_be_cancelled() -> None:
+                made.append("changed")
+                from_thread.run_sync(asking.cancel)
+
+            await server.answer("make_a_change_and_be_cancelled", {}, _sent(SOME_FENCE), None)
+
+    asyncio.run(asked_then_cancelled())
 
 
 class _CountingArrivals(FencedMCPServer):
@@ -638,6 +702,28 @@ def _a_hold_recording_into(made: list[str]) -> HoldForAChange:
             made.append("let go")
 
     return hold
+
+
+class _LetGoByItsExit:
+    """A run held, said into `made` as it is taken and as it is let go."""
+
+    def __init__(self, made: list[str]) -> None:
+        self._made = made
+
+    def __enter__(self) -> bool:
+        self._made.append("held")
+
+        return True
+
+    def __exit__(self, *dont_care_what_was_raised: object) -> None:
+        self._made.append("let go")
+
+
+def _a_hold_only_its_exit_lets_go(made: list[str]) -> HoldForAChange:
+    """For a case about a run nobody let go. A hold written as a generator says
+    it was let go when Python throws the abandoned generator away, and so would
+    hide exactly that."""
+    return lambda dont_care_fence: _LetGoByItsExit(made)
 
 
 def _a_hold_that_cannot_be_had() -> HoldForAChange:

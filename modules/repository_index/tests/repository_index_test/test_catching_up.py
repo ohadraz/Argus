@@ -27,6 +27,7 @@ from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
+from argus_testkit.doubles import a_sleep_that_ends_the_loop, dont_care_sleep
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting, calling
 from code_host import RepositoryUnreadable
@@ -319,7 +320,7 @@ def test_a_pass_that_failed_is_logged_as_a_warning_and_slept_off(
                 lambda: catch_up_forever(
                     DONT_CARE_INTERVAL_SECONDS,
                     a_pass_that_fails_with(RepositoryUnreadable("no route to host")),
-                    sleep=a_sleep_that_ends_the_loop()
+                    sleep=a_sleep_that_ends_the_loop(dont_care_sleep)
                 )
             )
         ) \
@@ -450,18 +451,6 @@ def an_indexer() -> Any:
 
 def a_pass_that_fails_with(error: Exception) -> Any:
     return create_autospec(Pass, instance=True, side_effect=error)
-
-
-class _TheLoopWasEnded(Exception):
-    """Raised from the loop's first sleep, which is the only way out of it."""
-
-
-def a_sleep_that_ends_the_loop() -> Any:
-    """A sleep that never waits, and ends a loop that would otherwise not."""
-    def sleep(_seconds: float) -> None:
-        raise _TheLoopWasEnded()
-
-    return sleep
 
 
 def some_settings(base_branch: str = THE_DEPLOYED_BRANCH) -> IndexSettings:

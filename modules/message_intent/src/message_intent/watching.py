@@ -211,12 +211,19 @@ def _kept_failing(owed: ThreadMessage,
     return True
 
 
-def look_forever(look: Look, pause: float) -> NoReturn:
+def look_forever(look: Look,
+                 pause: float,
+                 *,
+                 sleep: Callable[[float], None] = time.sleep) -> NoReturn:
     """Looks for as long as the process lives: again at once after a look that
-    did anything, and after `pause` seconds after one that did nothing."""
+    did anything, and after `pause` seconds after one that did nothing.
+
+    `sleep` is how the pause is spent, injected so that a test can end a loop
+    that never returns.
+    """
     while True:
         if not look():
-            time.sleep(pause)
+            sleep(pause)
 
 
 def side_by_side(*running: Callable[[], NoReturn]) -> NoReturn:

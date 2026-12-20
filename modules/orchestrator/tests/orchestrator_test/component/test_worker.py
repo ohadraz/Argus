@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from datetime import timedelta
 from typing import Any
 
@@ -10,11 +12,14 @@ import psycopg
 import pytest
 from argus_testkit import (
     Assertion,
+    Kept,
     Scenario,
+    a_sleep_that_ends_the_loop,
     all_of,
     attempting,
     calling,
     one_record_was_logged,
+    these_were_collected,
 )
 from core import Fence, Holding, RunLost, get_settings, utc_now
 from core.events import StatusChanged
@@ -86,6 +91,10 @@ SOME_TRYING_AGAIN = worker.TryingAgain(attempts=3, first_wait=timedelta(minutes=
 # Long enough for everything between a run being requeued and its wait being
 # read, and far shorter than any wait it is told apart from.
 A_MOMENT_THE_TEST_TAKES = timedelta(seconds=30)
+
+# How long a loop that never waits is let go on before its test ends it: far
+# longer than one that waits takes to get there.
+LONG_ENOUGH_TO_HAVE_WAITED = timedelta(seconds=30)
 
 # What the walks here fail with, which no case reads.
 DONT_CARE_WHAT_WENT_WRONG = "a bug in a node nobody has written yet"
@@ -159,6 +168,47 @@ def test_a_worker_with_nothing_to_take_says_so_rather_than_walking(a_clean_datab
             ) \
             .then(
                 _the_worker_reports_it_found_nothing()
+            )
+
+
+@pytest.mark.component
+def test_the_worker_takes_the_next_run_at_once_and_waits_only_when_there_is_none(
+    a_clean_database: None
+) -> None:
+    # A wait between two runs already queued would be added to an incident that
+    # was in line, and no wait at all would ask the database without end while
+    # nothing is.
+    some_settings = worker.RunSettings(run_lease_seconds=A_GENEROUS_LEASE.total_seconds(),
+                                       run_poll_interval_seconds=2.5,
+                                       run_attempts=3,
+                                       run_first_retry_wait_seconds=60)
+    happened = Kept[str | float]()
+
+    with connect_from_env() as conn:
+        first, second = _a_queued_incident(conn), _a_queued_incident(conn)
+
+    with _connections_closed_on_a_loop_that_never_waits() as connections:
+        Scenario() \
+            .given(
+                first, second
+            ) \
+            .when(
+                attempting(
+                    lambda: worker.work_forever(
+                        connections,
+                        walk=happened.take,
+                        unwind=_an_unwind_that_must_not_be_called(),
+                        ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                        holding=Holding(),
+                        settings=some_settings,
+                        sleep=a_sleep_that_ends_the_loop(happened.take)
+                    )
+                )
+            ) \
+            .then(
+                these_were_collected(
+                    happened, [first, second, some_settings.run_poll_interval_seconds]
+                )
             )
 
 
@@ -3028,6 +3078,40 @@ def _nothing_was_unwound(unwound: list[str]) -> Assertion[bool]:
         return True
 
     return assertion
+
+
+def _a_queued_incident(conn: psycopg.Connection) -> str:
+    incident_id = incidents.create(conn, Alert(service="kuki-service",
+                                               alert_name="HighErrorRate"), at=utc_now())
+    runs.enqueue(conn, incident_id)
+    conn.commit()
+
+    return incident_id
+
+
+@contextmanager
+def _connections_closed_on_a_loop_that_never_waits() -> Generator[Connections]:
+    """Connections, the first of them - the loop's own - closed if the block is
+    still going long after it should have ended.
+
+    A worker that never waits asks an empty queue without end, and only losing
+    its connection stops it: the test then fails instead of hanging.
+    """
+    opened: list[psycopg.Connection] = []
+
+    def connections() -> psycopg.Connection:
+        opened.append(connect_from_env())
+
+        return opened[-1]
+
+    too_long = threading.Timer(LONG_ENOUGH_TO_HAVE_WAITED.total_seconds(),
+                               lambda: opened[0].close())
+    too_long.start()
+
+    try:
+        yield connections
+    finally:
+        too_long.cancel()
 
 
 def _connections_only_before_the_walk() -> Connections:

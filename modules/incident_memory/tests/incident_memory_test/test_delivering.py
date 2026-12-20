@@ -26,10 +26,12 @@ import pytest
 from argus_testkit import (
     Assertion,
     Scenario,
+    a_sleep_that_ends_the_loop,
     all_of,
     an_error_was_raised,
     attempting,
     calling,
+    dont_care_sleep,
     one_record_was_logged,
 )
 from core.embedding import Embedder
@@ -277,7 +279,7 @@ def test_a_pass_that_failed_is_logged_as_a_warning_and_slept_off(
                 lambda: deliver_forever(
                     DONT_CARE_INTERVAL_SECONDS,
                     _a_pass_that_fails_with(ConnectionError("connection refused")),
-                    sleep=_a_sleep_that_ends_the_loop()
+                    sleep=a_sleep_that_ends_the_loop(dont_care_sleep)
                 )
             )
         ) \
@@ -411,15 +413,3 @@ def _waiting(filed: list[Filed | UnreadableRecord]) -> _Waiting:
 
 def _a_pass_that_fails_with(error: Exception) -> Any:
     return create_autospec(Pass, instance=True, side_effect=error)
-
-
-class _TheLoopWasEnded(Exception):
-    """Raised from the loop's first sleep, which is the only way out of it."""
-
-
-def _a_sleep_that_ends_the_loop() -> Any:
-    """A sleep that never waits, and ends a loop that would otherwise not."""
-    def sleep(dont_care_seconds: float) -> None:
-        raise _TheLoopWasEnded()
-
-    return sleep

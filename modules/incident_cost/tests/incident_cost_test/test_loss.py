@@ -206,6 +206,36 @@ def test_a_revenue_source_that_cannot_be_read_costs_nothing_rather_than_zero() -
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("unread_from", [
+    pytest.param(ONSET, id="the-incident"),
+    pytest.param(ONSET - A_WEEK, id="the-week-before"),
+    pytest.param(ONSET - 2 * A_WEEK, id="the-week-before-that")
+])
+def test_no_loss_is_claimed_where_one_stretch_of_takings_cannot_be_read(
+    unread_from: datetime
+) -> None:
+    # A loss is all three or nothing: what came in, what the same hours took
+    # before, and how far the shop varies on its own. These takings are a plain
+    # loss with every stretch read, so a figure here is one made up for a gap.
+    some_takings = Decimal("1000.00")
+    far_less = Decimal("100.00")
+
+    Scenario() \
+        .given(
+            money := some_money(revenue=_unread_from(
+                unread_from,
+                _a_shop_taking(earlier=some_takings, just_before=some_takings, during=far_less)
+            ))
+        ) \
+        .when(
+            lambda: estimate_loss(ONSET, ENDED_AT, money)
+        ) \
+        .then(
+            _nothing_was_costed()
+        )
+
+
+@pytest.mark.unit
 def test_takings_abroad_are_converted_at_the_published_rate() -> None:
     # The shop sells abroad, so the baseline hour is partly money that is not
     # in the currency the estimate is reported in. The rates say how many units
@@ -353,6 +383,16 @@ def _a_shop_taking(earlier: Decimal, just_before: Decimal, during: Decimal) -> R
             return {SOME_CURRENCY: during}
 
         return {SOME_CURRENCY: just_before if window_start >= ONSET - A_WEEK else earlier}
+
+    return revenue_between
+
+
+def _unread_from(unread: datetime, taking: Revenue) -> Revenue:
+    """`taking`, but for the one stretch that begins at `unread`, which the
+    source could not answer for."""
+    def revenue_between(window_start: datetime,
+                        window_end: datetime) -> Mapping[str, Decimal] | None:
+        return None if window_start == unread else taking(window_start, window_end)
 
     return revenue_between
 

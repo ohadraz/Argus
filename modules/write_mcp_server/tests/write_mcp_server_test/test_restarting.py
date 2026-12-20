@@ -19,12 +19,14 @@ from unittest.mock import create_autospec
 import pytest
 from argus_testkit import (
     Assertion,
+    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
     attempting,
     calling,
     dont_care_sleep,
+    it_waited,
     one_record_was_logged,
 )
 from core.models import RestartedService
@@ -98,6 +100,20 @@ def test_a_restart_returns_only_once_a_new_process_is_serving() -> None:
             _the_service_was_looked_at(times=4, platform=platform),
             _the_process_that_came_up_is(DONT_CARE_SERVICE, THE_PROCESS_THAT_CAME_UP)
         ))
+
+
+@pytest.mark.unit
+def test_a_process_still_serving_is_looked_at_again_only_after_a_wait() -> None:
+    # The looks are counted, not timed: taken with no wait between them they would
+    # all be spent before any pod could roll, and a restart that landed would be
+    # reported as one that did not.
+    looks_at_the_old_process = 2
+    waits = Kept[float]()
+
+    Scenario() \
+        .given(platform := a_platform_that_rolls_after(stale_readings=looks_at_the_old_process)) \
+        .when(lambda: restart_service(DONT_CARE_SERVICE, platform, sleep=waits.take)) \
+        .then(it_waited(waits, times=looks_at_the_old_process))
 
 
 @pytest.mark.unit
