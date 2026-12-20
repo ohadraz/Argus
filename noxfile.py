@@ -306,6 +306,23 @@ def test_module(session: nox.Session, module: str) -> None:
 
 
 @_a_session()
+def unit(session: nox.Session) -> None:
+    """
+    Registers `unit` as a nox session, i.e., runnable via `uv run python -m nox -s unit`.
+    Runs every `unit` test under `modules/` and `tests/scripts/` in one pytest
+    process: the fast answer while working, with no container brought up. Every
+    workspace member's dependencies are installed, so a module that imports what
+    it never declared passes here. CI's `test_module` is what refuses it, with
+    nothing else installed.
+    """
+    session.run(
+        "uv", "run", "--all-packages", "python", "-m", "pytest",
+        "modules", "tests/scripts", "-m", "unit", "-q",
+        external=True
+    )
+
+
+@_a_session()
 def test_all(session: nox.Session) -> None:
     """
     Registers `test_all` as a nox session, i.e., runnable via
