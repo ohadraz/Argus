@@ -65,6 +65,13 @@ CREATE TABLE IF NOT EXISTS incident (
     alert_rule TEXT,
     alert_service TEXT NOT NULL,
     status TEXT NOT NULL,
+    -- The newest shape a worker has walked the incident in: the one its
+    -- release saves a walk's state in (the orchestrator's WALK_STATE_SHAPE).
+    -- Raised before the walk does anything and never lowered, so a worker of
+    -- an older release leaves the walk be from the moment a newer one took it
+    -- up, whether or not that one got as far as saving it. Defaulted: an
+    -- incident nobody has walked is any release's to walk.
+    walk_shape SMALLINT NOT NULL DEFAULT 1,
     -- The moment of the event that opens the incident's account, and no
     -- default: stamped by the database's own clock, the row and the account
     -- would disagree about when the incident began.

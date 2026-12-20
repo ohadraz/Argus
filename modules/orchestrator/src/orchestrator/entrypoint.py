@@ -18,7 +18,7 @@ from typing import Any, Final, cast
 import psycopg
 from core.events import StatusChanged
 from core.models import IncidentStatus
-from core.stored import FIRST_SHAPE, NewerShape
+from core.stored import NewerShape
 from core.telemetry import (
     ARGUS_INCIDENT_ID,
     ARGUS_INCIDENT_OUTCOME,
@@ -34,7 +34,6 @@ from incident_record import (
     publish_beside,
     the_walks_writes_on,
 )
-from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
 from opentelemetry import metrics, trace
@@ -81,10 +80,6 @@ CHECKPOINTER_CONNECTIONS: Final[Mapping[str, Any]] = {
 # the run failed. Not an incident status: the incident is wherever the walk left
 # it, and what the measurement is about is the walk.
 WALK_FAILED_OUTCOME: Final = "failed"
-
-# What the shape a walk's state was saved in is called, in what LangGraph keeps
-# beside the state.
-_STATE_SHAPE: Final = "state_shape"
 
 # The instrumentation scope a walk's span and measurements are reported under.
 _SCOPE = __name__
@@ -167,9 +162,10 @@ def run_incident(incident_id: str,
     process's root, which read them.
 
     `state_shape` is the shape this release saves a walk's state in, and the
-    newest it reads: `NewerShape` is raised for a walk saved in a later one,
-    before the incident is touched. A parameter so a test can be a release that
-    has not shipped.
+    newest it reads. The incident is marked with it, and the mark committed,
+    before the walk's state is read or anything of the walk's is written;
+    `NewerShape` is raised instead where the incident was walked in a later one.
+    A parameter so a test can be a release that has not shipped.
 
     The walk is one trace. Its span is the root every step's span hangs from,
     opened around the graph rather than inside it so that what the graph does
@@ -188,13 +184,15 @@ def run_incident(incident_id: str,
         raise LookupError(f"no incident [{incident_id}] to run")
 
     graph = graph_of()
-    _refuse_a_newer_walk(graph, incident_id, state_shape)
+    # Before anything below, all of which reads or writes as this walk: the
+    # mark is what keeps an older worker from what is written from here on.
+    _marked_as_walked_in(state_shape, incident_id, connections)
     resumed = bool(graph.get_state({"configurable": {"thread_id": incident_id}}).values)
 
-    # The first thing a walk does, before any node runs: the incident stops
-    # being one nobody is on. Written here rather than by a node, because a
-    # node's status is derived from the work it did (`status_after`) and this
-    # one is derived from the fact that work has started at all.
+    # Before any node runs, the incident stops being one nobody is on. Written
+    # here rather than by a node, because a node's status is derived from the
+    # work it did (`status_after`) and this one is derived from the fact that
+    # work has started at all.
     #
     # Not where the walk is resumed. Its incident was taken up when the walk
     # began, and has been wherever the walk's nodes moved it since - mitigated,
@@ -243,8 +241,6 @@ def run_incident(incident_id: str,
                 None if resumed else initial_state,
                 config={
                     "configurable": {"thread_id": incident_id},
-                    # Kept by LangGraph beside every state this walk saves.
-                    "metadata": {_STATE_SHAPE: state_shape},
                     # The walk is a real cycle in the graph, so the default
                     # budget of 25 traversals is one an ordinary incident can
                     # exhaust. Derived from the settings that bound the walk,
@@ -265,31 +261,26 @@ def run_incident(incident_id: str,
         logger.info("walk ended", extra={"outcome": outcome, "duration_s": walked})
 
 
-def _refuse_a_newer_walk(graph: CompiledStateGraph[IncidentState],
+def _marked_as_walked_in(state_shape: int,
                          incident_id: str,
-                         state_shape: int) -> None:
-    """Raises `NewerShape` where the incident's walk was saved in a later
-    shape than `state_shape`.
+                         connections: Connections) -> None:
+    """Marks the incident as walked in `state_shape`, raising `NewerShape`
+    where it has been walked in a later one.
 
-    Asked of the checkpointer rather than of the graph, because the graph
-    answers with the state: a word this release does not know fails there as a
-    state nobody can read, and a field it does not know is dropped unsaid. A
-    walk saved with no shape beside it was saved before one was kept.
+    Asked of the incident rather than of the graph, because the graph answers
+    with the state: a word this release does not know fails there as a state
+    nobody can read, and a field it does not know is dropped unsaid. And rather
+    than of what was last saved: a newer worker that stopped inside a step has
+    written what the step wrote and saved no state since.
+
+    Committed before the walk does anything, so no write of this walk's is ever
+    in the record without the mark that keeps an older worker from it.
     """
-    checkpointer = graph.checkpointer
+    with connections() as conn:
+        newest = the_walks_writes_on(conn).walk_in_shape(incident_id, state_shape)
 
-    if not isinstance(checkpointer, BaseCheckpointSaver):
-        return
-
-    saved = checkpointer.get_tuple({"configurable": {"thread_id": incident_id}})
-
-    if saved is None:
-        return
-
-    shape = cast(Mapping[str, Any], saved.metadata).get(_STATE_SHAPE, FIRST_SHAPE)
-
-    if shape > state_shape:
-        raise NewerShape(f"a walk's state saved in shape {shape}, and this worker knows "
+    if newest > state_shape:
+        raise NewerShape(f"a walk taken on in shape {newest}, and this worker knows "
                          f"up to {state_shape}")
 
 

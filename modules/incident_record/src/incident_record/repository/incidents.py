@@ -164,6 +164,30 @@ def transition(
         return cursor.rowcount == 1
 
 
+def walk_in_shape(conn: psycopg.Connection, incident_id: str, shape: int) -> int:
+    """Marks the incident as walked by a release that saves a walk's state in
+    `shape`, and answers the newest shape it has been walked in.
+
+    An answer later than `shape` is a newer release's walk, and the mark is
+    left as that one made it. One statement rather than a read and a write,
+    which are two moments a newer worker's mark could land between.
+
+    Committing is the caller's, and is owed before the walk does anything: what
+    the mark guards is everything the walk writes from here.
+    """
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "UPDATE incident "
+            "   SET walk_shape = GREATEST(walk_shape, %s) "
+            " WHERE id = %s "
+            "RETURNING walk_shape",
+            (shape, incident_id)
+        )
+        newest: int = the_row_returned(cursor.fetchone())[0]
+
+    return newest
+
+
 def escalate_unless_ended(conn: psycopg.Connection, incident_id: str, *, at: datetime) -> bool:
     """Moves an incident whose walk stopped without finishing to `escalated`,
     stamping its end, and says whether it did.

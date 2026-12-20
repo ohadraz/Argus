@@ -20,7 +20,15 @@ from argus_testkit import (
 )
 from core import utc_now
 from core.models import ALERT_FIRING, Alert, Incident, IncidentStanding, IncidentStatus, Reference
-from core.stored import ALERT, SHIPPED, NewerShape, RowUnreadable, Shapes, Stored
+from core.stored import (
+    ALERT,
+    FIRST_SHAPE,
+    SHIPPED,
+    NewerShape,
+    RowUnreadable,
+    Shapes,
+    Stored,
+)
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record.repository import incidents, references
 from postgres import connect_from_env
@@ -45,6 +53,9 @@ SOME_SUMMARY_A_STEP_WROTE = "written by the step to the next shape"
 # A firing an incident holds the name of, and the service it was opened for.
 SOME_FIRING_IT_HOLDS = "some-firing"
 SOME_SERVICE_IT_IS_FOR = "kuki-service"
+
+# The shape a release after the first one saves a walk's state in.
+A_LATER_SHAPE = FIRST_SHAPE + 1
 
 
 @pytest.mark.integration
@@ -1256,6 +1267,46 @@ def test_an_incident_whose_alert_cannot_be_read_is_still_found_by_a_name_it_hold
             ) \
             .then(
                 _it_found(incident_id)
+            )
+
+
+@pytest.mark.integration
+def test_an_incident_walked_by_a_newer_release_answers_with_that_ones_shape() -> None:
+    # The older worker reads in the answer that the walk is not its own, and
+    # the mark it made on the way does not take the newer one's away: the next
+    # older worker has to be told the same.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := an_incident_created_for(conn, dont_care_alert),
+                calling(lambda: incidents.walk_in_shape(conn, incident_id, A_LATER_SHAPE))
+            ) \
+            .when(
+                lambda: [incidents.walk_in_shape(conn, incident_id, FIRST_SHAPE),
+                         incidents.walk_in_shape(conn, incident_id, FIRST_SHAPE)]
+            ) \
+            .then(
+                the_answer_was([A_LATER_SHAPE, A_LATER_SHAPE])
+            )
+
+
+@pytest.mark.integration
+def test_an_incident_walked_by_an_older_release_is_the_newer_ones_to_take_on() -> None:
+    dont_care_alert = Alert(service="buki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := an_incident_created_for(conn, dont_care_alert),
+                calling(lambda: incidents.walk_in_shape(conn, incident_id, FIRST_SHAPE))
+            ) \
+            .when(
+                lambda: incidents.walk_in_shape(conn, incident_id, A_LATER_SHAPE)
+            ) \
+            .then(
+                the_answer_was(A_LATER_SHAPE)
             )
 
 

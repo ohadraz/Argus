@@ -404,10 +404,8 @@ def test_an_unwind_that_fails_after_a_failed_run_still_records_the_failure(
 
 @pytest.mark.component
 def test_a_run_whose_incident_was_withdrawn_is_never_walked(a_clean_database: None) -> None:
-    # Withdrawn before anybody took it. Walking it would start an investigation
-    # into an incident a human already has in hand - and `run_incident`'s first
-    # act is to mark it `investigating`, which would take a finished incident
-    # and put it back on the board.
+    # Withdrawn before anybody took it: a person has it in hand, and a walk of
+    # it would only stop at its first node.
     dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
     dont_care_worker = "a-worker"
     walked: list[str] = []

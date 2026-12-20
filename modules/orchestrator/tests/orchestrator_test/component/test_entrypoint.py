@@ -13,7 +13,7 @@ from argus_testkit.scenario import Scenario, attempting, calling
 from core import get_settings, utc_now
 from core.events import StatusChanged
 from core.models import Alert, IncidentStatus
-from core.stored import NewerShape
+from core.stored import FIRST_SHAPE, NewerShape
 from core.telemetry import (
     ARGUS_INCIDENT_ID,
     ARGUS_INCIDENT_OUTCOME,
@@ -21,7 +21,6 @@ from core.telemetry import (
     ARGUS_INCIDENT_WALKS,
 )
 from incident_record.repository import events, incidents
-from langgraph.checkpoint.base import BaseCheckpointSaver, CheckpointTuple, empty_checkpoint
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, StateGraph
@@ -29,13 +28,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import StateSnapshot
 from opentelemetry import trace
 from orchestrator import entrypoint
-from orchestrator.walk.state import (
-    WALK_STATE_SHAPE,
-    CandidateCursor,
-    IncidentState,
-    RoundEvidence,
-    WhatWasLearnt,
-)
+from orchestrator.walk.state import WALK_STATE_SHAPE, IncidentState
 from postgres import connect_from_env, reset_schema
 from psycopg.rows import DictRow, dict_row
 
@@ -203,7 +196,7 @@ def test_a_walk_that_stopped_part_way_through_a_real_graph_goes_on_from_where_it
     # graph runs that step again and never the first.
     dont_care_alert = Alert(service="buki-service", alert_name="HighErrorRate")
     ran: list[str] = []
-    a_graph = _a_two_step_graph_stopping_once_in_its_second(ran)
+    a_graph = _a_two_step_graph_stopping_in_its_second(ran)
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
@@ -238,7 +231,7 @@ def test_a_walk_a_newer_argus_saved_is_left_where_that_one_took_it(
     # that went on from here would save the walk back without it.
     dont_care_alert = Alert(service="buki-service", alert_name="HighErrorRate")
     ran: list[str] = []
-    a_graph = _a_two_step_graph_stopping_once_in_its_second(ran)
+    a_graph = _a_two_step_graph_stopping_in_its_second(ran)
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
@@ -267,16 +260,60 @@ def test_a_walk_a_newer_argus_saved_is_left_where_that_one_took_it(
 
 
 @pytest.mark.component
+def test_a_walk_a_newer_argus_took_on_and_saved_nothing_of_is_left_to_it(
+    a_clean_database: None
+) -> None:
+    # The newer worker stopped inside a step: what the step wrote is in the
+    # record, and the last state saved is still the older release's. Read by
+    # that state alone, the walk is one an older worker would go on with, over
+    # writes it has no knowledge of.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    ran: list[str] = []
+    a_graph = _a_two_step_graph_stopping_in_its_second(ran, times=2)
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+        conn.commit()  # the walk reads it back on a connection of its own
+
+        Scenario() \
+            .given(
+                calling(attempting(lambda: entrypoint.run_incident(
+                    incident_id, connect_from_env, graph_of=lambda: a_graph,
+                    max_rounds=DONT_CARE_ROUNDS,
+                    max_candidates=DONT_CARE_CANDIDATES
+                ))),
+                calling(attempting(lambda: entrypoint.run_incident(
+                    incident_id, connect_from_env, graph_of=lambda: a_graph,
+                    state_shape=A_NEWER_RELEASES_SHAPE,
+                    max_rounds=DONT_CARE_ROUNDS,
+                    max_candidates=DONT_CARE_CANDIDATES
+                )))
+            ) \
+            .when(
+                attempting(lambda: entrypoint.run_incident(
+                    incident_id, connect_from_env, graph_of=lambda: a_graph,
+                    max_rounds=DONT_CARE_ROUNDS,
+                    max_candidates=DONT_CARE_CANDIDATES
+                ))
+            ) \
+            .then(all_of(
+                an_error_was_raised(NewerShape),
+                _the_steps_that_ran_were(ran, ["first", "second", "second"])
+            ))
+
+
+@pytest.mark.component
 def test_a_newer_walk_is_said_to_be_newer_where_its_state_cannot_be_read(
     a_clean_database: None
 ) -> None:
     # A word this release does not know fails the state as one nobody can read,
     # which is never tried again. So the shape is asked before the state is.
     dont_care_alert = Alert(service="muki-service", alert_name="HighErrorRate")
-    a_graph = _a_graph_whose_state_cannot_be_read(saved_in=A_NEWER_RELEASES_SHAPE)
+    a_graph = _a_graph_whose_state_cannot_be_read()
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+        incidents.walk_in_shape(conn, incident_id, A_NEWER_RELEASES_SHAPE)
         conn.commit()  # the walk reads it back on a connection of its own
 
         Scenario() \
@@ -299,10 +336,10 @@ def test_a_newer_walk_is_said_to_be_newer_where_its_state_cannot_be_read(
 @pytest.mark.component
 def test_a_walk_an_older_argus_saved_is_resumed(a_clean_database: None) -> None:
     # The other half of an upgrade: the newer worker takes the walk on, and
-    # what it saves from there is its own to read.
+    # from there it is a newer release's to walk.
     dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
     ran: list[str] = []
-    a_graph = _a_two_step_graph_stopping_once_in_its_second(ran)
+    a_graph = _a_two_step_graph_stopping_in_its_second(ran)
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
@@ -326,38 +363,8 @@ def test_a_walk_an_older_argus_saved_is_resumed(a_clean_database: None) -> None:
             ) \
             .then(all_of(
                 _the_steps_that_ran_were(ran, ["first", "second", "second"]),
-                _the_walk_is_now_saved_in(a_graph, incident_id, A_NEWER_RELEASES_SHAPE)
+                _the_incident_is_now_walked_in(conn, incident_id, A_NEWER_RELEASES_SHAPE)
             ))
-
-
-@pytest.mark.component
-def test_a_walk_saved_before_shapes_were_kept_is_resumed(a_clean_database: None) -> None:
-    # Saved by the graph itself, as a release that kept no shape saved it.
-    some_alert = Alert(service="buki-service", alert_name="HighErrorRate")
-    ran: list[str] = []
-    a_graph = _a_two_step_graph_stopping_once_in_its_second(ran)
-
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, some_alert, at=utc_now())
-        conn.commit()  # the walk reads it back on a connection of its own
-
-        Scenario() \
-            .given(
-                calling(attempting(lambda: a_graph.invoke(
-                    _a_state_just_begun(incident_id, some_alert),
-                    {"configurable": {"thread_id": incident_id}}
-                )))
-            ) \
-            .when(
-                lambda: entrypoint.run_incident(
-                    incident_id, connect_from_env, graph_of=lambda: a_graph,
-                    max_rounds=DONT_CARE_ROUNDS,
-                    max_candidates=DONT_CARE_CANDIDATES
-                )
-            ) \
-            .then(
-                _the_steps_that_ran_were(ran, ["first", "second", "second"])
-            )
 
 
 @pytest.mark.component
@@ -402,7 +409,7 @@ def test_a_walk_waiting_at_a_step_its_graph_does_not_have_fails_rather_than_fini
     # firing again joining it. Failed, a person is given it.
     dont_care_alert = Alert(service="buki-service", alert_name="HighErrorRate")
     ran: list[str] = []
-    a_graph = _a_two_step_graph_stopping_once_in_its_second(ran)
+    a_graph = _a_two_step_graph_stopping_in_its_second(ran)
     without_that_step = _a_graph_of_one_other_step(ran, over=a_graph.checkpointer)
     observed = observing()
 
@@ -763,13 +770,14 @@ def _it_went_on_from_where_it_stopped(a_graph: Any) -> Assertion[Any]:
     return assertion
 
 
-def _a_two_step_graph_stopping_once_in_its_second(
-    ran: list[str]
+def _a_two_step_graph_stopping_in_its_second(
+    ran: list[str],
+    *,
+    times: int = 1
 ) -> CompiledStateGraph[IncidentState]:
     """A real graph of two steps over the walk's own state, checkpointed in
-    memory, whose second step raises the first time it runs - each step
-    noting in `ran` that it did."""
-    stopped: list[bool] = []
+    memory, whose second step raises the first `times` times it runs - each
+    step noting in `ran` that it did."""
 
     # `state` for LangGraph's node protocol, which calls a node's parameter so.
     def first(state: IncidentState) -> dict[str, Any]:
@@ -780,8 +788,7 @@ def _a_two_step_graph_stopping_once_in_its_second(
     def second(state: IncidentState) -> dict[str, Any]:
         ran.append("second")
 
-        if not stopped:
-            stopped.append(True)
+        if ran.count("second") <= times:
             raise RuntimeError("the model could not be reached for now")
 
         return {"status": IncidentStatus.MITIGATED}
@@ -840,47 +847,27 @@ def _a_graph_of_one_other_step(ran: list[str],
     return graph.compile(checkpointer=over)
 
 
-def _a_graph_whose_state_cannot_be_read(*, saved_in: int) -> Any:
-    """A compiled graph holding, on every thread, a walk saved in the shape
-    `saved_in` whose state fails to load - as one holding a word the release
-    reading it does not know does."""
-    a_checkpointer = create_autospec(BaseCheckpointSaver, instance=True)
-    a_checkpointer.get_tuple.return_value = CheckpointTuple(
-        config={}, checkpoint=empty_checkpoint(), metadata=_kept_beside(saved_in)
-    )
+def _a_graph_whose_state_cannot_be_read() -> Any:
+    """A compiled graph holding, on every thread, a walk whose state fails to
+    load - as one holding a word the release reading it does not know does."""
     a_graph = create_autospec(CompiledStateGraph, instance=True)
-    a_graph.checkpointer = a_checkpointer
     a_graph.get_state.side_effect = ValueError("[handed-over] is not a valid IncidentStatus")
 
     return a_graph
 
 
-def _kept_beside(shape: int) -> Any:
-    """What LangGraph keeps beside a state saved in `shape`. Spelt out rather
-    than shared with the code: it is in every walk already saved, so renaming
-    it there would read each of them as saved before shapes were kept."""
-    return {"state_shape": shape}
-
-
-def _a_state_just_begun(incident_id: str, alert: Alert) -> IncidentState:
-    return IncidentState(
-        incident_id=incident_id, alert=alert, status=IncidentStatus.INVESTIGATING,
-        cursor=CandidateCursor(), evidence=RoundEvidence(), history=WhatWasLearnt(),
-        action=None, ending=None
-    )
-
-
-def _the_walk_is_now_saved_in(a_graph: CompiledStateGraph[IncidentState],
-                              incident_id: str,
-                              expected: int) -> Assertion[None]:
+def _the_incident_is_now_walked_in(conn: psycopg.Connection,
+                                   incident_id: str,
+                                   expected: int) -> Assertion[None]:
+    """Asked by marking it again in the first shape of all, which every other
+    outranks, so the answer is the mark it already held."""
     def assertion(_result: None) -> bool:
-        beside = a_graph.get_state({"configurable": {"thread_id": incident_id}}).metadata
-        shape = dict(beside or {}).get("state_shape")
+        newest = incidents.walk_in_shape(conn, incident_id, FIRST_SHAPE)
 
-        if shape != expected:
+        if newest != expected:
             raise AssertionError(
-                f"Expected the walk saved in shape [{expected}] once the newer release "
-                f"had taken it on, got [{shape}]."
+                f"Expected incident [{incident_id}] marked as walked in shape [{expected}] "
+                f"once the newer release had taken it on, got [{newest}]."
             )
 
         return True

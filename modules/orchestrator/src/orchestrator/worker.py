@@ -194,11 +194,10 @@ def take_one_run(conn: psycopg.Connection,
 
     The same question is asked either side of the walk: has a person ended
     this incident, and how. An incident withdrawn before anybody claimed it is
-    never walked - `run_incident`'s first act is to mark it `investigating`,
-    which would take an incident a human had ended and put it back on the
-    board. One withdrawn partway through is walked, stops at its next node
-    boundary, and is unwound on the way out. One nobody stopped is walked and
-    leaves the world as the walk left it.
+    never walked: a person has it in hand, and a walk of it would only stop at
+    its first node. One withdrawn partway through is walked, stops at its next
+    node boundary, and is unwound on the way out. One nobody stopped is walked
+    and leaves the world as the walk left it.
 
     A resolution is walked whenever it came, and never unwound. The person who
     reported the incident over is owed the write-up, which only the walk

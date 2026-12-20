@@ -50,6 +50,11 @@ from incident_record.repository import (
 class TheWalksWrites(Protocol):
     """The walk's writes to the incident record."""
 
+    def walk_in_shape(self, incident_id: str, shape: int, /) -> int:
+        """Marks the incident as walked by a release that saves a walk's state
+        in `shape`, and answers the newest shape it has been walked in."""
+        ...
+
     def transition(self, incident_id: str, to_status: IncidentStatus, /, *,
                    at: datetime) -> bool:
         """Moves the incident, where no person's ending stands in the way, and
@@ -130,6 +135,9 @@ class _OnAConnection:
 
     def __init__(self, conn: psycopg.Connection) -> None:
         self._conn = conn
+
+    def walk_in_shape(self, incident_id: str, shape: int, /) -> int:
+        return incidents.walk_in_shape(self._conn, incident_id, shape)
 
     def transition(self, incident_id: str, to_status: IncidentStatus, /, *,
                    at: datetime) -> bool:
