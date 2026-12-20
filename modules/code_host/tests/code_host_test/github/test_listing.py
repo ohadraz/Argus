@@ -328,6 +328,37 @@ def test_a_file_that_is_not_there_is_said_to_be_missing_rather_than_empty() -> N
 
 
 @pytest.mark.unit
+def test_a_directory_read_as_a_file_is_said_to_be_one() -> None:
+    # GitHub does not refuse it: it answers 200 with a list of what the
+    # directory holds. What is said of it reaches the model that asked, which
+    # can ask for a file next only if it is told that this was not one.
+    some_directory = "src/some_service"
+    some_ref = "some-branch"
+    repository = a_repository_whose_file_says("dont care source")
+    repository.get.return_value = httpx2.Response(
+        status_code=200,
+        json=[{"name": "main.py", "path": f"{some_directory}/main.py", "type": "file"}],
+        request=httpx2.Request("GET", "http://github.invalid/")
+    )
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: read_repository_file(
+                    some_directory, some_ref, some_settings(), repository.get
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(RepositoryUnreadable),
+                _it_said(f"could not read [{some_directory}] at [{some_ref}]: "
+                         f"it is a directory, not a file")
+            )
+        )
+
+
+@pytest.mark.unit
 def test_a_file_that_is_not_text_is_refused_rather_than_mangled() -> None:
     # A repository holds images and archives as well as source. Decoding one as
     # UTF-8 either raises somewhere unhelpful or produces replacement
@@ -358,6 +389,16 @@ def _the_files_listed_are(paths: list[str]) -> Assertion[Any]:
     def assertion(listed: Any) -> bool:
         if list(listed) != paths:
             raise AssertionError(f"Expected the files {paths}, got {list(listed)}.")
+
+        return True
+
+    return assertion
+
+
+def _it_said(expected: str) -> Assertion[Any]:
+    def assertion(raised: Any) -> bool:
+        if str(raised) != expected:
+            raise AssertionError(f"Expected the failure to say [{expected}], it said [{raised}].")
 
         return True
 

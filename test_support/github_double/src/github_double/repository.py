@@ -412,8 +412,9 @@ class Repository:
 
 class NoSuchObject(Exception):
     """Something was asked for that this repository does not hold - answered as
-    a 404, which is what the real API says and what both tiers are written to
-    treat as an absence rather than a fault."""
+    a 404, which is what the real API says everywhere but where a commit is
+    asked for by a ref, and what both tiers are written to treat as an absence
+    rather than a fault."""
 
 
 class BranchAlreadyExists(Exception):
@@ -424,6 +425,14 @@ class BranchAlreadyExists(Exception):
 class NotABranch(Exception):
     """A pull request was asked for from a head, or onto a base, that is no
     branch - answered as a 422, GitHub's status for it."""
+
+
+def blob_sha_of(source: str) -> str:
+    """The sha git gives a file holding this, and so the one GitHub answers with:
+    of the content behind git's own header, and of nothing about where it is."""
+    held = source.encode()
+
+    return hashlib.sha1(b"blob %d\x00%b" % (len(held), held)).hexdigest()
 
 
 def _sha_of(kind: str, of: object) -> str:

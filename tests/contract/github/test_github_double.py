@@ -137,7 +137,6 @@ def _it_is_how_the_double_stands(pair: DeploymentPair) -> Assertion[str]:
 
 
 def _the_double_holds(pair: DeploymentPair) -> None:
-    httpx2.post(f"{DEFAULT_BASE_URL}/double-control/reset", timeout=10.0).raise_for_status()
     the_deployment_was_staged(pair)()
 
 
@@ -204,8 +203,6 @@ def _the_double_compared() -> SourceDifference:
     both kinds of change a deployment makes. Staged rather than found: the
     double starts with one commit, and a comparison needs two.
     """
-    httpx2.post(f"{DEFAULT_BASE_URL}/double-control/reset", timeout=10.0).raise_for_status()
-
     some_path, some_source = next(iter(DEFAULT_FILES.items()))
     some_commit = uuid4().hex
     httpx2.post(

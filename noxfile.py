@@ -906,15 +906,15 @@ def contract(session: nox.Session) -> None:
     """
     Registers `contract` as a nox session, i.e., runnable via `uv run python -m nox -s contract`.
     Runs the free contract tests: that the Slack double still answers as a real
-    workspace does, that the GitHub double still compares two commits as GitHub
-    does, and that the Target Service's stand-ins at `/prometheus`, `/stripe`
-    and `/frankfurter` still answer the adapters as a real Prometheus, a Stripe
-    sandbox and Frankfurter itself do, and that `target_service_double` still
-    draws the world the shop itself draws. Brings up the Slack and GitHub
-    doubles, and the Target Service with a real Prometheus scraping it - one
-    half of each comparison is the stand-in. The shop's stand-in is compared
-    in the shop's own environment, so that half needs the shop checked out
-    beside this repository, as `grade_fixes` does.
+    workspace does, that the GitHub double still compares two commits and answers
+    Argus's other reads as GitHub does, and that the Target Service's stand-ins at
+    `/prometheus`, `/stripe` and `/frankfurter` still answer the adapters as a real
+    Prometheus, a Stripe sandbox and Frankfurter itself do, and that
+    `target_service_double` still draws the world the shop itself draws. Brings
+    up the Slack and GitHub doubles, and the Target Service with a real Prometheus
+    scraping it - one half of each comparison is the stand-in. The shop's stand-in
+    is compared in the shop's own environment, so that half needs the shop checked
+    out beside this repository, as `grade_fixes` does.
 
     Free, which is the line between this and `paid_contract`. The Slack half
     posts messages somebody can see and skips itself without `SLACK_BOT_TOKEN`

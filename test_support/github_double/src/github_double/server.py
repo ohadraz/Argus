@@ -34,6 +34,7 @@ from github_double.repository import (
     NoSuchObject,
     NotABranch,
     Proposal,
+    blob_sha_of,
     repository,
 )
 
@@ -59,6 +60,7 @@ _TREE_FIELD: Final = "tree"
 _BASE_TREE_FIELD: Final = "base_tree"
 _PARENTS_FIELD: Final = "parents"
 _PATH_FIELD: Final = "path"
+_NAME_FIELD: Final = "name"
 _TYPE_FIELD: Final = "type"
 _MODE_FIELD: Final = "mode"
 _CONTENT_FIELD: Final = "content"
@@ -94,6 +96,13 @@ _FILE_MODE: Final = "100644"
 _DIRECTORY_ENTRY_TYPE: Final = "tree"
 _DIRECTORY_MODE: Final = "040000"
 _BASE64_ENCODING: Final = "base64"
+# How many characters of base64 GitHub puts on a line of a file's content.
+_BASE64_LINE_LENGTH: Final = 60
+
+# What the contents API calls an entry of a directory, which is not what the
+# tree calls the same one.
+_LISTED_FILE_TYPE: Final = "file"
+_LISTED_DIRECTORY_TYPE: Final = "dir"
 
 _REFS_PREFIX: Final = "refs/heads/"
 
@@ -152,27 +161,51 @@ def list_the_tree(owner: str, repo: str, ref: str) -> JSONResponse:
 
 @app.get("/repos/{owner}/{repo}/contents/{path:path}")
 def read_one_file(owner: str, repo: str, path: str, ref: str = "main") -> JSONResponse:
-    """One file's content, base64 as the API sends it.
+    """One file's content, base64 as the API sends it: in lines, each ended.
 
-    Answers a blob sha too. Nothing reads it any more - the write tier stopped
-    needing it when a fix became one commit - but the field is part of what this
-    endpoint is, and a double that dropped it would let a caller start depending
-    on its absence.
+    Answers a blob sha too, the one git gives the content. Nothing reads it any
+    more - the write tier stopped needing it when a fix became one commit - but
+    the field is part of what this endpoint is, and a double that dropped it
+    would let a caller start depending on its absence.
+
+    A directory is answered as GitHub answers one: not refused, but listed, as
+    an array of what it holds directly. So a caller that asked for a file and
+    named a directory is handed a 200 with no content in it.
     """
     try:
         held = repository.files_at(ref)
     except NoSuchObject as absent:
         return _not_found(absent)
 
-    if path not in held:
+    if path in held:
+        return JSONResponse({
+            _PATH_FIELD: path,
+            _SHA_FIELD: blob_sha_of(held[path]),
+            _ENCODING_FIELD: _BASE64_ENCODING,
+            _CONTENT_FIELD: _in_lines(base64.b64encode(held[path].encode()).decode())
+        })
+
+    inside = [each.removeprefix(f"{path}/") for each in held if each.startswith(f"{path}/")]
+
+    if not inside:
         return _not_found(NoSuchObject(f"no file [{path}] at [{ref}]"))
 
-    return JSONResponse({
-        _PATH_FIELD: path,
-        _SHA_FIELD: repository.write_tree({path: held[path]}),
-        _ENCODING_FIELD: _BASE64_ENCODING,
-        _CONTENT_FIELD: base64.b64encode(held[path].encode()).decode()
-    })
+    return JSONResponse([
+        {
+            _NAME_FIELD: name,
+            _PATH_FIELD: f"{path}/{name}",
+            _TYPE_FIELD: _LISTED_FILE_TYPE if name in inside else _LISTED_DIRECTORY_TYPE
+        }
+        for name in sorted({each.split("/", 1)[0] for each in inside})
+    ])
+
+
+def _in_lines(encoded: str) -> str:
+    """Base64 broken into lines as GitHub breaks it, the last one ended too."""
+    return "".join(
+        f"{encoded[at:at + _BASE64_LINE_LENGTH]}\n"
+        for at in range(0, len(encoded), _BASE64_LINE_LENGTH)
+    )
 
 
 @app.get("/repos/{owner}/{repo}/tarball/{ref}")
@@ -207,6 +240,9 @@ def read_the_commit_a_ref_points_at(owner: str, repo: str, ref: str) -> JSONResp
     that also takes tags: the caller says `heads/main` precisely so a `main`
     tag cannot answer for the `main` branch. This double holds no tags, so the
     prefix is the caller's precision and nothing here has to act on it.
+
+    A ref naming nothing is a 422 here and a 404 everywhere else, as at GitHub:
+    this endpoint takes the ref for a malformed one rather than a missing one.
     """
     named = ref.removeprefix(_HEADS_PREFIX)
 
@@ -217,7 +253,7 @@ def read_the_commit_a_ref_points_at(owner: str, repo: str, ref: str) -> JSONResp
             else repository.tree_of(named) and named
         )
     except NoSuchObject as absent:
-        return _not_found(absent)
+        return _refused(absent)
 
     return JSONResponse({_SHA_FIELD: commit})
 
@@ -539,9 +575,9 @@ def _not_found(absent: Exception) -> JSONResponse:
     )
 
 
-def _refused(taken: Exception) -> JSONResponse:
+def _refused(invalid: Exception) -> JSONResponse:
     return JSONResponse(
-        {_MESSAGE_FIELD: str(taken)}, status_code=_UNPROCESSABLE_STATUS
+        {_MESSAGE_FIELD: str(invalid)}, status_code=_UNPROCESSABLE_STATUS
     )
 
 

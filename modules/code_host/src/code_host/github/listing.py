@@ -109,6 +109,10 @@ def read_repository_file(path: str,
     not exist concludes the module is empty and patches a file that is not the
     file.
 
+    Raises for a directory, and says it is one: GitHub answers it with a list of
+    what it holds rather than refusing it, and whoever asked can only do better
+    next time for knowing which it was.
+
     Raises for a file that is not text, too. A repository holds images and
     archives beside its source, and decoding one as UTF-8 yields replacement
     characters that reach a model looking like code.
@@ -123,12 +127,17 @@ def read_repository_file(path: str,
             timeout=REQUEST_TIMEOUT_SECONDS
         )
         response.raise_for_status()
-        answered: dict[str, Any] = response.json()
-        held = base64.b64decode(answered[CONTENT_FIELD])
+        answered: dict[str, Any] | list[Any] = response.json()
+        held = None if isinstance(answered, list) else base64.b64decode(answered[CONTENT_FIELD])
     except Exception as error:
         raise RepositoryUnreadable(
             f"could not read [{path}] at [{ref}]: {error}"
         ) from error
+
+    if held is None:
+        raise RepositoryUnreadable(
+            f"could not read [{path}] at [{ref}]: it is a directory, not a file"
+        )
 
     return _as_text(held, path)
 
