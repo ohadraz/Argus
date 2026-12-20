@@ -18,7 +18,7 @@
    `hx-preserve` carries the form through a redraw as it is, with the note
    half typed. It is matched by its id, which names the incident, so a newer
    incident's form is a new one and starts empty. #}
-<div id="resolve-slot" class="resolve-slot"{% if oob %} hx-swap-oob="true"{% endif %}>
+<div id="resolve-slot" class="resolve-slot"{% if oob | default(false) %} hx-swap-oob="true"{% endif %}>
   {% if incident.status.accepts_resolution() %}
   <form id="resolve-{{ incident.id }}"
         class="resolve-form"

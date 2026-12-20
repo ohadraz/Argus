@@ -4,7 +4,8 @@ What each route does with what arrives is `component/`'s. This is the one
 thing `an_app` refuses outright: a sender heard at `/webhooks/alerts` that it
 is not handed - which would otherwise start, and answer every alert posted
 there with a failure. And what a page is handed to read on (`a_moment_of`): a
-connection holding one read-only snapshot.
+connection holding one read-only snapshot. And what becomes of a page that
+names something it was not handed (`templates`): it fails.
 """
 
 from __future__ import annotations
@@ -22,10 +23,11 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import DatabaseSettings
-from core.models import CodeSearch
+from core.models import Alert, CodeSearch
+from jinja2 import UndefinedError
 from postgres import Connections, connect_from_env
 from push_source import PushSource
-from web_app.app import a_moment_of, an_app
+from web_app.app import a_moment_of, an_app, templates
 from web_app.pushes import PushSettings
 
 from web_app_test.framework.senders import AlertsAsArgusWritesThem
@@ -37,6 +39,11 @@ SOME_OTHER_SENDER = "some-other-sender"
 # inside a moment, as Postgres spells them.
 REPEATABLE_READ = "repeatable read"
 READ_ONLY = "on"
+
+DONT_CARE_ALERT = Alert(service="dont-care-service", alert_name="DontCareAlert")
+
+# `severity`, misspelt.
+A_MISSPELT_FIELD = "sevrity"
 
 
 class _Moment(NamedTuple):
@@ -62,6 +69,27 @@ def test_an_app_told_to_hear_unnamed_a_sender_it_was_not_handed_is_refused() -> 
         .then(all_of(
             an_error_was_raised(ValueError),
             the_error_mentioned(SOME_OTHER_SENDER)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("written", [
+    f"{{{{ alert.{A_MISSPELT_FIELD} }}}}",
+    f"{{{{ {A_MISSPELT_FIELD} }}}}"
+], ids=["a-field-of-what-it-was-handed", "a-name-of-its-own"])
+def test_a_page_naming_what_it_was_not_handed_fails_rather_than_leaving_it_out(
+    written: str
+) -> None:
+    Scenario() \
+        .given(
+            page := templates.env.from_string(written)
+        ) \
+        .when(
+            attempting(lambda: page.render(alert=DONT_CARE_ALERT))
+        ) \
+        .then(all_of(
+            an_error_was_raised(UndefinedError),
+            the_error_mentioned(A_MISSPELT_FIELD)
         ))
 
 

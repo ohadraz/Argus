@@ -38,6 +38,7 @@ from incident_record import (
     start_incident,
     the_incident_of_thread,
 )
+from jinja2 import StrictUndefined
 from narration import said_as_a_confidence, said_as_a_share, said_as_a_time
 from oncall_source import OnCallUnavailable
 from oncall_source.platform import (
@@ -341,6 +342,9 @@ type EndingAtAPersonsWord = Annotated[AtAPersonsWord, Depends(at_a_persons_word_
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
+# A name no route hands over fails the page, rather than printing as nothing
+# on one that otherwise looks right.
+templates.env.undefined = StrictUndefined
 
 # A time written the way the PDF writes it, so the pages and the file a manager
 # is sent never show one moment two ways. Every other figure the postmortem

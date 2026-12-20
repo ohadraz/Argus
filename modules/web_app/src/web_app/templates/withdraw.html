@@ -18,7 +18,7 @@
    `hx-preserve` carries the button through a redraw as it is, so one that is
    being answered stays switched off. It is matched by its id, which names the
    incident, so a newer incident's button is a new one. #}
-<div id="withdraw-slot" class="withdraw-slot"{% if oob %} hx-swap-oob="true"{% endif %}>
+<div id="withdraw-slot" class="withdraw-slot"{% if oob | default(false) %} hx-swap-oob="true"{% endif %}>
   {% if not incident.status.is_terminal() %}
   <button id="withdraw-{{ incident.id }}"
           class="withdraw"

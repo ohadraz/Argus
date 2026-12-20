@@ -39,7 +39,7 @@
      out-of-band swap in what it swaps in, and ignores it on a page it merely
      loaded - so rendering this inside the full page would leave two buttons on
      screen, the header's and this one. #}
-  {% if polled %}{% with oob = true %}{% include "resolve.html" %}{% include "withdraw.html" %}{% endwith %}{% endif %}
+  {% if polled | default(false) %}{% with oob = true %}{% include "resolve.html" %}{% include "withdraw.html" %}{% endwith %}{% endif %}
 
   {# The account of the work, beside the conclusions it produced. The walk says
      which candidate was blamed; this says how that was arrived at, and for a
