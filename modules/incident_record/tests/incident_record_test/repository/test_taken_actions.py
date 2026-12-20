@@ -36,10 +36,11 @@ from core.models import (
     TakenAction,
     UndoDescriptor,
     Undone,
+    UnreadableAction,
     UnreadVerdict,
     Verdict,
 )
-from core.stored import UNDO_DESCRIPTOR, Shapes, Stored
+from core.stored import SHIPPED, UNDO_DESCRIPTOR, NewerShape, Shapes, Stored
 from incident_record.repository import hypotheses, incidents, taken_actions
 from incident_record.repository.taken_actions import NoLongerOpen
 from postgres import connect_from_env
@@ -1521,6 +1522,117 @@ def test_a_change_written_in_an_older_shape_is_brought_up_before_it_is_read() ->
                     _at_the_step_s_entry(THE_ROLLBACK_AS_MADE)
                 )
             )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("what_stops_it", "progress", "undone", "newer"), [
+    ("undo_descriptor = '{}'", ActionProgress.PERFORMED, None, False),
+    (f"undo_shape = {SHIPPED.current(UNDO_DESCRIPTOR) + 1}", ActionProgress.PERFORMED, None, True),
+    ("undo_descriptor = '{}', undone = 'not-established'",
+     ActionProgress.PERFORMED, Undone.NOT_ESTABLISHED, False),
+    ("progress = 'a-word-yet-to-come'", None, None, True),
+    ("undone = 'a-word-yet-to-come'", ActionProgress.PERFORMED, None, True),
+    ("undone = 'a-word-yet-to-come', undo_descriptor = '{}'",
+     ActionProgress.PERFORMED, None, True)
+], ids=["nobody-can-read-it", "a-newer-release-wrote-it", "an-unwind-answered-it",
+        "a-progress-in-a-newer-word", "an-undoing-in-a-newer-word",
+        "a-newer-word-beside-what-nobody-can-read"])
+def test_an_action_that_cannot_be_read_comes_back_in_its_place_among_the_others(
+    what_stops_it: str, progress: ActionProgress | None, undone: Undone | None, *, newer: bool
+) -> None:
+    # For the cleanup, which puts back every change it can and says which it
+    # could not. What it needs to say so stands in columns of its own.
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, some_alert)
+        unreadable_id = _a_hypothesis_recorded_for(conn, incident_id)
+        readable_id = _a_hypothesis_recorded_for(conn, incident_id, rank=2)
+
+        Scenario() \
+            .given(
+                calling(lambda: _a_change_made(conn, incident_id, unreadable_id)),
+                calling(lambda: conn.execute(
+                    f"UPDATE action SET {what_stops_it} WHERE hypothesis_id = %s",
+                    (unreadable_id,)
+                )),
+                calling(lambda: taken_actions.claim(
+                    conn, incident_id, hypothesis_id=readable_id,
+                    action_type=RESTART_SERVICE, subject="kuki",
+                    at=DONT_CARE_INSTANT + timedelta(minutes=1)))
+            ) \
+            .when(
+                lambda: taken_actions.get_each_by_incident(conn, incident_id)
+            ) \
+            .then(
+                _the_first_cannot_be_read_and_the_second_can(
+                    readable_id, progress=progress, undone=undone,
+                    undone_is_unknown="undone = 'a-word-yet-to-come'" in what_stops_it,
+                    newer=newer)
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("column", ["progress", "undone"])
+def test_an_action_in_a_word_only_a_newer_argus_knows_is_left_to_that_argus(column: str) -> None:
+    # Argus alone writes both columns, so a word this release does not know is
+    # a newer one's. Raised as a row nobody can read, the incident's run would
+    # fail for good where a worker of that release could have carried it on.
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, some_alert)
+        hypothesis_id = _a_hypothesis_recorded_for(conn, incident_id)
+
+        Scenario() \
+            .given(
+                calling(lambda: _a_change_made(conn, incident_id, hypothesis_id)),
+                calling(lambda: conn.execute(
+                    f"UPDATE action SET {column} = 'a-word-yet-to-come' WHERE hypothesis_id = %s",
+                    (hypothesis_id,)
+                ))
+            ) \
+            .when(attempting(
+                lambda: taken_actions.get_by_incident(conn, incident_id)
+            )) \
+            .then(
+                an_error_was_raised(NewerShape)
+            )
+
+
+def _the_first_cannot_be_read_and_the_second_can(
+    readable_id: str,
+    *,
+    progress: ActionProgress | None,
+    undone: Undone | None,
+    undone_is_unknown: bool,
+    newer: bool
+) -> Assertion[list[TakenAction | UnreadableAction]]:
+    """The change `_a_change_made` made, as what stands of it unread, and then
+    the candidate's whose row can be read."""
+    def assertion(read_back: list[TakenAction | UnreadableAction]) -> bool:
+        match read_back:
+            case [UnreadableAction() as unread, TakenAction(hypothesis_id=second)]:
+                stands = (unread.subject, unread.has_a_way_back, unread.keeps_a_put_back,
+                          unread.progress, unread.undone, unread.undone_is_unknown,
+                          unread.unreadable.newer)
+            case _:
+                raise AssertionError(
+                    f"Expected an action that cannot be read and then one that can, "
+                    f"got {read_back}."
+                )
+
+        expected = ("io-shop", True, True, progress, undone, undone_is_unknown, newer)
+
+        if (stands, second) != (expected, readable_id):
+            raise AssertionError(
+                f"Expected the first to stand as {expected} and the second to be for "
+                f"[{readable_id}], got {stands} and [{second}]."
+            )
+
+        return True
+
+    return assertion
 
 
 @pytest.mark.integration

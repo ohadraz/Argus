@@ -28,7 +28,16 @@ from typing import cast
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from argus_testkit import Assertion, Kept, Scenario, all_of, calling, one_record_was_logged
+from argus_testkit import (
+    Assertion,
+    Kept,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+    one_record_was_logged,
+)
 from core import new_id
 from core.events import ChangeUndone, IncidentEvent
 from core.models import (
@@ -37,9 +46,11 @@ from core.models import (
     TakenAction,
     UndoDescriptor,
     Undone,
+    UnreadableAction,
     Verdict,
 )
 from core.replay import CallType, Replay, ReplayEntry
+from core.stored import NewerShape, Unreadable
 from mitigation import UndoAttempt
 from orchestrator import unwinding
 from orchestrator.unwinding import unwind_incident
@@ -306,6 +317,229 @@ def test_one_change_that_cannot_be_read_does_not_stop_the_others(
             _both_changes_were_attempted(undo),
             _both_were_reported(published)
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("progress", "said"), [
+    (ActionProgress.PERFORMED,
+     "was changed, and its record could not be read to put it back"),
+    (ActionProgress.CLAIMED,
+     "may have been changed, and its record could not be read to put it back"),
+    (None, "may have been changed, and its record could not be read to put it back")
+], ids=["made", "maybe-made", "progress-unknown"])
+def test_a_change_nobody_can_read_is_said_and_stops_none_of_the_others(
+    progress: ActionProgress | None,
+    said: str,
+    undo: MagicMock,
+    published: list[IncidentEvent],
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Raised at the first row, every other change of the incident's would stay
+    # in production, and nothing on its account would say so: a person who
+    # withdrew it would take it for tidy.
+    some_flag = "monthly-spend-feature"
+    a_change_that_can_be_read = _an_undo_descriptor_for("checkout-kill-switch")
+    undo.return_value = _restored("checkout-kill-switch")
+
+    Scenario() \
+        .given(
+            an_incident := _an_incident_of(
+                _an_unreadable_change_to(some_flag, progress=progress),
+                _a_taken_action_carrying(a_change_that_can_be_read)
+            )
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading(an_incident),
+                undo=undo,
+                acting_for=_acting_for_whichever,
+                record_undone=_saying_into(published)
+            )
+        ) \
+        .then(all_of(
+            _the_changes_put_back(undo, a_change_that_can_be_read),
+            _both_were_reported(published),
+            _the_report_names(published, Undone.NOT_ESTABLISHED),
+            _the_report_is_about(published, some_flag),
+            _the_report_says(published, said),
+            one_record_was_logged(caplog, _THE_UNWIND, logging.ERROR,
+                                  "change could not be put back: its record cannot be read",
+                                  values={"subject": some_flag})
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_a_newer_argus_wrote_is_left_to_a_later_try_once_the_rest_are_put_back(
+    undo: MagicMock, published: list[IncidentEvent]
+) -> None:
+    # A worker of that release can put it back, so the run has to be tried
+    # again - which the worker does for this failure. Not before the others are
+    # put back: no such worker may come.
+    a_change_that_can_be_read = _an_undo_descriptor_for("checkout-kill-switch")
+    undo.return_value = _restored("checkout-kill-switch")
+
+    Scenario() \
+        .given(
+            an_incident := _an_incident_of(
+                _an_unreadable_change_to("monthly-spend-feature", newer=True),
+                _a_taken_action_carrying(a_change_that_can_be_read)
+            )
+        ) \
+        .when(attempting(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading(an_incident),
+                undo=undo,
+                acting_for=_acting_for_whichever,
+                record_undone=_saying_into(published)
+            )
+        )) \
+        .then(all_of(
+            an_error_was_raised(NewerShape),
+            lambda _: _the_changes_put_back(undo, a_change_that_can_be_read)(None),
+            lambda _: _both_were_reported(published)(None)
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_nobody_can_read_is_said_once_however_many_passes_meet_it(
+    published: list[IncidentEvent]
+) -> None:
+    # Its row keeps what the first pass said of it, so the next says nothing
+    # again - and still leaves it to a later try.
+    Scenario() \
+        .given(
+            a_change_already_said := _an_unreadable_change_to(
+                _DONT_CARE_FLAG, newer=True, undone=Undone.NOT_ESTABLISHED)
+        ) \
+        .when(attempting(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading([a_change_already_said]),
+                undo=_an_undo_never_asked(),
+                acting_for=_acting_for_whichever,
+                record_undone=_saying_into(published)
+            )
+        )) \
+        .then(all_of(
+            an_error_was_raised(NewerShape),
+            lambda _: _nothing_was_reported(published)(None)
+        ))
+
+
+@pytest.mark.unit
+def test_an_unreadable_change_that_left_nothing_to_put_back_is_passed_over(
+    published: list[IncidentEvent]
+) -> None:
+    # Put back already, of a kind that leaves nothing, never made with nothing
+    # kept, or answered for with nothing kept: no release has anything to do
+    # for them, so none is said or waited for, whoever wrote its row.
+    Scenario() \
+        .given(
+            rows_passed_over := [
+                _an_unreadable_change_to(_DONT_CARE_FLAG, newer=True, undone=Undone.RESTORED),
+                _an_unreadable_change_to(_DONT_CARE_FLAG, newer=True, has_a_way_back=False),
+                _an_unreadable_change_to(_DONT_CARE_FLAG, newer=True, keeps_a_put_back=False,
+                                         progress=ActionProgress.NOT_PERFORMED),
+                _an_unreadable_change_to(_DONT_CARE_FLAG, newer=True, keeps_a_put_back=False,
+                                         undone_is_unknown=True)
+            ]
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading(rows_passed_over),
+                undo=_an_undo_never_asked(),
+                acting_for=_acting_for_whichever,
+                record_undone=_saying_into(published)
+            )
+        ) \
+        .then(
+            _nothing_was_reported(published)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("progress", "said"), [
+    (ActionProgress.PERFORMED, "was changed, and nothing was kept to put it back"),
+    (ActionProgress.CLAIMED, "may have been changed, and nothing was kept to put it back")
+], ids=["made", "maybe-made"])
+def test_an_unreadable_change_nothing_was_kept_for_is_said_as_any_other_and_not_waited_for(
+    progress: ActionProgress, said: str, published: list[IncidentEvent]
+) -> None:
+    # No release can put it back, so a later try would end as this one does -
+    # and the account would give a second reason for the same change.
+    Scenario() \
+        .given(
+            a_change_nothing_was_kept_for := _an_unreadable_change_to(
+                _DONT_CARE_FLAG, newer=True, keeps_a_put_back=False, progress=progress)
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading([a_change_nothing_was_kept_for]),
+                undo=_an_undo_never_asked(),
+                acting_for=_acting_for_whichever,
+                record_undone=_saying_into(published)
+            )
+        ) \
+        .then(all_of(
+            _the_report_names(published, Undone.NOT_ESTABLISHED),
+            _the_report_says(published, said)
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_answered_for_in_a_newer_word_is_left_to_the_argus_that_knows_it(
+    published: list[IncidentEvent]
+) -> None:
+    # The undo that wrote the word said its own line. Said again here, a change
+    # already settled would read as one that still stands, and the word that
+    # says otherwise would be written over.
+    Scenario() \
+        .given(
+            a_change_already_answered_for := _an_unreadable_change_to(
+                _DONT_CARE_FLAG, newer=True, undone_is_unknown=True)
+        ) \
+        .when(attempting(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading([a_change_already_answered_for]),
+                undo=_an_undo_never_asked(),
+                acting_for=_acting_for_whichever,
+                record_undone=_saying_into(published)
+            )
+        )) \
+        .then(all_of(
+            an_error_was_raised(NewerShape),
+            lambda _: _nothing_was_reported(published)(None)
+        ))
+
+
+@pytest.mark.unit
+def test_an_unreadable_attempt_that_kept_what_it_changed_on_the_way_is_said(
+    published: list[IncidentEvent]
+) -> None:
+    # It never performed its action, and its row still holds what would put
+    # something back - so something may be out there.
+    Scenario() \
+        .given(
+            an_attempt_cut_short := _an_unreadable_change_to(
+                _DONT_CARE_FLAG, progress=ActionProgress.NOT_PERFORMED)
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading([an_attempt_cut_short]),
+                undo=_an_undo_never_asked(),
+                acting_for=_acting_for_whichever,
+                record_undone=_saying_into(published)
+            )
+        ) \
+        .then(
+            _the_report_names(published, Undone.NOT_ESTABLISHED)
+        )
 
 
 @pytest.mark.unit
@@ -1043,12 +1277,41 @@ def _an_incident_that_discarded_cached_figures(service: str) -> list[TakenAction
     ]
 
 
-def _reading(recorded: list[TakenAction]) -> Callable[[str], list[TakenAction]]:
+def _reading(recorded: Sequence[TakenAction | UnreadableAction]) -> unwinding.TakenActionsOf:
     """The incident's own changes, as the unwind asks for them."""
-    def taken_actions_of(_incident_id: str) -> list[TakenAction]:
+    def taken_actions_of(_incident_id: str) -> Sequence[TakenAction | UnreadableAction]:
         return recorded
 
     return taken_actions_of
+
+
+def _an_incident_of(
+    *recorded: TakenAction | UnreadableAction
+) -> list[TakenAction | UnreadableAction]:
+    """An incident's own changes, whether or not each can be read."""
+    return list(recorded)
+
+
+def _an_unreadable_change_to(flag: str,
+                             *,
+                             newer: bool = False,
+                             has_a_way_back: bool = True,
+                             keeps_a_put_back: bool = True,
+                             progress: ActionProgress | None = ActionProgress.PERFORMED,
+                             undone: Undone | None = None,
+                             undone_is_unknown: bool = False) -> UnreadableAction:
+    """A change whose row could not be read - one a newer Argus wrote, where
+    `newer`, and otherwise one nobody can read."""
+    return UnreadableAction(
+        id=new_id(),
+        subject=flag,
+        has_a_way_back=has_a_way_back,
+        keeps_a_put_back=keeps_a_put_back,
+        progress=progress,
+        undone=undone,
+        undone_is_unknown=undone_is_unknown,
+        unreadable=Unreadable(why="dont care", newer=newer)
+    )
 
 
 def _a_taken_action_carrying(undo_descriptor: UndoDescriptor | None,

@@ -28,9 +28,7 @@ from typing import Final
 import psycopg
 from core import Fence, Holding, SettingsSlice, said_with_its_type, utc_now, was_lost
 from core.events import StatusChanged, publish
-from core.llm import ModelUnavailable
 from core.models import IncidentStatus
-from core.stored import NewerShape
 from core.telemetry import ARGUS_RUN_ID
 from incident_record import (
     NO_TRACE_CONTEXT,
@@ -47,6 +45,7 @@ from opentelemetry.trace import Tracer
 from postgres import Connections, fence
 from pydantic import BaseModel, ConfigDict
 
+from orchestrator.later_tries import A_LATER_TRY_MAY_PASS
 from orchestrator.renewing import between_renewals, keep_renewing
 
 logger = logging.getLogger(__name__)
@@ -63,11 +62,6 @@ type Unwind = Callable[[str], None]
 
 # What the span one claimed run is worked inside is called.
 RUN_SPAN: Final = "run"
-
-# What a later try of the same run may get past, with nothing wrong in the
-# incident: a model out of reach for now, and a row a newer Argus wrote, which
-# during an upgrade a worker of that release may be the next to claim.
-_A_LATER_TRY_MAY_PASS: Final = (ModelUnavailable, NewerShape)
 
 # How much longer each wait before trying again is than the one before.
 _EACH_WAIT_OVER_THE_LAST: Final = 5
@@ -283,7 +277,7 @@ def take_one_run(conn: psycopg.Connection,
         except Exception as failure:
             if was_lost(failure):
                 _the_run_was_lost()
-            elif isinstance(failure, _A_LATER_TRY_MAY_PASS) and not last_try:
+            elif isinstance(failure, A_LATER_TRY_MAY_PASS) and not last_try:
                 _requeue_to_try_again(conn, claimed, failure, trying_again,
                                       though_withdrawn=putting_back)
             else:

@@ -15,7 +15,7 @@ them.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from typing import Protocol
 
@@ -24,12 +24,14 @@ from core.models import (
     TakenAction,
     UndoDescriptor,
     Undone,
+    UnreadableAction,
     changes_something_persistent,
     leaves_something_to_put_back,
     the_identity_recorded,
 )
 from core.replay import Recorder, Replay
 from core.replay import nobody as records_nothing
+from core.stored import NewerShape
 from incident_record import (
     PublisherFor,
     events_into_connection,
@@ -45,8 +47,9 @@ logger = logging.getLogger(__name__)
 # Where the incident's own changes are read from. A seam because the process
 # this module is about - every change, in order, each one recorded - is
 # assertable without a database behind it, and is the whole of what can go
-# wrong here.
-type TakenActionsOf = Callable[[str], list[TakenAction]]
+# wrong here. Each in its place, one that cannot be read included, because what
+# cannot be put back has to be said.
+type TakenActionsOf = Callable[[str], Sequence[TakenAction | UnreadableAction]]
 
 
 class RecordUndone(Protocol):
@@ -115,11 +118,33 @@ def _changed_something_and_owed_nothing_back(taken_action: TakenAction) -> bool:
             and changes_something_persistent(recorded.action_type))
 
 
-def _a_change_nothing_was_kept_to_undo(taken_action: TakenAction) -> UndoAttempt | None:
+def _keeps_a_put_back(taken_action: TakenAction | UnreadableAction) -> bool:
+    """Whether the row holds what would put its change back, read or not."""
+    if isinstance(taken_action, UnreadableAction):
+        return taken_action.keeps_a_put_back
+
+    return taken_action.undo_descriptor is not None
+
+
+def _answered_in_a_newer_word(taken_action: TakenAction | UnreadableAction) -> bool:
+    """Whether some undo has answered for this change in a word this release
+    does not know - said on the account when it was written."""
+    return isinstance(taken_action, UnreadableAction) and taken_action.undone_is_unknown
+
+
+def _a_change_nothing_was_kept_to_undo(
+    taken_action: TakenAction | UnreadableAction
+) -> UndoAttempt | None:
     """What a change of a kind that leaves something behind came to, where it
     was or may have been made and nothing was kept to put it back - `None`
-    for every other row."""
-    if not taken_action.has_a_way_back or taken_action.undo_descriptor is not None:
+    for every other row.
+
+    Asked of a row that cannot be read too, by the columns that stand without
+    its descriptors: with nothing kept, no release can put the change back, so
+    what stopped the read is not what stands in the way."""
+    if (not taken_action.has_a_way_back
+            or _keeps_a_put_back(taken_action)
+            or _answered_in_a_newer_word(taken_action)):
         return None
 
     subject = taken_action.subject or ""
@@ -137,10 +162,40 @@ def _a_change_nothing_was_kept_to_undo(taken_action: TakenAction) -> UndoAttempt
     return None
 
 
+def _a_change_nobody_can_read(taken_action: UnreadableAction) -> UndoAttempt | None:
+    """What a change whose row cannot be read came to, where it keeps what
+    would put it back - `None` where nothing is kept, or where an undo has
+    already answered for it in words this release does not know.
+
+    Whatever its progress: an attempt that never performed its action may still
+    have kept what it changed on the way."""
+    if (not taken_action.has_a_way_back
+            or not taken_action.keeps_a_put_back
+            or _answered_in_a_newer_word(taken_action)):
+        return None
+
+    made = taken_action.its_change_was_made()
+
+    return UndoAttempt(
+        subject=taken_action.subject or "",
+        outcome=Undone.NOT_ESTABLISHED,
+        detail=f"{'was' if made else 'may have been'} changed, and its record could "
+               f"not be read to put it back"
+    )
+
+
+def _a_newer_argus_may_put_it_back(taken_action: UnreadableAction) -> bool:
+    """Whether a worker of a newer release could do for this change what this
+    one cannot: it wrote the row, and the row keeps what would put it back."""
+    return (taken_action.unreadable.newer
+            and taken_action.has_a_way_back
+            and taken_action.keeps_a_put_back)
+
+
 def taken_actions_from(connections: Connections) -> TakenActionsOf:
     """The incident's own changes, read through the connections given."""
 
-    return incident_reads_over(connections).actions
+    return incident_reads_over(connections).each_action
 
 
 def undone_recorded_through(connections: Connections,
@@ -220,6 +275,21 @@ def unwind_incident(incident_id: str,
     that happens to an incident, and a failure that took the remaining changes
     with it would leave more behind rather than less.
 
+    Nor does one change whose row cannot be read. It is said as not
+    established, once however many passes meet it, since nothing else would
+    tell anybody that it may still stand. Where a newer Argus wrote the row,
+    `NewerShape` is raised once every other change is dealt with: a worker of
+    that release can put this one back, so the run is tried again, and what
+    this pass settled the next passes over. Said by the first pass that meets
+    it rather than the last, so that it is on the account however the run ends.
+
+    Where such a row keeps nothing to put the change back, it is said as any
+    change nothing was kept for is, and nobody is waited for: no release could
+    put it back. And where an undo answered for it in a word only a newer
+    release knows, nothing is said or written over that word - the undo said
+    its own line - and the row is left to that release, which can tell whether
+    the change still stands.
+
     Every call a put-back makes keeps a receipt with `recorder`, under this
     incident (spec §4 principle 6): the undo is bound once for the process, so
     the incident's receipts are handed to it here, with each change. A
@@ -233,6 +303,7 @@ def unwind_incident(incident_id: str,
     what a second pass asks: a change kept as settled here is passed over there.
     """
     replay = Replay(incident_id, recorder)
+    written_by_a_newer_argus: list[str] = []
 
     for taken_action in taken_actions_of(incident_id):
         if taken_action.undone in _SETTLED:
@@ -247,6 +318,29 @@ def unwind_incident(incident_id: str,
                 outcome=unaccounted.outcome,
                 detail=unaccounted.detail
             ), automated_sync_put_back=unaccounted.automated_sync_put_back)
+
+            continue
+
+        if isinstance(taken_action, UnreadableAction):
+            unread = _a_change_nobody_can_read(taken_action)
+
+            if unread is not None:
+                logger.error("change could not be put back: its record cannot be read",
+                             extra={"subject": unread.subject,
+                                    "why": taken_action.unreadable.why})
+
+                if taken_action.undone is not Undone.NOT_ESTABLISHED:
+                    record_undone(taken_action.id, ChangeUndone(
+                        incident_id=incident_id,
+                        subject=unread.subject,
+                        outcome=unread.outcome,
+                        detail=unread.detail
+                    ), automated_sync_put_back=unread.automated_sync_put_back)
+
+            if _a_newer_argus_may_put_it_back(taken_action):
+                written_by_a_newer_argus.append(
+                    f"[{taken_action.subject or ''}]: {taken_action.unreadable.why}"
+                )
 
             continue
 
@@ -275,6 +369,10 @@ def unwind_incident(incident_id: str,
             outcome=attempt.outcome,
             detail=attempt.detail
         ), automated_sync_put_back=attempt.automated_sync_put_back)
+
+    if written_by_a_newer_argus:
+        raise NewerShape("changes a newer Argus recorded are still to be put back - "
+                         + "; ".join(written_by_a_newer_argus))
 
 
 def _said_in_the_log(attempt: UndoAttempt) -> None:

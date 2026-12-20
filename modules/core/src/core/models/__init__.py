@@ -204,6 +204,7 @@ from core.models.taken_action import (
     Claimed,
     SubjectOpen,
     TakenAction,
+    UnreadableAction,
 )
 from core.models.thread_message import (
     FailedSoFar,
@@ -432,6 +433,7 @@ __all__ = [
     "ServiceDependency",
     "Standing",
     "TakenAction",
+    "UnreadableAction",
     "Claimed",
     "ClaimedFix",
     "ClaimFix",

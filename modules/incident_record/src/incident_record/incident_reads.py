@@ -31,6 +31,7 @@ from core.models import (
     RunState,
     TakenAction,
     ThreadMessage,
+    UnreadableAction,
 )
 from postgres import Connections
 
@@ -83,7 +84,14 @@ class IncidentReads(Protocol):
         ...
 
     def actions(self, incident_id: str, /) -> list[TakenAction]:
-        """Every action stored against the incident, with what each reached."""
+        """Every action stored against the incident, with what each reached.
+        Raises where any of them cannot be read."""
+        ...
+
+    def each_action(self, incident_id: str, /) -> list[TakenAction | UnreadableAction]:
+        """Every action stored against the incident, one that cannot be read in
+        its place as what stopped it. For putting each of them back, never for
+        telling what was done."""
         ...
 
     def action_for(self, incident_id: str, hypothesis_id: str, /) -> TakenAction | None:
@@ -144,6 +152,9 @@ class _OnAConnection:
     def actions(self, incident_id: str, /) -> list[TakenAction]:
         return taken_actions.get_by_incident(self._conn, incident_id)
 
+    def each_action(self, incident_id: str, /) -> list[TakenAction | UnreadableAction]:
+        return taken_actions.get_each_by_incident(self._conn, incident_id)
+
     def action_for(self, incident_id: str, hypothesis_id: str, /) -> TakenAction | None:
         return taken_actions.get_action_for_hypothesis(self._conn, incident_id, hypothesis_id)
 
@@ -201,6 +212,10 @@ class _OverConnections:
     def actions(self, incident_id: str, /) -> list[TakenAction]:
         with self._connections() as conn:
             return incident_reads_on(conn).actions(incident_id)
+
+    def each_action(self, incident_id: str, /) -> list[TakenAction | UnreadableAction]:
+        with self._connections() as conn:
+            return incident_reads_on(conn).each_action(incident_id)
 
     def action_for(self, incident_id: str, hypothesis_id: str, /) -> TakenAction | None:
         with self._connections() as conn:

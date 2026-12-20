@@ -1,0 +1,18 @@
+"""Which failures a later try of the same run may get past.
+
+One list, because two things answer by it and have to agree: the worker, which
+requeues a run whose walk raised one, and a step of the walk that answers every
+other failure itself and has to let these through to the worker.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from core.llm import ModelUnavailable
+from core.stored import NewerShape
+
+# Nothing is wrong in the incident: a model out of reach for now, and a row a
+# newer Argus wrote, which during an upgrade a worker of that release may be
+# the next to claim.
+A_LATER_TRY_MAY_PASS: Final = (ModelUnavailable, NewerShape)

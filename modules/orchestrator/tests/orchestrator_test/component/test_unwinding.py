@@ -9,14 +9,24 @@ written in a savepoint of its own: it commits with the row, and it fails alone.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
 from core.events import ChangeUndone, IncidentEvent, Publisher
-from core.models import REVERT_FEATURE_FLAG, Alert, FlagUndo, Undone, Verdict
+from core.models import (
+    REVERT_FEATURE_FLAG,
+    Alert,
+    FlagUndo,
+    TakenAction,
+    Undone,
+    UnreadableAction,
+    Verdict,
+)
 from incident_record import events_into_connection
 from incident_record.repository import events, hypotheses, incidents, taken_actions
-from orchestrator.unwinding import undone_recorded_through
+from orchestrator.unwinding import taken_actions_from, undone_recorded_through
 from postgres import connect_from_env
 
 from orchestrator_test.framework.builders import a_determined_hypothesis
@@ -105,6 +115,49 @@ def test_whether_the_unwind_restored_a_change_s_sync_is_kept_on_its_row(
         .then(
             _the_row_keeps_its_sync_as(incident_id, expected=True)
         )
+
+
+@pytest.mark.component
+def test_a_change_nobody_can_read_is_among_those_the_unwind_is_handed(
+    a_clean_database: None
+) -> None:
+    # Where the record raised at it instead, the unwind would never hear of it
+    # or of any other change of the incident's.
+    incident_id, action_id = _a_change_a_withdrawn_walk_left()
+
+    Scenario() \
+        .given(
+            calling(lambda: _its_way_back_cannot_be_read(action_id))
+        ) \
+        .when(
+            lambda: taken_actions_from(connect_from_env)(incident_id)
+        ) \
+        .then(
+            _the_only_change_is_one_nobody_can_read(action_id)
+        )
+
+
+def _its_way_back_cannot_be_read(action_id: str) -> None:
+    """The change's row holding nothing its reader knows for a way back -
+    standing in for a row a step gone wrong left behind, which the repository
+    itself never writes."""
+    with connect_from_env() as conn:
+        conn.execute("UPDATE action SET undo_descriptor = '{}' WHERE id = %s", (action_id,))
+
+
+def _the_only_change_is_one_nobody_can_read(
+    action_id: str
+) -> Assertion[Sequence[TakenAction | UnreadableAction]]:
+    def assertion(handed: Sequence[TakenAction | UnreadableAction]) -> bool:
+        if [(each.id, type(each)) for each in handed] != [(action_id, UnreadableAction)]:
+            raise AssertionError(
+                f"Expected the unwind to be handed the change [{action_id}] as one nobody "
+                f"can read, it was handed {handed}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _a_change_a_withdrawn_walk_left() -> tuple[str, str]:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, assert_never
@@ -11,6 +12,7 @@ from core.models.action import UnreadVerdict, Verdict
 from core.models.planned import Planned
 from core.models.undo_descriptor import UndoDescriptor
 from core.models.undone import Undone
+from core.stored import Unreadable
 
 
 class ActionProgress(StrEnum):
@@ -218,3 +220,36 @@ class TakenAction(BaseModel):
             return Verdict(column)
         except ValueError:
             return UnreadVerdict(column)
+
+
+@dataclass(frozen=True)
+class UnreadableAction:
+    """An action whose row a reader could not read, and what of the row stands
+    without it.
+
+    For a reader that has to answer for every change an incident made, one it
+    cannot read included: the cleanup puts back the others and says this one
+    may still stand. Never for telling what the incident did, which is told
+    wrong with an action missing.
+
+    What stopped the read is nearly always a descriptor, which is a dump; the
+    rest are columns of their own. `progress` and `undone` are `None` too where
+    the column holds a word this reader does not know.
+    """
+
+    id: str
+    subject: str | None
+    has_a_way_back: bool
+    # Whether the row holds what would put the change back, read or not.
+    keeps_a_put_back: bool
+    progress: ActionProgress | None
+    undone: Undone | None
+    # Whether `undone` holds a word this reader does not know: some undo has
+    # answered for this change and said so, in a newer release's words.
+    undone_is_unknown: bool
+    unreadable: Unreadable
+
+    def its_change_was_made(self) -> bool | None:
+        """Whether this row's change was made, as its progress says - nobody
+        can say, where its progress is not known either."""
+        return self.progress.its_change_was_made() if self.progress is not None else None

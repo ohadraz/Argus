@@ -19,9 +19,9 @@ from core.models import (
     ThreadMessage,
     WhatArgusDid,
 )
-from core.stored import NewerShape
 from incident_record import IsStillWanted
 
+from orchestrator.later_tries import A_LATER_TRY_MAY_PASS
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.ports import (
     ClaimFixFor,
@@ -126,13 +126,14 @@ def codefix_node(state: IncidentState,
     interrupted attempt's lines taken back like any step's - pushes the claim
     rather than asking the model for another patch.
 
-    `last_try` is asked once a row a newer Argus wrote stops the agent: on the
+    `last_try` is asked once the agent is stopped by what a later try may get
+    past: a model out of reach for now, or a row a newer Argus wrote. On the
     run's last try the step says the fix could not be proposed and the walk
-    goes on, since no later try is coming to read that row. Where the row is
-    the fix claim, the incident is then written up; where it is one of what
-    Argus did, the next step reads the same rows and the run fails there. On
-    any other try it raises, and the run is tried again. Never the last, unless
-    whoever assembled the walk says.
+    goes on, since no later try is coming. The incident is then written up,
+    except where the row is one of what Argus did: the next step reads the same
+    rows, and the run fails there. On any other try it raises, and the run is
+    tried again from this step, the model asked afresh unless a fix was already
+    claimed. Never the last, unless whoever assembled the walk says.
     """
     narrator = Narrator(state.incident_id, publisher)
 
@@ -230,13 +231,13 @@ def codefix_node(state: IncidentState,
         # Except a lost run, which is neither: the incident is another claim's
         # walk, and anything said of the fix here would be said for it.
         #
-        # And except a row a newer Argus wrote - the claim of a fix, or what
-        # was done - which a worker of that release can read: said as a fix
-        # that could not be proposed, one it had claimed never would be. Not on
-        # the run's last try, which has no such worker to wait for: raised
-        # there, a claim would cost the incident its write-up as well as its
-        # fix.
-        if was_lost(error) or (isinstance(error, NewerShape) and not last_try()):
+        # And except what a later try may get past: a model out of reach for
+        # now, and a row a newer Argus wrote - the claim of a fix, or what was
+        # done - which a worker of that release can read. Said as a fix that
+        # could not be proposed, it never would be. Not on the run's last try,
+        # which has nothing to wait for: raised there, either would cost the
+        # incident its write-up as well as its fix.
+        if was_lost(error) or (isinstance(error, A_LATER_TRY_MAY_PASS) and not last_try()):
             raise
 
         logger.warning("fix could not be proposed", exc_info=True)

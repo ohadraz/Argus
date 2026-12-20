@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Any, Final, assert_never
 
 import psycopg
@@ -17,11 +18,12 @@ from core.models import (
     TakenAction,
     UndoDescriptor,
     Undone,
+    UnreadableAction,
     Verdict,
     leaves_something_to_put_back,
     the_kind,
 )
-from core.stored import SHIPPED, UNDO_DESCRIPTOR, Shapes, up_to_date
+from core.stored import SHIPPED, UNDO_DESCRIPTOR, NewerShape, Shapes, Unreadable, up_to_date
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
@@ -40,6 +42,10 @@ _COLUMNS: Final = (
     "undone, automated_sync_put_back, plan, plan_shape, since, performed_at, "
     "put_back_because"
 )
+
+# The columns that hold one word of a vocabulary only Argus writes, so a word
+# a reader does not know is a newer release's.
+_WORDS_OF: Final[Mapping[str, type[StrEnum]]] = {"progress": ActionProgress, "undone": Undone}
 
 
 class NoLongerOpen(Enum):
@@ -597,6 +603,24 @@ def get_by_incident(conn: psycopg.Connection,
     one cannot be: an incident's actions read in part would be told wrong, and
     a put-back read wrong would put back the wrong thing.
     """
+    return [_an_action(row, shapes) for row in _the_rows_of(conn, incident_id)]
+
+
+def get_each_by_incident(conn: psycopg.Connection,
+                         incident_id: str,
+                         shapes: Shapes = SHIPPED) -> list[TakenAction | UnreadableAction]:
+    """Everything the walk did during an incident, in the order it did it, each
+    action that cannot be read in its place as what stopped it.
+
+    For the cleanup, which puts back every change it can: raised at one, every
+    other change of the incident's would be left standing with it.
+    """
+    return [_an_action_or_what_stopped_it(row, shapes)
+            for row in _the_rows_of(conn, incident_id)]
+
+
+def _the_rows_of(conn: psycopg.Connection, incident_id: str) -> list[dict[str, Any]]:
+    """The incident's action rows, in the order the actions were taken."""
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             f"SELECT {_COLUMNS} "
@@ -605,9 +629,8 @@ def get_by_incident(conn: psycopg.Connection,
             "ORDER BY taken_at",
             (incident_id,)
         )
-        rows = cursor.fetchall()
 
-    return [_an_action(row, shapes) for row in rows]
+        return cursor.fetchall()
 
 
 def _as_column(undo_descriptor: UndoDescriptor | None) -> Jsonb | None:
@@ -624,7 +647,13 @@ def _the_shape_of(undo_descriptor: UndoDescriptor | None) -> int | None:
 
 def _an_action(row: dict[str, Any], shapes: Shapes) -> TakenAction:
     """The action a row of `_COLUMNS` holds, each descriptor brought up to
-    date before it is read."""
+    date before it is read.
+
+    Raises `NewerShape` at a word it does not know in `progress` or `undone`,
+    as at a shape it does not. Asked before the descriptors are read, so such
+    a row is left to the release that knows the word whatever they hold.
+    """
+    _refuse_a_newer_word(row)
     plan_shape = row.pop("plan_shape")
     undo_shape = row.pop("undo_shape")
 
@@ -633,6 +662,46 @@ def _an_action(row: dict[str, Any], shapes: Shapes) -> TakenAction:
         "plan": _brought_up(row["plan"], plan_shape, shapes),
         "undo_descriptor": _brought_up(row["undo_descriptor"], undo_shape, shapes)
     })
+
+
+def _an_action_or_what_stopped_it(row: dict[str, Any],
+                                  shapes: Shapes) -> TakenAction | UnreadableAction:
+    """The action a row holds, or what stopped it being read.
+
+    Any failure, not a list of them, as an event's is (`events`): what a row
+    written by another release or a step gone wrong raises is not known in
+    advance.
+    """
+    try:
+        return _an_action(dict(row), shapes)
+    except Exception as failure:
+        return UnreadableAction(
+            id=str(row["id"]),
+            subject=row["subject"],
+            has_a_way_back=row["has_a_way_back"],
+            keeps_a_put_back=row["undo_descriptor"] is not None,
+            progress=_if_known(ActionProgress, row["progress"]),
+            undone=(undone := _if_known(Undone, row["undone"])),
+            undone_is_unknown=undone is None and row["undone"] is not None,
+            unreadable=Unreadable.of(failure)
+        )
+
+
+def _refuse_a_newer_word(row: dict[str, Any]) -> None:
+    """Raises `NewerShape` where a column of `_WORDS_OF` holds a word this
+    reader does not know."""
+    for column, words in _WORDS_OF.items():
+        stored = row[column]
+
+        if stored is not None and _if_known(words, stored) is None:
+            raise NewerShape(
+                f"[{stored}] as an action's [{column}], which this reader does not know"
+            )
+
+
+def _if_known[Word: StrEnum](words: type[Word], stored: str | None) -> Word | None:
+    """The word a column holds, or `None` where it holds none of `words`."""
+    return next((word for word in words if word == stored), None)
 
 
 def _brought_up(descriptor: Any, shape: int | None, shapes: Shapes) -> Any:

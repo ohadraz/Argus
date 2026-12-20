@@ -33,6 +33,7 @@ from codefix_agent.proposing import FixDeclined, FixNotAnswered, FixNotProposed,
 from core import RunLost
 from core.budget import StillWanted, wanted_throughout
 from core.events import FixAttempted, IncidentEvent
+from core.llm import ModelUnavailable
 from core.models import (
     REVERT_FEATURE_FLAG,
     ActionIdentity,
@@ -85,6 +86,12 @@ THE_ALERT_FIRED_AT = datetime(2026, 9, 27, 9, 20, tzinfo=UTC)
 AN_EARLIER_REVISION = "65279ee05d2cfae49802712847428bc55e794bb3"
 THE_REVISION_THAT_RAN = "383534e9bb182bb778e01fd22ba63f88885362e3"
 A_LATER_REVISION = "4c810f22894e612ced87f5ee3f3062dfeb785050"
+
+# What stops Code-Fix and a later try of the run may get past.
+WHAT_A_LATER_TRY_MAY_PASS = pytest.mark.parametrize("stopped_by", [
+    NewerShape("shape 2 of [fix-claim], and this reader knows up to 1"),
+    ModelUnavailable("the model could not be reached for now")
+], ids=["a-claim-a-newer-argus-wrote", "a-model-out-of-reach"])
 
 
 @pytest.mark.unit
@@ -184,43 +191,44 @@ def test_a_proposal_stopped_because_the_run_was_lost_is_not_said_as_a_failed_fix
 
 
 @pytest.mark.unit
-def test_a_claim_a_newer_argus_wrote_is_not_said_as_a_failed_fix() -> None:
-    # A worker of that release can read the fix it claimed, and propose it.
-    # Said as a fix that could not be proposed, the walk would go on and nobody
-    # would. The worker is the one that answers it, by trying the run again.
+@WHAT_A_LATER_TRY_MAY_PASS
+def test_what_a_later_try_may_get_past_is_not_said_as_a_failed_fix(stopped_by: Exception) -> None:
+    # A worker of the newer release can read the fix it claimed, and a model
+    # out of reach now may answer in a minute. Said as a fix that could not be
+    # proposed, the walk would go on and nobody would propose it. The worker is
+    # the one that answers it, by trying the run again.
     Scenario() \
         .given(
             an_incident_being_fixed := _an_incident_in(IncidentStatus.FIXING),
-            an_agent_that_met_a_newer_claim := _an_agent_that_fails(
-                NewerShape("shape 2 of [fix-claim], and this reader knows up to 1")
-            )
+            an_agent_stopped_for_now := _an_agent_that_fails(stopped_by)
         ) \
         .when(attempting(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_that_met_a_newer_claim)
+            lambda: codefix_node(an_incident_being_fixed, an_agent_stopped_for_now)
         )) \
         .then(
-            an_error_was_raised(NewerShape)
+            an_error_was_raised(type(stopped_by))
         )
 
 
 @pytest.mark.unit
-def test_a_claim_a_newer_argus_wrote_is_said_as_a_failed_fix_on_the_run_s_last_try() -> None:
-    # No later try is coming, so no worker of that release will read the claim.
-    # Raised here, it would cost the incident its write-up as well as its fix.
-    some_failure = "shape 2 of [fix-claim], and this reader knows up to 1"
-
+@WHAT_A_LATER_TRY_MAY_PASS
+def test_what_a_later_try_may_get_past_is_said_as_a_failed_fix_on_the_last_one(
+    stopped_by: Exception
+) -> None:
+    # No later try is coming. Raised here, it would cost the incident its
+    # write-up as well as its fix.
     Scenario() \
         .given(
             an_incident_being_fixed := _an_incident_in(IncidentStatus.FIXING),
-            an_agent_that_met_a_newer_claim := _an_agent_that_fails(NewerShape(some_failure))
+            an_agent_stopped_for_now := _an_agent_that_fails(stopped_by)
         ) \
         .when(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_that_met_a_newer_claim,
+            lambda: codefix_node(an_incident_being_fixed, an_agent_stopped_for_now,
                                  last_try=lambda: True)
         ) \
         .then(all_of(
             the_updates_carry("fix_found", expected=False),
-            _the_narration_mentions(some_failure)
+            _the_narration_mentions(str(stopped_by))
         ))
 
 
