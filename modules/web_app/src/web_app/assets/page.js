@@ -1,0 +1,377 @@
+// The page asks for the incident every two seconds, and almost every answer is
+// identical to what is already on screen - an investigation does something new
+// every few seconds at best. Swapping anyway replaces every element, and a
+// replaced element is a new element: a table being read jumps back to its
+// first row, a minute somebody followed a link to scrolls out of sight, and
+// the status badge starts its pulse over from the beginning.
+//
+// So the fragment carries a version of what it says, and a reply that says the
+// same thing is not swapped at all. That is the whole fix: the page stops
+// moving unless the incident does.
+//
+// Listeners go on `document` rather than `document.body`, because this runs in
+// the head where there is not a body yet - and a listener added to `null` is
+// the failure that made the two-second jump look unfixable.
+(function () {
+  var scrolled = {};
+  var focused = null;
+
+  function frames(fn) {
+    document.querySelectorAll('[data-scroll]').forEach(fn);
+  }
+
+  document.addEventListener('htmx:beforeSwap', function (event) {
+    var target = event.detail.target;
+    var arriving = /data-version="([^"]*)"/.exec(event.detail.serverResponse || '');
+
+    if (target && arriving && target.getAttribute('data-version') === arriving[1]) {
+      event.detail.shouldSwap = false;
+      return;
+    }
+
+    // A real change, so the frames are about to be rebuilt: remember where the
+    // reader was in each, and whether they were following the end of it.
+    // Keyed by name rather than by position, because the evidence tables
+    // appear as the first metrics and the first logs arrive, and an index
+    // would hand the logs the metrics' position.
+    frames(function (frame) {
+      scrolled[frame.dataset.scroll] = {
+        top: frame.scrollTop,
+        following: atTheEnd(frame),
+      };
+    });
+
+    focused = document.activeElement;
+  });
+
+  document.addEventListener('htmx:afterSwap', function () {
+    // A different incident is a different page: the tables are somebody else's
+    // now, and putting the reader back where they were in the last one leaves
+    // them halfway down an unrelated story. So the view starts over.
+    if (theIncidentChanged()) {
+      scrolled = {};
+      window.scrollTo(0, 0);
+      say('refusal', '');
+    }
+
+    frames(restore);
+    elapse();
+    announceTheStatus();
+    // A browser without `moveBefore` takes the focus from a control the redraw
+    // carried over as it was.
+    giveTheFocusBackTo(focused);
+  });
+
+  // htmx drops a failed reply without a word, so a page whose server has died
+  // looks like one with nothing new to say: "live", and a clock still running.
+  // What went wrong is said in the two lines at the foot of the window.
+  //
+  // `loadend` on the request itself, because it comes however the request
+  // ends. htmx's own event is sent from the element that asked, and never gets
+  // here once a redraw has taken that element off the page.
+  var answeredAt = new Date();
+
+  document.addEventListener('htmx:beforeRequest', function (event) {
+    var reply = event.detail.xhr;
+
+    if (event.detail.requestConfig.verb === 'get') {
+      reply.addEventListener('loadend', function () { heard(wentThrough(reply)); });
+      return;
+    }
+
+    var pressed = document.activeElement;
+    var about = showing;
+
+    // Emptied as a control is pressed, so the same refusal twice is said twice.
+    say('refusal', '');
+
+    reply.addEventListener('loadend', function () {
+      if (!wentThrough(reply)) { say('refusal', whyNot(reply, about)); }
+
+      // A control is switched off while it is being answered, and a browser
+      // takes the focus from what is switched off.
+      giveTheFocusBackTo(pressed);
+    });
+  });
+
+  // By the status rather than by htmx's `successful`, which it leaves unset on
+  // a reply that has the page reload - what "resolved" is answered with.
+  function wentThrough(reply) {
+    return reply.status >= 200 && reply.status < 300;
+  }
+
+  // Unless the reader has moved on to something else meanwhile.
+  function giveTheFocusBackTo(control) {
+    if (control && control.isConnected && document.activeElement === document.body) {
+      control.focus();
+    }
+  }
+
+  function heard(answered) {
+    if (answered) { answeredAt = new Date(); }
+
+    document.documentElement.classList.toggle('stale', !answered);
+    // On the page's own clock, which is UTC everywhere else on it.
+    say('connection', answered ? '' : 'This page has not been able to update since ' +
+        answeredAt.toISOString().slice(11, 19) + ' UTC. What it shows may be out of date.');
+  }
+
+  // Only a 4xx is certainly "not done". After a crash or a lost connection the
+  // press may have gone through, and the incident's status is what says whether
+  // it did - on this page only while it shows that incident and still asks.
+  function whyNot(reply, about) {
+    if (reply.status >= 400 && reply.status < 500) {
+      return 'Not done: ' + theReasonIn(reply) + '.';
+    }
+
+    if (about !== showing) {
+      return 'Argus did not confirm this for incident #' + about.slice(0, 8) +
+             '. The page of that incident will say whether it was done.';
+    }
+
+    return 'Argus did not confirm this. ' + (document.querySelector('[hx-get]')
+      ? 'The status on this page will say whether it was done.'
+      : 'Reload the page to see whether it was done.');
+  }
+
+  function theReasonIn(reply) {
+    try {
+      return JSON.parse(reply.responseText).detail;
+    } catch (notArguss) {
+      return 'it was refused, with no reason given';
+    }
+  }
+
+  // Written only when it changes, or a screen reader repeats it on every poll.
+  function say(id, words) {
+    var line = document.getElementById(id);
+
+    if (line.textContent !== words) { line.textContent = words; }
+  }
+
+  // Somebody who cannot see the badge is told when it changes, and is told
+  // that alone: the timeline read out would be read out whole every time.
+  // Nothing is said of the status a page opens with, which is on it to read.
+  var announced = null;
+
+  document.addEventListener('DOMContentLoaded', function () { announced = theStatusShown(); });
+
+  function announceTheStatus() {
+    var status = theStatusShown();
+
+    if (status === null || status === announced) { return; }
+
+    announced = status;
+    say('announcement', status);
+  }
+
+  // With the incident's name, because the front page moves to a newer one.
+  function theStatusShown() {
+    var badge = document.querySelector('#now .status, #walk .status');
+
+    return badge && document.querySelector('h1').textContent.trim() + ': ' + badge.textContent;
+  }
+
+  // The incident the front page is showing, and null on every other page.
+  var showing = null;
+
+  // Asked once as the page opens, so the first redraw has one to compare with.
+  document.addEventListener('DOMContentLoaded', theIncidentChanged);
+
+  function theIncidentChanged() {
+    var shown = document.querySelector('[data-live-incident]');
+    var now = shown ? shown.dataset.liveIncident : null;
+    var changed = showing !== null && now !== showing;
+
+    showing = now;
+
+    return changed;
+  }
+
+  // How close to the bottom still counts as following the newest row. A few
+  // pixels of slack, because a table is rarely scrolled to exactly its last
+  // pixel and a reader who meant to be at the end should not be treated as
+  // having left it.
+  var STILL_AT_THE_END = 40;
+
+  function atTheEnd(frame) {
+    return frame.scrollHeight - frame.scrollTop - frame.clientHeight <= STILL_AT_THE_END;
+  }
+
+  // A table follows its newest row until the reader looks away from it, and
+  // starts following again the moment they scroll back to the end. That is the
+  // whole rule, and it is the shop console's rule too: what is happening now
+  // is at the bottom, so being at the bottom means wanting to see it - and
+  // being anywhere else means reading something, which nothing should
+  // interrupt.
+  function restore(frame) {
+    var was = scrolled[frame.dataset.scroll];
+
+    if (was === undefined || was.following) {
+      frame.scrollTop = frame.scrollHeight;
+      return;
+    }
+
+    frame.scrollTop = was.top;
+  }
+
+  document.addEventListener('DOMContentLoaded', function () { frames(restore); });
+
+  // The elapsed time is a clock, not a fact about the incident, so the browser
+  // counts it: kept on the server it would change on every poll, every poll
+  // would be a change, and nothing above would ever skip a swap. It also reads
+  // better - seconds that advance one at a time rather than two at a time.
+  function elapse() {
+    document.querySelectorAll('.elapsed[data-opened]').forEach(function (shown) {
+      var opened = Date.parse(shown.dataset.opened);
+      var ended = shown.dataset.finished ? Date.parse(shown.dataset.finished) : Date.now();
+      var seconds = Math.max(0, Math.floor((ended - opened) / 1000));
+
+      shown.textContent = Math.floor(seconds / 60) + ':' +
+                          String(seconds % 60).padStart(2, '0');
+    });
+
+    document.querySelectorAll('.since[data-since]').forEach(function (shown) {
+      var said = howLongAgo(Date.now() - Date.parse(shown.dataset.since));
+
+      if (shown.textContent !== said) { shown.textContent = said; }
+    });
+  }
+
+  // A run goes on reading as "live" while nothing is working on it: its worker
+  // has stopped, or the model cannot be reached. So once a step is later than
+  // they usually are, the page says how long ago the last one was.
+  var WORTH_SAYING = 30;
+
+  function howLongAgo(milliseconds) {
+    var seconds = Math.floor(milliseconds / 1000);
+
+    if (seconds < WORTH_SAYING) { return ''; }
+
+    return 'last step ' + (seconds < 60 ? seconds + ' s'
+                                        : Math.floor(seconds / 60) + ' min') + ' ago';
+  }
+
+  document.addEventListener('DOMContentLoaded', elapse);
+  setInterval(elapse, 1000);
+
+  // The masthead shrinks once the page has been scrolled, and comes back at
+  // the top. One class, so the sizes stay in the stylesheet with the rest.
+  //
+  // Two thresholds rather than one: it has to be scrolled well past the point
+  // where it shrank before it grows again, so a scroll that hovers around the
+  // threshold does not toggle it on every pixel.
+  var SHRINK_PAST = 96;
+  var GROW_BEFORE = 24;
+
+  function fitTheMasthead() {
+    var masthead = document.querySelector('header');
+
+    if (!masthead) return;
+
+    var compact = masthead.classList.contains('compact');
+
+    if (window.scrollY > SHRINK_PAST) { compact = true; }
+    if (window.scrollY < GROW_BEFORE) { compact = false; }
+
+    masthead.classList.toggle('compact', compact);
+    // The line under it - the alert, the status, the elapsed time - sticks
+    // directly below, and the masthead changes height when it shrinks. So its
+    // height is measured and published rather than written into the
+    // stylesheet, where it would be right at one size and wrong at the other.
+    document.documentElement.style.setProperty(
+      '--masthead', masthead.getBoundingClientRect().height + 'px'
+    );
+
+    // The line itself covers what is linked to as much as the masthead does,
+    // and it is a different height once it wraps. Not every page has one.
+    var line = document.querySelector('.alert');
+
+    document.documentElement.style.setProperty(
+      '--header-line', (line ? line.getBoundingClientRect().height : 0) + 'px'
+    );
+  }
+
+  // A table in a frame has a heading of its own that sticks, as tall as its
+  // longest column name wraps to: three lines, for the metrics on a small screen.
+  //
+  // Written on the table and not on its frame: the frame has an id, and a moment
+  // after a redraw htmx puts the style of whatever has one back to what was sent.
+  function fitTheHeadings() {
+    document.querySelectorAll('.scroll > table').forEach(function (table) {
+      table.style.setProperty(
+        '--heading', table.querySelector('thead th').getBoundingClientRect().height + 'px'
+      );
+    });
+  }
+
+  // Any of them can change height with no scroll to say so: the masthead over
+  // the moments it takes to shrink, the line when words that come and go take it
+  // to a second one, a heading as its columns fill. So they are measured again
+  // whenever their height changes, and what a poll has swapped in is new to watch.
+  function fitWhatSticks() {
+    fitTheMasthead();
+    fitTheHeadings();
+  }
+
+  var resized = new ResizeObserver(fitWhatSticks);
+
+  function watchWhatSticks() {
+    // At once as well, because a page opened at a row is scrolled to it before
+    // the first change of height is reported.
+    fitWhatSticks();
+    resized.disconnect();
+    document.querySelectorAll('header, .alert, .scroll thead th:first-child').forEach(function (each) {
+      resized.observe(each, {box: 'border-box'});
+    });
+  }
+
+  // The space the page keeps for the masthead: its *full* height, whatever
+  // height it is currently wearing.
+  //
+  // This is what makes the shrinking work at all. The masthead is out of the
+  // flow, and the room left for it never changes - so shrinking it cannot
+  // shorten the document. A masthead that shortened the document pulled the
+  // scroll position up with it, which took the page back under the threshold,
+  // which grew it again: the flicker that looked like the shrinking simply not
+  // working. Nothing about thresholds could have fixed that; the page has to
+  // stop moving when the masthead does.
+  //
+  // Measured rather than written down, because the height is a photograph's
+  // aspect ratio times a viewport-relative width, and the class is taken off
+  // to measure it because it is the full height that is being reserved.
+  function reserveTheMasthead() {
+    var masthead = document.querySelector('header');
+
+    if (!masthead) return;
+
+    var compact = masthead.classList.contains('compact');
+
+    // No transition while it is measured, or the height read back is whatever
+    // the animation happened to be passing through.
+    masthead.classList.add('measuring');
+    masthead.classList.remove('compact');
+
+    var full = masthead.getBoundingClientRect().height;
+
+    masthead.classList.toggle('compact', compact);
+    masthead.getBoundingClientRect();
+    masthead.classList.remove('measuring');
+
+    document.documentElement.style.setProperty('--masthead-full', full + 'px');
+  }
+
+  function fitAndReserve() {
+    reserveTheMasthead();
+    fitTheMasthead();
+  }
+
+  document.addEventListener('DOMContentLoaded', fitAndReserve);
+  // The artwork decides the full height and is not measurable until it has
+  // loaded, so the reservation is taken again once it has.
+  window.addEventListener('load', fitAndReserve);
+  document.addEventListener('DOMContentLoaded', watchWhatSticks);
+  document.addEventListener('htmx:afterSwap', watchWhatSticks);
+  window.addEventListener('scroll', fitTheMasthead, {passive: true});
+  window.addEventListener('resize', fitAndReserve, {passive: true});
+})();

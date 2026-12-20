@@ -2,7 +2,7 @@
 
 A redraw replaces every element, and takes the reader's focus, their selection
 and the row they followed a link to with it. So a polled page carries a version
-of what it says, and the script in `base.html` skips a reply at the version
+of what it says, and the page's script skips a reply at the version
 already on screen. These hold the two halves of that: the version stands still
 while nothing happens, and moves when something does.
 """
@@ -30,8 +30,7 @@ WHAT_THE_HISTORY_POLLS: Final = "/history/list"
 # The `data-` attribute a polled page carries its version in.
 THE_VERSION: Final = "version"
 
-# Where on the page it is looked for. Never in the head, whose script names the
-# attribute too.
+# Where on the page it is looked for.
 THE_BODY: Final = ".//body"
 
 

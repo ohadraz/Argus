@@ -1,4 +1,4 @@
-"""What the script in `base.html` does, in the browser it is written for.
+"""What the page's own script, `assets/page.js`, does, in the browser it is written for.
 
 The page asks every two seconds, and the script is what keeps that from getting
 in a reader's way, and what says so when Argus does not answer or refuses. The

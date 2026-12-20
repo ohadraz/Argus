@@ -17,7 +17,6 @@ from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request, Response
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from incident_record import (
     Accepted,
@@ -62,6 +61,7 @@ from repository_index.records import record_pushed
 from starlette.exceptions import HTTPException as AnyHTTPException
 
 from web_app import reads
+from web_app.assets_served import FreshAssets
 from web_app.chat import receive_chat_delivery
 from web_app.formatting import from_markdown, marked_up, with_references
 from web_app.oncall import receive_delivery
@@ -146,10 +146,10 @@ def an_app(*,
     app.state.push_source = push_source
     app.state.oncall_platform = oncall_platform
     app.state.chat_platform = chat_platform
-    # Argus's own mark and the one script the page needs, both shipped with the
+    # Argus's own mark, the stylesheet and the scripts, all shipped with the
     # module and mounted from a path relative to it, so they resolve the same in
     # the container as in a local checkout.
-    app.mount("/assets", StaticFiles(directory=Path(__file__).parent / "assets"), name="assets")
+    app.mount("/assets", FreshAssets(directory=Path(__file__).parent / "assets"), name="assets")
     app.include_router(router)
     # Starlette's, which FastAPI's own is one of: an address no route answers is
     # refused with it too.

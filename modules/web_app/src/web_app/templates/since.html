@@ -1,5 +1,5 @@
 {# How long ago the incident's last step was, beside whatever says it is running.
    Counted by the browser, as the elapsed time is, and empty until that is worth
-   saying - see `howLongAgo` in base.html. Nothing at all where no step is
+   saying - see `howLongAgo` in assets/page.js. Nothing at all where no step is
    recorded; receiving the alert is the first. #}
 {% if last_step_at %}<span class="since" data-since="{{ last_step_at.isoformat() }}"></span>{% endif %}

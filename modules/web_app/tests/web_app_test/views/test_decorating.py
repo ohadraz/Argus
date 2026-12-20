@@ -434,7 +434,7 @@ def _the_statuses_the_page_can_colour() -> set[str]:
     is only fully coloured when both carry a rule for it.
     """
     stylesheet = (
-        Path(web_app.__file__).parent / "templates" / "base.html"
+        Path(web_app.__file__).parent / "assets" / "page.css"
     ).read_text(encoding="utf-8")
 
     badged = set(re.findall(r"\.status\.([a-z-]+)", stylesheet))

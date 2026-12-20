@@ -2,9 +2,9 @@
 
 htmx waits for ever by default and drops a refusal in silence, so a page whose
 server has died looks like one with nothing new to say. These hold what the
-script in `base.html` needs to tell the two apart: an end to the waiting, and a
-line to say it in that no redraw takes away. What the script does with them
-needs a browser to see.
+page's script needs to tell the two apart: an end to the waiting, and a line to
+say it in that no redraw takes away. What the script does with them needs a
+browser to see.
 """
 
 from __future__ import annotations
