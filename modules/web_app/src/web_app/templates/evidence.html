@@ -44,7 +44,7 @@
           data-restarted="{{ 'true' if bucket.restarted else 'false' }}">
         <th scope="row">{{ bucket.when }}{% if bucket.restarted %}&nbsp;<span class="restart">restarted</span>{% endif %}</th>
         <td class="{{ 'bad' if bucket.elevated else '' }}">
-          {{ bucket.error_rate|share }}
+          {{ bucket.error_rate|share }}{% if bucket.elevated %} <span class="unseen">elevated</span>{% endif %}
         </td>
         <td>{{ bucket.p50_ms }}</td>
         <td>{{ bucket.p95_ms }}</td>
@@ -83,7 +83,8 @@
     {# The row carries the line exactly as the service wrote it, stamp and
        level included, while the columns show it arranged. The arrangement is
        for reading; the original is the evidence, and it is never thrown
-       away. #}
+       away. The time column leaves the date out, so a screen reader is
+       given the stamp whole: a tooltip opens only under a mouse. #}
     {# The first line of each minute carries that minute's anchor, so a finding
        that cites 20:37 lands on the lines of 20:37 rather than on the table. #}
     {% set seen = namespace(minute='') %}
@@ -92,7 +93,7 @@
       <tr class="log {{ log.level }}" data-level="{{ log.level }}" title="{{ log.text }}"
           {% if minute and minute != seen.minute %}id="log-at-{{ minute }}"{% endif %}>
       {% set seen.minute = minute %}
-        <td class="when">{{ log.when }}</td>
+        <td class="when">{{ log.when }}{% if log.stamp %} <span class="unseen">{{ log.stamp }}</span>{% endif %}</td>
         <td class="level">{{ log.level if log.level != 'plain' else '' }}</td>
         <td class="message">{{ log.message }}</td>
       </tr>

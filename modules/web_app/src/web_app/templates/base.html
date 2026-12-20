@@ -821,7 +821,10 @@
      grow with the display instead of staying laptop-sized on a television.
      Floored so they are still usable in a small window. */
   .scroll { max-height: max(220px, 26vh); overflow: auto; border: 1px solid var(--line);
-            border-radius: 4px; margin: 0 0 8px; }
+            border-radius: 4px; margin: 0 0 8px;
+            /* Holds the `.unseen` words of its rows, which would otherwise
+               lengthen the page by every row that is scrolled out of sight. */
+            position: relative; }
 
   /* The evidence tables side by side, because the whole account is meant to be
      one screen: stacked, the logs push the timeline off the top of it and a

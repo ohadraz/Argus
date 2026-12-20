@@ -473,17 +473,17 @@ document.addEventListener('DOMContentLoaded', function () {
 {% endif %}
 </section>
 
-{# A tick for what is met, a cross for what is not yet - including the two only
-   people can meet, which stay crossed until a person does. What a person would
-   do to meet a check is said under it, where it is read, not in the tooltip of
-   its cross. #}
+{# A tick for what is met, a cross for what is not, and an open circle for what
+   is left for a person, until a person meets it. What that person would do is
+   said under the check, where it is read, not in the tooltip of its mark. #}
 {% set review = postmortem.review %}
 <section data-section="review">
 <h2>{{ headings["review"] }}</h2>
 {% if review.rows %}
 <ul class="checks">
 {% for check in review.rows %}
-  <li data-met="{{ check.met }}"><span class="tick" title="{{ check.meaning }}">{{ check.mark }}</span>
+  <li data-met="{{ check.met }}"><span class="tick" title="{{ check.meaning }}" aria-hidden="true">{{ check.mark }}</span>
+    <span class="unseen">{{ check.meaning }}:</span>
     <span>{{ check.criterion }}{% if check.because %}
       <span class="because">{{ said(check.because, labels, addresses) }}</span>{% endif %}</span></li>
 {% endfor %}
