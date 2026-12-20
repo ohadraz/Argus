@@ -34,8 +34,13 @@ from mcp_transport import (
     McpToolError,
     PlatformUnreachable,
 )
+from unleash_double import HeldByUnleash
 from write_mcp_client import WriteTier, write_mcp
 
+from write_mcp_client_test.a_running_write_server import (
+    THE_PROVIDER_S_TIME,
+    a_running_write_mcp,
+)
 from write_mcp_client_test.a_write_server_holding_one_run import THE_RUN_HELD
 from write_mcp_client_test.fake_deployment_platform import (
     THE_AUTOSCALER_CEILING,
@@ -49,17 +54,9 @@ from write_mcp_client_test.fake_deployment_platform import (
     FakeDeploymentPlatformHandler,
     a_running_platform,
 )
-from write_mcp_client_test.fake_feature_flag_provider import (
-    THE_ARGUS_ACTOR,
-    THE_ENVIRONMENT,
-    THE_PROVIDER_S_TIME,
-    FakeUnleashHandler,
-    a_running_write_mcp,
-)
 
 SINCE = "2026-08-20T11:00:00Z"
-INSIDE_THE_WINDOW = "2026-08-20T11:04:38.033Z"
-DONT_CARE_ACTOR = "dont-care-actor"
+INSIDE_THE_WINDOW = parse_iso("2026-08-20T11:04:38.033Z")
 SOME_HUMAN = "admin"
 SOME_APPLICATION = "io-shop"
 SOME_CARD = "Tesla-V100-SXM2-16GB"
@@ -278,23 +275,23 @@ def running_write_mcp_over_a_platform() -> Iterator[type[FakeDeploymentPlatformH
 
 
 @pytest.fixture
-def running_write_mcp() -> Iterator[type[FakeUnleashHandler]]:
-    """A fake flag provider and a real `write_mcp_server` process in front of
-    it, for the length of one test."""
+def running_write_mcp() -> Iterator[HeldByUnleash]:
+    """A flag provider holding no flag and a real `write_mcp_server` process in
+    front of it, for the length of one test."""
     with a_running_write_mcp() as provider:
         yield provider
 
 
 @pytest.mark.integration
 def test_a_flag_s_plan_survives_the_wire_and_changes_nothing(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # Asked holding no run, because the walk plans before it claims. What comes
     # back is the plan whole: what the flag was found in, and the provider's own
     # time for the read - a moment a resumed walk later asks the history from.
     Scenario() \
         .given(
-            calling(the_provider_has_enabled(running_write_mcp, SOME_FLAG))
+            calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(
             _asking_the_server_as(None, lambda tier: tier.plan_flag(
@@ -308,7 +305,7 @@ def test_a_flag_s_plan_survives_the_wire_and_changes_nothing(
 
 @pytest.mark.integration
 def test_switching_a_flag_off_reaches_the_provider_through_the_real_write_server(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # The whole path in two calls: the typed client, a real MCP round trip for
     # the plan and another for the change made from it, the tool, the admin
@@ -318,7 +315,7 @@ def test_switching_a_flag_off_reaches_the_provider_through_the_real_write_server
     # failure that matters.
     Scenario() \
         .given(
-            calling(the_provider_has_enabled(running_write_mcp, SOME_FLAG))
+            calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(
             _asking_the_server(lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier))
@@ -331,13 +328,13 @@ def test_switching_a_flag_off_reaches_the_provider_through_the_real_write_server
 
 @pytest.mark.integration
 def test_switching_a_flag_on_reaches_the_provider_through_the_real_write_server(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # The direction a revert-only write tier could not perform, and the one an
     # incident caused by a flag being switched off needs.
     Scenario() \
         .given(
-            calling(the_provider_has_enabled(running_write_mcp))
+            calling(_the_provider_holds(running_write_mcp, enabled=False))
         ) \
         .when(
             _asking_the_server(lambda tier: _setting(SOME_FLAG, enabled=True, tier=tier))
@@ -350,7 +347,7 @@ def test_switching_a_flag_on_reaches_the_provider_through_the_real_write_server(
 
 @pytest.mark.integration
 def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_and_is_left_as_set(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # Somebody switched it off and back on after the plan read it: the value
     # is what the plan found, and only the history says a person is acting on
@@ -359,7 +356,7 @@ def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_and_is_
     # as they left it.
     Scenario() \
         .given(
-            calling(the_provider_has_enabled(running_write_mcp, SOME_FLAG))
+            calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(attempting(
             _asking_the_server(lambda tier: _planned_and_then_toggled_by_somebody(
@@ -375,16 +372,15 @@ def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_and_is_
 
 @pytest.mark.integration
 def test_reading_flag_changes_reaches_the_provider_through_the_real_write_server(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # Asked holding no run, because a read changes nothing a stale walk could
     # get wrong, and is answered without asking after any run.
     Scenario() \
         .given(
-            calling(the_provider_recorded(
-                running_write_mcp,
-                [a_disabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW)]
-            ))
+            calling(_the_provider_holds(running_write_mcp, enabled=True)),
+            calling(_somebody_switched_it(running_write_mcp, enabled=False,
+                                          at=INSIDE_THE_WINDOW))
         ) \
         .when(
             _asking_the_server_as(
@@ -398,17 +394,16 @@ def test_reading_flag_changes_reaches_the_provider_through_the_real_write_server
 
 @pytest.mark.integration
 def test_asking_whether_others_changed_a_flag_reaches_the_provider_through_the_real_write_server(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # The question an undo asks before it writes: the typed client, a real MCP
     # round trip, the tool, the provider's own log and the name the server was
     # told Argus writes under. Asked holding no run, as a read is.
     Scenario() \
         .given(
-            calling(the_provider_recorded(
-                running_write_mcp,
-                [a_disabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW, by=SOME_HUMAN)]
-            ))
+            calling(_the_provider_holds(running_write_mcp, enabled=True)),
+            calling(_somebody_switched_it(running_write_mcp, enabled=False,
+                                          at=INSIDE_THE_WINDOW))
         ) \
         .when(
             _asking_the_server_as(None, lambda tier: tier.was_flag_changed_by_others_since(
@@ -432,7 +427,7 @@ def _the_answer_is(*, expected: bool | None) -> Assertion[bool | None]:
 
 @pytest.mark.integration
 def test_a_change_the_client_made_can_be_undone_through_the_same_calls(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # Undoing a refuted mitigation is the same plan and the same write with the
     # state reversed, which is the only reason one tool serves both directions.
@@ -444,7 +439,7 @@ def test_a_change_the_client_made_can_be_undone_through_the_same_calls(
     # good for only the first would leave a refuted flag where it was.
     Scenario() \
         .given(
-            calling(the_provider_has_enabled(running_write_mcp, SOME_FLAG))
+            calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(
             _asking_the_server(lambda tier: _undoing(
@@ -907,16 +902,15 @@ def test_a_platform_write_asked_again_for_the_same_action_is_answered_as_made_an
 
 @pytest.mark.integration
 def test_a_flag_set_asked_again_for_the_same_action_is_answered_as_made(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # The flag's second asking, once the provider has recorded the first under
-    # the name Argus writes as - which the stand-in leaves the case to stage, as
-    # a real provider records it. Answered as made, dated by that record rather
-    # than by a write of its own: the provider's clock stands still at the
-    # moment a write would be dated.
+    # the name Argus writes as. Answered as made, dated by that record rather
+    # than by a write of its own: the provider's clock has moved on by then, so
+    # a second write would be dated later.
     Scenario() \
         .given(
-            calling(the_provider_has_enabled(running_write_mcp, SOME_FLAG))
+            calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(
             _asking_the_server(lambda tier: _set_and_asked_again(
@@ -944,7 +938,7 @@ def _it_came_back_as_an_unreachable_platform() -> Assertion[Exception | None]:
 
 @pytest.mark.integration
 def test_a_change_for_a_claim_the_run_moved_past_arrives_as_a_lost_run_and_changes_nothing(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # The walk that made it stops writing on `RunLost`, so the tier's refusal
     # has to reach it as that and not as a tool that broke - and the flag has to
@@ -952,7 +946,7 @@ def test_a_change_for_a_claim_the_run_moved_past_arrives_as_a_lost_run_and_chang
     # incident. The plan is a read, and is answered whoever asks.
     Scenario() \
         .given(
-            calling(the_provider_has_enabled(running_write_mcp, SOME_FLAG))
+            calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(attempting(
             _asking_the_server_as(A_CLAIM_THE_RUN_MOVED_PAST,
@@ -966,13 +960,13 @@ def test_a_change_for_a_claim_the_run_moved_past_arrives_as_a_lost_run_and_chang
 
 @pytest.mark.integration
 def test_a_change_made_while_no_run_is_held_is_refused_and_changes_nothing(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # A caller that forgot to say which claim it acts for is a bug, not a walk
     # that lost its run - so it is an ordinary refusal that says it left nothing.
     Scenario() \
         .given(
-            calling(the_provider_has_enabled(running_write_mcp, SOME_FLAG))
+            calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(attempting(
             _asking_the_server_as(None, lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier))
@@ -998,16 +992,13 @@ def _undoing(undo_descriptor: UndoDescriptor,
     return _setting(flag, enabled=undo_descriptor.was_enabled, tier=tier)
 
 
-def _planned_and_then_toggled_by_somebody(handler: type[FakeUnleashHandler],
+def _planned_and_then_toggled_by_somebody(provider: HeldByUnleash,
                                           tier: WriteTier) -> UndoDescriptor:
     """The flag planned to go off, then switched off and back on by somebody
     after the plan's read - the provider's history says so, its state does not
     - then set from the plan."""
     planned = tier.plan_flag(SOME_FLAG, enabled=False)
-    handler.events = [
-        a_disabling_of(SOME_FLAG, at=to_iso(AFTER_THE_PROVIDER_S_PLAN), by=SOME_HUMAN),
-        an_enabling_of(SOME_FLAG, at=to_iso(AFTER_THE_PROVIDER_S_PLAN), by=SOME_HUMAN)
-    ]
+    _somebody_switched_it_off_and_back_on(provider)()
 
     return tier.set_feature_flag(planned, enabled=False)
 
@@ -1316,21 +1307,19 @@ def _the_second_asking_wrote_nothing() -> Assertion[_AskedAgain]:
     return assertion
 
 
-def _set_and_asked_again(handler: type[FakeUnleashHandler],
+def _set_and_asked_again(provider: HeldByUnleash,
                          recorded: FlagUndo,
                          tier: WriteTier) -> UndoDescriptor:
     """`recorded`'s flag planned away from the state it was in and set from
-    its plan, the provider recording that under the name Argus writes as at
-    `recorded`'s moment, and the same write asked again from the same plan;
-    what the second asking answered."""
+    its plan at `recorded`'s moment, and the same write asked again later from
+    the same plan; what the second asking answered."""
     assert recorded.written_at is not None
 
     asked = not recorded.was_enabled
     planned = tier.plan_flag(recorded.flag, enabled=asked)
+    provider.set_the_clock(recorded.written_at)
     tier.set_feature_flag(planned, enabled=asked)
-    the_provider_recorded(handler, [
-        a_disabling_of(recorded.flag, at=to_iso(recorded.written_at), by=THE_ARGUS_ACTOR)
-    ])()
+    provider.set_the_clock(recorded.written_at + timedelta(minutes=1))
 
     return tier.set_feature_flag(planned, enabled=asked)
 
@@ -1380,48 +1369,33 @@ def _asking_the_server_as[T](held: Fence | None,
     return step
 
 
-def the_provider_has_enabled(handler: type[FakeUnleashHandler],
-                             *flags: str) -> Callable[[], None]:
+def _the_provider_holds(provider: HeldByUnleash, *, enabled: bool) -> Callable[[], None]:
+    """`SOME_FLAG`, on or off, and no other."""
     def step() -> None:
-        handler.enabled_flags = set(flags)
+        provider.hold(SOME_FLAG, enabled=enabled)
 
     return step
 
 
-def the_provider_recorded(handler: type[FakeUnleashHandler],
-                          events: list[dict[str, Any]]) -> Callable[[], None]:
+def _somebody_switched_it(provider: HeldByUnleash,
+                          *, enabled: bool,
+                          at: datetime) -> Callable[[], None]:
+    """`SOME_FLAG` switched by a person at `at`: its state and the provider's
+    history both saying so."""
     def step() -> None:
-        handler.events = events
+        provider.somebody_switched(SOME_FLAG, enabled=enabled, at=at, by=SOME_HUMAN)
 
     return step
 
 
-def a_disabling_of(flag: str, at: str, by: str = DONT_CARE_ACTOR) -> dict[str, Any]:
-    """One row of the provider's event log, in its own wire shape, recorded in
-    the environment the server was told it serves."""
-    return {
-        "id": 11,
-        "type": "feature-environment-disabled",
-        "createdBy": by,
-        "createdAt": at,
-        "featureName": flag,
-        "project": "default",
-        "environment": THE_ENVIRONMENT
-    }
+def _somebody_switched_it_off_and_back_on(provider: HeldByUnleash) -> Callable[[], None]:
+    """Both after the plan's read, so the flag is as the plan found it and only
+    the history says anybody touched it."""
+    def step() -> None:
+        _somebody_switched_it(provider, enabled=False, at=AFTER_THE_PROVIDER_S_PLAN)()
+        _somebody_switched_it(provider, enabled=True, at=AFTER_THE_PROVIDER_S_PLAN)()
 
-
-def an_enabling_of(flag: str, at: str, by: str = DONT_CARE_ACTOR) -> dict[str, Any]:
-    """The row the provider records for a flag switched on - the row after
-    `a_disabling_of`'s, where a case records both."""
-    return {
-        "id": 12,
-        "type": "feature-environment-enabled",
-        "createdBy": by,
-        "createdAt": at,
-        "featureName": flag,
-        "project": "default",
-        "environment": THE_ENVIRONMENT
-    }
+    return step
 
 
 def the_undo_descriptor_says_it_had_been(*, enabled: bool) -> Assertion[UndoDescriptor]:
@@ -1440,10 +1414,10 @@ def the_undo_descriptor_says_it_had_been(*, enabled: bool) -> Assertion[UndoDesc
     return assertion
 
 
-def the_provider_now_reports_enabled(handler: type[FakeUnleashHandler],
+def the_provider_now_reports_enabled(provider: HeldByUnleash,
                                      expected: list[str]) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
-        actual = sorted(handler.enabled_flags)
+        actual = sorted(provider.switched_on())
         if actual != sorted(expected):
             raise AssertionError(f"Expected enabled flags {sorted(expected)}, got {actual}.")
 
@@ -1798,7 +1772,7 @@ WHEN_SOMEBODY_CHANGED_IT_AFTER = WHEN_ARGUS_S_CHANGE_WAS_RECORDED + timedelta(mi
 
 @pytest.mark.integration
 def test_a_flag_still_as_argus_left_it_is_said_so_through_the_real_write_server(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # The whole path of the question a resumed walk asks before it watches a
     # flag it did not set: the typed client, a real MCP round trip, the tool,
@@ -1823,7 +1797,7 @@ def test_a_flag_still_as_argus_left_it_is_said_so_through_the_real_write_server(
 
 @pytest.mark.integration
 def test_a_flag_somebody_changed_since_argus_set_it_is_said_so_through_the_real_write_server(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # Changed since crosses the wire as itself, with what was found - not as
     # nobody-can-say, and not as a refusal: it is an answer, and the walk
@@ -1833,13 +1807,8 @@ def test_a_flag_somebody_changed_since_argus_set_it_is_said_so_through_the_real_
             the_plan := _asking_the_server(lambda tier: _a_flag_switched_off_by_argus(
                 running_write_mcp, WHEN_ARGUS_S_CHANGE_WAS_RECORDED, tier
             ))(),
-            calling(the_provider_has_enabled(running_write_mcp, SOME_FLAG)),
-            calling(the_provider_recorded(running_write_mcp, [
-                a_disabling_of(SOME_FLAG, at=to_iso(WHEN_ARGUS_S_CHANGE_WAS_RECORDED),
-                               by=THE_ARGUS_ACTOR),
-                an_enabling_of(SOME_FLAG, at=to_iso(WHEN_SOMEBODY_CHANGED_IT_AFTER),
-                               by=SOME_HUMAN)
-            ]))
+            calling(_somebody_switched_it(running_write_mcp, enabled=True,
+                                          at=WHEN_SOMEBODY_CHANGED_IT_AFTER))
         ) \
         .when(
             _asking_the_server(lambda tier: tier.flag_still_argus_s(
@@ -1854,7 +1823,7 @@ def test_a_flag_somebody_changed_since_argus_set_it_is_said_so_through_the_real_
 
 @pytest.mark.integration
 def test_a_flag_whose_history_shows_no_change_since_its_plan_is_said_to_be_nobody_s_to_say(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # The row says Argus changed the flag, and the provider's history since the
     # plan holds no change at all: the two contradict each other, and the
@@ -2061,7 +2030,7 @@ THE_FLAG_CHANGE_PLANNED = FlagUndo(flag=SOME_FLAG, was_enabled=True)
 
 @pytest.mark.integration
 def test_a_flag_change_argus_made_from_its_plan_is_found_made_through_the_real_write_server(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # The whole path of the first question a resumed walk asks of a claim: the
     # change made through the real server from its plan, the provider recording
@@ -2088,7 +2057,7 @@ def test_a_flag_change_argus_made_from_its_plan_is_found_made_through_the_real_w
 
 @pytest.mark.integration
 def test_a_flag_change_nothing_landed_of_is_found_not_made_through_the_real_write_server(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # Planned and never written: nothing in the history since the plan, so
     # nothing landed - not made across the wire, not a refusal, carrying nothing,
@@ -2113,7 +2082,7 @@ def test_a_flag_change_nothing_landed_of_is_found_not_made_through_the_real_writ
 
 @pytest.mark.integration
 def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_through_the_read(
-    running_write_mcp: type[FakeUnleashHandler]
+    running_write_mcp: HeldByUnleash
 ) -> None:
     # Somebody switched it off and back on after the plan read it: the read
     # refuses as the write refuses, with the write's own type, saying it left
@@ -2123,10 +2092,7 @@ def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_through
             the_plan := _asking_the_server(lambda tier: _a_flag_planned_off(
                 running_write_mcp, tier
             ))(),
-            calling(the_provider_recorded(running_write_mcp, [
-                a_disabling_of(SOME_FLAG, at=to_iso(AFTER_THE_PROVIDER_S_PLAN), by=SOME_HUMAN),
-                an_enabling_of(SOME_FLAG, at=to_iso(AFTER_THE_PROVIDER_S_PLAN), by=SOME_HUMAN)
-            ]))
+            calling(_somebody_switched_it_off_and_back_on(running_write_mcp))
         ) \
         .when(attempting(
             _asking_the_server(lambda tier: tier.whether_flag_was_made(the_plan))
@@ -2293,27 +2259,24 @@ def _as_recorded_at(planned: Planned[FlagUndo], written_at: datetime) -> FlagUnd
     return planned.descriptor.model_copy(update={"written_at": written_at})
 
 
-def _a_flag_planned_off(handler: type[FakeUnleashHandler],
+def _a_flag_planned_off(provider: HeldByUnleash,
                         tier: WriteTier) -> Planned[FlagUndo]:
     """`SOME_FLAG` on, as the provider holds it, and its switching off planned -
     nothing written."""
-    the_provider_has_enabled(handler, SOME_FLAG)()
+    _the_provider_holds(provider, enabled=True)()
 
     return tier.plan_flag(SOME_FLAG, enabled=False)
 
 
-def _a_flag_switched_off_by_argus(handler: type[FakeUnleashHandler],
+def _a_flag_switched_off_by_argus(provider: HeldByUnleash,
                                   recorded_at: datetime,
                                   tier: WriteTier) -> Planned[FlagUndo]:
-    """`SOME_FLAG` planned off and switched off from its plan through the server,
-    and the provider recording the change under the name Argus writes as at
-    `recorded_at` - which the stand-in leaves a case to stage. The plan, as the
-    claim carries it."""
-    planned = _a_flag_planned_off(handler, tier)
+    """`SOME_FLAG` planned off, and switched off from its plan through the server
+    at `recorded_at` by the provider's clock, which is when it records the
+    change. The plan, as the claim carries it."""
+    planned = _a_flag_planned_off(provider, tier)
+    provider.set_the_clock(recorded_at)
     tier.set_feature_flag(planned, enabled=False)
-    the_provider_recorded(handler, [
-        a_disabling_of(SOME_FLAG, at=to_iso(recorded_at), by=THE_ARGUS_ACTOR)
-    ])()
 
     return planned
 

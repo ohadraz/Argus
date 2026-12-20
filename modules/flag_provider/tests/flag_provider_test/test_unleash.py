@@ -37,6 +37,7 @@ import httpx2
 import pytest
 from argus_testkit import (
     Assertion,
+    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -206,10 +207,11 @@ def _holding(flag: str,
 
 def _accepting(dated: str | None = None) -> _Answer:
     """The admin toggle taking the write, with the `Date` header it was sent
-    with - or none."""
+    with - or none. No body, as Unleash sends none: a write that read one as
+    JSON would fail here as it would there."""
     headers = {} if dated is None else {"Date": dated}
 
-    return lambda: httpx2.Response(200, json={}, headers=headers)
+    return lambda: httpx2.Response(200, headers=headers)
 
 
 def _answering_status(status: int) -> _Answer:
@@ -315,7 +317,8 @@ def _settings(actor: str = SOME_ARGUS_ACTOR,
 
 def _unleash_over(provider: _Provider,
                   actor: str = SOME_ARGUS_ACTOR,
-                  environment: str = SOME_ENVIRONMENT) -> Unleash:
+                  environment: str = SOME_ENVIRONMENT,
+                  sleep: Callable[[float], None] = dont_care_sleep) -> Unleash:
     """The write adapter, reaching only `provider` and never sleeping.
 
     The host does not resolve, so a request that escaped the transport would fail
@@ -324,7 +327,7 @@ def _unleash_over(provider: _Provider,
     return Unleash(
         _settings(actor=actor, environment=environment),
         transport=httpx2.MockTransport(provider),
-        sleep=dont_care_sleep
+        sleep=sleep
     )
 
 
@@ -482,6 +485,21 @@ def test_a_flag_reported_as_not_enabled_is_not_reported() -> None:
         .given(frontend := _frontend_over(provider)) \
         .when(lambda: frontend.enabled()) \
         .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_a_flag_reported_without_saying_whether_it_is_enabled_is_reported() -> None:
+    # Being in the answer is what says a flag is on. One that had to say so as
+    # well would be read as off wherever the provider left the field out.
+    provider = _Provider().answering(
+        GET, THE_EVALUATION,
+        _evaluating_toggles(_without(_a_toggle(SOME_FLAG), missing="enabled"))
+    )
+
+    Scenario() \
+        .given(frontend := _frontend_over(provider)) \
+        .when(lambda: frontend.enabled()) \
+        .then(the_answer_was([SOME_FLAG]))
 
 
 @pytest.mark.unit
@@ -750,6 +768,23 @@ def test_setting_a_flag_on_returns_only_once_it_evaluates_on() -> None:
         .given(unleash := _unleash_over(provider)) \
         .when(lambda: unleash.set(SOME_FLAG, enabled=True)) \
         .then(lambda _: _evaluation_was_read(provider, times=3))
+
+
+@pytest.mark.unit
+def test_a_flag_not_yet_evaluating_as_set_is_waited_for_between_one_look_and_the_next() -> None:
+    # Without a wait every look is spent in the moment the provider has not yet
+    # caught up in, and a write that took is reported as one that did not. None
+    # after the last look: nothing is asked again, so it would only hold up the
+    # answer.
+    waits: Kept[float] = Kept()
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
+        .answering(GET, THE_EVALUATION, _evaluating(SOME_FLAG))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider, sleep=waits.take)) \
+        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .then(lambda _: _it_waited_between_looks_alone(provider, waits.taken))
 
 
 @pytest.mark.unit
@@ -1677,6 +1712,18 @@ def _evaluation_was_read(provider: _Provider, times: int) -> bool:
 
     if read != times:
         raise AssertionError(f"Expected evaluation read [{times}] times, got [{read}].")
+
+    return True
+
+
+def _it_waited_between_looks_alone(provider: _Provider, waits: list[float]) -> bool:
+    looks = len(provider.requests_to(GET, THE_EVALUATION))
+
+    if looks < 2 or len(waits) != looks - 1 or any(wait <= 0 for wait in waits):
+        raise AssertionError(
+            f"Expected a wait between each of several looks at evaluation and the next, "
+            f"and none after the last: it looked [{looks}] times and waited {waits} seconds."
+        )
 
     return True
 

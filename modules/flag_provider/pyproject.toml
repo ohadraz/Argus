@@ -15,6 +15,11 @@ dependencies = [
 dev = [
     "argus-argus_testkit",
     "argus-flag_provider_double",
+    # The Unleash the port's suite asks the Unleash adapters of, served in-process
+    # through Starlette's `TestClient` - which is what `httpx` is here for.
+    "argus-unleash_double",
+    "fastapi>=0.115",
+    "httpx",
 ]
 
 
@@ -23,6 +28,7 @@ argus-core = { workspace = true }
 argus-http_applying = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-flag_provider_double = { workspace = true }
+argus-unleash_double = { workspace = true }
 
 
 [build-system]

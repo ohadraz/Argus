@@ -70,6 +70,7 @@ members = [
     "argus-slack-double",
     "argus-target-service-double",
     "argus-telemetry",
+    "argus-unleash-double",
     "argus-vector-store-double",
     "argus-vector-store-qdrant",
     "argus-web-app",
@@ -806,6 +807,9 @@ dependencies = [
 dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-flag-provider-double" },
+    { name = "argus-unleash-double" },
+    { name = "fastapi" },
+    { name = "httpx" },
 ]
 
 [package.metadata]
@@ -820,6 +824,9 @@ requires-dist = [
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-flag-provider-double", editable = "test_support/flag_provider_double" },
+    { name = "argus-unleash-double", editable = "test_support/unleash_double" },
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx" },
 ]
 
 [[package]]
@@ -1776,6 +1783,17 @@ requires-dist = [
 dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
 
 [[package]]
+name = "argus-unleash-double"
+version = "0.1.0"
+source = { editable = "test_support/unleash_double" }
+dependencies = [
+    { name = "fastapi" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "fastapi", specifier = ">=0.115" }]
+
+[[package]]
 name = "argus-vector-store-double"
 version = "0.1.0"
 source = { editable = "test_support/vector_store_double" }
@@ -1906,6 +1924,7 @@ dev = [
     { name = "argus-push-source-double" },
     { name = "argus-revenue-source-double" },
     { name = "argus-service-register-double" },
+    { name = "argus-unleash-double" },
     { name = "argus-vector-store-double" },
     { name = "grimp" },
     { name = "httpx2" },
@@ -1947,6 +1966,7 @@ dev = [
     { name = "argus-push-source-double", editable = "test_support/push_source_double" },
     { name = "argus-revenue-source-double", editable = "test_support/revenue_source_double" },
     { name = "argus-service-register-double", editable = "test_support/service_register_double" },
+    { name = "argus-unleash-double", editable = "test_support/unleash_double" },
     { name = "argus-vector-store-double", editable = "test_support/vector_store_double" },
     { name = "grimp" },
     { name = "httpx2" },
@@ -1978,7 +1998,9 @@ dependencies = [
 dev = [
     { name = "argus-apps", extra = ["write-mcp"] },
     { name = "argus-argus-testkit" },
+    { name = "argus-unleash-double" },
     { name = "mcp-types" },
+    { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
@@ -1991,7 +2013,9 @@ requires-dist = [
 dev = [
     { name = "argus-apps", extras = ["write-mcp"], editable = "modules/apps" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-unleash-double", editable = "test_support/unleash_double" },
     { name = "mcp-types", specifier = ">=2.3.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 
 [[package]]

@@ -1,8 +1,9 @@
 """The feature-flag provider's port, as every adapter of it answers.
 
 What the port promises, asked of each adapter over one seed: the Unleash
-adapters against an in-process Unleash (`framework.unleash_world`), and the
-in-memory double (`flag_provider_double`). A promise one of them keeps and the
+adapters against `unleash_double` served in-process
+(`framework.unleash_in_process`), and the in-memory double
+(`flag_provider_double`). A promise one of them keeps and the
 other does not fails here, so the double cannot drift from the port, and the
 port names nothing only Unleash's wire could answer.
 
@@ -18,7 +19,6 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
-import httpx2
 import pytest
 from argus_testkit import (
     Assertion,
@@ -41,8 +41,8 @@ from flag_provider.unleash import Unleash, UnleashFrontend
 from flag_provider_double import InMemoryFlagProvider, ProviderState, RecordedToggle
 
 from flag_provider_test.framework import (
-    UnleashWorld,
     unleash_frontend_settings,
+    unleash_holding,
     unleash_settings,
 )
 
@@ -118,9 +118,8 @@ def _unleash(state: ProviderState,
              argus_actor: str | None = THE_NAME_ARGUS_WRITES_UNDER,
              clock: Callable[[], datetime] = lambda: SOME_MOMENT,
              unreachable: bool = False) -> FlagProviderWrites:
-    world = UnleashWorld(state, clock=clock, unreachable=unreachable)
-
-    return Unleash(unleash_settings(state, argus_actor), transport=httpx2.MockTransport(world),
+    return Unleash(unleash_settings(state, argus_actor),
+                   transport=unleash_holding(state, clock=clock, unreachable=unreachable),
                    sleep=dont_care_sleep)
 
 
@@ -130,9 +129,9 @@ def _unleash_frontend(state: ProviderState,
                       clock: Callable[[], datetime] = lambda: SOME_MOMENT,
                       unreachable: bool = False) -> FlagProviderReads:
     """The read tier's adapter, which knows no name of Argus's to recognise."""
-    world = UnleashWorld(state, clock=clock, unreachable=unreachable)
-
-    return UnleashFrontend(unleash_frontend_settings(), transport=httpx2.MockTransport(world))
+    return UnleashFrontend(unleash_frontend_settings(),
+                           transport=unleash_holding(state, clock=clock,
+                                                     unreachable=unreachable))
 
 
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [

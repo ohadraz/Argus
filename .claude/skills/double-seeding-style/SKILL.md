@@ -77,6 +77,12 @@ Whatever it stages must be cleared by `reset()`, which suites call between
 cases. State that outlives a case is how the second test in a file fails for the
 first one's reasons.
 
+**The one double with no endpoint is one whose every user holds its state object
+in its own process.** `unleash_double` is that: a suite builds a `HeldByUnleash`,
+serves it, and stages by calling it. The staging is still the case's, and the
+object is made for that case, so there is nothing to reset. The day a process
+that does not hold the object has to stage it, it gains the endpoint.
+
 ## Shape of the staging, in the case
 
 A step in `given`, named for what it arranged, returning the callable so the
@@ -100,8 +106,8 @@ knows them. A helper used by one case stays in that case's file; lift it to
 ## Reminder
 
 Every double under `test_support/` is off-limits to Claude - `anthropic_double`,
-`slack_double`, `github_double`, `pagerduty_double`, `target_service_double` - as
-is everything under
+`slack_double`, `github_double`, `pagerduty_double`, `unleash_double`,
+`target_service_double` - as is everything under
 `tests/`. Both halves of this pattern
 are therefore proposed in chat for the user to paste, which means both halves
 want exact addresses: see the `hand-apply-edit-format` skill.

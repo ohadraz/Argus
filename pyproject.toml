@@ -45,6 +45,7 @@ dev = [
     "argus-push_source_double",
     "argus-revenue_source_double",
     "argus-service_register_double",
+    "argus-unleash_double",
     "argus-vector_store_double",
     "import-linter>=2.15",
     # The import graph with third parties in it, which `scripts/guard_layering.py`
@@ -74,6 +75,7 @@ argus-pay_band_source_double = { workspace = true }
 argus-push_source_double = { workspace = true }
 argus-revenue_source_double = { workspace = true }
 argus-service_register_double = { workspace = true }
+argus-unleash_double = { workspace = true }
 argus-vector_store_double = { workspace = true }
 
 
