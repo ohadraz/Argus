@@ -136,7 +136,10 @@ pythonpath = ["."]
 # block - it declines to import a plugin the suite never wanted, and the wheel is
 # untouched. See the `smart-app-control-blocks` skill for why there is no
 # install-side fix to reach for instead.
-addopts = "-p no:langsmith_plugin"
+#
+# `--strict-markers`, because a push selects each module's tests by marker: one
+# under a misspelled marker is passed over, and the run stays green.
+addopts = "-p no:langsmith_plugin --strict-markers"
 markers = [
     "unit: one function or class, its collaborators doubled where it delegates",
     "component: one module entire, through its own front door, every collaborator real - Fowler's sociable test, whatever infrastructure it needs behind it",

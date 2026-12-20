@@ -22,6 +22,26 @@ jobs:
       - name: typecheck
         run: uv run python -m nox -s typecheck
 
+  # The commit hook's guards again, because a commit made without the hooks
+  # reaches here unchecked. Side by side: each reads the repository and writes
+  # nothing.
+  guards:
+    runs-on: ubuntu-latest
+    # Report-only until it has been green here once; then this line goes.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.1
+
+      - name: Sync workspace
+        run: uv sync --all-packages
+
+      - name: guards
+        run: >-
+          uv run python scripts/run_sessions_together.py
+          guard_layering guard_e2e_boundary guard_module_docstrings
+          guard_exports guard_written_columns guard_recordings
+
   # Whether the fixes Code-Fix proposed actually work, decided by the Target
   # Service's own tests rather than by a model or a threshold: each recorded
   # patch's tests alone must not pass, and the whole patch must leave

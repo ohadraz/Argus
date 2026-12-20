@@ -533,7 +533,7 @@ def sweep(session: nox.Session) -> None:
     """
     Registers `sweep` as a nox session, i.e., runnable via
     `uv run python -m nox -s sweep`.
-    Runs every free suite at once - `lint`, `typecheck`, the four guards,
+    Runs every free suite at once - `lint`, `typecheck`, the guards,
     `test_all`, `integration` and `e2e_replay` - each in its own process, and
     stops the lot the moment one of them fails.
 
@@ -577,15 +577,17 @@ def sweep(session: nox.Session) -> None:
 # stack nothing removes.
 _E2E_REPLAY_IN_PRODUCTION_MODE: Final[str] = "e2e_replay(mode='both')"
 
-# What a sweep runs. Every suite that costs nothing and needs no key - the same
-# set CI runs on a push, which is what makes a green sweep mean something
-# before the push rather than after it.
+# What a sweep runs. Every suite that costs nothing and needs no key, as CI runs
+# them on a push - which is what makes a green sweep mean something before the
+# push rather than after it. `grade_fixes` alone is left out: the push hook
+# runs it.
 #
 # One mode of `e2e_replay`, not three: a sweep answers "is this branch good"
 # before a push, and a push runs `both`. The other two modes are the nightly's,
 # where three stacks in sequence cost an hour nobody is waiting through.
 _SWEEP = ["lint", "typecheck", "guard_layering", "guard_e2e_boundary",
-          "guard_module_docstrings", "guard_exports", "test_all", "integration",
+          "guard_module_docstrings", "guard_exports", "guard_written_columns",
+          "guard_recordings", "test_all", "integration",
           _E2E_REPLAY_IN_PRODUCTION_MODE]
 
 # How many module suites `test_all` runs at once inside a sweep. Few, because
@@ -788,7 +790,9 @@ def guard_e2e_boundary(session: nox.Session) -> None:
     `uv run python -m nox -s guard_e2e_boundary`.
     Fails if any test under modules/*/tests/ carries the `e2e` pytest marker -
     those need the docker-compose stack that only `uv run python -m nox -s e2e`
-    brings up, and only for root tests/e2e/.
+    brings up, and only for root tests/e2e/. Fails too on a test anywhere in the
+    repository that does not carry exactly one tier's marker: `test_module`
+    selects by tier, and a test with none is one it passes over.
     """
     session.run("uv", "run", "python", "scripts/guard_e2e_boundary.py", external=True)
 

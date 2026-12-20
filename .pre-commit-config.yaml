@@ -17,7 +17,7 @@ repos:
       # turn they cost the sum of their times rather than the slowest one's.
       # - typecheck: mypy over modules/ and tests/
       # - guard_layering: no module imports across a layer it may not, and no cycle
-      # - guard_e2e_boundary: no module's tests/ holds an e2e-marked test
+      # - guard_e2e_boundary: no module's tests/ holds an e2e-marked test, and every test has one tier
       # - guard_module_docstrings: no module's prose sits below its imports
       # - guard_exports: no package's __all__ offers a name nothing outside it uses
       # - guard_written_columns: every column the schema declares is written somewhere
