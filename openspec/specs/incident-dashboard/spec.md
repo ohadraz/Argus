@@ -137,6 +137,11 @@ The view SHALL offer a history of incidents and their outcomes, and the postmort
 - **WHEN** an incident that has no postmortem is shown
 - **THEN** the page says there is none, and does not fail
 
+#### Scenario: A postmortem that may still come
+
+- **WHEN** the postmortem page is opened with none written while Argus is still at work on the incident, other than one that was withdrawn
+- **THEN** the page says that none has been written yet, rather than that there is none
+
 #### Scenario: Reaching the history
 
 - **WHEN** a reader opens Argus and wants an earlier incident

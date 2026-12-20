@@ -79,7 +79,12 @@
    teaches a reader to ignore errors. #}
 {% if postmortem is none %}
 {% if resolved %}<p class="resolution" data-resolution="{{ resolved_by }}">{{ said(resolved) }}</p>{% endif %}
+{# This page does not poll, so it says when to look again. #}
+{% if may_come %}
+<p class="empty">No postmortem has been written yet. Argus writes one once the incident has ended. Reload this page to check.</p>
+{% else %}
 <p class="empty">No postmortem has been written for this incident.</p>
+{% endif %}
 {% else %}
 {% set head = postmortem.head %}
 {% set fix_url = postmortem.actions_taken.fix.action.runs[-1].address if postmortem.actions_taken.fix else none %}

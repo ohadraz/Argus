@@ -9,14 +9,16 @@ question.
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import timedelta
+from typing import Any, Final
 
+import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
 from core.events import AgentInvoked, IncidentEvent
-from core.models import Actor, Alert, FailureMode, Hypothesis
+from core.models import Actor, Alert, FailureMode, Hypothesis, RunState
 from incident_record import incident_reads_on, incident_reads_over
-from incident_record.repository import events, hypotheses
+from incident_record.repository import events, hypotheses, runs
 from postgres import connect_from_env
 
 from incident_record_test.framework.builders import an_incident_created_for
@@ -34,6 +36,9 @@ NO_SUCH_INCIDENT = "00000000-0000-4000-8000-000000000000"
 # A candidate nothing was ever claimed for.
 NO_SUCH_CANDIDATE = "00000000-0000-4000-8000-000000000001"
 NOTHING_SPENT = 0
+DONT_CARE_WORKER: Final = "dont-care-worker"
+DONT_CARE_REASON: Final = "dont-care-reason"
+A_GENEROUS_LEASE: Final = timedelta(minutes=5)
 # How many questions the counting case asks, one connection each.
 TWO_QUESTIONS = 2
 
@@ -56,8 +61,28 @@ def test_an_incident_just_opened_reads_as_nothing_done_yet() -> None:
                 "leads": [],
                 "postmortem": None,
                 "synopsis": None,
-                "tokens_spent": NOTHING_SPENT
+                "tokens_spent": NOTHING_SPENT,
+                "still_at_work": False
             }))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(("its_run", "still_at_work"), [
+    (RunState.QUEUED, True),
+    (RunState.RUNNING, True),
+    (RunState.DONE, False),
+    (RunState.FAILED, False)
+])
+def test_argus_is_at_work_on_an_incident_until_its_run_is_settled(
+    its_run: RunState, *, still_at_work: bool
+) -> None:
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+
+        Scenario() \
+            .given(calling(lambda: _its_run_is(conn, incident_id, its_run))) \
+            .when(lambda: incident_reads_on(conn).still_at_work(incident_id)) \
+            .then(the_answer_was(still_at_work))
 
 
 @pytest.mark.component
@@ -127,8 +152,25 @@ def _everything_read_about(reads: Any, incident_id: str) -> dict[str, Any]:
         "leads": reads.leads(incident_id),
         "postmortem": reads.postmortem(incident_id),
         "synopsis": reads.synopsis(incident_id),
-        "tokens_spent": reads.tokens_spent(incident_id)
+        "tokens_spent": reads.tokens_spent(incident_id),
+        "still_at_work": reads.still_at_work(incident_id)
     }
+
+
+def _its_run_is(conn: psycopg.Connection, incident_id: str, state: RunState) -> None:
+    """A run of the incident's, brought to `state` the way a worker brings it."""
+    runs.enqueue(conn, incident_id)
+
+    if state is RunState.QUEUED:
+        return
+
+    taken = runs.claim(conn, DONT_CARE_WORKER, A_GENEROUS_LEASE)
+    assert taken is not None
+
+    if state is RunState.DONE:
+        runs.finish(conn, taken)
+    elif state is RunState.FAILED:
+        runs.fail(conn, taken, DONT_CARE_REASON)
 
 
 def _a_candidate_of(incident_id: str) -> Hypothesis:

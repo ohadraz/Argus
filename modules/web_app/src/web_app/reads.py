@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 
 import psycopg
+from core.models import IncidentStatus
 from incident_record import incident_reads_on, incidents_on_show_on
 from narration import ShownRevision
 from postmortem_rendering import (
@@ -117,6 +118,19 @@ def read_postmortem(conn: psycopg.Connection,
         return None
 
     return render(postmortem, incident.alert, reads.account(incident.id), address_of)
+
+
+def read_whether_a_postmortem_may_come(conn: psycopg.Connection,
+                                       incident: IncidentDetail) -> bool:
+    """Whether a postmortem not written yet may still be: Argus writes one as
+    the last of its work on an incident, and none for one that was withdrawn.
+
+    Asked of the run rather than of how long ago the incident ended. One whose
+    run failed will never have one, and one whose run waits for the model may
+    have it hours later.
+    """
+    return (incident.status is not IncidentStatus.WITHDRAWN
+            and incident_reads_on(conn).still_at_work(incident.id))
 
 
 def read_synopsis(conn: psycopg.Connection,

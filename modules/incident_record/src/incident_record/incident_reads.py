@@ -3,8 +3,8 @@
 Every reader that composes an answer about an incident - the postmortem's
 evidence, the incident's page, the walk asking what an earlier attempt staked -
 reads it through this one role, so that what it reads is one incident: its row,
-its account, its candidates, its actions, what people told it, its write-ups
-and what its walk spent.
+its account, its candidates, its actions, what people told it, its write-ups,
+what its walk spent, and whether Argus is still at work on it.
 
 Built two ways, because readers hold two things. `incident_reads_on` reads on
 a connection its caller already holds, and nothing here commits: several reads
@@ -27,6 +27,7 @@ from core.models import (
     Hypothesis,
     Incident,
     Postmortem,
+    RunState,
     TakenAction,
     ThreadMessage,
 )
@@ -40,6 +41,7 @@ from incident_record.repository import (
     incidents,
     postmortems,
     replay,
+    runs,
     synopses,
     taken_actions,
 )
@@ -88,6 +90,12 @@ class IncidentReads(Protocol):
         """How many tokens the incident's walk spent on the model."""
         ...
 
+    def still_at_work(self, incident_id: str, /) -> bool:
+        """Whether Argus has work left to do on the incident: its latest run is
+        waiting to be walked, or being walked. A run goes on past its incident's
+        ending, and one that failed is never taken up again."""
+        ...
+
 
 class _OnAConnection:
     """The reads, on a connection somebody else holds and commits."""
@@ -124,6 +132,11 @@ class _OnAConnection:
 
     def tokens_spent(self, incident_id: str, /) -> int:
         return replay.get_tokens_spent(self._conn, incident_id)
+
+    def still_at_work(self, incident_id: str, /) -> bool:
+        run = runs.get_run_for_incident(self._conn, incident_id)
+
+        return run is not None and run.state in (RunState.QUEUED, RunState.RUNNING)
 
 
 class _OverConnections:
@@ -171,6 +184,10 @@ class _OverConnections:
     def tokens_spent(self, incident_id: str, /) -> int:
         with self._connections() as conn:
             return incident_reads_on(conn).tokens_spent(incident_id)
+
+    def still_at_work(self, incident_id: str, /) -> bool:
+        with self._connections() as conn:
+            return incident_reads_on(conn).still_at_work(incident_id)
 
 
 def incident_reads_on(conn: psycopg.Connection) -> IncidentReads:
