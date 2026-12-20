@@ -60,7 +60,7 @@ openspec/                       # change proposals, design docs, delta specs
 
 ## Getting started
 
-**Prerequisites:** Python 3.14, [`uv`](https://docs.astral.sh/uv/), Docker.
+**Prerequisites:** Python 3.14, [`uv`](https://docs.astral.sh/uv/), Docker, and Google Chrome for `web_app`'s own tests.
 
 ```bash
 uv sync --all-packages

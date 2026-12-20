@@ -50,6 +50,9 @@ dev = [
     # was sent.
     "html5lib>=1.1",
     "types-html5lib",
+    # Drives the installed Chrome, for what the page's script does: that is
+    # only there to see in a browser. Downloads no browser of its own.
+    "playwright>=1.66.1",
 ]
 
 [tool.uv.sources]
