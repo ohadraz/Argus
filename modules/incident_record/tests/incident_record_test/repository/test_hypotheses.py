@@ -6,9 +6,17 @@ from typing import Any
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+    the_answer_was,
+)
 from core.models import Alert, Evidence, FailureMode, Hypothesis
-from core.stored import EVIDENCE, Shapes, Stored
+from core.stored import EVIDENCE, RowUnreadable, Shapes, Stored
 from incident_record import within_step
 from incident_record.repository import hypotheses
 from postgres import connect_from_env
@@ -434,6 +442,37 @@ def test_evidence_written_in_an_older_shape_is_brought_up_before_it_is_read() ->
             ) \
             .then(
                 _the_evidence_read_back_is(some_hypothesis.supporting_evidence[:1])
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("read", [
+    hypotheses.get_all_by_incident, hypotheses.get_latest_by_incident
+], ids=["every-candidate", "the-latest"])
+def test_a_candidate_that_cannot_be_read_is_said_to_be_one(
+    read: Callable[[psycopg.Connection, str], object]
+) -> None:
+    # Passed over, the incident's candidates would be told wrong.
+    some_evidence = ["2026-08-20T11:06:00Z ERROR target-service: request failed"]
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, _an_alert())
+
+        Scenario() \
+            .given(
+                calling(lambda: hypotheses.record(
+                    conn, _a_determined_hypothesis(incident_id, some_evidence)
+                )),
+                calling(lambda: conn.execute(
+                    "UPDATE hypothesis SET supporting_evidence = '[{}]' WHERE incident_id = %s",
+                    (incident_id,)
+                ))
+            ) \
+            .when(
+                attempting(lambda: read(conn, incident_id))
+            ) \
+            .then(
+                an_error_was_raised(RowUnreadable)
             )
 
 

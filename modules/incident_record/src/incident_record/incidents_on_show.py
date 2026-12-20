@@ -31,7 +31,7 @@ class IncidentsOnShow(Protocol):
         `None` where there has never been one.
 
         Raises `CurrentIncidentUnreadable` where there is one and its row
-        cannot be read."""
+        cannot be read. Its account is not read here."""
         ...
 
 

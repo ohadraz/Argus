@@ -28,7 +28,7 @@ from core.models import (
     PostmortemLead,
     Standing,
 )
-from core.stored import FIRST_SHAPE, POSTMORTEM, SHIPPED, Shapes, Stored
+from core.stored import FIRST_SHAPE, POSTMORTEM, SHIPPED, RowUnreadable, Shapes, Stored
 from incident_record.repository import postmortems
 from postgres import connect_from_env
 
@@ -344,7 +344,7 @@ def test_a_document_a_step_brought_up_as_no_mapping_is_refused_in_the_repository
                 attempting(lambda: postmortems.get_by_incident(conn, incident_id, one_step_on))
             ) \
             .then(all_of(
-                an_error_was_raised(TypeError),
+                an_error_was_raised(RowUnreadable),
                 the_error_mentioned(POSTMORTEM),
                 the_error_mentioned(type(SOME_ANSWER_THAT_IS_NO_MAPPING).__name__)
             ))

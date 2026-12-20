@@ -14,7 +14,7 @@ from psycopg.rows import class_row, dict_row
 from psycopg.types.json import Jsonb
 
 from incident_record.repository.advisory_locks import AdvisoryLock
-from incident_record.repository.rows import the_row_returned
+from incident_record.repository.rows import reading_what_was_stored, the_row_returned
 
 logger = logging.getLogger(__name__)
 
@@ -264,15 +264,16 @@ def resolve(conn: psycopg.Connection, incident_id: str, *, at: datetime) -> bool
 
 
 class CurrentIncidentUnreadable(Exception):
-    """The incident a live view opens on is there, and its row cannot be read.
+    """The incident a live view opens on is there, and its record - its row, or
+    a line of its account - cannot be read.
 
     Told apart from every other failure of that read, such as a database that
-    does not answer: this one is about a single row, and a page can say so and
-    go on.
+    does not answer: this one is about a single incident, and a page can say so
+    and go on.
     """
 
     def __init__(self, incident_id: str) -> None:
-        super().__init__(f"the row of incident {incident_id} cannot be read")
+        super().__init__(f"the record of incident {incident_id} cannot be read")
         self.incident_id = incident_id
 
 
@@ -421,9 +422,9 @@ def get(conn: psycopg.Connection,
         shapes: Shapes = SHIPPED) -> Incident | None:
     """The incident, brought up to the shapes `shapes` are at.
 
-    Raises `NewerShape` where its alert was written by a newer Argus, and the
-    failure that stopped it where its alert cannot be read: one incident asked
-    for by name is not passed over, and read in part it would be read wrong.
+    Raises `RowUnreadable` where its row cannot be read - `NewerShape` where a
+    newer Argus wrote its alert: one incident asked for by name is not passed
+    over, and read in part it would be read wrong.
     """
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
@@ -434,7 +435,11 @@ def get(conn: psycopg.Connection,
         )
         row = cursor.fetchone()
 
-    return _an_incident(row, shapes) if row is not None else None
+    if row is None:
+        return None
+
+    with reading_what_was_stored():
+        return _an_incident(row, shapes)
 
 
 def get_standing(conn: psycopg.Connection, incident_id: str) -> IncidentStanding | None:

@@ -19,7 +19,7 @@ from argus_testkit import (
 )
 from core import utc_now
 from core.models import ALERT_FIRING, Alert, Incident, IncidentStanding, IncidentStatus, Reference
-from core.stored import ALERT, SHIPPED, NewerShape, Shapes, Stored
+from core.stored import ALERT, SHIPPED, NewerShape, RowUnreadable, Shapes, Stored
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record.repository import incidents, references
 from postgres import connect_from_env
@@ -1060,6 +1060,25 @@ def test_an_incident_written_by_a_newer_argus_is_not_read_as_this_one() -> None:
             ) \
             .then(
                 an_error_was_raised(NewerShape)
+            )
+
+
+@pytest.mark.integration
+def test_one_incident_asked_for_by_name_that_cannot_be_read_is_said_to_be_one() -> None:
+    # So a page asked for this incident can say it is this incident, and not
+    # that the database is down.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := an_incident_whose_alert_cannot_be_read(conn, dont_care_alert)
+            ) \
+            .when(
+                attempting(lambda: incidents.get(conn, incident_id))
+            ) \
+            .then(
+                an_error_was_raised(RowUnreadable)
             )
 
 

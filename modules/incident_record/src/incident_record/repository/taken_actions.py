@@ -27,6 +27,8 @@ from core.stored import SHIPPED, UNDO_DESCRIPTOR, NewerShape, Shapes, Unreadable
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from incident_record.repository.rows import reading_what_was_stored
+
 # The index that holds one open change per subject (`rev_001_the_schema`), by
 # the name a refusal of it carries.
 _ONE_OPEN_CHANGE_PER_SUBJECT: Final = "action_open_once_per_subject_idx"
@@ -586,7 +588,11 @@ def get_action_for_hypothesis(conn: psycopg.Connection,
         )
         row = cursor.fetchone()
 
-    return _an_action(row, shapes) if row is not None else None
+    if row is None:
+        return None
+
+    with reading_what_was_stored():
+        return _an_action(row, shapes)
 
 
 def get_by_incident(conn: psycopg.Connection,
@@ -599,11 +605,15 @@ def get_by_incident(conn: psycopg.Connection,
     that order; `id` does not, because a random uuid says nothing about when its
     row was written.
 
-    Each brought up to the shape its descriptors are at now, and raising where
-    one cannot be: an incident's actions read in part would be told wrong, and
-    a put-back read wrong would put back the wrong thing.
+    Each brought up to the shape its descriptors are at now, and raising
+    `RowUnreadable` where one cannot be read: an incident's actions read in
+    part would be told wrong, and a put-back read wrong would put back the
+    wrong thing.
     """
-    return [_an_action(row, shapes) for row in _the_rows_of(conn, incident_id)]
+    rows = _the_rows_of(conn, incident_id)
+
+    with reading_what_was_stored():
+        return [_an_action(row, shapes) for row in rows]
 
 
 def get_each_by_incident(conn: psycopg.Connection,

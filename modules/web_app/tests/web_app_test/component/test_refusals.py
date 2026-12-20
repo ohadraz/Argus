@@ -1,25 +1,43 @@
 """What somebody is shown where there is no page to show them.
 
 A browser gets a page it can go on from, and every other caller the JSON it can
-read a reason out of - the page's own script among them. And the front page,
-which everybody opens first, survives the one incident it cannot read.
+read a reason out of - the page's own script among them. The front page, which
+everybody opens first, survives the one incident it cannot read, and that
+incident's own pages say it is the incident that cannot be read. A database
+that does not answer is neither: it says nothing about any incident.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Final
 
+import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+    one_record_was_logged,
+)
 from core import utc_now
+from core.events import OnsetDetected
 from core.models import Alert
+from core.stored import ALERT, SHIPPED, NewerShape, RowUnreadable
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from incident_record import CurrentIncidentUnreadable
-from incident_record.repository import incidents
+from incident_record.repository import events, incidents
 from postgres import connect_from_env
+from psycopg import sql
+from psycopg.errors import LockNotAvailable
+from web_app.app import connections_of
 
 from web_app_test.framework.application import app
 
@@ -41,7 +59,52 @@ THE_PAGES_SCRIPT: Final = "*/*"
 THE_WAY_ON: Final = '<a href="/history"'
 CANNOT_BE_READ: Final = "Argus has an incident it cannot read."
 THE_APP: Final = "web_app.app"
-CANNOT_BE_SHOWN: Final = "current incident cannot be shown: its row cannot be read"
+CANNOT_BE_SHOWN: Final = "current incident cannot be shown: its record cannot be read"
+ITS_PAGE_CANNOT_BE_SHOWN: Final = "incident cannot be shown: its record cannot be read"
+
+# A kind of event no release of this one publishes.
+SOME_KIND_YET_TO_COME: Final = "some-kind-of-event-yet-to-come"
+SOME_ONSET: Final = "2026-08-30T10:03:00Z"
+
+# The tables a page's reads are stopped at, and how long a read waits there
+# before its database is taken not to have answered.
+THE_INCIDENTS: Final = "incident"
+THE_ACCOUNTS: Final = "incident_event"
+A_MOMENT_TO_WAIT_FOR_A_LOCK: Final = "10ms"
+
+ITS_PAGE: Final = "/incidents/{}"
+ITS_WALK: Final = "/incidents/{}/walk"
+ITS_POSTMORTEM: Final = "/incidents/{}/postmortem"
+ITS_POSTMORTEM_PDF: Final = "/incidents/{}/postmortem.pdf"
+ITS_SYNOPSIS_PDF: Final = "/incidents/{}/synopsis.pdf"
+
+
+def _with_no_readable_alert(conn: psycopg.Connection, incident_id: str) -> None:
+    """An empty object where the incident's alert was, missing the service and
+    the name every alert has. By hand after the repository wrote it, as each of
+    these is, since the repository writes nothing it cannot read."""
+    conn.execute("UPDATE incident SET alert_payload = '{}' WHERE id = %s", (incident_id,))
+
+
+def _with_an_alert_a_newer_argus_wrote(conn: psycopg.Connection, incident_id: str) -> None:
+    conn.execute("UPDATE incident SET shape = %s WHERE id = %s",
+                 (SHIPPED.current(ALERT) + 1, incident_id))
+
+
+def _with_a_line_nobody_can_read(conn: psycopg.Connection, incident_id: str) -> None:
+    events.record(conn, OnsetDetected(incident_id=incident_id, onset=SOME_ONSET))
+    conn.execute("UPDATE incident_event SET payload = '{}' WHERE incident_id = %s",
+                 (incident_id,))
+
+
+def _with_a_line_a_newer_argus_wrote(conn: psycopg.Connection, incident_id: str) -> None:
+    events.record(conn, OnsetDetected(incident_id=incident_id, onset=SOME_ONSET))
+    conn.execute("UPDATE incident_event SET kind = %s WHERE incident_id = %s",
+                 (SOME_KIND_YET_TO_COME, incident_id))
+
+
+# What leaves an incident's record unreadable, written onto a readable one.
+type Spoiling = Callable[[psycopg.Connection, str], None]
 
 
 @pytest.mark.component
@@ -126,12 +189,18 @@ def test_there_is_no_incident_by_part_of_an_id(method: str, address: str) -> Non
 
 
 @pytest.mark.component
+@pytest.mark.parametrize("spoiled", [
+    _with_no_readable_alert, _with_an_alert_a_newer_argus_wrote,
+    _with_a_line_nobody_can_read, _with_a_line_a_newer_argus_wrote
+], ids=["its-row", "its-row-newer", "a-line", "a-line-newer"])
 @pytest.mark.parametrize("address", [THE_FRONT_PAGE, ITS_POLL], ids=["front-page", "its-poll"])
 def test_the_front_page_says_there_is_an_incident_it_cannot_read(
-    address: str, caplog: pytest.LogCaptureFixture
+    address: str, spoiled: Spoiling, caplog: pytest.LogCaptureFixture
 ) -> None:
+    # Any line of its account as much as its row: either would otherwise take
+    # the page everybody opens down for as long as that incident is current.
     _a_readable_incident()
-    unreadable = _an_incident_whose_row_cannot_be_read()
+    unreadable = _an_incident_left(spoiled)
 
     Scenario() \
         .given(
@@ -151,20 +220,133 @@ def test_the_front_page_says_there_is_an_incident_it_cannot_read(
         ))
 
 
+@pytest.mark.component
+@pytest.mark.parametrize(("spoiled", "said", "failure"), [
+    (_with_no_readable_alert, "the record of incident {} cannot be read", RowUnreadable),
+    (_with_an_alert_a_newer_argus_wrote,
+     "the record of incident {} was written by a newer Argus than this one, "
+     "which cannot read it", NewerShape)
+], ids=["nobody-can-read-it", "a-newer-argus-wrote-it"])
+@pytest.mark.parametrize("address", [
+    ITS_PAGE, ITS_WALK, ITS_POSTMORTEM, ITS_POSTMORTEM_PDF, ITS_SYNOPSIS_PDF
+], ids=["page", "walk", "postmortem", "postmortem-pdf", "synopsis-pdf"])
+def test_an_incident_s_own_pages_say_its_record_cannot_be_read(
+    address: str,
+    spoiled: Spoiling,
+    said: str,
+    failure: type[RowUnreadable],
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Whether a newer Argus wrote it too: that one mends itself once the
+    # upgrade is through, and the other needs somebody to look.
+    unreadable = _an_incident_left(spoiled)
+
+    Scenario() \
+        .given(
+            calling(lambda: caplog.set_level(logging.WARNING, logger=THE_APP))
+        ) \
+        .when(
+            lambda: _answer_to(address.format(unreadable), accepting=A_BROWSER)
+        ) \
+        .then(all_of(
+            _it_was_answered(500, "text/html"),
+            _it_says(said.format(unreadable)),
+            _it_says(THE_WAY_ON),
+            one_record_was_logged(caplog, THE_APP, logging.WARNING, ITS_PAGE_CANNOT_BE_SHOWN,
+                                  {ARGUS_INCIDENT_ID: unreadable}, failure=failure)
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(("spoiled", "said"), [
+    (_with_a_line_nobody_can_read, "the record of incident {} cannot be read"),
+    (_with_a_line_a_newer_argus_wrote,
+     "the record of incident {} was written by a newer Argus than this one, "
+     "which cannot read it")
+], ids=["nobody-can-read-it", "a-newer-argus-wrote-it"])
+@pytest.mark.parametrize("address", [ITS_PAGE, ITS_WALK, ITS_POSTMORTEM],
+                         ids=["page", "walk", "postmortem"])
+def test_a_page_telling_an_incident_s_account_says_where_a_line_of_it_cannot_be_read(
+    address: str, spoiled: Spoiling, said: str
+) -> None:
+    unreadable = _an_incident_left(spoiled)
+
+    Scenario() \
+        .when(
+            lambda: _answer_to(address.format(unreadable), accepting=THE_PAGES_SCRIPT)
+        ) \
+        .then(all_of(
+            _it_was_answered(500, "application/json"),
+            _its_reason_is(said.format(unreadable))
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(("address", "stopped_at"), [
+    (THE_FRONT_PAGE, THE_ACCOUNTS),
+    (ITS_POLL, THE_ACCOUNTS),
+    (ITS_PAGE, THE_ACCOUNTS),
+    (ITS_WALK, THE_ACCOUNTS),
+    (ITS_POSTMORTEM, THE_INCIDENTS),
+    (ITS_POSTMORTEM_PDF, THE_INCIDENTS),
+    (ITS_SYNOPSIS_PDF, THE_INCIDENTS)
+], ids=["front-page", "its-poll", "page", "walk", "postmortem", "postmortem-pdf", "synopsis-pdf"])
+def test_a_database_that_does_not_answer_is_not_said_to_be_an_incident_that_cannot_be_read(
+    address: str, stopped_at: str
+) -> None:
+    # It is nothing about this incident, and a page saying it was would send
+    # somebody looking for a bad row while the database is down. Raised as
+    # itself, so the server answers it as any failure it did not foresee.
+    readable = _a_readable_incident()
+    app.dependency_overrides[connections_of] = lambda: _giving_up_on_a_lock
+
+    try:
+        with _held_by_somebody_else(stopped_at):
+            Scenario() \
+                .when(
+                    attempting(lambda: _answer_to(address.format(readable), accepting=A_BROWSER))
+                ) \
+                .then(
+                    an_error_was_raised(LockNotAvailable)
+                )
+    finally:
+        app.dependency_overrides.pop(connections_of, None)
+
+
 def _a_readable_incident() -> str:
     with connect_from_env() as conn:
         return incidents.create(conn, SOME_ALERT, at=utc_now())
 
 
-def _an_incident_whose_row_cannot_be_read() -> str:
-    """An incident with an empty object where its alert was, missing the service
-    and the name every alert has. By hand after the repository wrote it, since
-    the repository writes nothing it cannot read."""
+def _an_incident_left(spoiled: Spoiling) -> str:
+    """An incident the repository wrote, and `spoiled` then left unreadable."""
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, SOME_ALERT, at=utc_now())
-        conn.execute("UPDATE incident SET alert_payload = '{}' WHERE id = %s", (incident_id,))
+        spoiled(conn, incident_id)
 
         return incident_id
+
+
+@contextmanager
+def _giving_up_on_a_lock() -> Iterator[psycopg.Connection]:
+    """A connection whose reads fail where they would wait on a table somebody
+    else holds, as they do where a database stops answering."""
+    with connect_from_env() as conn:
+        conn.execute(sql.SQL("SET lock_timeout = {}").format(A_MOMENT_TO_WAIT_FOR_A_LOCK))
+        conn.commit()
+
+        yield conn
+
+
+@contextmanager
+def _held_by_somebody_else(table: str) -> Iterator[None]:
+    """The table held so that nobody can read it, for as long as the block is
+    running."""
+    with connect_from_env() as conn:
+        conn.execute(sql.SQL("LOCK TABLE {} IN ACCESS EXCLUSIVE MODE").format(
+            sql.Identifier(table)))
+
+        yield
 
 
 def _answer_to(address: str, *, accepting: str, method: str = "GET") -> Response:

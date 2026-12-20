@@ -2,12 +2,12 @@
 made of each message.
 
 The reader of people's messages writes what it understood a message to mean,
-who wrote it and what it offered them, and asks which messages nobody has
-understood yet and which questions await their answer, gives that answer, and
-keeps how it failed at either and when it is to try again;
-the web application finds the message a press answers. What the
-Investigator made of a lead is the walk's own write (`TheWalksWrites`), and the
-leads themselves are read with the rest of the incident (`IncidentReads`).
+who wrote it and what it offered them, in one write, and asks which messages
+nobody has understood yet and which questions await their answer, gives that
+answer, and keeps how it failed at either and when it is to try again; the web
+application finds the message a press answers. What the Investigator made of a
+lead is the walk's own write (`TheWalksWrites`), and the leads themselves are
+read with the rest of the incident (`IncidentReads`).
 
 Built two ways, as `IncidentReads` is: `incident_conversation_on` on a
 connection its caller holds and commits, and `incident_conversation_over` for a
@@ -18,22 +18,42 @@ work. Neither opens anything when it is built.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Protocol
+from typing import Protocol, assert_never
 
 import psycopg
-from core.events import QuestionAnswered
-from core.models import FailedSoFar, Meaning, OfferedEnding, Reference, ThreadMessage
+from core.events import (
+    MessageUnderstood,
+    Offered,
+    QuestionAnswered,
+    ResolutionOffered,
+    WithdrawalOffered,
+)
+from core.models import FailedSoFar, IncidentStatus, OfferedEnding, Reference, ThreadMessage
 from postgres import Connections, unit_of_work
 
+from incident_record.publishing import events_into_connection, publish_beside
 from incident_record.repository import conversation, events
 
 
 class IncidentConversation(Protocol):
     """What people wrote in an incident's thread, as Argus keeps it."""
 
-    def understood(self, message: Reference, meaning: Meaning, /) -> None:
+    def understood(self,
+                   understood: MessageUnderstood,
+                   /,
+                   *,
+                   person_name: str | None = None,
+                   offer: Offered | None = None) -> None:
         """Keeps what the message was understood to mean - a question as
-        awaiting its answer."""
+        awaiting its answer - with what its writer is called and the ending they
+        were offered, where they were, and publishes both lines after it.
+
+        One unit of work, so a message is never kept as understood without the
+        offer it calls for: an offer that could not be kept, or published - which
+        is how its button is posted - leaves the message not understood, to be
+        understood again. The line saying it was understood may fail alone, and
+        costs the timeline that line.
+        """
         ...
 
     def answered(self, question: Reference, answer: QuestionAnswered | None, /) -> None:
@@ -45,14 +65,6 @@ class IncidentConversation(Protocol):
         once, and an answer that could not be published leaves the question
         awaiting it, to be answered again.
         """
-        ...
-
-    def named(self, message: Reference, person_name: str | None, /) -> None:
-        """Keeps what the person who wrote the message is called."""
-        ...
-
-    def offered(self, message: Reference, ending: OfferedEnding, /) -> None:
-        """Keeps the ending the message was offered."""
         ...
 
     def message(self, message: Reference, /) -> ThreadMessage | None:
@@ -100,8 +112,25 @@ class _OnAConnection:
     def __init__(self, conn: psycopg.Connection) -> None:
         self._conn = conn
 
-    def understood(self, message: Reference, meaning: Meaning, /) -> None:
-        conversation.understood(self._conn, message, meaning)
+    def understood(self,
+                   understood: MessageUnderstood,
+                   /,
+                   *,
+                   person_name: str | None = None,
+                   offer: Offered | None = None) -> None:
+        conversation.understood(self._conn, understood.message, understood.meaning)
+
+        if person_name is not None:
+            conversation.named(self._conn, understood.message, person_name)
+
+        publish_beside(self._conn, understood, events_into_connection(self._conn))
+
+        if offer is not None:
+            conversation.offered(self._conn, offer.message, _the_ending_of(offer))
+            # Recorded rather than published beside it, as an answer is: the
+            # button is posted from this line alone, so an offer kept without
+            # it is one nobody was shown.
+            events.record(self._conn, offer)
 
     def answered(self, question: Reference, answer: QuestionAnswered | None, /) -> None:
         # Recorded on the connection rather than published beside it: the
@@ -109,12 +138,6 @@ class _OnAConnection:
         # takes the write with it and the question stays owed.
         if conversation.answered(self._conn, question) and answer is not None:
             events.record(self._conn, answer)
-
-    def named(self, message: Reference, person_name: str | None, /) -> None:
-        conversation.named(self._conn, message, person_name)
-
-    def offered(self, message: Reference, ending: OfferedEnding, /) -> None:
-        conversation.offered(self._conn, message, ending)
 
     def message(self, message: Reference, /) -> ThreadMessage | None:
         return conversation.get(self._conn, message)
@@ -153,21 +176,20 @@ class _OverConnections:
     def __init__(self, connections: Connections) -> None:
         self._connections = connections
 
-    def understood(self, message: Reference, meaning: Meaning, /) -> None:
+    def understood(self,
+                   understood: MessageUnderstood,
+                   /,
+                   *,
+                   person_name: str | None = None,
+                   offer: Offered | None = None) -> None:
         with unit_of_work(self._connections) as conn:
-            incident_conversation_on(conn).understood(message, meaning)
+            incident_conversation_on(conn).understood(
+                understood, person_name=person_name, offer=offer
+            )
 
     def answered(self, question: Reference, answer: QuestionAnswered | None, /) -> None:
         with unit_of_work(self._connections) as conn:
             incident_conversation_on(conn).answered(question, answer)
-
-    def named(self, message: Reference, person_name: str | None, /) -> None:
-        with unit_of_work(self._connections) as conn:
-            incident_conversation_on(conn).named(message, person_name)
-
-    def offered(self, message: Reference, ending: OfferedEnding, /) -> None:
-        with unit_of_work(self._connections) as conn:
-            incident_conversation_on(conn).offered(message, ending)
 
     def message(self, message: Reference, /) -> ThreadMessage | None:
         with self._connections() as conn:
@@ -217,3 +239,14 @@ def incident_conversation_over(connections: Connections) -> IncidentConversation
     come from - each call on a connection of its own, none opened until
     asked."""
     return _OverConnections(connections)
+
+
+def _the_ending_of(offer: Offered) -> OfferedEnding:
+    """How the incident ends if the person offered it presses."""
+    match offer:
+        case ResolutionOffered():
+            return IncidentStatus.RESOLVED
+        case WithdrawalOffered():
+            return IncidentStatus.WITHDRAWN
+        case _:
+            assert_never(offer)

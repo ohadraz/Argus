@@ -18,7 +18,15 @@ from typing import Any
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+    the_answer_was,
+)
 from core import Fence, utc_now
 from core.events import (
     AgentInvoked,
@@ -29,7 +37,7 @@ from core.events import (
     UnreadableEvent,
 )
 from core.models import Actor, Alert, RetrievalChannel
-from core.stored import SHIPPED, Shapes, Stored
+from core.stored import SHIPPED, NewerShape, RowUnreadable, Shapes, Stored
 from incident_record import within_step
 from incident_record.repository import events, incidents, runs
 from postgres import connect_from_env
@@ -708,6 +716,47 @@ def test_what_can_be_read_of_an_account_leaves_out_the_line_that_cannot(
             ) \
             .when(lambda: events.get_readable_by_incident(conn, incident_id)) \
             .then(the_answer_was([first, last]))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("what_stops_it", "raised"), [
+    ("payload = '{}'", RowUnreadable),
+    (f"kind = '{SOME_KIND_YET_TO_COME}'", NewerShape)
+], ids=["nobody-can-read-it", "a-newer-release-wrote-it"])
+def test_an_account_with_a_line_that_cannot_be_read_is_not_read_in_part(
+    what_stops_it: str, raised: type[RowUnreadable]
+) -> None:
+    # Told without the line, the account would be told wrong - and said to be a
+    # line that cannot be read, so a page can say so of this incident alone.
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, some_alert, at=utc_now())
+        first, middle, last = _an_investigation_in_three_steps(incident_id)
+
+        Scenario() \
+            .given(
+                calling(lambda: _record(conn, first, middle, last)),
+                calling(lambda: _rewritten(conn, middle, what_stops_it))
+            ) \
+            .when(attempting(lambda: events.get_by_incident(conn, incident_id))) \
+            .then(_exactly_this_was_raised(raised))
+
+
+def _exactly_this_was_raised(expected: type[RowUnreadable]) -> Assertion[Exception | None]:
+    """That very class, since a row a newer release wrote is a kind of
+    unreadable row and the two are acted on differently."""
+    def assertion(error: Exception | None) -> bool:
+        an_error_was_raised(expected)(error)
+
+        if type(error) is not expected:
+            raise AssertionError(
+                f"Expected exactly [{expected.__name__}], got [{type(error).__name__}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _an_investigation_in_three_steps(incident_id: str) -> list[IncidentEvent]:

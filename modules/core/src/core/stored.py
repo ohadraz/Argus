@@ -13,6 +13,8 @@ newer (`NewerShape`), because what a reader does with it differs from what it
 does with a row it cannot bring up: a row a newer release wrote is waited for,
 since the release that knows it will read it, and one nobody can read is passed
 over, since waiting would stop everything behind it for good (`Unreadable`).
+A reader that does neither raises `RowUnreadable`, which either is, so whoever
+asked can tell a row that cannot be read from a database that did not answer.
 
 The shapes a kind has been through are a value handed to `up_to_date`, not a
 registry anybody writes into: the shipped ones by default (`SHIPPED`), and a
@@ -52,7 +54,11 @@ type Upcaster = Callable[[Stored], Stored]
 FIRST_SHAPE: Final = 1
 
 
-class NewerShape(Exception):
+class RowUnreadable(Exception):
+    """A row that is there and cannot be read, by this release or by any."""
+
+
+class NewerShape(RowUnreadable):
     """A row written in a shape the reader does not know - by a newer Argus."""
 
 

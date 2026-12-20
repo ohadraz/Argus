@@ -105,7 +105,15 @@ with a button. It SHALL name that person by their Slack name, read when the
 offer is made. Where the name cannot be read, it SHALL still make the offer,
 addressed to whoever wrote the message, and a resolution confirmed through it
 SHALL credit the person by their Slack id. When the incident has already ended, no offer
-SHALL be made.
+SHALL be made. The offer SHALL be recorded in the write that records what the
+message meant, so a message is never recorded as a resolution while the offer it
+calls for is lost.
+
+#### Scenario: An offer that could not be recorded
+
+- **GIVEN** an open incident, and a message classified as a resolution
+- **WHEN** the offer cannot be recorded
+- **THEN** the message is not recorded as classified, and is tried again
 
 #### Scenario: An offer is made
 

@@ -47,7 +47,6 @@ from core.replay import Replay
 from incident_record import (
     IncidentReads,
     calls_into,
-    events_into,
     incident_conversation_over,
     incident_reads_over,
 )
@@ -237,8 +236,7 @@ def side_by_side(*running: Callable[[], NoReturn]) -> NoReturn:
 def _giving_up_understanding(connections: Connections) -> GiveUp:
     """What giving up on a message is, wired to the record."""
     return partial(give_up_understanding,
-                   record=incident_conversation_over(connections),
-                   publisher=events_into(connections))
+                   record=incident_conversation_over(connections))
 
 
 def _giving_up_answering(connections: Connections) -> GiveUp:
@@ -254,7 +252,6 @@ def _understanding(connections: Connections,
     """What understanding one message is, wired to the database and the chat
     platform this process holds, and the model it is handed."""
     recorder = calls_into(connections)
-    publisher = events_into(connections)
     record = incident_conversation_over(connections)
     reads = incident_reads_over(connections)
 
@@ -274,8 +271,7 @@ def _understanding(connections: Connections,
                    meaning_of=meaning_of(written.incident_id, written.message.source),
                    status_of=status_from(reads),
                    person_named=person_named,
-                   record=record,
-                   publisher=publisher)
+                   record=record)
 
     return understand_one
 

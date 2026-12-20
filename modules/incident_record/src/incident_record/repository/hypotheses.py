@@ -8,6 +8,7 @@ from core.models import Hypothesis
 from core.stored import EVIDENCE, SHIPPED, Shapes, up_to_date
 from psycopg.rows import dict_row
 
+from incident_record.repository.rows import reading_what_was_stored
 from incident_record.walk_step import the_current_step
 
 # What a candidate is read from: every field of it, and the shape its evidence
@@ -131,8 +132,9 @@ def get_all_by_incident(conn: psycopg.Connection,
     memory left them, which is not the order they were formed and numbered in.
     `created_at` breaks a tie, between rows that never said their number.
 
-    Each brought up to the shape its evidence is at now, and raising where one
-    cannot be: an incident's candidates read in part would be told wrong.
+    Each brought up to the shape its evidence is at now, and raising
+    `RowUnreadable` where one cannot be read: an incident's candidates read in
+    part would be told wrong.
     """
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
@@ -144,7 +146,8 @@ def get_all_by_incident(conn: psycopg.Connection,
         )
         rows = cursor.fetchall()
 
-    return [_a_hypothesis(row, shapes) for row in rows]
+    with reading_what_was_stored():
+        return [_a_hypothesis(row, shapes) for row in rows]
 
 
 def get_latest_by_incident(conn: psycopg.Connection,
@@ -179,7 +182,11 @@ def get_latest_by_incident(conn: psycopg.Connection,
         )
         row = cursor.fetchone()
 
-    return _a_hypothesis(row, shapes) if row is not None else None
+    if row is None:
+        return None
+
+    with reading_what_was_stored():
+        return _a_hypothesis(row, shapes)
 
 
 def _a_hypothesis(row: dict[str, Any], shapes: Shapes) -> Hypothesis:

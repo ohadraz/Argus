@@ -11,7 +11,8 @@ wrote it to confirm, with a button. The reply SHALL say that confirming stops
 Argus and puts back what it changed. It SHALL name that person by their Slack
 name, read when the offer is made, and where the name cannot be read it SHALL
 still make the offer, addressed to whoever wrote the message. When the incident
-has already ended, no offer SHALL be made.
+has already ended, no offer SHALL be made. The offer SHALL be recorded in the
+write that records what the message meant, or neither is.
 
 #### Scenario: An offer is made
 

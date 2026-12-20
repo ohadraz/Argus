@@ -1,13 +1,22 @@
-"""The row a statement that always answers with one answered with.
+"""What every repository here does with a row it was answered with.
 
-An `INSERT ... RETURNING`, an aggregate, a row just written read back: each
-answers with a row whatever the table holds, and psycopg types every fetch as
-possibly none. Said once here rather than asserted at each, since an `assert`
-is gone under `python -O` and a `None` passed on fails later, saying nothing
-of why.
+A statement that always answers with a row is held to it. An `INSERT ...
+RETURNING`, an aggregate, a row just written read back: each answers with a row
+whatever the table holds, and psycopg types every fetch as possibly none. Said
+once here rather than asserted at each, since an `assert` is gone under
+`python -O` and a `None` passed on fails later, saying nothing of why.
+
+And a row that cannot be read is said to be one, by whichever reader raises
+rather than passing it over.
 """
 
 from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from core import said_with_its_type
+from core.stored import RowUnreadable
 
 
 class RowNotReturned(Exception):
@@ -20,3 +29,23 @@ def the_row_returned[T](row: T | None) -> T:
         raise RowNotReturned("a statement that always answers with a row answered with none")
 
     return row
+
+
+@contextmanager
+def reading_what_was_stored() -> Iterator[None]:
+    """Raises `RowUnreadable` from whatever stops the block reading rows it
+    already holds - and `NewerShape`, which is one, as it stands.
+
+    Around the reading alone, never the statement that fetched the rows: a
+    database that does not answer is no unreadable row, and is raised as itself.
+
+    Any failure, not a list of them: bringing a row up runs steps written for
+    whatever an older release stored, and what one of them raises over a row
+    it was not written for is not known in advance.
+    """
+    try:
+        yield
+    except RowUnreadable:
+        raise
+    except Exception as failure:
+        raise RowUnreadable(said_with_its_type(failure)) from failure

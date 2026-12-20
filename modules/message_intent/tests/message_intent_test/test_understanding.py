@@ -1,8 +1,8 @@
 """What the intent reader does with one thing a person wrote.
 
 It keeps what the message was classified as, whatever that was, on the
-incident's record - and says so, so the timeline says Argus understood it,
-including that it found nothing to act on. And where the person asked for an
+incident's record, which tells the timeline so - including that Argus found
+nothing to act on. And where the person asked for an
 ending - the incident is over, or Argus is to stand down - and the incident can
 still end that way, it offers that person the chance to confirm: named, so the
 offer says who it is to, and carrying their own words, which become the
@@ -10,9 +10,10 @@ ending's note. A lead's writer is named too, because the postmortem owes them
 the line it reports their lead in. A question is answered, from the incident's
 record, whatever the incident's status.
 
-The record is the work and the event the account of it, so the record is
-written first: what decides on a message reads the record, and an account that
-went missing costs the timeline a line and nothing more. A question is kept as
+What the message meant, its writer's name and the offer are handed to the
+record together, once all of it is known, and the record keeps all of it or
+none. A message kept as understood is never looked at again, so where anything
+fails on the way nothing is kept, and the message is tried again. A question is kept as
 understood without its answer - the walk waits on a message until it is
 understood, and an answer is a whole model call - and answered apart, the
 answer handed to the record to publish in the write that says it was given,
@@ -40,6 +41,7 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import NoReturn
 
 import pytest
 from argus_testkit import (
@@ -48,8 +50,10 @@ from argus_testkit import (
     Scenario,
     a_factory_that_must_not_be_called,
     all_of,
+    attempting,
     nothing_was_collected,
     one_record_was_logged,
+    the_same_error_reached_the_caller,
 )
 from core import new_id
 from core.events import (
@@ -98,7 +102,7 @@ DONT_CARE_ACCOUNT: list[IncidentEvent] = []
 
 @pytest.mark.unit
 @pytest.mark.parametrize("meaning", list(Meaning))
-def test_every_message_is_kept_and_told_with_what_it_was_classified_as(
+def test_every_message_is_kept_with_what_it_was_classified_as(
         meaning: Meaning) -> None:
     happened: list[object] = []
 
@@ -106,25 +110,61 @@ def test_every_message_is_kept_and_told_with_what_it_was_classified_as(
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: meaning,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: SOME_NAME,
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
+                                 record=_TheRecord(happened))) \
         .then(_it_was_classified_as(happened, meaning))
 
 
 @pytest.mark.unit
-def test_what_a_message_meant_is_kept_before_it_is_told() -> None:
-    # What decides on a message reads the record. Told first, a reader of the
-    # timeline could see a message understood that the wait still holds a walk
-    # for - and a failed write after it would leave the two disagreeing for good.
+@pytest.mark.parametrize("meaning", [Meaning.RESOLVE, Meaning.WITHDRAW])
+def test_nothing_is_kept_where_the_incident_s_status_could_not_be_read(meaning: Meaning) -> None:
+    # Kept as understood, the message would never be looked at again, and a
+    # person who said it was over would never be offered the chance to confirm
+    # it. Raised instead, it is tried again.
     happened: list[object] = []
+    some_failure = ConnectionError("the database did not answer")
 
     Scenario() \
-        .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.INFORMATION,
-                                 status_of=lambda _: STILL_WORKED_ON,
+        .when(attempting(lambda: understand(_a_person_writing(), meaning_of=lambda _: meaning,
+                                            status_of=_failing_with(some_failure),
+                                            person_named=lambda _: SOME_NAME,
+                                            record=_TheRecord(happened)))) \
+        .then(all_of(the_same_error_reached_the_caller(some_failure),
+                     _nothing_was_kept(happened)))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("meaning", [Meaning.QUESTION, Meaning.INFORMATION, Meaning.OTHER])
+def test_a_message_asking_for_no_ending_is_kept_whatever_stops_the_status_being_read(
+        meaning: Meaning) -> None:
+    # The status decides only whether an ending can still be offered. Held to it,
+    # a "thanks" would be put to the model again and again, and hold up every
+    # message after it in its incident.
+    happened: list[object] = []
+    some_failure = ConnectionError("the database did not answer")
+
+    Scenario() \
+        .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: meaning,
+                                 status_of=_failing_with(some_failure),
                                  person_named=lambda _: SOME_NAME,
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
-        .then(_it_was_kept_before_it_was_told(happened))
+                                 record=_TheRecord(happened))) \
+        .then(_it_was_classified_as(happened, meaning))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("meaning", [Meaning.RESOLVE, Meaning.WITHDRAW, Meaning.INFORMATION])
+def test_nothing_is_kept_where_looking_the_writer_up_failed(meaning: Meaning) -> None:
+    # A platform that cannot say who somebody is answers with nobody; one that
+    # raised said nothing, and the message is tried again.
+    happened: list[object] = []
+    some_failure = ConnectionError("the chat platform did not answer")
+
+    Scenario() \
+        .when(attempting(lambda: understand(_a_person_writing(), meaning_of=lambda _: meaning,
+                                            status_of=lambda _: STILL_WORKED_ON,
+                                            person_named=_failing_with(some_failure),
+                                            record=_TheRecord(happened)))) \
+        .then(all_of(the_same_error_reached_the_caller(some_failure),
+                     _nothing_was_kept(happened)))
 
 
 @pytest.mark.unit
@@ -141,8 +181,7 @@ def test_a_message_the_model_could_not_classify_is_kept_unclassified_and_is_said
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: None,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: SOME_NAME,
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
+                                 record=_TheRecord(happened))) \
         .then(all_of(
             _it_was_kept_unclassified(happened),
             _no_offer_was_made(happened),
@@ -161,8 +200,7 @@ def test_a_message_given_up_on_is_kept_unclassified_and_nobody_is_looked_up() ->
 
     Scenario() \
         .when(lambda: give_up_understanding(_a_person_writing(),
-                                            record=_TheRecord(happened),
-                                            publisher=happened.append)) \
+                                            record=_TheRecord(happened))) \
         .then(all_of(
             _it_was_kept_unclassified(happened),
             _no_offer_was_made(happened),
@@ -180,9 +218,8 @@ def test_a_person_saying_it_is_over_is_offered_the_chance_to_confirm(named: str 
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.RESOLVE,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: named,
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
-        .then(_the_offer_made_was(happened, IncidentStatus.RESOLVED, ResolutionOffered(
+                                 record=_TheRecord(happened))) \
+        .then(_the_offer_made_was(happened, ResolutionOffered(
             incident_id=SOME_INCIDENT, message=SOME_MESSAGE, person_id=SOME_PERSON,
             person_name=named, said=SOME_WORDS
         )))
@@ -200,9 +237,8 @@ def test_a_person_telling_argus_to_stand_down_is_offered_the_chance_to_confirm(
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.WITHDRAW,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: named,
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
-        .then(_the_offer_made_was(happened, IncidentStatus.WITHDRAWN, WithdrawalOffered(
+                                 record=_TheRecord(happened))) \
+        .then(_the_offer_made_was(happened, WithdrawalOffered(
             incident_id=SOME_INCIDENT, message=SOME_MESSAGE, person_id=SOME_PERSON,
             person_name=named, said=SOME_WORDS
         )))
@@ -232,8 +268,7 @@ def test_no_offer_is_made_for_an_ending_the_incident_no_longer_accepts(
                                  status_of=lambda _: status,
                                  person_named=a_factory_that_must_not_be_called(
                                      a_name_was_asked_for),
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
+                                 record=_TheRecord(happened))) \
         .then(all_of(_it_was_classified_as(happened, meaning),
                      _no_offer_was_made(happened),
                      nothing_was_collected(a_name_was_asked_for)))
@@ -249,9 +284,8 @@ def test_a_mitigated_incident_is_still_offered_a_resolution() -> None:
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.RESOLVE,
                                  status_of=lambda _: IncidentStatus.MITIGATED,
                                  person_named=lambda _: SOME_NAME,
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
-        .then(_the_offer_made_was(happened, IncidentStatus.RESOLVED, ResolutionOffered(
+                                 record=_TheRecord(happened))) \
+        .then(_the_offer_made_was(happened, ResolutionOffered(
             incident_id=SOME_INCIDENT, message=SOME_MESSAGE, person_id=SOME_PERSON,
             person_name=SOME_NAME, said=SOME_WORDS
         )))
@@ -269,8 +303,7 @@ def test_a_lead_is_kept_with_the_name_of_whoever_wrote_it(named: str | None) -> 
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: Meaning.INFORMATION,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: named,
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
+                                 record=_TheRecord(happened))) \
         .then(all_of(_the_writer_was_named(happened, named),
                      _no_offer_was_made(happened)))
 
@@ -287,8 +320,7 @@ def test_understanding_a_message_answers_nothing_a_question_included(meaning: Me
         .when(lambda: understand(_a_person_writing(), meaning_of=lambda _: meaning,
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=lambda _: SOME_NAME,
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
+                                 record=_TheRecord(happened))) \
         .then(_no_answer_was_given(happened))
 
 
@@ -305,8 +337,7 @@ def test_anything_else_is_offered_nothing_and_nobody_is_looked_up(meaning: Meani
                                  status_of=lambda _: STILL_WORKED_ON,
                                  person_named=a_factory_that_must_not_be_called(
                                      a_name_was_asked_for),
-                                 record=_TheRecord(happened),
-                                 publisher=happened.append)) \
+                                 record=_TheRecord(happened))) \
         .then(all_of(_no_offer_was_made(happened),
                      nothing_was_collected(a_name_was_asked_for)))
 
@@ -461,9 +492,8 @@ def test_another_message_understood_does_not_end_the_account_a_question_is_answe
 @pytest.mark.unit
 def test_a_question_whose_understanding_is_not_in_the_account_is_answered_from_all_of_it(
 ) -> None:
-    # The line is missing where it was never published, or not yet - the
-    # meaning is written before it is told, and the answering loop can find the
-    # question in between. Either way the account as it stands is all there is.
+    # The line is missing where it could not be published, which costs the
+    # timeline that line alone. The account as it stands is all there is.
     some_account: list[IncidentEvent] = [
         MessageUnderstood(incident_id=SOME_INCIDENT, message=SOME_OTHER_MESSAGE,
                           meaning=Meaning.INFORMATION),
@@ -482,32 +512,32 @@ def test_a_question_whose_understanding_is_not_in_the_account_is_answered_from_a
 
 
 class _TheRecord:
-    """Stands in for the incident's record of its conversation, keeping what
-    it was told in the one list the events are published to, so the order of
-    the two can be read."""
+    """Stands in for the incident's record of its conversation, keeping each
+    write it was asked for."""
 
     def __init__(self, happened: list[object]) -> None:
         self._happened = happened
 
-    def understood(self, message: Reference, meaning: Meaning) -> None:
-        self._happened.append(_Understood(message, meaning))
+    def understood(self,
+                   understood: MessageUnderstood,
+                   /,
+                   *,
+                   person_name: str | None = None,
+                   offer: Offered | None = None) -> None:
+        self._happened.append(_Understood(understood, person_name, offer))
 
     def answered(self, question: Reference, answer: QuestionAnswered | None) -> None:
         self._happened.append(_AnswerKept(question, answer))
 
-    def named(self, message: Reference, person_name: str | None) -> None:
-        self._happened.append(_NameKept(message, person_name))
-
-    def offered(self, message: Reference, ending: IncidentStatus) -> None:
-        self._happened.append(_OfferKept(message, ending))
-
 
 @dataclass(frozen=True)
 class _Understood:
-    """The record told what a message meant."""
+    """The record told, in one write, what a message meant, what its writer is
+    called and what they were offered."""
 
-    message: Reference
-    meaning: Meaning
+    understood: MessageUnderstood
+    person_name: str | None
+    offer: Offered | None
 
 
 @dataclass(frozen=True)
@@ -518,25 +548,17 @@ class _AnswerKept:
     answer: QuestionAnswered | None
 
 
-@dataclass(frozen=True)
-class _NameKept:
-    """The record told what the message's writer is called."""
-
-    message: Reference
-    person_name: str | None
-
-
-@dataclass(frozen=True)
-class _OfferKept:
-    """The record told an offer was made."""
-
-    message: Reference
-    ending: IncidentStatus
-
-
 def _a_person_writing() -> ThreadMessage:
     return ThreadMessage(incident_id=SOME_INCIDENT, message=SOME_MESSAGE,
                          person_id=SOME_PERSON, text=SOME_WORDS, written_at=SOME_TIME)
+
+
+def _failing_with(failure: Exception) -> Callable[[str], NoReturn]:
+    """A collaborator asked by name that raises `failure` instead of answering."""
+    def asked(_: str) -> NoReturn:
+        raise failure
+
+    return asked
 
 
 def _answering_and_keeping_the_account(
@@ -571,15 +593,14 @@ def _it_was_classified_as(happened: list[object],
                           *,
                           unclassified: bool = False) -> Assertion[object]:
     def assertion(_: object) -> bool:
-        kept = [entry for entry in happened if isinstance(entry, _Understood)]
-        told = [(event.incident_id, event.message, event.meaning, event.unclassified)
-                for event in happened if isinstance(event, MessageUnderstood)]
+        kept = [(entry.understood.incident_id, entry.understood.message,
+                 entry.understood.meaning, entry.understood.unclassified)
+                for entry in happened if isinstance(entry, _Understood)]
 
-        if kept != [_Understood(SOME_MESSAGE, meaning)] \
-                or told != [(SOME_INCIDENT, SOME_MESSAGE, meaning, unclassified)]:
+        if kept != [(SOME_INCIDENT, SOME_MESSAGE, meaning, unclassified)]:
             raise AssertionError(
-                f"Expected the message kept and told once as [{meaning}]"
-                f"{', unclassified' if unclassified else ''}, got kept {kept} and told {told}."
+                f"Expected the message kept once as [{meaning}]"
+                f"{', unclassified' if unclassified else ''}, got {kept}."
             )
 
         return True
@@ -593,26 +614,13 @@ def _it_was_kept_unclassified(happened: list[object]) -> Assertion[object]:
 
 
 def _nobody_was_named(happened: list[object]) -> Assertion[object]:
+    return _the_writer_was_named(happened, None)
+
+
+def _nothing_was_kept(happened: list[object]) -> Assertion[object]:
     def assertion(_: object) -> bool:
-        named = [entry for entry in happened if isinstance(entry, _NameKept)]
-
-        if named:
-            raise AssertionError(f"Expected nobody named, got {named}.")
-
-        return True
-
-    return assertion
-
-
-def _it_was_kept_before_it_was_told(happened: list[object]) -> Assertion[object]:
-    def assertion(_: object) -> bool:
-        order = [type(entry).__name__ for entry in happened
-                 if isinstance(entry, _Understood | MessageUnderstood)]
-
-        if order != [_Understood.__name__, MessageUnderstood.__name__]:
-            raise AssertionError(
-                f"Expected what the message meant kept, then told, got {order}."
-            )
+        if happened:
+            raise AssertionError(f"Expected nothing kept, got {happened}.")
 
         return True
 
@@ -660,7 +668,7 @@ def _it_was_answered_with_nothing(happened: list[object]) -> Assertion[object]:
 def _no_answer_was_given(happened: list[object]) -> Assertion[object]:
     def assertion(_: object) -> bool:
         answers = [entry for entry in happened
-                   if isinstance(entry, QuestionAnswered | _AnswerKept)]
+                   if isinstance(entry, _AnswerKept)]
 
         if answers:
             raise AssertionError(f"Expected no answer, got {answers}.")
@@ -685,37 +693,33 @@ def _the_model_was_asked(asked: list[ThreadMessage],
 
 
 def _the_writer_was_named(happened: list[object], named: str | None) -> Assertion[object]:
-    """The writer's name kept once, against the message they wrote."""
+    """The message kept once, with its writer called this - or nothing, where
+    nobody could say or nobody was asked."""
     def assertion(_: object) -> bool:
-        kept = [entry for entry in happened if isinstance(entry, _NameKept)]
-        wanted = _NameKept(SOME_MESSAGE, named)
+        names = [entry.person_name for entry in happened if isinstance(entry, _Understood)]
 
-        if kept != [wanted]:
-            raise AssertionError(f"Expected the writer kept as {wanted}, got {kept}.")
+        if names != [named]:
+            raise AssertionError(
+                f"Expected the message kept once, its writer named [{named}], got {names}."
+            )
 
         return True
 
     return assertion
 
 
-def _the_offer_made_was(happened: list[object],
-                        ending: IncidentStatus,
-                        expected: Offered) -> Assertion[object]:
-    """Exactly one offer, kept and told, and it is this one - its kind
-    included, which is what says which ending the press will confirm - with
-    its writer's name kept against the message it answers."""
+def _the_offer_made_was(happened: list[object], expected: Offered) -> Assertion[object]:
+    """Exactly one offer, and it is this one - its kind included, which is what
+    says which ending the press will confirm - kept in the one write with what
+    the message meant and its writer's name."""
     def assertion(_: object) -> bool:
-        kept = [entry for entry in happened if isinstance(entry, _OfferKept)]
-        told = [event.model_dump(exclude={"id", "at"}) for event in happened
-                if isinstance(event, ResolutionOffered | WithdrawalOffered)]
+        offers = [entry.offer.model_dump(exclude={"id", "at"})
+                  if entry.offer is not None else None
+                  for entry in happened if isinstance(entry, _Understood)]
         wanted = expected.model_dump(exclude={"id", "at"})
-        wanted_kept = _OfferKept(SOME_MESSAGE, ending)
 
-        if kept != [wanted_kept] or told != [wanted]:
-            raise AssertionError(
-                f"Expected one offer, kept as {wanted_kept} and told as {wanted}, got kept "
-                f"{kept} and told {told}."
-            )
+        if offers != [wanted]:
+            raise AssertionError(f"Expected one offer, {wanted}, got {offers}.")
 
         return _the_writer_was_named(happened, expected.person_name)(_)
 
@@ -724,8 +728,8 @@ def _the_offer_made_was(happened: list[object],
 
 def _no_offer_was_made(happened: list[object]) -> Assertion[object]:
     def assertion(_: object) -> bool:
-        offers = [entry for entry in happened
-                  if isinstance(entry, _OfferKept | ResolutionOffered | WithdrawalOffered)]
+        offers = [entry.offer for entry in happened
+                  if isinstance(entry, _Understood) and entry.offer is not None]
 
         if offers:
             raise AssertionError(f"Expected no offer, got {offers}.")

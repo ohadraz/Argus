@@ -591,6 +591,63 @@ def test_withdrawing_an_incident_that_discarded_figures_says_none_was_owed(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("progress", "said"), [
+    (ActionProgress.PERFORMED, "needed nothing put back: what it removed was derived"),
+    (ActionProgress.CLAIMED, "needed nothing put back: what it may have removed was derived"),
+    (ActionProgress.UNKNOWN, "needed nothing put back: what it may have removed was derived")
+], ids=["made", "claimed", "unknown"])
+def test_discarded_figures_are_said_as_surely_as_the_row_knows_they_were(
+    progress: ActionProgress, said: str, published: list[IncidentEvent]
+) -> None:
+    # Told as removed where nobody can say, the account would hold a change
+    # that may never have been made.
+    Scenario() \
+        .given(
+            an_incident_that_discarded := (
+                _an_incident_that_discarded_cached_figures("io-shop", progress=progress)
+            )
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading(an_incident_that_discarded),
+                undo=_an_undo_never_asked(),
+                acting_for=_acting_for_whichever,
+                record_undone=_saying_into(published)
+            )
+        ) \
+        .then(all_of(
+            _the_report_names(published, Undone.NO_UNDO_WAS_OWED),
+            _the_report_begins(published, said)
+        ))
+
+
+@pytest.mark.unit
+def test_figures_that_were_never_discarded_are_passed_over(
+    published: list[IncidentEvent]
+) -> None:
+    # The gate refused it, or it never reached the provider: nothing was
+    # removed, and a line here would say something was.
+    Scenario() \
+        .given(
+            an_incident_that_discarded_nothing := _an_incident_that_discarded_cached_figures(
+                "io-shop", progress=ActionProgress.NOT_PERFORMED)
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading(an_incident_that_discarded_nothing),
+                undo=_an_undo_never_asked(),
+                acting_for=_acting_for_whichever,
+                record_undone=_saying_into(published)
+            )
+        ) \
+        .then(
+            _nothing_was_reported(published)
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("outcome", [Undone.RESTORED, Undone.LEFT_AS_FOUND])
 def test_a_change_settled_by_the_unwind_is_logged(
     outcome: Undone, undo: MagicMock, caplog: pytest.LogCaptureFixture
@@ -1252,7 +1309,9 @@ def _an_incident_whose_taken_action_carries_no_descriptor() -> list[TakenAction]
     return [_a_taken_action_carrying(None, progress=ActionProgress.NOT_PERFORMED)]
 
 
-def _an_incident_that_discarded_cached_figures(service: str) -> list[TakenAction]:
+def _an_incident_that_discarded_cached_figures(
+    service: str, progress: ActionProgress = ActionProgress.PERFORMED
+) -> list[TakenAction]:
     """The one kind of action that changed something persistent and recorded no
     way back.
 
@@ -1272,7 +1331,8 @@ def _an_incident_that_discarded_cached_figures(service: str) -> list[TakenAction
             has_a_way_back=False,
             undo_descriptor=None,
             outcome=_DONT_CARE_VERDICT,
-            taken_at=datetime.now(UTC)
+            taken_at=datetime.now(UTC),
+            progress=progress
         )
     ]
 

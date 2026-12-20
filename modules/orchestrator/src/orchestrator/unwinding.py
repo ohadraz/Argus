@@ -92,7 +92,11 @@ class UndoChange(Protocol):
 
 
 def _changed_something_and_owed_nothing_back(taken_action: TakenAction) -> bool:
-    """Whether this row is the one silence worth breaking.
+    """Whether this row is the one silence worth breaking: a change made, or
+    that may have been, which owes nothing back.
+
+    Not one that was never made: it changed nothing, so it is passed over as
+    any other action that never happened is.
 
     Both predicates, because either alone gets a row wrong. A kind that leaves
     something to put back and recorded no descriptor is a change nobody
@@ -111,7 +115,7 @@ def _changed_something_and_owed_nothing_back(taken_action: TakenAction) -> bool:
     """
     recorded = the_identity_recorded(taken_action.type, taken_action.subject or "")
 
-    if recorded is None:
+    if recorded is None or taken_action.its_change_was_made() is False:
         return False
 
     return (not leaves_something_to_put_back(recorded.action_type)
@@ -346,12 +350,14 @@ def unwind_incident(incident_id: str,
 
         if not taken_action.has_a_way_back or taken_action.undo_descriptor is None:
             if _changed_something_and_owed_nothing_back(taken_action):
+                removed = ("what it removed" if taken_action.its_change_was_made()
+                           else "what it may have removed")
                 record_undone(taken_action.id, ChangeUndone(
                     incident_id=incident_id,
                     subject=taken_action.subject or "",
                     outcome=Undone.NO_UNDO_WAS_OWED,
                     detail=(
-                        "needed nothing put back: what it removed was derived "
+                        f"needed nothing put back: {removed} was derived "
                         "from records it never touched, so there was nothing "
                         "of Argus's to write back"
                     )

@@ -69,12 +69,36 @@ A request for an incident the database does not hold SHALL be answered as not fo
 
 ### Requirement: An incident that cannot be read does not take the front page down
 
-Where the row of the incident the front page would show cannot be read, the page SHALL say that there is an incident Argus cannot read, and which, link to the history, and go on polling. It SHALL NOT show another incident in its place, or say that nothing is happening. The failure is logged. Any other failure to read SHALL stay a failure.
+Where the row of the incident the front page would show, or any event of its account, cannot be read, the page SHALL say that there is an incident Argus cannot read, and which, link to the history, and go on polling. It SHALL NOT show another incident in its place, or say that nothing is happening. The failure is logged. Any other failure to read SHALL stay a failure.
 
 #### Scenario: The row of the incident to show cannot be read
 
 - **WHEN** the front page is opened and the row of the incident it would show cannot be read
 - **THEN** the response is 200 and says that there is an incident Argus cannot read
+
+#### Scenario: An event of the incident to show cannot be read
+
+- **WHEN** the front page is opened and an event of the incident it would show cannot be read
+- **THEN** the response is 200 and says that there is an incident Argus cannot read
+
+### Requirement: An incident's own pages say when its record cannot be read
+
+Where the record of an incident cannot be read, its page, its walk, its postmortem and its downloads SHALL answer 500 saying that the record of that incident cannot be read, and, where a newer Argus wrote it, that this is why. The failure is logged. A database that does not answer SHALL NOT be said to be a record that cannot be read.
+
+#### Scenario: A newer Argus wrote part of the record
+
+- **WHEN** an incident's page is opened and an event or an action of it was written by a newer Argus
+- **THEN** the response is 500 and says that a newer Argus wrote the record of that incident
+
+#### Scenario: Nobody can read part of the record
+
+- **WHEN** an incident's page is opened and an event of it can be read by no release
+- **THEN** the response is 500 and says that the record of that incident cannot be read
+
+#### Scenario: The database does not answer
+
+- **WHEN** an incident's page is opened and the database does not answer
+- **THEN** the response does not say that the record of the incident cannot be read
 
 ### Requirement: A live incident updates while it runs
 

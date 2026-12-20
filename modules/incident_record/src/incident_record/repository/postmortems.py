@@ -11,6 +11,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
+from incident_record.repository.rows import reading_what_was_stored
+
 # The document's columns, each named for the field it holds, said here rather
 # than read off the model: a list read off the model would follow a field
 # renamed and leave its column - and every row already in it - behind. Held to
@@ -100,13 +102,18 @@ def get_by_incident(conn: psycopg.Connection,
 
     Every column of the document together, rather than one at a time: a step
     from one shape to the next may move a field from one column to another.
-    Raises where it cannot be brought up, or was written by a newer release.
+    Raises `RowUnreadable` where it cannot be read - `NewerShape` where a newer
+    release wrote it.
     """
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(_SELECT, (incident_id,))
         row = cursor.fetchone()
 
-    return _a_postmortem(row, shapes) if row is not None else None
+    if row is None:
+        return None
+
+    with reading_what_was_stored():
+        return _a_postmortem(row, shapes)
 
 
 def _a_postmortem(row: dict[str, Any], shapes: Shapes) -> Postmortem:

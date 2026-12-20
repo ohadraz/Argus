@@ -10,9 +10,16 @@ ending's note. A lead's writer is named too, because the postmortem owes them
 the line it reports their lead in. A question is answered from the incident's
 record, whatever the incident's status.
 
-The record is the work and the event the account of it, so the record is
-written first. What decides on a message - the wait, the press - reads the
-record, and an account that went missing costs the timeline a line.
+What a message meant, who wrote it and the ending it was offered are kept in
+one write, and nothing is kept until all of it is known. A message kept as
+understood is never looked at again, so one kept before its offer would leave a
+person who said the incident was over never offered the chance to confirm it,
+where anything failed in between; not kept, the message is tried again
+(`message_intent.retrying`). The record is the work and the event the account of
+it: what decides on a message - the wait, the press - reads the record, and a
+missing line saying a message was understood costs the timeline that line. The
+offer's is the exception, since its button is posted from it: an offer whose
+line could not be written was not made.
 
 A question is answered after it is understood, and apart from it
 (`answer_awaiting`): the walk waits on a message until it is understood, and an
@@ -38,13 +45,11 @@ from core.events import (
     IncidentEvent,
     MessageUnderstood,
     Offered,
-    Publisher,
     QuestionAnswered,
     ResolutionOffered,
     WithdrawalOffered,
-    publish,
 )
-from core.models import IncidentStatus, Meaning, OfferedEnding, Reference, ThreadMessage
+from core.models import IncidentStatus, Meaning, Reference, ThreadMessage
 
 logger = logging.getLogger(__name__)
 
@@ -72,9 +77,16 @@ class ConversationRecord(Protocol):
     """The incident's record of what people wrote, as far as understanding a
     message writes to it."""
 
-    def understood(self, message: Reference, meaning: Meaning) -> None:
+    def understood(self,
+                   understood: MessageUnderstood,
+                   /,
+                   *,
+                   person_name: str | None = None,
+                   offer: Offered | None = None) -> None:
         """Keeps what the message was understood to mean - a question as
-        awaiting its answer."""
+        awaiting its answer - with what the chat platform calls its writer and
+        the ending they were offered, where they were, and publishes both: all
+        of it, or none."""
         ...
 
     def answered(self, question: Reference, answer: QuestionAnswered | None) -> None:
@@ -83,26 +95,21 @@ class ConversationRecord(Protocol):
         answer from."""
         ...
 
-    def named(self, message: Reference, person_name: str | None) -> None:
-        """Keeps what the chat platform calls the message's writer, or that it
-        could not say."""
-        ...
-
-    def offered(self, message: Reference, ending: OfferedEnding) -> None:
-        """Keeps that the message's writer was offered this ending."""
-        ...
-
 
 def understand(written: ThreadMessage,
                *,
                meaning_of: MeaningOf,
                status_of: StatusOf,
                person_named: PersonNamed,
-               record: ConversationRecord,
-               publisher: Publisher) -> None:
+               record: ConversationRecord) -> None:
     """Records what a person's message meant, and offers them the chance to
     confirm the ending they asked for where the incident can still take it. A
-    question is kept awaiting its answer, which `answer_awaiting` gives."""
+    question is kept awaiting its answer, which `answer_awaiting` gives.
+
+    Where the incident's status, the writer's name or the write fails, nothing
+    is kept and the failure is raised, so the message is tried again. Each is
+    asked for only where the meaning needs it, so a message is never held up by
+    the failure of something it did not need."""
     meaning = meaning_of(written.text)
 
     if meaning is None:
@@ -111,51 +118,48 @@ def understand(written: ThreadMessage,
             "incident_id": written.incident_id,
             "chat_message": written.message.value
         })
-        _kept_unclassified(written, record, publisher)
+        _kept_unclassified(written, record)
 
         return
 
-    record.understood(written.message, meaning)
-    publish(MessageUnderstood(incident_id=written.incident_id,
-                              message=written.message,
-                              meaning=meaning),
-            publisher)
+    understood = MessageUnderstood(incident_id=written.incident_id,
+                                   message=written.message,
+                                   meaning=meaning)
 
     if meaning is Meaning.QUESTION:
         # Answered apart, once the walk is free to go on (`answer_awaiting`).
+        record.understood(understood)
+
         return
 
     if meaning is Meaning.INFORMATION:
         # A lead is reported in the postmortem, which owes its writer the line.
-        record.named(written.message, person_named(written.person_id))
+        record.understood(understood, person_name=person_named(written.person_id))
 
         return
 
-    offer = _the_offer_for(meaning, status_of(written.incident_id))
+    offered = _the_offer_for(meaning)
 
-    if offer is None:
+    if offered is None or not _still_accepts(status_of(written.incident_id), meaning):
+        record.understood(understood)
+
         return
 
-    offered, ending = offer
     # Named here, once, because the name is what the ending will be credited
     # by - and asked only for an offer or a lead, so a thread full of chatter
     # costs the chat platform nothing.
     person_name = person_named(written.person_id)
 
-    record.named(written.message, person_name)
-    record.offered(written.message, ending)
-    publish(offered(incident_id=written.incident_id,
-                    message=written.message,
-                    person_id=written.person_id,
-                    person_name=person_name,
-                    said=written.text),
-            publisher)
+    record.understood(understood,
+                      person_name=person_name,
+                      offer=offered(incident_id=written.incident_id,
+                                    message=written.message,
+                                    person_id=written.person_id,
+                                    person_name=person_name,
+                                    said=written.text))
 
 
-def give_up_understanding(written: ThreadMessage,
-                          *,
-                          record: ConversationRecord,
-                          publisher: Publisher) -> None:
+def give_up_understanding(written: ThreadMessage, *, record: ConversationRecord) -> None:
     """Stops trying to understand a message, keeping it as unclassified.
 
     For a message the intent reader has failed at for long enough
@@ -163,7 +167,7 @@ def give_up_understanding(written: ThreadMessage,
     messages, and the timeline says nobody could classify it rather than
     leaving it unsaid.
     """
-    _kept_unclassified(written, record, publisher)
+    _kept_unclassified(written, record)
 
 
 def give_up_answering(question: ThreadMessage,
@@ -191,12 +195,12 @@ def answer_awaiting(question: ThreadMessage,
     that it was answered in the write that publishes the answer.
 
     As it stood then: the account up to the line saying the question was
-    understood, that line left out - or the whole account, where that line is
-    missing, never published or not yet. The walk waits on a message until it
-    is understood, so up to that line nothing of the walk's is in the account
-    that the person could not have seen when they asked; after it, the walk goes
-    on while the answer is worked out, and an answer read from the account as it
-    then stands would depend on how far it had got.
+    understood, that line left out - or the whole account, where that line could
+    not be published. The walk waits on a message until it is understood, so up
+    to that line nothing of the walk's is in the account that the person could
+    not have seen when they asked; after it, the walk goes on while the answer
+    is worked out, and an answer read from the account as it then stands would
+    depend on how far it had got.
 
     Answered whatever the incident's status: a question about an incident that
     has ended is still about something Argus recorded. Where the model gave no
@@ -245,9 +249,7 @@ def _as_it_stood_when_understood(account: Sequence[IncidentEvent],
     return list(account)
 
 
-def _kept_unclassified(written: ThreadMessage,
-                       record: ConversationRecord,
-                       publisher: Publisher) -> None:
+def _kept_unclassified(written: ThreadMessage, record: ConversationRecord) -> None:
     """Keeps a message nobody could classify as asking for nothing, and says
     so.
 
@@ -255,26 +257,25 @@ def _kept_unclassified(written: ThreadMessage,
     costs the person an offer and nothing else - which they can still make for
     themselves, from the page.
     """
-    record.understood(written.message, Meaning.OTHER)
-    publish(MessageUnderstood(incident_id=written.incident_id,
-                              message=written.message,
-                              meaning=Meaning.OTHER,
-                              unclassified=True),
-            publisher)
+    record.understood(MessageUnderstood(incident_id=written.incident_id,
+                                        message=written.message,
+                                        meaning=Meaning.OTHER,
+                                        unclassified=True))
 
 
-def _the_offer_for(meaning: Meaning,
-                   status: IncidentStatus | None) -> tuple[type[Offered], OfferedEnding] | None:
-    """The offer a message calls for, and the ending it offers, or `None` where
-    it asks for no ending, or for one the incident - if it can be found at all -
-    no longer accepts."""
-    if status is None or not status.accepts_what_was_asked(meaning):
-        return None
-
+def _the_offer_for(meaning: Meaning
+                   ) -> type[ResolutionOffered] | type[WithdrawalOffered] | None:
+    """The offer a message calls for, or `None` where it asks for no ending."""
     match meaning:
         case Meaning.RESOLVE:
-            return ResolutionOffered, IncidentStatus.RESOLVED
+            return ResolutionOffered
         case Meaning.WITHDRAW:
-            return WithdrawalOffered, IncidentStatus.WITHDRAWN
+            return WithdrawalOffered
         case _:
             return None
+
+
+def _still_accepts(status: IncidentStatus | None, meaning: Meaning) -> bool:
+    """Whether the incident - if it can be found at all - can still end the way
+    the message asked."""
+    return status is not None and status.accepts_what_was_asked(meaning)

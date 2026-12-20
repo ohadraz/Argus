@@ -17,7 +17,7 @@ from argus_testkit import (
 )
 from core import utc_now
 from core.models import Alert, ExecutiveSynopsis, ExecutiveSynopsisDocument, TitleCost
-from core.stored import EXECUTIVE_SYNOPSIS, Shapes, Stored
+from core.stored import EXECUTIVE_SYNOPSIS, RowUnreadable, Shapes, Stored
 from incident_record.repository import synopses
 from postgres import connect_from_env
 
@@ -272,7 +272,7 @@ def test_a_synopsis_a_step_brought_up_as_no_mapping_is_refused_in_the_repository
                 attempting(lambda: synopses.get_by_incident(conn, incident_id, one_step_on))
             ) \
             .then(all_of(
-                an_error_was_raised(TypeError),
+                an_error_was_raised(RowUnreadable),
                 the_error_mentioned(EXECUTIVE_SYNOPSIS),
                 the_error_mentioned(type(SOME_ANSWER_THAT_IS_NO_MAPPING).__name__)
             ))

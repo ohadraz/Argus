@@ -13,7 +13,8 @@ from collections.abc import Callable, Mapping, Sequence
 
 import psycopg
 from core.models import IncidentStatus
-from incident_record import incident_reads_on, incidents_on_show_on
+from core.stored import RowUnreadable
+from incident_record import CurrentIncidentUnreadable, incident_reads_on, incidents_on_show_on
 from narration import ShownRevision
 from postmortem_rendering import (
     RenderedPostmortem,
@@ -83,14 +84,20 @@ def read_live_incident(conn: psycopg.Connection) -> LiveIncident | None:
     running, else the newest there is" is a question about the rows, and
     answering it here would be this page deciding what counts as current.
 
-    Raises `CurrentIncidentUnreadable` where that incident's row cannot be read.
+    Raises `CurrentIncidentUnreadable` where that incident's row, or any line of
+    its account, cannot be read.
     """
     incident = incidents_on_show_on(conn).current()
 
     if incident is None:
         return None
 
-    return build_live_incident(incident, incident_reads_on(conn).account(incident.id))
+    try:
+        account = incident_reads_on(conn).account(incident.id)
+    except RowUnreadable as failure:
+        raise CurrentIncidentUnreadable(incident.id) from failure
+
+    return build_live_incident(incident, account)
 
 
 def read_story(conn: psycopg.Connection, incident_id: str) -> Story:

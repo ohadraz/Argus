@@ -7,6 +7,7 @@ from core.events import IncidentEvent, RecordedEvent, UnreadableEvent, parse_sto
 from core.stored import SHIPPED, Shapes, Unreadable
 from psycopg.types.json import Jsonb
 
+from incident_record.repository.rows import reading_what_was_stored
 from incident_record.walk_step import the_current_step
 
 # `RecordedEvent` and `UnreadableEvent` are kernel contracts, named here as well
@@ -154,8 +155,9 @@ def get_by_incident(conn: psycopg.Connection,
     `LogsRetrieved` rather than a dictionary it has to match on strings to
     interpret - brought up to the shape its kind is at now.
 
-    Raises where a row cannot be read, or was written by a newer release: one
-    incident's account read in part would be told wrong.
+    Raises `RowUnreadable` where a row cannot be read - `NewerShape` where a
+    newer release wrote it: one incident's account read in part would be told
+    wrong.
     """
     with conn.cursor() as cursor:
         cursor.execute(
@@ -165,8 +167,11 @@ def get_by_incident(conn: psycopg.Connection,
             "ORDER BY seq",
             (incident_id,)
         )
+        rows = cursor.fetchall()
+
+    with reading_what_was_stored():
         return [parse_stored_event(kind, shape, payload, shapes)
-                for kind, shape, payload in cursor.fetchall()]
+                for kind, shape, payload in rows]
 
 
 def get_readable_by_incident(conn: psycopg.Connection,

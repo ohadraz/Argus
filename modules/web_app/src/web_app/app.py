@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, Callable, Iterator, Mapping, Sequence
+from contextlib import asynccontextmanager, contextmanager
 from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated, Final, assert_never
@@ -13,6 +13,7 @@ from alert_source import AlertSource, AlertUnreadable, OnlyResolved
 from chat_platform import ChatDeliveryUnreadable, ChatDeliveryUnverified, ChatPlatformReads
 from core import DatabaseSettings
 from core.models import IncidentStatus, Lifespan, Reference, Report, ReportChannel
+from core.stored import NewerShape, RowUnreadable
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request, Response
 from fastapi.exception_handlers import http_exception_handler
@@ -791,17 +792,17 @@ def live_body(request: Request, connections: ReadingAtOneMoment) -> HTMLResponse
 
 def _what_is_happening(connections: Connections) -> dict[str, LiveIncident | str | None]:
     """What the front page shows: the current incident, or which one it is where
-    its row cannot be read.
+    its record cannot be read.
 
     That failure alone is caught. One bad row would otherwise take the page down
-    for as long as it is the current one, and any other failure - a database that does
-    not answer - is not something the page can say it knows.
+    for as long as its incident is the current one, and any other failure - a
+    database that does not answer - is not something the page can say it knows.
     """
     try:
         with connections() as conn:
             return {"incident": reads.read_live_incident(conn), "unreadable": None}
     except CurrentIncidentUnreadable as failure:
-        logger.warning("current incident cannot be shown: its row cannot be read",
+        logger.warning("current incident cannot be shown: its record cannot be read",
                        exc_info=True, extra={ARGUS_INCIDENT_ID: failure.incident_id})
 
         return {"incident": None, "unreadable": failure.incident_id}
@@ -848,7 +849,7 @@ def incident_page(request: Request,
                   connections: ReadingAtOneMoment) -> HTMLResponse:
     """One incident's whole walk: the alert it opened on, every ranked
     candidate with what was tried for it, and the transitions it went through."""
-    with connections() as conn:
+    with connections() as conn, _said_where_unreadable(incident_id):
         story = reads.read_story(conn, incident_id)
         incident = _an_incident_or_404(conn, incident_id, beside=story)
 
@@ -875,7 +876,7 @@ def incident_walk(request: Request,
     content htmx is swapping in - rendered into the full page it would put a
     second button on screen.
     """
-    with connections() as conn:
+    with connections() as conn, _said_where_unreadable(incident_id):
         story = reads.read_story(conn, incident_id)
         incident = _an_incident_or_404(conn, incident_id, beside=story)
 
@@ -904,7 +905,7 @@ def postmortem_page(request: Request,
     one written before the report is not rewritten, and the person who ended
     the incident is part of what a reader of its write-up is owed.
     """
-    with connections() as conn:
+    with connections() as conn, _said_where_unreadable(incident_id):
         incident = _an_incident_or_404(conn, incident_id)
         postmortem = reads.read_postmortem(conn, incident, _the_address_of(request))
         resolution = reads.read_resolution(conn, incident_id)
@@ -936,7 +937,7 @@ def postmortem_pdf(request: Request,
     where nothing has been written, unlike the page: a download of nothing has
     nothing to send.
     """
-    with connections() as conn:
+    with connections() as conn, _said_where_unreadable(incident_id):
         incident = _an_incident_or_404(conn, incident_id)
         postmortem = reads.read_postmortem(conn, incident, _the_address_of(request))
 
@@ -960,7 +961,7 @@ def synopsis_pdf(request: Request,
     over a message carrying the whole of it. A 404 where none was written, or
     where it was given up and nothing was sent.
     """
-    with connections() as conn:
+    with connections() as conn, _said_where_unreadable(incident_id):
         incident = _an_incident_or_404(conn, incident_id)
         synopsis = reads.read_synopsis(
             conn, incident, str(request.url_for("postmortem_page", incident_id=incident_id)))
@@ -972,6 +973,31 @@ def synopsis_pdf(request: Request,
     return Response(synopsis_as_pdf(synopsis), media_type="application/pdf",
                     headers={"Content-Disposition":
                              f'attachment; filename="argus-executive-synopsis-{incident_id}.pdf"'})
+
+
+@contextmanager
+def _said_where_unreadable(incident_id: str) -> Iterator[None]:
+    """Answers that the incident's record cannot be read, where the block reading
+    it found so, and whether that is because a newer Argus wrote it - which one
+    of that release can show, and which mends itself once an upgrade is through.
+
+    A `500` still, since the record is there and Argus is what failed at it. Any
+    other failure - a database that does not answer - is raised as it is: it is
+    nothing about this incident.
+    """
+    try:
+        yield
+    except RowUnreadable as failure:
+        logger.warning("incident cannot be shown: its record cannot be read",
+                       exc_info=True, extra={ARGUS_INCIDENT_ID: incident_id})
+
+        raise HTTPException(
+            status_code=500,
+            detail=(f"the record of incident {incident_id} was written by a newer Argus "
+                    f"than this one, which cannot read it"
+                    if isinstance(failure, NewerShape)
+                    else f"the record of incident {incident_id} cannot be read")
+        ) from failure
 
 
 def _an_incident_or_404(conn: psycopg.Connection,

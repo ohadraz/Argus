@@ -15,9 +15,9 @@ message.
   for it, so it is not counted against the message. It is tried again until a
   day after its first failure, so a fault fixed within the day loses nothing,
   and a request no retry will mend is still let go.
-- Any other - the write after the model's answer, or a fault in Argus - is
-  this message's, and a retry is likely to meet it again. The write after an
-  answer is the dear one: each retry pays for the answer again. So it is
+- Any other - a read or the write after the model's answer, or a fault in
+  Argus - is this message's, and a retry is likely to meet it again. One after
+  an answer is the dear one: each retry pays for the answer again. So it is
   counted, and given up on after a few.
 
 Every failure waits the same while before the next try: long enough that a

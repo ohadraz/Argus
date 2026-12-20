@@ -17,6 +17,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
+from incident_record.repository.rows import reading_what_was_stored
+
 # Said here rather than read off the model, and held to it by this module's
 # suite, for the reasons `postmortems` gives.
 DOCUMENT_COLUMNS: Final = (
@@ -70,12 +72,17 @@ def get_by_incident(conn: psycopg.Connection,
                     incident_id: str,
                     shapes: Shapes = SHIPPED) -> ExecutiveSynopsis | None:
     """Reads back the incident's synopsis, or `None` where none was written -
-    brought up to the shape it is at now, and raising where it cannot be."""
+    brought up to the shape it is at now, and raising `RowUnreadable` where it
+    cannot be read."""
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(_SELECT, (incident_id,))
         row = cursor.fetchone()
 
-    return _a_synopsis(row, shapes) if row is not None else None
+    if row is None:
+        return None
+
+    with reading_what_was_stored():
+        return _a_synopsis(row, shapes)
 
 
 def _a_synopsis(row: dict[str, Any], shapes: Shapes) -> ExecutiveSynopsis:

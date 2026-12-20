@@ -175,7 +175,9 @@ The last case arrives with the first action whose change is a removal. Discardin
 a cache entry leaves nothing to restore - the entry was a copy of data that never
 moved, and the service has already rebuilt whichever copies anybody has asked for -
 so a withdrawal there makes no write and must say that it made none. A timeline
-silent about it would read as an undo that was skipped.
+silent about it would read as an undo that was skipped. Where Argus cannot say
+whether the discard was made, the entry SHALL say what it may have removed. A
+discard that was not made removed nothing, and SHALL have no entry.
 
 #### Scenario: An undo that succeeded is narrated
 
@@ -204,4 +206,11 @@ silent about it would read as an undo that was skipped.
 - **WHEN** the incident's timeline is read
 - **THEN** it records the discard, and that nothing was owed back because what
   was removed was derived from records Argus never touched
+
+#### Scenario: A discard that was not made is not narrated as one
+
+- **GIVEN** a withdrawn incident in which a discard of cache entries was
+  proposed and not made
+- **WHEN** the incident's timeline is read
+- **THEN** it says nothing of what that discard removed
 

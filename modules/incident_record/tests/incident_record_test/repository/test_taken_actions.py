@@ -40,7 +40,14 @@ from core.models import (
     UnreadVerdict,
     Verdict,
 )
-from core.stored import SHIPPED, UNDO_DESCRIPTOR, NewerShape, Shapes, Stored
+from core.stored import (
+    SHIPPED,
+    UNDO_DESCRIPTOR,
+    NewerShape,
+    RowUnreadable,
+    Shapes,
+    Stored,
+)
 from incident_record.repository import hypotheses, incidents, taken_actions
 from incident_record.repository.taken_actions import NoLongerOpen
 from postgres import connect_from_env
@@ -1597,6 +1604,39 @@ def test_an_action_in_a_word_only_a_newer_argus_knows_is_left_to_that_argus(colu
             )) \
             .then(
                 an_error_was_raised(NewerShape)
+            )
+
+
+@pytest.mark.integration
+def test_an_action_nobody_can_read_is_said_to_be_one_whichever_way_it_is_asked_for() -> None:
+    # Read in part, an incident's actions would be told wrong, and a put-back
+    # read wrong would put back the wrong thing.
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, some_alert)
+        hypothesis_id = _a_hypothesis_recorded_for(conn, incident_id)
+
+        Scenario() \
+            .given(
+                calling(lambda: _a_change_made(conn, incident_id, hypothesis_id)),
+                calling(lambda: conn.execute(
+                    "UPDATE action SET undo_descriptor = '{}' WHERE hypothesis_id = %s",
+                    (hypothesis_id,)
+                ))
+            ) \
+            .when(attempting(
+                lambda: taken_actions.get_by_incident(conn, incident_id)
+            )) \
+            .then(
+                an_error_was_raised(RowUnreadable)
+            ) \
+            .and_after_that() \
+            .when(attempting(
+                lambda: taken_actions.get_action_for_hypothesis(conn, incident_id, hypothesis_id)
+            )) \
+            .then(
+                an_error_was_raised(RowUnreadable)
             )
 
 
