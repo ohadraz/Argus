@@ -36,6 +36,7 @@ from core.models import (
     Weighing,
     a_chat_message,
 )
+from core.stored import NewerShape
 from incident_record.repository import conversation
 from postgres import connect_from_env
 from pydantic import ValidationError
@@ -804,6 +805,41 @@ def test_a_weighing_rolled_back_by_its_caller_leaves_the_message_as_it_was() -> 
             .then(_the_message_found_is(written.model_copy(update={
                 "meaning": Meaning.INFORMATION
             })))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("in_a_newer_word", [
+    "meaning = 'a-word-yet-to-come'",
+    "offered_ending = 'a-word-yet-to-come'",
+    "standing = 'a-word-yet-to-come', standing_reason = 'some reason'"
+], ids=["its-meaning", "the-ending-it-was-offered", "where-it-stands"])
+def test_a_message_kept_in_a_word_only_a_newer_argus_knows_is_said_to_be_newer(
+        in_a_newer_word: str) -> None:
+    # The walk reads what people wrote while it waits on them, and a run that
+    # met a message nobody can read would fail for good.
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, some_alert)
+        written = ThreadMessage(incident_id=incident_id,
+                                message=a_chat_message("Slack", "C-some-channel", "some-message"),
+                                person_id="U-some-person", text="it is the deploy",
+                                written_at=datetime(2026, 10, 11, 1, 0, tzinfo=UTC))
+
+        Scenario() \
+            .given(
+                calling(lambda: conversation.write(conn, written)),
+                calling(lambda: conn.execute(
+                    f"UPDATE thread_message SET {in_a_newer_word} WHERE incident_id = %s",
+                    (incident_id,)
+                ))
+            ) \
+            .when(attempting(
+                lambda: conversation.get_all_by_incident(conn, incident_id)
+            )) \
+            .then(
+                an_error_was_raised(NewerShape)
+            )
 
 
 def _an_alert() -> Alert:

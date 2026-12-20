@@ -19,7 +19,14 @@ from __future__ import annotations
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, calling, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    an_error_was_raised,
+    attempting,
+    calling,
+    the_answer_was,
+)
 from core import utc_now
 from core.models import (
     ALERT_FIRING,
@@ -34,6 +41,7 @@ from core.models import (
     Reference,
     a_chat_thread,
 )
+from core.stored import NewerShape
 from incident_record.repository import incidents, references
 from postgres import connect_from_env
 
@@ -303,6 +311,32 @@ def test_an_incident_holding_no_name_of_a_kind_has_no_first_one() -> None:
             ]))) \
             .when(lambda: references.get_first_by_kind(conn, some_incident, SOME_KIND)) \
             .then(the_answer_was(None))
+
+
+@pytest.mark.integration
+def test_a_holder_at_a_status_only_a_newer_argus_knows_is_said_to_be_newer() -> None:
+    # Left out, whoever asked would decide among the incidents sharing the name
+    # as though this one were not there.
+    some_key = Reference(source="some-tool", kind=NOTIFICATION_KEY, value="some-shared-key")
+    some_alert = Alert(service="buki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, some_alert)
+
+        Scenario() \
+            .given(
+                calling(lambda: references.add(conn, incident_id, [some_key])),
+                calling(lambda: conn.execute(
+                    "UPDATE incident SET status = 'a-word-yet-to-come' WHERE id = %s",
+                    (incident_id,)
+                ))
+            ) \
+            .when(attempting(
+                lambda: references.get_incidents_by_values(conn, some_key.kind, [some_key.value])
+            )) \
+            .then(
+                an_error_was_raised(NewerShape)
+            )
 
 
 def _it_is_as_recorded(conn: psycopg.Connection,

@@ -55,7 +55,12 @@ from postgres import Connections
 
 from message_intent.answering import answer
 from message_intent.classifying import classify
-from message_intent.retrying import given_up, is_the_models, tried_again_at
+from message_intent.retrying import (
+    counted_in_answering,
+    counted_in_understanding,
+    given_up,
+    tried_again_at,
+)
 from message_intent.understanding import (
     MeaningOf,
     answer_awaiting,
@@ -83,6 +88,8 @@ type AwaitingAnAnswer = Callable[[datetime, int], list[ThreadMessage]]
 type Answer = Callable[[ThreadMessage], None]
 # Stopping trying at one message, and keeping what that leaves it as.
 type GiveUp = Callable[[ThreadMessage], None]
+# Whether a failure counts against what it was met in.
+type Counts = Callable[[BaseException], bool]
 # One look, saying how many messages it did what it was for.
 type Look = Callable[[], int]
 # A client for one incident's calls, recording into that incident's replay log.
@@ -122,7 +129,7 @@ def watch_once(not_understood: NotUnderstood,
     for long enough is given up on, and counted - it is done with.
     """
     return sum(_tried(written, understand_one, not_understood_yet, give_up, now,
-                      failing="message not understood")
+                      counts=counted_in_understanding, failing="message not understood")
                for written in not_understood(now(), batch))
 
 
@@ -141,7 +148,7 @@ def answer_once(awaiting: AwaitingAnAnswer,
     depends on another's, so it holds back nothing.
     """
     return sum(_tried(question, answer_one, not_answered_yet, give_up, now,
-                      failing="question not answered yet")
+                      counts=counted_in_answering, failing="question not answered yet")
                for question in awaiting(now(), batch))
 
 
@@ -151,10 +158,11 @@ def _tried(owed: ThreadMessage,
            give_up: GiveUp,
            now: Callable[[], datetime],
            *,
+           counts: Counts,
            failing: str) -> bool:
     """Does what `owed` is owed, and says whether it is done with: done, or
-    failed for long enough to be given up on. `failing` is what a failure is
-    said as."""
+    failed for long enough to be given up on. `counts` says which failures
+    count towards that, and `failing` is what a failure is said as."""
     said = {"incident_id": owed.incident_id, "chat_message": owed.message.value}
 
     try:
@@ -165,22 +173,24 @@ def _tried(owed: ThreadMessage,
         # failure that keeps happening keeps being said.
         logger.warning(failing, exc_info=True, extra=said)
 
-        return _kept_failing(owed, failure, keep_failure, give_up, now(), said)
+        return _kept_failing(owed, keep_failure, give_up, now(), said,
+                             counted=counts(failure))
 
     return True
 
 
 def _kept_failing(owed: ThreadMessage,
-                  failure: Exception,
                   keep_failure: KeepFailure,
                   give_up: GiveUp,
                   at: datetime,
-                  said: dict[str, str]) -> bool:
-    """Keeps that `owed` failed, and gives up on it where it has failed for
-    long enough; says whether it was given up on."""
+                  said: dict[str, str],
+                  *,
+                  counted: bool) -> bool:
+    """Keeps that `owed` failed, `counted` against it or not, and gives up on
+    it where it has failed for long enough; says whether it was given up on."""
     try:
         so_far = keep_failure(owed.message,
-                              counted=not is_the_models(failure),
+                              counted=counted,
                               now=at,
                               retry_at=tried_again_at(at))
 

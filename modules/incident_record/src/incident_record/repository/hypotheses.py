@@ -4,8 +4,8 @@ import json
 from typing import Any, Final
 
 import psycopg
-from core.models import Hypothesis
-from core.stored import EVIDENCE, SHIPPED, Shapes, up_to_date
+from core.models import FailureMode, Hypothesis
+from core.stored import EVIDENCE, SHIPPED, Shapes, the_word, up_to_date
 from psycopg.rows import dict_row
 
 from incident_record.repository.rows import reading_what_was_stored
@@ -191,7 +191,14 @@ def get_latest_by_incident(conn: psycopg.Connection,
 
 def _a_hypothesis(row: dict[str, Any], shapes: Shapes) -> Hypothesis:
     """The candidate a row of `_COLUMNS` holds, its evidence brought up to
-    date before it is read."""
+    date before it is read.
+
+    Raises `NewerShape` at a failure mode this reader does not know, asked
+    before the evidence is read, so the candidate is left to the release that
+    knows the mode whatever its evidence holds."""
+    if row["failure_mode"] is not None:
+        the_word(FailureMode, row["failure_mode"], "a candidate's [failure_mode]")
+
     shape = row.pop("shape")
     evidence = up_to_date(EVIDENCE, shape, row["supporting_evidence"], shapes)
 

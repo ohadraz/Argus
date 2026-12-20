@@ -11,15 +11,18 @@ and one that passes over it loses the row.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Any
 
 import pytest
 from argus_testkit import (
     Assertion,
     Scenario,
+    all_of,
     an_error_was_raised,
     attempting,
     the_answer_was,
+    the_error_mentioned,
 )
 from core.events import LogsRetrieved, RetrievalRequested
 from core.stored import (
@@ -30,6 +33,7 @@ from core.stored import (
     Shapes,
     Stored,
     Unreadable,
+    the_word,
     up_to_date,
 )
 
@@ -176,6 +180,35 @@ def test_a_row_that_could_not_be_brought_up_is_unreadable_and_not_newer() -> Non
     Scenario() \
         .when(lambda: Unreadable.of(some_failure)) \
         .then(the_answer_was(Unreadable(why=f"ValueError: {some_failure}", newer=False)))
+
+
+class _SomeWords(StrEnum):
+    """A vocabulary only Argus writes, as this release knows it."""
+
+    KUKI = "kuki"
+    BUKI = "buki"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("word", list(_SomeWords))
+def test_a_word_the_reader_knows_is_read_as_that_word(word: _SomeWords) -> None:
+    Scenario() \
+        .when(lambda: the_word(_SomeWords, word.value, "a row's [column]")) \
+        .then(the_answer_was(word))
+
+
+@pytest.mark.unit
+def test_a_word_the_reader_does_not_know_is_a_newer_releases() -> None:
+    # Only Argus writes the column, so no release but a newer one can have.
+    a_word_yet_to_come = "muki"
+
+    Scenario() \
+        .when(attempting(lambda: the_word(_SomeWords, a_word_yet_to_come, "a row's [column]"))) \
+        .then(all_of(
+            an_error_was_raised(NewerShape),
+            the_error_mentioned(a_word_yet_to_come),
+            the_error_mentioned("a row's [column]")
+        ))
 
 
 def _marking(step: str) -> Any:

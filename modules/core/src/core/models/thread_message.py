@@ -109,8 +109,9 @@ class FailedSoFar(BaseModel):
     reader decides by it.
     """
 
-    # The failures that were not the model's - the write after its answer, or a
-    # fault in Argus - each of which a retry may well meet again.
+    # The failures counted against it - the write after the model's answer, say,
+    # or a fault in Argus - each of which a retry may well meet again. Never the
+    # model's own, nor, against a question, a row a newer Argus wrote.
     counted: int
     # The first failure of any kind, the model's included.
     since: datetime

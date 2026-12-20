@@ -27,8 +27,9 @@ from core.models import IncidentStatus
 # Named here as well as in the kernel, where it lives because the schema's fence
 # spells `running` too: every reader of a run already has this module open.
 from core.models import RunState as RunState
+from core.stored import the_word
 from psycopg.errors import LockNotAvailable
-from psycopg.rows import class_row
+from psycopg.rows import class_row, dict_row
 from pydantic import BaseModel
 
 from incident_record.repository.advisory_locks import AdvisoryLock
@@ -374,15 +375,24 @@ def get_run_for_incident(conn: psycopg.Connection, incident_id: str) -> Run | No
     Named for what it looks up by, rather than sharing `get`'s name: the
     argument is not the run's identity, and one incident can have been walked
     more than once.
+
+    Raises `NewerShape` at a state this reader does not know. The queue's own
+    reads choose their runs by the states they know, and cannot meet one.
     """
-    with conn.cursor(row_factory=class_row(Run)) as cursor:
+    with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             f"SELECT {_A_RUN} FROM incident_run "
             "WHERE incident_id = %s ORDER BY created_at DESC LIMIT 1",
             (incident_id,)
         )
+        row = cursor.fetchone()
 
-        return cursor.fetchone()
+    if row is None:
+        return None
+
+    state = the_word(RunState, row["state"], "a run's [state]")
+
+    return Run.model_validate({**row, "state": state})
 
 
 def get_unsettled_runs(conn: psycopg.Connection) -> list[Run]:

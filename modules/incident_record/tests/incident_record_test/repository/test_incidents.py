@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any, Final
@@ -39,6 +40,11 @@ PASSED_OVER: Final = "incident passed over: its row cannot be read"
 # has shipped a step: a value no alert here is written with, so an alert
 # carrying it was brought up through the step and not read as it was stored.
 SOME_SUMMARY_A_STEP_WROTE = "written by the step to the next shape"
+
+
+# A firing an incident holds the name of, and the service it was opened for.
+SOME_FIRING_IT_HOLDS = "some-firing"
+SOME_SERVICE_IT_IS_FOR = "kuki-service"
 
 
 @pytest.mark.integration
@@ -1057,6 +1063,37 @@ def test_an_incident_written_by_a_newer_argus_is_not_read_as_this_one() -> None:
             ) \
             .when(
                 attempting(lambda: incidents.get(conn, incident_id))
+            ) \
+            .then(
+                an_error_was_raised(NewerShape)
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("read", [
+    lambda conn, incident_id: incidents.get(conn, incident_id),
+    lambda conn, incident_id: incidents.get_standing(conn, incident_id),
+    lambda conn, _: incidents.get_newest_by_names_and_service(
+        conn, ALERT_FIRING, [SOME_FIRING_IT_HOLDS], SOME_SERVICE_IT_IS_FOR)
+], ids=["whole", "where-it-stands", "by-a-name-it-holds"])
+def test_an_incident_at_a_status_only_a_newer_argus_knows_is_said_to_be_newer(
+        read: Callable[[psycopg.Connection, str], object]) -> None:
+    # Argus alone writes the status. Raised as a row nobody can read, the
+    # incident's run would fail for good where a worker of the newer release
+    # could have carried it on.
+    with connect_from_env() as conn:
+        incident_id = _an_incident_holding(conn, SOME_SERVICE_IT_IS_FOR,
+                                           _a_firing(SOME_FIRING_IT_HOLDS))
+
+        Scenario() \
+            .given(
+                calling(lambda: conn.execute(
+                    "UPDATE incident SET status = 'a-word-yet-to-come' WHERE id = %s",
+                    (incident_id,)
+                ))
+            ) \
+            .when(
+                attempting(lambda: read(conn, incident_id))
             ) \
             .then(
                 an_error_was_raised(NewerShape)

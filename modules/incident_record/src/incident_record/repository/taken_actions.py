@@ -23,7 +23,7 @@ from core.models import (
     leaves_something_to_put_back,
     the_kind,
 )
-from core.stored import SHIPPED, UNDO_DESCRIPTOR, NewerShape, Shapes, Unreadable, up_to_date
+from core.stored import SHIPPED, UNDO_DESCRIPTOR, Shapes, Unreadable, the_word, up_to_date
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
@@ -701,12 +701,8 @@ def _refuse_a_newer_word(row: dict[str, Any]) -> None:
     """Raises `NewerShape` where a column of `_WORDS_OF` holds a word this
     reader does not know."""
     for column, words in _WORDS_OF.items():
-        stored = row[column]
-
-        if stored is not None and _if_known(words, stored) is None:
-            raise NewerShape(
-                f"[{stored}] as an action's [{column}], which this reader does not know"
-            )
+        if row[column] is not None:
+            the_word(words, row[column], f"an action's [{column}]")
 
 
 def _if_known[Word: StrEnum](words: type[Word], stored: str | None) -> Word | None:

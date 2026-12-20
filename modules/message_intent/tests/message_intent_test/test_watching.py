@@ -9,10 +9,11 @@ first. The two looks differ only in what they ask for and do, so each case here
 is asked of both.
 
 A message that could not be understood, or a question that could not be
-answered, is said, kept as failed - counted where the failure was not the
-model's - to be tried again a while later, and the look goes on to the next: one
-message failing never stops the reader at every other, and the record holds
-back what must wait behind it. One that has failed for long enough is given up
+answered, is said, kept as failed - counted where the failure is held against
+it, which a question's is not where a newer Argus wrote what it met - to be
+tried again a while later, and the look goes on to the next: one message failing
+never stops the reader at every other, and the record holds back what must wait
+behind it. One that has failed for long enough is given up
 on (`message_intent.retrying` says when). A failure that cannot itself be kept
 - the database gone - is said, and the record is left as it was for the next
 look to find again.
@@ -54,6 +55,7 @@ from core.models import (
     ThreadMessage,
     a_chat_message,
 )
+from core.stored import NewerShape
 from incident_record import IncidentReads
 from message_intent.retrying import LONGEST_TRIED, MOST_COUNTED_FAILURES, tried_again_at
 from message_intent.watching import (
@@ -188,6 +190,31 @@ def test_a_failure_is_kept_counted_unless_the_models_and_to_be_tried_again_a_whi
                                                 retry_at=tried_again_at(SOME_NOW))]),
             _these_were_done(given_up_on, [])
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("look", "counted"), [
+    pytest.param(watch_once, True, id="understanding"),
+    pytest.param(answer_once, False, id="answering")
+])
+def test_a_newer_row_is_kept_counted_where_a_message_was_being_understood_alone(
+        look: _Look, *, counted: bool) -> None:
+    # A question waits for the release that can read the account, at no cost. A
+    # message is asked of the model before where its incident stands is read,
+    # so one tried for a day would be paid for every thirty seconds of it.
+    written = _a_person_writing("some words")
+    kept: list[_Kept] = []
+
+    def meets_a_newer_row(_written: ThreadMessage) -> None:
+        raise NewerShape("event kind [handed-over], which this reader does not know")
+
+    Scenario() \
+        .when(lambda: look(_found(written), meets_a_newer_row, _kept_into(kept, FAILED_ONCE),
+                           _dont_care_give_up, now=_at_some_now)) \
+        .then(_the_failures_kept_are(kept, [_Kept(message=written.message,
+                                                  counted=counted,
+                                                  now=SOME_NOW,
+                                                  retry_at=tried_again_at(SOME_NOW))]))
 
 
 @pytest.mark.unit

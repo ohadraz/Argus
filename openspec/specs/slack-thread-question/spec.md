@@ -52,8 +52,9 @@ that SHALL be answered with a line saying Argus could not answer it, with a
 warning. A question whose answering fails - the model unreachable or the
 request rejected, or anything else - SHALL be tried again 30 seconds later, and
 SHALL be given up on a day after its first failure, or after five failures that
-were not the model's; a question given up on SHALL be answered with the line
-saying Argus could not answer it, with a warning.
+were neither the model's nor a row a newer Argus wrote; a question given up on
+SHALL be answered with the line saying Argus could not answer it, with a
+warning.
 
 #### Scenario: The model gives no usable answer
 
@@ -69,4 +70,12 @@ saying Argus could not answer it, with a warning.
 - **THEN** it is tried again 30 seconds after each failure
 - **AND** a day after its first failure the thread is told Argus could not
   answer it, and a warning is logged
+
+#### Scenario: The incident holds an event a newer Argus wrote
+
+- **GIVEN** an incident whose account holds an event of a newer release, as it
+  can during an upgrade
+- **WHEN** a question about it is answered by an older one
+- **THEN** it is tried again 30 seconds after each failure, with no model asked
+- **AND** it is answered once an intent reader that knows the event finds it
 

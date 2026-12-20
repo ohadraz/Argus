@@ -30,7 +30,23 @@ from core.models import (
     RecordedPlacement,
     ServiceDependency,
 )
+from core.stored import FIRST_SHAPE
 from pydantic import BaseModel, ConfigDict, Field
+
+# The shape a walk's state is saved in, kept beside every state saved. One
+# higher for every release that adds a field to `IncidentState` or to anything
+# it holds, defaulted or not, takes one away, adds a value one of them could
+# not hold before, or adds a step to the walk or renames one. A worker of an
+# older release would save the state back without the field, read a default for
+# the one taken away, fail the run at the value, or find no step to run.
+#
+# It guards an older worker from a newer state, and nothing guards a newer one
+# from an older: LangGraph rebuilds a saved state before anything here could
+# bring it up. So a field added needs a default, unless a walk saved without it
+# is meant to fail, a value is taken away only once no saved walk can hold it,
+# and a step is renamed or taken away only once no saved walk can be waiting at
+# it.
+WALK_STATE_SHAPE: Final = FIRST_SHAPE
 
 # Every group and every ending is checked afresh each time the state is built,
 # as a field of the state always was. A group arrives as an instance a node's

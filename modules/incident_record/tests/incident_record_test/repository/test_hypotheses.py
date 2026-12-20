@@ -16,7 +16,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core.models import Alert, Evidence, FailureMode, Hypothesis
-from core.stored import EVIDENCE, RowUnreadable, Shapes, Stored
+from core.stored import EVIDENCE, NewerShape, RowUnreadable, Shapes, Stored
 from incident_record import within_step
 from incident_record.repository import hypotheses
 from postgres import connect_from_env
@@ -602,6 +602,35 @@ def test_candidates_taken_back_and_rolled_back_by_their_caller_stand() -> None:
             ) \
             .then(
                 the_answer_was(the_candidate)
+            )
+
+
+@pytest.mark.integration
+def test_a_candidate_naming_a_failure_mode_only_a_newer_argus_knows_is_said_to_be_newer() -> None:
+    # The likeliest new word there is. Asked before the evidence, which here
+    # nobody can read: the release that knows the mode may read that as well.
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, some_alert)
+        a_candidate = Hypothesis(incident_id=incident_id, summary="a deploy broke it",
+                                 failure_mode=FailureMode.BAD_DEPLOYMENT, confidence=0.9,
+                                 supporting_evidence=[])
+
+        Scenario() \
+            .given(
+                calling(lambda: hypotheses.record(conn, a_candidate)),
+                calling(lambda: conn.execute(
+                    "UPDATE hypothesis SET failure_mode = 'a-word-yet-to-come', "
+                    "       supporting_evidence = '{}' WHERE id = %s",
+                    (a_candidate.id,)
+                ))
+            ) \
+            .when(attempting(
+                lambda: hypotheses.get_all_by_incident(conn, incident_id)
+            )) \
+            .then(
+                an_error_was_raised(NewerShape)
             )
 
 

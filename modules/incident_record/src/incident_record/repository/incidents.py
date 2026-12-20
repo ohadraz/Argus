@@ -10,11 +10,16 @@ import psycopg
 from core.models import Alert, Incident, IncidentStanding, IncidentStatus
 from core.stored import ALERT, SHIPPED, Shapes, Unreadable, up_to_date
 from core.telemetry import ARGUS_INCIDENT_ID
-from psycopg.rows import class_row, dict_row
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from incident_record.repository.advisory_locks import AdvisoryLock
-from incident_record.repository.rows import reading_what_was_stored, the_row_returned
+from incident_record.repository.rows import (
+    reading_what_was_stored,
+    the_row_returned,
+    the_status_held,
+    where_it_stands,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -371,7 +376,7 @@ def get_open_by_rule_and_service(conn: psycopg.Connection,
     """
     still_going = [status for status in IncidentStatus if not status.is_terminal()]
 
-    with conn.cursor(row_factory=class_row(IncidentStanding)) as cursor:
+    with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             f"SELECT {_STANDING_COLUMNS} "
             "  FROM incident "
@@ -382,7 +387,9 @@ def get_open_by_rule_and_service(conn: psycopg.Connection,
             " LIMIT 1",
             (rule, service, still_going)
         )
-        return cursor.fetchone()
+        row = cursor.fetchone()
+
+    return where_it_stands(row) if row is not None else None
 
 
 def get_newest_by_names_and_service(conn: psycopg.Connection,
@@ -403,7 +410,7 @@ def get_newest_by_names_and_service(conn: psycopg.Connection,
     Where it stands, not the whole incident, as `get_open_by_rule_and_service`
     answers.
     """
-    with conn.cursor(row_factory=class_row(IncidentStanding)) as cursor:
+    with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             f"SELECT {_STANDING_COLUMNS} "
             "  FROM incident "
@@ -414,7 +421,9 @@ def get_newest_by_names_and_service(conn: psycopg.Connection,
             " LIMIT 1",
             (service, kind, list(values))
         )
-        return cursor.fetchone()
+        row = cursor.fetchone()
+
+    return where_it_stands(row) if row is not None else None
 
 
 def get(conn: psycopg.Connection,
@@ -423,8 +432,8 @@ def get(conn: psycopg.Connection,
     """The incident, brought up to the shapes `shapes` are at.
 
     Raises `RowUnreadable` where its row cannot be read - `NewerShape` where a
-    newer Argus wrote its alert: one incident asked for by name is not passed
-    over, and read in part it would be read wrong.
+    newer Argus wrote its alert or its status: one incident asked for by name
+    is not passed over, and read in part it would be read wrong.
     """
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
@@ -444,16 +453,19 @@ def get(conn: psycopg.Connection,
 
 def get_standing(conn: psycopg.Connection, incident_id: str) -> IncidentStanding | None:
     """Where the incident stands, whatever its alert holds: the alert is not
-    read, so one whose alert cannot be read still answers."""
-    with conn.cursor(row_factory=class_row(IncidentStanding)) as cursor:
+    read, so one whose alert cannot be read still answers.
+
+    Raises `NewerShape` at a status this reader does not know."""
+    with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             f"SELECT {_STANDING_COLUMNS} "
             "  FROM incident "
             " WHERE id = %s",
             (incident_id,)
         )
+        row = cursor.fetchone()
 
-        return cursor.fetchone()
+    return where_it_stands(row) if row is not None else None
 
 
 def get_trace_context(conn: psycopg.Connection, incident_id: str) -> dict[str, str] | None:
@@ -468,11 +480,13 @@ def get_trace_context(conn: psycopg.Connection, incident_id: str) -> dict[str, s
 
 def _an_incident(row: dict[str, Any], shapes: Shapes) -> Incident:
     """The incident a row of `_INCIDENT_COLUMNS` holds, its alert brought up to
-    date before it is read."""
+    date before it is read - and its status asked before that, so a row a newer
+    Argus moved is said to be newer whatever its alert holds."""
+    status = the_status_held(row)
     alert = up_to_date(ALERT, row["shape"], row["alert_payload"], shapes)
 
     return Incident(id=row["id"],
-                    status=row["status"],
+                    status=status,
                     created_at=row["created_at"],
                     ended_at=row["ended_at"],
                     alert=Alert.model_validate(alert),

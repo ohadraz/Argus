@@ -18,6 +18,7 @@ from typing import Any, Final, LiteralString
 import psycopg
 from core.models import (
     FailedSoFar,
+    IncidentStatus,
     Meaning,
     Offer,
     OfferedEnding,
@@ -26,6 +27,7 @@ from core.models import (
     ThreadMessage,
     Weighing,
 )
+from core.stored import the_word
 
 _COLUMNS = ("incident_id, source, kind, value, person_id, person_name, text, written_at, "
             "meaning, offered_ending, offer_expired, standing, standing_reason")
@@ -299,7 +301,10 @@ def _failed(conn: psycopg.Connection,
 
 
 def _a_message_from(row: tuple[Any, ...]) -> ThreadMessage:
-    """One row, in the order `_COLUMNS` names them, as the message it is."""
+    """One row, in the order `_COLUMNS` names them, as the message it is.
+
+    Raises `NewerShape` at a meaning, an offered ending or a standing this
+    reader does not know."""
     (incident_id, source, kind, value, person_id, person_name, text, written_at, meaning,
      offered_ending, offer_expired, standing, standing_reason) = row
 
@@ -309,11 +314,17 @@ def _a_message_from(row: tuple[Any, ...]) -> ThreadMessage:
                          person_name=person_name,
                          text=text,
                          written_at=written_at,
-                         meaning=Meaning(meaning) if meaning is not None else None,
+                         meaning=(the_word(Meaning, meaning, "a message's [meaning]")
+                                  if meaning is not None else None),
                          # Validated rather than constructed, so a stored ending
                          # no press can bring about is refused on the way out.
-                         offer=(Offer.model_validate({"ending": offered_ending,
-                                                      "expired": offer_expired})
+                         offer=(Offer.model_validate({
+                             "ending": the_word(IncidentStatus, offered_ending,
+                                                "a message's [offered_ending]"),
+                             "expired": offer_expired
+                         })
                                 if offered_ending is not None else None),
-                         weighing=(Weighing(standing=Standing(standing), reason=standing_reason)
+                         weighing=(Weighing(standing=the_word(Standing, standing,
+                                                              "a lead's [standing]"),
+                                            reason=standing_reason)
                                    if standing is not None else None))

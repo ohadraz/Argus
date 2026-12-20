@@ -22,6 +22,7 @@ from argus_testkit import (
 )
 from core import Fence, utc_now, was_lost
 from core.models import Alert
+from core.stored import NewerShape
 from incident_record.repository import incidents, runs
 from postgres import connect_from_env, fence
 
@@ -963,6 +964,29 @@ def test_requeueing_a_run_leaves_committing_it_to_the_caller() -> None:
             ) \
             .then(
                 _the_run_is_still_running()
+            )
+
+
+@pytest.mark.integration
+def test_an_incidents_run_in_a_state_only_a_newer_argus_knows_is_said_to_be_newer() -> None:
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, some_alert, at=utc_now())
+
+        Scenario() \
+            .given(
+                calling(lambda: runs.enqueue(conn, incident_id)),
+                calling(lambda: conn.execute(
+                    "UPDATE incident_run SET state = 'a-word-yet-to-come' "
+                    " WHERE incident_id = %s", (incident_id,)
+                ))
+            ) \
+            .when(attempting(
+                lambda: runs.get_run_for_incident(conn, incident_id)
+            )) \
+            .then(
+                an_error_was_raised(NewerShape)
             )
 
 

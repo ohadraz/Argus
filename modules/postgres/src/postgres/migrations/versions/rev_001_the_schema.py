@@ -765,9 +765,10 @@ CREATE TABLE IF NOT EXISTS thread_message (
     answer_pending BOOLEAN NOT NULL DEFAULT false,
     -- How the intent reader has failed so far at understanding the message,
     -- and at answering it where it is a question, each apart: the failures
-    -- that were not the model's - the ones the intent reader gives up after a
-    -- few of - when the first failure of any kind was, which it gives up a
-    -- day after, and when it is to try again, null being now. On the row
+    -- counted against it - never the model's own, nor, against a question, a
+    -- row a newer Argus wrote - which the intent reader gives up after a few
+    -- of, when the first failure of any kind was, which it gives up a day
+    -- after, and when it is to try again, null being now. On the row
     -- rather than in the process, so a restart neither forgets them nor
     -- starts the day again.
     understanding_failures INTEGER NOT NULL DEFAULT 0,

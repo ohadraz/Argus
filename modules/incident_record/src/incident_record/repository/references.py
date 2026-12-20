@@ -19,7 +19,9 @@ from collections.abc import Iterable
 
 import psycopg
 from core.models import IncidentStanding, RecordedReference, Reference
-from psycopg.rows import class_row
+from psycopg.rows import dict_row
+
+from incident_record.repository.rows import where_it_stands
 
 _GIVE_A_NAME = (
     "INSERT INTO incident_reference (incident_id, source, kind, value) "
@@ -121,8 +123,12 @@ def get_incidents_by_values(conn: psycopg.Connection,
     Where each stands, not each whole: nothing the caller decides by is in the
     stored alert, and an incident whose alert cannot be read is still the one
     a person's word about it reaches.
+
+    Raises `NewerShape` where one of them stands at a status this reader does
+    not know: left out, the caller would decide among the others as though it
+    were not there.
     """
-    with conn.cursor(row_factory=class_row(IncidentStanding)) as cursor:
+    with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             "SELECT id, status, created_at, ended_at "
             "  FROM incident "
@@ -130,5 +136,6 @@ def get_incidents_by_values(conn: psycopg.Connection,
             "               WHERE kind = %s AND value = ANY(%s))",
             (kind, list(values))
         )
+        rows = cursor.fetchall()
 
-        return cursor.fetchall()
+    return [where_it_stands(row) for row in rows]

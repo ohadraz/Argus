@@ -3,9 +3,10 @@
 The model's failures - unreachable, or refusing the request - are most often
 the deployment's, met by every message alike, so none is counted against the
 message: it is let go only a day after its first failure, so a fault fixed
-within the day loses nothing. Any other failure is the message's own, and a
-few of them are enough. Every failure waits the same while before the next
-try.
+within the day loses nothing. A row a newer Argus wrote is not counted against a
+question either, since no answer is paid for before it is met. Any other
+failure is the message's own, and a few of them are enough. Every failure waits
+the same while before the next try.
 """
 
 from __future__ import annotations
@@ -16,10 +17,13 @@ import pytest
 from argus_testkit import Scenario, the_answer_was
 from core.llm import ModelUnavailable, RequestRejected
 from core.models import FailedSoFar
+from core.stored import NewerShape, RowUnreadable
 from message_intent.retrying import (
     A_WAIT,
     LONGEST_TRIED,
     MOST_COUNTED_FAILURES,
+    counted_in_answering,
+    counted_in_understanding,
     given_up,
     is_the_models,
     tried_again_at,
@@ -43,6 +47,24 @@ def test_only_the_models_failures_are_the_models(failure: Exception, *, the_mode
     Scenario() \
         .when(lambda: is_the_models(failure)) \
         .then(the_answer_was(the_models))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("failure", "in_understanding", "in_answering"), [
+    (ModelUnavailable("overloaded"), False, False),
+    (RequestRejected("401 invalid x-api-key"), False, False),
+    # Met before the model is asked for an answer, and after it has said what
+    # a message meant - where each retry pays for that again.
+    (NewerShape("event kind [handed-over]"), True, False),
+    # Nobody can read it, so no later try will.
+    (RowUnreadable("the field [said] is missing"), True, True),
+    (ConnectionError("the database could not be reached"), True, True)
+], ids=["unavailable", "rejected", "a-newer-row", "a-row-nobody-can-read", "the-database"])
+def test_a_newer_row_counts_against_a_message_and_not_against_a_question(
+        failure: Exception, *, in_understanding: bool, in_answering: bool) -> None:
+    Scenario() \
+        .when(lambda: (counted_in_understanding(failure), counted_in_answering(failure))) \
+        .then(the_answer_was((in_understanding, in_answering)))
 
 
 @pytest.mark.unit

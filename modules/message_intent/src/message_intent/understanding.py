@@ -50,6 +50,7 @@ from core.events import (
     WithdrawalOffered,
 )
 from core.models import IncidentStatus, Meaning, Reference, ThreadMessage
+from core.stored import RowUnreadable
 
 logger = logging.getLogger(__name__)
 
@@ -176,12 +177,24 @@ def give_up_answering(question: ThreadMessage,
                       record: ConversationRecord) -> None:
     """Stops trying to answer a question, telling the person it could not be
     answered, so they learn it was read and it is not asked again - or nothing,
-    as `answer_awaiting` says nothing, where the incident cannot be found."""
+    as `answer_awaiting` says nothing, where the incident cannot be found.
+
+    One whose status cannot be read is there, and the person is told: raised
+    from here, the question would be given up on again every time it fell due,
+    with nobody ever told."""
     record.answered(question.message,
                     (QuestionAnswered(incident_id=question.incident_id,
                                       message=question.message,
                                       answer=COULD_NOT_ANSWER)
-                     if status_of(question.incident_id) is not None else None))
+                     if _is_there(question.incident_id, status_of) else None))
+
+
+def _is_there(incident_id: str, status_of: StatusOf) -> bool:
+    """Whether there is such an incident, its status readable or not."""
+    try:
+        return status_of(incident_id) is not None
+    except RowUnreadable:
+        return True
 
 
 def answer_awaiting(question: ThreadMessage,

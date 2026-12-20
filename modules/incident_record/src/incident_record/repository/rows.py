@@ -8,15 +8,20 @@ once here rather than asserted at each, since an `assert` is gone under
 
 And a row that cannot be read is said to be one, by whichever reader raises
 rather than passing it over.
+
+And where an incident stands is read from its row one way, whichever table's
+lookup found the incident.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
 from core import said_with_its_type
-from core.stored import RowUnreadable
+from core.models import IncidentStanding, IncidentStatus
+from core.stored import RowUnreadable, the_word
 
 
 class RowNotReturned(Exception):
@@ -29,6 +34,20 @@ def the_row_returned[T](row: T | None) -> T:
         raise RowNotReturned("a statement that always answers with a row answered with none")
 
     return row
+
+
+def the_status_held(row: dict[str, Any]) -> IncidentStatus:
+    """The status an incident's row holds, raising `NewerShape` at one this
+    reader does not know."""
+    return the_word(IncidentStatus, row["status"], "an incident's [status]")
+
+
+def where_it_stands(row: dict[str, Any]) -> IncidentStanding:
+    """Where the incident of a row stands, from its id, its status and when it
+    began and ended - raising `NewerShape` at a status this reader does not
+    know."""
+    with reading_what_was_stored():
+        return IncidentStanding.model_validate({**row, "status": the_status_held(row)})
 
 
 @contextmanager

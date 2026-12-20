@@ -18,6 +18,7 @@ from typing import Any, Final, cast
 import psycopg
 from core.events import StatusChanged
 from core.models import IncidentStatus
+from core.stored import FIRST_SHAPE, NewerShape
 from core.telemetry import (
     ARGUS_INCIDENT_ID,
     ARGUS_INCIDENT_OUTCOME,
@@ -33,6 +34,7 @@ from incident_record import (
     publish_beside,
     the_walks_writes_on,
 )
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
 from opentelemetry import metrics, trace
@@ -45,6 +47,7 @@ from psycopg_pool import ConnectionPool
 from orchestrator.walk.collaborators import Collaborators
 from orchestrator.walk.graph import build_graph, recursion_limit
 from orchestrator.walk.state import (
+    WALK_STATE_SHAPE,
     CandidateCursor,
     IncidentState,
     RoundEvidence,
@@ -79,8 +82,22 @@ CHECKPOINTER_CONNECTIONS: Final[Mapping[str, Any]] = {
 # it, and what the measurement is about is the walk.
 WALK_FAILED_OUTCOME: Final = "failed"
 
+# What the shape a walk's state was saved in is called, in what LangGraph keeps
+# beside the state.
+_STATE_SHAPE: Final = "state_shape"
+
 # The instrumentation scope a walk's span and measurements are reported under.
 _SCOPE = __name__
+
+
+class WalkStoppedShort(Exception):
+    """The graph handed a walk back with its incident at no ending.
+
+    Every way through the graph ends at one, so a walk that did not was never
+    walked to its end: LangGraph finds nothing to run, and says nothing of it,
+    where a saved walk waits at a step this graph does not have - one another
+    release added, renamed or took away.
+    """
 
 
 def graph_for(checkpoints: ConnectionPool, collaborators: Collaborators) -> GraphOf:
@@ -122,6 +139,7 @@ def run_incident(incident_id: str,
                  *,
                  max_rounds: int,
                  max_candidates: int,
+                 state_shape: int = WALK_STATE_SHAPE,
                  tracer: Tracer | None = None,
                  meter: Meter | None = None,
                  clock: Clock = time.monotonic) -> None:
@@ -148,11 +166,20 @@ def run_incident(incident_id: str,
     with, which its traversal budget is derived from - handed in by the
     process's root, which read them.
 
+    `state_shape` is the shape this release saves a walk's state in, and the
+    newest it reads: `NewerShape` is raised for a walk saved in a later one,
+    before the incident is touched. A parameter so a test can be a release that
+    has not shipped.
+
     The walk is one trace. Its span is the root every step's span hangs from,
     opened around the graph rather than inside it so that what the graph does
     before its first node - and a failure that never reached one - is inside it
     too. Counted and timed by how the incident ended. `tracer` and `meter`
     default to the process's own, no-ops until telemetry is started.
+
+    Raises `WalkStoppedShort` where the graph returns and the incident is at no
+    ending: taken for a walk that finished, its run would be settled with the
+    incident left mid-walk and nobody on it.
     """
     with connections() as conn:
         incident = incident_reads_on(conn).incident(incident_id)
@@ -161,6 +188,7 @@ def run_incident(incident_id: str,
         raise LookupError(f"no incident [{incident_id}] to run")
 
     graph = graph_of()
+    _refuse_a_newer_walk(graph, incident_id, state_shape)
     resumed = bool(graph.get_state({"configurable": {"thread_id": incident_id}}).values)
 
     # The first thing a walk does, before any node runs: the incident stops
@@ -215,6 +243,8 @@ def run_incident(incident_id: str,
                 None if resumed else initial_state,
                 config={
                     "configurable": {"thread_id": incident_id},
+                    # Kept by LangGraph beside every state this walk saves.
+                    "metadata": {_STATE_SHAPE: state_shape},
                     # The walk is a real cycle in the graph, so the default
                     # budget of 25 traversals is one an ordinary incident can
                     # exhaust. Derived from the settings that bound the walk,
@@ -222,17 +252,45 @@ def run_incident(incident_id: str,
                     "recursion_limit": recursion_limit(max_rounds, max_candidates)
                 }
             )
+            outcome = _how_it_ended(ended)
         except Exception as error:
             span.set_attribute(ERROR_TYPE, type(error).__name__)
             span.set_status(Status(StatusCode.ERROR, str(error)))
             _measured(walks, walk_duration, clock() - started_at, WALK_FAILED_OUTCOME)
             raise
 
-        outcome = _how_it_ended(ended)
         walked = clock() - started_at
         span.set_attribute(ARGUS_INCIDENT_OUTCOME, outcome)
         _measured(walks, walk_duration, walked, outcome)
         logger.info("walk ended", extra={"outcome": outcome, "duration_s": walked})
+
+
+def _refuse_a_newer_walk(graph: CompiledStateGraph[IncidentState],
+                         incident_id: str,
+                         state_shape: int) -> None:
+    """Raises `NewerShape` where the incident's walk was saved in a later
+    shape than `state_shape`.
+
+    Asked of the checkpointer rather than of the graph, because the graph
+    answers with the state: a word this release does not know fails there as a
+    state nobody can read, and a field it does not know is dropped unsaid. A
+    walk saved with no shape beside it was saved before one was kept.
+    """
+    checkpointer = graph.checkpointer
+
+    if not isinstance(checkpointer, BaseCheckpointSaver):
+        return
+
+    saved = checkpointer.get_tuple({"configurable": {"thread_id": incident_id}})
+
+    if saved is None:
+        return
+
+    shape = cast(Mapping[str, Any], saved.metadata).get(_STATE_SHAPE, FIRST_SHAPE)
+
+    if shape > state_shape:
+        raise NewerShape(f"a walk's state saved in shape {shape}, and this worker knows "
+                         f"up to {state_shape}")
 
 
 def _taken_up(incident_id: str, connections: Connections) -> None:
@@ -256,12 +314,20 @@ def _taken_up(incident_id: str, connections: Connections) -> None:
 
 
 def _how_it_ended(ended: Any) -> str:
-    """The status the walk left the incident in, as LangGraph hands the state back.
+    """The ending the walk left the incident at, as LangGraph hands the state
+    back, raising `WalkStoppedShort` where it is none.
 
     A mapping of the state's fields rather than an `IncidentState` - that is
     what `invoke` returns for a Pydantic state.
     """
-    return str(ended["status"])
+    status = IncidentStatus(ended["status"])
+
+    if not status.is_terminal():
+        raise WalkStoppedShort(f"the walk stopped with its incident at [{status}], which is "
+                               f"no ending: it may be waiting at a step this release does "
+                               f"not have")
+
+    return str(status)
 
 
 def _measured(walks: Counter, duration: Histogram, seconds: float, outcome: str) -> None:

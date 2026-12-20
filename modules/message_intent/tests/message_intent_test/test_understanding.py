@@ -71,6 +71,7 @@ from core.models import (
     ThreadMessage,
     a_chat_message,
 )
+from core.stored import NewerShape, RowUnreadable
 from message_intent.understanding import (
     COULD_NOT_ANSWER,
     answer_awaiting,
@@ -445,6 +446,27 @@ def test_a_question_given_up_on_about_an_incident_argus_cannot_find_is_answered_
                                         status_of=lambda _: None,
                                         record=_TheRecord(happened))) \
         .then(_it_was_answered_with_nothing(happened))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("unreadable", [
+    NewerShape("[handed-over] as an incident's [status]"),
+    RowUnreadable("the field [created_at] is missing")
+], ids=["a-newer-argus-wrote-it", "nobody-can-read-it"])
+def test_a_question_given_up_on_is_said_to_be_where_the_incidents_status_cannot_be_read(
+        unreadable: RowUnreadable) -> None:
+    # The incident is there, so there is a person to tell. Raised from here, the
+    # question would be given up on again every time it fell due, for good.
+    happened: list[object] = []
+
+    def status_of(_incident_id: str) -> IncidentStatus | None:
+        raise unreadable
+
+    Scenario() \
+        .when(lambda: give_up_answering(_a_person_writing(),
+                                        status_of=status_of,
+                                        record=_TheRecord(happened))) \
+        .then(_it_was_answered(happened, COULD_NOT_ANSWER))
 
 
 @pytest.mark.unit

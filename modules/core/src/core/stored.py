@@ -16,6 +16,13 @@ over, since waiting would stop everything behind it for good (`Unreadable`).
 A reader that does neither raises `RowUnreadable`, which either is, so whoever
 asked can tell a row that cannot be read from a database that did not answer.
 
+A column read through `the_word` holds one word of a vocabulary only Argus
+writes, and has no shape beside it and needs none: a word the reader does not
+know is a newer release's, and is said to be. That holds because no word leaves
+such a vocabulary while a row still holds it. An action's type and its outcome
+are not read so: a word either no longer knows is history, and comes back out of
+the table as that (`core.models.action`).
+
 The shapes a kind has been through are a value handed to `up_to_date`, not a
 registry anybody writes into: the shipped ones by default (`SHIPPED`), and a
 test's own where a test needs steps no release has shipped.
@@ -24,7 +31,10 @@ A field added to a stored kind takes a step, default or not, and so does a value
 one of its fields could not hold before, so an older reader waits rather than
 misreads: one that ignored a field it does not know would read a narrowed log
 read as a whole one, and say so, and one handed a value it does not know would
-pass the row over as one nobody can read.
+pass the row over as one nobody can read. A walk's saved state is no row and is
+brought up by no step, and is made mostly of the kernel's models: a field or a
+value added to one it holds raises its number as well (the orchestrator's
+`WALK_STATE_SHAPE`).
 """
 
 from __future__ import annotations
@@ -33,6 +43,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Final, Self
 
 from core.failures import said_with_its_type
@@ -159,6 +170,19 @@ def up_to_date(kind: str, shape: int, raw: Stored, shapes: Shapes = SHIPPED) -> 
         raw = upcast(raw)
 
     return raw
+
+
+def the_word[Word: StrEnum](words: type[Word], stored: str, held_as: str) -> Word:
+    """The word of `words` a column holds, where only Argus writes the column.
+
+    Raises `NewerShape` at a word that is none of them, saying it was stored as
+    `held_as`: no release but a newer one can have written it.
+    """
+    for word in words:
+        if word == stored:
+            return word
+
+    raise NewerShape(f"[{stored}] as {held_as}, which this reader does not know")
 
 
 @dataclass(frozen=True)
