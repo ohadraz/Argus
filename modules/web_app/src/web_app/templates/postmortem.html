@@ -215,13 +215,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
 {% set hypotheses = postmortem.hypotheses %}
 <section data-section="hypotheses">
-<h2>{{ headings["hypotheses"] }}</h2>
+<h2 id="heading-hypotheses">{{ headings["hypotheses"] }}</h2>
 {% if hypotheses.rows %}
-<table class="hypotheses">
-  <thead><tr>{% for heading in hypotheses.headings %}<th>{{ heading }}</th>{% endfor %}</tr></thead>
+<table class="hypotheses" aria-labelledby="heading-hypotheses">
+  <thead><tr>{% for heading in hypotheses.headings %}{% if heading %}<th scope="col">{{ heading }}</th>{% else %}<td></td>{% endif %}{% endfor %}</tr></thead>
   <tbody>
   {% for row in hypotheses.rows %}
-    <tr id="{{ row.label }}"><td class="label">{{ row.labels | join(", ") }}</td><td>{% for label in row.also %}<span id="{{ label }}"></span>{% endfor %}{{ said(row.summary) }}</td>
+    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.labels | join(", ") }}</th><td>{% for label in row.also %}<span id="{{ label }}"></span>{% endfor %}{{ said(row.summary) }}</td>
       <td>{{ row.confidence }}</td><td>{{ said(row.result) }}</td></tr>
   {% endfor %}
   </tbody>
@@ -245,18 +245,18 @@ document.addEventListener('DOMContentLoaded', function () {
 
 {% set taken = postmortem.actions_taken %}
 <section data-section="resolution">
-<h2>{{ headings["resolution"] }}</h2>
+<h2 id="heading-resolution">{{ headings["resolution"] }}</h2>
 {% if taken.person %}<p class="resolution" data-resolution="{{ taken.resolved_by }}">{{ said(taken.person) }}</p>{% endif %}
 {% if taken.steps or taken.fix %}
-<table class="resolution-steps">
-  <thead><tr>{% for heading in taken.headings %}<th>{{ heading }}</th>{% endfor %}</tr></thead>
+<table class="resolution-steps" aria-labelledby="heading-resolution">
+  <thead><tr>{% for heading in taken.headings %}{% if heading %}<th scope="col">{{ heading }}</th>{% else %}<td></td>{% endif %}{% endfor %}</tr></thead>
   <tbody>
   {% for step in taken.steps %}
-    <tr{% if step.label %} id="{{ step.label }}"{% endif %}><td class="label">{{ step.label or "" }}</td><td>{{ step.at }}</td><td>{{ said(step.action) }}</td><td>{{ step.by }}</td>
+    <tr{% if step.label %} id="{{ step.label }}"{% endif %}>{% if step.label %}<th scope="row" class="label">{{ step.label }}</th>{% else %}<td></td>{% endif %}<td>{{ step.at }}</td><td>{{ said(step.action) }}</td><td>{{ step.by }}</td>
       <td>{{ step.kind }}</td><td>{{ step.outcome_in_the_table }}</td></tr>
   {% endfor %}
   {% if taken.fix %}
-    <tr><td class="label"></td><td>{{ taken.fix.at }}</td><td>{{ said(taken.fix.action, link="resolution-fix") }}</td>
+    <tr><td></td><td>{{ taken.fix.at }}</td><td>{{ said(taken.fix.action, link="resolution-fix") }}</td>
       <td>{{ taken.fix.by }}</td><td>{{ taken.fix.kind }}</td><td class="draft">{{ taken.fix.outcome }}</td></tr>
   {% endif %}
   </tbody>
@@ -276,10 +276,10 @@ document.addEventListener('DOMContentLoaded', function () {
 {% endif %}
 {# What the alert said, under the label the prose cites it by. #}
 {% if detection.said %}
-<h3>{{ detection.said_heading }}</h3>
-<table class="evidence-read">
+<h3 id="heading-alert-said">{{ detection.said_heading }}</h3>
+<table class="evidence-read" aria-labelledby="heading-alert-said">
   <tbody>
-    <tr id="{{ detection.said.label }}"><td class="label">{{ detection.said.label }}</td><td>{{ said(detection.said.said) }}</td></tr>
+    <tr id="{{ detection.said.label }}"><th scope="row" class="label">{{ detection.said.label }}</th><td>{{ said(detection.said.said) }}</td></tr>
   </tbody>
 </table>
 {% endif %}
@@ -287,13 +287,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
 {% set items = postmortem.action_items %}
 <section data-section="action-items">
-<h2>{{ headings["action-items"] }}</h2>
+<h2 id="heading-action-items">{{ headings["action-items"] }}</h2>
 {% if items.rows %}
-<table class="action-items">
-  <thead><tr>{% for heading in items.headings %}<th>{{ heading }}</th>{% endfor %}</tr></thead>
+<table class="action-items" aria-labelledby="heading-action-items">
+  <thead><tr>{% for heading in items.headings %}<th scope="col">{{ heading }}</th>{% endfor %}</tr></thead>
   <tbody>
   {% for row in items.rows %}
-    <tr id="{{ row.number }}"><td>{{ row.number }}</td><td>{{ said(row.text, labels, addresses) }}</td><td>{{ row.type }}</td>
+    <tr id="{{ row.number }}"><th scope="row">{{ row.number }}</th><td>{{ said(row.text, labels, addresses) }}</td><td>{{ row.type }}</td>
       <td{% if row.unassigned %} class="unassigned"{% endif %}>{{ row.owner }}</td>
       <td>{{ said(row.tracking) }}</td>
       <td class="status-{{ row.status }}">{{ row.status }}</td></tr>
@@ -326,12 +326,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
 {% set timeline = postmortem.timeline %}
 <section class="postmortem-timeline" data-section="timeline">
-<h2>{{ headings["timeline"] }} <small class="zone">{{ timeline.zone }}</small></h2>
+<h2 id="heading-timeline">{{ headings["timeline"] }} <small class="zone">{{ timeline.zone }}</small></h2>
 {% if timeline.rows %}
-<table class="timeline">
+<table class="timeline" aria-labelledby="heading-timeline">
   <tbody>
   {% for row in timeline.rows %}
-    <tr{% if row.label %} id="{{ row.label }}"{% endif %}{% if row.marker %} class="marker"{% endif %}><td class="label">{{ row.label or "" }}</td><td>{{ row.at }}</td>
+    <tr{% if row.label %} id="{{ row.label }}"{% endif %}{% if row.marker %} class="marker"{% endif %}>{% if row.label %}<th scope="row" class="label">{{ row.label }}</th>{% else %}<td></td>{% endif %}<td>{{ row.at }}</td>
       <td>{% if row.marker %}<span class="marker {{ row.marker | lower | replace(' ', '-') }}">{{ row.marker }}</span> {% endif %}
         {%- if row.who %}<span class="who">{{ row.who }}</span> {% endif %}{{ said(row.text, fix_url=fix_url) }}</td></tr>
   {% endfor %}
@@ -387,12 +387,12 @@ document.addEventListener('DOMContentLoaded', function () {
      (supporting.changes_heading, supporting.changes, supporting.changes_absent),
      (supporting.log_messages_heading, supporting.log_messages, supporting.log_messages_absent)
    ] %}
-<h3>{{ heading }}</h3>
+<h3 id="heading-read-{{ loop.index }}">{{ heading }}</h3>
 {% if rows %}
-<table class="evidence-read">
+<table class="evidence-read" aria-labelledby="heading-read-{{ loop.index }}">
   <tbody>
   {% for row in rows %}
-    <tr id="{{ row.label }}"><td class="label">{{ row.label }}</td><td>{{ said(row.said) }}</td></tr>
+    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td>{{ said(row.said) }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
@@ -404,11 +404,11 @@ document.addEventListener('DOMContentLoaded', function () {
 {# What each deployment looked into changed: its diff, a line to each of its
    lines - and no heading at all where none was looked into. #}
 {% if supporting.deployment_changes %}
-<h3>{{ supporting.deployment_changes_heading }}</h3>
-<table class="evidence-read diffs-read">
+<h3 id="heading-deployment-changes">{{ supporting.deployment_changes_heading }}</h3>
+<table class="evidence-read diffs-read" aria-labelledby="heading-deployment-changes">
   <tbody>
   {% for row in supporting.deployment_changes %}
-    <tr id="{{ row.label }}"><td class="label">{{ row.label }}</td><td class="diff">{{ said(row.said) }}</td></tr>
+    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td class="diff">{{ said(row.said) }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
@@ -416,11 +416,11 @@ document.addEventListener('DOMContentLoaded', function () {
 {# What Code-Fix read in the source, headed as the reading nothing ran that it
    is - and no heading at all where it said nothing. #}
 {% if supporting.code_read %}
-<h3>{{ supporting.code_read_heading }}</h3>
-<table class="evidence-read">
+<h3 id="heading-code-read">{{ supporting.code_read_heading }}</h3>
+<table class="evidence-read" aria-labelledby="heading-code-read">
   <tbody>
   {% for row in supporting.code_read %}
-    <tr id="{{ row.label }}"><td class="label">{{ row.label }}</td><td class="keeps-lines">{{ said(row.said) }}</td></tr>
+    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td class="keeps-lines">{{ said(row.said) }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
@@ -428,11 +428,11 @@ document.addEventListener('DOMContentLoaded', function () {
 {# Each file Code-Fix's reading names that ran as other text than it read, a
    line to each of its lines as a diff's - and no heading where there is none. #}
 {% if supporting.as_it_ran %}
-<h3>{{ supporting.as_it_ran_heading }}</h3>
-<table class="evidence-read diffs-read">
+<h3 id="heading-as-it-ran">{{ supporting.as_it_ran_heading }}</h3>
+<table class="evidence-read diffs-read" aria-labelledby="heading-as-it-ran">
   <tbody>
   {% for row in supporting.as_it_ran %}
-    <tr id="{{ row.label }}"><td class="label">{{ row.label }}</td><td class="diff">{{ said(row.said) }}</td></tr>
+    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td class="diff">{{ said(row.said) }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
@@ -440,11 +440,11 @@ document.addEventListener('DOMContentLoaded', function () {
 {# How the code outside Code-Fix's patch uses what it changes, a line of code
    to a row, read off the code - and no heading where there is none. #}
 {% if supporting.uses_outside %}
-<h3>{{ supporting.uses_outside_heading }}</h3>
-<table class="evidence-read">
+<h3 id="heading-uses-outside">{{ supporting.uses_outside_heading }}</h3>
+<table class="evidence-read" aria-labelledby="heading-uses-outside">
   <tbody>
   {% for row in supporting.uses_outside %}
-    <tr id="{{ row.label }}"><td class="label">{{ row.label }}</td><td>{{ said(row.said) }}</td></tr>
+    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td>{{ said(row.said) }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
@@ -452,11 +452,11 @@ document.addEventListener('DOMContentLoaded', function () {
 {# What the metrics show of a cause confirmed to be the load, a series to a
    row, measured by Argus - and no heading for any other cause. #}
 {% if supporting.cause_measured %}
-<h3>{{ supporting.cause_measured_heading }}</h3>
-<table class="evidence-read">
+<h3 id="heading-cause-measured">{{ supporting.cause_measured_heading }}</h3>
+<table class="evidence-read" aria-labelledby="heading-cause-measured">
   <tbody>
   {% for row in supporting.cause_measured %}
-    <tr id="{{ row.label }}"><td class="label">{{ row.label }}</td><td>{{ said(row.said) }}</td></tr>
+    <tr id="{{ row.label }}"><th scope="row" class="label">{{ row.label }}</th><td>{{ said(row.said) }}</td></tr>
   {% endfor %}
   </tbody>
 </table>

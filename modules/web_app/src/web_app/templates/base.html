@@ -741,13 +741,14 @@
      applied, ended - so their rows stand out from the narration between them. */
   section[data-section] h2 .zone { font-size: .75em; text-transform: none; letter-spacing: 0;
                                    opacity: .75; font-weight: 400; }
-  .postmortem-timeline table.timeline td { padding: 9px 14px; border-bottom: 1px solid var(--muted);
-                                                vertical-align: top; }
+  .postmortem-timeline table.timeline td,
+  .postmortem-timeline table.timeline th { padding: 9px 14px; border-bottom: 1px solid var(--muted);
+                                           vertical-align: top; }
   /* The time, after the label a citation of the row names. */
   .postmortem-timeline table.timeline td:nth-child(2) { font-family: ui-monospace, monospace;
                                                              white-space: nowrap; opacity: .75;
                                                              padding-right: 36px; }
-  .postmortem-timeline tr.marker td { font-weight: 600; }
+  .postmortem-timeline tr.marker td, .postmortem-timeline tr.marker th { font-weight: 600; }
   .postmortem-timeline tr.marker td:nth-child(2) { opacity: 1; }
   /* Coloured by what each marker means for the service: broken, unmeasured
      or seen, put right, over. */
@@ -784,7 +785,7 @@
   ol.chain .evidence { display: block; margin: 0; font-size: .82em; color: #c3c4c6; }
   ol.chain .cited { display: block; font-size: .95em; }
   ol.chain .ruled { margin: 4px 0 0; font-size: .85em; }
-  table.evidence-read td.label, table.timeline td.label, table.resolution-steps td.label,
+  table.evidence-read .label, table.timeline .label, table.resolution-steps .label,
   .lead-label { font-family: ui-monospace, monospace; font-size: .85em; color: var(--eye);
                 white-space: nowrap; }
   /* Words written in paragraphs and lists keep their lines. */
@@ -855,7 +856,7 @@
      `z-index` because a sticky heading is not automatically above what scrolls
      past it - without it the rows are painted over the top of it - and the
      background is opaque for the same reason. */
-  thead th { position: sticky; top: 0; z-index: 3; background: var(--ground);
+  thead th, thead td { position: sticky; top: 0; z-index: 3; background: var(--ground);
              text-align: left; font-weight: 400; opacity: 1; font-size: .78em;
              text-transform: uppercase; letter-spacing: .1em;
              padding: 6px 14px; border-bottom: 1px solid var(--line); }
@@ -866,8 +867,11 @@
      table that scrolls in a frame of its own has a heading that sticks, and its
      height is measured (see `fitTheHeadings`). */
   .scroll tbody tr { scroll-margin-top: calc(var(--heading, 2.9em) + 1.5em); }
-  td { padding: 4px 14px; vertical-align: top;
-       border-bottom: 1px solid var(--muted); }
+  /* What heads a row is a cell like the rest of it: it is said to a screen
+     reader to head the row, and looks no different. */
+  td, tbody th { padding: 4px 14px; vertical-align: top;
+                 border-bottom: 1px solid var(--muted); }
+  tbody th { text-align: left; font-weight: 400; }
 
   /* What fired, on one line under its headings. It is four short facts, and a
      column of labelled rows spent a third of the screen saying them. */
@@ -899,7 +903,7 @@
   .buckets .bad { color: var(--bad-text); font-weight: 600; }
   /* The minute a new process first served, set beside its time the way a
      proposed fix is marked beside its link. */
-  .buckets .restart { margin-left: 6px; font-size: .78em; letter-spacing: .06em;
+  .buckets .restart { font-size: .78em; letter-spacing: .06em;
                       text-transform: uppercase; color: var(--amber); }
   /* Whatever a link leads to, so it lands somewhere visible rather than
      leaving a reader to work out which row moved. Not only rows: a postmortem

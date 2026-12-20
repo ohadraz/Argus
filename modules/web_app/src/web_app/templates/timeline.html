@@ -11,9 +11,10 @@
    six copies of one thing; the metrics and the logs get a table each below,
    and the line that named a minute links to that minute's row. #}
 <div class="scroll" data-scroll="timeline">
-<table class="timeline-table">
+{# Named by the heading each page puts above it. #}
+<table class="timeline-table" aria-labelledby="what-argus-did">
   <thead>
-    <tr><th>time (UTC)</th><th>who</th><th>what</th></tr>
+    <tr><th scope="col">time (UTC)</th><th scope="col">who</th><th scope="col">what</th></tr>
   </thead>
   <tbody>
   {% for line in story.narration %}

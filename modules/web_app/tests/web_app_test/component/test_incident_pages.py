@@ -2538,8 +2538,8 @@ def test_a_row_standing_for_several_candidates_answers_to_each_label() -> None:
         .then(all_of(
             the_page_says(f'id="{SOME_CANDIDATE_LABEL}"'),
             the_page_says(f'id="{SOME_OTHER_CANDIDATE_LABEL}"'),
-            the_page_says(f'<td class="label">{SOME_CANDIDATE_LABEL}, '
-                          f'{SOME_OTHER_CANDIDATE_LABEL}</td>')
+            the_page_says(f'<th scope="row" class="label">{SOME_CANDIDATE_LABEL}, '
+                          f'{SOME_OTHER_CANDIDATE_LABEL}</th>')
         ))
 
 
@@ -2685,8 +2685,8 @@ def test_a_step_and_a_line_of_the_timeline_show_the_label_they_are_cited_by() ->
             lambda: page_at(f"/incidents/{incident_id}/postmortem")
         ) \
         .then(all_of(
-            the_page_says(f'<td class="label">{SOME_STEP_LABEL}</td>'),
-            the_page_says(f'<td class="label">{SOME_LINE_LABEL}</td>')
+            the_page_says(f'<th scope="row" class="label">{SOME_STEP_LABEL}</th>'),
+            the_page_says(f'<th scope="row" class="label">{SOME_LINE_LABEL}</th>')
         ))
 
 
@@ -3343,7 +3343,7 @@ def test_the_changes_read_say_their_times_are_utc_as_every_other_time_column_doe
             lambda: page_at(f"/incidents/{incident_id}")
         ) \
         .then(
-            the_page_says("<tr><th>when (UTC)</th><th>kind</th>")
+            the_page_says('<tr><th scope="col">when (UTC)</th><th scope="col">kind</th>')
         )
 
 

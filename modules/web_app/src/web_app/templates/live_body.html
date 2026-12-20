@@ -57,10 +57,10 @@
      on this page Argus did not write, and a sentence set loose in the prose
      reads as Argus's own summary of the incident rather than as the monitoring
      system's. #}
-  <h2>The alert</h2>
-  <table class="facts">
+  <h2 id="the-alert">The alert</h2>
+  <table class="facts" aria-labelledby="the-alert">
     <thead>
-      <tr><th>description</th><th>service</th><th>severity</th><th>opened</th></tr>
+      <tr><th scope="col">description</th><th scope="col">service</th><th scope="col">severity</th><th scope="col">opened</th></tr>
     </thead>
     <tbody>
       <tr>
@@ -72,7 +72,7 @@
     </tbody>
   </table>
 
-  <h2>What Argus did</h2>
+  <h2 id="what-argus-did">What Argus did</h2>
   {% with story = incident.story %}
   {% include "timeline.html" %}
   {% include "evidence.html" %}

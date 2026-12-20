@@ -21,9 +21,9 @@
 <section class="metrics-read">
   <h2 id="metrics-read">Metrics it read</h2>
   <div class="scroll" data-scroll="metrics">
-  <table class="buckets">
+  <table class="buckets" aria-labelledby="metrics-read">
     <thead>
-      <tr><th>minute (UTC)</th><th>errors</th><th>p50</th><th>p95</th><th>p99</th><th>requests</th><th>memory</th><th>CPU</th>{% if hit_ratio_was_read %}<th>cache hit ratio</th>{% endif %}{% if rule_was_read %}<th>alert rule's series</th>{% endif %}</tr>
+      <tr><th scope="col">minute (UTC)</th><th scope="col">errors</th><th scope="col">p50</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">requests</th><th scope="col">memory</th><th scope="col">CPU</th>{% if hit_ratio_was_read %}<th scope="col">cache hit ratio</th>{% endif %}{% if rule_was_read %}<th scope="col">alert rule's series</th>{% endif %}</tr>
     </thead>
     <tbody>
     {# Marked at the rate the shop's own console reddens a row at. Two screens
@@ -32,13 +32,15 @@
        timeline's onset line can point straight at it. #}
     {# A restart is said in the minute it happened rather than as a column of
        process start times: epoch seconds are a column nobody scans, and the
-       minute the start time moved is the only thing a reader wants of it. #}
+       minute the start time moved is the only thing a reader wants of it. The
+       space before it is one a line does not break at: at an ordinary one the
+       mark drops under its minute and the column narrows. #}
     {% for bucket in story.metrics %}
       <tr id="minute-{{ bucket.bucket_id }}"
           data-bucket="{{ bucket.bucket_id }}"
           data-elevated="{{ 'true' if bucket.elevated else 'false' }}"
           data-restarted="{{ 'true' if bucket.restarted else 'false' }}">
-        <td>{{ bucket.when }}{% if bucket.restarted %}<span class="restart">restarted</span>{% endif %}</td>
+        <th scope="row">{{ bucket.when }}{% if bucket.restarted %}&nbsp;<span class="restart">restarted</span>{% endif %}</th>
         <td class="{{ 'bad' if bucket.elevated else '' }}">
           {{ bucket.error_rate|share }}
         </td>
@@ -70,9 +72,9 @@
 <section class="flags-read">
   <h2 id="flags-read">Feature flag history it read</h2>
   <div class="scroll" data-scroll="flags">
-  <table class="flags-table">
+  <table class="flags-table" aria-labelledby="flags-read">
     <thead>
-      <tr><th>when (UTC)</th><th>flag</th><th>moved</th><th>who</th></tr>
+      <tr><th scope="col">when (UTC)</th><th scope="col">flag</th><th scope="col">moved</th><th scope="col">who</th></tr>
     </thead>
     <tbody>
     {# What the action was chosen from, and the one step of the walk an
@@ -105,9 +107,9 @@
 <section class="changes-read">
   <h2 id="changes-read">Production changes it read</h2>
   <div class="scroll" data-scroll="changes">
-  <table class="changes-table">
+  <table class="changes-table" aria-labelledby="changes-read">
     <thead>
-      <tr><th>when (UTC)</th><th>kind</th><th>reference</th><th>what changed</th><th>who</th></tr>
+      <tr><th scope="col">when (UTC)</th><th scope="col">kind</th><th scope="col">reference</th><th scope="col">what changed</th><th scope="col">who</th></tr>
     </thead>
     <tbody>
     {# A table of its own rather than a list inside the timeline row that
@@ -138,9 +140,9 @@
 <section class="logs-read">
   <h2 id="logs-read">Logs it read</h2>
   <div class="scroll" data-scroll="logs">
-  <table class="logs-table">
+  <table class="logs-table" aria-labelledby="logs-read">
     <thead>
-      <tr><th>time (UTC)</th><th>level</th><th>line</th></tr>
+      <tr><th scope="col">time (UTC)</th><th scope="col">level</th><th scope="col">line</th></tr>
     </thead>
     <tbody>
     {# The row carries the line exactly as the service wrote it, stamp and
