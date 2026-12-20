@@ -3,7 +3,8 @@
 
    Side by side, because the account is meant to be one screen - stacked, the
    logs push the timeline off the top of it, and the timeline is the part that
-   moves.
+   moves. In the order the stylesheet places them, which is the order the
+   keyboard reaches them in.
 
    These are the values out of the recorded events, never re-fetched at render
    time: the log store moves on, and a page that asked again would be showing
@@ -20,7 +21,8 @@
 {% set hit_ratio_was_read = story.metrics|rejectattr('cache_hit_ratio', 'none')|list|length > 0 %}
 <section class="metrics-read">
   <h2 id="metrics-read">Metrics it read</h2>
-  <div class="scroll" data-scroll="metrics">
+  <div id="metrics-frame" class="scroll" data-scroll="metrics"
+       tabindex="0" role="region" aria-labelledby="metrics-read">
   <table class="buckets" aria-labelledby="metrics-read">
     <thead>
       <tr><th scope="col">minute (UTC)</th><th scope="col">errors</th><th scope="col">p50</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">requests</th><th scope="col">memory</th><th scope="col">CPU</th>{% if hit_ratio_was_read %}<th scope="col">cache hit ratio</th>{% endif %}{% if rule_was_read %}<th scope="col">alert rule's series</th>{% endif %}</tr>
@@ -68,10 +70,44 @@
 </section>
 {% endif %}
 
+{% if story.logs %}
+<section class="logs-read">
+  <h2 id="logs-read">Logs it read</h2>
+  <div id="logs-frame" class="scroll" data-scroll="logs"
+       tabindex="0" role="region" aria-labelledby="logs-read">
+  <table class="logs-table" aria-labelledby="logs-read">
+    <thead>
+      <tr><th scope="col">time (UTC)</th><th scope="col">level</th><th scope="col">line</th></tr>
+    </thead>
+    <tbody>
+    {# The row carries the line exactly as the service wrote it, stamp and
+       level included, while the columns show it arranged. The arrangement is
+       for reading; the original is the evidence, and it is never thrown
+       away. #}
+    {# The first line of each minute carries that minute's anchor, so a finding
+       that cites 20:37 lands on the lines of 20:37 rather than on the table. #}
+    {% set seen = namespace(minute='') %}
+    {% for log in story.logs %}
+      {% set minute = log.stamp[:16] if log.stamp else '' %}
+      <tr class="log {{ log.level }}" data-level="{{ log.level }}" title="{{ log.text }}"
+          {% if minute and minute != seen.minute %}id="log-at-{{ minute }}"{% endif %}>
+      {% set seen.minute = minute %}
+        <td class="when">{{ log.when }}</td>
+        <td class="level">{{ log.level if log.level != 'plain' else '' }}</td>
+        <td class="message">{{ log.message }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
 {% if story.flag_changes %}
 <section class="flags-read">
   <h2 id="flags-read">Feature flag history it read</h2>
-  <div class="scroll" data-scroll="flags">
+  <div id="flags-frame" class="scroll" data-scroll="flags"
+       tabindex="0" role="region" aria-labelledby="flags-read">
   <table class="flags-table" aria-labelledby="flags-read">
     <thead>
       <tr><th scope="col">when (UTC)</th><th scope="col">flag</th><th scope="col">moved</th><th scope="col">who</th></tr>
@@ -106,7 +142,8 @@
 {% if story.read_changes %}
 <section class="changes-read">
   <h2 id="changes-read">Production changes it read</h2>
-  <div class="scroll" data-scroll="changes">
+  <div id="changes-frame" class="scroll" data-scroll="changes"
+       tabindex="0" role="region" aria-labelledby="changes-read">
   <table class="changes-table" aria-labelledby="changes-read">
     <thead>
       <tr><th scope="col">when (UTC)</th><th scope="col">kind</th><th scope="col">reference</th><th scope="col">what changed</th><th scope="col">who</th></tr>
@@ -129,38 +166,6 @@
       {# An empty answer is a finding, not an absent one: nothing was deployed
          in the window, which is what rules a deploy out as the cause. #}
       <tr class="empty"><td colspan="5">Nothing changed on the service in the window it asked about.</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-</section>
-{% endif %}
-
-{% if story.logs %}
-<section class="logs-read">
-  <h2 id="logs-read">Logs it read</h2>
-  <div class="scroll" data-scroll="logs">
-  <table class="logs-table" aria-labelledby="logs-read">
-    <thead>
-      <tr><th scope="col">time (UTC)</th><th scope="col">level</th><th scope="col">line</th></tr>
-    </thead>
-    <tbody>
-    {# The row carries the line exactly as the service wrote it, stamp and
-       level included, while the columns show it arranged. The arrangement is
-       for reading; the original is the evidence, and it is never thrown
-       away. #}
-    {# The first line of each minute carries that minute's anchor, so a finding
-       that cites 20:37 lands on the lines of 20:37 rather than on the table. #}
-    {% set seen = namespace(minute='') %}
-    {% for log in story.logs %}
-      {% set minute = log.stamp[:16] if log.stamp else '' %}
-      <tr class="log {{ log.level }}" data-level="{{ log.level }}" title="{{ log.text }}"
-          {% if minute and minute != seen.minute %}id="log-at-{{ minute }}"{% endif %}>
-      {% set seen.minute = minute %}
-        <td class="when">{{ log.when }}</td>
-        <td class="level">{{ log.level if log.level != 'plain' else '' }}</td>
-        <td class="message">{{ log.message }}</td>
-      </tr>
     {% endfor %}
     </tbody>
   </table>

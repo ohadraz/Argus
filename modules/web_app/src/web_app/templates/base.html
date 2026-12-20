@@ -307,10 +307,13 @@
 
   // A table in a frame has a heading of its own that sticks, as tall as its
   // longest column name wraps to: three lines, for the metrics on a small screen.
+  //
+  // Written on the table and not on its frame: the frame has an id, and a moment
+  // after a redraw htmx puts the style of whatever has one back to what was sent.
   function fitTheHeadings() {
-    document.querySelectorAll('.scroll').forEach(function (frame) {
-      frame.style.setProperty(
-        '--heading', frame.querySelector('thead th').getBoundingClientRect().height + 'px'
+    document.querySelectorAll('.scroll > table').forEach(function (table) {
+      table.style.setProperty(
+        '--heading', table.querySelector('thead th').getBoundingClientRect().height + 'px'
       );
     });
   }

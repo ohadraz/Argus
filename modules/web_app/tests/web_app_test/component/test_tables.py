@@ -1,8 +1,9 @@
-"""What a screen reader has to say a table by.
+"""What a screen reader has to say a table by, and the keyboard to scroll it by.
 
 Read a cell at a time, a table is told apart by its name and a cell by what
 heads its column and its row - so each table is named by the heading above it,
-and everything that heads says which way it heads.
+and everything that heads says which way it heads. A table that scrolls does so
+in a frame of its own, which is scrolled from the keyboard once it has the focus.
 """
 
 from __future__ import annotations
@@ -62,6 +63,10 @@ THE_LABELS_IT_CITES_BY: Final = ["A1", "C1", "M1", "T1", "P1", "L1", "D1", "S1",
 THE_NUMBER_OF_AN_ACTION_ITEM: Final = "AI-1"
 
 HEADINGS: Final = ("h1", "h2", "h3")
+A_SCROLL_FRAME: Final = ".//*[@class='scroll']"
+# What Argus did and the four kinds of evidence it read, in the order they are
+# shown, which is the order the keyboard reaches them in.
+THE_TABLES_THAT_SCROLL: Final = ["timeline", "metrics", "logs", "flags", "changes"]
 
 
 @pytest.mark.component
@@ -119,6 +124,26 @@ def test_a_minute_of_the_metrics_heads_its_row_and_says_where_a_process_restarte
         .then(
             _its_rows_are_headed_by({f"{SOME_MINUTE:%H:%M}", f"{THE_MINUTE_AFTER:%H:%M} restarted"})
         )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("address", [THE_FRONT_PAGE, AN_INCIDENTS_PAGE],
+                         ids=["front-page", "incident-page"])
+def test_every_table_that_scrolls_is_in_a_frame_the_keyboard_reaches(address: str) -> None:
+    incident_id = _an_incident_with_every_table()
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(address.format(incident_id))
+        ) \
+        .then(all_of(
+            _its_scroll_frames_are(THE_TABLES_THAT_SCROLL),
+            _every_scroll_frame_takes_the_focus,
+            _every_scroll_frame_is_named_as_its_table_is
+        ))
 
 
 def _an_incident_with_every_table() -> str:
@@ -261,6 +286,57 @@ def _every_heading_cell_has_words_and_a_scope(page: str) -> bool:
         )
 
     return True
+
+
+def _its_scroll_frames_are(expected: list[str]) -> Assertion[str]:
+    """All of them and in this order, so that a frame missing from the page is
+    not one nothing is said of."""
+    def assertion(page: str) -> bool:
+        found = [frame.get("data-scroll")
+                 for frame in _as_a_browser_builds(page).findall(A_SCROLL_FRAME)]
+
+        if found != expected:
+            raise AssertionError(f"Expected the scroll frames {expected}, got {found}.")
+
+        return True
+
+    return assertion
+
+
+def _every_scroll_frame_takes_the_focus(page: str) -> bool:
+    """And is given it back: a redraw replaces the frame, and the focus returns
+    to what has the same id."""
+    out_of_reach = [frame.get("data-scroll")
+                    for frame in _as_a_browser_builds(page).findall(A_SCROLL_FRAME)
+                    if frame.get("tabindex") != "0" or not frame.get("id")]
+
+    if out_of_reach:
+        raise AssertionError(
+            f"Expected every scroll frame to have a tabindex of 0 and an id, "
+            f"{out_of_reach} do not."
+        )
+
+    return True
+
+
+def _every_scroll_frame_is_named_as_its_table_is(page: str) -> bool:
+    misnamed = [frame.get("data-scroll")
+                for frame in _as_a_browser_builds(page).findall(A_SCROLL_FRAME)
+                if frame.get("role") != "region" or not _shares_its_name(frame)]
+
+    if misnamed:
+        raise AssertionError(
+            f"Expected every scroll frame to be a region named as its table is, "
+            f"{misnamed} are not."
+        )
+
+    return True
+
+
+def _shares_its_name(frame: Element) -> bool:
+    names = {table.get("aria-labelledby") for table in frame.findall(".//table")}
+
+    return names == {frame.get("aria-labelledby")} and None not in names
 
 
 def _its_rows_are_headed_by(expected: set[str]) -> Assertion[str]:
