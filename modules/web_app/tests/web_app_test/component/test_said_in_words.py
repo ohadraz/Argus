@@ -9,9 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Final
-from xml.etree.ElementTree import Element
 
-import html5lib
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import to_iso, utc_now
@@ -26,7 +24,7 @@ from core.models import (
 from incident_record.repository import events, incidents, postmortems
 from postgres import connect_from_env
 
-from web_app_test.framework.reading import page_at
+from web_app_test.framework.reading import as_a_browser_builds, page_at, words_of
 
 DONT_CARE_ALERT: Final = Alert(service="dont-care-service", alert_name="DontCareAlert")
 SOME_MINUTE: Final = datetime(2026, 10, 11, 14, 11, tzinfo=UTC)
@@ -159,7 +157,7 @@ def _a_postmortem_reviewed_by(check: ReviewCriterion) -> PostmortemDocument:
 def _each(element: str, words: str, *, said: list[bool]) -> Assertion[str]:
     """Which of them say the words, in the order the page has them."""
     def assertion(page: str) -> bool:
-        found = [words in _words_of(each) for each in _as_a_browser_builds(page).findall(element)]
+        found = [words in words_of(each) for each in as_a_browser_builds(page).findall(element)]
 
         if found != said:
             raise AssertionError(
@@ -174,8 +172,8 @@ def _each(element: str, words: str, *, said: list[bool]) -> Assertion[str]:
 def _the_one_check_is_heard_as(expected: str) -> Assertion[str]:
     """Its mark left out, as a screen reader is told to leave it."""
     def assertion(page: str) -> bool:
-        heard = [" ".join(_words_of(part) for part in check if part.get("aria-hidden") != "true")
-                 for check in _as_a_browser_builds(page).findall(A_CHECK_OF_THE_REVIEW)]
+        heard = [" ".join(words_of(part) for part in check if part.get("aria-hidden") != "true")
+                 for check in as_a_browser_builds(page).findall(A_CHECK_OF_THE_REVIEW)]
 
         if heard != [expected]:
             raise AssertionError(f"Expected one check, heard as [{expected}], got {heard}.")
@@ -183,13 +181,3 @@ def _the_one_check_is_heard_as(expected: str) -> Assertion[str]:
         return True
 
     return assertion
-
-
-def _words_of(element: Element) -> str:
-    return " ".join("".join(element.itertext()).split())
-
-
-def _as_a_browser_builds(page: str) -> Element:
-    document: Element = html5lib.parse(page, namespaceHTMLElements=False)
-
-    return document

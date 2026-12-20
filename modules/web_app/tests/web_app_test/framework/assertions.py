@@ -8,16 +8,20 @@ field would leave every assertion about the view's data passing.
 from __future__ import annotations
 
 from http import HTTPStatus as HttpStatus
+from typing import Final
 
 import httpx2
 from argus_testkit import Assertion
 
-from web_app_test.framework.reading import attribute
+from web_app_test.framework.reading import as_a_browser_builds, attribute
 
 # What a live page includes while there is more to come, and leaves out once
 # there is not. Named here because two suites look for it and a literal copied
 # into both is a literal one of them can get wrong.
 POLLS_FOR_MORE = "hx-trigger"
+
+# Each element that asks by itself, by the attribute htmx reads the address from.
+WHAT_POLLS: Final = ".//*[@hx-get]"
 
 
 def the_page_says(text: str) -> Assertion[str]:
@@ -80,6 +84,24 @@ def the_page_keeps_asking() -> Assertion[str]:
     def assertion(page: str) -> bool:
         if POLLS_FOR_MORE not in page:
             raise AssertionError("Expected the page to keep asking for more, it did not.")
+
+        return True
+
+    return assertion
+
+
+def no_redraw_takes_away(line: str) -> Assertion[str]:
+    """One such line on the page, outside everything a poll replaces."""
+    def assertion(page: str) -> bool:
+        document = as_a_browser_builds(page)
+        held = len(document.findall(f".//{line}"))
+        replaced = len(document.findall(f"{WHAT_POLLS}//{line}"))
+
+        if (held, replaced) != (1, 0):
+            raise AssertionError(
+                f"Expected one [{line}] that no poll replaces, got {held}, "
+                f"{replaced} of them inside what a poll replaces."
+            )
 
         return True
 

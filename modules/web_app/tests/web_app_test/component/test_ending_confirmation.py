@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from typing import Final
 
-import html5lib
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import utc_now
@@ -17,7 +16,7 @@ from core.models import Alert
 from incident_record.repository import incidents
 from postgres import connect_from_env
 
-from web_app_test.framework.reading import page_at
+from web_app_test.framework.reading import as_a_browser_builds, page_at
 
 SOME_ALERT_NAME: Final = "SomeAlert"
 SOME_SERVICE: Final = "some-service"
@@ -88,7 +87,7 @@ def _resolving_asks_about(named: str, incident_id: str) -> Assertion[str]:
 
 def _asks_about(named: str, control: str) -> Assertion[str]:
     def assertion(page: str) -> bool:
-        document = html5lib.parse(page, namespaceHTMLElements=False)
+        document = as_a_browser_builds(page)
         asked = [found.get(THE_QUESTION) for found in document.iterfind(control)]
 
         if len(asked) != 1 or named not in (asked[0] or ""):

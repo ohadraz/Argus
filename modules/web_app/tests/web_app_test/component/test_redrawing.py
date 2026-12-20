@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from typing import Final
 
-import html5lib
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import utc_now
@@ -20,7 +19,7 @@ from core.models import Alert, IncidentStatus
 from incident_record.repository import events, incidents
 from postgres import connect_from_env
 
-from web_app_test.framework.reading import attribute_inside, page_at
+from web_app_test.framework.reading import as_a_browser_builds, attribute_inside, page_at
 
 DONT_CARE_ALERT = Alert(service="dont-care-service", alert_name="DontCareAlert")
 DONT_CARE_ONSET = "2026-08-30T10:14Z"
@@ -230,7 +229,7 @@ def _the_version_of(page: str) -> str:
 def _the_page_has(element: str) -> Assertion[str]:
     """One element, named as ElementTree finds it, and only one."""
     def assertion(page: str) -> bool:
-        found = html5lib.parse(page, namespaceHTMLElements=False).findall(f".//{element}")
+        found = as_a_browser_builds(page).findall(f".//{element}")
 
         if len(found) != 1:
             raise AssertionError(f"Expected the page to have one [{element}], got {len(found)}.")

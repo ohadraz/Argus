@@ -9,6 +9,7 @@ testing a different thing.
 from __future__ import annotations
 
 import re
+from xml.etree.ElementTree import Element
 
 import html5lib
 from fastapi.testclient import TestClient
@@ -38,6 +39,18 @@ def page_at(path: str) -> str:
     return response.text
 
 
+def as_a_browser_builds(page: str) -> Element:
+    """The page as a tree, its elements where a browser would put them."""
+    document: Element = html5lib.parse(page, namespaceHTMLElements=False)
+
+    return document
+
+
+def words_of(element: Element) -> str:
+    """Every word inside an element, as one line."""
+    return " ".join("".join(element.itertext()).split())
+
+
 def attribute(name: str, html: str) -> list[str]:
     """Every value of one `data-` attribute, in the order the document carries
     them - which is the order a reader sees."""
@@ -52,7 +65,7 @@ def attribute_inside(container: str, name: str, html: str) -> list[str]:
     HTML has a parser close some elements early and put what follows outside
     them, and a control moved that way reads the same in the text.
     """
-    document = html5lib.parse(html, namespaceHTMLElements=False)
+    document = as_a_browser_builds(html)
 
     return [
         held.attrib[f"data-{name}"]

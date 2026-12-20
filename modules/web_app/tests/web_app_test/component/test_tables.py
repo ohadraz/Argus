@@ -13,7 +13,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Final
 from xml.etree.ElementTree import Element
 
-import html5lib
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import to_iso, utc_now
@@ -43,7 +42,7 @@ from core.models import (
 from incident_record.repository import events, incidents, postmortems
 from postgres import connect_from_env
 
-from web_app_test.framework.reading import page_at
+from web_app_test.framework.reading import as_a_browser_builds, page_at, words_of
 
 DONT_CARE_ALERT: Final = Alert(service="dont-care-service", alert_name="DontCareAlert")
 DONT_CARE_WORDS: Final = "dont care"
@@ -227,7 +226,7 @@ def _a_change(label: str) -> CitedChange:
 def _it_has_tables(expected: int) -> Assertion[str]:
     """So that a table missing from the page is not one nothing is said of."""
     def assertion(page: str) -> bool:
-        found = len(_as_a_browser_builds(page).findall(".//table"))
+        found = len(as_a_browser_builds(page).findall(".//table"))
 
         if found != expected:
             raise AssertionError(f"Expected {expected} tables on the page, got {found}.")
@@ -240,7 +239,7 @@ def _it_has_tables(expected: int) -> Assertion[str]:
 def _every_table_is_named_by_the_heading_above_it(page: str) -> bool:
     """By that heading and no other: an id said twice names by the first
     element that has it, whichever was meant."""
-    document = _as_a_browser_builds(page)
+    document = as_a_browser_builds(page)
     ids = Counter(element.get("id") for element in document.iter() if element.get("id"))
     above: Element | None = None
     misnamed = []
@@ -263,16 +262,16 @@ def _every_table_is_named_by_the_heading_above_it(page: str) -> bool:
 
 
 def _names(heading: Element | None, table: Element) -> bool:
-    if heading is None or not _words_of(heading):
+    if heading is None or not words_of(heading):
         return False
 
     return heading.get("id") is not None and heading.get("id") == table.get("aria-labelledby")
 
 
 def _every_heading_cell_has_words_and_a_scope(page: str) -> bool:
-    cells = _as_a_browser_builds(page).findall(".//th")
-    without = [_words_of(cell) for cell in cells if cell.get("scope") not in ("col", "row")]
-    wordless = [cell for cell in cells if not _words_of(cell)]
+    cells = as_a_browser_builds(page).findall(".//th")
+    without = [words_of(cell) for cell in cells if cell.get("scope") not in ("col", "row")]
+    wordless = [cell for cell in cells if not words_of(cell)]
 
     if without:
         raise AssertionError(
@@ -293,7 +292,7 @@ def _its_scroll_frames_are(expected: list[str]) -> Assertion[str]:
     not one nothing is said of."""
     def assertion(page: str) -> bool:
         found = [frame.get("data-scroll")
-                 for frame in _as_a_browser_builds(page).findall(A_SCROLL_FRAME)]
+                 for frame in as_a_browser_builds(page).findall(A_SCROLL_FRAME)]
 
         if found != expected:
             raise AssertionError(f"Expected the scroll frames {expected}, got {found}.")
@@ -307,7 +306,7 @@ def _every_scroll_frame_takes_the_focus(page: str) -> bool:
     """And is given it back: a redraw replaces the frame, and the focus returns
     to what has the same id."""
     out_of_reach = [frame.get("data-scroll")
-                    for frame in _as_a_browser_builds(page).findall(A_SCROLL_FRAME)
+                    for frame in as_a_browser_builds(page).findall(A_SCROLL_FRAME)
                     if frame.get("tabindex") != "0" or not frame.get("id")]
 
     if out_of_reach:
@@ -321,7 +320,7 @@ def _every_scroll_frame_takes_the_focus(page: str) -> bool:
 
 def _every_scroll_frame_is_named_as_its_table_is(page: str) -> bool:
     misnamed = [frame.get("data-scroll")
-                for frame in _as_a_browser_builds(page).findall(A_SCROLL_FRAME)
+                for frame in as_a_browser_builds(page).findall(A_SCROLL_FRAME)
                 if frame.get("role") != "region" or not _shares_its_name(frame)]
 
     if misnamed:
@@ -341,8 +340,8 @@ def _shares_its_name(frame: Element) -> bool:
 
 def _its_rows_are_headed_by(expected: set[str]) -> Assertion[str]:
     def assertion(page: str) -> bool:
-        heading = {_words_of(cell)
-                   for cell in _as_a_browser_builds(page).findall(".//tbody//th[@scope='row']")}
+        heading = {words_of(cell)
+                   for cell in as_a_browser_builds(page).findall(".//tbody//th[@scope='row']")}
 
         if heading != expected:
             raise AssertionError(f"Expected rows headed by {expected}, got {heading}.")
@@ -350,13 +349,3 @@ def _its_rows_are_headed_by(expected: set[str]) -> Assertion[str]:
         return True
 
     return assertion
-
-
-def _words_of(element: Element) -> str:
-    return " ".join("".join(element.itertext()).split())
-
-
-def _as_a_browser_builds(page: str) -> Element:
-    document: Element = html5lib.parse(page, namespaceHTMLElements=False)
-
-    return document

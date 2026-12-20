@@ -13,7 +13,6 @@ import json
 from typing import Final
 from xml.etree.ElementTree import Element
 
-import html5lib
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import utc_now
@@ -21,13 +20,13 @@ from core.models import Alert
 from incident_record.repository import incidents
 from postgres import connect_from_env
 
-from web_app_test.framework.reading import page_at
+from web_app_test.framework.assertions import WHAT_POLLS, no_redraw_takes_away
+from web_app_test.framework.reading import as_a_browser_builds, page_at
 
 DONT_CARE_ALERT = Alert(service="dont-care-service", alert_name="DontCareAlert")
 
-# Each element that asks by itself, and each that asks when pressed, by the
-# attribute htmx reads the address from.
-WHAT_POLLS: Final = ".//*[@hx-get]"
+# Each element that asks when pressed, by the attribute htmx reads the address
+# from.
 THE_RESOLVE_CONTROL: Final = ".//form[@hx-post]"
 THE_WITHDRAW_CONTROL: Final = ".//button[@hx-post]"
 
@@ -48,8 +47,8 @@ def test_the_front_page_can_say_that_argus_is_not_answering() -> None:
         ) \
         .then(all_of(
             _it_stops_waiting_for(WHAT_POLLS),
-            _no_redraw_takes_away(THE_CONNECTION_LINE),
-            _no_redraw_takes_away(THE_REFUSAL_LINE)
+            no_redraw_takes_away(THE_CONNECTION_LINE),
+            no_redraw_takes_away(THE_REFUSAL_LINE)
         ))
 
 
@@ -66,8 +65,8 @@ def test_an_incidents_page_can_say_that_argus_is_not_answering() -> None:
         ) \
         .then(all_of(
             _it_stops_waiting_for(WHAT_POLLS),
-            _no_redraw_takes_away(THE_CONNECTION_LINE),
-            _no_redraw_takes_away(THE_REFUSAL_LINE)
+            no_redraw_takes_away(THE_CONNECTION_LINE),
+            no_redraw_takes_away(THE_REFUSAL_LINE)
         ))
 
 
@@ -80,7 +79,7 @@ def test_the_history_can_say_that_argus_is_not_answering() -> None:
         ) \
         .then(all_of(
             _it_stops_waiting_for(WHAT_POLLS),
-            _no_redraw_takes_away(THE_CONNECTION_LINE)
+            no_redraw_takes_away(THE_CONNECTION_LINE)
         ))
 
 
@@ -142,34 +141,10 @@ def _pressing_switches_off(control: str, switched_off: str) -> Assertion[str]:
     return assertion
 
 
-def _no_redraw_takes_away(line: str) -> Assertion[str]:
-    """One such line on the page, outside everything a poll replaces."""
-    def assertion(page: str) -> bool:
-        document = _as_a_browser_builds(page)
-        held = len(document.findall(f".//{line}"))
-        replaced = len(document.findall(f"{WHAT_POLLS}//{line}"))
-
-        if (held, replaced) != (1, 0):
-            raise AssertionError(
-                f"Expected one [{line}] that no poll replaces, got {held}, "
-                f"{replaced} of them inside what a poll replaces."
-            )
-
-        return True
-
-    return assertion
-
-
 def _the_only(element: str, page: str) -> Element:
-    found = _as_a_browser_builds(page).findall(element)
+    found = as_a_browser_builds(page).findall(element)
 
     if len(found) != 1:
         raise AssertionError(f"Expected the page to have one [{element}], got {len(found)}.")
 
     return found[0]
-
-
-def _as_a_browser_builds(page: str) -> Element:
-    document: Element = html5lib.parse(page, namespaceHTMLElements=False)
-
-    return document

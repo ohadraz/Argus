@@ -11,7 +11,6 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Final
 
-import html5lib
 import pytest
 from argus_testkit import Assertion, Scenario
 from core import utc_now
@@ -19,7 +18,7 @@ from core.models import Alert, IncidentStatus
 from incident_record.repository import incidents
 from postgres import connect_from_env
 
-from web_app_test.framework.reading import page_at
+from web_app_test.framework.reading import as_a_browser_builds, page_at
 
 DONT_CARE_ALERT = Alert(service="dont-care-service", alert_name="DontCareAlert")
 
@@ -138,10 +137,9 @@ def _it_never_asks_again() -> Assertion[str]:
 def _when_the_walk_asks(page: str) -> str | None:
     """What the walk is told of asking again, insisting there is one walk: a
     page with none would otherwise read as one that has stopped."""
-    walks = html5lib.parse(page, namespaceHTMLElements=False).findall(THE_WALK)
+    walks = as_a_browser_builds(page).findall(THE_WALK)
 
     if len(walks) != 1:
         raise AssertionError(f"Expected the page to have one walk, got {len(walks)}.")
 
-    asks: str | None = walks[0].get("hx-trigger")
-    return asks
+    return walks[0].get("hx-trigger")
