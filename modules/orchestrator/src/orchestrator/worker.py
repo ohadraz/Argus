@@ -30,6 +30,7 @@ from core import Fence, Holding, SettingsSlice, said_with_its_type, utc_now, was
 from core.events import StatusChanged, publish
 from core.llm import ModelUnavailable
 from core.models import IncidentStatus
+from core.stored import NewerShape
 from core.telemetry import ARGUS_RUN_ID
 from incident_record import (
     NO_TRACE_CONTEXT,
@@ -63,13 +64,18 @@ type Unwind = Callable[[str], None]
 # What the span one claimed run is worked inside is called.
 RUN_SPAN: Final = "run"
 
+# What a later try of the same run may get past, with nothing wrong in the
+# incident: a model out of reach for now, and a row a newer Argus wrote, which
+# during an upgrade a worker of that release may be the next to claim.
+_A_LATER_TRY_MAY_PASS: Final = (ModelUnavailable, NewerShape)
+
 # How much longer each wait before trying again is than the one before.
 _EACH_WAIT_OVER_THE_LAST: Final = 5
 
 
 class RunSettings(SettingsSlice):
     """How a worker takes runs: how long a claim holds, how long it waits on an
-    empty queue, and how a run the model could not answer is tried again.
+    empty queue, and how a run a later try may finish is tried again.
 
     Read by the worker's root and handed to `work_forever`, which is the only
     reader.
@@ -82,9 +88,10 @@ class RunSettings(SettingsSlice):
 
 
 class TryingAgain(BaseModel):
-    """How a run whose walk could not get an answer from the model for now is
-    tried again: `attempts` tries in all, the wait before the second one
-    `first_wait`, and each wait after that five times the one before.
+    """How a run whose walk could not get an answer from the model for now, or
+    met a row a newer Argus wrote, is tried again: `attempts` tries in all, the
+    wait before the second one `first_wait`, and each wait after that five
+    times the one before.
 
     `attempts` counts the first try, so one means never tried again.
     """
@@ -167,9 +174,20 @@ def take_one_run(conn: psycopg.Connection,
     (`Holding.on_its_last_try`), so that a write-up the model cannot be
     reached for ends the write-up rather than the run.
 
+    A walk that raises because a row was written by a newer Argus is requeued
+    the same way. During an upgrade workers of both releases claim runs, and
+    the newer one reads what this one cannot. Its tries are counted too: where
+    no such worker comes - the upgrade was undone - the incident has to reach a
+    person rather than wait for ever. A put-back that meets such a row is
+    requeued so too, and waits though its incident is withdrawn.
+
     Any other walk that raises settles the run as failed and does not re-raise:
     one incident Argus could not finish must not stop it working on the next,
-    and the failure is recorded where the incident can be read beside it.
+    and the failure is recorded where the incident can be read beside it. An
+    incident whose row nobody can read is one of these, which is why nothing
+    here reads the whole incident before the walk does: what is asked of it
+    outside the walk is its trace and where it stands, and neither needs the
+    alert it holds.
     Before the walk reached an ending, the incident is also escalated and
     unwound, because a run that failed there is a run that ended without
     finishing - the same thing a withdrawal makes of one, and the same answer:
@@ -228,25 +246,28 @@ def take_one_run(conn: psycopg.Connection,
     held = Fence(run_id=claimed.id, epoch=claimed.epoch)
     held_by = holding if holding is not None else Holding()
     # Asked once, of the one rule: the walk is told it, so that what it writes
-    # on its last try has no later one to wait for, and a failure for want of
-    # a model is requeued on any other.
+    # on its last try has no later one to wait for, and a failure a later try
+    # may get past is requeued on any other.
     last_try = claimed.retries + 1 >= trying_again.attempts
 
     # Read on a connection of its own, so that `conn` is the claim's, the
     # fence's and the settling's alone.
     with connections() as reading:
-        incident = incident_reads_on(reading).incident(claimed.incident_id)
-
-    kept = incident.trace_context if incident is not None else NO_TRACE_CONTEXT
+        kept = incident_reads_on(reading).trace_context(claimed.incident_id)
 
     with (
-        inside_the_incidents_trace(claimed.incident_id, kept, RUN_SPAN, tracer=tracer) as span,
+        inside_the_incidents_trace(claimed.incident_id,
+                                   kept if kept is not None else NO_TRACE_CONTEXT,
+                                   RUN_SPAN, tracer=tracer) as span,
         _the_run_in_the_baggage(claimed.id),
         held_by.of(held, last_try=last_try),
         _fenced(conn, held)
     ):
         span.set_attribute(ARGUS_RUN_ID, claimed.id)
         logger.info("run claimed", extra={"worker": claimed_by})
+        # Whether what fails is the putting back, whose wait a withdrawal does
+        # not end: it is the withdrawal's own work that has to wait.
+        putting_back = False
 
         try:
             with _the_claim_kept_alive(claimed, lease, connections):
@@ -257,12 +278,14 @@ def take_one_run(conn: psycopg.Connection,
 
                 if ended_by_a_person(claimed.incident_id) is IncidentStatus.WITHDRAWN:
                     logger.info("incident withdrawn, unwinding", extra={"walked": walked})
+                    putting_back = True
                     unwind(claimed.incident_id)
         except Exception as failure:
             if was_lost(failure):
                 _the_run_was_lost()
-            elif isinstance(failure, ModelUnavailable) and not last_try:
-                _requeue_to_try_again(conn, claimed, failure, trying_again)
+            elif isinstance(failure, _A_LATER_TRY_MAY_PASS) and not last_try:
+                _requeue_to_try_again(conn, claimed, failure, trying_again,
+                                      though_withdrawn=putting_back)
             else:
                 logger.exception("run failed")
                 _settle_the_failure(conn, claimed, failure, unwind, ended_by_a_person,
@@ -291,10 +314,14 @@ def _fenced(conn: psycopg.Connection, held: Fence) -> Generator[None]:
 def _requeue_to_try_again(conn: psycopg.Connection,
                           held: Run,
                           failure: Exception,
-                          trying_again: TryingAgain) -> None:
+                          trying_again: TryingAgain,
+                          *,
+                          though_withdrawn: bool) -> None:
     """Requeues a run to be tried again, committed - or, where the run
-    was taken back, does nothing and says so."""
-    if not run_queue_on(conn).try_again_later(held, trying_again.wait_after(held.retries)):
+    was taken back, does nothing and says so. Its wait is kept though the
+    incident is withdrawn where `though_withdrawn`."""
+    if not run_queue_on(conn).try_again_later(held, trying_again.wait_after(held.retries),
+                                              though_withdrawn=though_withdrawn):
         conn.rollback()
         _the_run_was_lost()
         return
@@ -347,7 +374,7 @@ def _to_be_put_back(connections: Connections, incident_id: str) -> bool:
     """
     try:
         with connections() as reading:
-            incident = incident_reads_on(reading).incident(incident_id)
+            incident = incident_reads_on(reading).standing(incident_id)
     except Exception:
         logger.exception("how the incident stood could not be read after a failed run, "
                          "so nothing was put back")

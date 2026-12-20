@@ -244,7 +244,7 @@ def _giving_up_understanding(connections: Connections) -> GiveUp:
 def _giving_up_answering(connections: Connections) -> GiveUp:
     """What giving up on a question is, wired to the record."""
     return partial(give_up_answering,
-                   status_of=_status_of(incident_reads_over(connections)),
+                   status_of=status_from(incident_reads_over(connections)),
                    record=incident_conversation_over(connections))
 
 
@@ -272,7 +272,7 @@ def _understanding(connections: Connections,
     def understand_one(written: ThreadMessage) -> None:
         understand(written,
                    meaning_of=meaning_of(written.incident_id, written.message.source),
-                   status_of=_status_of(reads),
+                   status_of=status_from(reads),
                    person_named=person_named,
                    record=record,
                    publisher=publisher)
@@ -296,17 +296,20 @@ def _answering(connections: Connections, model_for: ModelFor) -> Answer:
 
     def answer_one(question: ThreadMessage) -> None:
         answer_awaiting(question, account_of=reads.account, answer_of=answer_of,
-                        status_of=_status_of(reads), record=record)
+                        status_of=status_from(reads), record=record)
 
     return answer_one
 
 
-def _status_of(reads: IncidentReads) -> Callable[[str], IncidentStatus | None]:
-    """Where an incident stands now, or `None` where it cannot be found."""
-    def status_of(incident_id: str) -> IncidentStatus | None:
-        incident = reads.incident(incident_id)
+def status_from(reads: IncidentReads) -> Callable[[str], IncidentStatus | None]:
+    """Where an incident stands now, or `None` where it cannot be found.
 
-        return incident.status if incident is not None else None
+    Its alert is not read, so a person writing about an incident whose alert
+    cannot be read is still understood, and still answered."""
+    def status_of(incident_id: str) -> IncidentStatus | None:
+        standing = reads.standing(incident_id)
+
+        return standing.status if standing is not None else None
 
     return status_of
 

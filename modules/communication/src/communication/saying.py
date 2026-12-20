@@ -20,6 +20,7 @@ import logging
 from collections.abc import Mapping
 from typing import Final
 
+import psycopg
 from chat_platform import ChatPlatformWrites, Line, Link, Offer
 from core.events import CommunicationFailed
 from core.models import (
@@ -32,6 +33,8 @@ from core.models import (
     a_chat_withdrawal_offer,
     the_place_of,
 )
+from core.stored import Unreadable
+from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import events_into, incident_names_over, incident_reads_over
 from narration import (
     NarrationLine,
@@ -68,6 +71,10 @@ _READ_THE_POSTMORTEM: Final = "Read the postmortem"
 
 # What the link to the whole executive synopsis says, under its overview.
 _READ_THE_SYNOPSIS: Final = "Read the executive synopsis"
+
+# Why a synopsis was sent to nobody, as the timeline says it. What stopped the
+# read is a failure's own words, and is the log's to say.
+_SYNOPSIS_UNREADABLE: Final = "the synopsis could not be read"
 
 # Between two of the ids a synopsis is sent to, as they are configured.
 _ID_SEPARATOR: Final = ","
@@ -267,6 +274,11 @@ def a_briefing(connections: Connections,
     after a throttle sends it only to the ids it has not reached. An id refused
     for good is written down where a reader will find it, and costs the others
     nothing.
+
+    A synopsis that cannot be read is answered as the relay answers such an
+    event, rather than raised, which would stop every line of every incident
+    behind it: one a newer release wrote is waited for, and one nobody can read
+    will never be sent, written down for each id it was for.
     """
     recipients = [one.strip() for one in sent_to.split(_ID_SEPARATOR) if one.strip()]
 
@@ -283,7 +295,15 @@ def a_briefing(connections: Connections,
         if not waiting:
             return Outcome.SAID
 
-        said = _the_synopsis_line(connections, incident_id, line, argus_at)
+        try:
+            said = _the_synopsis_line(connections, incident_id, line, argus_at)
+        except psycopg.Error:
+            # The database, not the synopsis: the pass fails, as any does.
+            raise
+        except Exception as failure:
+            return _what_becomes_of_one_unread(Unreadable.of(failure), connections,
+                                               incident_id, line, waiting)
+
         outcomes = [_sent_to(recipient, connections, incident_id, line, said, chat)
                     for recipient in waiting]
 
@@ -295,6 +315,29 @@ def a_briefing(connections: Connections,
         return Outcome.SAID if Outcome.SAID in outcomes else Outcome.NEVER
 
     return say
+
+
+def _what_becomes_of_one_unread(unreadable: Unreadable,
+                                connections: Connections,
+                                incident_id: str,
+                                line: NarrationLine,
+                                waiting: list[str]) -> Outcome:
+    """What becomes of a synopsis that could not be read, with an error either
+    way: held for the release that knows it, or never sent to any id in
+    `waiting`, and the timeline says so of each."""
+    told = {ARGUS_INCIDENT_ID: incident_id, "why": unreadable.why}
+
+    if unreadable.newer:
+        logger.error("synopsis waiting: it was written by a newer release", extra=told)
+
+        return Outcome.NOT_NOW
+
+    logger.error("synopsis will never be sent: it cannot be read", extra=told)
+
+    for recipient in waiting:
+        _write_the_gap_down(connections, incident_id, recipient, line, _SYNOPSIS_UNREADABLE)
+
+    return Outcome.NEVER
 
 
 def _the_synopsis_line(connections: Connections,
@@ -458,8 +501,12 @@ def _the_names_read_by(connections: Connections,
                        incident_id: str) -> tuple[dict[str, ShownRevision], dict[str, str]]:
     """Each revision the incident has read so far and each pull request it
     has opened, and how a line says each - read from the record each time,
-    since the relay may be saying a line long after the event that named it."""
-    recorded = incident_reads_over(connections).account(incident_id)
+    since the relay may be saying a line long after the event that named it.
+
+    From what of the record can be read. Raised at a row that cannot be, the
+    line would stop the relay, and so every incident's account, over a name; a
+    name missed is said in full, as the line has it."""
+    recorded = incident_reads_over(connections).readable_account(incident_id)
 
     return the_revisions(recorded), the_pull_requests(recorded)
 

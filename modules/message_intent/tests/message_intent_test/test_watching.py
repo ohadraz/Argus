@@ -32,6 +32,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import NoReturn, Protocol
+from unittest.mock import Mock, create_autospec
 
 import pytest
 from argus_testkit import (
@@ -41,12 +42,27 @@ from argus_testkit import (
     an_error_was_raised,
     attempting,
     one_record_was_logged,
+    the_answer_was,
 )
 from core import new_id
 from core.llm import ModelUnavailable, RequestRejected
-from core.models import FailedSoFar, Reference, ThreadMessage, a_chat_message
+from core.models import (
+    FailedSoFar,
+    IncidentStanding,
+    IncidentStatus,
+    Reference,
+    ThreadMessage,
+    a_chat_message,
+)
+from incident_record import IncidentReads
 from message_intent.retrying import LONGEST_TRIED, MOST_COUNTED_FAILURES, tried_again_at
-from message_intent.watching import KeepFailure, answer_once, side_by_side, watch_once
+from message_intent.watching import (
+    KeepFailure,
+    answer_once,
+    side_by_side,
+    status_from,
+    watch_once,
+)
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -324,6 +340,29 @@ def test_side_by_side_raises_what_the_first_to_stop_raised(released: threading.E
         .then(an_error_was_raised(ConnectionError))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(("standing", "expected"), [
+    (IncidentStanding(id=SOME_INCIDENT, status=IncidentStatus.INVESTIGATING,
+                      created_at=SOME_TIME, ended_at=None), IncidentStatus.INVESTIGATING),
+    (None, None)
+], ids=["its-alert-cannot-be-read", "no-such-incident"])
+def test_where_an_incident_stands_is_asked_without_reading_its_alert(
+        standing: IncidentStanding | None, expected: IncidentStatus | None) -> None:
+    # Read with its alert, a question about an incident whose alert cannot be
+    # read was never answered, nor ever given up on: giving up asks this too.
+    reads = create_autospec(IncidentReads, instance=True)
+    reads.incident.side_effect = ValueError("the alert cannot be read")
+    reads.standing.return_value = standing
+
+    Scenario() \
+        .given(reads) \
+        .when(lambda: status_from(reads)(SOME_INCIDENT)) \
+        .then(all_of(
+            the_answer_was(expected),
+            _it_was_asked_about(reads, SOME_INCIDENT)
+        ))
+
+
 class _TheTestIsDone(Exception):
     """What a loop raises once its test lets it go - read by nobody, since the
     test has its answer by then."""
@@ -335,6 +374,15 @@ def _a_person_writing(words: str) -> ThreadMessage:
                          person_id="U-some-person",
                          text=words,
                          written_at=SOME_TIME)
+
+
+def _it_was_asked_about(reads: Mock, incident_id: str) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        reads.standing.assert_called_once_with(incident_id)
+
+        return True
+
+    return assertion
 
 
 def _at_some_now() -> datetime:

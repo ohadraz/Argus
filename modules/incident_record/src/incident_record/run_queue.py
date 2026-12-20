@@ -45,9 +45,11 @@ class RunQueue(Protocol):
         """Settles the run as failed, for `reason`, where the claim still holds it."""
         ...
 
-    def try_again_later(self, held: Run, wait: timedelta, /) -> bool:
+    def try_again_later(self, held: Run, wait: timedelta, /, *,
+                        though_withdrawn: bool = False) -> bool:
         """Puts the run back to be taken again after `wait`, where the claim
-        still holds it."""
+        still holds it - or at once where its incident is withdrawn, unless
+        `though_withdrawn`."""
         ...
 
     def hold_for_a_change(self, held: Fence, /) -> AbstractContextManager[bool]:
@@ -88,8 +90,9 @@ class _OnAConnection:
     def fail(self, held: Run, reason: str, /) -> bool:
         return runs.fail(self._conn, held, reason)
 
-    def try_again_later(self, held: Run, wait: timedelta, /) -> bool:
-        return runs.try_again_later(self._conn, held, wait)
+    def try_again_later(self, held: Run, wait: timedelta, /, *,
+                        though_withdrawn: bool = False) -> bool:
+        return runs.try_again_later(self._conn, held, wait, though_withdrawn=though_withdrawn)
 
     @contextmanager
     def hold_for_a_change(self, held: Fence, /) -> Iterator[bool]:

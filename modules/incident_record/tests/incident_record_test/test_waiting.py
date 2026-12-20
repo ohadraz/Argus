@@ -43,6 +43,8 @@ from incident_record.waiting import (
 )
 from postgres import connect_from_env
 
+from incident_record_test.framework.builders import an_incident_whose_alert_cannot_be_read
+
 SOME_MOMENT = datetime(2026, 10, 10, 9, 0, tzinfo=UTC)
 SOME_MESSAGE = Reference(source="some-chat", kind="chat-message", value="C1/1.000001")
 ANOTHER_MESSAGE = Reference(source="some-chat", kind="chat-message", value="C1/1.000002")
@@ -399,6 +401,25 @@ def test_an_expiry_is_kept_on_the_incident_and_told_among_its_events() -> None:
                                              sleep=a_clock.sleep)(incident_id)) \
         .then(all_of(_the_record_keeps_the_offer_expired(SOME_MESSAGE),
                      _the_incident_tells_of_the_expiry_of(incident_id, SOME_MESSAGE)))
+
+
+@pytest.mark.component
+def test_a_wait_on_an_incident_whose_alert_cannot_be_read_is_still_answered() -> None:
+    # What the wait asks of the incident is where it stands, which is known
+    # without its alert.
+    a_clock = _AClock(SOME_MOMENT)
+    dont_care_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_whose_alert_cannot_be_read(conn, dont_care_alert)
+
+    Scenario() \
+        .given(incident_id) \
+        .when(lambda: waiting_for_people_via(connect_from_env,
+                                             events_into(connect_from_env),
+                                             now=a_clock.now,
+                                             sleep=a_clock.sleep)(incident_id)) \
+        .then(_the_walk_is_told_to_ask_again(expected=False))
 
 
 def _a_wait(messages_of: Callable[[str], list[ThreadMessage]],

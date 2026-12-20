@@ -38,6 +38,8 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import Tracer
 from postgres import connect_from_env
 
+from incident_record_test.framework.builders import an_incident_whose_alert_cannot_be_read
+
 # The logger a refusal is said on.
 THE_ROLES_LOGGER: Final = "incident_record.a_persons_word"
 
@@ -76,6 +78,29 @@ def test_a_running_incident_ends_as_the_person_said(a_clean_database: None,
     Scenario() \
         .given(
             incident_id := _a_running_incident()
+        ) \
+        .when(
+            lambda: ending(at_a_persons_word_over(connect_from_env))(incident_id, DONT_CARE_REPORT)
+        ) \
+        .then(all_of(
+            _it_answered(EndedAsSaid(incident_id)),
+            _the_incident_is(incident_id, ended_as)
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(("ending", "ended_as"),
+                         [(_resolving, IncidentStatus.RESOLVED),
+                          (_withdrawing, IncidentStatus.WITHDRAWN)],
+                         ids=ENDING_IDS)
+def test_a_person_can_end_an_incident_whose_alert_cannot_be_read(a_clean_database: None,
+                                                                 ending: Ending,
+                                                                 ended_as: IncidentStatus) -> None:
+    # The one incident Argus can do nothing about is the one a person most
+    # needs to be able to end.
+    Scenario() \
+        .given(
+            incident_id := _an_unreadable_incident()
         ) \
         .when(
             lambda: ending(at_a_persons_word_over(connect_from_env))(incident_id, DONT_CARE_REPORT)
@@ -214,6 +239,13 @@ def _a_running_incident() -> str:
                                 at=utc_now())
 
 
+def _an_unreadable_incident() -> str:
+    """An incident being worked, whose stored alert no reader can read."""
+    with connect_from_env() as conn:
+        return an_incident_whose_alert_cannot_be_read(
+            conn, Alert(service="kuki-service", alert_name="HighErrorRate"))
+
+
 def _a_withdrawn_incident() -> str:
     """An incident a person already withdrew, which kept the trace its alert
     arrived in."""
@@ -245,7 +277,7 @@ def _it_answered(expected: PersonsEnding) -> Assertion[PersonsEnding]:
 def _the_incident_is(incident_id: str, status: IncidentStatus) -> Assertion[PersonsEnding]:
     def assertion(_answered: PersonsEnding) -> bool:
         with connect_from_env() as conn:
-            incident = incidents.get(conn, incident_id)
+            incident = incidents.get_standing(conn, incident_id)
 
         if incident is None:
             raise AssertionError(f"No incident found with id [{incident_id}].")

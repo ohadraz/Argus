@@ -27,6 +27,8 @@ from incident_record.ending import (
 from incident_record.repository import incidents, runs
 from postgres import connect_from_env
 
+from incident_record_test.framework.builders import an_incident_whose_alert_cannot_be_read
+
 DONT_CARE_INCIDENT_ID = "buki-123"
 
 # The first claim's lease is over before it begins, which is what lets the
@@ -116,6 +118,30 @@ def test_an_incident_somebody_resolved_was_ended_by_a_resolution(a_clean_databas
         ) \
         .then(
             _it_answers(IncidentStatus.RESOLVED)
+        )
+
+
+@pytest.mark.component
+def test_an_incident_whose_alert_cannot_be_read_is_still_known_to_be_withdrawn(
+    a_clean_database: None
+) -> None:
+    # The answer is the status alone. Not answered, the changes a withdrawal
+    # promises to put back would be left standing.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_whose_alert_cannot_be_read(conn, dont_care_alert)
+        incidents.withdraw(conn, incident_id, at=utc_now())
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: ended_by_a_person_via(connect_from_env)(incident_id)
+        ) \
+        .then(
+            _it_answers(IncidentStatus.WITHDRAWN)
         )
 
 

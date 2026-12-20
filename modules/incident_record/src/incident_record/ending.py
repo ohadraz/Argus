@@ -147,9 +147,12 @@ def _ended_by_a_person(incident_id: str, connections: Connections) -> IncidentSt
     empties the database between cases - and withdrawn rather than resolved,
     because a walk stopped by a resolution goes on to write a postmortem for an
     incident that is not there.
+
+    Where it stands is all that is read, so an incident whose alert cannot be
+    read is still known to be withdrawn, and has its changes put back.
     """
     with connections() as conn:
-        incident = incidents.get(conn, incident_id)
+        incident = incidents.get_standing(conn, incident_id)
 
     if incident is None:
         return IncidentStatus.WITHDRAWN

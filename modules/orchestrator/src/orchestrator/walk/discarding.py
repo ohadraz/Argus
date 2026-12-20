@@ -2,11 +2,12 @@
 
 A step's writes stand or fall with its checkpoint. LangGraph checkpoints a step
 once it has returned, so a worker that dies inside one - or a step that lets an
-unavailable model requeue the run - leaves a checkpoint from before it, and the
-step runs again from its start. Everything it wrote the first time it writes
-again: the agent invoked, every line of its findings, a second set of
-candidates under the same numbers. So the step takes the first attempt's back
-before it starts, found by the step every one of those rows carries.
+unavailable model, or a row a newer Argus wrote, requeue the run - leaves a
+checkpoint from before it, and the step runs again from its start. Everything
+it wrote the first time it writes again: the agent invoked, every line of its
+findings, a second set of candidates under the same numbers. So the step takes
+the first attempt's back before it starts, found by the step every one of those
+rows carries.
 
 Just before the node runs, and only where it is about to: a step stopped by a
 person's ending runs nothing, so it keeps its interrupted attempt's account -

@@ -238,7 +238,8 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
                     leads_of=collaborators.leads_of,
                     what_argus_did=collaborators.what_argus_did,
                     claimed_fix=collaborators.claimed_fix,
-                    claim_fix=collaborators.claim_fix),
+                    claim_fix=collaborators.claim_fix,
+                    last_try=collaborators.last_try),
             discard=discarding(CODEFIX_NODE)
         )
     )

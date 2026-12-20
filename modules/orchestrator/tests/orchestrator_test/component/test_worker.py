@@ -31,6 +31,7 @@ from core.models import (
     IncidentStatus,
     SubjectOpen,
 )
+from core.stored import ALERT, SHIPPED, NewerShape
 from core.telemetry import ARGUS_INCIDENT_ID, ARGUS_RUN_ID
 from incident_record.ending import EndedByAPerson, ended_by_a_person_via
 from incident_record.repository import events, hypotheses, incidents, runs, taken_actions
@@ -44,7 +45,7 @@ from orchestrator_test.framework.observing import Observed, observing
 
 A_GENEROUS_LEASE = timedelta(minutes=5)
 
-# How a run the model could not answer is tried again where the case is about
+# How a run a later try may finish is tried again where the case is about
 # something else: the deployment's own defaults, stated.
 DONT_CARE_TRYING_AGAIN = worker.TryingAgain(attempts=3, first_wait=timedelta(seconds=60))
 
@@ -77,8 +78,9 @@ SOME_TRACE = "4bf92f3577b34da6a3ce929d0e0e4736"
 SOME_SPAN = "00f067aa0ba902b7"
 SOME_TRACE_CONTEXT = {"traceparent": f"00-{SOME_TRACE}-{SOME_SPAN}-01"}
 
-# How a worker tries again a walk the model could not answer for now: three
-# tries, the first wait a minute.
+# How a worker tries again a walk a later try may finish - the model could not
+# answer for now, or a newer Argus wrote a row it met: three tries, the first
+# wait a minute.
 SOME_TRYING_AGAIN = worker.TryingAgain(attempts=3, first_wait=timedelta(minutes=1))
 
 # Long enough for everything between a run being requeued and its wait being
@@ -939,6 +941,152 @@ def test_a_walk_the_model_could_not_answer_on_its_last_try_mid_walk_is_escalated
                 _the_run_is_failed(conn, incident_id, what_went_wrong),
                 _the_incident_is(conn, incident_id, IncidentStatus.ESCALATED),
                 _the_incident_unwound_was(unwound, incident_id)
+            ))
+
+
+@pytest.mark.component
+def test_an_incident_nobody_can_read_fails_its_own_run_and_not_the_worker(
+    a_clean_database: None
+) -> None:
+    # Raised out of the worker, it ended the process with the run still
+    # claimed - and so the next worker, once the lease ran out, and the one
+    # after that. Where the incident stands is still known, so it is handed to
+    # a person and its changes are put back, as after any other failed walk.
+    dont_care_worker = "a-worker"
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_mid_walk(conn)
+
+        Scenario() \
+            .given(
+                calling(lambda: _its_alert_cannot_be_read(conn, incident_id))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_reading_its_incident(),
+                    unwind=_an_unwind_recording_what_it_was_given(unwound),
+                    ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                    trying_again=SOME_TRYING_AGAIN,
+                    connections=connect_from_env
+                )
+            ) \
+            .then(all_of(
+                _the_worker_reports_it_took_work(),
+                _the_run_is_failed(conn, incident_id, "ValidationError"),
+                _it_stands_at(conn, incident_id, IncidentStatus.ESCALATED),
+                _the_incident_unwound_was(unwound, incident_id)
+            ))
+
+
+@pytest.mark.component
+def test_an_incident_a_newer_argus_wrote_is_requeued_for_a_worker_that_knows_it(
+    a_clean_database: None
+) -> None:
+    # Half-way through an upgrade, workers of both releases claim runs. The
+    # older one cannot read what the newer one wrote, and nothing about the
+    # incident is wrong: the run goes back in line, the incident as it was.
+    dont_care_worker = "a-worker"
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_mid_walk(conn)
+
+        Scenario() \
+            .given(
+                calling(lambda: _its_alert_was_written_by_a_newer_argus(conn, incident_id))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_reading_its_incident(),
+                    unwind=_an_unwind_recording_what_it_was_given(unwound),
+                    ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                    trying_again=SOME_TRYING_AGAIN,
+                    connections=connect_from_env
+                )
+            ) \
+            .then(all_of(
+                _the_worker_reports_it_took_work(),
+                _the_run_waits_to_be_tried_again(conn, incident_id, retries=1),
+                _it_stands_at(conn, incident_id, IncidentStatus.MITIGATING),
+                _nothing_was_put_back(unwound)
+            ))
+
+
+@pytest.mark.component
+def test_an_incident_a_newer_argus_wrote_goes_to_a_person_once_its_tries_are_spent(
+    a_clean_database: None
+) -> None:
+    # No worker that knows it came: the upgrade was undone, perhaps. Requeued
+    # again and again, the incident would wait for ever with nobody told.
+    dont_care_worker = "a-worker"
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_mid_walk(conn)
+        _requeued_before(conn, incident_id, SOME_TRYING_AGAIN.attempts - 1)
+
+        Scenario() \
+            .given(
+                calling(lambda: _its_alert_was_written_by_a_newer_argus(conn, incident_id))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_reading_its_incident(),
+                    unwind=_an_unwind_recording_what_it_was_given(unwound),
+                    ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                    trying_again=SOME_TRYING_AGAIN,
+                    connections=connect_from_env
+                )
+            ) \
+            .then(all_of(
+                _the_run_is_failed(conn, incident_id, "NewerShape"),
+                _it_stands_at(conn, incident_id, IncidentStatus.ESCALATED),
+                _the_incident_unwound_was(unwound, incident_id)
+            ))
+
+
+@pytest.mark.component
+def test_a_withdrawn_incident_whose_alert_cannot_be_read_still_has_its_changes_put_back(
+    a_clean_database: None
+) -> None:
+    # Whether it was withdrawn and what it changed are both known without its
+    # alert, and what it changed is still standing in production.
+    dont_care_worker = "a-worker"
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_mid_walk(conn)
+
+        Scenario() \
+            .given(
+                calling(lambda: _withdrawn_by_a_person(incident_id)),
+                calling(lambda: _its_alert_cannot_be_read(conn, incident_id))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_that_must_not_be_called(),
+                    unwind=_an_unwind_recording_what_it_was_given(unwound),
+                    ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                    trying_again=SOME_TRYING_AGAIN,
+                    connections=connect_from_env
+                )
+            ) \
+            .then(all_of(
+                _the_incident_unwound_was(unwound, incident_id),
+                _the_run_is_done(conn, incident_id)
             ))
 
 
@@ -2612,6 +2760,113 @@ def _the_run_is_done(conn: psycopg.Connection, incident_id: str) -> Assertion[bo
             raise AssertionError(
                 f"Expected a settled run to be held by nobody, got "
                 f"[{run.claimed_by}]."
+            )
+
+        return True
+
+    return assertion
+
+
+@pytest.mark.component
+def test_a_put_back_that_met_a_newer_change_waits_though_its_incident_is_withdrawn(
+    a_clean_database: None
+) -> None:
+    # A change a newer Argus wrote, which a worker of that release can put
+    # back. A withdrawal ends any other wait, but this one is its own work's:
+    # taken again at once, its tries would be gone before such a worker came.
+    dont_care_worker = "a-worker"
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_mid_walk(conn)
+
+        Scenario() \
+            .given(
+                calling(lambda: _withdrawn_by_a_person(incident_id)),
+                calling(lambda: _taken_by_a_worker_whose_unwind_meets_a_newer_change(conn))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_that_must_not_be_called(),
+                    unwind=_an_unwind_that_must_not_be_called(),
+                    ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                    trying_again=SOME_TRYING_AGAIN,
+                    connections=connect_from_env
+                )
+            ) \
+            .then(all_of(
+                _the_worker_reports_it_found_nothing(),
+                _the_run_waits_to_be_tried_again(conn, incident_id, retries=1)
+            ))
+
+
+def _taken_by_a_worker_whose_unwind_meets_a_newer_change(conn: psycopg.Connection) -> None:
+    """The run taken once, by a worker that could not read what there was to
+    put back."""
+    def unwind(incident_id: str) -> None:
+        raise NewerShape("shape 2 of [undo-descriptor], and this reader knows up to 1")
+
+    worker.take_one_run(
+        conn,
+        "a-worker-of-this-release",
+        A_GENEROUS_LEASE,
+        walk=_a_walk_that_must_not_be_called(),
+        unwind=unwind,
+        ended_by_a_person=ended_by_a_person_via(connect_from_env),
+        trying_again=SOME_TRYING_AGAIN,
+        connections=connect_from_env
+    )
+
+
+def _an_incident_mid_walk(conn: psycopg.Connection) -> str:
+    """An incident a walk had taken as far as mitigating, its run waiting to be
+    taken up again."""
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+    incidents.transition(conn, incident_id, IncidentStatus.MITIGATING, at=utc_now())
+    runs.enqueue(conn, incident_id)
+    conn.commit()
+
+    return incident_id
+
+
+def _its_alert_cannot_be_read(conn: psycopg.Connection, incident_id: str) -> None:
+    """Its stored alert holds nothing every alert has, at a shape the worker
+    knows - so nobody can read it, rather than only a newer release."""
+    conn.execute("UPDATE incident SET alert_payload = '{}' WHERE id = %s", (incident_id,))
+    conn.commit()
+
+
+def _its_alert_was_written_by_a_newer_argus(conn: psycopg.Connection, incident_id: str) -> None:
+    """Its stored alert is at a shape one on from any this release knows."""
+    conn.execute("UPDATE incident SET shape = %s WHERE id = %s",
+                 (SHIPPED.current(ALERT) + 1, incident_id))
+    conn.commit()
+
+
+def _a_walk_reading_its_incident() -> Callable[[str], None]:
+    """A walk that reads the incident it was given, as every walk does first,
+    and does nothing else."""
+    def walk(incident_id: str) -> None:
+        with connect_from_env() as conn:
+            incidents.get(conn, incident_id)
+
+    return walk
+
+
+def _it_stands_at(conn: psycopg.Connection,
+                  incident_id: str,
+                  expected: IncidentStatus) -> Assertion[bool]:
+    """The incident's status, read without the alert no reader here can read."""
+    def assertion(_took_work: object) -> bool:
+        standing = incidents.get_standing(conn, incident_id)
+        found = None if standing is None else standing.status
+
+        if found != expected:
+            raise AssertionError(
+                f"Expected incident [{incident_id}] to stand at [{expected}], got [{found}]."
             )
 
         return True

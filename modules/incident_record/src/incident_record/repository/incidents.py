@@ -437,6 +437,30 @@ def get(conn: psycopg.Connection,
     return _an_incident(row, shapes) if row is not None else None
 
 
+def get_standing(conn: psycopg.Connection, incident_id: str) -> IncidentStanding | None:
+    """Where the incident stands, whatever its alert holds: the alert is not
+    read, so one whose alert cannot be read still answers."""
+    with conn.cursor(row_factory=class_row(IncidentStanding)) as cursor:
+        cursor.execute(
+            f"SELECT {_STANDING_COLUMNS} "
+            "  FROM incident "
+            " WHERE id = %s",
+            (incident_id,)
+        )
+
+        return cursor.fetchone()
+
+
+def get_trace_context(conn: psycopg.Connection, incident_id: str) -> dict[str, str] | None:
+    """The trace the incident kept from its alert, or `None` where there is no
+    such incident. Its alert is not read, for `get_standing`'s reason."""
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT trace_context FROM incident WHERE id = %s", (incident_id,))
+        row = cursor.fetchone()
+
+    return row[0] if row is not None else None
+
+
 def _an_incident(row: dict[str, Any], shapes: Shapes) -> Incident:
     """The incident a row of `_INCIDENT_COLUMNS` holds, its alert brought up to
     date before it is read."""

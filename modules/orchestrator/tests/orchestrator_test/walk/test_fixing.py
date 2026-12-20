@@ -57,6 +57,7 @@ from core.models import (
     no_leads,
     nothing_claimed,
 )
+from core.stored import NewerShape
 from incident_record import IsStillWanted
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.fixing import codefix_node, route_after_codefix
@@ -180,6 +181,47 @@ def test_a_proposal_stopped_because_the_run_was_lost_is_not_said_as_a_failed_fix
         .then(
             an_error_was_raised(RunLost)
         )
+
+
+@pytest.mark.unit
+def test_a_claim_a_newer_argus_wrote_is_not_said_as_a_failed_fix() -> None:
+    # A worker of that release can read the fix it claimed, and propose it.
+    # Said as a fix that could not be proposed, the walk would go on and nobody
+    # would. The worker is the one that answers it, by trying the run again.
+    Scenario() \
+        .given(
+            an_incident_being_fixed := _an_incident_in(IncidentStatus.FIXING),
+            an_agent_that_met_a_newer_claim := _an_agent_that_fails(
+                NewerShape("shape 2 of [fix-claim], and this reader knows up to 1")
+            )
+        ) \
+        .when(attempting(
+            lambda: codefix_node(an_incident_being_fixed, an_agent_that_met_a_newer_claim)
+        )) \
+        .then(
+            an_error_was_raised(NewerShape)
+        )
+
+
+@pytest.mark.unit
+def test_a_claim_a_newer_argus_wrote_is_said_as_a_failed_fix_on_the_run_s_last_try() -> None:
+    # No later try is coming, so no worker of that release will read the claim.
+    # Raised here, it would cost the incident its write-up as well as its fix.
+    some_failure = "shape 2 of [fix-claim], and this reader knows up to 1"
+
+    Scenario() \
+        .given(
+            an_incident_being_fixed := _an_incident_in(IncidentStatus.FIXING),
+            an_agent_that_met_a_newer_claim := _an_agent_that_fails(NewerShape(some_failure))
+        ) \
+        .when(
+            lambda: codefix_node(an_incident_being_fixed, an_agent_that_met_a_newer_claim,
+                                 last_try=lambda: True)
+        ) \
+        .then(all_of(
+            the_updates_carry("fix_found", expected=False),
+            _the_narration_mentions(some_failure)
+        ))
 
 
 @pytest.mark.unit

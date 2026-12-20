@@ -15,6 +15,7 @@ vendor the walk reads.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from core.events import Publisher
@@ -103,6 +104,10 @@ class Collaborators:
     # pushes it rather than asking the model again.
     claimed_fix: FixClaimedIn
     claim_fix: ClaimFixFor
+    # Whether this is the run's last try, on which Code-Fix's step says it was
+    # stopped by a row a newer Argus wrote rather than leaving it to a later
+    # try. The two write-ups are told the same where they are bound.
+    last_try: Callable[[], bool]
     actions_taken: ActionsTaken
     recall_similar: RecallSimilar
     remember_incident: RememberIncident

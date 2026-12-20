@@ -65,6 +65,7 @@ from core.models import (
 )
 from core.replay import CallType, Recorder, Replay, ReplayEntry
 from core.replay import nobody as records_nothing
+from core.stored import NewerShape
 from incident_record import EndedByAPerson, WaitForPeople, the_current_step
 from investigation_agent import Findings
 from langgraph.checkpoint.memory import MemorySaver
@@ -170,6 +171,7 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
         what_argus_did=lambda dont_care_incident_id, /: [],
         claimed_fix=lambda dont_care_incident_id, /: None,
         claim_fix=lambda dont_care_incident_id, fix, /, **dont_care_keywords: fix,
+        last_try=lambda: False,
         record_weighing=lambda dont_care_lead, /: None
     )
 
@@ -672,6 +674,41 @@ def test_a_code_fix_step_run_again_is_handed_the_fix_its_interrupted_attempt_cla
             _an_incident_just_alerted(), a_walk_whose_code_fix_stops_once_it_has_claimed,
             stopped_by=RunLost)) \
         .then(_code_fix_was_handed(handed, [None, SOME_CLAIMED_FIX]))
+
+
+@pytest.mark.component
+def test_an_incident_whose_fix_a_newer_argus_claimed_is_still_written_up_on_its_last_try(
+    collaborators: Collaborators
+) -> None:
+    # After a rollback no worker that can read the claim is coming. Whether it
+    # is the last try reaches Code-Fix's step through the graph: a graph that
+    # never handed it down would fail the run there, and a mitigated incident
+    # would get neither its postmortem nor its synopsis.
+    recorded: list[str] = []
+
+    Scenario() \
+        .given(
+            a_walk_on_its_last_try := replace(
+                collaborators,
+                propose_fix=_a_fix_channel_that_met_a_newer_claim(),
+                record_postmortem=lambda incident_id, dont_care_document: recorded.append(
+                    incident_id),
+                last_try=lambda: True
+            )
+        ) \
+        .when(lambda: _the_walk_of(_an_incident_just_alerted(), a_walk_on_its_last_try)) \
+        .then(all_of(
+            _the_walk_went(INVESTIGATOR_NODE,
+                           MITIGATION_PROPOSAL_NODE,
+                           TIER_GATE_NODE,
+                           MITIGATION_NODE,
+                           CODEFIX_NODE,
+                           REMEMBERING_NODE,
+                           POSTMORTEM_NODE,
+                           SYNOPSIS_NODE),
+            _the_incident_ended(IncidentStatus.MITIGATED),
+            _a_postmortem_was_recorded(recorded)
+        ))
 
 
 @pytest.mark.component
@@ -1923,6 +1960,22 @@ def _a_fix_channel_noting_what_it_was_told(told: list[list[ThreadMessage]]
         told.append(leads())
 
         return ProposedFix(pull_request=None, explanation=None)
+
+    return propose
+
+
+def _a_fix_channel_that_met_a_newer_claim() -> ports.ProposeFix:
+    """Code-Fix stopped by a fix claim this release cannot read."""
+    def propose(dont_care_hypothesis: Hypothesis | None,
+                dont_care_incident_id: str,
+                *,
+                still_wanted: StillWanted = wanted_throughout,
+                leads: Leads = no_leads,
+                done: Sequence[WhatArgusDid] = (),
+                deployed: str | None = None,
+                claimed: FixClaimed = nothing_claimed,
+                claim: ClaimFix = claimed_as_asked) -> ProposedFix:
+        raise NewerShape("shape 2 of [fix-claim], and this reader knows up to 1")
 
     return propose
 

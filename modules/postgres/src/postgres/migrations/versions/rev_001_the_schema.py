@@ -665,10 +665,14 @@ CREATE TABLE IF NOT EXISTS incident_run (
     -- How many times the run was requeued to be tried again, and the moment
     -- before which it is not to be taken: none and null for a run nobody has
     -- requeued. A run is requeued where its walk could not get an answer from
-    -- the model for now, and taken again only once the wait is over - taken at
-    -- once, it would be asked into the same outage.
+    -- the model for now, or met a row a newer Argus wrote, and taken again only
+    -- once the wait is over - taken at once, it would meet the same again.
     retries INTEGER NOT NULL DEFAULT 0,
-    not_before TIMESTAMPTZ
+    not_before TIMESTAMPTZ,
+    -- Whether the wait is kept though the incident is withdrawn. A withdrawal
+    -- ends any other wait at once, so that what the walk changed is put back;
+    -- true where the putting back is itself what has to wait.
+    waits_though_withdrawn BOOLEAN NOT NULL DEFAULT false
 );
 
 -- What a worker asks for, every interval, forever: the runs it could take.

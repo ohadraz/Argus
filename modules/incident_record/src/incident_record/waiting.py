@@ -122,7 +122,7 @@ def waiting_for_people_via(connections: Connections,
 
     def status_of(incident_id: str) -> IncidentStatus:
         with connections() as conn:
-            incident = incidents.get(conn, incident_id)
+            incident = incidents.get_standing(conn, incident_id)
 
         # A missing row is withdrawn, as the ending reads it, so a wait never
         # holds a walk for an incident that is not there.

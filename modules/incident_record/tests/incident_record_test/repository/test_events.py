@@ -685,6 +685,31 @@ def test_an_account_written_in_an_older_shape_is_brought_up_before_it_is_read() 
             .then(_the_lines_read_back_are([SOME_LOG_LINE, A_LINE_A_STEP_WROTE]))
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("what_stops_it", [
+    "payload = '{}'",
+    f"kind = '{SOME_KIND_YET_TO_COME}'"
+], ids=["nobody-can-read-it", "a-newer-release-wrote-it"])
+def test_what_can_be_read_of_an_account_leaves_out_the_line_that_cannot(
+    what_stops_it: str
+) -> None:
+    # For a reader looking a name up in the account, which a line it cannot
+    # read must not stop.
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, some_alert, at=utc_now())
+        first, middle, last = _an_investigation_in_three_steps(incident_id)
+
+        Scenario() \
+            .given(
+                calling(lambda: _record(conn, first, middle, last)),
+                calling(lambda: _rewritten(conn, middle, what_stops_it))
+            ) \
+            .when(lambda: events.get_readable_by_incident(conn, incident_id)) \
+            .then(the_answer_was([first, last]))
+
+
 def _an_investigation_in_three_steps(incident_id: str) -> list[IncidentEvent]:
     return [
         AgentInvoked(incident_id=incident_id, agent=Actor.INVESTIGATOR),

@@ -852,9 +852,9 @@ def test_a_run_waiting_to_be_tried_again_is_taken_at_once_only_once_its_incident
     ended: str
 ) -> None:
     # Withdrawn while its run waits out a retry: what the walk does next is put
-    # back what it changed, which needs no model, and Argus's changes would
-    # otherwise stand until the wait was over. Resolved, the walk goes on to
-    # the write-up, which needs the model the wait is for.
+    # back what it changed, which asks nothing of what it was waiting for, and
+    # Argus's changes would otherwise stand until the wait was over. Resolved,
+    # the walk goes on to the write-up, which needs the model the wait is for.
     dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
 
     with connect_from_env() as conn:
@@ -872,6 +872,30 @@ def test_a_run_waiting_to_be_tried_again_is_taken_at_once_only_once_its_incident
             ) \
             .then(
                 _taken_at_once(expected=ended == "withdrawn")
+            )
+
+
+@pytest.mark.integration
+def test_a_put_back_waiting_to_be_tried_again_waits_though_its_incident_is_withdrawn() -> None:
+    # It is the putting back that could not be done for now - a change a newer
+    # Argus wrote - so the withdrawal that asked for it does not end the wait.
+    # Taken at once, it would fail again and spend its tries in a moment.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert),
+                calling(lambda: incidents.withdraw(conn, held.incident_id, at=utc_now())),
+                calling(lambda: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS,
+                                                     though_withdrawn=True)),
+                calling(conn.commit)
+            ) \
+            .when(
+                lambda: runs.claim(conn, "worker-looking-for-something-to-do", A_GENEROUS_LEASE)
+            ) \
+            .then(
+                _taken_at_once(expected=False)
             )
 
 

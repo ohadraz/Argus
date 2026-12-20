@@ -1116,6 +1116,48 @@ def test_an_incident_written_by_a_newer_argus_is_passed_over_in_the_list(
 
 
 @pytest.mark.integration
+def test_where_an_incident_stands_is_read_whatever_its_alert_holds() -> None:
+    # What decides whether its changes are put back, and so what an incident
+    # whose alert cannot be read is still owed.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := an_incident_whose_alert_cannot_be_read(conn, dont_care_alert),
+                calling(lambda: incidents.transition(conn, incident_id, IncidentStatus.MITIGATING,
+                                                     at=utc_now()))
+            ) \
+            .when(
+                lambda: incidents.get_standing(conn, incident_id)
+            ) \
+            .then(
+                _it_stands_at(incident_id, IncidentStatus.MITIGATING)
+            )
+
+
+@pytest.mark.integration
+def test_the_trace_an_incident_kept_is_read_whatever_its_alert_holds() -> None:
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    some_trace_context = {"traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"}
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, dont_care_alert, some_trace_context, at=utc_now())
+
+        Scenario() \
+            .given(
+                calling(lambda: conn.execute(
+                    "UPDATE incident SET alert_payload = '{}' WHERE id = %s", (incident_id,)))
+            ) \
+            .when(
+                lambda: incidents.get_trace_context(conn, incident_id)
+            ) \
+            .then(
+                the_answer_was(some_trace_context)
+            )
+
+
+@pytest.mark.integration
 def test_an_open_incident_whose_alert_cannot_be_read_is_still_found_by_its_rule() -> None:
     # The lookup decides by the rule and service, which are not the stored
     # alert. Parsing it anyway, one incident whose alert cannot be read would
@@ -1339,6 +1381,21 @@ def _nothing_came_back() -> Assertion[IncidentStanding | None]:
     def assertion(found: IncidentStanding | None) -> bool:
         if found is not None:
             raise AssertionError(f"Expected nothing to come back, got [{found}].")
+
+        return True
+
+    return assertion
+
+
+def _it_stands_at(incident_id: str,
+                  expected: IncidentStatus) -> Assertion[IncidentStanding | None]:
+    def assertion(standing: IncidentStanding | None) -> bool:
+        found = None if standing is None else (standing.id, standing.status)
+
+        if found != (incident_id, expected):
+            raise AssertionError(
+                f"Expected incident [{incident_id}] to stand at [{expected}], got {found}."
+            )
 
         return True
 

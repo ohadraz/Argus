@@ -12,12 +12,13 @@ from core.models.lifespan import Lifespan
 
 class IncidentStanding(BaseModel):
     """Which incident it is, where it stands, and when it was going on - what
-    the doors matching a delivery to an incident decide by, and nothing they
-    do not read.
+    the doors matching a delivery to an incident decide by, and whoever asks
+    whether an incident has ended, and nothing they do not read.
 
     Apart from the whole incident, so a lookup that decides only by these
     reads no stored alert: an incident whose alert cannot be read then stops
-    no later delivery from finding the incident it is about.
+    no later delivery from finding the incident it is about, and its ending
+    is still known.
     """
 
     id: UuidStr

@@ -101,13 +101,16 @@ class _OverConnections:
              refused: str) -> PersonsEnding:
         """Ends the incident with `ending`, inside a span named `span` in the
         trace the incident kept, and says `refused` there where it would not
-        move."""
-        incident = incident_reads_over(self._connections).incident(incident_id)
+        move.
 
-        if incident is None:
+        Only that trace is read, so a person can end an incident whose alert
+        cannot be read."""
+        kept = incident_reads_over(self._connections).trace_context(incident_id)
+
+        if kept is None:
             return NoSuchIncident(incident_id)
 
-        with inside_the_incidents_trace(incident_id, incident.trace_context, span,
+        with inside_the_incidents_trace(incident_id, kept, span,
                                         kind=SpanKind.SERVER, tracer=self._tracer):
             if ending(incident_id, reported, self._connections, events_into_connection):
                 return EndedAsSaid(incident_id)

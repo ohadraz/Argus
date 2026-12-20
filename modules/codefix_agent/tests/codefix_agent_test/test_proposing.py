@@ -4167,8 +4167,8 @@ def test_a_fix_an_earlier_attempt_claimed_is_written_again_without_asking_anythi
 def test_a_claim_that_cannot_be_read_is_not_taken_for_no_claim() -> None:
     # A claim this release cannot read is the incident's own account of a fix
     # that may be on its branch already. Taken for none, the model would be
-    # asked for another patch, which that branch refuses - so it is raised, and
-    # the walk says the fix could not be proposed.
+    # asked for another patch, which that branch refuses - so it is raised, for
+    # the walk to answer.
     repository = a_repository()
     conversations = create_autospec(Conversations, instance=True)
     claim = Mock(side_effect=lambda fix: fix)

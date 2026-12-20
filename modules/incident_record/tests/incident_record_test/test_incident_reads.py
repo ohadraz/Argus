@@ -16,7 +16,7 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
 from core.events import AgentInvoked, IncidentEvent
-from core.models import Actor, Alert, FailureMode, Hypothesis, RunState
+from core.models import Actor, Alert, FailureMode, Hypothesis, IncidentStatus, RunState
 from incident_record import incident_reads_on, incident_reads_over
 from incident_record.repository import events, hypotheses, runs
 from postgres import connect_from_env
@@ -53,7 +53,10 @@ def test_an_incident_just_opened_reads_as_nothing_done_yet() -> None:
             .when(lambda: _everything_read_about(reads, incident_id)) \
             .then(the_answer_was({
                 "incident": incident_id,
+                "standing": IncidentStatus.ACKNOWLEDGED,
+                "trace_context": {},
                 "account": [],
+                "readable_account": [],
                 "candidates": [],
                 "actions": [],
                 "action_for": None,
@@ -89,8 +92,10 @@ def test_argus_is_at_work_on_an_incident_until_its_run_is_settled(
 def test_an_incident_nobody_opened_reads_as_none() -> None:
     with connect_from_env() as conn:
         Scenario() \
-            .when(lambda: incident_reads_on(conn).incident(NO_SUCH_INCIDENT)) \
-            .then(the_answer_was(None))
+            .when(lambda: (incident_reads_on(conn).incident(NO_SUCH_INCIDENT),
+                           incident_reads_on(conn).standing(NO_SUCH_INCIDENT),
+                           incident_reads_on(conn).trace_context(NO_SUCH_INCIDENT))) \
+            .then(the_answer_was((None, None, None)))
 
 
 @pytest.mark.component
@@ -139,12 +144,17 @@ def test_reads_over_connections_ask_each_question_on_a_connection_of_its_own() -
 
 def _everything_read_about(reads: Any, incident_id: str) -> dict[str, Any]:
     """Every read the role offers about one incident, by name - the row by its
-    id, since the row's other fields are the intake's to test."""
+    id and where it stands by its status, since the other fields are the
+    intake's to test."""
     incident = reads.incident(incident_id)
+    standing = reads.standing(incident_id)
 
     return {
         "incident": incident.id if incident is not None else None,
+        "standing": standing.status if standing is not None else None,
+        "trace_context": reads.trace_context(incident_id),
         "account": reads.account(incident_id),
+        "readable_account": reads.readable_account(incident_id),
         "candidates": reads.candidates(incident_id),
         "actions": reads.actions(incident_id),
         "action_for": reads.action_for(incident_id, NO_SUCH_CANDIDATE),

@@ -26,6 +26,7 @@ from core.models import (
     ExecutiveSynopsis,
     Hypothesis,
     Incident,
+    IncidentStanding,
     Postmortem,
     RunState,
     TakenAction,
@@ -51,11 +52,30 @@ class IncidentReads(Protocol):
     """One incident, as there is to read about it."""
 
     def incident(self, incident_id: str, /) -> Incident | None:
-        """The incident's own row, or `None` where there is no such incident."""
+        """The incident's own row, or `None` where there is no such incident.
+        Raises where its alert cannot be read."""
+        ...
+
+    def standing(self, incident_id: str, /) -> IncidentStanding | None:
+        """Where the incident stands, or `None` where there is no such incident.
+        For a caller that decides by that alone: it answers whether or not the
+        incident's alert can be read."""
+        ...
+
+    def trace_context(self, incident_id: str, /) -> dict[str, str] | None:
+        """The trace the incident kept from its alert, or `None` where there is
+        no such incident. Answers as `standing` does, whatever the alert holds."""
         ...
 
     def account(self, incident_id: str, /) -> list[IncidentEvent]:
-        """Everything the incident's account says, in the order it was said."""
+        """Everything the incident's account says, in the order it was said.
+        Raises where any line of it cannot be read."""
+        ...
+
+    def readable_account(self, incident_id: str, /) -> list[IncidentEvent]:
+        """What of the incident's account can be read, in the order it was said.
+        For looking something up in it, never for telling it: a line that
+        cannot be read is left out, and nothing says so."""
         ...
 
     def candidates(self, incident_id: str, /) -> list[Hypothesis]:
@@ -106,8 +126,17 @@ class _OnAConnection:
     def incident(self, incident_id: str, /) -> Incident | None:
         return incidents.get(self._conn, incident_id)
 
+    def standing(self, incident_id: str, /) -> IncidentStanding | None:
+        return incidents.get_standing(self._conn, incident_id)
+
+    def trace_context(self, incident_id: str, /) -> dict[str, str] | None:
+        return incidents.get_trace_context(self._conn, incident_id)
+
     def account(self, incident_id: str, /) -> list[IncidentEvent]:
         return events.get_by_incident(self._conn, incident_id)
+
+    def readable_account(self, incident_id: str, /) -> list[IncidentEvent]:
+        return events.get_readable_by_incident(self._conn, incident_id)
 
     def candidates(self, incident_id: str, /) -> list[Hypothesis]:
         return hypotheses.get_all_by_incident(self._conn, incident_id)
@@ -149,9 +178,21 @@ class _OverConnections:
         with self._connections() as conn:
             return incident_reads_on(conn).incident(incident_id)
 
+    def standing(self, incident_id: str, /) -> IncidentStanding | None:
+        with self._connections() as conn:
+            return incident_reads_on(conn).standing(incident_id)
+
+    def trace_context(self, incident_id: str, /) -> dict[str, str] | None:
+        with self._connections() as conn:
+            return incident_reads_on(conn).trace_context(incident_id)
+
     def account(self, incident_id: str, /) -> list[IncidentEvent]:
         with self._connections() as conn:
             return incident_reads_on(conn).account(incident_id)
+
+    def readable_account(self, incident_id: str, /) -> list[IncidentEvent]:
+        with self._connections() as conn:
+            return incident_reads_on(conn).readable_account(incident_id)
 
     def candidates(self, incident_id: str, /) -> list[Hypothesis]:
         with self._connections() as conn:

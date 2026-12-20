@@ -85,11 +85,13 @@ _A_RUN: Final = ("id, incident_id, state, claimed_by, leased_until, epoch, failu
                  "created_at, retries, not_before")
 
 # Whether `run` may be taken: waiting and due - or withdrawn, which waits for
-# nothing - or walked by somebody whose lease ran out. Said once, because a
-# claim asks it twice: of the runs it considers, and again of the one it locks.
+# nothing but its own put-back - or walked by somebody whose lease ran out.
+# Said once, because a claim asks it twice: of the runs it considers, and again
+# of the one it locks.
 _CLAIMABLE: Final = (
     "((run.state = %(queued)s AND (run.not_before IS NULL OR run.not_before <= now()"
-    "                              OR incident.status = %(withdrawn)s))"
+    "                              OR (incident.status = %(withdrawn)s"
+    "                                  AND NOT run.waits_though_withdrawn)))"
     " OR (run.state = %(running)s AND run.leased_until < now()))"
 )
 
@@ -146,9 +148,12 @@ def claim(conn: psycopg.Connection,
 
     A run requeued to be tried again waits out its `not_before` first - unless
     its incident was withdrawn meanwhile. What a withdrawn incident's walk does
-    next is put back what it changed, which needs no model, and Argus's changes
-    would otherwise stand until the wait was over. A resolution keeps the wait:
-    its walk goes on to the write-up, which needs the model the wait is for.
+    next is put back what it changed, which asks nothing of what its walk was
+    waiting for, and Argus's changes would otherwise stand until the wait was
+    over. Not where the put-back is itself what was requeued
+    (`try_again_later`): taken at once, it would spend its tries in a moment. A
+    resolution keeps the wait: its walk goes on to the write-up, which needs
+    what the wait is for.
 
     A run the write tier is changing the world for is passed over, whatever its
     lease says (`hold_for_a_change`): taken now, a second walk would start while
@@ -246,14 +251,22 @@ def fail(conn: psycopg.Connection, held: Run, reason: str) -> bool:
     return _settle(conn, held, RunState.FAILED, failure_reason=reason)
 
 
-def try_again_later(conn: psycopg.Connection, held: Run, wait: timedelta) -> bool:
+def try_again_later(conn: psycopg.Connection,
+                    held: Run,
+                    wait: timedelta,
+                    *,
+                    though_withdrawn: bool = False) -> bool:
     """Requeues a run to be taken again once `wait` is over, counted as one
     more try, and answers whether this claim still held it to requeue.
 
-    For a walk that could not get an answer from the model for now. The next
-    claim resumes it from its checkpoint, where it stopped, so nothing the walk
+    For a walk that could not get an answer from the model for now, or met a
+    row a newer Argus wrote. The next claim resumes it from its checkpoint,
+    where it stopped, so nothing the walk
     did is undone or done again - its claims on actions included, which the
     resumed walk answers as it would a dead worker's.
+
+    The wait ends where the incident is withdrawn, unless `though_withdrawn`,
+    which is for a run whose putting back is what has to wait.
 
     Only by the claim that holds the run, as settling is, and for the same
     reason: one since taken back would take the run from the worker walking it.
@@ -262,9 +275,10 @@ def try_again_later(conn: psycopg.Connection, held: Run, wait: timedelta) -> boo
     with conn.cursor() as cursor:
         cursor.execute(
             "UPDATE incident_run SET state = %s, retries = retries + 1, "
-            "not_before = now() + %s, claimed_by = NULL, leased_until = NULL "
+            "not_before = now() + %s, waits_though_withdrawn = %s, "
+            "claimed_by = NULL, leased_until = NULL "
             "WHERE id = %s AND epoch = %s AND state = %s RETURNING id",
-            (RunState.QUEUED, wait, held.id, held.epoch, RunState.RUNNING)
+            (RunState.QUEUED, wait, though_withdrawn, held.id, held.epoch, RunState.RUNNING)
         )
 
         return cursor.fetchone() is not None

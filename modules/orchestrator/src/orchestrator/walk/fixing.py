@@ -19,6 +19,7 @@ from core.models import (
     ThreadMessage,
     WhatArgusDid,
 )
+from core.stored import NewerShape
 from incident_record import IsStillWanted
 
 from orchestrator.walk.deltas import Narration, StateDelta
@@ -73,6 +74,7 @@ def codefix_node(state: IncidentState,
                  what_argus_did: WhatArgusDidIn = _nothing_on_record,
                  claimed_fix: FixClaimedIn = _nothing_claimed,
                  claim_fix: ClaimFixFor = _claimed_as_asked,
+                 last_try: Callable[[], bool] = lambda: False,
                  now: Callable[[], datetime] = utc_now) -> StateDelta:
     """Looks for a permanent fix, once mitigation has done what it can (spec §7.4).
 
@@ -123,6 +125,14 @@ def codefix_node(state: IncidentState,
     agent claims a fix before writing any of it, and a step run again - its
     interrupted attempt's lines taken back like any step's - pushes the claim
     rather than asking the model for another patch.
+
+    `last_try` is asked once a row a newer Argus wrote stops the agent: on the
+    run's last try the step says the fix could not be proposed and the walk
+    goes on, since no later try is coming to read that row. Where the row is
+    the fix claim, the incident is then written up; where it is one of what
+    Argus did, the next step reads the same rows and the run fails there. On
+    any other try it raises, and the run is tried again. Never the last, unless
+    whoever assembled the walk says.
     """
     narrator = Narrator(state.incident_id, publisher)
 
@@ -219,7 +229,14 @@ def codefix_node(state: IncidentState,
         #
         # Except a lost run, which is neither: the incident is another claim's
         # walk, and anything said of the fix here would be said for it.
-        if was_lost(error):
+        #
+        # And except a row a newer Argus wrote - the claim of a fix, or what
+        # was done - which a worker of that release can read: said as a fix
+        # that could not be proposed, one it had claimed never would be. Not on
+        # the run's last try, which has no such worker to wait for: raised
+        # there, a claim would cost the incident its write-up as well as its
+        # fix.
+        if was_lost(error) or (isinstance(error, NewerShape) and not last_try()):
             raise
 
         logger.warning("fix could not be proposed", exc_info=True)

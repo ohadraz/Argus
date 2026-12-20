@@ -511,6 +511,7 @@ def against(connections: Connections,
         what_argus_did=records.what_argus_did,
         claimed_fix=records.claimed_fix,
         claim_fix=records.claim_fix,
+        last_try=holding.on_its_last_try,
         max_rounds=settings.investigation_max_rounds
     )
 

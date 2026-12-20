@@ -84,6 +84,7 @@ from core.models import (
     a_chat_withdrawal_offer,
     the_place_of,
 )
+from core.stored import EXECUTIVE_SYNOPSIS, SHIPPED
 from incident_record.repository import events, incidents, postmortems, references, synopses
 from narration import NarrationLine, a_narration_line
 from postgres import connect_from_env
@@ -117,6 +118,9 @@ CHANNEL_NOT_FOUND = "channel_not_found"
 # What Slack answers an update to a message it does not hold, as the double
 # answers it of its own accord.
 MESSAGE_NOT_FOUND = "message_not_found"
+
+# Why a synopsis nobody could read reached nobody, as the timeline says it.
+SYNOPSIS_UNREADABLE = "the synopsis could not be read"
 
 # What Slack answers a post it wants made later, as the double is told to answer it.
 RATE_LIMITED = "rate_limited"
@@ -1239,6 +1243,71 @@ def test_an_id_slack_asks_to_wait_is_sent_it_on_the_next_pass_and_nobody_twice(
                 _the_messages_in(slack, A_MEMBER, count=1),
                 _the_messages_in(slack, A_BOARD_CHANNEL, count=1)
             ))
+
+
+@pytest.mark.component
+def test_a_synopsis_nobody_can_read_never_lands_and_is_written_down(
+        slack: str, a_clean_database: None, caplog: pytest.LogCaptureFixture) -> None:
+    # Raised instead, every start of the relay would end at this line, and no
+    # incident's line behind it would be said again.
+    with connect_from_env() as conn:
+        an_incident_id = _an_incident_with_a_synopsis(conn)
+
+        Scenario() \
+            .given(
+                a_destination := _a_briefing_pointed_at(slack, sent_to=A_MEMBER),
+                calling(lambda: _its_synopsis_rewritten(conn, an_incident_id,
+                                                        "cost_by_title = '{}'"))
+            ) \
+            .when(lambda: a_destination(an_incident_id,
+                                        *_told(_the_synopsis_written_for(an_incident_id)),
+                                        Register.BRIEFED)) \
+            .then(all_of(
+                _it_will_never_land(),
+                _slack_holds_nothing(slack),
+                _that_failure_says(conn, an_incident_id,
+                                   refusal=SYNOPSIS_UNREADABLE,
+                                   channel=A_MEMBER,
+                                   about=_the_synopsis_written_for(an_incident_id).kind),
+                one_record_was_logged(caplog, LOGGED_BY, logging.ERROR,
+                                      "synopsis will never be sent: it cannot be read")
+            ))
+
+
+@pytest.mark.component
+def test_a_synopsis_a_newer_release_wrote_is_waited_for(
+        slack: str, a_clean_database: None, caplog: pytest.LogCaptureFixture) -> None:
+    # The release that knows its shape will send it, as it will say an event
+    # this one cannot read.
+    with connect_from_env() as conn:
+        an_incident_id = _an_incident_with_a_synopsis(conn)
+        a_line, its_offers = _told(_the_synopsis_written_for(an_incident_id))
+
+        Scenario() \
+            .given(
+                a_destination := _a_briefing_pointed_at(slack, sent_to=A_MEMBER),
+                calling(lambda: _its_synopsis_rewritten(
+                    conn, an_incident_id,
+                    f"shape = {SHIPPED.current(EXECUTIVE_SYNOPSIS) + 1}"))
+            ) \
+            .when(lambda: [a_destination(an_incident_id, a_line, its_offers,
+                                         Register.BRIEFED)]) \
+            .then(all_of(
+                _the_outcomes_were([Outcome.NOT_NOW]),
+                _slack_holds_nothing(slack),
+                one_record_was_logged(caplog, LOGGED_BY, logging.ERROR,
+                                      "synopsis waiting: it was written by a newer release")
+            ))
+
+
+def _its_synopsis_rewritten(conn: psycopg.Connection,
+                            incident_id: str,
+                            assignment: str) -> None:
+    """The incident's synopsis with one column set by hand, and committed -
+    standing in for a row a newer release or a step gone wrong left behind."""
+    conn.execute(f"UPDATE executive_synopsis SET {assignment} WHERE incident_id = %s",
+                 (incident_id,))
+    conn.commit()
 
 
 def _told(event: IncidentEvent) -> tuple[NarrationLine, OfferFacts]:

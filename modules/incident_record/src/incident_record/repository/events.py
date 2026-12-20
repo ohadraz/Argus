@@ -15,7 +15,7 @@ from incident_record.walk_step import the_current_step
 # the kernel instead - it has no business holding a repository to hold a row.
 __all__ = [
     "RecordedEvent", "UnreadableEvent", "delete_by_step", "get_by_incident",
-    "get_first_seq_of", "get_since", "record"
+    "get_first_seq_of", "get_readable_by_incident", "get_since", "record"
 ]
 
 
@@ -167,6 +167,32 @@ def get_by_incident(conn: psycopg.Connection,
         )
         return [parse_stored_event(kind, shape, payload, shapes)
                 for kind, shape, payload in cursor.fetchall()]
+
+
+def get_readable_by_incident(conn: psycopg.Connection,
+                             incident_id: str,
+                             shapes: Shapes = SHIPPED) -> list[IncidentEvent]:
+    """What of one incident's account can be read, in the order it was
+    published: a row nobody can read, or a newer release wrote, is left out.
+
+    Never for telling the account, which is told wrong with a line missing
+    (`get_by_incident`). For a reader looking something up in it, which is no
+    worse off for a line it does not find.
+    """
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT seq, kind, shape, payload "
+            "  FROM incident_event "
+            " WHERE incident_id = %s "
+            "ORDER BY seq",
+            (incident_id,)
+        )
+        rows = cursor.fetchall()
+
+    read = (_recorded(seq, incident_id, kind, shape, payload, shapes)
+            for seq, kind, shape, payload in rows)
+
+    return [recorded.event for recorded in read if isinstance(recorded, RecordedEvent)]
 
 
 def get_first_seq_of(conn: psycopg.Connection, incident_id: str) -> int | None:
