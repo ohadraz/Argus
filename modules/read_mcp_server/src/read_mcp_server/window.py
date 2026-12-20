@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
@@ -46,7 +47,8 @@ def _resolve_window(alert_time: str | None,
                     window_end: str | None,
                     lookback_minutes: int,
                     lookahead_minutes: int,
-                    max_span_minutes: int) -> ResolvedWindow:
+                    max_span_minutes: int,
+                    now: Callable[[], datetime]) -> ResolvedWindow:
     """Works out which time window a retrieval call should run against.
 
     An explicit `window_start`/`window_end` wins; otherwise an `alert_time`
@@ -84,7 +86,7 @@ def _resolve_window(alert_time: str | None,
 
     return ResolvedWindow(
         start=anchor - timedelta(minutes=lookback_minutes),
-        end=min(utc_now(), anchor + timedelta(minutes=lookahead_minutes)),
+        end=min(now(), anchor + timedelta(minutes=lookahead_minutes)),
         clamped=False
     )
 
@@ -93,7 +95,8 @@ def resolve_log_window(alert_time: str | None = None,
                        window_start: str | None = None,
                        window_end: str | None = None,
                        *,
-                       settings: RetrievalSettings) -> ResolvedWindow:
+                       settings: RetrievalSettings,
+                       now: Callable[[], datetime] = utc_now) -> ResolvedWindow:
     """The window a `get_log_lines` call runs against.
 
     Log lines are the expensive phase, so the configured lookback/lookahead
@@ -107,7 +110,8 @@ def resolve_log_window(alert_time: str | None = None,
         window_end,
         lookback_minutes=settings.log_initial_lookback_minutes,
         lookahead_minutes=settings.log_initial_lookahead_minutes,
-        max_span_minutes=settings.log_max_window_minutes
+        max_span_minutes=settings.log_max_window_minutes,
+        now=now
     )
 
 
@@ -115,7 +119,8 @@ def resolve_metrics_window(alert_time: str | None = None,
                            window_start: str | None = None,
                            window_end: str | None = None,
                            *,
-                           settings: RetrievalSettings) -> ResolvedWindow:
+                           settings: RetrievalSettings,
+                           now: Callable[[], datetime] = utc_now) -> ResolvedWindow:
     """The window a `get_metrics_summary` call runs against.
 
     One fixed, wide span rather than something that narrows and widens:
@@ -130,5 +135,6 @@ def resolve_metrics_window(alert_time: str | None = None,
         window_end,
         lookback_minutes=settings.metrics_window_minutes,
         lookahead_minutes=settings.metrics_window_minutes,
-        max_span_minutes=settings.metrics_window_minutes
+        max_span_minutes=settings.metrics_window_minutes,
+        now=now
     )

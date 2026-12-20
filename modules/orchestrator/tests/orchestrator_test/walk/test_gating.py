@@ -900,7 +900,9 @@ def test_a_failure_in_somebody_elses_service_names_whoever_the_register_says_run
     # change around it either. The refusal carries the register's entry for the
     # service the candidate blames - by its name or its host, in whatever case
     # the model wrote it - so a reader knows whom to ask; and the walk records
-    # whose candidate it was, so the fix step knows not to look.
+    # whose candidate it was, so the fix step knows not to look. The one blamed
+    # is listed last, after one of ours and after another company's, so naming
+    # whichever comes first names the wrong one.
     published: list[IncidentEvent] = []
     some_provider = _a_dependency_of_theirs("kuki-pay")
     some_candidate = _a_cause_with_no_mitigation(FailureMode.UPSTREAM_DEPENDENCY_FAILURE) \
@@ -908,8 +910,12 @@ def test_a_failure_in_somebody_elses_service_names_whoever_the_register_says_run
 
     Scenario() \
         .given(
-            a_gated_incident := _a_mitigating_incident(about=some_candidate,
-                                                       listing=[some_provider])
+            a_gated_incident := _a_mitigating_incident(
+                about=some_candidate,
+                listing=[_a_dependency_of_ours("io-pricing"),
+                         _a_dependency_of_theirs("kuki-post"),
+                         some_provider]
+            )
         ) \
         .when(lambda: tier_gate_node(a_gated_incident,
                                      record_outcome=record_outcome,
@@ -920,6 +926,30 @@ def test_a_failure_in_somebody_elses_service_names_whoever_the_register_says_run
             _the_refusal_named_whose_service_it_is(some_provider, published),
             _it_was_recorded_whose_fault_it_was(some_candidate)
         ))
+
+
+@pytest.mark.unit
+def test_a_failure_blamed_on_one_of_our_own_services_names_no_other_company(
+    record_outcome: MagicMock
+) -> None:
+    # The refusal says the failure is another company's, so naming one of our
+    # own services beside it would contradict it.
+    published: list[IncidentEvent] = []
+    one_of_ours = _a_dependency_of_ours("io-pricing")
+    some_candidate = _a_cause_with_no_mitigation(FailureMode.UPSTREAM_DEPENDENCY_FAILURE) \
+        .model_copy(update={"subject": one_of_ours.name})
+
+    Scenario() \
+        .given(
+            a_gated_incident := _a_mitigating_incident(about=some_candidate,
+                                                       listing=[one_of_ours])
+        ) \
+        .when(lambda: tier_gate_node(a_gated_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
+                                     publisher=published.append)) \
+        .then(_the_refusal_named_whose_service_it_is(None, published))
 
 
 @pytest.mark.unit

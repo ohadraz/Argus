@@ -224,10 +224,9 @@ def test_find_onset_reports_a_departure_that_is_still_going_when_the_window_ends
 def test_find_onset_dates_a_climb_from_where_it_began_rather_than_where_it_got_bad() -> None:
     # The case the window's lowest half by value cannot see: on a ramp, that
     # half *is* the early climb, so the baseline rises with the fault and the
-    # spread derived from it is the slope. Measured against it alone, the first
-    # departing minute here is #33 - twenty-three minutes after the climb
-    # started, and most of the way to the peak. The window's own opening is
-    # still calm, and that is what dates it.
+    # spread derived from it is the slope. Measured against it alone, nothing
+    # here departs at all: its bar stands at 2030ms and the peak is 2000ms. The
+    # window's own opening is still calm, and that is what dates it.
     a_calm_stretch = [CALM_P95_MS] * 10
     a_continuous_climb = [CALM_P95_MS + 60 * (minute + 1) for minute in range(30)]
     some_p95s = a_calm_stretch + a_continuous_climb
@@ -253,6 +252,34 @@ def test_find_onset_dates_a_climb_from_where_it_began_rather_than_where_it_got_b
         ) \
         .then(
             _the_onset_is(a_minute_at_the_start_of_the_climb.bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_find_onset_takes_the_earlier_minute_where_both_calm_stretches_date_a_climb() -> None:
+    # A climb longer than the calm before it, so the window's lowest half holds
+    # some of it and its bar stands at 800: that half dates the climb from the
+    # minute at 820. The opening is calm throughout and its bar stands at 440,
+    # so it dates the climb from the minute at 460, eighteen minutes earlier.
+    the_first_p95_past_the_openings_bar = CALM_P95_MS + 260
+    a_calm_stretch = [CALM_P95_MS] * 20
+    a_slow_climb = [CALM_P95_MS + 20 * (minute + 1) for minute in range(40)]
+    some_p95s = a_calm_stretch + a_slow_climb
+    a_window = a_window_of([CALM_ERROR_RATE] * len(some_p95s), some_p95s)
+
+    where_the_opening_dates_it = a_window[
+        some_p95s.index(the_first_p95_past_the_openings_bar)
+    ]
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(where_the_opening_dates_it.bucket_id)
         )
 
 
@@ -308,6 +335,35 @@ def test_find_onset_ignores_an_earlier_departure_the_service_recovered_from() ->
         ) \
         .then(
             _the_onset_is(first_bucket_of_the_departure_still_going.bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_find_onset_reads_a_pause_taken_only_once_as_the_end_of_the_run_before_it() -> None:
+    # One clear minute between two runs. A service that keeps taking that pause
+    # is flapping, and its runs are one incident; taken once it is a recovery,
+    # so the incident is the run still going and not the one already over.
+    some_steady_rate = 0.01
+    some_degradation_rate = some_steady_rate * 30
+    a_run_already_over = [some_degradation_rate] * 2
+    a_single_pause = [some_steady_rate]
+    a_run_still_going = [some_degradation_rate] * 3
+    a_window = a_window_of(
+        [some_steady_rate] * CALM_MINUTES
+        + a_run_already_over + a_single_pause + a_run_still_going
+    )
+
+    where_the_run_still_going_began = a_window[-len(a_run_still_going)]
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(where_the_run_still_going_began.bucket_id)
         )
 
 

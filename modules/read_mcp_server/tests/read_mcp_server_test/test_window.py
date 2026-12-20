@@ -16,7 +16,7 @@ import random
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario
 from read_mcp_server.window import (
     ResolvedWindow,
     RetrievalSettings,
@@ -27,6 +27,8 @@ from read_mcp_server.window import (
 from read_mcp_server_test.framework.timestamps import an_iso_minute
 
 MINUTES_IN_A_DAY = 24 * 60
+
+SOME_ALERT_TIME = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
 
 # The windows these resolve against, stated here rather than read from the
 # environment. Every expectation below is arithmetic on these four numbers,
@@ -78,30 +80,32 @@ def test_a_log_window_spans_the_configured_lookback_and_lookahead() -> None:
 
 @pytest.mark.unit
 def test_a_log_window_whose_lookahead_runs_past_now_ends_at_now() -> None:
-    too_recent_alert = _a_minute_ago(CONFIGURED_WINDOWS.log_initial_lookahead_minutes - 1)
-    lookahead_in_the_future = too_recent_alert + timedelta(
-        minutes=CONFIGURED_WINDOWS.log_initial_lookahead_minutes
+    now_before_the_lookahead_ends = SOME_ALERT_TIME + timedelta(
+        minutes=CONFIGURED_WINDOWS.log_initial_lookahead_minutes - 1
     )
 
-    # `now` advances while the test runs, so the assertions are on the bound
-    # rather than on an instant: the end stopped short of the full lookahead,
-    # and did not overshoot into the future. Stopping at "now" is not the span
-    # clamp, so there is nothing to warn the caller about.
+    # Stopping at "now" is not the span clamp, so there is nothing to warn the
+    # caller about.
     Scenario() \
         .given(
-            too_recent_alert, lookahead_in_the_future
+            now_before_the_lookahead_ends
         ) \
         .when(
             lambda: resolve_log_window(
-                alert_time=an_iso_minute(too_recent_alert),
-                settings=CONFIGURED_WINDOWS
+                alert_time=an_iso_minute(SOME_ALERT_TIME),
+                settings=CONFIGURED_WINDOWS,
+                now=lambda: now_before_the_lookahead_ends
             )
         ) \
-        .then(all_of(
-            _the_window_ended_before(lookahead_in_the_future),
-            _the_window_ended_no_later_than_now(),
-            _the_window_was_not_clamped()
-        ))
+        .then(
+            _the_window_resolved_to(ResolvedWindow(
+                start=SOME_ALERT_TIME - timedelta(
+                    minutes=CONFIGURED_WINDOWS.log_initial_lookback_minutes
+                ),
+                end=now_before_the_lookahead_ends,
+                clamped=False
+            ))
+        )
 
 
 @pytest.mark.unit
@@ -260,6 +264,34 @@ def test_a_metrics_window_spans_the_metrics_window_on_both_sides_of_the_alert() 
 
 
 @pytest.mark.unit
+def test_a_metrics_window_that_runs_past_now_ends_at_now() -> None:
+    now_before_the_window_ends = SOME_ALERT_TIME + timedelta(
+        minutes=CONFIGURED_WINDOWS.metrics_window_minutes - 1
+    )
+
+    Scenario() \
+        .given(
+            now_before_the_window_ends
+        ) \
+        .when(
+            lambda: resolve_metrics_window(
+                alert_time=an_iso_minute(SOME_ALERT_TIME),
+                settings=CONFIGURED_WINDOWS,
+                now=lambda: now_before_the_window_ends
+            )
+        ) \
+        .then(
+            _the_window_resolved_to(ResolvedWindow(
+                start=SOME_ALERT_TIME - timedelta(
+                    minutes=CONFIGURED_WINDOWS.metrics_window_minutes
+                ),
+                end=now_before_the_window_ends,
+                clamped=False
+            ))
+        )
+
+
+@pytest.mark.unit
 def test_a_metrics_window_wider_than_the_log_ceiling_is_not_clamped() -> None:
     some_window_start = _an_alert_time()
     window_end_past_only_the_log_ceiling = some_window_start + timedelta(
@@ -327,50 +359,6 @@ def _the_window_resolved_to(expected: ResolvedWindow) -> Assertion[ResolvedWindo
     def assertion(resolved: ResolvedWindow) -> bool:
         if resolved != expected:
             raise AssertionError(f"Expected [{expected}], got [{resolved}].")
-
-        return True
-
-    return assertion
-
-
-def _the_window_ended_before(bound: datetime) -> Assertion[ResolvedWindow]:
-    def assertion(resolved: ResolvedWindow) -> bool:
-        if resolved.end is None:
-            raise AssertionError(f"Expected an end before [{bound}], got none at all.")
-
-        if resolved.end >= bound:
-            raise AssertionError(f"Expected an end before [{bound}], got [{resolved.end}].")
-
-        return True
-
-    return assertion
-
-
-def _the_window_ended_no_later_than_now() -> Assertion[ResolvedWindow]:
-    """That the window does not reach into the future.
-
-    Read at assertion time rather than passed in: `now` advances while the test
-    runs, and a bound captured earlier would be the one instant this cannot be
-    compared against.
-    """
-    def assertion(resolved: ResolvedWindow) -> bool:
-        now = datetime.now(UTC)
-
-        if resolved.end is None:
-            raise AssertionError("Expected an end no later than now, got none at all.")
-
-        if resolved.end > now:
-            raise AssertionError(f"Expected an end no later than [{now}], got [{resolved.end}].")
-
-        return True
-
-    return assertion
-
-
-def _the_window_was_not_clamped() -> Assertion[ResolvedWindow]:
-    def assertion(resolved: ResolvedWindow) -> bool:
-        if resolved.clamped:
-            raise AssertionError("Expected the window not to be reported as clamped.")
 
         return True
 

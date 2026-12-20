@@ -355,6 +355,35 @@ def test_get_metrics_summary_asks_the_source_for_the_window_around_the_alert() -
 
 
 @pytest.mark.unit
+def test_get_metrics_summary_for_a_live_incident_asks_for_the_window_up_to_now() -> None:
+    some_alert_time = _an_alert_time()
+    the_metrics_window = timedelta(minutes=CONFIGURED_WINDOWS.metrics_window_minutes)
+    now_before_the_window_ends = some_alert_time + the_metrics_window - timedelta(minutes=1)
+    metrics_source = _a_mock_metrics_source()
+
+    Scenario() \
+        .given(
+            calling(returning(metrics_source, []))
+        ) \
+        .when(
+            lambda: get_metrics_summary(
+                alert_time=an_iso_minute(some_alert_time),
+                settings=CONFIGURED_WINDOWS,
+                source=metrics_source,
+                series_of=_a_platform_following_nothing(),
+                now=lambda: now_before_the_window_ends
+            )
+        ) \
+        .then(
+            _the_metrics_source_was_asked_for(
+                metrics_source,
+                started_at=some_alert_time - the_metrics_window,
+                ended_at=now_before_the_window_ends
+            )
+        )
+
+
+@pytest.mark.unit
 def test_get_metrics_summary_without_a_window_asks_for_the_span_up_to_now() -> None:
     # A source answers for a window, so "no window" has to become one. The
     # configured span up to now is what an unanchored reader - mitigation,

@@ -37,6 +37,7 @@ from core.events import ActionTaken, IncidentEvent, MitigationResumed, Publisher
 from core.models import (
     Action,
     ActionProgress,
+    Actor,
     AlarmClaim,
     ChangeFound,
     DiscardCacheEntries,
@@ -93,6 +94,7 @@ from orchestrator_test.framework.assertions import (
     the_action_was_dated_from,
     the_action_was_not_taken,
     the_action_was_taken_on,
+    the_agents_invoked_were,
     the_candidate_was_left_untested_because,
     the_candidate_was_tested_and_settled,
     the_claim_was_advanced_to,
@@ -1533,6 +1535,51 @@ def test_a_change_owed_back_is_put_back_in_the_words_it_was_made_with(
 
 
 @pytest.mark.unit
+def test_a_resumed_walk_putting_a_change_back_says_it_invoked_the_mitigator(
+    take: MagicMock,
+    complete_action: MagicMock,
+    record_outcome: MagicMock,
+    acting_for: ports.ActingFor,
+    resuming: ports.Resuming,
+    still_wanted: MagicMock
+) -> None:
+    # The worker that made the change said so before it died. This one calls the
+    # agent in again, to put the change back, and that is a call of its own.
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            an_earlier_claim := an_earlier_attempt_s_claim(
+                nothing_recorded=None,
+                progress=ActionProgress.PUTTING_BACK,
+                undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT,
+                performed_at=SOME_MOMENT_IT_WAS_MADE, put_back_because=SOME_FINDING),
+            an_action_taking_incident := a_resumed_incident(
+                proposing=an_action_with_an_undo_descriptor()
+            )
+        ) \
+        .when(lambda: the_earlier_attempt_resumed(
+            an_action_taking_incident,
+            an_earlier_claim,
+            _collaborators_for(an_action_taking_incident,
+                               take=take,
+                               resuming=resuming,
+                               advance_action=an_advance_nobody_checks(),
+                               owe_a_put_back=an_owing_nobody_checks(),
+                               complete_action=complete_action,
+                               record_outcome=record_outcome,
+                               acting_for=acting_for,
+                               still_wanted=still_wanted,
+                               publisher=published.append,
+                               now=the_clock_at(SOME_NOW)),
+            admission=_the_admission_of(an_action_taking_incident),
+            planned=DONT_CARE_PLAN,
+            refused=None
+        )) \
+        .then(the_agents_invoked_were([Actor.MITIGATION], published))
+
+
+@pytest.mark.unit
 def test_a_change_owed_back_is_recorded_as_the_live_walk_records_its_put_back(
     take: MagicMock,
     complete_action: MagicMock,
@@ -1797,6 +1844,51 @@ def test_a_claimed_change_is_asked_after_on_its_own_plan_before_it_is_taken(
                 f"no longer acting for {THE_ACTION_AN_EARLIER_ATTEMPT_CLAIMED}"
             ])
         ))
+
+
+@pytest.mark.unit
+def test_a_resumed_walk_taking_its_action_again_says_it_invoked_the_mitigator(
+    take: MagicMock,
+    complete_action: MagicMock,
+    record_outcome: MagicMock,
+    acting_for: ports.ActingFor,
+    resuming: ports.Resuming,
+    still_wanted: MagicMock
+) -> None:
+    # Nothing of the earlier worker's change landed, so the agent is called in
+    # to make it, as the live walk calls it.
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            an_earlier_claim := an_earlier_attempt_s_claim(
+                nothing_recorded=None,
+                planned=THE_PLAN_THE_ROW_KEPT),
+            calling(lambda: _nothing_of_it_landed(resuming)),
+            calling(lambda: the_action_came_back(take, Verdict.CONFIRMED)),
+            an_action_taking_incident := a_resumed_incident(
+                proposing=an_action_with_an_undo_descriptor()
+            )
+        ) \
+        .when(lambda: the_earlier_attempt_resumed(
+            an_action_taking_incident,
+            an_earlier_claim,
+            _collaborators_for(an_action_taking_incident,
+                               take=take,
+                               resuming=resuming,
+                               advance_action=an_advance_nobody_checks(),
+                               owe_a_put_back=an_owing_nobody_checks(),
+                               complete_action=complete_action,
+                               record_outcome=record_outcome,
+                               acting_for=acting_for,
+                               still_wanted=still_wanted,
+                               publisher=published.append,
+                               now=the_clock_at(SOME_NOW)),
+            admission=_the_admission_of(an_action_taking_incident),
+            planned=DONT_CARE_PLAN,
+            refused=None
+        )) \
+        .then(the_agents_invoked_were([Actor.MITIGATION], published))
 
 
 @pytest.mark.unit
@@ -2880,6 +2972,52 @@ def test_a_change_told_as_made_and_still_argus_s_is_watched_and_recorded(
             the_walk_goes_on(),
             _the_walk_carries(SOME_MOMENT_IT_WAS_MADE)
         ))
+
+
+@pytest.mark.unit
+def test_a_resumed_walk_watching_a_change_already_made_says_it_invoked_the_mitigator(
+    take: MagicMock,
+    complete_action: MagicMock,
+    record_outcome: MagicMock,
+    acting_for: ports.ActingFor,
+    resuming: ports.Resuming,
+    still_wanted: MagicMock
+) -> None:
+    # The change stands and nobody watched it out, so the agent is called in for
+    # the watch alone.
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            an_earlier_claim := an_earlier_attempt_s_claim(
+                nothing_recorded=None,
+                planned=THE_PLAN_THE_ROW_KEPT, progress=ActionProgress.PERFORMED,
+                undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT, performed_at=SOME_MOMENT_IT_WAS_MADE),
+            calling(lambda: _it_was_found(resuming, ChangeFound(still_argus_s=True))),
+            calling(lambda: _the_watch_came_back(resuming, an_outcome(Verdict.CONFIRMED))),
+            an_action_taking_incident := a_resumed_incident(
+                proposing=an_action_with_an_undo_descriptor()
+            )
+        ) \
+        .when(lambda: the_earlier_attempt_resumed(
+            an_action_taking_incident,
+            an_earlier_claim,
+            _collaborators_for(an_action_taking_incident,
+                               take=take,
+                               resuming=resuming,
+                               advance_action=an_advance_nobody_checks(),
+                               owe_a_put_back=an_owing_nobody_checks(),
+                               complete_action=complete_action,
+                               record_outcome=record_outcome,
+                               acting_for=acting_for,
+                               still_wanted=still_wanted,
+                               publisher=published.append,
+                               now=the_clock_at(SOME_NOW)),
+            admission=_the_admission_of(an_action_taking_incident),
+            planned=DONT_CARE_PLAN,
+            refused=None
+        )) \
+        .then(the_agents_invoked_were([Actor.MITIGATION], published))
 
 
 @pytest.mark.unit

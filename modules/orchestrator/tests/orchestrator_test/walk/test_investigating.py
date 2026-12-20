@@ -26,7 +26,7 @@ store being reachable at the instant it asked.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 from unittest.mock import ANY, MagicMock, create_autospec
 
@@ -41,9 +41,8 @@ from argus_testkit import (
     nothing_was_collected,
     one_record_was_logged,
 )
-from core import to_iso
+from core import parse_iso, to_iso
 from core.events import (
-    AgentInvoked,
     AlarmDisproven,
     CandidatesReordered,
     FlagChangesRetrieved,
@@ -97,6 +96,7 @@ from orchestrator.walk.state import (
 from orchestrator_test.framework.assertions import (
     assert_that,
     it_was_handed_the_receipts_of,
+    the_agents_invoked_were,
     the_result_at,
     the_result_is,
     the_route_is,
@@ -889,6 +889,114 @@ def test_a_later_round_is_handed_the_onset_the_first_round_established(
         ) \
         .then(
             _the_investigation_was_told("established_onset", some_onset, investigate)
+        )
+
+
+@pytest.mark.unit
+def test_the_round_that_dates_the_incident_keeps_its_onset(
+    investigate: MagicMock, record_hypothesis: MagicMock,
+    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+) -> None:
+    # What every later step is dated from: the next round is handed it, the gate
+    # and the Mitigator judge by it, and a resumed walk asks whether the metrics
+    # still reach back to it.
+    some_onset = EstablishedOnset(minute="2026-10-13T12:16:00Z",
+                                  how_known=HowTheMinuteIsKnown.MEASURED)
+    an_investigating_incident = _an_investigating_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_dated_the_incident(
+                investigate, some_onset,
+                a_determined_hypothesis(an_investigating_incident.incident_id)))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident,
+                                      investigate=investigate,
+                                      recall_similar=_nothing_like_it_has_happened(),
+                                      record_hypothesis=record_hypothesis,
+                                      fetch_flag_changes=fetch_flag_changes,
+                                      fetch_dependencies=fetch_dependencies)
+        ) \
+        .then(
+            the_result_at("onset", some_onset)
+        )
+
+
+@pytest.mark.unit
+def test_a_round_blames_no_deploy_made_after_the_onset_it_found(
+    investigate: MagicMock, record_hypothesis: MagicMock,
+    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock,
+    fetch_deployments: MagicMock
+) -> None:
+    # The state holds no onset until this round returns, so its candidates are
+    # judged by the one it just found. The deploy that changed the file the first
+    # candidate blames went out after it, so no rollback answers that candidate,
+    # and the rollback an earlier incident refuted is no reason to try it last.
+    the_deploy = a_deployment()
+    some_changed_file = "src/io_shop/purchase_ledger.py"
+    what_the_deploy_changed = DeploymentChanges(
+        sides=[Side(files=[FileRead(path=some_changed_file, status="modified")])],
+        lists_every_file=True)
+    an_onset_before_the_deploy = EstablishedOnset(
+        minute=to_iso(parse_iso(the_deploy.occurred_at) - timedelta(minutes=10)),
+        how_known=HowTheMinuteIsKnown.MEASURED)
+    an_investigating_incident = _an_investigating_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_dated_the_incident(
+                investigate, an_onset_before_the_deploy,
+                a_corruption_blamed_on(an_investigating_incident.incident_id, some_changed_file),
+                a_candidate_blaming(an_investigating_incident.incident_id, ANOTHER_FLAG),
+                deployment_changes={the_deploy.reference: what_the_deploy_changed}))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident,
+                                      investigate=investigate,
+                                      recall_similar=_an_earlier_incident_that_refuted(
+                                          rolling_back(SOME_SERVICE)),
+                                      record_hypothesis=record_hypothesis,
+                                      fetch_flag_changes=fetch_flag_changes,
+                                      fetch_dependencies=fetch_dependencies,
+                                      fetch_deployments=fetch_deployments)
+        ) \
+        .then(_the_candidates_are_about([some_changed_file, ANOTHER_FLAG]))
+
+
+@pytest.mark.unit
+def test_a_later_round_keeps_the_onset_the_first_round_established(
+    investigate: MagicMock, record_hypothesis: MagicMock,
+    fetch_flag_changes: MagicMock, fetch_dependencies: MagicMock
+) -> None:
+    # The walk's own hold on it, whatever an investigation hands back. The
+    # Investigator hands back the onset it was handed; one measured again, off a
+    # window Argus has since acted on, would be what followed the action, and
+    # everything dated from the onset would move with it.
+    the_first_rounds_onset = EstablishedOnset(minute="2026-10-13T12:16:00Z",
+                                              how_known=HowTheMinuteIsKnown.MEASURED)
+    a_later_onset = EstablishedOnset(minute="2026-10-13T12:41:00Z",
+                                     how_known=HowTheMinuteIsKnown.MEASURED)
+    a_second_round = _an_investigating_incident().model_copy(
+        update={"history": WhatWasLearnt(onset=the_first_rounds_onset)}
+    )
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_dated_the_incident(
+                investigate, a_later_onset,
+                a_determined_hypothesis(a_second_round.incident_id)))
+        ) \
+        .when(
+            lambda: investigator_node(a_second_round,
+                                      investigate=investigate,
+                                      recall_similar=_nothing_like_it_has_happened(),
+                                      record_hypothesis=record_hypothesis,
+                                      fetch_flag_changes=fetch_flag_changes,
+                                      fetch_dependencies=fetch_dependencies)
+        ) \
+        .then(
+            the_result_at("onset", the_first_rounds_onset)
         )
 
 
@@ -1935,7 +2043,7 @@ def test_the_graph_says_when_it_invokes_the_investigator(
                                       fetch_dependencies=fetch_dependencies,
                                       publisher=published.append)
         ) \
-        .then(_the_agents_invoked_were([Actor.INVESTIGATOR], published))
+        .then(the_agents_invoked_were([Actor.INVESTIGATOR], published))
 
 
 @pytest.mark.unit
@@ -2650,6 +2758,17 @@ def _the_investigation_returned(investigate: MagicMock,
     )
 
 
+def _the_investigation_dated_the_incident(
+        investigate: MagicMock,
+        onset: EstablishedOnset,
+        *candidates: Hypothesis,
+        deployment_changes: dict[str, DeploymentChanges] | None = None) -> None:
+    investigate.return_value = investigation_agent.Findings(
+        candidates=list(candidates), already_read=[], onset=onset,
+        deployment_changes=deployment_changes or {}
+    )
+
+
 def _the_investigation_recorded_the_placement(investigate: MagicMock,
                                               placement: RecordedPlacement,
                                               *candidates: Hypothesis) -> None:
@@ -2770,21 +2889,6 @@ def _the_investigation_was_told(field: str,
             raise AssertionError(
                 f"Expected the investigation to be told [{field}] = {expected}, "
                 f"it was told {told}"
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_agents_invoked_were(expected: list[Actor],
-                             published: list[IncidentEvent]) -> Assertion[object]:
-    def assertion(dont_care_result: object) -> bool:
-        invoked = [event.agent for event in published
-                   if isinstance(event, AgentInvoked)]
-        if invoked != expected:
-            raise AssertionError(
-                f"Expected {expected} to have been announced, got {invoked}"
             )
 
         return True

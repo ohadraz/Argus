@@ -58,6 +58,7 @@ from core.models import (
     FLAG_PROVIDER,
     Action,
     ActionProgress,
+    Actor,
     AlreadyClaimed,
     Claimed,
     DiscardCacheEntries,
@@ -104,6 +105,7 @@ from orchestrator_test.framework.assertions import (
     the_action_was_dated_from,
     the_action_was_not_taken,
     the_action_was_taken_on,
+    the_agents_invoked_were,
     the_candidate_was_left_untested_because,
     the_candidate_was_tested_and_settled,
     the_claim_was_advanced_to,
@@ -1145,6 +1147,45 @@ def test_the_moment_an_action_was_taken_travels_with_the_walk(
                                       still_wanted=still_wanted,
                                       publisher=published.append)) \
         .then(_the_walk_carries_the_moment_the_action_was_announced(published))
+
+
+@pytest.mark.unit
+def test_the_graph_says_when_it_invokes_the_mitigator(
+    take: MagicMock,
+    record_action: MagicMock,
+    complete_action: MagicMock,
+    record_outcome: MagicMock,
+    already_taken: MagicMock,
+    acting_for: ports.ActingFor,
+    still_wanted: MagicMock
+) -> None:
+    # The line the timeline and the write-up name the agent by. Without it an
+    # action appears on both that nobody was called in to take.
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            calling(lambda: _this_walk_holds_the_claim(record_action)),
+            calling(lambda: the_action_came_back(take, Verdict.CONFIRMED)),
+            an_action_taking_incident := a_mitigating_incident(
+                proposing=_a_rollback_action()
+            )
+        ) \
+        .when(lambda: mitigation_node(an_action_taking_incident,
+                                      take=take,
+                                      plan_action=_a_plan_nobody_checks(),
+                                      resuming=resuming_nobody_checks(),
+                                      advance_action=an_advance_nobody_checks(),
+                                      owe_a_put_back=an_owing_nobody_checks(),
+                                      record_action=record_action,
+                                      complete_action=complete_action,
+                                      record_outcome=record_outcome,
+                                      already_taken=already_taken,
+                                      acting_for=acting_for,
+                                      resume=_a_resume_nobody_checks(),
+                                      still_wanted=still_wanted,
+                                      publisher=published.append)) \
+        .then(the_agents_invoked_were([Actor.MITIGATION], published))
 
 
 @pytest.mark.unit

@@ -6,8 +6,8 @@ from unittest.mock import MagicMock, call
 
 from argus_testkit import Assertion, Kept
 from core.autonomy import Admitted
-from core.events import ActionTaken, IncidentEvent
-from core.models import Action, ActionProgress, Hypothesis, Planned, UndoDescriptor
+from core.events import ActionTaken, AgentInvoked, IncidentEvent
+from core.models import Action, ActionProgress, Actor, Hypothesis, Planned, UndoDescriptor
 from core.replay import CallType, Replay, ReplayEntry
 from orchestrator.walk import ports
 from orchestrator.walk.deltas import StateDelta
@@ -247,6 +247,25 @@ def the_walk_goes_on() -> Assertion[StateDelta]:
     """No ending reported: the verdict leaves the walk to its next candidate,
     and the row is what says which verdict it was."""
     return the_ending_reported_is(None)
+
+
+def the_agents_invoked_were(expected: list[Actor],
+                            published: list[IncidentEvent]) -> Assertion[object]:
+    """Every agent the walk said it called in, in the order it said so.
+
+    Whole rather than `in`, so an agent announced twice is two lines on the
+    incident's timeline and fails here.
+    """
+    def assertion(dont_care_result: object) -> bool:
+        invoked = [event.agent for event in published if isinstance(event, AgentInvoked)]
+        if invoked != expected:
+            raise AssertionError(
+                f"Expected {expected} to have been announced as called in, got {invoked}"
+            )
+
+        return True
+
+    return assertion
 
 
 def no_action_was_announced(published: list[IncidentEvent]) -> Assertion[StateDelta]:

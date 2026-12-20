@@ -147,7 +147,7 @@ def get_metrics_summary(alert_time: str | None = None,
     window is read as it would be for no rule at all.
     """
     window = resolve_metrics_window(
-        alert_time, window_start, window_end, settings=settings
+        alert_time, window_start, window_end, settings=settings, now=now
     )
     rule_series = series_of(rule) if rule is not None else None
 
