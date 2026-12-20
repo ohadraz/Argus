@@ -28,7 +28,7 @@ Always via `uv run ...` (uses the workspace `.venv`, no manual activation needed
 - `uv run python -m nox -s lint` - ruff check, whole repo
 - `uv run python -m nox -s guard_layering` - import-linter over the contracts in the root `pyproject.toml`, then `scripts/guard_layering.py` for what import-linter cannot see: vendor names outside their adapter, each root's imports against its extra, environment reads outside `apps`, the kernel's own dependencies, and the kernel's front doors over every suite. A broken contract prints the import chain that broke it. What each contract holds is in `docs/workspace-map.md`, under Guards.
 - `uv run python -m nox -s typecheck` - mypy over `modules/` and `tests/` alike; a test is code, and an assertion about a type is worth as much as the type
-- `uv run python -m nox -s "test_module(module='<name>')"` - one module's unit and integration tests, isolated deps
+- `uv run python -m nox -s "test_module(module='<name>')"` - one module's unit, component and integration tests; an import it never declared is refused in CI alone, where nothing else is installed
 - `uv run python -m nox -s unit` - every `unit` test in one process, no containers: the fast check while working
 - `uv run python -m nox -s test_all` - every module's full test suite
 - `uv run python -m nox -s contract` - the free contract tests (Slack, GitHub, Stripe, Frankfurter, Prometheus, the shop); `paid_contract` is the Anthropic one, which spends tokens

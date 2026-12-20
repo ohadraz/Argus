@@ -274,10 +274,12 @@ def test_module(session: nox.Session, module: str) -> None:
     for one module, or `-s test_module` for all of them. The parametrization
     has to be named: a trailing `-- <name>` becomes `session.posargs`, which
     this session never reads, so it would silently run every module.
-    Runs that module's `unit`, `component` and `integration` tests in isolation, using
-    only its own declared dependencies (via `uv run --package`). `component` is in the
-    filter rather than left to `test_all`: a marker a session does not select is a
-    marker whose tests quietly never run.
+    Runs that module's `unit`, `component` and `integration` tests, asking for its own
+    declared dependencies and no others (via `uv run --package`). That refuses an
+    import the module never declared only where nothing else is installed, as in CI:
+    uv removes nothing a developer's `.venv` already holds, so there it passes.
+    `component` is in the filter rather than left to `test_all`: a marker a session
+    does not select is a marker whose tests quietly never run.
 
     Runs against a database, a vector store and a cache store of this module's
     own - in this checkout, at ports drawn for this run (`_the_places_for`)
