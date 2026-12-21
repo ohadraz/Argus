@@ -1,14 +1,17 @@
 """The Slack double, and nothing else.
 
-A component test runs the adapter entire - the client it builds, the arguments
+A case of the adapter on its wire runs it entire - the client it builds, the arguments
 the SDK encodes, the answer it parses - and stands in for only what it cannot
 be: Slack. The double is what the suites everywhere else already point at, so
 what is exercised here is the same adapter the demo runs, reached the same way.
 
 In a thread rather than a container, because it is a Python app and not a
 service: the SDK needs a real port to talk to, and that is the whole of what
-the double requires. Emptied after each test so that messages left by one test
-do not read back as another test's.
+the double requires. Emptied after each case that names it, so that messages
+left by one case do not read back as another's.
+
+Started only for a case that names it, so the suite's unit cases start
+nothing.
 """
 
 from __future__ import annotations
@@ -36,8 +39,8 @@ _LOOPBACK = "127.0.0.1"
 _ANY_FREE_PORT = 0
 
 
-@pytest.fixture(scope="session", autouse=True)
-def slack() -> Iterator[str]:
+@pytest.fixture(scope="session")
+def slack_serving() -> Iterator[str]:
     """The double, listening for the whole suite and stopped after it.
 
     On a socket bound here, to a port the operating system hands out, and handed
@@ -61,18 +64,15 @@ def slack() -> Iterator[str]:
         listening.close()
 
 
-@pytest.fixture(autouse=True)
-def nothing_left_posted(slack: str) -> Iterator[None]:
-    """Empties the double after each test, so the next reads back only its own
-    messages.
+@pytest.fixture
+def slack(slack_serving: str) -> Iterator[str]:
+    """The double's address, for a case that names it, and the double
+    emptied after that case - after rather than before, so a case leaves it as
+    it found it, and what a failed case posted is still there to read while the
+    failure is."""
+    yield slack_serving
 
-    After rather than before, so a test leaves the double as it found it - the
-    last test of the suite included - and what a failed test posted is still
-    there to read while the failure is.
-    """
-    yield
-
-    httpx2.post(f"{slack}/double-control/reset").raise_for_status()
+    httpx2.post(f"{slack_serving}/double-control/reset").raise_for_status()
 
 
 def _once_it_answers(serving: threading.Thread, base_url: str) -> None:

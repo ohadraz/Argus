@@ -100,7 +100,21 @@ with no database and no marker cost. It lives in
 than for a source module, and it is where the real end-to-end figures are
 asserted - the arithmetic actually reaching the actual document.
 
-It is `integration` only if it spans two packages.
+Spanning two packages does not make it `integration`. That marker is for the code
+whose job is talking to a third party, run against a live one or a stand-in on
+its wire - a repository against postgres, an adapter against its vendor's double.
+Argus's own processes are never third parties: a client against Argus's own
+server is `component`, as is a package that needs postgres running beneath it, and
+so are several of Argus's packages joined where the case is about Argus's own
+logic, whatever runs beneath them. Those live in root `tests/integration/`, and
+each case there is marked by what it is about: one about the code that talks to
+the third party - the write tier's hold on a Postgres session, a large answer
+carried through two adapters' wires, a total the replay repository's SQL makes -
+is `integration`. A port suite's case asks each adapter beside the in-memory
+double, and is `integration` when any of them is stood up against its party,
+live or a stand-in on its wire; a case of the double alone is `unit`. A port
+suite sits at its suite's root, beside the adapters' wire suites, never in
+`component/`.
 
 ## When a signature grows past readable, group the parameters that travel together
 

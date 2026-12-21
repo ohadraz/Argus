@@ -174,7 +174,7 @@ def _what_each_delivery_says() -> list[Any]:
     ]
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_platform_is_named_as_its_references_are_filed(stand_up: _StandsUp,
                                                            slack: str) -> None:
@@ -186,7 +186,7 @@ def test_the_platform_is_named_as_its_references_are_filed(stand_up: _StandsUp,
         .then(the_answer_was(THE_NAME))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("said", _what_each_delivery_says())
 def test_a_delivery_signed_just_now_is_what_it_says(stand_up: _StandsUp,
@@ -199,7 +199,7 @@ def test_a_delivery_signed_just_now_is_what_it_says(stand_up: _StandsUp,
         .then(the_answer_was(said))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_delivery_of_something_argus_does_not_act_on_is_irrelevant(stand_up: _StandsUp,
                                                                      slack: str) -> None:
@@ -213,7 +213,7 @@ def test_a_delivery_of_something_argus_does_not_act_on_is_irrelevant(stand_up: _
         .then(_it_is_irrelevant())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("signed_with", "at", "altered"), [
     pytest.param(SOME_OTHER_SECRET, NOW, False, id="signed-with-another-secret"),
@@ -238,7 +238,7 @@ def test_a_delivery_the_platform_did_not_sign_just_now_as_it_arrived_is_unverifi
         .then(an_error_was_raised(ChatDeliveryUnverified))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_delivery_carrying_no_signature_is_unverified(stand_up: _StandsUp, slack: str) -> None:
     Scenario() \
@@ -249,7 +249,7 @@ def test_a_delivery_carrying_no_signature_is_unverified(stand_up: _StandsUp, sla
         .then(an_error_was_raised(ChatDeliveryUnverified))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_platform_holding_no_secret_refuses_even_a_delivery_signed_with_none(
     stand_up: _StandsUp, slack: str
@@ -264,7 +264,7 @@ def test_a_platform_holding_no_secret_refuses_even_a_delivery_signed_with_none(
         .then(an_error_was_raised(ChatDeliveryUnverified))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("body", [
     # A lead byte with no continuation: no UTF-8, and no byte-order mark that
@@ -286,7 +286,7 @@ def test_a_delivery_signed_just_now_in_none_of_the_platforms_shapes_is_unreadabl
         .then(an_error_was_raised(ChatDeliveryUnreadable))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("person_id", "named"), [
     pytest.param(SOME_PERSON, SOME_NAME, id="held-and-named"),
@@ -306,7 +306,7 @@ def test_a_person_is_named_as_the_platform_names_them(stand_up: _StandsUp,
         .then(the_answer_was(named))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_nobody_is_named_by_a_platform_nothing_reaches(stand_up: _StandsUp, slack: str) -> None:
     # `None` rather than a failure: a workspace that cannot say who somebody is
@@ -320,7 +320,7 @@ def test_nobody_is_named_by_a_platform_nothing_reaches(stand_up: _StandsUp, slac
         .then(the_answer_was(None))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("thread", "offer"), [
     pytest.param(None, None, id="to-the-channel"),
@@ -340,7 +340,7 @@ def test_a_post_lands_and_is_answered_with_its_message(stand_up: _StandsUp,
         .then(_it_landed())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_rewrite_of_a_message_posted_earlier_lands_as_that_message(stand_up: _StandsUp,
                                                                      slack: str) -> None:
@@ -351,7 +351,7 @@ def test_a_rewrite_of_a_message_posted_earlier_lands_as_that_message(stand_up: _
         .then(the_answer_was(Posted(message=message)))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_rewrite_of_a_message_never_posted_is_refused_and_not_worth_another_go(
     stand_up: _StandsUp, slack: str
@@ -362,7 +362,7 @@ def test_a_rewrite_of_a_message_never_posted_is_refused_and_not_worth_another_go
         .then(_it_did_not_land(worth_another_go=False))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("refusal", [
     pytest.param(Refusal(why="some_throttle", worth_another_go=True), id="a-throttle"),
@@ -388,7 +388,7 @@ EVERY_WRITE = pytest.mark.parametrize("write", [
 ])
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @EVERY_WRITE
 def test_a_write_to_a_platform_nothing_reaches_lands_nothing_and_is_worth_another_go(

@@ -62,7 +62,7 @@ PULLS_FIELD: Final = "pulls"
 BRANCHES_FIELD: Final = "branches"
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_a_code_fix_step_run_again_proposes_the_fix_its_first_attempt_claimed(
     anthropic_double: httpx2.Client, github_double: httpx2.Client
 ) -> None:

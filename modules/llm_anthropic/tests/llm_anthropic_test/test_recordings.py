@@ -47,7 +47,7 @@ OK: Final = 200
 type Read = list[ToolCall] | Exception
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_every_stored_answer_asking_for_a_tool_reads_as_the_calls_it_holds() -> None:
     stored = _the_recordings_asking_for_a_tool()
 

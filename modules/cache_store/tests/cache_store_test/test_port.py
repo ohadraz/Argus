@@ -70,7 +70,7 @@ def the_store(redis_url: str) -> str:
     return redis_url
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_endpoint_is_the_address_the_store_is_dialled_at(stand_up: _StandsUp,
                                                              redis: Redis,
@@ -81,7 +81,7 @@ def test_the_endpoint_is_the_address_the_store_is_dialled_at(stand_up: _StandsUp
         .then(the_answer_was(the_store))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_count_is_of_the_named_keys_the_store_held_each_once(stand_up: _StandsUp,
                                                                  redis: Redis,
@@ -95,7 +95,7 @@ def test_the_count_is_of_the_named_keys_the_store_held_each_once(stand_up: _Stan
         .then(the_answer_was(len((SOME_KEY, SOME_OTHER_KEY))))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_named_keys_go_and_every_other_stays(stand_up: _StandsUp, redis: Redis,
                                                  the_store: str) -> None:
@@ -108,7 +108,7 @@ def test_the_named_keys_go_and_every_other_stays(stand_up: _StandsUp, redis: Red
         .then(the_answer_was(len((A_THIRD_KEY,))))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("an_endpoint", [
     pytest.param(None, id="a-store-there"),
@@ -124,7 +124,7 @@ def test_naming_nothing_asks_the_store_nothing_and_none_go(stand_up: _StandsUp, 
         .then(the_answer_was(0))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_store_nothing_reaches_is_not_reached(stand_up: _StandsUp, redis: Redis) -> None:
     # Said apart from a store lost once the discard was on its way, because
@@ -136,7 +136,7 @@ def test_a_store_nothing_reaches_is_not_reached(stand_up: _StandsUp, redis: Redi
         .then(an_error_was_raised(StoreNotReached))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 def test_the_double_holds_what_is_left_for_a_suite_to_read() -> None:
     Scenario() \
         .given(store := InMemoryCache(CacheState(endpoint=DONT_CARE_ENDPOINT,
@@ -146,7 +146,7 @@ def test_the_double_holds_what_is_left_for_a_suite_to_read() -> None:
         .then(the_answer_was((SOME_OTHER_KEY,)))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 def test_the_double_refuses_a_key_held_twice() -> None:
     # A store holds one entry under a key.
     Scenario() \

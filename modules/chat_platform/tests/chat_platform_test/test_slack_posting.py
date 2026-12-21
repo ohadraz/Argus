@@ -1,8 +1,9 @@
 """What Argus says in Slack, in Slack's own markup, and the one request whose
 arguments matter more than its outcome.
 
-Most of posting is asserted through the real SDK against the double, in the
-component suite. Two things cannot be. A line's markup is a pure function of
+Most of posting is asserted through the real SDK against the double, in
+`test_port.py`, `test_posting.py` and `test_when_slack_says_no.py`. Two
+things cannot be. A line's markup is a pure function of
 the line, and needs no workspace to say what it comes out as. And a rewrite
 takes a message's blocks away by naming an empty list, where leaving them out
 would have the same outcome only because the text is given too - Slack's rule,

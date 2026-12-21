@@ -189,7 +189,7 @@ EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
 ])
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_provider_is_named_as_telemetry_files_its_calls(stand_up: _StandsUp,
                                                             stand_in: str) -> None:
@@ -199,7 +199,7 @@ def test_the_provider_is_named_as_telemetry_files_its_calls(stand_up: _StandsUp,
         .then(the_answer_was(THE_NAME))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("given", [
     pytest.param(_a_turn(SOME_WORDS), id="words"),
@@ -224,7 +224,7 @@ def test_a_turn_is_answered_as_the_model_gave_it(stand_up: _StandsUp, stand_in: 
         .then(the_answer_was(given))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_conversation_carrying_an_earlier_exchange_is_answered(stand_up: _StandsUp,
                                                                  stand_in: str) -> None:
@@ -241,7 +241,7 @@ def test_a_conversation_carrying_an_earlier_exchange_is_answered(stand_up: _Stan
         .then(the_answer_was(the_answer_after_it))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("given", "raised"), [
     pytest.param(Refusing(billed=_billed()), ModelRefused, id="a-refusal"),
@@ -261,7 +261,7 @@ def test_an_answer_the_model_did_not_give_is_raised_with_what_it_was_billed(
         .then(_raised_billed(raised, given.billed))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_request_rejected_as_asked_is_said_in_the_providers_words(stand_up: _StandsUp,
                                                                     stand_in: str) -> None:
@@ -271,7 +271,7 @@ def test_a_request_rejected_as_asked_is_said_in_the_providers_words(stand_up: _S
         .then(_rejected_saying(SOME_REASON_FOR_REJECTING))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_provider_nothing_reaches_is_unavailable(stand_up: _StandsUp, stand_in: str,
                                                    nowhere: anthropic.Anthropic) -> None:
@@ -281,7 +281,7 @@ def test_a_provider_nothing_reaches_is_unavailable(stand_up: _StandsUp, stand_in
         .then(an_error_was_raised(ModelUnavailable))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("within", [NO_TIME, -SOME_SECONDS], ids=["none-left", "overdrawn"])
 def test_a_question_given_no_time_is_out_of_time(stand_up: _StandsUp, stand_in: str,
@@ -293,7 +293,7 @@ def test_a_question_given_no_time_is_out_of_time(stand_up: _StandsUp, stand_in: 
         .then(an_error_was_raised(OutOfTime))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("within", [NO_TIME, -SOME_SECONDS], ids=["none-left", "overdrawn"])
 def test_a_question_given_no_time_takes_no_answer(stand_up: _StandsUp, stand_in: str,
@@ -309,7 +309,7 @@ def test_a_question_given_no_time_takes_no_answer(stand_up: _StandsUp, stand_in:
         .then(the_answer_was(_a_turn(SOME_WORDS)))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_an_answer_slower_than_the_time_given_is_out_of_time(stand_up: _StandsUp,
                                                              stand_in: str) -> None:
@@ -321,7 +321,7 @@ def test_an_answer_slower_than_the_time_given_is_out_of_time(stand_up: _StandsUp
         .then(an_error_was_raised(OutOfTime))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 @pytest.mark.parametrize(("max_tokens", "room"), [
     pytest.param(SOME_ROOM, SOME_ROOM, id="the-callers"),
     pytest.param(None, THE_ROOM_IT_GIVES, id="the-policys")
@@ -336,7 +336,7 @@ def test_the_double_keeps_each_question_with_the_room_it_was_given(max_tokens: i
                                     tools=(SOME_TOOL,), room=room)]))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 def test_the_double_keeps_each_question_as_it_stood_when_asked() -> None:
     # A loop appends each turn, and what the model is told next, to the list it
     # asked with: a question kept by reference would hold the conversation after it.
@@ -356,7 +356,7 @@ def test_the_double_keeps_each_question_as_it_stood_when_asked() -> None:
         .then(the_answer_was(tuple(SOME_QUESTION)))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 @pytest.mark.parametrize("answers", [
     pytest.param((_a_turn("", SOME_CALL, SOME_CALL),), id="two-calls-under-one-id"),
     pytest.param((_a_turn("", SOME_CALL), _a_turn("", SOME_CALL)),
@@ -374,7 +374,7 @@ def test_the_double_refuses_a_seed_no_model_could_answer_with(
         .then(an_error_was_raised(ValueError))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 @pytest.mark.parametrize(("answers", "policy"), [
     pytest.param((), A_POLICY, id="no-answer-left"),
     pytest.param((_a_turn("", SOME_CALL, SOME_OTHER_CALL),), A_POLICY_ALLOWING_ONE_CALL,
@@ -394,7 +394,7 @@ def test_the_double_says_a_question_its_seed_could_not_answer_is_the_cases_mista
         .then(an_error_was_raised(AssertionError))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 @pytest.mark.parametrize("within", [SOME_SECONDS, None], ids=["time-enough", "no-bound"])
 def test_the_double_gives_a_slow_answer_to_a_question_with_time_for_it(
         within: float | None) -> None:
@@ -410,7 +410,7 @@ def test_the_double_gives_a_slow_answer_to_a_question_with_time_for_it(
         .then(the_answer_was(some_turn))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 def test_the_double_refuses_an_answer_that_takes_no_time_as_slow() -> None:
     Scenario() \
         .when(attempting(lambda: InMemoryModel(ModelState(

@@ -63,7 +63,7 @@ def double() -> Iterator[httpx2.Client]:
         control.post("/double-control/reset").raise_for_status()
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_an_investigations_calls_reach_the_replay_log(
     double: httpx2.Client
 ) -> None:
@@ -106,7 +106,7 @@ def test_an_investigations_calls_reach_the_replay_log(
             )
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_an_investigation_that_records_nowhere_still_investigates(
     double: httpx2.Client
 ) -> None:

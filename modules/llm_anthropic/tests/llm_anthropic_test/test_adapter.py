@@ -32,7 +32,6 @@ from anthropic.resources import Messages
 from anthropic.types import Message, StopReason, TextBlock, ThinkingBlock
 from argus_testkit import (
     Assertion,
-    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -50,7 +49,6 @@ from core.llm import (
     build_llm_client,
 )
 from core.models import DEFAULT_MAX_OUTPUT_TOKENS, Ask, ModelPolicy, Reasoning, ToolDefinition, Turn
-from core.replay import Replay, ReplayEntry
 from llm_anthropic import (
     API_ERROR_TYPE,
     ASSISTANT_ROLE,
@@ -116,8 +114,8 @@ from llm_anthropic_test.framework.anthropic_world import (
     a_message_of,
     an_error_as_anthropic_writes,
 )
-from llm_anthropic_test.framework.assertions import raised_as_it_came
-from llm_anthropic_test.framework.builders import a_result_then_a_notice
+from llm_anthropic_test.framework.assertions import raised_as_it_came, the_vendor_was_asked_for
+from llm_anthropic_test.framework.builders import a_result_then_a_notice, a_tool_on_offer
 from llm_anthropic_test.framework.llm import (
     a_policy_naming_the_adapters_model,
     an_api_that_answers,
@@ -141,16 +139,6 @@ SOME_OTHER_EFFORT: Final = Reasoning.HIGHER
 DONT_CARE_REQUEST = httpx2.Request("POST", f"https://api.invalid{MESSAGES_PATH}")
 
 
-# A tool to offer, where which tool is not the subject.
-def _a_tool() -> ToolDefinition:
-    return ToolDefinition(
-        name="get_logs",
-        description="Return the service's log lines for a time window.",
-        properties={"window_start": {"type": "string"}},
-        required=["window_start"]
-    )
-
-
 def _what_was_raised_by(client: AnthropicLLMClient,
                         *, within: float | None = None,
                         streamed: bool = False) -> Exception | None:
@@ -159,7 +147,7 @@ def _what_was_raised_by(client: AnthropicLLMClient,
     seconds where asked, and streamed where asked, by asking for more room
     than an unstreamed answer may have."""
     try:
-        client.converse([Ask(text=DONT_CARE_ASKED)], [_a_tool()],
+        client.converse([Ask(text=DONT_CARE_ASKED)], [a_tool_on_offer()],
                         max_tokens=LARGEST_UNSTREAMED_ANSWER + 1 if streamed else None,
                         within=within)
     except Exception as error:
@@ -186,38 +174,6 @@ def _the_request_named(api: Mock, field: str, expected: object) -> Assertion[Tur
         if asked != expected:
             raise AssertionError(f"Expected the request's [{field}] to be [{expected}], "
                                  f"got [{asked}].")
-
-        return True
-
-    return assertion
-
-
-def _the_vendor_was_asked_for(api: Mock, room: int) -> Assertion[Turn]:
-    """That the room the client was given is what reached the API, and the only
-    way it can.
-
-    Read off the call rather than the answer, and off the streamed call
-    specifically. Both halves matter and neither implies the other: a cap above
-    `LARGEST_UNSTREAMED_ANSWER` can only be asked for by streaming - the SDK
-    refuses an unstreamed request that large before sending it, a failure at
-    the first large fix rather than at the first test - and a streamed request
-    carrying the old cap is an agent that still cannot emit a file. The answer
-    looks the same in every one of those cases.
-    """
-    def assertion(_: Turn) -> bool:
-        if not api.messages.stream.called:
-            asked = api.messages.create.call_args
-            raise AssertionError(
-                f"Expected room for [{room}] tokens, which can only be asked for by "
-                f"streaming, and the request was made in one piece asking [{asked}]."
-            )
-
-        given = api.messages.stream.call_args.kwargs.get(MAX_TOKENS_KEY)
-        if given != room:
-            raise AssertionError(
-                f"Expected the agent's own room of [{room}] tokens to reach the API, "
-                f"got [{given}]."
-            )
 
         return True
 
@@ -361,7 +317,8 @@ def test_a_client_the_provider_builds_asks_under_the_policy_it_was_given() -> No
             a_provider := AnthropicProvider(settings_that_reach_no_api(), sdk=an_api)
         ) \
         .when(
-            lambda: a_provider.client(some_policy).converse(dont_care_transcript, [_a_tool()])
+            lambda: a_provider.client(some_policy).converse(dont_care_transcript,
+                                                            [a_tool_on_offer()])
         ) \
         .then(
             all_of(
@@ -554,30 +511,17 @@ def _built_with(api_key: str,
 #
 # The provider, built into a client by the kernel's factory, as a process uses it.
 #
-# Here because nothing else assembles the whole path. The recorder implements the
-# same Protocol as the thing it wraps, and a default declared on one
-# implementation and not the other is invisible from both ends: the agent above
-# still calls two arguments, the adapter below still reads a figure and believes
-# it, and every suite passes while the per-agent cap is discarded one layer down.
-# That is not a hypothetical - it is what happened, and it was the factory's own
-# wiring that nothing drove. These cases build the provider over an SDK stand-in,
-# or one listening on a port of its own; nothing leaves the machine, so they cost
-# no tokens and need no key.
+# Built here over a stand-in listening on a port of its own, which the real
+# SDK reaches; the recorded assembly, over an SDK stand-in, is
+# `component/test_adapter.py`'s. Nothing leaves the machine, so neither costs
+# tokens or needs a key.
 
 
-DONT_CARE_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
 # Whichever model and policy a client is built under, where the case is about
 # something else.
 DONT_CARE_MODEL = "dont-care-model"
 DONT_CARE_POLICY = ModelPolicy(model=DONT_CARE_MODEL)
 DONT_CARE_KEY = "dont-care-key"
-
-# What Code-Fix is configured to get, stated rather than read: the subject here
-# is whether a policy survives the wiring, not what today's deployment sets.
-# Above `LARGEST_UNSTREAMED_ANSWER` by design - an answer that is a whole file
-# can only be asked for by streaming, so the figure and the transport are one
-# fact and a test that checked either alone would pass on half a defect.
-A_WHOLE_FILES_WORTH_OF_ROOM = 128_000
 
 # Where the stand-in listens: this machine, on whichever port is free.
 LOOPBACK: Final = "127.0.0.1"
@@ -587,45 +531,6 @@ CONTENT_TYPE_HEADER: Final = "Content-Type"
 CONTENT_LENGTH_HEADER: Final = "Content-Length"
 JSON_CONTENT_TYPE: Final = "application/json"
 NO_BODY: Final = 0
-
-
-@pytest.mark.integration
-def test_a_recorded_agent_asks_the_vendor_for_the_room_its_policy_gave_it() -> None:
-    # Driven through the whole assembly - factory, recorder, adapter, SDK -
-    # because the defect this exists for lived in none of them and in the
-    # joins. The recorder declared a cap of its own and handed it down; the
-    # adapter reads any figure it is given as the caller's word; and the seam
-    # an agent holds calls with two arguments, so the recorder's figure was
-    # the one supplied every time. A per-agent cap read from configuration was
-    # therefore discarded one layer below where it was set, on every
-    # production conversation there has ever been, and the streaming path was
-    # unreachable.
-    #
-    # Recorded rather than bare, because that is the only shape production
-    # runs in: an unrecorded client would traverse the one path where the
-    # defect could not occur.
-    an_api = an_api_that_answers()
-    a_code_fix_policy = ModelPolicy(model=DONT_CARE_MODEL,
-                                    max_output_tokens=A_WHOLE_FILES_WORTH_OF_ROOM)
-    dont_care_transcript = [Ask(text=DONT_CARE_ASKED)]
-
-    Scenario() \
-        .given(
-            writing_whole_files := build_llm_client(
-                AnthropicProvider(settings_that_reach_no_api(), sdk=an_api),
-                Replay(DONT_CARE_INCIDENT_ID, Kept[ReplayEntry]().take),
-                a_code_fix_policy
-            )
-        ) \
-        .when(
-            # Two arguments, as the loop above one of these has: the room is
-            # nobody's to name up there, which is what made a default declared
-            # here the last word on it.
-            lambda: writing_whole_files.converse(dont_care_transcript, [_a_tool()])
-        ) \
-        .then(
-            _the_vendor_was_asked_for(an_api, A_WHOLE_FILES_WORTH_OF_ROOM)
-        )
 
 
 @pytest.mark.integration
@@ -645,7 +550,7 @@ def test_a_provider_handed_settings_of_its_own_reaches_the_model_where_they_say(
                 )
             ) \
             .when(
-                lambda: a_judge.converse([Ask(text=DONT_CARE_ASKED)], [_a_tool()])
+                lambda: a_judge.converse([Ask(text=DONT_CARE_ASKED)], [a_tool_on_offer()])
             ) \
             .then(
                 _it_was_asked(an_api)
@@ -816,7 +721,7 @@ def test_an_agents_standing_brief_is_sent_as_its_system_prompt() -> None:
             what_this_incident_is_about := Ask(text="Error rate above threshold")
         ) \
         .when(
-            lambda: investigator.converse([what_this_incident_is_about], [_a_tool()])
+            lambda: investigator.converse([what_this_incident_is_about], [a_tool_on_offer()])
         ) \
         .then(
             all_of(
@@ -842,7 +747,7 @@ def test_the_standing_brief_carries_a_breakpoint_of_its_own() -> None:
 
     Scenario() \
         .given(
-            a_tool := _a_tool()
+            a_tool := a_tool_on_offer()
         ) \
         .when(
             lambda: investigator.converse(dont_care_transcript, [a_tool])
@@ -874,7 +779,7 @@ def test_two_incidents_are_told_the_same_thing_to_the_byte() -> None:
         ) \
         .when(
             lambda: [
-                investigator.converse(about_one, [_a_tool()])
+                investigator.converse(about_one, [a_tool_on_offer()])
                 for about_one in two_unrelated_incidents
             ]
         ) \
@@ -897,7 +802,7 @@ def test_an_agent_with_nothing_standing_to_say_sends_no_system_prompt() -> None:
 
     Scenario() \
         .given(
-            a_tool := _a_tool()
+            a_tool := a_tool_on_offer()
         ) \
         .when(
             lambda: a_single_shot_agent.converse(dont_care_transcript, [a_tool])
@@ -1064,7 +969,7 @@ def test_an_agent_whose_answers_must_stream_is_told_the_same_thing() -> None:
 
     Scenario() \
         .given(
-            a_tool := _a_tool()
+            a_tool := a_tool_on_offer()
         ) \
         .when(
             lambda: code_fix.converse(dont_care_transcript, [a_tool])
@@ -1149,7 +1054,7 @@ def test_a_turn_asks_for_what_it_sent_to_be_cached() -> None:
 
     Scenario() \
         .given(
-            a_tool := _a_tool()
+            a_tool := a_tool_on_offer()
         ) \
         .when(
             lambda: investigator.converse(dont_care_transcript, [a_tool])
@@ -1212,7 +1117,7 @@ def test_an_agent_held_to_one_tool_call_per_turn_asks_for_at_most_one() -> None:
 
     Scenario() \
         .given(
-            a_tool := _a_tool()
+            a_tool := a_tool_on_offer()
         ) \
         .when(
             lambda: a_single_shot_agent.converse(dont_care_transcript, [a_tool])
@@ -1235,7 +1140,7 @@ def test_an_agent_not_held_to_one_tool_call_asks_nothing_of_how_many() -> None:
 
     Scenario() \
         .given(
-            a_tool := _a_tool()
+            a_tool := a_tool_on_offer()
         ) \
         .when(
             lambda: an_investigating_agent.converse(dont_care_transcript, [a_tool])
@@ -1261,7 +1166,7 @@ def test_an_agent_whose_answers_must_stream_is_held_to_one_tool_call_too() -> No
 
     Scenario() \
         .given(
-            a_tool := _a_tool()
+            a_tool := a_tool_on_offer()
         ) \
         .when(
             lambda: a_streaming_agent.converse(dont_care_transcript, [a_tool])
@@ -1339,7 +1244,7 @@ def test_a_turn_asks_to_be_told_what_the_model_was_working_through() -> None:
 
     Scenario() \
         .given(
-            a_tool := _a_tool()
+            a_tool := a_tool_on_offer()
         ) \
         .when(
             lambda: investigator.converse(dont_care_transcript, [a_tool])
@@ -1368,7 +1273,7 @@ def test_a_turn_asks_the_model_its_agent_was_given_to_ask() -> None:
 
     Scenario() \
         .given(
-            a_tool := _a_tool()
+            a_tool := a_tool_on_offer()
         ) \
         .when(
             lambda: an_agents_client.converse(dont_care_transcript, [a_tool])
@@ -1401,13 +1306,13 @@ def test_an_answer_too_large_to_arrive_at_once_is_streamed() -> None:
 
     Scenario() \
         .given(
-            a_tool := _a_tool()
+            a_tool := a_tool_on_offer()
         ) \
         .when(
             lambda: writing_whole_files.converse(dont_care_transcript, [a_tool])
         ) \
         .then(
-            _the_vendor_was_asked_for(an_api, LARGEST_UNSTREAMED_ANSWER + 1)
+            the_vendor_was_asked_for(an_api, LARGEST_UNSTREAMED_ANSWER + 1)
         )
 
 
@@ -1428,7 +1333,7 @@ def test_an_answer_that_fits_is_asked_for_in_one_piece() -> None:
 
     Scenario() \
         .given(
-            a_tool := _a_tool()
+            a_tool := a_tool_on_offer()
         ) \
         .when(
             lambda: saying_something_short.converse(dont_care_transcript, [a_tool])
@@ -2757,7 +2662,7 @@ def _an_api_streaming(told_after_the_first_event: list[threading.Event] | None =
 
 
 def _asked(client: AnthropicLLMClient, within: float | None) -> Turn:
-    return client.converse([Ask(text=DONT_CARE_ASKED)], [_a_tool()], within=within)
+    return client.converse([Ask(text=DONT_CARE_ASKED)], [a_tool_on_offer()], within=within)
 
 
 def _the_turn_said(text: str) -> Assertion[Turn]:

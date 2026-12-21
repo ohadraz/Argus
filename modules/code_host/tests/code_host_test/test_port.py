@@ -163,7 +163,7 @@ def _the_double_put_back() -> Iterator[None]:
     GitHubInProcess().put_back()
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_repository_is_the_one_the_host_holds(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -172,7 +172,7 @@ def test_the_repository_is_the_one_the_host_holds(stand_up: _StandsUp) -> None:
         .then(the_answer_was(SOME_REPOSITORY))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_files_at_a_commit_are_every_file_it_holds_and_no_directory(
     stand_up: _StandsUp
@@ -183,7 +183,7 @@ def test_the_files_at_a_commit_are_every_file_it_holds_and_no_directory(
         .then(the_answer_was(sorted(THE_FILES_ON_IT)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_file_at_a_commit_is_what_it_says_there(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -192,7 +192,7 @@ def test_a_file_at_a_commit_is_what_it_says_there(stand_up: _StandsUp) -> None:
         .then(the_answer_was(WITH_A_LINE_REPLACED))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("path", [
     pytest.param(A_FILE_ADDED, id="a file a later commit added"),
@@ -206,7 +206,7 @@ def test_a_path_that_is_no_file_at_a_commit_is_refused(stand_up: _StandsUp, path
         .then(an_error_was_raised(RepositoryUnreadable))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_source_at_a_commit_is_every_file_and_what_each_says(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -215,7 +215,7 @@ def test_the_source_at_a_commit_is_every_file_and_what_each_says(stand_up: _Stan
         .then(the_answer_was(THE_FILES_ON_IT))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_branch_s_head_is_the_commit_it_points_at(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -224,7 +224,7 @@ def test_a_branch_s_head_is_the_commit_it_points_at(stand_up: _StandsUp) -> None
         .then(the_answer_was(A_COMMIT_ON_IT))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("revision", "contained"), [
     pytest.param(A_COMMIT_ON_IT, True, id="the commit it points at"),
@@ -240,7 +240,7 @@ def test_a_branch_contains_its_head_and_every_commit_in_its_history(
         .then(the_answer_was(contained))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("ref", "revision", "contained"), [
     pytest.param(A_COMMIT_ON_IT, A_COMMIT_ON_IT, True, id="the commit itself"),
@@ -261,7 +261,7 @@ def test_a_commit_contains_itself_and_every_commit_in_its_history(
         .then(the_answer_was(contained))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("ask", [
     pytest.param(lambda reads: reads.head_of(NO_SUCH_BRANCH), id="the head of no branch"),
@@ -294,7 +294,7 @@ _THE_NEW_FILE_TAKEN_AWAY = (A_FILE_ADDED, "removed", None, None, ("four", "five"
 _ANOTHER_FILE_APPENDED = (ANOTHER_FILE, "modified", None, None, (), ("gamma",))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("base", "head", "relation", "merge_base", "files", "taken_away"), [
     pytest.param(THE_FIRST_COMMIT, A_COMMIT_ON_IT, Relation.AHEAD, THE_FIRST_COMMIT,
@@ -321,7 +321,7 @@ def test_a_difference_is_what_the_head_changed_since_the_lines_parted_and_what_i
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("base", "head", "paths"), [
     pytest.param(THE_FIRST_COMMIT, A_COMMIT_ON_IT, [A_FILE_ADDED, A_FILE], id="ahead"),
@@ -339,7 +339,7 @@ def test_the_paths_changed_are_every_path_either_line_changed_since_they_parted(
         .then(the_answer_was(sorted(paths)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_fix_is_one_commit_on_its_base_holding_the_base_s_files_with_the_fix_over_them(
     stand_up: _StandsUp
@@ -358,7 +358,7 @@ def test_a_fix_is_one_commit_on_its_base_holding_the_base_s_files_with_the_fix_o
         .then(the_answer_was((A_NEW_BRANCH, {**THE_FIRST_FILES, **A_FIX}, True)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_fix_asked_again_is_the_branch_it_already_wrote(stand_up: _StandsUp) -> None:
     def write_twice() -> tuple[str, bool]:
@@ -375,7 +375,7 @@ def test_a_fix_asked_again_is_the_branch_it_already_wrote(stand_up: _StandsUp) -
         .then(the_answer_was((A_NEW_BRANCH, True)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_branch_holding_other_work_is_refused_and_left_as_it_is(stand_up: _StandsUp) -> None:
     def write_then_read() -> tuple[Exception | None, str]:
@@ -394,7 +394,7 @@ def test_a_branch_holding_other_work_is_refused_and_left_as_it_is(stand_up: _Sta
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_fix_on_a_commit_the_host_does_not_hold_is_refused(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -404,7 +404,7 @@ def test_a_fix_on_a_commit_the_host_does_not_hold_is_refused(stand_up: _StandsUp
         .then(an_error_was_raised(BranchNotWritten))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_proposal_is_a_draft_from_the_branch_onto_the_base(stand_up: _StandsUp) -> None:
     def propose_then_read() -> tuple[str, list[tuple[str, str, str, str, bool]]]:
@@ -420,7 +420,7 @@ def test_a_proposal_is_a_draft_from_the_branch_onto_the_base(stand_up: _StandsUp
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_proposal_asked_again_is_the_one_already_open(stand_up: _StandsUp) -> None:
     def propose_twice() -> tuple[bool, int]:
@@ -435,7 +435,7 @@ def test_a_proposal_asked_again_is_the_one_already_open(stand_up: _StandsUp) -> 
         .then(the_answer_was((True, 1)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("head", "base"), [
     pytest.param(NO_SUCH_BRANCH, SOME_BASE_BRANCH, id="a head that is no branch"),
@@ -450,7 +450,7 @@ def test_a_proposal_between_anything_but_two_branches_is_refused(
         .then(an_error_was_raised(PullRequestNotOpened))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_revision_on_a_host_whose_pages_are_not_known_has_none(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -460,7 +460,7 @@ def test_a_revision_on_a_host_whose_pages_are_not_known_has_none(stand_up: _Stan
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("ask", "failure"), [
     pytest.param(lambda host: host.reads.files_at(THE_FIRST_COMMIT), RepositoryUnreadable,

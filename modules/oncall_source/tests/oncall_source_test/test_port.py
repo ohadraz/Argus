@@ -214,7 +214,7 @@ def _what_each_delivery_says() -> list[Any]:
     ]
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_platform_is_named_as_its_incidents_are_filed(stand_up: _StandsUp,
                                                           pagerduty: str) -> None:
@@ -224,7 +224,7 @@ def test_the_platform_is_named_as_its_incidents_are_filed(stand_up: _StandsUp,
         .then(the_answer_was(THE_NAME))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("said", _what_each_delivery_says())
 def test_a_delivery_signed_with_the_secret_is_what_it_says(stand_up: _StandsUp,
@@ -237,7 +237,7 @@ def test_a_delivery_signed_with_the_secret_is_what_it_says(stand_up: _StandsUp,
         .then(the_answer_was(said))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_delivery_of_something_argus_does_not_act_on_is_irrelevant(stand_up: _StandsUp,
                                                                      pagerduty: str) -> None:
@@ -251,7 +251,7 @@ def test_a_delivery_of_something_argus_does_not_act_on_is_irrelevant(stand_up: _
         .then(_it_is_irrelevant())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("signed_with", "altered"), [
     pytest.param(SOME_OTHER_SECRET, False, id="signed-with-another-secret"),
@@ -272,7 +272,7 @@ def test_a_delivery_the_platform_did_not_sign_as_it_arrived_is_unverified(
         .then(an_error_was_raised(OnCallDeliveryUnverified))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_delivery_carrying_no_signature_is_unverified(stand_up: _StandsUp,
                                                         pagerduty: str) -> None:
@@ -284,7 +284,7 @@ def test_a_delivery_carrying_no_signature_is_unverified(stand_up: _StandsUp,
         .then(an_error_was_raised(OnCallDeliveryUnverified))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_platform_holding_no_secret_refuses_even_a_delivery_signed_with_none(
     stand_up: _StandsUp, pagerduty: str
@@ -299,7 +299,7 @@ def test_a_platform_holding_no_secret_refuses_even_a_delivery_signed_with_none(
         .then(an_error_was_raised(OnCallDeliveryUnverified))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("body", [
     # A lead byte with no continuation: no UTF-8, and no byte-order mark that
@@ -321,7 +321,7 @@ def test_a_delivery_signed_in_none_of_the_platforms_shapes_is_unreadable(
         .then(an_error_was_raised(OnCallDeliveryUnreadable))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("keys", [
     pytest.param((SOME_KEY, SOME_OTHER_KEY), id="carrying-two"),
@@ -336,7 +336,7 @@ def test_an_incidents_keys_are_the_ones_its_senders_stamped(stand_up: _StandsUp,
         .then(_the_keys_were(keys))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_every_incident_carrying_any_key_is_found_once_with_when_it_was_open(
     stand_up: _StandsUp, pagerduty: str
@@ -361,7 +361,7 @@ def test_every_incident_carrying_any_key_is_found_once_with_when_it_was_open(
         ))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_keys_no_incident_carries_find_none(stand_up: _StandsUp, pagerduty: str) -> None:
     Scenario() \
@@ -371,7 +371,7 @@ def test_keys_no_incident_carries_find_none(stand_up: _StandsUp, pagerduty: str)
         .then(the_answer_was([]))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("note", [
     pytest.param(SOME_NOTE, id="written"),
@@ -387,7 +387,7 @@ def test_the_resolution_note_is_what_the_person_wrote_on_resolving(stand_up: _St
         .then(the_answer_was(note))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_resolved_incident_is_reported_with_who_took_it_and_what_they_are_called(
     stand_up: _StandsUp, pagerduty: str
@@ -416,7 +416,7 @@ def test_a_resolved_incident_is_reported_with_who_took_it_and_what_they_are_call
         )))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_an_incident_not_yet_resolved_is_not_reported(stand_up: _StandsUp,
                                                       pagerduty: str) -> None:
@@ -432,7 +432,7 @@ def test_an_incident_not_yet_resolved_is_not_reported(stand_up: _StandsUp,
         .then(an_error_was_raised(OnCallUnavailable))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_every_key_is_answered_however_many_alerts_carry_them(stand_up: _StandsUp,
                                                               pagerduty: str) -> None:
@@ -455,7 +455,7 @@ EVERY_QUESTION_OF_AN_INCIDENT = pytest.mark.parametrize("asked", [
 ])
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @EVERY_QUESTION_OF_AN_INCIDENT
 def test_a_question_of_an_incident_the_platform_does_not_hold_is_unavailable(
@@ -471,7 +471,7 @@ def test_a_question_of_an_incident_the_platform_does_not_hold_is_unavailable(
         .then(an_error_was_raised(OnCallUnavailable))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("asked", [
     pytest.param(lambda answers: answers.keys_of(SOME_INCIDENT), id="its-keys"),
@@ -489,7 +489,7 @@ def test_every_question_of_a_platform_nothing_reaches_is_unavailable(
         .then(an_error_was_raised(OnCallUnavailable))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 @pytest.mark.parametrize("seed", [
     pytest.param(_a_platform(_a_resolved_incident(), _a_resolved_incident()),
                  id="two-incidents-under-one-id"),

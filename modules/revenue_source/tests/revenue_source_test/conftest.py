@@ -1,6 +1,6 @@
 """A Stripe on loopback, and nothing else.
 
-A component test runs the adapter entire - the client Stripe's SDK builds, the
+A case of the adapter on its wire runs it entire - the client Stripe's SDK builds, the
 HTTP client it sends through, the pages it fetches - and stands in for only
 what it cannot be: Stripe. `stripe_world` answers in Stripe's shapes from
 whatever a case holds on it.
@@ -8,7 +8,8 @@ whatever a case holds on it.
 In a thread rather than a container, because it is a few lines of Python and
 not a service; over plain HTTP, which the SDK addresses as readily as HTTPS.
 Emptied after each test so that charges held by one test do not read back as
-another's.
+another's. Served only for a case that names it, so the suite's unit cases
+start nothing.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ def stripe_world() -> StripeWorld:
     return StripeWorld()
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="session")
 def stripe(stripe_world: StripeWorld) -> Iterator[str]:
     """Stripe's address, listening for the whole suite and stopped after it.
 

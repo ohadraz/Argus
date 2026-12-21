@@ -1,7 +1,7 @@
 """The reading side, against a real Qdrant and against clients that fail on cue.
 
 What the port promises of a search - the conditions, the floor, the ranking - is
-the port's suite's (`component/test_port.py`), asked of this adapter and the
+the port's suite's (`test_port.py`), asked of this adapter and the
 double alike. What is left here is Qdrant's own: a prefix asked of a field whose
 index cannot serve one, and the reading side finding what the writing side kept,
 since the walk searches through the one and a corpus is built through the other.

@@ -116,7 +116,7 @@ A_FLAG_CHANGE = FlagUndo(flag=SOME_FLAG, was_enabled=False)
 A_FLAG_PLAN = Planned(descriptor=A_FLAG_CHANGE, since=SOME_MOMENT_THE_PLAN_WAS_READ)
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 def test_whether_anybody_else_changed_a_flag_is_asked_of_the_write_tier() -> None:
     # The provider serves its event log to admin credentials alone, so the
     # question about it is the write tier's, and it is the one tool asked:
@@ -577,7 +577,7 @@ def _one_receipt(receipts: Kept[ReplayEntry], *, tool: str,
     return assertion
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 def test_the_one_write_argus_makes_goes_over_the_write_tier() -> None:
     # The tier split is enforced by absence: no read server has this tool at
     # all (spec §12.1, §13), and the read tier's class has no method for it.
@@ -596,7 +596,7 @@ def test_the_one_write_argus_makes_goes_over_the_write_tier() -> None:
         )
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 def test_putting_a_flag_back_plans_it_and_writes_the_plan_over_the_write_tier() -> None:
     # A put-back has no claim to have carried a plan, and the tier writes a flag
     # only from one - so the way back holds the plan and the write apart, both
@@ -620,7 +620,7 @@ def _the_flag_planned_and_written_back(way_back: PuttingBack) -> object:
     return way_back.set_state(way_back.plan_flag(SOME_FLAG, enabled=False), enabled=False)
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 @pytest.mark.parametrize(("plan", "tool"), [
     pytest.param(lambda writes: writes.plan_flag(SOME_FLAG, enabled=True), PLAN_FLAG_TOOL,
                  id="flag"),
@@ -654,7 +654,7 @@ def test_each_plan_is_asked_of_the_write_tier(
         )
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 def test_returning_a_deployment_to_an_earlier_revision_goes_over_the_write_tier() -> None:
     # The third write, and one no read server has either. Asked of the bundle a
     # walk performs through, so a roller bound to the wrong tool fails here
@@ -672,7 +672,7 @@ def test_returning_a_deployment_to_an_earlier_revision_goes_over_the_write_tier(
         )
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 def test_putting_a_rolled_back_deployment_back_goes_over_the_write_tier() -> None:
     # Undoing a rollback is its own tool rather than the same call reversed,
     # which is what separates it from a flag: a flag's undo is `set_state` with
@@ -692,7 +692,7 @@ def test_putting_a_rolled_back_deployment_back_goes_over_the_write_tier() -> Non
         )
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 def test_holding_a_deployment_to_a_card_goes_over_the_write_tier() -> None:
     # Asked of the bundle a walk performs its actions through, so a pin bound to
     # the wrong tool fails here rather than at the moment a walk has decided to
@@ -711,7 +711,7 @@ def test_holding_a_deployment_to_a_card_goes_over_the_write_tier() -> None:
         )
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 def test_the_way_back_lets_a_deployment_off_its_card_over_the_write_tier() -> None:
     # Asked of the bundle an undo puts changes back through, as the pin above is
     # asked of the one a walk performs through - so a restorer bound to the
@@ -956,7 +956,7 @@ A_PIN_ARGUS_MADE = AutoscalerUndo(application=SOME_APPLICATION,
                                   was_syncing_itself=True)
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 @pytest.mark.parametrize(("ask", "handed", "tool"), [
     pytest.param(lambda writes: writes.flag_still_argus_s(A_FLAG_PLAN, A_FLAG_ARGUS_SET),
                  {"planned": A_FLAG_PLAN, "descriptor": A_FLAG_ARGUS_SET},
@@ -1024,7 +1024,7 @@ AN_AUTOSCALER_PIN_PLAN = Planned(descriptor=A_PIN_ARGUS_MADE,
                                  since=SOME_MOMENT_THE_PLAN_WAS_READ)
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 @pytest.mark.parametrize(("ask", "planned", "tool"), [
     pytest.param(lambda writes: writes.whether_flag_was_made(A_FLAG_PLAN), A_FLAG_PLAN,
                  WHETHER_FLAG_WAS_MADE_TOOL, id="flag"),

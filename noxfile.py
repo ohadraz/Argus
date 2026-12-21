@@ -1050,9 +1050,7 @@ def integration(session: nox.Session) -> None:
 
     Free and keyless by design, which is why it is separate from `e2e` rather
     than a step inside it: every answer is replayed from a stored recording, so
-    this runs on every push without a key and without spending a token. `e2e`
-    still runs these too - it brings up the whole stack anyway - but nothing
-    about them needs it to.
+    this runs on every push without a key and without spending a token.
 
     The GitHub double and the write MCP server come up beside the Anthropic
     double, for the case that follows a fix onto a branch: the write tier is

@@ -7,7 +7,7 @@ and the second may not have - and the client is let go whichever happened, since
 nothing here holds a connection between actions.
 
 The client itself is stood in for: that a real Redis answers to it is only true
-or false against a real one, and the port's suite (`component/test_port.py`) asks
+or false against a real one, and the port's suite (`test_port.py`) asks
 one. The one case here that dials the real client does so at a host no name can
 be spelled as, which fails before anything is asked of any network.
 """

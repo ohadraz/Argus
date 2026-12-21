@@ -456,7 +456,7 @@ def _a_platform_with_no_autoscaler() -> _Platform:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_every_request_carries_the_platform_credential() -> None:
     # A real Argo CD answers nothing to a caller it cannot identify, and one
     # request sent bare is one question that can never be answered.
@@ -470,7 +470,7 @@ def test_every_request_carries_the_platform_credential() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_empty_credential_sends_no_authorization_header() -> None:
     # A placeholder would send a real server something meaningless to reject.
     platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application()))
@@ -481,7 +481,7 @@ def test_an_empty_credential_sends_no_authorization_header() -> None:
         .then(lambda _: _the_last_request_carried_no(platform, AUTHORIZATION_HEADER))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("read", EVERY_READ)
 def test_the_read_tier_s_requests_carry_its_own_credential(
     read: Callable[[DeploymentPlatformReads], object]
@@ -498,7 +498,7 @@ def test_the_read_tier_s_requests_carry_its_own_credential(
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_empty_read_credential_sends_no_authorization_header() -> None:
     # As the write tier's: the demo's stand-in answers a read that carries none.
     platform = _a_platform_answering_every_read()
@@ -509,7 +509,7 @@ def test_an_empty_read_credential_sends_no_authorization_header() -> None:
         .then(lambda _: _the_last_request_carried_no(platform, AUTHORIZATION_HEADER))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("read", EVERY_READ)
 def test_the_read_tier_asks_what_the_write_tier_asks_and_reads_it_alike(
     read: Callable[[DeploymentPlatformReads], object]
@@ -534,7 +534,7 @@ def test_the_read_tier_asks_what_the_write_tier_asks_and_reads_it_alike(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_applications_deployments_are_read_from_its_history() -> None:
     platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(
         history=[{
@@ -563,7 +563,7 @@ def test_an_applications_deployments_are_read_from_its_history() -> None:
         ]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(("argus", "started_by", "whether_it_was_argus"),
                          EVERY_WAY_WHOSE_A_CHANGE_IS_TOLD)
 def test_whether_argus_started_a_deployment_is_told_by_the_account_it_signs_in_as(
@@ -583,7 +583,7 @@ def test_whether_argus_started_a_deployment_is_told_by_the_account_it_signs_in_a
         .then(the_answer_was(whether_it_was_argus))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_deployments_come_back_in_the_order_the_platform_served_them() -> None:
     # Ordering by time is a reader's decision, and the rollback's "the one before
     # the one running" is the platform's own order - so this keeps it.
@@ -602,7 +602,7 @@ def test_deployments_come_back_in_the_order_the_platform_served_them() -> None:
         .then(the_answer_was([2, 1]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_application_never_deployed_has_no_deployments() -> None:
     # `history` is `omitempty` in Argo CD's own type, so its absence is an
     # ordinary answer rather than a malformed one.
@@ -614,7 +614,7 @@ def test_an_application_never_deployed_has_no_deployments() -> None:
         .then(the_answer_was([]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_deployment_naming_no_source_or_initiator_says_so() -> None:
     platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(
         history=[{"id": 3, "revision": "abc1234", "deployedAt": "2026-10-07T09:00:00Z"}]
@@ -635,7 +635,7 @@ def test_a_deployment_naming_no_source_or_initiator_says_so() -> None:
         ]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_deployment_synced_from_the_repositorys_root_names_no_directory() -> None:
     # "." is Argo CD's word for the root, and nothing past this adapter speaks
     # Argo CD: the root is no directory within the repository to name.
@@ -650,7 +650,7 @@ def test_a_deployment_synced_from_the_repositorys_root_names_no_directory() -> N
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_deployment_with_no_revision_is_refused_rather_than_guessed() -> None:
     platform = _Platform().answering(GET, THE_APPLICATION, _ok(_an_application(
         history=[{"id": 3, "deployedAt": "2026-10-07T09:00:00Z"}]
@@ -662,7 +662,7 @@ def test_a_deployment_with_no_revision_is_refused_rather_than_guessed() -> None:
         .then(an_error_was_raised(PlatformRefused))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_rollout_is_read_from_the_running_deployment() -> None:
     platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "spec": {"replicas": 6},
@@ -681,7 +681,7 @@ def test_a_rollout_is_read_from_the_running_deployment() -> None:
         )))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_running_deployment_is_asked_for_by_the_deployment_s_own_selectors() -> None:
     # Argo CD finds a live resource by group, kind, namespace and name, and
     # refuses a request that names none of them.
@@ -696,7 +696,7 @@ def test_the_running_deployment_is_asked_for_by_the_deployment_s_own_selectors()
                                               query=THE_DEPLOYMENT_SELECTORS))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_deployment_reporting_no_rollout_status_reads_as_converged() -> None:
     # Nothing in it says any replica is lagging, so none is. Assuming a split
     # would invent an incident out of a field the platform did not fill in.
@@ -716,7 +716,7 @@ def test_a_deployment_reporting_no_rollout_status_reads_as_converged() -> None:
         )))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_paused_rollout_says_so() -> None:
     platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "spec": {"replicas": 3, "paused": True},
@@ -729,7 +729,7 @@ def test_a_paused_rollout_says_so() -> None:
         .then(the_answer_was(expected=True))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "condition",
     [
@@ -752,7 +752,7 @@ def test_a_deployment_the_platform_cannot_finish_has_failed(
         .then(the_answer_was(expected=True))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_deployment_still_progressing_has_not_failed() -> None:
     # A paused Deployment reports `Progressing` as `Unknown`, and an ordinary one
     # as `True`; neither is the platform saying it cannot finish.
@@ -771,7 +771,7 @@ def test_a_deployment_still_progressing_has_not_failed() -> None:
         .then(the_answer_was(expected=False))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_manifest_that_does_not_say_its_size_is_refused() -> None:
     # A guessed count is how a scale-out halves a shop serving three, and how a
     # rollout nobody can read is reported as one that converged.
@@ -785,7 +785,7 @@ def test_a_manifest_that_does_not_say_its_size_is_refused() -> None:
         .then(an_error_was_raised(PlatformRefused))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_resource_whose_manifest_is_not_json_is_refused() -> None:
     platform = _Platform().answering(
         GET, THE_RESOURCE, _ok({"manifest": "kind: Deployment"})
@@ -802,7 +802,7 @@ def test_a_resource_whose_manifest_is_not_json_is_refused() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("automated", "expected"),
     [
@@ -834,7 +834,7 @@ def test_whether_an_application_syncs_itself_is_read_as_argo_cd_reads_it(
         .then(the_answer_was(expected))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_suspending_sync_merge_patches_the_switch_alone_beside_the_mark() -> None:
     # Not the spec route, which replaces the whole spec; and not an `automated`
     # object of Argus's own, which would replace the operator's prune and
@@ -851,7 +851,7 @@ def test_suspending_sync_merge_patches_the_switch_alone_beside_the_mark() -> Non
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_resuming_sync_removes_the_switch_beside_the_mark() -> None:
     # A merge patch's `null` removes the key, which the platform reads as on -
     # what was found, since an application syncing itself had it absent or true.
@@ -871,7 +871,7 @@ def test_resuming_sync_removes_the_switch_beside_the_mark() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_scaling_merge_patches_the_deployments_count_beside_the_mark() -> None:
     # A merge patch on the Deployment rather than the built-in `scale` action,
     # because an action's Lua writes only what it was written to and has no room
@@ -897,7 +897,7 @@ def test_scaling_merge_patches_the_deployments_count_beside_the_mark() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_scaling_asks_nothing_of_the_resource_actions() -> None:
     # One request, and the patch is it. A scale that still ran the action
     # beside the patch would make the change twice, once unmarked.
@@ -912,7 +912,7 @@ def test_scaling_asks_nothing_of_the_resource_actions() -> None:
         .then(lambda _: _only_these_were_asked(platform, [(POST, THE_RESOURCE)]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "written_at",
     [
@@ -944,7 +944,7 @@ def test_the_moment_a_write_was_made_is_said_in_utc_to_the_second(
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_restarting_runs_the_built_in_restart_action_on_the_services_deployment() -> None:
     # Addressed by the service, never a configured name: a fixed name carried
     # one deployment into every request and restarted the wrong thing.
@@ -967,7 +967,7 @@ def test_restarting_runs_the_built_in_restart_action_on_the_services_deployment(
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_rolling_back_names_the_history_entry_to_return_to() -> None:
     some_history_id = 41
     platform = _Platform().answering(POST, THE_ROLLBACK, _ok())
@@ -981,7 +981,7 @@ def test_rolling_back_names_the_history_entry_to_return_to() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_newest_pod_is_the_one_serving() -> None:
     # A rollout has two pods in it for a while, and the older one is precisely the
     # process a restart has to be told apart from. Only pods: the Deployment and
@@ -998,7 +998,7 @@ def test_the_newest_pod_is_the_one_serving() -> None:
         .then(the_answer_was(datetime(2026, 10, 7, 9, 5, tzinfo=UTC).timestamp()))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_nothing_running_is_no_start_time_at_all() -> None:
     # The absence of a reading, not a reading of no change - which is what the
     # restart's wait turns on.
@@ -1012,7 +1012,7 @@ def test_nothing_running_is_no_start_time_at_all() -> None:
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_pod_whose_start_cannot_be_read_is_passed_over() -> None:
     # A crash on one unparseable timestamp would report an unconfirmable restart
     # as a broken one.
@@ -1028,7 +1028,7 @@ def test_a_pod_whose_start_cannot_be_read_is_passed_over() -> None:
         .then(the_answer_was(datetime(2026, 10, 7, 9, 0, tzinfo=UTC).timestamp()))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_pod_whose_start_cannot_be_read_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -1050,7 +1050,7 @@ def test_a_pod_whose_start_cannot_be_read_is_logged_as_a_warning(
         )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_autoscaler_is_found_in_the_resource_tree() -> None:
     # Its name is whoever wrote the chart's, so it is read rather than configured.
     platform = _Platform().answering(GET, THE_RESOURCE_TREE, _ok(_a_tree_of(
@@ -1068,7 +1068,7 @@ def test_the_autoscaler_is_found_in_the_resource_tree() -> None:
         .then(the_answer_was(SOME_AUTOSCALER))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_application_with_no_autoscaler_has_none() -> None:
     platform = _Platform().answering(GET, THE_RESOURCE_TREE, _ok(_a_tree_of(
         {"kind": "Deployment", "name": SOME_APPLICATION, "namespace": "dont-care"}
@@ -1080,7 +1080,7 @@ def test_an_application_with_no_autoscaler_has_none() -> None:
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_autoscalers_bounds_are_read_from_its_live_manifest() -> None:
     platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "spec": {"minReplicas": 2, "maxReplicas": 10}
@@ -1097,7 +1097,7 @@ def test_the_autoscalers_bounds_are_read_from_its_live_manifest() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_autoscaler_missing_a_bound_is_refused() -> None:
     # A guessed ceiling would hold a shop at a size nobody declared.
     platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
@@ -1112,7 +1112,7 @@ def test_an_autoscaler_missing_a_bound_is_refused() -> None:
         .then(an_error_was_raised(PlatformRefused))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_raising_the_floor_merge_patches_the_floor_alone_as_text_beside_the_mark() -> None:
     # The resource route's patch is a JSON-encoded *string*, and of the spec it
     # says only the floor: a body carrying the ceiling would re-assert a human's
@@ -1138,7 +1138,7 @@ def test_raising_the_floor_merge_patches_the_floor_alone_as_text_beside_the_mark
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_each_pods_node_and_card_are_read_from_the_tree() -> None:
     # The node off the pod's own info, and the card off the host of that name:
     # the tree says the two things in two places, and only together do they say
@@ -1174,7 +1174,7 @@ def test_each_pods_node_and_card_are_read_from_the_tree() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_node_the_platform_reports_no_card_for_has_none() -> None:
     # A platform not configured to report the label, or a node carrying no GPU,
     # says nothing about a card - and nothing is not a guess at one.
@@ -1192,7 +1192,7 @@ def test_a_node_the_platform_reports_no_card_for_has_none() -> None:
         .then(the_answer_was([None]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_tree_listing_no_hosts_reports_no_card_for_any_pod() -> None:
     platform = _Platform().answering(GET, THE_RESOURCE_TREE, _ok(_a_tree_of(
         _a_pod_on("io-shop-a", "gpu-1", "2026-10-07T09:00:00Z")
@@ -1207,7 +1207,7 @@ def test_a_tree_listing_no_hosts_reports_no_card_for_any_pod() -> None:
         .then(the_answer_was([("gpu-1", None)]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_pod_not_yet_placed_or_with_no_readable_start_is_passed_over() -> None:
     # A pod still pending has no node, and one whose start cannot be read cannot
     # be put either side of an onset - and either, read as something, would be a
@@ -1230,7 +1230,7 @@ def test_a_pod_not_yet_placed_or_with_no_readable_start_is_passed_over() -> None
         .then(the_answer_was(["placed"]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_placed_pod_whose_start_cannot_be_read_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -1256,7 +1256,7 @@ def test_a_placed_pod_whose_start_cannot_be_read_is_logged_as_a_warning(
         )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_card_a_deployment_is_pinned_to_is_read_off_its_live_selector() -> None:
     platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "spec": {"template": {"spec": {"nodeSelector": {
@@ -1276,7 +1276,7 @@ def test_the_card_a_deployment_is_pinned_to_is_read_off_its_live_selector() -> N
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_deployment_selecting_no_card_is_pinned_to_none() -> None:
     # Other selectors are somebody else's and say nothing about a card.
     platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
@@ -1289,7 +1289,7 @@ def test_a_deployment_selecting_no_card_is_pinned_to_none() -> None:
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_deployment_with_no_selector_at_all_is_pinned_to_none() -> None:
     platform = _Platform().answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
         "spec": {"replicas": 3}
@@ -1301,7 +1301,7 @@ def test_a_deployment_with_no_selector_at_all_is_pinned_to_none() -> None:
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_images_running_are_read_off_the_live_deployments_template() -> None:
     # Every container the pods start, init containers too, by name: a `kubectl
     # set image` can change any of them, and a put-back compares all of them
@@ -1321,7 +1321,7 @@ def test_the_images_running_are_read_off_the_live_deployments_template() -> None
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_images_a_revision_renders_are_read_off_its_manifests() -> None:
     # Argo CD's `ManifestResponse` carries each manifest the revision renders as
     # text. The application's own Deployment is the one of that kind and name;
@@ -1345,7 +1345,7 @@ def test_the_images_a_revision_renders_are_read_off_its_manifests() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_revision_rendering_no_deployment_of_the_application_is_refused() -> None:
     # Answered as no images at all, a put-back would compare the images running
     # with nothing and call Argus's own rollback somebody else's.
@@ -1360,7 +1360,7 @@ def test_a_revision_rendering_no_deployment_of_the_application_is_refused() -> N
         .then(an_error_was_raised(PlatformRefused))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_pinning_merge_patches_the_card_label_alone_as_text_beside_the_mark() -> None:
     # The template's selector and, of it, only the card. A patch carrying the
     # whole selector would replace selectors somebody else declared.
@@ -1382,7 +1382,7 @@ def test_pinning_merge_patches_the_card_label_alone_as_text_beside_the_mark() ->
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_releasing_a_pin_removes_the_card_label_with_a_null_beside_the_mark() -> None:
     # RFC 7386's own way of deleting a key, which is what an undo of a pin onto a
     # deployment that had none has to send. The undo is a write of Argus's as
@@ -1406,7 +1406,7 @@ def test_releasing_a_pin_removes_the_card_label_with_a_null_beside_the_mark() ->
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "date",
     [THE_IMF_FIXDATE, THE_OBSOLETE_RFC_850_DATE, THE_ASCTIME_DATE],
@@ -1433,7 +1433,7 @@ def test_the_platforms_clock_is_read_off_the_date_the_application_is_served_with
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "date", [None, "not a moment", A_DATE_PAST_ANY_MOMENT],
     ids=["no date", "a date that is not one", "a year no moment holds"]
@@ -1457,7 +1457,7 @@ def test_an_answer_that_does_not_say_when_it_was_given_is_refused(
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("kind", "asked", "selectors"),
     [
@@ -1494,7 +1494,7 @@ def test_the_mark_on_an_object_is_read_off_its_own_metadata(
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "kind",
     [MarkedObject.APPLICATION, MarkedObject.DEPLOYMENT, MarkedObject.AUTOSCALER],
@@ -1519,7 +1519,7 @@ def test_an_object_carrying_no_mark_has_none(
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_sync_asked_and_not_yet_run_is_read_off_the_application_s_operation() -> None:
     # Argo CD records a sync - a rollback is one - in the application's
     # `operation` the moment it answers the request, before the controller has
@@ -1540,7 +1540,7 @@ def test_a_sync_asked_and_not_yet_run_is_read_off_the_application_s_operation() 
         )))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(("argus", "started_by", "whether_it_was_argus"),
                          EVERY_WAY_WHOSE_A_CHANGE_IS_TOLD)
 def test_whether_argus_asked_for_a_sync_is_told_as_whether_it_started_a_deployment(
@@ -1565,7 +1565,7 @@ def test_whether_argus_asked_for_a_sync_is_told_as_whether_it_started_a_deployme
         .then(_whose_each_sync_is(expected=whether_it_was_argus))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("phase", "read_as"),
     [("Running", SyncPhase.RUNNING), ("Succeeded", SyncPhase.SUCCEEDED),
@@ -1599,7 +1599,7 @@ def test_the_last_sync_run_is_read_off_the_application_s_operation_state(
         )))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("phase", "message", "read_as"),
     [
@@ -1643,7 +1643,7 @@ def test_a_run_somebody_terminated_is_read_apart_from_one_that_failed_of_itself(
         )))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_application_with_no_sync_asked_or_run_says_neither() -> None:
     # The demo's stand-in keeps no state of its runs, and an application
     # nobody has synced has none either: an ordinary answer, and a caller has
@@ -1656,7 +1656,7 @@ def test_an_application_with_no_sync_asked_or_run_says_neither() -> None:
         .then(the_answer_was(SyncOperations(requested=None, last_run=None)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_sync_asked_by_the_platform_itself_names_nobody() -> None:
     # An automated sync carries `initiatedBy.automated` and no username.
     platform = _Platform().answering(GET, THE_APPLICATION, _ok({
@@ -1674,7 +1674,7 @@ def test_a_sync_asked_by_the_platform_itself_names_nobody() -> None:
         )))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_rollback_refused_while_another_operation_is_in_progress_may_yet_land() -> None:
     # Argo CD answers a rollback asked while a sync is still being run with a
     # 400 - and that sync may be the very rollback asked a moment before, whose
@@ -1693,7 +1693,7 @@ def test_a_rollback_refused_while_another_operation_is_in_progress_may_yet_land(
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_mark_on_the_pod_template_is_not_the_deployments() -> None:
     # Argus marks the Deployment's own metadata and never its pod template's,
     # which would roll every pod. A mark found in the template is not one Argus
@@ -1710,7 +1710,7 @@ def test_a_mark_on_the_pod_template_is_not_the_deployments() -> None:
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_application_with_no_autoscaler_has_no_mark_on_one() -> None:
     # Not every application has an autoscaler, and one that has none has no
     # mark on one - an ordinary answer, read off the tree alone, with no
@@ -1731,7 +1731,7 @@ def test_an_application_with_no_autoscaler_has_no_mark_on_one() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "failure",
     [httpx2.ConnectError("connection refused"), httpx2.ReadTimeout("timed out")],
@@ -1747,7 +1747,7 @@ def test_a_platform_that_never_answered_is_unreachable(failure: Exception) -> No
         .then(an_error_was_raised(PlatformUnreachable))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("status", [500, 502, 503, 504])
 def test_a_platform_reporting_its_own_fault_is_unreachable(status: int) -> None:
     # Which of these arrives is a fact about how the platform is fronted; what
@@ -1760,7 +1760,7 @@ def test_a_platform_reporting_its_own_fault_is_unreachable(status: int) -> None:
         .then(an_error_was_raised(PlatformUnreachable))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409])
 def test_a_platform_rejecting_the_request_refused_it(status: int) -> None:
     # The platform read what was asked and said no, which is the platform
@@ -1776,7 +1776,7 @@ def test_a_platform_rejecting_the_request_refused_it(status: int) -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_answer_that_is_not_json_is_refused_not_unreachable() -> None:
     # A bug of Argus's own reading an answer it did not expect is the failure
     # worth guarding: read as unreachability it would pass over five actions
@@ -1794,7 +1794,7 @@ def test_an_answer_that_is_not_json_is_refused_not_unreachable() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "failure",
     [
@@ -1818,7 +1818,7 @@ def test_a_change_that_never_left_the_process_is_known_not_applied(
         .then(_it_was_known_not_applied(expected=True))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "failure",
     [
@@ -1841,7 +1841,7 @@ def test_a_change_whose_answer_was_lost_may_have_been_applied(failure: Exception
         .then(_it_was_known_not_applied(expected=False))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("status", [400, 404, 409, 503])
 def test_a_change_the_platform_answered_it_did_not_handle_is_known_not_applied(
     status: int
@@ -1857,7 +1857,7 @@ def test_a_change_the_platform_answered_it_did_not_handle_is_known_not_applied(
         .then(_it_was_known_not_applied(expected=True))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("status", [500, 502, 504])
 def test_a_change_the_platform_failed_part_way_may_have_been_applied(status: int) -> None:
     # A server that faulted while handling the request, or a gateway that lost
@@ -1870,7 +1870,7 @@ def test_a_change_the_platform_failed_part_way_may_have_been_applied(status: int
         .then(_it_was_known_not_applied(expected=False))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "answer",
     [httpx2.ReadTimeout("timed out"), httpx2.Response(500)],
@@ -1891,7 +1891,7 @@ def test_a_read_that_failed_applied_nothing(answer: Exception | httpx2.Response)
         .then(_it_was_known_not_applied(expected=True))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_read_whose_answer_could_not_be_read_applied_nothing() -> None:
     # Refused rather than unreachable, and still a read: what went wrong is
     # Argus's reading of the answer, and nothing was asked to change.
@@ -2120,7 +2120,7 @@ EVERY_WRITE_ARGUS_PUTS_BACK = [
 ]
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(("method", "route", "write"), EVERY_WRITE_ARGUS_PUTS_BACK)
 def test_a_write_answers_with_the_moment_the_platform_dated_its_answer(
         method: str, route: str, write: Callable[[ArgoCd], datetime | None]) -> None:
@@ -2135,7 +2135,7 @@ def test_a_write_answers_with_the_moment_the_platform_dated_its_answer(
         .then(the_answer_was(THE_MOMENT_RFC_9110_SPELLS))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(("method", "route", "write"), EVERY_WRITE_ARGUS_PUTS_BACK)
 @pytest.mark.parametrize(
     "date", [None, "not a moment", A_DATE_PAST_ANY_MOMENT],
@@ -2155,7 +2155,7 @@ def test_a_write_whose_answer_does_not_say_when_answers_with_no_moment(
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "kind",
     [MarkedObject.APPLICATION, MarkedObject.DEPLOYMENT, MarkedObject.AUTOSCALER],

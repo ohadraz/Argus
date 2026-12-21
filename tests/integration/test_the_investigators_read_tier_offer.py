@@ -9,11 +9,12 @@ dropped by the dispatcher in silence. So the offer is built as a real one is -
 the server's own listing, through the read client's own `offered` - and its
 arguments are held to exactly the ones read back.
 
-And the offer whole is pinned, as the request carries it. No replay sees it
-change - the model double answers a recording whatever it was asked - so an SDK
-that wrote a schema another way, or a description that moved, would reach the
-model unreviewed. A change to the pinned offer is a change to what the model
-reads, made on purpose, and re-recorded.
+And the offer whole is pinned, as the request carries it. No replay fails on
+it - the model double answers a recording whatever it was asked, and only lists
+the question as diverged - so an SDK that wrote a schema another way, or a
+description that moved, would reach the model unreviewed. A change to the
+pinned offer is a change to what the model reads, made on purpose, and
+re-recorded.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ from tests.framework.read_tier import what_the_read_tier_offers
 THE_OFFER_PINNED = Path(__file__).with_name("the_investigators_read_tier_offer.json")
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_the_read_tier_offers_the_investigator_only_what_its_dispatcher_reads() -> None:
     Scenario() \
         .when(lambda: what_the_read_tier_offers(READ_TIER_HELD)) \
@@ -51,7 +52,7 @@ def test_the_read_tier_offers_the_investigator_only_what_its_dispatcher_reads() 
         }))
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_the_read_tier_offers_the_investigator_the_offer_pinned() -> None:
     Scenario() \
         .when(lambda: what_the_read_tier_offers(READ_TIER_HELD)) \

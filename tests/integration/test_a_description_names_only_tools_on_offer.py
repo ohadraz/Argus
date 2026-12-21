@@ -40,14 +40,14 @@ def _code_fixs_offer(mode: CodeSearch) -> list[ToolDefinition]:
     return tools_for(what_the_read_tier_offers(CODE_FIX_HELD[mode], mode))
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_the_investigator_is_pointed_at_no_tool_it_was_not_offered() -> None:
     Scenario() \
         .when(_the_investigators_offer) \
         .then(_names_no_tool_outside_itself(_every_tool_anybody_names()))
 
 
-@pytest.mark.integration
+@pytest.mark.component
 @pytest.mark.parametrize("mode", list(CodeSearch), ids=[mode.value for mode in CodeSearch])
 def test_code_fix_is_pointed_at_no_tool_it_was_not_offered(mode: CodeSearch) -> None:
     Scenario() \

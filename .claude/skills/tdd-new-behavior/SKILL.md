@@ -7,9 +7,10 @@ Given a described behavior to add:
 
 1. Identify the exact test file it belongs in (e.g., `modules/mitigation/tests/mitigation_test/test_trying.py`).
 2. Print the proposed test function as a code block in chat, using the project's
-   pytest marker conventions (`unit` / `integration` / `e2e` / `contract`) and
-   existing naming style in that module - including the variable-naming prefixes
-   in the `test-naming-style` skill (`some_`, `dont_care_`, `a_`/`an_`).
+   pytest marker conventions (`unit` / `component` / `integration` / `e2e` /
+   `contract` / `eval`) and existing naming style in that module - including the
+   variable-naming prefixes in the `test-naming-style` skill (`some_`,
+   `dont_care_`, `a_`/`an_`).
 3. Ask the user to confirm they've added it and that it currently fails (red) -
    do not proceed on assumption.
 4. Only after confirmation, implement the corresponding source code in `src/`,

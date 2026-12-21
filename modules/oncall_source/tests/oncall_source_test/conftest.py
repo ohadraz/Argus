@@ -1,14 +1,17 @@
 """The PagerDuty double, and nothing else.
 
-A component test runs the adapter entire - the client PagerDuty's SDK builds,
+A case of the adapter on its wire runs it entire - the client PagerDuty's SDK builds,
 the requests it makes, the answers it unwraps - and stands in for only what it
 cannot be: PagerDuty. The double is what every stack already points at, so
 what is exercised here is the same adapter the demo runs, reached the same way.
 
 In a thread rather than a container, because it is a Python app and not a
 service; over TLS, with a certificate minted for this suite, because the SDK
-will address nothing else. Emptied after each test so that incidents staged by
-one test do not read back as another's.
+will address nothing else. Emptied after each case that names it, so that
+incidents staged by one case do not read back as another's.
+
+Started only for a case that names it, so the suite's unit cases start
+nothing.
 """
 
 from __future__ import annotations
@@ -39,8 +42,8 @@ _LOOPBACK = "127.0.0.1"
 _ANY_FREE_PORT = 0
 
 
-@pytest.fixture(scope="session", autouse=True)
-def pagerduty() -> Iterator[str]:
+@pytest.fixture(scope="session")
+def pagerduty_serving() -> Iterator[str]:
     """The double, listening for the whole suite and stopped after it.
 
     On a socket bound here, to a port the operating system hands out, and
@@ -70,14 +73,15 @@ def pagerduty() -> Iterator[str]:
         listening.close()
 
 
-@pytest.fixture(autouse=True)
-def nothing_left_staged(pagerduty: str) -> Iterator[None]:
-    """Empties the double after each test, so the next reads back only its own
-    incidents - after rather than before, so what a failed test staged is still
-    there to read while the failure is."""
-    yield
+@pytest.fixture
+def pagerduty(pagerduty_serving: str) -> Iterator[str]:
+    """The double's address, for a case that names it, and the double
+    emptied after that case - after rather than before, so a case leaves it as
+    it found it, and what a failed case staged is still there to read while the
+    failure is."""
+    yield pagerduty_serving
 
-    httpx2.post(f"{pagerduty}/double-control/reset", verify=False).raise_for_status()
+    httpx2.post(f"{pagerduty_serving}/double-control/reset", verify=False).raise_for_status()
 
 
 def _once_it_answers(serving: threading.Thread, base_url: str) -> None:

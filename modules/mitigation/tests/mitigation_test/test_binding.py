@@ -76,7 +76,7 @@ def test_an_undo_needs_nothing_but_the_change_it_is_putting_back() -> None:
         .then(_it_still_requires_only(WHAT_AN_UNDO_IS_GIVEN))
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 def test_an_undo_puts_a_rolled_back_deployment_back_over_the_write_tier() -> None:
     # Bound once, here, because it is wanted in two places: the walk binds it so
     # a refuted mitigation can put itself back, and the worker binds it so a
@@ -97,7 +97,7 @@ def test_an_undo_puts_a_rolled_back_deployment_back_over_the_write_tier() -> Non
         )
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 def test_an_undo_puts_a_pin_to_a_card_back_over_the_write_tier() -> None:
     # The seventh kind's way back, bound in the one place both callers share. A
     # binding without it raises the first time a refuted pin or a withdrawn
@@ -114,7 +114,7 @@ def test_an_undo_puts_a_pin_to_a_card_back_over_the_write_tier() -> None:
         )
 
 
-@pytest.mark.integration
+@pytest.mark.unit
 def test_an_undo_asks_the_write_tier_whether_anybody_else_changed_a_flag() -> None:
     # Asked before a flag is put back, and asked of the tier holding the
     # provider's history - the read tier has no such tool. The tier answering

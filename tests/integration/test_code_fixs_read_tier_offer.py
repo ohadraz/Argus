@@ -52,7 +52,7 @@ READ_BACK = {
 THE_OFFERS_PINNED = Path(__file__).with_name("code_fixs_read_tier_offer.json")
 
 
-@pytest.mark.integration
+@pytest.mark.component
 @pytest.mark.parametrize("mode", list(CodeSearch), ids=[mode.value for mode in CodeSearch])
 def test_the_read_tier_offers_code_fix_only_what_it_reads_back(mode: CodeSearch) -> None:
     Scenario() \
@@ -60,7 +60,7 @@ def test_the_read_tier_offers_code_fix_only_what_it_reads_back(mode: CodeSearch)
         .then(_each_tool_takes_exactly({name: READ_BACK[name] for name in READ_TIER_HELD[mode]}))
 
 
-@pytest.mark.integration
+@pytest.mark.component
 @pytest.mark.parametrize("mode", list(CodeSearch), ids=[mode.value for mode in CodeSearch])
 def test_the_read_tier_offers_code_fix_the_offer_pinned(mode: CodeSearch) -> None:
     Scenario() \

@@ -265,7 +265,7 @@ EVERY_DATED_WRITE = [
 ]
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_READER
 def test_the_history_is_every_deployment_in_the_order_the_platform_serves_it(
     stand_up: _StandsUpToRead
@@ -289,7 +289,7 @@ def test_the_history_is_every_deployment_in_the_order_the_platform_serves_it(
         ]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_READER
 @pytest.mark.parametrize(("configured", "recorded", "made_by_argus"),
                          EVERY_WAY_WHOSE_A_CHANGE_IS_TOLD)
@@ -307,7 +307,7 @@ def test_whose_a_deployment_is_is_told_by_the_account_that_started_it(
         .then(the_answer_was(made_by_argus))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_READER
 def test_a_rollout_is_read_as_far_as_the_platform_says_it_has_got(
     stand_up: _StandsUpToRead
@@ -328,7 +328,7 @@ def test_a_rollout_is_read_as_far_as_the_platform_says_it_has_got(
                                              has_failed=True)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_READER
 def test_each_placed_pod_runs_on_its_node_with_its_node_s_card(
     stand_up: _StandsUpToRead
@@ -351,7 +351,7 @@ def test_each_placed_pod_runs_on_its_node_with_its_node_s_card(
         ]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_images_running_are_the_running_revision_s_init_containers_among_them(
     stand_up: _StandsUp
@@ -362,7 +362,7 @@ def test_the_images_running_are_the_running_revision_s_init_containers_among_the
         .then(the_answer_was(THE_IMAGES_RUNNING))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_images_set_by_hand_are_what_runs_whatever_the_revision_renders(
     stand_up: _StandsUp
@@ -375,7 +375,7 @@ def test_images_set_by_hand_are_what_runs_whatever_the_revision_renders(
         .then(the_answer_was(SOME_IMAGES_SET_BY_HAND))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_images_at_a_revision_are_what_the_platform_renders_it_as(
     stand_up: _StandsUp
@@ -386,7 +386,7 @@ def test_the_images_at_a_revision_are_what_the_platform_renders_it_as(
         .then(the_answer_was(THE_EARLIER_IMAGES))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_suspended_and_resumed_the_platform_stops_and_starts_syncing_itself_marked(
     stand_up: _StandsUp
@@ -406,7 +406,7 @@ def test_suspended_and_resumed_the_platform_stops_and_starts_syncing_itself_mark
         .then(the_answer_was((False, True, THE_MARK_FOUND)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("syncs_itself", [
     pytest.param(True, id="syncing itself"),
@@ -423,7 +423,7 @@ def test_whether_the_platform_syncs_an_application_itself_is_as_it_holds_it(
         .then(the_answer_was(syncs_itself))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_scale_is_the_count_the_deployment_is_then_asked_for_marked(
     stand_up: _StandsUp
@@ -440,7 +440,7 @@ def test_a_scale_is_the_count_the_deployment_is_then_asked_for_marked(
         .then(the_answer_was((SOME_OTHER_COUNT, THE_MARK_FOUND)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_pin_holds_the_pods_to_a_card_and_its_release_to_none_marked(
     stand_up: _StandsUp
@@ -462,7 +462,7 @@ def test_a_pin_holds_the_pods_to_a_card_and_its_release_to_none_marked(
         .then(the_answer_was((SOME_CARD, None, THE_MARK_FOUND)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_floor_raises_the_autoscaler_s_and_nothing_else_of_it_marked(
     stand_up: _StandsUp
@@ -483,7 +483,7 @@ def test_a_floor_raises_the_autoscaler_s_and_nothing_else_of_it_marked(
                               THE_MARK_FOUND)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("dated", EVERY_DATED_WRITE)
 def test_the_platform_answers_with_when_it_answered_by_its_own_clock_to_the_second(
@@ -500,7 +500,7 @@ def test_the_platform_answers_with_when_it_answered_by_its_own_clock_to_the_seco
         .then(the_answer_was(THE_MOMENT_TO_THE_SECOND))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("kind", list(MarkedObject))
 def test_an_object_nobody_marked_carries_no_mark(
@@ -514,7 +514,7 @@ def test_an_object_nobody_marked_carries_no_mark(
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_an_application_with_no_autoscaler_has_no_mark_on_one(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -525,7 +525,7 @@ def test_an_application_with_no_autoscaler_has_no_mark_on_one(stand_up: _StandsU
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("held", "found"), [
     pytest.param(AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS),
@@ -541,7 +541,7 @@ def test_an_application_s_autoscaler_is_the_one_the_platform_holds(
         .then(the_answer_was(found))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_newest_start_counts_a_process_still_waiting_for_a_node(
     stand_up: _StandsUp
@@ -558,7 +558,7 @@ def test_the_newest_start_counts_a_process_still_waiting_for_a_node(
         .then(the_answer_was(A_LATER_START.timestamp()))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_READER
 def test_an_application_never_deployed_has_nothing_placed(stand_up: _StandsUpToRead) -> None:
     # No Deployment, no autoscaler and no pod: a tree with nothing in it at all.
@@ -568,7 +568,7 @@ def test_an_application_never_deployed_has_nothing_placed(stand_up: _StandsUpToR
         .then(the_answer_was([]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_an_application_never_deployed_has_no_newest_start(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -577,7 +577,7 @@ def test_an_application_never_deployed_has_no_newest_start(stand_up: _StandsUp) 
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_an_application_never_deployed_has_no_autoscaler(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -586,7 +586,7 @@ def test_an_application_never_deployed_has_no_autoscaler(stand_up: _StandsUp) ->
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_an_application_running_nothing_has_no_newest_start(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -595,7 +595,7 @@ def test_an_application_running_nothing_has_no_newest_start(stand_up: _StandsUp)
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_rollback_while_the_platform_syncs_the_application_itself_is_refused(
     stand_up: _StandsUp
@@ -610,7 +610,7 @@ def test_a_rollback_while_the_platform_syncs_the_application_itself_is_refused(
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_rollback_to_an_entry_the_history_does_not_hold_is_refused(
     stand_up: _StandsUp
@@ -626,7 +626,7 @@ def test_a_rollback_to_an_entry_the_history_does_not_hold_is_refused(
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_finished_rollback_is_recorded_as_argus_s_and_runs_what_it_returned_to(
     stand_up: _StandsUp
@@ -660,7 +660,7 @@ def test_a_finished_rollback_is_recorded_as_argus_s_and_runs_what_it_returned_to
         )))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_finished_rollback_is_the_last_sync_run_argus_s_and_succeeded(
     stand_up: _StandsUp
@@ -686,7 +686,7 @@ def test_a_finished_rollback_is_the_last_sync_run_argus_s_and_succeeded(
         ))))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_finished_restart_leaves_no_process_from_before_it(stand_up: _StandsUp) -> None:
     def restarted() -> tuple[float | None, list[datetime]]:
@@ -707,7 +707,7 @@ def test_a_finished_restart_leaves_no_process_from_before_it(stand_up: _StandsUp
                                                  newer_than=A_LATER_START))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_READER
 def test_an_application_the_platform_does_not_hold_is_refused_as_never_applied(
     stand_up: _StandsUpToRead
@@ -721,7 +721,7 @@ def test_an_application_the_platform_does_not_hold_is_refused_as_never_applied(
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_change_to_an_application_the_platform_does_not_hold_is_refused_as_never_applied(
     stand_up: _StandsUp
@@ -736,7 +736,7 @@ def test_a_change_to_an_application_the_platform_does_not_hold_is_refused_as_nev
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_READER
 def test_a_platform_nothing_reaches_is_unreachable_and_applied_nothing(
     stand_up: _StandsUpToRead
@@ -750,7 +750,7 @@ def test_a_platform_nothing_reaches_is_unreachable_and_applied_nothing(
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_change_to_a_platform_nothing_reaches_is_unreachable_and_applied_nothing(
     stand_up: _StandsUp
@@ -765,7 +765,7 @@ def test_a_change_to_a_platform_nothing_reaches_is_unreachable_and_applied_nothi
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_revision_rendering_no_deployment_is_refused(stand_up: _StandsUp) -> None:
     # Compared with nothing, every image running would read as somebody else's.
@@ -779,7 +779,7 @@ def test_a_revision_rendering_no_deployment_is_refused(stand_up: _StandsUp) -> N
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_revision_the_repository_does_not_have_is_unreachable_and_applied_nothing(
     stand_up: _StandsUp
@@ -795,7 +795,7 @@ def test_a_revision_the_repository_does_not_have_is_unreachable_and_applied_noth
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("asked", [
     pytest.param(lambda platform: platform.autoscaler_bounds(SOME_APPLICATION,
@@ -820,7 +820,7 @@ def test_an_autoscaler_the_platform_does_not_hold_is_refused(
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_platform_at_rest_has_no_sync_asked_for_or_run(stand_up: _StandsUp) -> None:
     Scenario() \

@@ -521,7 +521,7 @@ def test_alerts_in_a_shape_this_cannot_read_are_reported_unreadable() -> None:
         )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_page_of_alerts_the_sdk_cannot_read_is_reported_unreadable() -> None:
     # The SDK reads each page as it asks for the next, so a page in a shape it
     # cannot read fails inside the asking - raw, and outside the provider's own
@@ -678,7 +678,7 @@ def test_a_listed_incident_with_no_id_is_reported_unreadable() -> None:
         )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_page_of_incidents_the_sdk_cannot_read_is_reported_unreadable() -> None:
     # As a page of alerts: failing inside the SDK's own read, where nothing
     # above here would catch it, and the postmortem's step would end with no

@@ -2,7 +2,7 @@
 
 What the port promises of a write - one id kept twice is one point, a point
 forgotten is gone, what is held under one value leaves out another - is the
-port's suite's (`component/test_port.py`), asked of this adapter and the double
+port's suite's (`test_port.py`), asked of this adapter and the double
 alike. What is left here is Qdrant's own: the index on a field, which a local
 client accepts, warns that it does nothing, and reports no schema for.
 

@@ -44,7 +44,7 @@ NOT_LONG = 0.1
 DONT_CARE_LINE = Line(who="dont care", text="dont care")
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_refusal_is_survived_and_nothing_is_delivered(slack: str) -> None:
     some_refusal = "channel_not_found"
 
@@ -63,7 +63,7 @@ def test_a_refusal_is_survived_and_nothing_is_delivered(slack: str) -> None:
         )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_throttled_call_is_survived_rather_than_retried(slack: str) -> None:
     # The one refusal Slack answers with a status rather than a payload, and
     # the one a caller might be tempted to retry. It is not retried: updates
@@ -86,7 +86,7 @@ def test_a_throttled_call_is_survived_rather_than_retried(slack: str) -> None:
         )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_workspace_that_cannot_be_reached_is_survived(slack: str) -> None:
     # Not a refusal at all: nothing answered. It arrives as the transport's own
     # error rather than Slack's, which is a different exception and the same
@@ -106,7 +106,7 @@ def test_a_workspace_that_cannot_be_reached_is_survived(slack: str) -> None:
         )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_refusal_is_not_worth_another_go(slack: str) -> None:
     # Nothing about the next pass makes a renamed channel the right one, so a
     # relay that held its place for this would keep the incident's whole
@@ -126,7 +126,7 @@ def test_a_refusal_is_not_worth_another_go(slack: str) -> None:
         )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_throttle_is_worth_another_go(slack: str) -> None:
     # The one refusal that says only "not now". The next pass is the retry, so
     # the line keeps its place and nothing is lost.
@@ -145,7 +145,7 @@ def test_a_throttle_is_worth_another_go(slack: str) -> None:
         )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_workspace_that_cannot_be_reached_is_worth_another_go() -> None:
     # Nothing answered at all, which says nothing about Slack's opinion of the
     # message - only that the network was in the way this second.
@@ -161,7 +161,7 @@ def test_a_workspace_that_cannot_be_reached_is_worth_another_go() -> None:
         )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_refusal_is_logged_as_a_warning_naming_the_channel(
     slack: str, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -186,7 +186,7 @@ def test_a_refusal_is_logged_as_a_warning_naming_the_channel(
         )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_workspace_that_cannot_be_reached_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:

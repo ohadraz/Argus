@@ -200,7 +200,7 @@ def _a_store(*points: HeldPoint) -> VectorStoreState:
 NEVER_MADE_READY: Final = VectorStoreState(width=None)
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_nearest_comes_back_first_and_no_more_than_were_asked_for(
     stand_up: _StandsUp, client: QdrantClient
@@ -213,7 +213,7 @@ def test_the_nearest_comes_back_first_and_no_more_than_were_asked_for(
         .then(_found_in_order(THE_NEAREST, THE_NEXT))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("theirs", "ours", "condition"), [
     pytest.param({SOME_FIELD: ANOTHER_VALUE}, {SOME_FIELD: SOME_VALUE},
@@ -234,7 +234,7 @@ def test_a_point_meeting_the_condition_is_not_crowded_out_by_a_nearer_one_that_d
         .then(_found_in_order(OURS))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_point_under_any_one_of_the_prefixes_is_found_and_none_outside_them(
     stand_up: _StandsUp, client: QdrantClient
@@ -252,7 +252,7 @@ def test_a_point_under_any_one_of_the_prefixes_is_found_and_none_outside_them(
         .then(_found_in_order(THE_SOURCE, THE_TEST))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_every_condition_is_met_at_once(stand_up: _StandsUp, client: QdrantClient) -> None:
     Scenario() \
@@ -270,7 +270,7 @@ def test_every_condition_is_met_at_once(stand_up: _StandsUp, client: QdrantClien
         .then(_found_in_order(MEETING_BOTH))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("listed", "unlisted", "condition"), [
     pytest.param({SOME_FIELD: [ANOTHER_VALUE, SOME_VALUE]}, {SOME_FIELD: [ANOTHER_VALUE]},
@@ -290,7 +290,7 @@ def test_a_field_holding_a_list_meets_a_condition_any_one_of_its_items_meets(
         .then(_found_in_order(LISTED))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("floor", "expected"), [
     pytest.param(A_FLOOR_BETWEEN_THEM, (THE_NEAREST, THE_NEXT), id="a-floor"),
@@ -307,7 +307,7 @@ def test_a_floor_leaves_out_what_scores_below_it(stand_up: _StandsUp, client: Qd
         .then(_found_in_order(*expected))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_point_kept_with_a_vector_of_no_length_is_near_nothing(
     stand_up: _StandsUp, client: QdrantClient
@@ -320,7 +320,7 @@ def test_a_point_kept_with_a_vector_of_no_length_is_near_nothing(
         .then(_found_in_order(THE_NEAREST))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_question_of_no_length_is_near_nothing(stand_up: _StandsUp,
                                                  client: QdrantClient) -> None:
@@ -331,7 +331,7 @@ def test_a_question_of_no_length_is_near_nothing(stand_up: _StandsUp,
         .then(_found_in_order())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_what_a_point_carried_comes_back_with_it_as_json(stand_up: _StandsUp,
                                                          client: QdrantClient) -> None:
@@ -346,7 +346,7 @@ def test_what_a_point_carried_comes_back_with_it_as_json(stand_up: _StandsUp,
         .then(_both_carried(_as_json(carried)))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_collection_never_made_ready_finds_and_holds_nothing(stand_up: _StandsUp,
                                                                client: QdrantClient) -> None:
@@ -357,7 +357,7 @@ def test_a_collection_never_made_ready_finds_and_holds_nothing(stand_up: _Stands
         .then(the_answer_was(([], [])))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_forgetting_from_a_collection_never_made_ready_is_quiet(stand_up: _StandsUp,
                                                                 client: QdrantClient) -> None:
@@ -367,7 +367,7 @@ def test_forgetting_from_a_collection_never_made_ready_is_quiet(stand_up: _Stand
         .then(the_answer_was(None))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_keeping_in_a_collection_never_made_ready_is_refused(stand_up: _StandsUp,
                                                              client: QdrantClient) -> None:
@@ -379,7 +379,7 @@ def test_keeping_in_a_collection_never_made_ready_is_refused(stand_up: _StandsUp
         .then(an_error_was_raised(VectorQueryRefused))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_one_id_kept_twice_is_one_point_carrying_what_it_was_kept_with_last(
     stand_up: _StandsUp, client: QdrantClient
@@ -403,7 +403,7 @@ UUID_FORMS: Final = pytest.mark.parametrize("written", [
 ])
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @UUID_FORMS
 def test_an_id_kept_in_another_form_is_answered_canonically(
@@ -417,7 +417,7 @@ def test_an_id_kept_in_another_form_is_answered_canonically(
         .then(the_answer_was([Held(id=_an_id(KEPT), payload={})]))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @UUID_FORMS
 def test_an_id_forgotten_in_another_form_is_the_point_kept_under_it(
@@ -429,7 +429,7 @@ def test_an_id_forgotten_in_another_form_is_the_point_kept_under_it(
         .then(the_answer_was([]))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("asked", [
     pytest.param(lambda store: store.upsert([StoredVector(id=NOT_A_UUID, vector=ALMOST_IT,
@@ -445,7 +445,7 @@ def test_an_id_that_is_no_uuid_is_refused(stand_up: _StandsUp, client: QdrantCli
         .then(an_error_was_raised(VectorQueryRefused))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_point_forgotten_is_no_longer_found_nor_held(stand_up: _StandsUp,
                                                        client: QdrantClient) -> None:
@@ -456,7 +456,7 @@ def test_a_point_forgotten_is_no_longer_found_nor_held(stand_up: _StandsUp,
         .then(the_answer_was(([KEPT], [_an_id(KEPT)])))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_forgetting_what_was_never_kept_and_keeping_nothing_are_quiet(
     stand_up: _StandsUp, client: QdrantClient
@@ -467,7 +467,7 @@ def test_forgetting_what_was_never_kept_and_keeping_nothing_are_quiet(
         .then(the_answer_was([_an_id(KEPT)]))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_keeping_nothing_and_forgetting_nothing_are_quiet_even_where_nothing_reaches_the_store(
     stand_up: _StandsUp, nowhere: QdrantClient
@@ -478,7 +478,7 @@ def test_keeping_nothing_and_forgetting_nothing_are_quiet_even_where_nothing_rea
         .then(the_answer_was(None))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_every_point_meeting_the_conditions_is_held_however_many_there_are(
     stand_up: _StandsUp, client: QdrantClient
@@ -494,7 +494,7 @@ def test_every_point_meeting_the_conditions_is_held_however_many_there_are(
         .then(_held_exactly(*(Held(id=point.id, payload={}) for point in ours)))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_collection_made_ready_again_keeps_its_points_and_its_width(
     stand_up: _StandsUp, client: QdrantClient
@@ -507,7 +507,7 @@ def test_a_collection_made_ready_again_keeps_its_points_and_its_width(
         .then(the_answer_was(([_an_id(KEPT)], [_an_id(KEPT)])))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("asked", [
     pytest.param(lambda store: store.upsert([StoredVector(id=_an_id(SOME_OTHER_POINT),
@@ -538,7 +538,7 @@ EVERY_QUESTION: Final = pytest.mark.parametrize("asked", [
 ])
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @EVERY_QUESTION
 def test_every_question_of_a_store_nothing_reaches_is_unreachable(
@@ -550,7 +550,7 @@ def test_every_question_of_a_store_nothing_reaches_is_unreachable(
         .then(an_error_was_raised(VectorStoreUnreachable))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 @pytest.mark.parametrize("seed", [
     pytest.param(VectorStoreState(width=None, points=(_a_point(SOME_POINT, ALMOST_IT),)),
                  id="points-with-no-width"),

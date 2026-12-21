@@ -69,7 +69,7 @@ DONT_CARE_SUMMARY: Final = "dont care"
 DONT_CARE_CONFIDENCE: Final = 0.9
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_a_change_to_a_flag_another_incident_s_change_holds_escalates_naming_it() -> None:
     records = Records(connect_from_env, publisher_for=events_into_connection)
     first_incident_id = _an_incident()

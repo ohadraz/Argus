@@ -10,8 +10,8 @@ dependencies = [
 ]
 
 
-# The component suite reads through the real adapter from `pagerduty_double`,
-# served in-process over TLS for the length of the suite.
+# The cases that name `pagerduty` read through the real adapter from
+# `pagerduty_double`, served in-process over TLS for the length of the suite.
 [dependency-groups]
 dev = [
     "argus-argus_testkit",

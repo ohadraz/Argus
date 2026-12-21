@@ -345,7 +345,7 @@ def _frontend_over(provider: _Provider) -> UnleashFrontend:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_frontend_asks_with_the_evaluation_credential() -> None:
     # The read tier holds the evaluation token and no other. If this call ever
     # started authenticating with something that could change a flag, the tier
@@ -370,7 +370,7 @@ def test_the_frontend_settings_have_nowhere_to_put_the_admin_credential() -> Non
         .then(the_answer_was({"base_url", "frontend_token"}))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_flag_is_set_with_the_admin_credential() -> None:
     # The write tier exists to hold this one. A change authenticating with the
     # evaluation credential fails against a real provider.
@@ -386,7 +386,7 @@ def test_a_flag_is_set_with_the_admin_credential() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_flag_set_is_confirmed_with_the_evaluation_credential() -> None:
     # Confirmed as the service sees it: the evaluation the Target Service reads
     # is answered to the evaluation credential.
@@ -402,7 +402,7 @@ def test_a_flag_set_is_confirmed_with_the_evaluation_credential() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_history_is_read_with_the_admin_credential() -> None:
     # The provider serves its event log to admin tokens alone, which is why the
     # audit lives in the write tier at all.
@@ -416,7 +416,7 @@ def test_the_history_is_read_with_the_admin_credential() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_flags_state_is_read_with_the_admin_credential() -> None:
     # The admin API answers admin tokens alone, which is why the read a change
     # is planned over lives in the write tier.
@@ -437,7 +437,7 @@ def test_a_flags_state_is_read_with_the_admin_credential() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_enabled_flag_is_reported() -> None:
     provider = _Provider().answering(GET, THE_EVALUATION, _evaluating(SOME_FLAG))
 
@@ -447,7 +447,7 @@ def test_an_enabled_flag_is_reported() -> None:
         .then(the_answer_was([SOME_FLAG]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_every_enabled_flag_is_reported_in_the_order_the_provider_lists_them() -> None:
     # Not alphabetical, so an adapter that sorted would be caught.
     provider = _Provider().answering(
@@ -460,7 +460,7 @@ def test_every_enabled_flag_is_reported_in_the_order_the_provider_lists_them() -
         .then(the_answer_was([SOME_OTHER_FLAG, SOME_FLAG]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_flag_the_provider_does_not_mention_is_not_enabled() -> None:
     # The provider answers with the flags that evaluate true; one that is off is
     # absent rather than present and false. A reader that looked for
@@ -473,7 +473,7 @@ def test_a_flag_the_provider_does_not_mention_is_not_enabled() -> None:
         .then(the_answer_was([]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_flag_reported_as_not_enabled_is_not_reported() -> None:
     # Honoured where it appears: a provider that started reporting disabled
     # toggles would otherwise have every one of them read as on - a healthy
@@ -488,7 +488,7 @@ def test_a_flag_reported_as_not_enabled_is_not_reported() -> None:
         .then(the_answer_was([]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_flag_reported_without_saying_whether_it_is_enabled_is_reported() -> None:
     # Being in the answer is what says a flag is on. One that had to say so as
     # well would be read as off wherever the provider left the field out.
@@ -503,7 +503,7 @@ def test_a_flag_reported_without_saying_whether_it_is_enabled_is_reported() -> N
         .then(the_answer_was([SOME_FLAG]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_write_adapter_reads_what_is_enabled_as_the_frontend_does() -> None:
     # It is a reads port too, and confirms its own writes by the same reading.
     provider = _Provider().answering(GET, THE_EVALUATION, _evaluating(SOME_FLAG))
@@ -519,7 +519,7 @@ def test_the_write_adapter_reads_what_is_enabled_as_the_frontend_does() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "answer",
     [
@@ -547,7 +547,7 @@ def test_a_provider_that_could_not_be_asked_is_unavailable_rather_than_nothing_e
         .then(an_error_was_raised(FlagProviderUnavailable))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_unavailable_provider_says_where_it_was_asked() -> None:
     # Today's words, kept: they are what a walk's record says of the outage.
     provider = _Provider().answering(
@@ -568,7 +568,7 @@ def test_an_unavailable_provider_says_where_it_was_asked() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
 def test_a_flags_state_is_read_as_the_provider_holds_it_and_dated_by_its_own_clock(
     *, enabled: bool
@@ -589,7 +589,7 @@ def test_a_flags_state_is_read_as_the_provider_holds_it_and_dated_by_its_own_clo
         .then(the_answer_was(FlagState(enabled=enabled, read_at=SOME_READ_AT)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_date_naming_no_zone_is_read_as_utc() -> None:
     # Every HTTP date is GMT, and the asctime format is the one that does not
     # say so. Read in this process's zone it would move with the machine; read
@@ -605,7 +605,7 @@ def test_a_date_naming_no_zone_is_read_as_utc() -> None:
         .then(the_answer_was(SOME_READ_AT))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
 def test_a_flags_state_is_read_in_the_configured_environment_alone(*, enabled: bool) -> None:
     # The answer lists every environment the flag can be used in, and the one
@@ -622,7 +622,7 @@ def test_a_flags_state_is_read_in_the_configured_environment_alone(*, enabled: b
         .then(the_answer_was(enabled))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_flags_state_is_never_read_from_the_evaluation() -> None:
     # Evaluation is a cache, and says neither what the provider holds nor when.
     # Staged to disagree, so an adapter that read it would answer on.
@@ -640,7 +640,7 @@ def test_a_flags_state_is_never_read_from_the_evaluation() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("dated", [None, "the day before yesterday"],
                          ids=["no date", "an unreadable date"])
 def test_a_flags_state_the_provider_did_not_date_is_unavailable(dated: str | None) -> None:
@@ -657,7 +657,7 @@ def test_a_flags_state_the_provider_did_not_date_is_unavailable(dated: str | Non
         .then(an_error_was_raised(FlagProviderUnavailable))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "answer",
     [
@@ -682,7 +682,7 @@ def test_a_flags_state_the_provider_could_not_give_is_unavailable(answer: _Answe
         .then(an_error_was_raised(FlagProviderUnavailable))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_unreadable_flag_state_says_which_flag_and_where_it_was_asked() -> None:
     provider = _Provider().answering(
         GET, _the_feature(SOME_FLAG), _failing_with(httpx2.ConnectError(REFUSED))
@@ -697,7 +697,7 @@ def test_an_unreadable_flag_state_says_which_flag_and_where_it_was_asked() -> No
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_flag_state_in_a_shape_this_cannot_read_is_said_with_the_type_of_what_failed(
 ) -> None:
     # The key alone, as the read once said it, says nothing of what went wrong.
@@ -725,7 +725,7 @@ def test_a_flag_state_in_a_shape_this_cannot_read_is_said_with_the_type_of_what_
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
 def test_setting_a_flag_addresses_it_in_the_configured_environment(*, enabled: bool) -> None:
     # Both directions, because an incident can be caused by a flag being
@@ -742,7 +742,7 @@ def test_setting_a_flag_addresses_it_in_the_configured_environment(*, enabled: b
                                                                           enabled=enabled)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_setting_a_flag_off_returns_only_once_it_evaluates_off() -> None:
     # A toggle is not instantly visible through evaluation. Returning before it
     # is would hand Mitigation a window in which it reads the old value and
@@ -759,7 +759,7 @@ def test_setting_a_flag_off_returns_only_once_it_evaluates_off() -> None:
         .then(lambda _: _evaluation_was_read(provider, times=3))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_setting_a_flag_on_returns_only_once_it_evaluates_on() -> None:
     provider = _Provider() \
         .answering(POST, _the_toggle_of(SOME_FLAG, enabled=True), _accepting()) \
@@ -771,7 +771,7 @@ def test_setting_a_flag_on_returns_only_once_it_evaluates_on() -> None:
         .then(lambda _: _evaluation_was_read(provider, times=3))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_flag_not_yet_evaluating_as_set_is_waited_for_between_one_look_and_the_next() -> None:
     # Without a wait every look is spent in the moment the provider has not yet
     # caught up in, and a write that took is reported as one that did not. None
@@ -788,7 +788,7 @@ def test_a_flag_not_yet_evaluating_as_set_is_waited_for_between_one_look_and_the
         .then(lambda _: _it_waited_between_looks_alone(provider, waits.taken))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_switching_a_flag_off_records_that_it_had_been_on_where_it_was_set() -> None:
     # The undo names the state to restore, not the call that would restore it,
     # and the environment it was changed in - a flag restored in an environment
@@ -805,7 +805,7 @@ def test_switching_a_flag_off_records_that_it_had_been_on_where_it_was_set() -> 
         )))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_switching_a_flag_on_records_that_it_had_been_off() -> None:
     # The undo of a mitigation that undid a switch-off. Recording `was_enabled`
     # as true here would have the undo leave the flag in the state that caused
@@ -820,7 +820,7 @@ def test_switching_a_flag_on_records_that_it_had_been_off() -> None:
         .then(the_answer_was(expected=False))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_undo_is_dated_by_the_providers_own_clock() -> None:
     # An undo asks the provider what changed *since* Argus wrote, and a time
     # taken from Argus's own clock would be compared against the provider's.
@@ -838,7 +838,7 @@ def test_the_undo_is_dated_by_the_providers_own_clock() -> None:
         .then(the_answer_was(some_moment_the_provider_recorded))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_write_dated_naming_no_zone_is_read_as_utc() -> None:
     # As a read's date is. Kept naive, the undo's moment would be compared with
     # the provider's aware history and raise, or be read in this process's zone
@@ -859,7 +859,7 @@ def test_a_write_dated_naming_no_zone_is_read_as_utc() -> None:
         .then(the_answer_was(some_moment_the_provider_recorded))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("dated", [None, "the day before yesterday", A_DATE_PAST_ANY_MOMENT],
                          ids=["no date", "an unreadable date", "a year no moment holds"])
 def test_a_write_the_provider_did_not_date_leaves_the_moment_absent(dated: str | None) -> None:
@@ -876,7 +876,7 @@ def test_a_write_the_provider_did_not_date_leaves_the_moment_absent(dated: str |
         .then(the_answer_was(None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "answer",
     [_failing_with(httpx2.ConnectError(REFUSED)), _answering_status(400),
@@ -894,7 +894,7 @@ def test_a_write_the_provider_never_took_is_known_not_applied(answer: _Answer) -
         .then(_it_failed_the_write(known_not_applied=True, left_behind=None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "answer",
     [_failing_with(httpx2.ReadTimeout("timed out")), _answering_status(500)],
@@ -913,7 +913,7 @@ def test_a_write_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
         .then(_it_failed_the_write(known_not_applied=False, left_behind=None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_write_that_never_left_says_what_it_was_and_where() -> None:
     provider = _Provider().answering(
         POST, _the_toggle_of(SOME_FLAG, enabled=False), _failing_with(httpx2.ConnectError(REFUSED))
@@ -928,7 +928,7 @@ def test_a_write_that_never_left_says_what_it_was_and_where() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_write_accepted_and_never_seen_in_effect_carries_what_puts_it_back() -> None:
     # The provider took the change, so the flag is flipped whatever evaluation
     # says yet - and recorded nowhere else, it is a flag no withdrawal would put
@@ -950,7 +950,7 @@ def test_a_write_accepted_and_never_seen_in_effect_carries_what_puts_it_back() -
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_write_accepted_and_then_unconfirmable_carries_what_puts_it_back() -> None:
     # The same change taken, and the evaluation read gone with it.
     provider = _Provider() \
@@ -969,7 +969,7 @@ def test_a_write_accepted_and_then_unconfirmable_carries_what_puts_it_back() -> 
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_write_confirmed_by_an_answer_this_cannot_read_carries_what_puts_it_back() -> None:
     # The same change taken, and the evaluation answered in a shape this cannot
     # read - said with the type of what failed, since the key alone says
@@ -995,7 +995,7 @@ def test_a_write_confirmed_by_an_answer_this_cannot_read_carries_what_puts_it_ba
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_write_the_provider_did_not_date_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -1013,7 +1013,7 @@ def test_a_write_the_provider_did_not_date_is_logged_as_a_warning(
                                     values={"flag": SOME_FLAG}))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_write_the_provider_dated_unreadably_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -1033,7 +1033,7 @@ def test_a_write_the_provider_dated_unreadably_is_logged_as_a_warning(
                                     values={"flag": SOME_FLAG, "date": some_unreadable_date}))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_flag_that_never_evaluates_as_set_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -1057,7 +1057,7 @@ def test_a_flag_that_never_evaluates_as_set_is_logged_as_a_warning(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_change_is_read_as_the_provider_recorded_it() -> None:
     # Every field at once: the flag, the state it was changed *to*, when, by
     # whom, and whether that was Argus. A reader that found the right flag and
@@ -1078,7 +1078,7 @@ def test_a_change_is_read_as_the_provider_recorded_it() -> None:
         )]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_flag_that_was_switched_off_is_reported_as_disabled() -> None:
     # The case current state cannot answer. A flag switched off into an incident
     # is off now, and so is every flag that has been off for a year - only the
@@ -1093,7 +1093,7 @@ def test_a_flag_that_was_switched_off_is_reported_as_disabled() -> None:
         .then(the_answer_was([(SOME_FLAG, False)]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_changes_before_the_window_are_not_reported() -> None:
     # The window is applied here rather than by the provider, which is asked
     # for no `from`: it cuts one at a day in its database session's zone.
@@ -1107,7 +1107,7 @@ def test_changes_before_the_window_are_not_reported() -> None:
         .then(the_answer_was([]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_change_at_the_very_moment_asked_from_is_reported() -> None:
     # At or after: the history is asked from a plan's own read and from the
     # moment a put-back's change was written, and a change recorded that same
@@ -1122,7 +1122,7 @@ def test_a_change_at_the_very_moment_asked_from_is_reported() -> None:
         .then(the_answer_was([(SOME_FLAG, True)]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_changes_in_another_environment_are_not_reported() -> None:
     # One Target Service maps to one environment. A flag toggled in staging did
     # not cause the incident in production, and reverting it would change an
@@ -1137,7 +1137,7 @@ def test_changes_in_another_environment_are_not_reported() -> None:
         .then(the_answer_was([]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_events_that_are_not_flag_toggles_are_not_reported() -> None:
     # The log records everything the provider does to itself - features
     # created, strategies added, tokens issued. None of them changed what the
@@ -1154,7 +1154,7 @@ def test_events_that_are_not_flag_toggles_are_not_reported() -> None:
         .then(the_answer_was([]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_changes_are_reported_oldest_first() -> None:
     # The provider answers newest first. Callers ask which change was *latest*,
     # and every other windowed read in Argus runs in time order.
@@ -1169,7 +1169,7 @@ def test_changes_are_reported_oldest_first() -> None:
         .then(the_answer_was([(SOME_FLAG, True), (SOME_FLAG, False)]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_two_changes_within_the_same_second_keep_the_order_they_happened_in() -> None:
     # Timestamps tie within a second, and a flag switched on and straight back
     # off does exactly that. A stable sort on the time keeps the provider's
@@ -1187,7 +1187,7 @@ def test_two_changes_within_the_same_second_keep_the_order_they_happened_in() ->
         .then(the_answer_was([(SOME_FLAG, True), (SOME_FLAG, False)]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_history_is_searched_for_the_toggles_of_the_configured_environment_from_the_newest(
 ) -> None:
     # Filters that can only narrow the answer to what the adapter keeps, which
@@ -1207,7 +1207,7 @@ def test_the_history_is_searched_for_the_toggles_of_the_configured_environment_f
         }]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_page_short_of_the_total_is_followed_by_the_next_from_where_it_ended() -> None:
     # Never stopped at a short page: a page asked larger than the provider
     # serves comes back shorter, and nothing in it says so.
@@ -1228,7 +1228,7 @@ def test_a_page_short_of_the_total_is_followed_by_the_next_from_where_it_ended()
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_the_history_is_read_no_further_than_its_first_change_before_the_moment_asked_from(
 ) -> None:
     # Newest first, so everything after it is older still. The page staged
@@ -1251,7 +1251,7 @@ def test_the_history_is_read_no_further_than_its_first_change_before_the_moment_
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_empty_page_ends_the_history_whatever_the_total_said() -> None:
     # Events dropped from the log between two pages leave a total the pages
     # never reach, which would otherwise be asked after for ever. The page
@@ -1272,7 +1272,7 @@ def test_an_empty_page_ends_the_history_whatever_the_total_said() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_change_pushed_onto_the_next_page_by_a_newer_one_is_read_once() -> None:
     # A change recorded between two pages moves every older one a place down,
     # so the first page's last is the second page's first. Read twice, it would
@@ -1294,7 +1294,7 @@ def test_a_change_pushed_onto_the_next_page_by_a_newer_one_is_read_once() -> Non
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "answer",
     [_failing_with(httpx2.ConnectError(REFUSED)), _answering_status(403),
@@ -1327,7 +1327,7 @@ def test_a_history_that_could_not_be_read_is_unavailable_rather_than_empty(
         .then(an_error_was_raised(FlagProviderUnavailable))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "event",
     [
@@ -1351,7 +1351,7 @@ def test_a_history_holding_an_event_this_cannot_read_is_unavailable(event: Any) 
         .then(an_error_was_raised(FlagProviderUnavailable))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_event_this_cannot_read_is_said_with_the_type_of_what_failed() -> None:
     # A `KeyError`'s own words are only the key it missed, and the key alone
     # says nothing of what went wrong.
@@ -1369,7 +1369,7 @@ def test_an_event_this_cannot_read_is_said_with_the_type_of_what_failed() -> Non
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_an_unreadable_history_says_where_it_was_asked() -> None:
     provider = _Provider().answering(
         GET, THE_EVENT_SEARCH, _failing_with(httpx2.ConnectError(REFUSED))
@@ -1383,7 +1383,7 @@ def test_an_unreadable_history_says_where_it_was_asked() -> None:
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("recorded", "expected"),
     [
@@ -1417,7 +1417,7 @@ def test_the_history_is_read_where_no_actor_is_configured(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("created_by", "expected"),
     [
@@ -1446,7 +1446,7 @@ def test_whether_argus_made_a_change_is_read_off_who_the_provider_says_made_it(
         .then(the_answer_was([expected]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_no_change_is_said_to_be_argus_own_or_not_where_no_actor_is_configured() -> None:
     # Argus and its operators sharing one credential is a real deployment, and
     # there the provider cannot tell their changes apart. `None` on every change,
@@ -1464,7 +1464,7 @@ def test_no_change_is_said_to_be_argus_own_or_not_where_no_actor_is_configured()
         .then(the_answer_was([None, None]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("recorded", "expected"),
     [
@@ -1495,7 +1495,7 @@ def test_whether_anybody_else_changed_a_flag_since_a_moment(recorded: list[dict[
         .then(_it_answered(expected=expected))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "recorded",
     [[], [_an_enabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW, created_by=SOME_HUMAN)]],
@@ -1514,7 +1514,7 @@ def test_whether_anybody_else_changed_a_flag_is_not_answered_where_no_actor_is_c
         .then(_it_answered(expected=None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_whether_anybody_else_changed_a_flag_is_not_answered_where_the_history_could_not_be_read(
 ) -> None:
     # Not raised: "could not ask" is an answer the undo has a move for, and not
@@ -1530,7 +1530,7 @@ def test_whether_anybody_else_changed_a_flag_is_not_answered_where_the_history_c
         .then(_it_answered(expected=None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_a_history_that_could_not_be_read_for_whether_anybody_else_changed_a_flag_is_logged(
     caplog: pytest.LogCaptureFixture
 ) -> None:

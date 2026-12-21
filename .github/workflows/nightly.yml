@@ -11,7 +11,7 @@ name: Nightly Sweep
 # broke rather than just the first.
 #
 # It is also the only place the e2e suite runs whole. `ci.yml` shards it across
-# three runners for wall-clock, and a share knows only its own third - so the
+# two runners for wall-clock, and a share knows only its own half - so the
 # figures that tell those shares how to divide can be measured nowhere else.
 
 on:

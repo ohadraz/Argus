@@ -127,7 +127,7 @@ def _listed(charges: Charges) -> Callable[[], list[Charge]]:
     return lambda: list(charges(THE_WINDOW_STARTS, THE_WINDOW_ENDS))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_every_charge_created_inside_the_window_is_listed_both_ends_included(
     stand_up: _StandsUp, stripe_world: StripeWorld, stripe: str
@@ -147,7 +147,7 @@ def test_every_charge_created_inside_the_window_is_listed_both_ends_included(
         .then(_exactly(at_the_start, inside, at_the_end))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_window_whose_ends_fall_inside_a_second_includes_the_charges_of_those_seconds(
     stand_up: _StandsUp, stripe_world: StripeWorld, stripe: str
@@ -168,7 +168,7 @@ def test_a_window_whose_ends_fall_inside_a_second_includes_the_charges_of_those_
         .then(_exactly(in_the_starting_second, in_the_ending_second))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_charge_is_listed_with_whether_its_money_arrived_its_currency_and_its_money(
     stand_up: _StandsUp, stripe_world: StripeWorld, stripe: str
@@ -183,7 +183,7 @@ def test_a_charge_is_listed_with_whether_its_money_arrived_its_currency_and_its_
         .then(_exactly(refunded_in_part, that_failed))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_every_charge_is_listed_however_many_pages_the_window_takes(
     stand_up: _StandsUp, stripe_world: StripeWorld, stripe: str
@@ -200,7 +200,7 @@ def test_every_charge_is_listed_however_many_pages_the_window_takes(
         .then(_exactly(*many))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_window_nothing_was_charged_in_lists_nothing(
     stand_up: _StandsUp, stripe_world: StripeWorld, stripe: str
@@ -213,7 +213,7 @@ def test_a_window_nothing_was_charged_in_lists_nothing(
         .then(the_answer_was([]))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_provider_nothing_reaches_is_unavailable(
     stand_up: _StandsUp, stripe_world: StripeWorld, stripe: str
@@ -225,7 +225,7 @@ def test_a_provider_nothing_reaches_is_unavailable(
         .then(an_error_was_raised(RevenueUnavailable))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 @pytest.mark.parametrize("charge", [
     pytest.param(_a_charge(at=SOME_MOMENT.replace(tzinfo=None)), id="dated-in-no-time-zone"),
     pytest.param(_a_charge(at=SOME_MOMENT.replace(microsecond=1)), id="dated-finer-than-a-second"),

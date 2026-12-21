@@ -51,8 +51,9 @@ modules/
 
 tests/
 ├── e2e/                  # full stack via docker-compose
-├── integration/          # cross-module, in-process
-└── contract/             # MCP tool-schema contract tests
+├── integration/          # cross-module, against postgres and the doubles
+├── contract/             # each double against the party it stands in for
+└── eval/                 # the model's answers judged, the recorded fixes graded
 
 docs/spec-and-architecture.md   # the spec - source of truth
 openspec/                       # change proposals, design docs, delta specs
@@ -76,8 +77,8 @@ Other useful sessions - `uv run python -m nox --list` shows the full set:
 
 ```bash
 uv run python -m nox -s lint              # ruff, whole repo
-uv run python -m nox -s typecheck         # mypy --strict, modules/
-uv run python -m nox -s "test_module(module='<name>')"  # one module's unit/integration tests
+uv run python -m nox -s typecheck         # mypy --strict, modules/ and tests/
+uv run python -m nox -s "test_module(module='<name>')"  # one module's unit, component and integration tests
 uv run python -m nox -s guard_e2e_boundary             # enforces e2e-test placement rules
 ```
 

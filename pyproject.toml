@@ -152,8 +152,8 @@ pythonpath = ["."]
 addopts = "-p no:langsmith_plugin --strict-markers"
 markers = [
     "unit: one function or class, its collaborators doubled where it delegates",
-    "component: one module entire, through its own front door, every collaborator real - Fowler's sociable test, whatever infrastructure it needs behind it",
-    "integration: the code that talks to an external system, exercised against a live one - a repository against postgres, a client against its server",
+    "component: Argus's own logic run whole, every collaborator real - one module through its own front door, or several joined in root `tests/integration/` - Fowler's sociable test, whatever infrastructure it needs behind it, Argus's own servers included",
+    "integration: the code whose job is talking to a third party, run against a live one or a stand-in on its wire - a repository against postgres, an adapter against its vendor's double, a port's case that stands one up - in one module's suite, or joined with others in root `tests/integration/`; Argus's own processes are never third parties",
     "e2e: full stack, hits docker-compose services",
     "contract: the double still matches the third party it stands in for",
     "eval: hits the real Anthropic API and judges the answer, not the plumbing",

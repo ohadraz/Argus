@@ -110,7 +110,7 @@ def no_platform_left_behind() -> Iterator[None]:
     app.dependency_overrides.pop(oncall_platform_of, None)
 
 
-@pytest.mark.integration
+@pytest.mark.component
 @pytest.mark.parametrize("ending", [
     IncidentStatus.DISPROVEN,
     IncidentStatus.WITHDRAWN,
@@ -140,7 +140,7 @@ def test_a_reminder_of_a_firing_joins_the_incident_it_opened_however_it_ended(
             ))
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_a_reminder_of_a_firing_argus_said_it_mitigated_opens_a_new_incident() -> None:
     # Argus said the symptom stopped, and the alarm says it has not. That is a
     # claim the world contradicted, and what it leaves is an incident to walk.
@@ -159,7 +159,7 @@ def test_a_reminder_of_a_firing_argus_said_it_mitigated_opens_a_new_incident() -
             ))
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_a_new_firing_of_an_alert_whose_incident_ended_opens_a_new_incident() -> None:
     # The alert stopped and started again: the same group and fingerprint, a
     # new start. That is a second incident, whatever became of the first.
@@ -181,7 +181,7 @@ def test_a_new_firing_of_an_alert_whose_incident_ended_opens_a_new_incident() ->
             ))
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_a_reminder_listing_a_newer_alert_first_joins_the_incident_it_opened() -> None:
     # A group's alerts come in whatever order Grafana lists them, and a
     # reminder can put an alert that started since ahead of the one that
@@ -204,7 +204,7 @@ def test_a_reminder_listing_a_newer_alert_first_joins_the_incident_it_opened() -
             ))
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_a_reminder_led_by_another_services_alert_opens_that_services_incident() -> None:
     # One group spans every service its rule watches, so the incident holds
     # firings that are not its own. A notification joins an incident about
@@ -231,7 +231,7 @@ def test_a_reminder_led_by_another_services_alert_opens_that_services_incident()
             ))
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_a_person_resolving_a_new_firings_page_resolves_the_new_incident() -> None:
     # PagerDuty opened a page for each firing, both under the group's key, and
     # closed the first when its alert stopped. The person resolved the second.
@@ -264,7 +264,7 @@ def test_a_person_resolving_a_new_firings_page_resolves_the_new_incident() -> No
             ))
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_a_person_resolving_a_page_two_incidents_share_resolves_both() -> None:
     # Argus said it mitigated the first and the alarm went on, so the second
     # is the same firing - and PagerDuty kept one page open across both. The

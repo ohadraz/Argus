@@ -37,7 +37,7 @@ SOME_BRANCH: Final = "argus/fix-for-a-lost-run"
 DONT_CARE_BASE_COMMIT: Final = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
 
 
-@pytest.mark.integration
+@pytest.mark.component
 def test_a_change_for_a_claim_the_run_moved_past_is_refused_as_a_lost_run(
     github_double: httpx2.Client
 ) -> None:

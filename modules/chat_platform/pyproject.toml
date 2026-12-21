@@ -9,8 +9,8 @@ dependencies = [
 ]
 
 
-# The component suite posts through the real adapter to `slack_double`, served
-# in-process for the length of the suite.
+# The cases that name `slack` post through the real adapter to
+# `slack_double`, served in-process for the length of the suite.
 [dependency-groups]
 dev = [
     "argus-argus_testkit",

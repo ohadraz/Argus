@@ -19,8 +19,9 @@ tokens and drops the rest without a word, so a passage longer than that is
 embedded by its start alone - and only the model's own tokeniser can say where
 that is.
 
-Marked `component` because it loads a model. Nothing here is fast, and nothing
-here should be asked of a unit test.
+Marked `integration` because it loads a model, the party the adapter's job is
+talking to. Nothing here is fast, and nothing here should be asked of a unit
+test.
 
 The first test is the only one that asks whether the model is any good, and it
 asks the smallest useful version of the question: does code that does what a
@@ -58,7 +59,7 @@ SOME_CODE_ABOUT_SOMETHING_ELSE = (
 )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_code_is_nearer_a_description_of_what_it_does_than_unrelated_code() -> None:
     # The claim retrieval by meaning rests on, at its smallest. Neither passage
     # contains the words of the description - one says `len(purchases)` and the
@@ -76,7 +77,7 @@ def test_code_is_nearer_a_description_of_what_it_does_than_unrelated_code() -> N
         .then(_the_second_is_nearer_the_first_than_the_third_is())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_model_nobody_has_is_refused_rather_than_quietly_replaced() -> None:
     # What makes `REPOSITORY_INDEX_EMBEDDING_MODEL` a setting rather than a comment:
     # the name is carried to the library and used. A named model that fell back
@@ -90,14 +91,14 @@ def test_a_model_nobody_has_is_refused_rather_than_quietly_replaced() -> None:
         .then(an_error_was_raised(ValueError))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_short_text_fits_the_window_the_model_reads() -> None:
     Scenario() \
         .when(lambda: a_fit_check(THE_CONFIGURED_MODEL)([SOME_TEXT])) \
         .then(the_answer_was([True]))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_text_longer_than_the_window_the_model_reads_does_not_fit() -> None:
     # The case the check exists for: the model would embed its start and drop
     # the rest, and nothing else would ever say so.
@@ -106,7 +107,7 @@ def test_a_text_longer_than_the_window_the_model_reads_does_not_fit() -> None:
         .then(the_answer_was([False]))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_each_text_is_answered_in_the_order_it_was_given() -> None:
     # A batch out and a batch back, paired by position - as the embedder's are.
     Scenario() \
@@ -115,7 +116,7 @@ def test_each_text_is_answered_in_the_order_it_was_given() -> None:
         .then(the_answer_was([False, True]))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_fit_for_a_model_nobody_has_is_refused_rather_than_quietly_answered() -> None:
     # A window read off some other model would cut every passage to a length
     # the configured one never reads by.

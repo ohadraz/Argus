@@ -152,7 +152,7 @@ EVERY_DIRECTION = pytest.mark.parametrize("enabled", [
 ])
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_READS_ADAPTER
 def test_the_flags_on_are_those_evaluating_true_in_the_order_the_provider_lists_them(
     stand_up: _StandsUpReads
@@ -167,7 +167,7 @@ def test_the_flags_on_are_those_evaluating_true_in_the_order_the_provider_lists_
         .then(the_answer_was([SOME_OTHER_FLAG, SOME_FLAG]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_READS_ADAPTER
 def test_a_provider_nothing_reaches_is_unavailable_rather_than_nothing_on(
     stand_up: _StandsUpReads
@@ -178,7 +178,7 @@ def test_a_provider_nothing_reaches_is_unavailable_rather_than_nothing_on(
         .then(an_error_was_raised(FlagProviderUnavailable))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @EVERY_DIRECTION
 def test_a_flags_state_is_what_the_provider_holds_dated_by_its_own_clock_to_the_second(
@@ -190,7 +190,7 @@ def test_a_flags_state_is_what_the_provider_holds_dated_by_its_own_clock_to_the_
         .then(the_answer_was(FlagState(enabled=enabled, read_at=THE_MOMENT_TO_THE_SECOND)))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("flag", "unreachable"), [
     pytest.param(NO_SUCH_FLAG, False, id="a flag not held"),
@@ -206,7 +206,7 @@ def test_a_flags_state_the_provider_cannot_give_is_unavailable(
         .then(an_error_was_raised(FlagProviderUnavailable))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @EVERY_DIRECTION
 def test_a_set_answers_with_what_restores_the_flag_and_both_reads_then_agree_with_it(
@@ -228,7 +228,7 @@ def test_a_set_answers_with_what_restores_the_flag_and_both_reads_then_agree_wit
         )))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("flag", "unreachable"), [
     pytest.param(NO_SUCH_FLAG, False, id="a flag not held"),
@@ -244,7 +244,7 @@ def test_a_set_the_provider_never_took_is_known_not_applied_and_left_nothing(
         .then(_it_failed_the_write(known_not_applied=True, left_behind=None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_set_taken_and_never_evaluated_carries_what_puts_it_back(
     stand_up: _StandsUp
@@ -268,7 +268,7 @@ def test_a_set_taken_and_never_evaluated_carries_what_puts_it_back(
         ))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_changes_since_a_moment_are_those_at_or_after_it_oldest_first(
     stand_up: _StandsUp
@@ -288,7 +288,7 @@ def test_the_changes_since_a_moment_are_those_at_or_after_it_oldest_first(
         ]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_two_changes_at_one_moment_keep_the_order_they_were_recorded_in(
     stand_up: _StandsUp
@@ -305,7 +305,7 @@ def test_two_changes_at_one_moment_keep_the_order_they_were_recorded_in(
         .then(the_answer_was([(SOME_FLAG, True), (SOME_FLAG, False)]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_argus_s_own_set_is_among_the_changes_after_it_as_argus_s(stand_up: _StandsUp) -> None:
     # Recorded under the name the provider knows Argus's credential by, spelled
@@ -329,7 +329,7 @@ def test_argus_s_own_set_is_among_the_changes_after_it_as_argus_s(stand_up: _Sta
         ]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_set_to_the_state_the_flag_holds_records_no_change(stand_up: _StandsUp) -> None:
     def set_then_read() -> list[FlagChange]:
@@ -343,7 +343,7 @@ def test_a_set_to_the_state_the_flag_holds_records_no_change(stand_up: _StandsUp
         .then(the_answer_was([]))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("configured", "recorded", "made_by_argus"), [
     pytest.param(THE_NAME_ARGUS_WRITES_UNDER, THE_NAME_ARGUS_WRITES_UNDER, True,
@@ -365,7 +365,7 @@ def test_whose_a_change_is_is_told_by_the_name_the_provider_recorded_it_under(
         .then(the_answer_was(made_by_argus))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("history", "others_changed"), [
     pytest.param((_a_toggle(SOME_FLAG, enabled=False, at=INSIDE_THE_WINDOW,
@@ -392,7 +392,7 @@ def test_whether_anybody_else_changed_a_flag_is_read_off_whose_each_change_was(
         .then(_it_answered(expected=others_changed))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize(("argus_actor", "unreachable"), [
     pytest.param(None, False, id="no name configured"),
@@ -412,7 +412,7 @@ def test_whether_anybody_else_changed_a_flag_is_not_answered_where_nobody_can_sa
         .then(_it_answered(expected=None))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_changes_from_a_provider_nothing_reaches_are_unavailable_rather_than_none(
     stand_up: _StandsUp
@@ -423,7 +423,7 @@ def test_the_changes_from_a_provider_nothing_reaches_are_unavailable_rather_than
         .then(an_error_was_raised(FlagProviderUnavailable))
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_person_s_change_followed_by_a_hundred_others_still_counts(
     stand_up: _StandsUp

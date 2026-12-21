@@ -22,9 +22,9 @@ Two limits on what a pass means, said rather than implied:
   double streams each field as one event where the real API sends many, and
   what this proves about Argus is that a Code-Fix call takes the streaming path
   and uses what the SDK assembled.
-- The repository is `github_double`, which has no contract test against
-  GitHub. That the answer reached the double is in evidence; that GitHub would
-  accept a request this size is not.
+- The repository is `github_double`, whose contract test holds its reads to
+  GitHub's and none of its writes. That the answer reached the double is in
+  evidence; that GitHub would accept a request this size is not.
 
 The model reads nothing here - its first answer is the submission - so the read
 side is stubbed rather than served: no part of the answer travels over it. The

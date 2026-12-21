@@ -11,7 +11,7 @@ dependencies = [
 # The write server, through its root in `apps`, is a *dev* dependency, never a
 # runtime one - the same boundary the read tier draws. The client talks to the
 # server over HTTP and imports nothing from it; it is installed here only
-# because the client's integration test drives a real server process rather
+# because the client's component test drives a real server process rather
 # than a stub, and `test_module` resolves each module against its own
 # dependencies alone.
 dev = [

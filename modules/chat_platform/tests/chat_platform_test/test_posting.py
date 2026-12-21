@@ -27,7 +27,7 @@ from chat_platform_test.framework.slack import messages_posted_to
 DONT_CARE_LINE = Line(who="dont care", text="dont care")
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_message_arrives_with_the_channel_and_text_it_was_given(slack: str) -> None:
     some_channel = "C-war-room"
     some_line = Line(who="Investigator Agent",
@@ -49,7 +49,7 @@ def test_a_message_arrives_with_the_channel_and_text_it_was_given(slack: str) ->
         )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_delivered_message_answers_with_the_id_slack_gave_it(slack: str) -> None:
     # The id is the whole reason this returns anything. An incident's war room
     # is a thread, and a thread is named by its parent's id - so a post whose

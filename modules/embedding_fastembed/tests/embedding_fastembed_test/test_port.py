@@ -11,7 +11,8 @@ The promises and nothing beyond them. Whether a passage lands nearer a
 description of what it does, and that a model nobody has is refused, are the
 adapter's own suite's (`test_embedding.py`).
 
-Marked `component` because the fastembed rows load a model.
+The fastembed rows load a model, so they are `integration`; the double's own
+cases are `unit`.
 """
 
 from __future__ import annotations
@@ -76,7 +77,7 @@ EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
 ])
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_each_text_gets_the_vector_it_has_alone_in_the_order_given(
     stand_up: _StandsUp
@@ -92,7 +93,7 @@ def test_each_text_gets_the_vector_it_has_alone_in_the_order_given(
         .then(_each_the_vector_its_text_has_alone(each_alone))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_every_vector_is_one_width_whatever_the_batch(stand_up: _StandsUp) -> None:
     # A collection is made with one width and refuses any other, so a width
@@ -104,7 +105,7 @@ def test_every_vector_is_one_width_whatever_the_batch(stand_up: _StandsUp) -> No
         .then(_every_vector_is_one_width_of_some_figures())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_same_text_twice_in_a_batch_is_the_same_vector(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -113,7 +114,7 @@ def test_the_same_text_twice_in_a_batch_is_the_same_vector(stand_up: _StandsUp) 
         .then(_the_two_vectors_are_one())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_same_text_is_the_same_vector_from_any_embedder_built_alike(
     stand_up: _StandsUp
@@ -129,7 +130,7 @@ def test_the_same_text_is_the_same_vector_from_any_embedder_built_alike(
         .then(_the_vectors_the_first_embedder_gave(first))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 def test_an_empty_batch_is_answered_with_no_vectors(stand_up: _StandsUp) -> None:
     # A file cut into no passages asks for nothing, and is answered nothing.
@@ -139,7 +140,7 @@ def test_an_empty_batch_is_answered_with_no_vectors(stand_up: _StandsUp) -> None
         .then(_no_vectors())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 @EVERY_ADAPTER
 @pytest.mark.parametrize("a_text_with_nothing_to_read", [
     pytest.param(A_TEXT_OF_NO_CHARACTERS, id="no-characters"),
@@ -162,7 +163,7 @@ def test_a_text_with_nothing_to_read_gets_a_vector_of_the_width_and_of_some_leng
         .then(_every_vector_is_this_wide_and_of_some_length(the_width))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 def test_the_double_answers_a_text_it_holds_with_the_vector_held_for_it() -> None:
     # What lets a caller's suite rank: it seeds the vectors whose nearness it
     # asserts on, and leaves every other text to the double.
@@ -175,7 +176,7 @@ def test_the_double_answers_a_text_it_holds_with_the_vector_held_for_it() -> Non
         .then(_the_vector_held_was_answered(list(SOME_HELD_VECTOR)))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 def test_the_double_keeps_every_batch_it_was_asked_in_order() -> None:
     # The callers' suites assert on what was embedded and how often - an empty
     # batch is a call like any other.
@@ -192,7 +193,7 @@ def test_the_double_keeps_every_batch_it_was_asked_in_order() -> None:
         )))
 
 
-@pytest.mark.component
+@pytest.mark.unit
 @pytest.mark.parametrize("seed", [
     pytest.param(EmbedderState(width=A_WIDTH_HOLDING_NO_FIGURE), id="a-width-of-no-figure"),
     pytest.param(EmbedderState(width=SOME_WIDTH, held=(
