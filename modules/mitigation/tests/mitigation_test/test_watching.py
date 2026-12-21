@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol, cast
+from typing import Protocol, TypedDict, Unpack, cast
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -26,12 +26,13 @@ from core.models import (
     RESTART_SERVICE,
     REVERT_FEATURE_FLAG,
     ROLL_BACK_DEPLOYMENT,
+    ActionType,
     AlertRuleStanding,
     MetricBucket,
 )
 from mcp_transport import McpToolError
 from mitigation import Verdict
-from mitigation.tools import Arrival, MitigationSettings, an_action_in_force_at_once
+from mitigation.tools import Arrival, MitigationSettings, Sleeper, an_action_in_force_at_once
 from mitigation.watching import Settled, what_watching_the_service_settled
 
 from mitigation_test.framework.builders import (
@@ -126,6 +127,43 @@ _THE_RULES_DEADLINE_IN_SECONDS = (_THE_EVALUATION_AFTER_THAT - ACTION_TIME).tota
 SOME_RULE = "some-rule"
 
 
+class _WatchedWith(TypedDict):
+    """What the watch is handed in every case beside its readings, the action's
+    arrival and the clock it reads by - the incident, the publisher and the
+    rest are named by the cases that mean them."""
+
+    sleep: Sleeper
+    still_wanted: StillWanted
+    settings: MitigationSettings
+    thresholds: AnomalyThresholds
+    action_type: ActionType
+    acted_from: datetime
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_WatchedWith`, named by a case that watches with it instead."""
+
+    sleep: Sleeper
+    still_wanted: StillWanted
+    settings: MitigationSettings
+    thresholds: AnomalyThresholds
+    action_type: ActionType
+    acted_from: datetime
+
+
+def _watched_with(**instead: Unpack[_Instead]) -> _WatchedWith:
+    """What the watch is handed, as a case about something else needs it: a
+    sleeper that takes no time, an incident wanted throughout, this suite's
+    settings and thresholds, a flag revert, and the claim's moment
+    `_CLAIMED_AT`. A case names what it watches with instead."""
+    built = _WatchedWith(sleep=dont_care_sleep, still_wanted=wanted_throughout,
+                         settings=_some_mitigation_settings(), thresholds=_some_thresholds(),
+                         action_type=REVERT_FEATURE_FLAG, acted_from=_CLAIMED_AT)
+    built.update(instead)
+
+    return built
+
+
 @pytest.mark.unit
 def test_a_service_that_returns_to_baseline_confirms_the_hypothesis() -> None:
     Scenario() \
@@ -136,13 +174,8 @@ def test_a_service_that_returns_to_baseline_confirms_the_hypothesis() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(the_service_recovers),
                 an_action_in_force_at_once,
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(
@@ -166,13 +199,8 @@ def test_a_service_still_departing_when_the_time_allowed_runs_out_is_refuted() -
             lambda: what_watching_the_service_settled(
                 _metrics_reading(the_service_never_recovers),
                 an_action_in_force_at_once,
-                now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
             )
         ) \
         .then(all_of(
@@ -193,13 +221,8 @@ def test_an_action_withdrawn_mid_wait_reaches_no_verdict() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=_ended_before_the_first_look(),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(still_wanted=_ended_before_the_first_look()),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(all_of(
@@ -223,13 +246,8 @@ def test_a_withdrawn_wait_ends_at_its_next_look_rather_than_at_the_deadline() ->
             lambda: what_watching_the_service_settled(
                 fetch_metrics,
                 an_action_in_force_at_once,
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=_ended_during_the_first_look(),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(still_wanted=_ended_during_the_first_look()),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(
@@ -250,13 +268,8 @@ def test_a_wait_withdrawn_before_its_first_look_announces_nothing_and_looks_at_n
             lambda: what_watching_the_service_settled(
                 fetch_metrics,
                 an_action_in_force_at_once,
+                **_watched_with(still_wanted=_ended_before_the_first_look()),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=_ended_before_the_first_look(),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -282,13 +295,8 @@ def test_a_wait_withdrawn_while_the_service_is_being_read_says_nothing_about_the
             lambda: what_watching_the_service_settled(
                 the_stop.while_reading_the_service(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(still_wanted=the_stop.still_wanted),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=the_stop.still_wanted,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -312,13 +320,8 @@ def test_a_wait_withdrawn_while_the_rule_is_being_read_says_nothing_about_the_wa
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(still_wanted=the_stop.still_wanted),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=the_stop.still_wanted,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 read_the_rule=the_stop.while_reading_the_rule(_a_rule_standing(
@@ -345,13 +348,8 @@ def test_the_verdict_waits_for_a_minute_that_began_after_the_action() -> None:
             lambda: what_watching_the_service_settled(
                 fetch_metrics,
                 an_action_in_force_at_once,
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(all_of(
@@ -372,13 +370,8 @@ def test_a_look_with_no_minute_since_the_action_says_it_saw_none() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_recovering_only_after_the_action(),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -404,13 +397,8 @@ def test_the_wait_is_announced_before_a_verdict_is_reached() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -433,13 +421,8 @@ def test_the_wait_says_which_minute_it_will_judge_from() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -462,13 +445,8 @@ def test_each_look_at_the_service_is_published_with_what_it_saw() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -517,13 +495,8 @@ def _a_flag_reverted(publish: _Publish,
     return what_watching_the_service_settled(
         fetch_metrics,
         an_action_in_force_at_once,
+        **_watched_with(action_type=REVERT_FEATURE_FLAG, acted_from=_CLAIMED_AT),
         now=a_clock_frozen_at(ACTION_TIME),
-        sleep=dont_care_sleep,
-        still_wanted=wanted_throughout,
-        settings=_some_mitigation_settings(),
-        thresholds=_some_thresholds(),
-        action_type=REVERT_FEATURE_FLAG,
-        acted_from=_CLAIMED_AT,
         incident_id=_SOME_INCIDENT_ID,
         publisher=publish,
         onset=onset,
@@ -550,13 +523,8 @@ def _judged_on_its_receipt(publish: _Publish) -> Settled:
     return what_watching_the_service_settled(
         _metrics_reading([]),
         an_action_in_force_at_once,
+        **_watched_with(action_type=DISCARD_CACHE_ENTRIES),
         now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-        sleep=dont_care_sleep,
-        still_wanted=wanted_throughout,
-        settings=_some_mitigation_settings(),
-        thresholds=_some_thresholds(),
-        action_type=DISCARD_CACHE_ENTRIES,
-        acted_from=_CLAIMED_AT,
         incident_id=_SOME_INCIDENT_ID,
         publisher=publish,
         onset=THE_ONSET
@@ -568,13 +536,8 @@ def _refuted_for_never_departing(publish: _Publish) -> Settled:
     return what_watching_the_service_settled(
         _metrics_reading(a_window_that_never_departed()),
         an_action_in_force_at_once,
+        **_watched_with(action_type=RESTART_SERVICE),
         now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-        sleep=dont_care_sleep,
-        still_wanted=wanted_throughout,
-        settings=_some_mitigation_settings(),
-        thresholds=_some_thresholds(),
-        action_type=RESTART_SERVICE,
-        acted_from=_CLAIMED_AT,
         incident_id=_SOME_INCIDENT_ID,
         publisher=publish
     )
@@ -675,13 +638,8 @@ def test_a_read_that_could_not_be_answered_costs_one_pass_and_not_the_incident()
                     a_recovered_window()
                 ),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -716,13 +674,8 @@ def test_a_wait_that_never_read_the_service_reaches_no_verdict() -> None:
             lambda: what_watching_the_service_settled(
                 _a_read_that_never_answers(),
                 an_action_in_force_at_once,
-                now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
             )
         ) \
         .then(
@@ -753,13 +706,8 @@ def test_a_change_the_platform_stopped_applying_reaches_no_verdict() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 _a_platform_that_has_stopped_applying_it(),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(all_of(
@@ -792,13 +740,8 @@ def test_a_change_still_arriving_is_not_judged_until_it_has() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_that_takes_two_passes_to_apply_it(),
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -820,13 +763,8 @@ def test_a_change_still_arriving_is_asked_about_again_only_after_a_wait() -> Non
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_that_takes_two_passes_to_apply_it(),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=waits.take,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(sleep=waits.take),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(it_waited(waits, times=2))
@@ -843,13 +781,8 @@ def test_a_service_not_settled_at_one_look_is_looked_at_again_only_after_a_wait(
             lambda: what_watching_the_service_settled(
                 _metrics_whose_readings_return_on_the_second_look(),
                 an_action_in_force_at_once,
+                **_watched_with(sleep=waits.take, action_type=REVERT_FEATURE_FLAG),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=waits.take,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 onset=THE_ONSET
             )
         ) \
@@ -889,17 +822,12 @@ def test_the_wait_lasts_as_long_as_the_recovery_it_waits_for_must_hold() -> None
             lambda: what_watching_the_service_settled(
                 _metrics_reading(the_service_keeps_flapping),
                 an_action_in_force_at_once,
+                **_watched_with(settings=_some_mitigation_settings()),
                 now=a_clock_reading_at(
                     ACTION_TIME,
                     past_the_configured_wait,
                     past_the_wait_its_rhythm_asks_for
                 ),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -935,13 +863,8 @@ def test_an_incident_with_no_rhythm_is_given_the_one_clear_minute_it_needs() -> 
             lambda: what_watching_the_service_settled(
                 _metrics_reading(the_service_never_recovers),
                 an_action_in_force_at_once,
+                **_watched_with(settings=_some_mitigation_settings()),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -973,13 +896,10 @@ def test_a_source_that_reports_a_minute_late_is_waited_for_a_minute_longer() -> 
             lambda: what_watching_the_service_settled(
                 _metrics_reading(the_service_never_recovers),
                 an_action_in_force_at_once,
+                **_watched_with(
+                    settings=_some_mitigation_settings(reporting_lag_minutes=a_source_a_minute_late)
+                ),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(reporting_lag_minutes=a_source_a_minute_late),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -1011,15 +931,10 @@ def test_the_minute_a_verdict_is_read_from_follows_the_change_arriving() -> None
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_that_takes_two_passes_to_apply_it(),
+                **_watched_with(),
                 now=a_clock_reading_at(
                     ACTION_TIME, the_change_lands_in_the_minute_after
                 ),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -1052,13 +967,8 @@ def test_the_wait_is_announced_once_the_service_has_been_read() -> None:
             lambda: what_watching_the_service_settled(
                 _a_read_that_never_answers(),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -1082,13 +992,8 @@ def test_a_service_that_has_not_recovered_yet_is_published_as_not_recovered() ->
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -1117,13 +1022,8 @@ def test_a_service_that_came_back_before_the_action_is_recorded_at_that_minute()
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_window_recovered_before_the_action()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -1153,13 +1053,8 @@ def test_a_recovery_is_recorded_after_the_minute_the_incident_began() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(window),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(_ACTED_IN_THE_INCIDENTS_LAST_MINUTE),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 incident_began=the_incident_began
@@ -1190,13 +1085,8 @@ def test_a_recovery_the_rule_confirmed_is_recorded_after_the_minute_the_incident
             lambda: what_watching_the_service_settled(
                 _metrics_reading(window),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(_ACTED_IN_THE_INCIDENTS_LAST_MINUTE),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 read_the_rule=_a_rule_reading(
@@ -1248,13 +1138,8 @@ def test_an_action_taken_outside_an_incident_narrates_nothing() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=None,
                 publisher=published.append
             )
@@ -1272,13 +1157,8 @@ def test_the_verdict_is_the_same_whether_or_not_anybody_is_listening() -> None:
             unheard := what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID
             )
         ) \
@@ -1286,13 +1166,8 @@ def test_the_verdict_is_the_same_whether_or_not_anybody_is_listening() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=_a_page_listening().append
             )
@@ -1316,13 +1191,8 @@ def test_a_service_whose_memory_was_reclaimed_confirms_the_restart() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(the_heap_came_back_down),
                 an_action_in_force_at_once,
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=RESTART_SERVICE,
-                acted_from=_CLAIMED_AT
+                **_watched_with(action_type=RESTART_SERVICE),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(
@@ -1344,13 +1214,8 @@ def test_a_restart_whose_memory_never_fell_is_refuted_though_the_symptoms_eased(
             lambda: what_watching_the_service_settled(
                 _metrics_reading(the_heap_stayed_up),
                 an_action_in_force_at_once,
-                now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=RESTART_SERVICE,
-                acted_from=_CLAIMED_AT
+                **_watched_with(action_type=RESTART_SERVICE),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
             )
         ) \
         .then(
@@ -1365,13 +1230,8 @@ def test_a_deployment_that_recovered_after_a_rollback_confirms_it() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=ROLL_BACK_DEPLOYMENT,
-                acted_from=_CLAIMED_AT
+                **_watched_with(action_type=ROLL_BACK_DEPLOYMENT),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
             )
         ) \
         .then(
@@ -1393,13 +1253,8 @@ def test_a_service_nobody_could_see_is_refuted_when_the_readings_never_return() 
             lambda: what_watching_the_service_settled(
                 _metrics_reading(the_readings_never_come_back),
                 an_action_in_force_at_once,
+                **_watched_with(action_type=REVERT_FEATURE_FLAG),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 onset=THE_ONSET
             )
         ) \
@@ -1436,13 +1291,8 @@ def test_a_blind_spot_is_not_refuted_before_the_readings_have_had_a_chance() -> 
             lambda: what_watching_the_service_settled(
                 the_readings_come_back_late,
                 an_action_in_force_at_once,
+                **_watched_with(action_type=REVERT_FEATURE_FLAG),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 onset=THE_ONSET
             )
         ) \
@@ -1474,13 +1324,8 @@ def test_a_look_answering_after_the_deadline_it_was_asked_before_is_not_the_last
             lambda: what_watching_the_service_settled(
                 the_readings_come_back_slowly,
                 an_action_in_force_at_once,
+                **_watched_with(action_type=ROLL_BACK_DEPLOYMENT),
                 now=the_reads.now,
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 onset=THE_ONSET
             )
         ) \
@@ -1510,13 +1355,8 @@ def test_a_read_failing_after_the_deadline_it_was_asked_before_is_not_the_last_l
             lambda: what_watching_the_service_settled(
                 the_first_read_fails_slowly,
                 an_action_in_force_at_once,
-                now=the_reads.now,
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=the_reads.now
             )
         ) \
         .then(all_of(
@@ -1548,14 +1388,9 @@ def test_a_look_failing_at_the_deadline_is_taken_again_and_the_one_that_lands_de
             lambda: what_watching_the_service_settled(
                 the_reads,
                 an_action_in_force_at_once,
+                **_watched_with(settings=_some_mitigation_settings()),
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
-                                       the_deadline + some_seconds_in),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                                       the_deadline + some_seconds_in)
             )
         ) \
         .then(all_of(
@@ -1583,14 +1418,9 @@ def test_a_service_unread_from_its_deadline_as_long_as_a_read_may_wait_is_not_re
                     McpToolError(DONT_CARE_READ_FAILURE)
                 ),
                 an_action_in_force_at_once,
+                **_watched_with(settings=_some_mitigation_settings()),
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
-                                       the_deadline + A_SHORT_WAIT_IN_SECONDS),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                                       the_deadline + A_SHORT_WAIT_IN_SECONDS)
             )
         ) \
         .then(all_of(
@@ -1611,13 +1441,8 @@ def test_a_change_whose_arrival_cannot_be_read_is_asked_about_again() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_unreadable_once_then_applying_it(),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(
@@ -1634,13 +1459,8 @@ def test_a_change_whose_arrival_could_not_be_read_by_the_deadline_reaches_no_ver
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_nobody_can_read(),
-                now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
             )
         ) \
         .then(all_of(
@@ -1674,13 +1494,8 @@ def test_the_minute_the_action_fell_inside_is_not_evidence_the_sight_was_there()
             lambda: what_watching_the_service_settled(
                 the_rows_return_as_the_action_lands,
                 an_action_in_force_at_once,
+                **_watched_with(action_type=ROLL_BACK_DEPLOYMENT, acted_from=_CLAIMED_AT),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 onset=THE_ONSET
             )
         ) \
@@ -1712,13 +1527,9 @@ def test_rows_restored_in_the_minute_before_the_write_answered_are_not_evidence_
             lambda: what_watching_the_service_settled(
                 the_rows_return_from_the_claim_s_minute,
                 an_action_in_force_at_once,
+                **_watched_with(action_type=ROLL_BACK_DEPLOYMENT,
+                                acted_from=_CLAIMED_LATE_IN_A_MINUTE),
                 now=a_clock_frozen_at(_EARLY_IN_THE_MINUTE_AFTER_THE_CLAIM_S),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_LATE_IN_A_MINUTE,
                 onset=THE_ONSET
             )
         ) \
@@ -1747,15 +1558,11 @@ def test_rows_between_the_onset_and_the_minute_the_action_is_dated_from_are_the_
             lambda: what_watching_the_service_settled(
                 the_sight_was_there,
                 an_action_in_force_at_once,
+                **_watched_with(action_type=REVERT_FEATURE_FLAG,
+                                acted_from=_CLAIMED_LATE_IN_A_MINUTE),
                 # One look and no more: a wait that took this window for a blind
                 # spot would otherwise wait on it for ever.
                 now=a_clock_that_runs_out_after_one_look(_EARLY_IN_THE_MINUTE_AFTER_THE_CLAIM_S),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_LATE_IN_A_MINUTE,
                 onset=THE_ONSET
             )
         ) \
@@ -1784,13 +1591,8 @@ def test_the_look_that_sees_a_blind_spot_read_again_is_said_with_when_its_rows_r
             lambda: what_watching_the_service_settled(
                 _metrics_whose_rows_return_in_the_actions_own_minute(),
                 an_action_in_force_at_once,
+                **_watched_with(action_type=ROLL_BACK_DEPLOYMENT, acted_from=_CLAIMED_AT),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 onset=THE_ONSET
@@ -1816,13 +1618,8 @@ def test_the_wait_on_a_blind_spot_waits_for_its_metrics_to_be_read_again() -> No
             lambda: what_watching_the_service_settled(
                 _metrics_whose_rows_return_in_the_actions_own_minute(),
                 an_action_in_force_at_once,
+                **_watched_with(action_type=REVERT_FEATURE_FLAG, acted_from=_CLAIMED_AT),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 onset=THE_ONSET
@@ -1843,13 +1640,8 @@ def test_the_wait_on_a_service_that_was_watched_waits_for_a_level() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -1875,13 +1667,8 @@ def test_readings_returning_confirms_the_action_that_restored_them() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(the_readings_come_back),
                 an_action_in_force_at_once,
+                **_watched_with(acted_from=_CLAIMED_AT),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 onset=THE_ONSET
             )
         ) \
@@ -1914,13 +1701,8 @@ def test_readings_that_return_unwell_still_confirm_the_sight_was_restored() -> N
             lambda: what_watching_the_service_settled(
                 _metrics_reading(the_readings_come_back_bad),
                 an_action_in_force_at_once,
+                **_watched_with(acted_from=_CLAIMED_AT),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 onset=THE_ONSET
             )
         ) \
@@ -1956,13 +1738,8 @@ def test_a_departure_from_before_the_blind_spot_is_not_reported_as_what_the_sigh
             lambda: what_watching_the_service_settled(
                 _metrics_reading(the_readings_come_back_calm),
                 an_action_in_force_at_once,
+                **_watched_with(thresholds=_some_thresholds(), acted_from=_CLAIMED_AT),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 onset=THE_ONSET
             )
         ) \
@@ -1987,13 +1764,8 @@ def test_an_onset_whose_minutes_were_all_read_is_judged_on_the_levels_as_before(
             lambda: what_watching_the_service_settled(
                 _metrics_reading(the_service_never_recovers),
                 an_action_in_force_at_once,
+                **_watched_with(acted_from=_CLAIMED_AT),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 onset=THE_ONSET
             )
         ) \
@@ -2232,13 +2004,8 @@ def test_a_discard_is_confirmed_by_its_receipt_where_no_series_ever_moved() -> N
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_window_that_never_departed()),
                 an_action_in_force_at_once,
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=DISCARD_CACHE_ENTRIES,
-                acted_from=_CLAIMED_AT
+                **_watched_with(action_type=DISCARD_CACHE_ENTRIES),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(all_of(
@@ -2267,13 +2034,8 @@ def test_a_discard_is_confirmed_by_its_receipt_where_nothing_is_published() -> N
             lambda: what_watching_the_service_settled(
                 _metrics_reading([]),
                 an_action_in_force_at_once,
+                **_watched_with(action_type=DISCARD_CACHE_ENTRIES),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=DISCARD_CACHE_ENTRIES,
-                acted_from=_CLAIMED_AT,
                 onset=THE_ONSET
             )
         ) \
@@ -2306,13 +2068,8 @@ def test_a_restart_is_not_confirmed_by_a_window_nobody_published() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading([]),
                 an_action_in_force_at_once,
+                **_watched_with(action_type=RESTART_SERVICE),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=RESTART_SERVICE,
-                acted_from=_CLAIMED_AT,
                 onset=THE_ONSET
             )
         ) \
@@ -2336,13 +2093,8 @@ def test_a_restart_is_not_confirmed_by_a_window_that_never_departed() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_window_that_never_departed()),
                 an_action_in_force_at_once,
-                now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=RESTART_SERVICE,
-                acted_from=_CLAIMED_AT
+                **_watched_with(action_type=RESTART_SERVICE),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
             )
         ) \
         .then(all_of(
@@ -2366,13 +2118,8 @@ def test_a_verdict_reached_on_the_actions_own_receipt_announces_no_wait() -> Non
             lambda: what_watching_the_service_settled(
                 _metrics_reading([]),
                 an_action_in_force_at_once,
+                **_watched_with(action_type=DISCARD_CACHE_ENTRIES),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=DISCARD_CACHE_ENTRIES,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 onset=THE_ONSET
@@ -2396,13 +2143,8 @@ def test_a_verdict_on_a_window_that_never_departed_announces_no_wait() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_window_that_never_departed()),
                 an_action_in_force_at_once,
+                **_watched_with(action_type=RESTART_SERVICE),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=RESTART_SERVICE,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append
             )
@@ -2424,13 +2166,8 @@ def test_a_measured_onset_is_still_judged_on_the_levels_it_always_was() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=RESTART_SERVICE,
-                acted_from=_CLAIMED_AT
+                **_watched_with(action_type=RESTART_SERVICE),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(all_of(
@@ -2899,13 +2636,8 @@ def test_a_rule_that_stopped_firing_after_the_action_confirms_it() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_resolved
             )
@@ -2934,13 +2666,8 @@ def test_a_rule_still_firing_when_the_time_runs_out_refutes_the_action() -> None
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_still_fires
             )
@@ -2972,13 +2699,8 @@ def test_a_rule_evaluated_only_over_minutes_before_the_action_reaches_no_verdict
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_judged_nothing_since
             )
@@ -3023,13 +2745,10 @@ def test_the_wait_is_read_off_the_rule() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(
+                    settings=_some_mitigation_settings(reporting_lag_minutes=some_lag_minutes)
+                ),
                 now=a_clock_reading_at(ACTION_TIME, _A_LOOK_PAST_THE_CONFIGURED_WAIT, the_wait),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(reporting_lag_minutes=some_lag_minutes),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 read_the_rule=the_rule_still_fires
@@ -3066,13 +2785,8 @@ def test_the_wait_ends_at_the_rules_next_evaluation_after_it() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(settings=_some_mitigation_settings()),
                 now=a_clock_reading_at(ACTION_TIME, _A_LOOK_PAST_THE_CONFIGURED_WAIT, the_wait),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 read_the_rule=the_rule_still_fires
@@ -3104,13 +2818,8 @@ def test_a_rule_with_no_interval_is_waited_on_without_being_carried_to_an_evalua
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(settings=_some_mitigation_settings()),
                 now=a_clock_reading_at(ACTION_TIME, some_range_seconds),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 read_the_rule=the_rule_still_fires
@@ -3141,13 +2850,8 @@ def test_a_rule_confirming_the_action_still_records_the_minute_the_metrics_date(
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_window_recovered_before_the_action()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 read_the_rule=the_rule_resolved
@@ -3171,13 +2875,8 @@ def test_a_rule_that_could_never_be_read_reaches_no_verdict() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=nobody_can_read_the_rule
             )
@@ -3205,13 +2904,8 @@ def test_a_window_that_never_departed_does_not_refute_an_action_the_rule_judges(
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_window_that_never_departed()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_resolved
             )
@@ -3236,13 +2930,8 @@ def test_metrics_that_cannot_be_read_do_not_keep_the_rule_from_judging() -> None
             lambda: what_watching_the_service_settled(
                 _a_read_that_never_answers(),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_resolved
             )
@@ -3270,14 +2959,9 @@ def test_a_rule_still_firing_is_read_again_until_it_stops() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_reading_at(ACTION_TIME, _A_MINUTE_IN_SECONDS,
                                        2 * _A_MINUTE_IN_SECONDS),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 read_the_rule=the_rule_stops_firing
@@ -3313,14 +2997,9 @@ def test_a_rule_evaluated_over_minutes_before_the_change_is_said_to_have_read_no
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_reading_at(ACTION_TIME, _A_MINUTE_IN_SECONDS,
                                        2 * _A_MINUTE_IN_SECONDS),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 read_the_rule=the_rule_stops_firing
@@ -3349,13 +3028,8 @@ def test_an_evaluation_whose_range_begins_as_the_change_arrived_confirms_it() ->
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_resolved
             )
@@ -3406,14 +3080,9 @@ def test_a_change_arriving_as_a_minute_turns_is_watched_past_the_first_evaluatio
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(settings=_some_mitigation_settings()),
                 now=a_clock_reading_at(just_after_a_minute, a_look_just_after_the_old_deadline,
                                        _A_LOOK_PAST_THE_CONFIGURED_WAIT),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_judges_it_late
             )
@@ -3439,15 +3108,10 @@ def test_a_rule_unreadable_at_first_is_judged_once_it_can_be_read() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_reading_at(
                     ACTION_TIME, some_seconds_between_looks, 2 * some_seconds_between_looks
                 ),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_answers_late
             )
@@ -3478,14 +3142,9 @@ def test_a_rule_read_firing_and_unreadable_at_its_deadline_is_read_again() -> No
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(settings=_some_mitigation_settings()),
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
                                        the_deadline + some_seconds_in),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_stops_after_a_failed_read
             )
@@ -3515,13 +3174,8 @@ def test_a_rule_read_firing_and_unreadable_past_its_deadline_reaches_no_verdict(
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, _AN_HOUR_IN_SECONDS),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_goes_quiet_firing
             )
@@ -3551,13 +3205,8 @@ def test_a_rule_unreadable_at_its_deadline_and_never_read_since_the_change_escal
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, _AN_HOUR_IN_SECONDS),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_goes_quiet_unjudged
             )
@@ -3587,13 +3236,8 @@ def test_a_rule_read_answering_after_the_deadline_it_was_asked_before_is_read_ag
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=the_reads.now,
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_answers_slowly
             )
@@ -3617,13 +3261,8 @@ def test_a_rule_read_failing_after_the_deadline_it_was_asked_before_is_not_the_l
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=the_reads.now,
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_fails_slowly
             )
@@ -3644,13 +3283,8 @@ def test_a_rule_that_cannot_be_read_is_said_to_have_gone_unanswered() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 read_the_rule=nobody_can_read_the_rule
@@ -3673,13 +3307,8 @@ def test_an_incident_withdrawn_while_its_rule_is_watched_is_withdrawn() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(still_wanted=_ended_before_the_first_look()),
                 now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=_ended_before_the_first_look(),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=the_rule_still_fires
             )
@@ -3719,15 +3348,10 @@ def test_the_rules_deadline_is_read_off_its_first_reading() -> None:
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
+                **_watched_with(settings=_some_mitigation_settings()),
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in,
                                        a_look_past_the_first_readings_deadline,
                                        long_after_either_deadline),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 read_the_rule=the_rule_widens
@@ -3825,13 +3449,8 @@ def test_a_read_that_could_not_be_answered_is_logged_as_a_warning(
             lambda: what_watching_the_service_settled(
                 reads,
                 an_action_in_force_at_once,
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(
@@ -3854,13 +3473,8 @@ def test_a_wait_that_never_read_the_service_is_logged_as_a_warning(
             lambda: what_watching_the_service_settled(
                 reads,
                 an_action_in_force_at_once,
-                now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
             )
         ) \
         .then(
@@ -3888,14 +3502,9 @@ def test_a_service_unread_from_its_deadline_is_logged_as_a_warning(
             lambda: what_watching_the_service_settled(
                 reads,
                 an_action_in_force_at_once,
+                **_watched_with(settings=_some_mitigation_settings()),
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
-                                       the_deadline + A_SHORT_WAIT_IN_SECONDS),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                                       the_deadline + A_SHORT_WAIT_IN_SECONDS)
             )
         ) \
         .then(
@@ -3916,13 +3525,8 @@ def test_a_rule_that_could_not_be_read_is_logged_as_a_warning(
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=nobody_can_read_the_rule
             )
@@ -3947,13 +3551,8 @@ def test_a_rule_that_could_never_be_read_is_logged_as_nothing_measured(
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
+                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT,
                 incident_id=_SOME_INCIDENT_ID,
                 read_the_rule=nobody_can_read_the_rule
             )
@@ -3975,13 +3574,8 @@ def test_a_change_the_platform_stopped_applying_is_logged_as_a_warning(
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_still_failing_window()),
                 _a_platform_that_has_stopped_applying_it(),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(
@@ -4001,13 +3595,8 @@ def test_a_change_that_had_not_arrived_by_the_deadline_is_logged_as_a_warning(
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 lambda: Arrival.STILL_ARRIVING,
-                now=a_clock_that_runs_out_after_one_look(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
             )
         ) \
         .then(
@@ -4025,13 +3614,8 @@ def test_an_arrival_that_could_not_be_read_is_logged_as_a_warning(
             lambda: what_watching_the_service_settled(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_unreadable_once_then_applying_it(),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                still_wanted=wanted_throughout,
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                action_type=REVERT_FEATURE_FLAG,
-                acted_from=_CLAIMED_AT
+                **_watched_with(),
+                now=a_clock_frozen_at(ACTION_TIME)
             )
         ) \
         .then(

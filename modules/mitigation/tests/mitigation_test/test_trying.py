@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import Any, Literal, cast
+from typing import Any, Literal, TypedDict, Unpack, cast
 from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
@@ -76,6 +76,7 @@ from mitigation.tools import (
     ArrivalFor,
     AutoscalerPinner,
     CacheEntryDiscarder,
+    Clock,
     DeploymentRoller,
     DeploymentScaler,
     FlagPlanner,
@@ -88,6 +89,7 @@ from mitigation.tools import (
     RuleReader,
     ScaleOutPlanner,
     ServiceRestarter,
+    Sleeper,
     WhetherAScaleOutWasMade,
     an_action_in_force_at_once,
 )
@@ -102,9 +104,7 @@ from mitigation_test.framework.builders import (
     a_clock_frozen_at,
     a_discard_removing,
     a_plan_of,
-    a_recovered_window,
     a_still_failing_window,
-    a_window_where_memory_was_reclaimed,
     an_action_restarting,
     an_action_setting,
     an_admission_of,
@@ -236,9 +236,8 @@ SOMEBODY_SCALED_IT = (
 THE_FLAG_IS_ALREADY_AS_ASKED = f"flag [{DONT_CARE_FLAG}] is already ON"
 SOME_CACHE_KEY = "io-shop:summary:shopper-3"
 
-# How long the verification waits. Short, because every test here would
-# otherwise sit through it - the clock and the sleeper are injected, so what
-# this bounds is the arithmetic rather than any real wait.
+# How long the verification waits. Required by the settings and read by
+# nothing here: no case runs the real watch, the one thing that waits.
 A_SHORT_WAIT_IN_SECONDS = 180.0
 
 # The rule that paged, for an alert about a series. What an action on one is
@@ -250,6 +249,49 @@ SOME_RULE = "some-rule"
 # What a case putting a change and the looks after it in order keeps of each.
 _MADE = "made"
 _LOOKED = "looked"
+
+
+class _TakenWith(TypedDict):
+    """What an action is taken with in every case beside the admission and the
+    writes - the incident, the publisher and the rest are named by the cases
+    that mean them."""
+
+    settings: MitigationSettings
+    thresholds: AnomalyThresholds
+    plan: Planned[Any] | None
+    acted_from: datetime
+    fetch_metrics: MetricsFetcher
+    undo: UndoChange
+    now: Clock
+    sleep: Sleeper
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_TakenWith`, named by a case that takes the action with it instead."""
+
+    settings: MitigationSettings
+    thresholds: AnomalyThresholds
+    plan: Planned[Any] | None
+    acted_from: datetime
+    fetch_metrics: MetricsFetcher
+    undo: UndoChange
+    now: Clock
+    sleep: Sleeper
+
+
+def _taken_with(**instead: Unpack[_Instead]) -> _TakenWith:
+    """What an action is taken with, as a case about something else needs it:
+    this suite's settings and thresholds, a plan and readings nothing reads,
+    the claim's moment `_CLAIMED_AT`, an undo nobody calls, a clock frozen
+    at `ACTION_TIME` and a sleeper that takes no time. A case names what it
+    takes the action with instead."""
+    built = _TakenWith(settings=_some_mitigation_settings(), thresholds=_some_thresholds(),
+                       plan=DONT_CARE_PLAN, acted_from=_CLAIMED_AT,
+                       fetch_metrics=DONT_CARE_METRICS, undo=an_undo_nobody_calls(),
+                       now=a_clock_frozen_at(ACTION_TIME), sleep=dont_care_sleep)
+    built.update(instead)
+
+    return built
 
 
 @pytest.mark.unit
@@ -265,15 +307,8 @@ def test_an_action_nobody_admitted_is_never_written() -> None:
         .when(attempting(
             lambda: take_action(
                 an_action_setting(DONT_CARE_FLAG, enabled=False),  # type: ignore[arg-type]
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=writes,
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=writes
             )
         )) \
         .then(all_of(
@@ -295,16 +330,9 @@ def test_an_action_withdrawn_before_it_was_taken_is_never_taken() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(set_state=set_state),
-                fetch_metrics=metrics_reading(a_still_failing_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                still_wanted=nobody_wanted_it_before_it_was_taken(),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                still_wanted=nobody_wanted_it_before_it_was_taken()
             )
         ) \
         .then(all_of(
@@ -340,17 +368,12 @@ def test_the_change_is_told_as_made_before_the_service_is_first_looked_at() -> N
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(fetch_metrics=_each_look_kept_in(happened, DONT_CARE_METRICS)),
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(
                         DONT_CARE_FLAG, was_enabled=some_old_state
                     )
                 ),
-                fetch_metrics=_each_look_kept_in(happened, DONT_CARE_METRICS),
-                undo=an_undo_nobody_calls(),
                 change_made=_each_change_kept_in(happened),
                 watch=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
             )
@@ -402,16 +425,9 @@ def test_an_attempt_that_ended_before_its_write_tells_of_no_change(
         .when(
             lambda: take_action(
                 an_admission_of(the_attempt[0]),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_attempt[1],
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
                 still_wanted=the_attempt[2],
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls(),
                 change_made=_each_change_kept_in(happened)
             )
         ) \
@@ -432,15 +448,8 @@ def test_an_action_refused_because_the_run_was_lost_is_raised_rather_than_escala
         .when(attempting(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(set_state=set_state),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=the_writes(set_state=set_state)
             )
         )) \
         .then(
@@ -483,17 +492,10 @@ def test_an_action_lost_after_it_was_sent_is_raised_to_the_walk_and_tells_of_no_
         ) \
         .when(attempting(
             lambda: take_action(
-                an_admission_of(the_attempt[0]),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=the_attempt[1],
                 # Never watched: the answer is lost before the wait begins.
-                acted_from=_CLAIMED_AT,
+                an_admission_of(the_attempt[0]),
+                **_taken_with(plan=the_attempt[1]),
                 writes=the_attempt[2],
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls(),
                 change_made=_each_change_kept_in(happened)
             )
         )) \
@@ -520,14 +522,9 @@ def test_a_withdrawn_action_is_left_where_it_is_carrying_its_undo() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=some_plan,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(plan=some_plan),
                 writes=the_writes(set_state=set_state),
-                fetch_metrics=DONT_CARE_METRICS,
                 still_wanted=nobody_wants_it_any_more(),
-                undo=an_undo_nobody_calls(),
                 watch=_a_watch_settling(Verdict.STOPPED)
             )
         ) \
@@ -554,13 +551,8 @@ def test_a_refuted_action_is_undone_in_whichever_direction_it_went(
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(undo=an_undo_putting_flags_back(set_state, nobody_changed_it())),
                 writes=the_writes(set_state=set_state),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_putting_flags_back(set_state, nobody_changed_it()),
                 watch=_a_watch_settling(Verdict.REFUTED)
             )
         ) \
@@ -580,13 +572,8 @@ def test_a_confirmed_action_is_left_in_place() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(set_state=set_state),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_nobody_calls(),
                 watch=_a_watch_settling(Verdict.CONFIRMED)
             )
         ) \
@@ -611,13 +598,8 @@ def test_an_undo_that_fails_escalates_carrying_both_facts() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(some_flag, enabled=False)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(undo=an_undo_putting_flags_back(set_state, nobody_changed_it())),
                 writes=the_writes(set_state=set_state),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_putting_flags_back(set_state, nobody_changed_it()),
                 watch=_a_watch_settling(Verdict.REFUTED)
             )
         ) \
@@ -645,13 +627,9 @@ def test_a_flag_changed_from_outside_is_left_as_found() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=some_plan,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(plan=some_plan,
+                              undo=an_undo_putting_flags_back(set_state, somebody_changed_it())),
                 writes=the_writes(set_state=set_state),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_putting_flags_back(set_state, somebody_changed_it()),
                 watch=_a_watch_settling(Verdict.REFUTED)
             )
         ) \
@@ -670,22 +648,14 @@ def test_a_flag_changed_from_outside_is_reported_rather_than_restored() -> None:
 
     Scenario() \
         .given(
-            some_old_state := False
+            some_old_state := False,
+            set_state := _a_flag_setter_changing_from(some_flag, was_enabled=some_old_state)
         ) \
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(
-                    set_state=(set_state := _a_flag_setter_changing_from(
-                        some_flag, was_enabled=some_old_state
-                    ))
-                ),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_putting_flags_back(set_state, somebody_changed_it()),
+                **_taken_with(undo=an_undo_putting_flags_back(set_state, somebody_changed_it())),
+                writes=the_writes(set_state=set_state),
                 watch=_a_watch_settling(Verdict.REFUTED)
             )
         ) \
@@ -717,13 +687,8 @@ def test_a_change_left_standing_escalates_carrying_what_the_undo_said() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(undo=undo),
                 writes=the_writes(),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=undo,
                 watch=_a_watch_settling(Verdict.REFUTED),
                 kinds=_every_action_is(
                     _a_kind_that_did(DONT_CARE_WHAT_IT_DID, an_undo_descriptor_for(DONT_CARE_FLAG))
@@ -751,13 +716,8 @@ def test_a_record_that_cannot_be_read_is_not_written_over() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(undo=an_undo_putting_flags_back(set_state, nobody_can_say())),
                 writes=the_writes(set_state=set_state),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_putting_flags_back(set_state, nobody_can_say()),
                 watch=_a_watch_settling(Verdict.REFUTED)
             )
         ) \
@@ -780,15 +740,8 @@ def test_an_action_that_could_not_be_taken_escalates_without_a_verdict() -> None
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(set_state=set_state),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=the_writes(set_state=set_state)
             )
         ) \
         .then(all_of(
@@ -813,17 +766,12 @@ def test_a_refuted_action_is_put_back_by_the_undo_it_was_given() -> None:
         ) \
         .when(lambda: take_action(
             an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
-            settings=_some_mitigation_settings(),
-            thresholds=_some_thresholds(),
-            plan=DONT_CARE_PLAN,
-            acted_from=_CLAIMED_AT,
+            **_taken_with(undo=undo),
             writes=the_writes(
                 set_state=_a_flag_setter_changing_from(
                     some_flag, was_enabled=some_old_state
                 )
             ),
-            fetch_metrics=DONT_CARE_METRICS,
-            undo=undo,
             watch=_a_watch_settling(Verdict.REFUTED)
         )) \
         .then(all_of(
@@ -855,13 +803,8 @@ def test_a_confirmed_action_is_said_as_its_kind_said_it() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(some_action),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=some_plan,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(plan=some_plan),
                 writes=some_writes,
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_nobody_calls(),
                 kinds=_every_action_is(the_kind),
                 watch=_a_watch_settling(Verdict.CONFIRMED, some_finding)
             )
@@ -896,13 +839,8 @@ def test_a_watch_that_reached_no_verdict_leaves_the_change_where_it_is_unjudged(
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(undo=undo),
                 writes=the_writes(),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=undo,
                 kinds=_every_action_is(_a_kind_that_did(some_said, some_change)),
                 watch=_a_watch_settling(verdict, some_finding)
             )
@@ -935,13 +873,8 @@ def test_a_refuted_change_put_back_ends_as_its_kind_says_it_was_put_back() -> No
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(undo=an_undo_that_put_it_back(DONT_CARE_FLAG)),
                 writes=the_writes(),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_that_put_it_back(DONT_CARE_FLAG),
                 watch=_a_watch_settling(Verdict.REFUTED),
                 kinds=_every_action_is(
                     _a_kind_that_did(DONT_CARE_WHAT_IT_DID, what_it_left)
@@ -972,16 +905,13 @@ def test_a_refuted_change_put_back_as_its_undo_told_it_ends_as_the_undo_said() -
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=lambda dont_care_descriptor, **dont_care: UndoAttempt(
-                    subject=DONT_CARE_FLAG, outcome=Undone.RESTORED,
-                    detail=DONT_CARE_WHAT_THE_UNDO_FOUND, said_as=some_telling
+                **_taken_with(
+                    undo=lambda dont_care_descriptor, **dont_care: UndoAttempt(
+                        subject=DONT_CARE_FLAG, outcome=Undone.RESTORED,
+                        detail=DONT_CARE_WHAT_THE_UNDO_FOUND, said_as=some_telling
+                    )
                 ),
+                writes=the_writes(),
                 watch=_a_watch_settling(Verdict.REFUTED),
                 kinds=_every_action_is(
                     _a_kind_that_did(DONT_CARE_WHAT_IT_DID, what_it_left)
@@ -1013,13 +943,8 @@ def test_whether_a_refuted_change_s_sync_came_back_travels_on_the_outcome(
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(undo=undo),
                 writes=the_writes(),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=undo,
                 watch=_a_watch_settling(Verdict.REFUTED),
                 kinds=_every_action_is(
                     _a_kind_that_did(DONT_CARE_WHAT_IT_DID, an_undo_descriptor_for(DONT_CARE_FLAG))
@@ -1073,13 +998,8 @@ def test_the_change_s_way_back_travels_on_the_outcome_whatever_the_verdict(
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(undo=an_undo()),
                 writes=the_writes(),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo(),
                 kinds=_every_action_is(the_kind),
                 watch=_a_watch_settling(settled)
             )
@@ -1111,15 +1031,8 @@ def test_a_restart_that_could_not_be_taken_escalates_without_a_verdict() -> None
         .when(
             lambda: take_action(
                 an_admission_of(an_action_restarting(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=None,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(plan=None),
                 writes=the_writes(),
-                fetch_metrics=metrics_reading(a_window_where_memory_was_reclaimed()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls(),
                 kinds=_every_action_is(restart_could_not_be_taken)
             )
         ) \
@@ -1145,16 +1058,11 @@ def test_a_refuted_restart_puts_nothing_back_and_says_so() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(an_action_restarting(some_leaking_service)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=None,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(plan=None),
                 writes=the_writes(
                     set_state=nothing_was_ever_written,
                     restart=_a_restarter_bringing_up(some_leaking_service)
                 ),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_nobody_calls(),
                 watch=_a_watch_settling(Verdict.REFUTED)
             )
         ) \
@@ -1184,15 +1092,8 @@ def test_a_scale_out_at_the_ceiling_reaches_the_walk_as_the_refusal_it_is() -> N
         .when(
             lambda: take_action(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls(),
                 kinds=_every_action_is(the_deployment_is_as_large_as_it_may_get)
             )
         ) \
@@ -1229,15 +1130,8 @@ def test_an_autoscaler_with_no_room_left_is_not_attempted_rather_than_escalated(
         .when(
             lambda: take_action(
                 an_admission_of(_a_pin_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls(),
                 kinds=_every_action_is(the_autoscaler_is_already_held_still)
             )
         ) \
@@ -1277,15 +1171,8 @@ def test_a_pin_refused_otherwise_than_as_exhausted_still_escalates() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(_a_pin_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls(),
                 kinds=_every_action_is(the_platform_would_not_patch_it)
             )
         ) \
@@ -1322,15 +1209,8 @@ def test_a_rollback_whose_platform_was_not_there_is_neither_escalated_nor_exhaus
         .when(
             lambda: take_action(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(roll_back=the_platform_was_not_answering),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=the_writes(roll_back=the_platform_was_not_answering)
             )
         ) \
         .then(all_of(
@@ -1360,15 +1240,8 @@ def test_a_rollback_refused_by_a_platform_that_answered_still_escalates() -> Non
         .when(
             lambda: take_action(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(roll_back=the_platform_refused_it),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=the_writes(roll_back=the_platform_refused_it)
             )
         ) \
         .then(all_of(
@@ -1393,15 +1266,8 @@ def test_a_rollback_refused_before_anything_changed_says_nothing_was_changed() -
         .when(
             lambda: take_action(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(roll_back=the_platform_refused_it),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=the_writes(roll_back=the_platform_refused_it)
             )
         ) \
         .then(all_of(
@@ -1427,15 +1293,8 @@ def test_a_rollback_refused_after_the_suspension_carries_what_it_left() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(roll_back=the_platform_refused_it),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=the_writes(roll_back=the_platform_refused_it)
             )
         ) \
         .then(all_of(
@@ -1459,15 +1318,8 @@ def test_a_rollback_whose_answer_was_lost_carries_the_suspension_and_is_not_know
         .when(
             lambda: take_action(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(roll_back=the_answer_was_lost),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=the_writes(roll_back=the_answer_was_lost)
             )
         ) \
         .then(all_of(
@@ -1490,15 +1342,8 @@ def test_a_write_that_failed_outside_the_tier_is_not_known_to_have_changed_nothi
         .when(
             lambda: take_action(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(roll_back=roll_back),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=the_writes(roll_back=roll_back)
             )
         ) \
         .then(all_of(
@@ -1524,15 +1369,8 @@ def test_a_pin_whose_platform_was_not_there_is_reported_the_same_way() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(_a_pin_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(pin=the_platform_was_not_answering),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=the_writes(pin=the_platform_was_not_answering)
             )
         ) \
         .then(all_of(
@@ -1563,15 +1401,8 @@ def test_a_platform_lost_after_the_suspension_still_narrows_and_says_what_it_lef
         .when(
             lambda: take_action(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(roll_back=the_platform_went_mid_rollback),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=the_writes(roll_back=the_platform_went_mid_rollback)
             )
         ) \
         .then(all_of(
@@ -1596,15 +1427,8 @@ def test_what_a_person_reads_of_a_lost_platform_is_the_refusal_s_words() -> None
         .when(
             lambda: take_action(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(roll_back=the_platform_went_mid_rollback),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=the_writes(roll_back=the_platform_went_mid_rollback)
             )
         ) \
         .then(all_of(
@@ -1630,13 +1454,8 @@ def test_a_planned_action_is_written_from_the_plan_it_was_handed() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=some_plan,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(plan=some_plan),
                 writes=the_writes(roll_back=roll_back),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_nobody_calls(),
                 watch=_a_watch_settling(Verdict.CONFIRMED)
             )
         ) \
@@ -1663,13 +1482,8 @@ def test_a_change_made_since_the_plan_escalates_without_a_verdict() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(undo=undo),
                 writes=the_writes(scale_out=somebody_scaled_it),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=undo,
                 change_made=_each_change_kept_in(happened),
                 watch=watch
             )
@@ -1708,15 +1522,8 @@ def test_what_a_person_reads_of_a_change_made_since_is_the_refusal_s_words(
         .when(
             lambda: take_action(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
-                writes=the_writes(scale_out=somebody_scaled_it),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                **_taken_with(),
+                writes=the_writes(scale_out=somebody_scaled_it)
             )
         ) \
         .then(all_of(
@@ -1743,15 +1550,8 @@ def test_a_change_made_since_with_only_this_claims_suspension_standing_carries_i
         .when(
             lambda: take_action(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(scale_out=somebody_scaled_it),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls(),
                 change_made=_each_change_kept_in(happened)
             )
         ) \
@@ -1786,13 +1586,8 @@ def test_a_change_made_since_this_claims_own_change_landed_is_recorded_as_perfor
         .when(
             lambda: take_action(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(undo=undo),
                 writes=the_writes(scale_out=somebody_moved_it_after),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=undo,
                 change_made=_each_change_kept_in(happened),
                 watch=watch
             )
@@ -2099,13 +1894,8 @@ def test_a_refuted_discard_puts_nothing_back_and_says_no_undo_was_owed() -> None
         .when(
             lambda: take_action(
                 an_admission_of(_a_discard_of(SOME_APPLICATION, (SOME_CACHE_KEY,))),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=None,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(plan=None, undo=nothing_was_put_back),
                 writes=the_writes(discard=a_discard_removing(dont_care_count)),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=nothing_was_put_back,
                 watch=_a_watch_settling(Verdict.REFUTED)
             )
         ) \
@@ -2425,21 +2215,20 @@ def _the_detail_does_not_mention(forbidden: str) -> Assertion[Outcome]:
     return assertion
 
 
-def _some_mitigation_settings(reporting_lag_minutes: int = 0) -> MitigationSettings:
+def _some_mitigation_settings() -> MitigationSettings:
     """How Mitigation behaves, as this suite sets it.
 
-    The lookback is named because the window tests turn on it; the wait is
-    named because the expiry tests do. The cap is named only
-    because the slice requires one - how many attempts a subject is allowed is
-    the gate's question, and nothing taken here ever asks it twice. The
-    reporting lag is 0 unless a test names it: a source that reports the minute
-    in progress, which is what every other case here reads.
+    Every field is one the settings require and nothing here reads: no case
+    runs the real watch or asks for recent changes, so the lookback, the wait
+    and the reporting lag are never reached, and nothing taken here asks the
+    gate for a second attempt.
+    The watch a case stands in is handed them, which is all they are for.
     """
     return MitigationSettings(
         mitigation_change_lookback_minutes=60,
         mitigation_verification_timeout_seconds=A_SHORT_WAIT_IN_SECONDS,
         mitigation_attempts_per_subject=1,
-        metrics_reporting_lag_minutes=reporting_lag_minutes
+        metrics_reporting_lag_minutes=0
     )
 
 
@@ -2885,16 +2674,10 @@ def test_the_service_is_re_read_for_the_rule_that_paged() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                incident_id=_SOME_INCIDENT_ID,
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(fetch_metrics=fetch_metrics),
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                fetch_metrics=fetch_metrics,
-                undo=an_undo_nobody_calls(),
                 rule=SOME_RULE,
                 read_rule=_a_rule_reader_answering(DONT_CARE_STANDING),
                 watch=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
@@ -2917,15 +2700,10 @@ def test_the_watch_reads_the_rule_that_paged_by_its_name() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_nobody_calls(),
                 rule=SOME_RULE,
                 read_rule=read_rule,
                 watch=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
@@ -2948,16 +2726,10 @@ def test_an_action_on_an_alert_naming_no_rule_reads_no_rule() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                incident_id=_SOME_INCIDENT_ID,
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_nobody_calls(),
                 rule=None,
                 read_rule=dont_care_rules,
                 watch=watch
@@ -2981,15 +2753,10 @@ def test_a_rule_named_with_nothing_to_read_it_by_is_left_to_the_levels() -> None
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_nobody_calls(),
                 rule=SOME_RULE,
                 read_rule=None,
                 watch=watch
@@ -3010,6 +2777,7 @@ def test_the_watch_is_handed_what_the_action_was_taken_with() -> None:
     # Handed anything else, it judges an action nobody took.
     published: list[IncidentEvent] = []
     some_now = a_clock_frozen_at(ACTION_TIME)
+    some_sleep = dont_care_sleep
     some_settings = _some_mitigation_settings()
     some_thresholds = _some_thresholds()
     some_action = an_action_setting(DONT_CARE_FLAG, enabled=False)
@@ -3022,29 +2790,26 @@ def test_the_watch_is_handed_what_the_action_was_taken_with() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(some_action),
-                settings=some_settings,
-                thresholds=some_thresholds,
-                fetch_metrics=DONT_CARE_METRICS,
-                now=some_now,
-                sleep=dont_care_sleep,
+                **_taken_with(settings=some_settings,
+                              thresholds=some_thresholds,
+                              now=some_now,
+                              sleep=some_sleep,
+                              acted_from=_CLAIMED_AT),
                 still_wanted=wanted_throughout,
                 incident_id=_SOME_INCIDENT_ID,
                 publisher=published.append,
                 onset=THE_ONSET,
                 incident_began=some_minute_it_began,
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                undo=an_undo_nobody_calls(),
                 watch=watch
             )
         ) \
         .then(
             _the_watch_was_handed(watch,
                                   now=some_now,
-                                  sleep=dont_care_sleep,
+                                  sleep=some_sleep,
                                   still_wanted=wanted_throughout,
                                   settings=some_settings,
                                   thresholds=some_thresholds,
@@ -3073,16 +2838,11 @@ def test_the_watch_waits_on_the_arrival_chosen_for_the_action() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(some_action),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                fetch_metrics=DONT_CARE_METRICS,
+                **_taken_with(),
                 arrivals=arrivals,
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                undo=an_undo_nobody_calls(),
                 watch=watch
             )
         ) \
@@ -3164,18 +2924,11 @@ def test_an_action_withheld_because_nobody_wanted_it_is_logged(
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(set_state=_a_flag_setter_changing_from(
                     DONT_CARE_FLAG, was_enabled=some_old_state
                 )),
-                fetch_metrics=metrics_reading(a_still_failing_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                still_wanted=nobody_wanted_it_before_it_was_taken(),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                still_wanted=nobody_wanted_it_before_it_was_taken()
             )
         ) \
         .then(
@@ -3197,17 +2950,10 @@ def test_a_platform_that_was_not_there_is_logged_as_a_warning(
         .when(
             lambda: take_action(
                 an_admission_of(a_rollback),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(roll_back=_a_roller_that_cannot_reach_the_platform(
                     THE_PLATFORM_DID_NOT_ANSWER
-                )),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                ))
             )
         ) \
         .then(
@@ -3232,17 +2978,10 @@ def test_an_action_that_could_not_be_taken_is_logged_as_a_warning(
         .when(
             lambda: take_action(
                 an_admission_of(an_action),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(set_state=_a_flag_setter_that_cannot_write(
                     dont_care_failure
-                )),
-                fetch_metrics=metrics_reading(a_recovered_window()),
-                now=a_clock_frozen_at(ACTION_TIME),
-                sleep=dont_care_sleep,
-                undo=an_undo_nobody_calls()
+                ))
             )
         ) \
         .then(
@@ -3268,13 +3007,8 @@ def test_an_undo_that_failed_is_logged_as_an_error(caplog: pytest.LogCaptureFixt
         .when(
             lambda: take_action(
                 an_admission_of(an_action),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(undo=an_undo_putting_flags_back(set_state, nobody_changed_it())),
                 writes=the_writes(set_state=set_state),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_putting_flags_back(set_state, nobody_changed_it()),
                 watch=_a_watch_settling(Verdict.REFUTED)
             )
         ) \
@@ -3299,13 +3033,8 @@ def test_a_refuted_change_is_told_as_owed_back_with_what_the_watch_found_before_
         ) \
         .when(lambda: take_action(
             an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-            settings=_some_mitigation_settings(),
-            thresholds=_some_thresholds(),
-            plan=DONT_CARE_PLAN,
-            acted_from=_CLAIMED_AT,
+            **_taken_with(undo=undo),
             writes=the_writes(),
-            fetch_metrics=DONT_CARE_METRICS,
-            undo=undo,
             watch=_a_watch_settling(Verdict.REFUTED, THE_SERVICE_WAS_STILL_FAILING),
             put_back_owed=_each_put_back_owed_kept_in(happened),
             kinds=_every_action_is(
@@ -3341,14 +3070,9 @@ def test_a_refuted_change_the_incident_ended_before_it_was_put_back_stays_owed_a
         ) \
         .when(lambda: take_action(
             an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-            settings=_some_mitigation_settings(),
-            thresholds=_some_thresholds(),
-            plan=DONT_CARE_PLAN,
-            acted_from=_CLAIMED_AT,
+            **_taken_with(undo=undo),
             writes=the_writes(),
-            fetch_metrics=DONT_CARE_METRICS,
             still_wanted=_wanted_until_a_put_back_is_owed(happened),
-            undo=undo,
             watch=_a_watch_settling(Verdict.REFUTED, THE_SERVICE_WAS_STILL_FAILING),
             put_back_owed=_each_put_back_owed_kept_in(happened),
             kinds=_every_action_is(_a_kind_that_did(some_words_for_the_change, some_change))
@@ -3381,13 +3105,8 @@ def test_a_change_the_watch_did_not_refute_is_owed_back_by_nobody(
         ) \
         .when(lambda: take_action(
             an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-            settings=_some_mitigation_settings(),
-            thresholds=_some_thresholds(),
-            plan=DONT_CARE_PLAN,
-            acted_from=_CLAIMED_AT,
+            **_taken_with(),
             writes=the_writes(),
-            fetch_metrics=DONT_CARE_METRICS,
-            undo=an_undo_nobody_calls(),
             put_back_owed=a_listener,
             kinds=_every_action_is(
                 _a_kind_that_did(DONT_CARE_WHAT_IT_DID, an_undo_descriptor_for(DONT_CARE_FLAG))
@@ -3414,14 +3133,9 @@ def test_a_refuted_change_that_left_nothing_to_put_back_is_owed_back_by_nobody()
         ) \
         .when(lambda: take_action(
             an_admission_of(an_action_restarting(SOME_APPLICATION)),
-            settings=_some_mitigation_settings(),
-            thresholds=_some_thresholds(),
-            plan=None,
-            acted_from=_CLAIMED_AT,
+            **_taken_with(plan=None),
             writes=the_writes(),
-            fetch_metrics=DONT_CARE_METRICS,
             still_wanted=_wanted_for(THE_QUESTIONS_AN_ATTEMPT_ASKS_BEFORE_ITS_WRITE),
-            undo=an_undo_nobody_calls(),
             put_back_owed=a_listener,
             kinds=_every_action_is(_a_kind_that_did(DONT_CARE_WHAT_IT_DID, None)),
             watch=_a_watch_settling(Verdict.REFUTED)
@@ -3593,13 +3307,8 @@ def test_a_put_back_owed_on_the_claim_of_a_lost_run_stops_the_attempt_before_it_
         ) \
         .when(attempting(lambda: take_action(
             an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-            settings=_some_mitigation_settings(),
-            thresholds=_some_thresholds(),
-            plan=DONT_CARE_PLAN,
-            acted_from=_CLAIMED_AT,
+            **_taken_with(undo=undo),
             writes=the_writes(),
-            fetch_metrics=DONT_CARE_METRICS,
-            undo=undo,
             watch=_a_watch_settling(Verdict.REFUTED),
             put_back_owed=owed_on_a_lost_run,
             kinds=_every_action_is(
@@ -3734,15 +3443,10 @@ def test_a_claim_s_change_made_since_is_answered_as_the_live_write_s_refusal_is(
     happened: list[tuple[str, UndoDescriptor | None]] = []
     the_live_walk_s_answer = take_action(
         an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
-        settings=_some_mitigation_settings(),
-        thresholds=_some_thresholds(),
-        plan=the_plan,
-        acted_from=_CLAIMED_AT,
+        **_taken_with(plan=the_plan),
         writes=the_writes(scale_out=_a_scaler_finding_it_changed_since(
             SOMEBODY_SCALED_IT, left_behind=what_an_earlier_asking_left, performed=performed
-        )),
-        fetch_metrics=DONT_CARE_METRICS,
-        undo=an_undo_nobody_calls()
+        ))
     )
 
     Scenario() \
@@ -3947,15 +3651,10 @@ def test_an_action_taken_for_an_incident_leaves_a_receipt_for_its_write_and_its_
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_nobody_calls(),
                 watch=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED),
                 replay=Replay(_SOME_INCIDENT_ID, receipts.take)
             )
@@ -3973,15 +3672,10 @@ def test_the_rule_an_action_is_judged_by_leaves_a_receipt_for_each_read() -> Non
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=an_undo_nobody_calls(),
                 rule=SOME_RULE,
                 read_rule=_a_rule_reader_answering(DONT_CARE_STANDING),
                 watch=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED),
@@ -4008,15 +3702,10 @@ def test_a_refuted_change_is_put_back_under_the_incident_s_receipts() -> None:
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(undo=undo),
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                fetch_metrics=DONT_CARE_METRICS,
-                undo=undo,
                 watch=_a_watch_settling(Verdict.REFUTED),
                 replay=replay
             )
@@ -4062,16 +3751,11 @@ def test_the_change_s_arrival_is_waited_for_under_the_incident_s_receipts() -> N
         .when(
             lambda: take_action(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                settings=_some_mitigation_settings(),
-                thresholds=_some_thresholds(),
-                plan=DONT_CARE_PLAN,
-                acted_from=_CLAIMED_AT,
+                **_taken_with(),
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                fetch_metrics=DONT_CARE_METRICS,
                 arrivals=arrivals,
-                undo=an_undo_nobody_calls(),
                 watch=_a_watch_settling(Verdict.CONFIRMED),
                 replay=replay
             )

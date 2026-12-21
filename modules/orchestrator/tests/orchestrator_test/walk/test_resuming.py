@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Protocol, TypedDict, Unpack
 from unittest.mock import MagicMock
 
 import pytest
@@ -126,15 +126,12 @@ from orchestrator_test.framework.builders import (
     a_random_id,
     a_resumed_incident,
     an_action_with_an_undo_descriptor,
-    an_advance_nobody_checks,
     an_agent_whose_answer_was_lost,
     an_earlier_attempt_s_claim,
     an_outcome,
-    an_owing_nobody_checks,
     mocked,
     nobody_wants_it_any_more,
     noting_when_it_is_taken,
-    resuming_nobody_checks,
     the_action_came_back,
     the_clock_at,
     the_minute_stated,
@@ -166,6 +163,66 @@ DONT_CARE_PLAN = Planned(descriptor=FlagUndo(flag=DONT_CARE_FLAG, was_enabled=Tr
                          since=SOME_MOMENT_THE_PLAN_WAS_READ)
 
 
+class _StandIns(TypedDict):
+    """What `_collaborators_for` is handed in every case beside the incident -
+    the publisher and the recorder are named by the cases that mean them."""
+
+    take: ports.TakeAction
+    resuming: ports.Resuming
+    advance_action: ports.AdvanceAction
+    owe_a_put_back: ports.OweAPutBack
+    complete_action: ports.CompleteAction
+    record_outcome: ports.RecordOutcome
+    acting_for: ports.ActingFor
+    still_wanted: IsStillWanted
+    now: Callable[[], datetime]
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_StandIns`, named by a case that hands it instead."""
+
+    take: ports.TakeAction
+    resuming: ports.Resuming
+    advance_action: ports.AdvanceAction
+    owe_a_put_back: ports.OweAPutBack
+    complete_action: ports.CompleteAction
+    record_outcome: ports.RecordOutcome
+    acting_for: ports.ActingFor
+    still_wanted: IsStillWanted
+    now: Callable[[], datetime]
+
+
+class _StandInsWith(Protocol):
+    """What `stand_ins` hands over: the stand-ins, with any a case names instead."""
+
+    def __call__(self, **instead: Unpack[_Instead]) -> _StandIns: ...
+
+
+@pytest.fixture
+def stand_ins(take: MagicMock,
+              resuming: ports.Resuming,
+              advance_action: MagicMock,
+              owe_a_put_back: MagicMock,
+              complete_action: MagicMock,
+              record_outcome: MagicMock,
+              acting_for: ports.ActingFor,
+              still_wanted: MagicMock) -> _StandInsWith:
+    """The stand-ins every case resumes with, as a case about something else
+    needs them: the fixtures of the same names, the ones a case asks for to
+    stage or check, and a clock at `SOME_NOW`. A case names what it hands
+    instead."""
+    def with_instead(**instead: Unpack[_Instead]) -> _StandIns:
+        built = _StandIns(take=take, resuming=resuming, advance_action=advance_action,
+                          owe_a_put_back=owe_a_put_back, complete_action=complete_action,
+                          record_outcome=record_outcome, acting_for=acting_for,
+                          still_wanted=still_wanted, now=the_clock_at(SOME_NOW))
+        built.update(instead)
+
+        return built
+
+    return with_instead
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize(("this_walk_s_plan", "this_walk_s_refusal"), [
     pytest.param(lambda: Planned(
@@ -179,11 +236,8 @@ def test_a_resumed_walk_acting_again_acts_on_the_plan_the_earlier_claim_carries(
     this_walk_s_plan: Callable[[], Planned[Any] | None],
     this_walk_s_refusal: Callable[[], Outcome | None],
     take: MagicMock,
-    complete_action: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The claim is the earlier attempt's, and so is its plan: the write compares
     # the estate with what the claim recorded. This walk's own plan was made
@@ -210,14 +264,7 @@ def test_a_resumed_walk_acting_again_acts_on_the_plan_the_earlier_claim_carries(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=this_walk_s_plan(),
             refused=this_walk_s_refusal()
@@ -230,11 +277,8 @@ def test_a_resumed_walk_acting_again_acts_on_the_plan_the_earlier_claim_carries(
 @pytest.mark.unit
 def test_a_resumed_walk_acting_again_dates_the_action_from_the_earlier_claim(
     take: MagicMock,
-    complete_action: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The claim is the earlier attempt's, and was written before this write as
     # it was before the one that was lost - so it is what the action is dated
@@ -259,15 +303,7 @@ def test_a_resumed_walk_acting_again_dates_the_action_from_the_earlier_claim(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -281,9 +317,7 @@ def test_a_resumed_walk_acting_again_dates_the_action_from_the_earlier_claim(
 def test_a_resumed_walk_reports_the_earlier_outcome_whatever_its_own_plan_found(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The plan is made before the claim is asked for, so a walk resumed after the
     # attempt finished has planned too - and finds, as often as not, that there
@@ -304,14 +338,7 @@ def test_a_resumed_walk_reports_the_earlier_outcome_whatever_its_own_plan_found(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming_nobody_checks(),
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=None,
             refused=a_plan_refused_as(Verdict.NOT_ATTEMPTED)
@@ -327,9 +354,7 @@ def test_a_resumed_walk_reports_the_earlier_outcome_whatever_its_own_plan_found(
 def test_a_walk_resumed_after_the_action_was_taken_does_not_take_it_again(
     take: MagicMock,
     complete_action: MagicMock,
-    acting_for: ports.ActingFor,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # A worker died inside the node and another took the run up. The claim is
     # already in the database, so this walk is refused it - and refusing it is
@@ -349,14 +374,7 @@ def test_a_walk_resumed_after_the_action_was_taken_does_not_take_it_again(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming_nobody_checks(),
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               acting_for=acting_for,
-                               record_outcome=record_outcome,
-                               still_wanted=still_wanted),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -368,11 +386,7 @@ def test_a_walk_resumed_after_the_action_was_taken_does_not_take_it_again(
 
 @pytest.mark.unit
 def test_a_resumed_claim_carries_no_reason_left_from_an_earlier_round(
-    take: MagicMock,
-    complete_action: MagicMock,
-    acting_for: ports.ActingFor,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The walk keeps every field a node leaves unset. A resumed claim records
     # the verdict and not the reason, so a reason left by an earlier round's
@@ -396,14 +410,7 @@ def test_a_resumed_claim_carries_no_reason_left_from_an_earlier_round(
             an_incident_past_a_refuted_round,
             an_earlier_claim,
             _collaborators_for(an_incident_past_a_refuted_round,
-                               take=take,
-                               resuming=resuming_nobody_checks(),
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               acting_for=acting_for,
-                               record_outcome=record_outcome,
-                               still_wanted=still_wanted),
+                               **stand_ins()),
             admission=_the_admission_of(an_incident_past_a_refuted_round),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -413,11 +420,7 @@ def test_a_resumed_claim_carries_no_reason_left_from_an_earlier_round(
 
 @pytest.mark.unit
 def test_a_resumed_walk_says_it_caught_up_rather_than_acting(
-    take: MagicMock,
-    complete_action: MagicMock,
-    acting_for: ports.ActingFor,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # An incident whose story runs from a taken action straight to a conclusion
     # reads as one that lost a step - or as one that acted twice. This is the
@@ -439,14 +442,7 @@ def test_a_resumed_walk_says_it_caught_up_rather_than_acting(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming_nobody_checks(),
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               acting_for=acting_for,
-                               record_outcome=record_outcome,
-                               still_wanted=still_wanted,
+                               **stand_ins(),
                                publisher=published.append),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
@@ -459,11 +455,8 @@ def test_a_resumed_walk_says_it_caught_up_rather_than_acting(
 @pytest.mark.unit
 def test_a_resumed_walk_acting_again_acts_for_the_row_the_earlier_attempt_claimed(
     take: MagicMock,
-    complete_action: MagicMock,
-    resuming: ports.Resuming,
-    advance_action: MagicMock,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The row is the earlier attempt's, and this walk takes the action that row
     # was claimed for - so its writes are marked with that row, the one that
@@ -487,14 +480,7 @@ def test_a_resumed_walk_acting_again_acts_for_the_row_the_earlier_attempt_claime
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               complete_action=complete_action,
-                               acting_for=Acting(happened),
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               record_outcome=record_outcome,
-                               still_wanted=still_wanted),
+                               **stand_ins(acting_for=Acting(happened))),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -511,12 +497,9 @@ def test_a_resumed_walk_acting_again_acts_for_the_row_the_earlier_attempt_claime
 @pytest.mark.unit
 def test_a_claim_whose_verdict_this_version_cannot_read_escalates(
     take: MagicMock,
-    complete_action: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     resuming: ports.Resuming,
-    advance_action: MagicMock,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    advance_action: MagicMock
 ) -> None:
     # A verdict was reached and this version cannot say which. The row comes
     # from a writer that is gone - a rename, an older deploy - and every
@@ -541,14 +524,7 @@ def test_a_claim_whose_verdict_this_version_cannot_read_escalates(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               complete_action=complete_action,
-                               acting_for=acting_for,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               record_outcome=record_outcome,
-                               still_wanted=still_wanted),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -563,11 +539,9 @@ def test_a_claim_whose_verdict_this_version_cannot_read_escalates(
 def test_a_claim_nobody_could_account_for_escalates_without_asking_again(
     take: MagicMock,
     complete_action: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     resuming: ports.Resuming,
-    advance_action: MagicMock,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    advance_action: MagicMock
 ) -> None:
     # An earlier resume asked and nobody could say. Asking again could only
     # come back with a "no" - and a "no" here would have this walk act a
@@ -586,14 +560,7 @@ def test_a_claim_nobody_could_account_for_escalates_without_asking_again(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               complete_action=complete_action,
-                               acting_for=acting_for,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               record_outcome=record_outcome,
-                               still_wanted=still_wanted),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -609,11 +576,9 @@ def test_a_claim_nobody_could_account_for_escalates_without_asking_again(
 @pytest.mark.unit
 def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_its_plan_and_escalates(
     complete_action: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     advance_action: MagicMock,
-    record_outcome: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    record_outcome: MagicMock
 ) -> None:
     # A claim nothing of which landed, taken again on its plan as the live walk
     # takes it - and the rollback asked again got no answer either. As the
@@ -634,16 +599,8 @@ def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_its_plan_and_es
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               publisher=published.append,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(take=take),
+                               publisher=published.append),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -707,10 +664,8 @@ A_ROLLBACK_NOBODY_LISTED = RollBackDeployment(application=SOME_SERVICE_NOBODY_LI
 @pytest.mark.unit
 def test_a_resumed_walk_takes_the_claimed_action_as_the_autonomy_policy_admits_it_again(
     take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # An admission is never kept in the walk's state - a checkpoint is data, and
     # a proof that could be read back from one could be written into one. So a
@@ -734,15 +689,7 @@ def test_a_resumed_walk_takes_the_claimed_action_as_the_autonomy_policy_admits_i
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=Acting(),
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -755,9 +702,8 @@ def test_a_resumed_walk_the_autonomy_policy_now_refuses_does_not_take_the_claime
     take: MagicMock,
     complete_action: MagicMock,
     record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # Asked again on a resume and refused - the declared set or the register
     # narrowed while the walk was down. The claim is read and the estate asked
@@ -783,15 +729,7 @@ def test_a_resumed_walk_the_autonomy_policy_now_refuses_does_not_take_the_claime
             an_incident_aimed_outside_the_estate,
             an_earlier_claim,
             _collaborators_for(an_incident_aimed_outside_the_estate,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_incident_aimed_outside_the_estate),
             planned=None,
             refused=None
@@ -814,10 +752,8 @@ def test_a_resumed_walk_the_autonomy_policy_now_refuses_does_not_take_the_claime
 def test_a_claimed_change_found_made_is_still_watched_when_the_autonomy_policy_now_refuses_it(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The policy refuses a new write, and watching a change the earlier worker
     # already made is not one. Left unwatched, a change Argus made would stand
@@ -840,15 +776,7 @@ def test_a_claimed_change_found_made_is_still_watched_when_the_autonomy_policy_n
             an_incident_aimed_outside_the_estate,
             an_earlier_claim,
             _collaborators_for(an_incident_aimed_outside_the_estate,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_incident_aimed_outside_the_estate),
             planned=None,
             refused=None
@@ -865,10 +793,8 @@ def test_a_claimed_change_found_made_is_still_watched_when_the_autonomy_policy_n
 def test_a_change_told_as_made_is_still_watched_when_the_autonomy_policy_now_refuses_it(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The worker died in the wait: the change is out there, and watching it is
     # no new write. Refused or not, it is watched and recorded as any change
@@ -890,15 +816,7 @@ def test_a_change_told_as_made_is_still_watched_when_the_autonomy_policy_now_ref
             an_incident_aimed_outside_the_estate,
             an_earlier_claim,
             _collaborators_for(an_incident_aimed_outside_the_estate,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_incident_aimed_outside_the_estate),
             planned=None,
             refused=None
@@ -914,11 +832,8 @@ def test_a_change_told_as_made_is_still_watched_when_the_autonomy_policy_now_ref
 @pytest.mark.unit
 def test_a_change_owed_back_is_still_put_back_when_the_autonomy_policy_now_refuses_it(
     take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The watch refuted the change and the worker died before putting it back.
     # Putting back what Argus itself made is the one write the refusal must not
@@ -939,15 +854,7 @@ def test_a_change_owed_back_is_still_put_back_when_the_autonomy_policy_now_refus
             an_incident_aimed_outside_the_estate,
             an_earlier_claim,
             _collaborators_for(an_incident_aimed_outside_the_estate,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_incident_aimed_outside_the_estate),
             planned=None,
             refused=None
@@ -1310,11 +1217,7 @@ def _the_put_back_was_never_owed(owe_a_put_back: MagicMock) -> Assertion[StateDe
                          ids=["made", "owed-back"])
 def test_a_resumed_outcome_of_a_change_made_carries_when_it_was_made(
     progress: ActionProgress,
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The round that remembers the attempt is told when the change was made,
     # which the row keeps once a change is - not when it was claimed, which is
@@ -1334,14 +1237,7 @@ def test_a_resumed_outcome_of_a_change_made_carries_when_it_was_made(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming_nobody_checks(),
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -1351,11 +1247,7 @@ def test_a_resumed_outcome_of_a_change_made_carries_when_it_was_made(
 
 @pytest.mark.unit
 def test_a_resumed_outcome_of_a_change_made_at_no_recorded_moment_carries_when_it_was_claimed(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # Made, and the row cannot say when - a rollback found made while its
     # operation was still pending has no moment to give. The claim is the
@@ -1375,14 +1267,7 @@ def test_a_resumed_outcome_of_a_change_made_at_no_recorded_moment_carries_when_i
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming_nobody_checks(),
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -1392,11 +1277,7 @@ def test_a_resumed_outcome_of_a_change_made_at_no_recorded_moment_carries_when_i
 
 @pytest.mark.unit
 def test_a_resumed_outcome_of_a_change_never_made_carries_no_moment_of_change(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # As the live walk tells it: an action never performed is no attempt a
     # later round may be told was made at some moment.
@@ -1413,14 +1294,7 @@ def test_a_resumed_outcome_of_a_change_never_made_carries_no_moment_of_change(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming_nobody_checks(),
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -1432,10 +1306,8 @@ def test_a_resumed_outcome_of_a_change_never_made_carries_no_moment_of_change(
 def test_a_refutation_completed_owing_its_put_back_is_reported_as_the_outcome_on_file(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # A person ended the incident between the refutation and the put-back, and
     # the walk recorded the refutation with nothing put back. That is an
@@ -1458,14 +1330,7 @@ def test_a_refutation_completed_owing_its_put_back_is_reported_as_the_outcome_on
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
+                               **stand_ins(),
                                publisher=published.append),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
@@ -1487,11 +1352,8 @@ def test_a_refutation_completed_owing_its_put_back_is_reported_as_the_outcome_on
 @pytest.mark.unit
 def test_a_change_owed_back_is_put_back_in_the_words_it_was_made_with(
     take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The watch refuted the change and the worker died before putting it back.
     # It is put back - not watched again, not made again - for what the watch
@@ -1511,15 +1373,7 @@ def test_a_change_owed_back_is_put_back_in_the_words_it_was_made_with(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -1536,12 +1390,7 @@ def test_a_change_owed_back_is_put_back_in_the_words_it_was_made_with(
 
 @pytest.mark.unit
 def test_a_resumed_walk_putting_a_change_back_says_it_invoked_the_mitigator(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The worker that made the change said so before it died. This one calls the
     # agent in again, to put the change back, and that is a call of its own.
@@ -1562,16 +1411,8 @@ def test_a_resumed_walk_putting_a_change_back_says_it_invoked_the_mitigator(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               publisher=published.append,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(),
+                               publisher=published.append),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -1581,12 +1422,10 @@ def test_a_resumed_walk_putting_a_change_back_says_it_invoked_the_mitigator(
 
 @pytest.mark.unit
 def test_a_change_owed_back_is_recorded_as_the_live_walk_records_its_put_back(
-    take: MagicMock,
+    stand_ins: _StandInsWith,
     complete_action: MagicMock,
     record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # The row is completed with what the put-back did, the candidate is tested
     # and settled, and the verdict reported - the same three things the walk
@@ -1609,14 +1448,7 @@ def test_a_change_owed_back_is_recorded_as_the_live_walk_records_its_put_back(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -1632,11 +1464,8 @@ def test_a_change_owed_back_is_recorded_as_the_live_walk_records_its_put_back(
 
 @pytest.mark.unit
 def test_a_change_owed_back_is_put_back_acting_for_the_row_that_owes_it(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The put-back is a write, marked with the action it puts back.
     happened: list[str] = []
@@ -1656,14 +1485,7 @@ def test_a_change_owed_back_is_put_back_acting_for_the_row_that_owes_it(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=Acting(happened),
-                               still_wanted=still_wanted),
+                               **stand_ins(acting_for=Acting(happened))),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -1677,10 +1499,7 @@ def test_a_change_owed_back_is_put_back_acting_for_the_row_that_owes_it(
 
 @pytest.mark.unit
 def test_a_change_owed_back_asks_whether_its_own_incident_is_still_wanted(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     resuming: ports.Resuming,
     still_wanted: MagicMock
 ) -> None:
@@ -1712,14 +1531,7 @@ def test_a_change_owed_back_asks_whether_its_own_incident_is_still_wanted(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -1729,14 +1541,9 @@ def test_a_change_owed_back_asks_whether_its_own_incident_is_still_wanted(
 
 @pytest.mark.unit
 def test_a_change_owed_back_carries_when_it_was_made_and_is_neither_owed_again_nor_moved_on(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     advance_action: MagicMock,
-    owe_a_put_back: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    owe_a_put_back: MagicMock
 ) -> None:
     # The row already says the change is owed back and why; the walk carries
     # the moment it was made on to the round that remembers it.
@@ -1755,14 +1562,7 @@ def test_a_change_owed_back_carries_when_it_was_made_and_is_neither_owed_again_n
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=owe_a_put_back,
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -1794,10 +1594,8 @@ SOME_UNDOABLE_ACTIONS = [
 def test_a_claimed_change_is_asked_after_on_its_own_plan_before_it_is_taken(
     some_action: Action,
     take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # Every kind that plans has a record of whether its change was made - a
     # mark, an entry in a history - so a claim with nothing after it is asked
@@ -1821,15 +1619,7 @@ def test_a_claimed_change_is_asked_after_on_its_own_plan_before_it_is_taken(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=Acting(happened),
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(acting_for=Acting(happened))),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -1849,11 +1639,8 @@ def test_a_claimed_change_is_asked_after_on_its_own_plan_before_it_is_taken(
 @pytest.mark.unit
 def test_a_resumed_walk_taking_its_action_again_says_it_invoked_the_mitigator(
     take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # Nothing of the earlier worker's change landed, so the agent is called in
     # to make it, as the live walk calls it.
@@ -1874,16 +1661,8 @@ def test_a_resumed_walk_taking_its_action_again_says_it_invoked_the_mitigator(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               publisher=published.append,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(),
+                               publisher=published.append),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -1894,11 +1673,8 @@ def test_a_resumed_walk_taking_its_action_again_says_it_invoked_the_mitigator(
 @pytest.mark.unit
 def test_a_claim_written_with_no_plan_is_asked_after_and_taken_on_this_walk_s_plan(
     take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # A claim whose plan the tier refused was written with none, and its worker
     # died before recording the refusal. Nothing was written for it, so this
@@ -1918,15 +1694,7 @@ def test_a_claim_written_with_no_plan_is_asked_after_and_taken_on_this_walk_s_pl
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=this_walk_s_plan,
             refused=None
@@ -1940,12 +1708,9 @@ def test_a_claim_written_with_no_plan_is_asked_after_and_taken_on_this_walk_s_pl
 @pytest.mark.unit
 def test_a_claimed_change_found_made_is_moved_on_to_made_when_the_estate_says_it_was(
     take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     advance_action: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # The dead worker's change landed. Recorded as made with what the estate
     # says puts it back, at the moment the estate says it was made - the only
@@ -1968,15 +1733,7 @@ def test_a_claimed_change_found_made_is_moved_on_to_made_when_the_estate_says_it
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -1991,12 +1748,9 @@ def test_a_claimed_change_found_made_is_moved_on_to_made_when_the_estate_says_it
 
 @pytest.mark.unit
 def test_a_claimed_change_found_made_is_watched_in_the_words_it_was_made_with(
-    take: MagicMock,
+    stand_ins: _StandInsWith,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # Then carried on as a change told as made: watched, judged, and recorded
     # as the live walk records it.
@@ -2017,15 +1771,7 @@ def test_a_claimed_change_found_made_is_watched_in_the_words_it_was_made_with(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2042,12 +1788,8 @@ def test_a_claimed_change_found_made_is_watched_in_the_words_it_was_made_with(
 
 @pytest.mark.unit
 def test_a_claimed_change_found_made_and_announced_nowhere_is_announced_when_it_was_made(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The dead worker died before it announced the change. The account gets
     # the line, dated when the change was made rather than when this walk found
@@ -2069,16 +1811,8 @@ def test_a_claimed_change_found_made_and_announced_nowhere_is_announced_when_it_
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               publisher=published.append,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(),
+                               publisher=published.append),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2093,12 +1827,8 @@ def test_a_claimed_change_found_made_and_announced_nowhere_is_announced_when_it_
 
 @pytest.mark.unit
 def test_a_claimed_change_found_made_and_already_announced_is_not_announced_again(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The dead worker announced the change whether or not its advance landed,
     # so a claim with nothing after it can still have its line on file. Two
@@ -2121,16 +1851,8 @@ def test_a_claimed_change_found_made_and_already_announced_is_not_announced_agai
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               publisher=published.append,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(),
+                               publisher=published.append),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2143,13 +1865,9 @@ def test_a_claimed_change_found_made_and_already_announced_is_not_announced_agai
 
 @pytest.mark.unit
 def test_a_rollback_found_made_while_its_operation_is_pending_is_dated_by_its_claim(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     advance_action: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # Asked and not yet run, the platform's operation has no start to date it
     # by. The row is told it was made at no moment - never this walk's clock,
@@ -2171,15 +1889,7 @@ def test_a_rollback_found_made_while_its_operation_is_pending_is_dated_by_its_cl
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2214,10 +1924,8 @@ def _the_claim_was_told_no_moment_it_was_made(advance_action: MagicMock
 def test_a_claimed_change_found_changed_since_is_recorded_as_the_live_write_s_refusal_is(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The read answers as the write would have: somebody changed it since the
     # plan, and this claim's change had landed first. What the live walk's
@@ -2240,15 +1948,7 @@ def test_a_claimed_change_found_changed_since_is_recorded_as_the_live_write_s_re
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2283,19 +1983,15 @@ def _the_read_tells_of_the_change(dont_care_action: Action,
 def test_a_claimed_change_the_read_tells_of_is_put_on_the_claim_as_the_live_walk_puts_it(
     *, on_file: bool,
     announced_at: list[datetime],
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     advance_action: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # The changed-since path tells of a change that landed through the walk's
     # own hook, so the claim is moved on to made with what puts it back - at no
     # moment: the refusal says nothing of when, and this walk's clock is no
-    # stand-in. Dated by its claim, the nearest the row has, and announced at it
-    # only where no line for the claim is on file.
+    # substitute for it. Dated by its claim, the nearest the row has, and
+    # announced at it only where no line for the claim is on file.
     an_action = an_action_with_an_undo_descriptor()
     published: list[IncidentEvent] = []
 
@@ -2313,16 +2009,8 @@ def test_a_claimed_change_the_read_tells_of_is_put_on_the_claim_as_the_live_walk
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               publisher=published.append,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(),
+                               publisher=published.append),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2341,11 +2029,9 @@ def test_a_claimed_change_the_read_tells_of_is_put_on_the_claim_as_the_live_walk
 def test_a_claimed_change_nobody_can_say_was_made_is_handed_over_as_unknown(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     advance_action: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # The estate could not be read, or could not say whose a change was. Not a
     # "no": acting on it would be acting on a guess about whether production
@@ -2366,15 +2052,7 @@ def test_a_claimed_change_nobody_can_say_was_made_is_handed_over_as_unknown(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2392,12 +2070,9 @@ def test_a_claimed_change_nobody_can_say_was_made_is_handed_over_as_unknown(
 @pytest.mark.unit
 def test_a_claimed_change_nobody_can_say_was_made_keeps_what_the_refusal_said_it_left(
     take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     advance_action: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # The platform in a sync of its own: nobody can say whether the change was
     # made, and the refusal says this claim's suspension stands. Kept on the
@@ -2416,15 +2091,7 @@ def test_a_claimed_change_nobody_can_say_was_made_keeps_what_the_refusal_said_it
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2449,11 +2116,9 @@ def test_a_claimed_change_nobody_can_say_was_made_keeps_what_the_refusal_said_it
 def test_a_claimed_restart_or_discard_is_not_redone_and_is_handed_over_as_unknown(
     some_action: Action,
     take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
+    stand_ins: _StandInsWith,
     advance_action: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # Neither leaves a record of whether it ran - no mark, no history - and
     # neither may be done twice on a guess. Nothing is read, nothing is acted
@@ -2470,15 +2135,7 @@ def test_a_claimed_restart_or_discard_is_not_redone_and_is_handed_over_as_unknow
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=Acting(happened),
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(acting_for=Acting(happened))),
             admission=_the_admission_of(an_action_taking_incident),
             planned=None,
             refused=None
@@ -2497,11 +2154,8 @@ def test_a_claimed_restart_or_discard_is_not_redone_and_is_handed_over_as_unknow
 @pytest.mark.unit
 def test_a_claimed_change_nothing_of_which_landed_is_not_taken_once_the_metrics_cannot_judge_it(
     take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # Taken now, the change would be watched against metrics that no longer
     # reach back to when the incident began - so whether it helped could not
@@ -2522,15 +2176,7 @@ def test_a_claimed_change_nothing_of_which_landed_is_not_taken_once_the_metrics_
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(now=the_clock_at(SOME_NOW))),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2562,10 +2208,8 @@ EVERY_WAY_TAKING_IT_ENDS_UNMADE = [
 def test_a_claim_s_suspension_left_out_there_is_recorded_when_the_metrics_cannot_judge_it(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The change was not made, and the suspension before it was: the walk
     # stops before it writes, and the row records the suspension as left
@@ -2584,15 +2228,7 @@ def test_a_claim_s_suspension_left_out_there_is_recorded_when_the_metrics_cannot
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(now=the_clock_at(SOME_NOW))),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2612,8 +2248,7 @@ def test_a_claim_s_suspension_left_out_there_is_recorded_when_taking_it_ends_unm
     *, wanted: bool,
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     resuming: ports.Resuming,
     still_wanted: MagicMock
 ) -> None:
@@ -2635,15 +2270,7 @@ def test_a_claim_s_suspension_left_out_there_is_recorded_when_taking_it_ends_unm
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2666,10 +2293,8 @@ ITS_CLAIM_S_PLAN = a_plan_of(A_CHANGE_THAT_SUSPENDS_FIRST_NOBODY_LISTED)
 def test_a_claim_s_suspension_left_out_there_is_recorded_when_taking_it_again_is_refused(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # Not made, and the autonomy policy now refuses to take it: the walk stops
     # before it writes, as it stops when the metrics cannot judge the change.
@@ -2689,15 +2314,7 @@ def test_a_claim_s_suspension_left_out_there_is_recorded_when_taking_it_again_is
             an_incident_aimed_outside_the_estate,
             an_earlier_claim,
             _collaborators_for(an_incident_aimed_outside_the_estate,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_incident_aimed_outside_the_estate),
             planned=None,
             refused=None
@@ -2714,8 +2331,7 @@ def test_a_claim_s_suspension_left_out_there_is_recorded_when_taking_it_again_is
 def test_a_claim_nothing_of_which_landed_records_nothing_left_when_nobody_wants_it(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     resuming: ports.Resuming,
     still_wanted: MagicMock
 ) -> None:
@@ -2738,15 +2354,7 @@ def test_a_claim_nothing_of_which_landed_records_nothing_left_when_nobody_wants_
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2762,8 +2370,7 @@ def test_a_claim_nothing_of_which_landed_records_nothing_left_when_nobody_wants_
 def test_a_claimed_change_found_made_is_never_recorded_untaken_when_nobody_wants_it(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     advance_action: MagicMock,
     resuming: ports.Resuming,
     still_wanted: MagicMock
@@ -2790,15 +2397,7 @@ def test_a_claimed_change_found_made_is_never_recorded_untaken_when_nobody_wants
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2864,13 +2463,9 @@ def _never_recorded_untaken(complete_action: MagicMock) -> Assertion[StateDelta]
 
 @pytest.mark.unit
 def test_a_claimed_change_found_made_is_not_watched_once_the_metrics_cannot_judge_it(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     advance_action: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # Recorded as made - it was - and handed over rather than watched.
     an_action = an_action_with_an_undo_descriptor()
@@ -2891,15 +2486,7 @@ def test_a_claimed_change_found_made_is_not_watched_once_the_metrics_cannot_judg
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(now=the_clock_at(SOME_NOW))),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2923,10 +2510,8 @@ def test_a_claimed_change_found_made_is_not_watched_once_the_metrics_cannot_judg
 def test_a_change_told_as_made_and_still_argus_s_is_watched_and_recorded(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The worker died in the wait. The change is still as it left it, so it is
     # watched afresh - in the words it was made with - and what the watch
@@ -2947,15 +2532,7 @@ def test_a_change_told_as_made_and_still_argus_s_is_watched_and_recorded(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2976,12 +2553,8 @@ def test_a_change_told_as_made_and_still_argus_s_is_watched_and_recorded(
 
 @pytest.mark.unit
 def test_a_resumed_walk_watching_a_change_already_made_says_it_invoked_the_mitigator(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The change stands and nobody watched it out, so the agent is called in for
     # the watch alone.
@@ -3003,16 +2576,8 @@ def test_a_resumed_walk_watching_a_change_already_made_says_it_invoked_the_mitig
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               publisher=published.append,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(),
+                               publisher=published.append),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3022,11 +2587,8 @@ def test_a_resumed_walk_watching_a_change_already_made_says_it_invoked_the_mitig
 
 @pytest.mark.unit
 def test_a_change_told_as_made_is_checked_and_watched_acting_for_its_own_row(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # Whose mark the estate carries is asked of this claim's, and a refutation
     # the watch puts back is a write marked as that action's.
@@ -3045,15 +2607,7 @@ def test_a_change_told_as_made_is_checked_and_watched_acting_for_its_own_row(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=Acting(happened),
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(acting_for=Acting(happened))),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3068,13 +2622,9 @@ def test_a_change_told_as_made_is_checked_and_watched_acting_for_its_own_row(
 
 @pytest.mark.unit
 def test_a_change_told_as_made_is_watched_for_its_own_incident_and_owes_its_put_back_there(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     owe_a_put_back: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # The watch is handed what the live walk hands it - the incident, the
     # moments it began, the rule that paged - and a refutation it reaches is
@@ -3114,15 +2664,7 @@ def test_a_change_told_as_made_is_watched_for_its_own_incident_and_owes_its_put_
             an_incident,
             an_earlier_claim,
             _collaborators_for(an_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=owe_a_put_back,
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3134,11 +2676,9 @@ def test_a_change_told_as_made_is_watched_for_its_own_incident_and_owes_its_put_
 def test_a_change_told_as_made_that_somebody_changed_since_is_handed_over_saying_what(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     advance_action: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # What the service does now is no longer Argus's change alone to answer
     # for, so it is not watched. The row keeps the way back it already holds,
@@ -3157,15 +2697,7 @@ def test_a_change_told_as_made_that_somebody_changed_since_is_handed_over_saying
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3182,13 +2714,10 @@ def test_a_change_told_as_made_that_somebody_changed_since_is_handed_over_saying
 
 @pytest.mark.unit
 def test_a_change_told_as_made_that_nobody_can_say_still_stands_is_handed_over(
-    take: MagicMock,
+    stand_ins: _StandInsWith,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
     advance_action: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # A reading of a service whose state nobody can describe would judge a
     # change nobody can say is there.
@@ -3206,15 +2735,7 @@ def test_a_change_told_as_made_that_nobody_can_say_still_stands_is_handed_over(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3230,13 +2751,10 @@ def test_a_change_told_as_made_that_nobody_can_say_still_stands_is_handed_over(
 
 @pytest.mark.unit
 def test_a_change_told_as_made_whose_read_failed_unexpectedly_is_handed_over_as_unsayable(
-    take: MagicMock,
+    stand_ins: _StandInsWith,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
     advance_action: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # A read that raised anything at all, of any kind, found nothing: nobody
     # can say whether the change still stands, in the failure's own words -
@@ -3255,15 +2773,7 @@ def test_a_change_told_as_made_whose_read_failed_unexpectedly_is_handed_over_as_
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3279,13 +2789,9 @@ def test_a_change_told_as_made_whose_read_failed_unexpectedly_is_handed_over_as_
 
 @pytest.mark.unit
 def test_a_change_told_as_made_whose_read_found_the_run_lost_stops_the_walk(
-    take: MagicMock,
+    stand_ins: _StandInsWith,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    advance_action: MagicMock,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    resuming: ports.Resuming
 ) -> None:
     # The incident is another claim's walk now: raised, with nothing recorded
     # and nothing said by this one.
@@ -3303,15 +2809,7 @@ def test_a_change_told_as_made_whose_read_found_the_run_lost_stops_the_walk(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=advance_action,
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3330,12 +2828,8 @@ def test_a_change_told_as_made_whose_read_found_the_run_lost_stops_the_walk(
 def test_a_change_told_as_made_and_found_not_argus_s_is_announced_before_it_is_handed_over(
     *, change_found: bool | None,
     words: str,
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # Whatever the estate says now, the change was made: where the dead worker
     # died before announcing it, the line is on file, dated when it was made,
@@ -3356,16 +2850,8 @@ def test_a_change_told_as_made_and_found_not_argus_s_is_announced_before_it_is_h
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               publisher=published.append,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(),
+                               publisher=published.append),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3379,12 +2865,8 @@ def test_a_change_told_as_made_and_found_not_argus_s_is_announced_before_it_is_h
 
 @pytest.mark.unit
 def test_a_change_told_as_made_with_no_plan_is_asked_after_on_its_way_back_alone(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # Every kind but a flag asks of the change alone: a row that kept no plan
     # is asked after all the same, and watched where it still stands - not
@@ -3404,15 +2886,7 @@ def test_a_change_told_as_made_with_no_plan_is_asked_after_on_its_way_back_alone
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3425,12 +2899,8 @@ def test_a_change_told_as_made_with_no_plan_is_asked_after_on_its_way_back_alone
 
 @pytest.mark.unit
 def test_a_change_told_as_made_is_watched_from_its_claim(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The worker died in the wait, and this one watches minutes after the write.
     # Neither the moment it begins watching nor the one the row says the change
@@ -3450,15 +2920,7 @@ def test_a_change_told_as_made_is_watched_from_its_claim(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3470,12 +2932,8 @@ def test_a_change_told_as_made_is_watched_from_its_claim(
 
 @pytest.mark.unit
 def test_a_claim_found_made_is_watched_from_its_claim_not_from_when_the_estate_says_it_was_made(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The worker died after its write and before the row said so; the estate
     # says the change was made, dated a minute after the claim - a write whose
@@ -3498,15 +2956,7 @@ def test_a_claim_found_made_is_watched_from_its_claim_not_from_when_the_estate_s
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3530,10 +2980,8 @@ def test_a_row_said_made_that_keeps_nothing_to_go_on_is_handed_over_as_never_rec
     put_back_because: str | None,
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # A change made with nothing that puts it back, or owed back with no reason
     # the watch gave: nothing to ask after it with, nothing to put it back for.
@@ -3549,15 +2997,7 @@ def test_a_row_said_made_that_keeps_nothing_to_go_on_is_handed_over_as_never_rec
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3575,10 +3015,8 @@ def test_a_row_said_made_that_keeps_nothing_to_go_on_is_handed_over_as_never_rec
 def test_a_row_not_performed_with_no_outcome_is_handed_over_as_unaccountable(
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # A row no walk writes: not performed, and nothing recorded against it.
     Scenario() \
@@ -3592,15 +3030,7 @@ def test_a_row_not_performed_with_no_outcome_is_handed_over_as_unaccountable(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3624,8 +3054,7 @@ def test_a_claim_with_no_plan_whose_fresh_plan_is_refused_records_the_refusal(
     recorded: Verdict,
     take: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     resuming: ports.Resuming,
     still_wanted: MagicMock
 ) -> None:
@@ -3644,15 +3073,7 @@ def test_a_claim_with_no_plan_whose_fresh_plan_is_refused_records_the_refusal(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=None,
             refused=a_plan_refused_as(Verdict.NOT_ATTEMPTED)
@@ -3669,11 +3090,8 @@ def test_a_claim_with_no_plan_whose_fresh_plan_is_refused_records_the_refusal(
 @pytest.mark.unit
 def test_a_claim_with_no_plan_has_this_walk_s_plan_written_onto_it_before_the_write(
     take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The plan lives on the claim, and the write compares with it: a walk
     # resumed after this one dies asks after the change on the plan it was
@@ -3695,15 +3113,7 @@ def test_a_claim_with_no_plan_has_this_walk_s_plan_written_onto_it_before_the_wr
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=ITS_PLAN,
             refused=None
@@ -3717,11 +3127,8 @@ def test_a_claim_with_no_plan_has_this_walk_s_plan_written_onto_it_before_the_wr
 @pytest.mark.unit
 def test_a_claim_with_no_plan_whose_plan_cannot_be_written_onto_it_is_not_taken(
     take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # A write made with the plan nowhere on the claim would leave a walk
     # resumed after this one to plan again, and read a change that landed as
@@ -3742,15 +3149,7 @@ def test_a_claim_with_no_plan_whose_plan_cannot_be_written_onto_it_is_not_taken(
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_action_taking_incident),
             planned=ITS_PLAN,
             refused=None
@@ -3833,12 +3232,8 @@ def _an_incident_nothing_dates() -> IncidentState:
 @pytest.mark.parametrize("source", ["investigation", "stated-onset", "alert"])
 def test_a_change_told_as_made_is_not_watched_once_the_metrics_cannot_reach_back(
     source: str,
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The watch compares the service with how it was before the incident, and
     # the metrics are kept only so far back. Where the incident began is the
@@ -3859,15 +3254,7 @@ def test_a_change_told_as_made_is_not_watched_once_the_metrics_cannot_reach_back
             an_incident_long_begun,
             an_earlier_claim,
             _collaborators_for(an_incident_long_begun,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(now=the_clock_at(SOME_NOW))),
             admission=_the_admission_of(an_incident_long_begun),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3881,12 +3268,8 @@ def test_a_change_told_as_made_is_not_watched_once_the_metrics_cannot_reach_back
 
 @pytest.mark.unit
 def test_a_change_told_as_made_is_watched_while_the_metrics_reach_back_to_the_very_minute(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # Within means within: the oldest minute the metrics keep is still kept.
     an_onset_at_the_edge = SOME_NOW - THE_METRICS_KEPT
@@ -3903,15 +3286,7 @@ def test_a_change_told_as_made_is_watched_while_the_metrics_reach_back_to_the_ve
             an_incident_begun_at_the_edge,
             an_earlier_claim,
             _collaborators_for(an_incident_begun_at_the_edge,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(now=the_clock_at(SOME_NOW))),
             admission=_the_admission_of(an_incident_begun_at_the_edge),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3926,12 +3301,8 @@ def test_a_change_told_as_made_is_watched_while_the_metrics_reach_back_to_the_ve
 @pytest.mark.parametrize("on_file", [False, True], ids=["none-on-file", "one-on-file"])
 def test_a_change_told_as_made_is_announced_only_where_no_announcement_is_on_file(
     *, on_file: bool,
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # The dead worker told the claim the change was made, then announced it -
     # and may have died in between. Where it did, the line is announced now,
@@ -3951,16 +3322,8 @@ def test_a_change_told_as_made_is_announced_only_where_no_announcement_is_on_fil
             an_action_taking_incident,
             an_earlier_claim,
             _collaborators_for(an_action_taking_incident,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               publisher=published.append,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins(),
+                               publisher=published.append),
             admission=_the_admission_of(an_action_taking_incident),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -3974,12 +3337,8 @@ def test_a_change_told_as_made_is_announced_only_where_no_announcement_is_on_fil
 
 @pytest.mark.unit
 def test_a_change_told_as_made_of_an_incident_nothing_dates_is_watched(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # Nothing states when it began - no minute measured, none stated, no time on
     # the alert - so no window can be said to have passed it: watched, as the
@@ -3996,15 +3355,7 @@ def test_a_change_told_as_made_of_an_incident_nothing_dates_is_watched(
             an_incident_nothing_dates,
             an_earlier_claim,
             _collaborators_for(an_incident_nothing_dates,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW)),
+                               **stand_ins()),
             admission=_the_admission_of(an_incident_nothing_dates),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -4020,12 +3371,8 @@ def test_a_change_told_as_made_of_an_incident_nothing_dates_is_watched(
 
 @pytest.mark.unit
 def test_a_resumed_walk_reads_and_watches_under_the_incident_s_receipts(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # A walk resumed after its worker died asks the estate whether the claim's
     # change was made, and watches it - calls out of the process like any
@@ -4047,15 +3394,7 @@ def test_a_resumed_walk_reads_and_watches_under_the_incident_s_receipts(
             an_incident_resumed,
             an_earlier_claim,
             _collaborators_for(an_incident_resumed,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW),
+                               **stand_ins(),
                                recorder=receipts.take),
             admission=_the_admission_of(an_incident_resumed),
             planned=DONT_CARE_PLAN,
@@ -4071,12 +3410,8 @@ def test_a_resumed_walk_reads_and_watches_under_the_incident_s_receipts(
 
 @pytest.mark.unit
 def test_a_resumed_walk_asks_whether_its_change_still_stands_under_the_incident_s_receipts(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     its_plan = a_plan_of(A_ROLLBACK_NOBODY_LISTED)
     receipts: Kept[ReplayEntry] = Kept()
@@ -4095,15 +3430,7 @@ def test_a_resumed_walk_asks_whether_its_change_still_stands_under_the_incident_
             an_incident_resumed,
             an_earlier_claim,
             _collaborators_for(an_incident_resumed,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW),
+                               **stand_ins(),
                                recorder=receipts.take),
             admission=_the_admission_of(an_incident_resumed),
             planned=DONT_CARE_PLAN,
@@ -4117,12 +3444,8 @@ def test_a_resumed_walk_asks_whether_its_change_still_stands_under_the_incident_
 
 @pytest.mark.unit
 def test_a_change_owed_back_is_put_back_under_the_incident_s_receipts(
-    take: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     its_plan = a_plan_of(A_ROLLBACK_NOBODY_LISTED)
     receipts: Kept[ReplayEntry] = Kept()
@@ -4139,15 +3462,7 @@ def test_a_change_owed_back_is_put_back_under_the_incident_s_receipts(
             an_incident_resumed,
             an_earlier_claim,
             _collaborators_for(an_incident_resumed,
-                               take=take,
-                               resuming=resuming,
-                               advance_action=an_advance_nobody_checks(),
-                               owe_a_put_back=an_owing_nobody_checks(),
-                               complete_action=complete_action,
-                               record_outcome=record_outcome,
-                               acting_for=acting_for,
-                               still_wanted=still_wanted,
-                               now=the_clock_at(SOME_NOW),
+                               **stand_ins(),
                                recorder=receipts.take),
             admission=_the_admission_of(an_incident_resumed),
             planned=DONT_CARE_PLAN,

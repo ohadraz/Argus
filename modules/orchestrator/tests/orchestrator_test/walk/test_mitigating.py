@@ -28,7 +28,7 @@ import logging
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from itertools import count
-from typing import Any, cast
+from typing import Any, Protocol, TypedDict, Unpack, cast
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -80,6 +80,7 @@ from core.models import (
     why_it_was_refused,
 )
 from core.replay import CallType, ReplayEntry
+from incident_record import IsStillWanted
 from mitigation import ChangeMade, PutBackOwed
 from orchestrator.walk import ports
 from orchestrator.walk.attempting import AttemptCollaborators
@@ -135,14 +136,11 @@ from orchestrator_test.framework.builders import (
     a_random_id,
     a_resumed_incident,
     an_action_with_an_undo_descriptor,
-    an_advance_nobody_checks,
     an_agent_whose_answer_was_lost,
     an_earlier_attempt_s_claim,
     an_incident_in,
-    an_owing_nobody_checks,
     nobody_wants_it_any_more,
     noting_when_it_is_taken,
-    resuming_nobody_checks,
     the_action_came_back,
     the_claim_cannot_be_written,
     the_claim_is_refused_for_a_lost_run,
@@ -185,15 +183,81 @@ def already_taken() -> MagicMock:
     return cast(MagicMock, create_autospec(ports.ActionAlreadyTaken, instance=True))
 
 
+class _StandIns(TypedDict):
+    """What the node is handed in every case beside its incident - the
+    publisher, the clock and the recorder are named by the cases that mean
+    them."""
+
+    take: ports.TakeAction
+    plan_action: ports.PlanAction
+    resuming: ports.Resuming
+    advance_action: ports.AdvanceAction
+    owe_a_put_back: ports.OweAPutBack
+    record_action: ports.RecordAction
+    complete_action: ports.CompleteAction
+    record_outcome: ports.RecordOutcome
+    already_taken: ports.ActionAlreadyTaken
+    acting_for: ports.ActingFor
+    resume: ResumeTheAttempt
+    still_wanted: IsStillWanted
+
+
+class _Instead(TypedDict, total=False):
+    """Any of `_StandIns`, named by a case that hands it instead."""
+
+    take: ports.TakeAction
+    plan_action: ports.PlanAction
+    resuming: ports.Resuming
+    advance_action: ports.AdvanceAction
+    owe_a_put_back: ports.OweAPutBack
+    record_action: ports.RecordAction
+    complete_action: ports.CompleteAction
+    record_outcome: ports.RecordOutcome
+    already_taken: ports.ActionAlreadyTaken
+    acting_for: ports.ActingFor
+    resume: ResumeTheAttempt
+    still_wanted: IsStillWanted
+
+
+class _StandInsWith(Protocol):
+    """What `stand_ins` hands over: the stand-ins, with any a case names instead."""
+
+    def __call__(self, **instead: Unpack[_Instead]) -> _StandIns: ...
+
+
+@pytest.fixture
+def stand_ins(take: MagicMock,
+              resuming: ports.Resuming,
+              advance_action: MagicMock,
+              owe_a_put_back: MagicMock,
+              record_action: MagicMock,
+              complete_action: MagicMock,
+              record_outcome: MagicMock,
+              already_taken: MagicMock,
+              acting_for: ports.ActingFor,
+              still_wanted: MagicMock) -> _StandInsWith:
+    """The stand-ins every case hands the node, as a case about something else
+    needs them: the fixtures of the same names - the ones a case asks for to
+    stage or check - and, for the plan and the resume, stand-ins nobody
+    checks. A case names what it hands instead."""
+    def with_instead(**instead: Unpack[_Instead]) -> _StandIns:
+        built = _StandIns(take=take, plan_action=_a_plan_nobody_checks(), resuming=resuming,
+                          advance_action=advance_action, owe_a_put_back=owe_a_put_back,
+                          record_action=record_action, complete_action=complete_action,
+                          record_outcome=record_outcome, already_taken=already_taken,
+                          acting_for=acting_for, resume=_a_resume_nobody_checks(),
+                          still_wanted=still_wanted)
+        built.update(instead)
+
+        return built
+
+    return with_instead
+
+
 @pytest.mark.unit
 def test_a_confirmed_action_ends_the_walk_confirmed(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     Scenario() \
         .given(
@@ -203,18 +267,7 @@ def test_a_confirmed_action_ends_the_walk_confirmed(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(the_ending_reported_is(Confirmed()))
 
 
@@ -223,12 +276,7 @@ def test_a_confirmed_action_ends_the_walk_confirmed(
 def test_the_verdict_an_action_reached_is_logged(
     verdict: Verdict,
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock,
+    stand_ins: _StandInsWith,
     caplog: pytest.LogCaptureFixture
 ) -> None:
     # What an experiment on production found. A refuted one moves no status -
@@ -243,18 +291,7 @@ def test_the_verdict_an_action_reached_is_logged(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(
             one_record_was_logged(caplog, "orchestrator.walk.mitigating", logging.INFO,
                                   "verdict reached", values={"verdict": verdict})
@@ -265,11 +302,7 @@ def test_the_verdict_an_action_reached_is_logged(
 def test_what_is_recorded_is_what_the_action_acted_on_not_what_the_candidate_called_it(
     take: MagicMock,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The candidate describes the fault in prose - "io-shop process heap
     # (memory_used_bytes / heap of 2048MiB limit)" is one a model wrote - and
@@ -291,18 +324,7 @@ def test_what_is_recorded_is_what_the_action_acted_on_not_what_the_candidate_cal
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
+                                      **stand_ins(),
                                       publisher=published.append)) \
         .then(_the_subject_recorded_is(
             some_restarted_service, record_action, published
@@ -313,11 +335,7 @@ def test_what_is_recorded_is_what_the_action_acted_on_not_what_the_candidate_cal
 def test_the_claim_is_dated_on_the_walks_clock_before_the_action_is_announced(
     take: MagicMock,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The claim is written before the agent taking the action is called in,
     # and the announcement after. Dated by one reading taken at the claim, the
@@ -337,18 +355,7 @@ def test_the_claim_is_dated_on_the_walks_clock_before_the_action_is_announced(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
+                                      **stand_ins(),
                                       publisher=published.append,
                                       now=a_clock_that_moves)) \
         .then(_the_claim_is_dated_before_the_announcement(record_action, published))
@@ -357,12 +364,7 @@ def test_the_claim_is_dated_on_the_walks_clock_before_the_action_is_announced(
 @pytest.mark.unit
 def test_a_refuted_action_carries_what_the_wait_judged_for_the_next_round(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # A later round is told each attempt and why it did not help. "The rule
     # kept firing" and "nothing in the window ever departed" are different
@@ -380,30 +382,15 @@ def test_a_refuted_action_carries_what_the_wait_judged_for_the_next_round(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(_the_reason_reported_is(some_reason))
 
 
 @pytest.mark.unit
 def test_a_refuted_action_leaves_the_walk_going_on_with_the_verdict_on_its_row(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    complete_action: MagicMock
 ) -> None:
     Scenario() \
         .given(
@@ -413,18 +400,7 @@ def test_a_refuted_action_leaves_the_walk_going_on_with_the_verdict_on_its_row(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(all_of(
             the_walk_goes_on(),
             the_action_row_records_the_outcome(Verdict.REFUTED, complete_action)
@@ -434,12 +410,7 @@ def test_a_refuted_action_leaves_the_walk_going_on_with_the_verdict_on_its_row(
 @pytest.mark.unit
 def test_an_escalated_outcome_ends_the_walk_escalated(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     Scenario() \
         .given(
@@ -449,30 +420,14 @@ def test_an_escalated_outcome_ends_the_walk_escalated(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(the_ending_reported_is(Escalated()))
 
 
 @pytest.mark.unit
 def test_an_unavailable_platform_is_published_where_the_walk_learnt_it(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # Here because here is where it was learnt, and before the candidate that
     # follows. The stream is read as a story in the order it happened, so an
@@ -495,18 +450,7 @@ def test_an_unavailable_platform_is_published_where_the_walk_learnt_it(
             )
         ) \
         .when(lambda: mitigation_node(a_rollback_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
+                                      **stand_ins(),
                                       publisher=published.append)) \
         .then(_the_platform_was_published_as_unavailable(
             DEPLOYMENT_PLATFORM, the_actions_through(DEPLOYMENT_PLATFORM), published
@@ -516,12 +460,7 @@ def test_an_unavailable_platform_is_published_where_the_walk_learnt_it(
 @pytest.mark.unit
 def test_an_escalated_action_publishes_nothing_about_a_platform(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The half that keeps the claim above honest. A walk that published this on
     # every failure would tell a reader four actions went away whenever one call
@@ -537,18 +476,7 @@ def test_an_escalated_action_publishes_nothing_about_a_platform(
             )
         ) \
         .when(lambda: mitigation_node(a_rollback_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
+                                      **stand_ins(),
                                       publisher=published.append)) \
         .then(_no_platform_was_published_as_unavailable(published))
 
@@ -556,12 +484,7 @@ def test_an_escalated_action_publishes_nothing_about_a_platform(
 @pytest.mark.unit
 def test_an_unreachable_platform_is_recorded_against_the_walk(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The one fact this verdict carries that no other does, and the walk cannot
     # re-derive it later: by the time the next candidate is chosen, all that is
@@ -577,18 +500,7 @@ def test_an_unreachable_platform_is_recorded_against_the_walk(
             )
         ) \
         .when(lambda: mitigation_node(a_rollback_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(all_of(
             the_walk_goes_on(),
             _the_platforms_recorded_as_unreachable([DEPLOYMENT_PLATFORM])
@@ -598,12 +510,7 @@ def test_an_unreachable_platform_is_recorded_against_the_walk(
 @pytest.mark.unit
 def test_the_platform_recorded_is_the_one_the_action_acted_through(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # Derived from the action, not named. The same verdict off a flag revert means
     # the flag provider is what did not answer, and a node that wrote the
@@ -620,30 +527,14 @@ def test_the_platform_recorded_is_the_one_the_action_acted_through(
             )
         ) \
         .when(lambda: mitigation_node(a_flag_reverting_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(_the_platforms_recorded_as_unreachable([FLAG_PROVIDER]))
 
 
 @pytest.mark.unit
 def test_an_escalated_action_says_nothing_about_any_platform(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The half that keeps the two above honest. A node that recorded a platform on
     # every failure would write one off whenever a single call was refused, and
@@ -656,30 +547,15 @@ def test_an_escalated_action_says_nothing_about_any_platform(
             )
         ) \
         .when(lambda: mitigation_node(a_rollback_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(_nothing_was_recorded_as_unreachable())
 
 
 @pytest.mark.unit
 def test_the_action_row_records_the_undo_descriptor_the_write_returned(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    complete_action: MagicMock
 ) -> None:
     # The descriptor the write tier returned, not the one proposed: it is the
     # record of what actually changed, and it is what a human reading the
@@ -698,18 +574,7 @@ def test_the_action_row_records_the_undo_descriptor_the_write_returned(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      complete_action=complete_action,
-                                      record_action=record_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(the_action_row_records_the_way_back(some_undo_descriptor,
                                                   complete_action))
 
@@ -719,12 +584,8 @@ def test_the_action_row_records_the_undo_descriptor_the_write_returned(
 def test_the_action_row_records_whether_the_action_was_performed(
     *, performed: bool,
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    complete_action: MagicMock
 ) -> None:
     # What says the candidate was tried where nothing was judged: a person's
     # ending stops a test before the write and during the wait alike, and only
@@ -739,18 +600,7 @@ def test_the_action_row_records_whether_the_action_was_performed(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      complete_action=complete_action,
-                                      record_action=record_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(the_action_row_records_whether_it_was_performed(expected=performed,
                                                               complete_action=complete_action))
 
@@ -760,12 +610,8 @@ def test_the_action_row_records_whether_the_action_was_performed(
 def test_the_action_row_records_whether_what_the_attempt_left_is_known(
     *, left_behind_known: bool,
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    complete_action: MagicMock
 ) -> None:
     # What tells a refusal that asked for no change from one whose answer was
     # lost: both are not performed, both may carry nothing, and only the first
@@ -781,18 +627,7 @@ def test_the_action_row_records_whether_what_the_attempt_left_is_known(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      complete_action=complete_action,
-                                      record_action=record_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(the_action_row_records_whether_what_it_left_is_known(
             expected=left_behind_known, complete_action=complete_action
         ))
@@ -801,12 +636,9 @@ def test_the_action_row_records_whether_what_the_attempt_left_is_known(
 @pytest.mark.unit
 def test_a_candidate_passed_over_untested_keeps_why_on_its_row_and_its_line(
     take: MagicMock,
-    record_action: MagicMock,
+    stand_ins: _StandInsWith,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    record_outcome: MagicMock
 ) -> None:
     # The tier had nowhere to take the action, so nothing was tested - and the
     # tier's own sentence is the one thing a reader of the list or the line has
@@ -825,18 +657,7 @@ def test_a_candidate_passed_over_untested_keeps_why_on_its_row_and_its_line(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      complete_action=complete_action,
-                                      record_action=record_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(all_of(
             the_candidate_was_left_untested_because(some_candidate, some_reason,
                                                     record_outcome),
@@ -847,12 +668,8 @@ def test_a_candidate_passed_over_untested_keeps_why_on_its_row_and_its_line(
 @pytest.mark.unit
 def test_the_action_row_and_its_line_keep_what_putting_it_back_did(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    complete_action: MagicMock
 ) -> None:
     # The row, so the cleanup after the incident does not put it back a second
     # time; the line, because nothing else live says the flag went back.
@@ -872,18 +689,7 @@ def test_the_action_row_and_its_line_keep_what_putting_it_back_did(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      complete_action=complete_action,
-                                      record_action=record_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(
             _putting_it_back_was_kept_as(Undone.RESTORED, some_flag_put_back, complete_action)
         )
@@ -895,12 +701,8 @@ def test_the_action_row_and_its_line_keep_what_putting_it_back_did(
 def test_the_action_row_keeps_whether_putting_it_back_restored_its_sync(
     *, sync_put_back: bool | None,
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    complete_action: MagicMock
 ) -> None:
     # A put-back not established may have left either half of it; the row
     # keeps which, so the account does not name a stopped sync that was resumed.
@@ -921,18 +723,7 @@ def test_the_action_row_keeps_whether_putting_it_back_restored_its_sync(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      complete_action=complete_action,
-                                      record_action=record_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(
             _whether_its_sync_came_back_was_kept_as(expected=sync_put_back,
                                                     complete_action=complete_action)
@@ -942,12 +733,8 @@ def test_the_action_row_keeps_whether_putting_it_back_restored_its_sync(
 @pytest.mark.unit
 def test_a_candidate_abandoned_mid_verification_is_not_recorded_as_tested(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    record_outcome: MagicMock
 ) -> None:
     # Withdrawn is not a verdict about the hypothesis. The action was taken and
     # then abandoned, so nothing was measured - and marking the candidate tested
@@ -962,30 +749,15 @@ def test_a_candidate_abandoned_mid_verification_is_not_recorded_as_tested(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      complete_action=complete_action,
-                                      record_action=record_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(_the_candidate_learned_nothing(record_outcome))
 
 
 @pytest.mark.unit
 def test_a_candidate_nothing_was_measured_for_is_not_recorded_as_tested(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    record_outcome: MagicMock
 ) -> None:
     # The same claim as the test above it, arriving under a word that does not
     # say so. An action whose window ran out with the service never once read
@@ -1008,30 +780,15 @@ def test_a_candidate_nothing_was_measured_for_is_not_recorded_as_tested(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      complete_action=complete_action,
-                                      record_action=record_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(_the_candidate_learned_nothing(record_outcome))
 
 
 @pytest.mark.unit
 def test_an_abandoned_action_still_records_what_would_put_it_back(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    complete_action: MagicMock
 ) -> None:
     # The candidate learns nothing, but the action row must: the flag is still
     # changed, and the undo descriptor is the only record of what would restore
@@ -1049,18 +806,7 @@ def test_an_abandoned_action_still_records_what_would_put_it_back(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      complete_action=complete_action,
-                                      record_action=record_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(all_of(the_action_row_records_the_outcome((str(Verdict.STOPPED)), complete_action),
                      the_action_row_records_the_way_back(some_undo_descriptor,
                                                          complete_action)))
@@ -1069,12 +815,8 @@ def test_an_abandoned_action_still_records_what_would_put_it_back(
 @pytest.mark.unit
 def test_the_candidate_that_was_acted_on_records_what_the_attempt_settled(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    record_outcome: MagicMock
 ) -> None:
     # An action was taken and the service was measured afterwards, so this
     # candidate was genuinely tested - and the verdict is the answer it was
@@ -1090,18 +832,7 @@ def test_the_candidate_that_was_acted_on_records_what_the_attempt_settled(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      complete_action=complete_action,
-                                      record_action=record_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(the_candidate_was_tested_and_settled(some_candidate,
                                                    str(Verdict.REFUTED),
                                                    record_outcome))
@@ -1111,11 +842,7 @@ def test_the_candidate_that_was_acted_on_records_what_the_attempt_settled(
 def test_the_moment_an_action_was_taken_travels_with_the_walk(
     take: MagicMock,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # A later round is told when each attempt was made, beside the flag
     # provider's record of the same change. Dated by the moment the walk moved
@@ -1133,18 +860,7 @@ def test_the_moment_an_action_was_taken_travels_with_the_walk(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
+                                      **stand_ins(),
                                       publisher=published.append)) \
         .then(_the_walk_carries_the_moment_the_action_was_announced(published))
 
@@ -1153,11 +869,7 @@ def test_the_moment_an_action_was_taken_travels_with_the_walk(
 def test_the_graph_says_when_it_invokes_the_mitigator(
     take: MagicMock,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The line the timeline and the write-up name the agent by. Without it an
     # action appears on both that nobody was called in to take.
@@ -1172,18 +884,7 @@ def test_the_graph_says_when_it_invokes_the_mitigator(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
+                                      **stand_ins(),
                                       publisher=published.append)) \
         .then(the_agents_invoked_were([Actor.MITIGATION], published))
 
@@ -1197,10 +898,7 @@ def test_an_attempt_that_ended_before_its_write_announces_no_action(
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # Announced ahead of the write, a rollback the platform never answered was
     # told as "Rolled back" on every page and in every write-up. Its verdict is
@@ -1218,18 +916,7 @@ def test_an_attempt_that_ended_before_its_write_announces_no_action(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
+                                      **stand_ins(),
                                       publisher=published.append)) \
         .then(all_of(
             no_action_was_announced(published),
@@ -1243,10 +930,7 @@ def test_the_verdict_on_a_change_made_says_it_was_made(
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The same line, for the action that was performed: the verdict names it,
     # and says it was done.
@@ -1259,18 +943,7 @@ def test_the_verdict_on_a_change_made_says_it_was_made(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(
             _the_verdict_names_the_action_done(an_action_taking_incident, complete_action)
         )
@@ -1283,10 +956,7 @@ def test_the_verdict_says_whether_the_action_was_judged(
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # An escalation is a wait nobody could read and a refutation whose undo
     # failed alike; only the second judged anything, and the line has to say
@@ -1300,18 +970,7 @@ def test_the_verdict_says_whether_the_action_was_judged(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(
             _the_verdict_says_it_was_judged(expected=judged, complete_action=complete_action)
         )
@@ -1321,11 +980,7 @@ def test_the_verdict_says_whether_the_action_was_judged(
 def test_the_plan_is_made_before_the_claim_and_written_on_it(
     take: MagicMock,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The claim carries what the write will compare the estate with - the change
     # and when the state it was worked out from was read - and it carries it
@@ -1345,18 +1000,7 @@ def test_the_plan_is_made_before_the_claim_and_written_on_it(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=planning,
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(plan_action=planning))) \
         .then(all_of(
             happened_in_order(happened, ["planned", "claimed"]),
             _the_claim_carries(some_plan, record_action)
@@ -1367,11 +1011,7 @@ def test_the_plan_is_made_before_the_claim_and_written_on_it(
 def test_the_action_is_taken_on_the_plan_its_claim_carries(
     take: MagicMock,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The same plan, and not one worked out again: the write compares the estate
     # with what the claim recorded, so a second plan would be compared against a
@@ -1387,18 +1027,7 @@ def test_the_action_is_taken_on_the_plan_its_claim_carries(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_planning_answering(some_plan),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(plan_action=_planning_answering(some_plan)))) \
         .then(
             the_action_was_taken_on(some_plan, take)
         )
@@ -1408,11 +1037,7 @@ def test_the_action_is_taken_on_the_plan_its_claim_carries(
 def test_an_action_with_nothing_to_plan_is_claimed_and_taken_with_no_plan(
     take: MagicMock,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # A restart leaves nothing for a write to compare, so its claim carries no
     # plan and no moment one was read at - rather than a plan of nothing.
@@ -1425,18 +1050,7 @@ def test_an_action_with_nothing_to_plan_is_claimed_and_taken_with_no_plan(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_planning_answering(None),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(plan_action=_planning_answering(None)))) \
         .then(all_of(
             _the_claim_carries(None, record_action),
             the_action_was_taken_on(None, take)
@@ -1447,11 +1061,7 @@ def test_an_action_with_nothing_to_plan_is_claimed_and_taken_with_no_plan(
 def test_an_action_on_a_plan_is_dated_from_its_claim_not_from_the_plan_s_read(
     take: MagicMock,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The latest moment known to come before the write was sent, on the walk's
     # own clock as the arrival and the deadlines are. The plan is read first,
@@ -1471,18 +1081,7 @@ def test_an_action_on_a_plan_is_dated_from_its_claim_not_from_the_plan_s_read(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_planning_answering(some_plan),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
+                                      **stand_ins(plan_action=_planning_answering(some_plan)),
                                       now=the_clock_at(SOME_MOMENT_THE_CLAIM_WAS_WRITTEN))) \
         .then(all_of(
             _the_claim_was_written_at(SOME_MOMENT_THE_CLAIM_WAS_WRITTEN, record_action),
@@ -1502,10 +1101,7 @@ def test_a_plan_refused_is_recorded_as_the_attempt_and_the_action_is_not_taken(
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The refusals the write used to raise are raised at the plan now, and the
     # record of the attempt is what it was: a claim, completed with the refusal
@@ -1522,20 +1118,11 @@ def test_a_plan_refused_is_recorded_as_the_attempt_and_the_action_is_not_taken(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_planning_answering(
-                                          a_plan_refused_as(verdict)
+                                      **stand_ins(
+                                          plan_action=_planning_answering(
+                                              a_plan_refused_as(verdict)
+                                          )
                                       ),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
                                       publisher=published.append)) \
         .then(all_of(
             the_action_was_not_taken(take),
@@ -1552,13 +1139,10 @@ def test_a_plan_refused_is_recorded_as_the_attempt_and_the_action_is_not_taken(
 
 @pytest.mark.unit
 def test_a_plan_refused_as_spent_passes_the_candidate_over_untested_saying_why(
-    take: MagicMock,
+    stand_ins: _StandInsWith,
     record_action: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    record_outcome: MagicMock
 ) -> None:
     # As a spent write did: the tier's own sentence on the candidate's row and
     # on the verdict's line, and no verdict on the explanation.
@@ -1572,20 +1156,11 @@ def test_a_plan_refused_as_spent_passes_the_candidate_over_untested_saying_why(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_planning_answering(
-                                          a_plan_refused_as(Verdict.NOT_ATTEMPTED)
-                                      ),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(
+                                          plan_action=_planning_answering(
+                                              a_plan_refused_as(Verdict.NOT_ATTEMPTED)
+                                          )
+                                      ))) \
         .then(all_of(
             the_candidate_was_left_untested_because(some_candidate, SOME_REFUSAL_AT_THE_PLAN,
                                                     record_outcome),
@@ -1596,13 +1171,8 @@ def test_a_plan_refused_as_spent_passes_the_candidate_over_untested_saying_why(
 
 @pytest.mark.unit
 def test_a_plan_whose_platform_was_not_there_narrows_the_walk(
-    take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    record_action: MagicMock
 ) -> None:
     # A platform that could not be asked for a plan has taken every action
     # through it away, as one that could not be asked for the write had.
@@ -1616,20 +1186,11 @@ def test_a_plan_whose_platform_was_not_there_narrows_the_walk(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_planning_answering(
-                                          a_plan_refused_as(Verdict.PLATFORM_UNREACHABLE)
+                                      **stand_ins(
+                                          plan_action=_planning_answering(
+                                              a_plan_refused_as(Verdict.PLATFORM_UNREACHABLE)
+                                          )
                                       ),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
                                       publisher=published.append)) \
         .then(all_of(
             _the_platforms_recorded_as_unreachable([DEPLOYMENT_PLATFORM]),
@@ -1644,9 +1205,7 @@ def test_a_plan_refused_after_a_person_ended_the_incident_is_recorded_as_the_sto
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     still_wanted: MagicMock
 ) -> None:
     # Taking an action asks whether anybody still wants it before anything
@@ -1662,20 +1221,11 @@ def test_a_plan_refused_after_a_person_ended_the_incident_is_recorded_as_the_sto
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_planning_answering(
-                                          a_plan_refused_as(Verdict.NOT_ATTEMPTED)
-                                      ),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(
+                                          plan_action=_planning_answering(
+                                              a_plan_refused_as(Verdict.NOT_ATTEMPTED)
+                                          )
+                                      ))) \
         .then(all_of(
             the_action_was_not_taken(take),
             the_action_row_records_the_outcome(Verdict.STOPPED, complete_action),
@@ -1689,11 +1239,8 @@ def test_a_plan_refused_after_a_person_ended_the_incident_is_recorded_as_the_sto
 def test_a_walk_that_claimed_the_action_takes_it(
     take: MagicMock,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    already_taken: MagicMock
 ) -> None:
     # The other half, so the guard cannot pass by never acting at all: a walk
     # that got the claim is the one attempt, and it does the work.
@@ -1706,18 +1253,7 @@ def test_a_walk_that_claimed_the_action_takes_it(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      record_outcome=record_outcome,
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(all_of(_the_action_was_taken(take),
                      _no_earlier_outcome_was_looked_up(already_taken)))
 
@@ -1728,11 +1264,7 @@ def test_the_action_is_taken_while_acting_for_the_row_this_walk_claimed(
     verdict: Verdict,
     take: MagicMock,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    already_taken: MagicMock,
-    advance_action: MagicMock,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # Every write the action makes is marked with the row its claim wrote, so
     # what it changed names the row that says what was done to it. A refuted
@@ -1750,18 +1282,7 @@ def test_the_action_is_taken_while_acting_for_the_row_this_walk_claimed(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      already_taken=already_taken,
-                                      acting_for=Acting(happened),
-                                      resume=_a_resume_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=advance_action,
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_outcome=record_outcome,
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(acting_for=Acting(happened)))) \
         .then(
             happened_in_order(happened, [
                 f"acting for {THE_ACTION_THIS_WALK_CLAIMED}",
@@ -1775,11 +1296,8 @@ def test_the_action_is_taken_while_acting_for_the_row_this_walk_claimed(
 def test_a_change_that_could_not_be_put_on_the_claim_does_not_stop_the_attempt(
     record_action: MagicMock,
     complete_action: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    advance_action: MagicMock,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    advance_action: MagicMock
 ) -> None:
     # The change is made by now, and the wait is what judges it. Abandoning
     # the attempt over an early copy of the record would leave the world
@@ -1797,18 +1315,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_does_not_stop_the_attempt(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=advance_action,
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(take=take))) \
         .then(all_of(
             the_ending_reported_is(Confirmed()),
             the_action_row_records_the_outcome(Verdict.CONFIRMED, complete_action)
@@ -1819,11 +1326,8 @@ def test_a_change_that_could_not_be_put_on_the_claim_does_not_stop_the_attempt(
 def test_a_change_that_could_not_be_put_on_the_claim_of_a_lost_run_stops_the_attempt(
     record_action: MagicMock,
     complete_action: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    advance_action: MagicMock,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    advance_action: MagicMock
 ) -> None:
     # The one write before the wait that is not an early copy of anything: it
     # says the run is another claim's now. Waiting on the change from here
@@ -1841,18 +1345,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_of_a_lost_run_stops_the_att
             )
         ) \
         .when(attempting(lambda: mitigation_node(an_action_taking_incident,
-                                                 take=take,
-                                                 plan_action=_a_plan_nobody_checks(),
-                                                 resuming=resuming_nobody_checks(),
-                                                 advance_action=advance_action,
-                                                 owe_a_put_back=an_owing_nobody_checks(),
-                                                 record_action=record_action,
-                                                 complete_action=complete_action,
-                                                 record_outcome=record_outcome,
-                                                 already_taken=already_taken,
-                                                 acting_for=acting_for,
-                                                 resume=_a_resume_nobody_checks(),
-                                                 still_wanted=still_wanted))) \
+                                                 **stand_ins(take=take)))) \
         .then(all_of(
             an_error_was_raised(RunLost),
             no_action_row_was_completed(complete_action)
@@ -1878,11 +1371,9 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
     its_plan: Callable[[Action], Planned[Any] | None],
     record_action: MagicMock,
     complete_action: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
+    stand_ins: _StandInsWith,
     advance_action: MagicMock,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    record_outcome: MagicMock
 ) -> None:
     # Asked for and never answered: a restart or a discard the transport would
     # not ask again, or a rollback asked again that got no answer either. The
@@ -1904,18 +1395,8 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
             an_action_taking_incident := a_mitigating_incident(proposing=some_action)
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_planning_answering(the_plan),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=advance_action,
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
+                                      **stand_ins(take=take,
+                                                  plan_action=_planning_answering(the_plan)),
                                       publisher=published.append)) \
         .then(all_of(
             the_claim_was_advanced_to(
@@ -1962,12 +1443,8 @@ def test_an_action_that_could_not_be_answered_for_reaches_a_human() -> None:
 @pytest.mark.unit
 def test_the_verdict_on_a_change_made_says_the_number_of_the_candidate_it_was_for(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    complete_action: MagicMock
 ) -> None:
     # The number every telling says the candidate by. The move to mitigating
     # names no candidate, so the lines about the attempt are where a reader
@@ -1986,18 +1463,7 @@ def test_the_verdict_on_a_change_made_says_the_number_of_the_candidate_it_was_fo
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(
             _the_verdict_was_for_candidate(SOME_LATER_CANDIDATE_S_NUMBER, complete_action)
         )
@@ -2008,10 +1474,7 @@ def test_an_attempt_that_ended_before_its_write_says_the_candidate_it_was_for(
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # Announced by nothing else: the verdict's line is the one saying what was
     # reached for, so it is the one saying for which candidate.
@@ -2028,18 +1491,7 @@ def test_an_attempt_that_ended_before_its_write_says_the_candidate_it_was_for(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(
             _the_verdict_was_for_candidate(SOME_LATER_CANDIDATE_S_NUMBER, complete_action)
         )
@@ -2048,12 +1500,8 @@ def test_an_attempt_that_ended_before_its_write_says_the_candidate_it_was_for(
 @pytest.mark.unit
 def test_the_graph_says_what_verdict_came_back(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    complete_action: MagicMock
 ) -> None:
     # The verdict is what the action was for, and it arrives after it - two
     # lines in the narration, because they are two moments. It travels with the
@@ -2066,48 +1514,21 @@ def test_the_graph_says_what_verdict_came_back(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(_the_verdict_was_narrated(str(Verdict.REFUTED), complete_action))
 
 
 @pytest.mark.unit
 def test_a_node_nobody_is_listening_to_does_the_same_thing(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The account is never part of the work, at this level as at every other.
     # One clock for both runs, because when the action was taken is part of it.
     def run(publisher: Publisher) -> StateDelta:
         return mitigation_node(
             a_mitigating_incident(proposing=an_action_with_an_undo_descriptor()),
-            take=take,
-            plan_action=_a_plan_nobody_checks(),
-            resuming=resuming_nobody_checks(),
-            advance_action=an_advance_nobody_checks(),
-            owe_a_put_back=an_owing_nobody_checks(),
-            record_action=record_action,
-            complete_action=complete_action,
-            record_outcome=record_outcome,
-            already_taken=already_taken,
-            acting_for=acting_for,
-            resume=_a_resume_nobody_checks(),
-            still_wanted=still_wanted,
+            **stand_ins(),
             publisher=publisher,
             now=lambda: DONT_CARE_MOMENT_IT_WAS_TAKEN
         )
@@ -2163,9 +1584,7 @@ def test_a_claim_refused_for_an_open_subject_escalates_saying_whose_the_change_i
     record_action: MagicMock,
     complete_action: MagicMock,
     record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # The database refused the claim: another change of Argus's to the same
     # thing is in progress or may still be in place, and acting beside it is
@@ -2188,18 +1607,7 @@ def test_a_claim_refused_for_an_open_subject_escalates_saying_whose_the_change_i
             an_action_taking_incident
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
+                                      **stand_ins(),
                                       publisher=published.append)) \
         .then(all_of(
             the_action_was_not_taken(take),
@@ -2218,9 +1626,8 @@ def test_a_resumed_walk_whose_claim_is_refused_for_an_open_subject_escalates_the
     complete_action: MagicMock,
     record_outcome: MagicMock,
     already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    resuming: ports.Resuming,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    resuming: ports.Resuming
 ) -> None:
     # A walk resumed after its worker died claims as any walk does, and the
     # claim's answer decides: refused for an open subject, nothing of an
@@ -2238,20 +1645,8 @@ def test_a_resumed_walk_whose_claim_is_refused_for_an_open_subject_escalates_the
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming,
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
-                                      publisher=published.append,
-                                      now=the_clock_at(SOME_NOW))) \
+                                      **stand_ins(),
+                                      publisher=published.append)) \
         .then(all_of(
             the_action_was_not_taken(take),
             nothing_was_completed(complete_action),
@@ -2274,12 +1669,7 @@ WHY_IT_WAS_OUT_OF_REACH = why_it_was_refused(Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUC
 @pytest.mark.unit
 def test_the_action_is_taken_as_the_autonomy_policy_admitted_it(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # What the agent is handed is the policy's admission of the action, not the
     # action: the write accepts nothing else, so a node that handed over the
@@ -2293,18 +1683,7 @@ def test_the_action_is_taken_as_the_autonomy_policy_admitted_it(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins())) \
         .then(it_was_taken_as_the_admission_of(the_proposal, take))
 
 
@@ -2312,11 +1691,9 @@ def test_the_action_is_taken_as_the_autonomy_policy_admitted_it(
 def test_an_action_the_autonomy_policy_refuses_when_it_comes_to_be_taken_is_never_taken(
     take: MagicMock,
     record_action: MagicMock,
-    complete_action: MagicMock,
+    stand_ins: _StandInsWith,
     record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    already_taken: MagicMock
 ) -> None:
     # The gate asked the same policy and was told yes, so an action reaching
     # here that the policy refuses came some way the gate did not stand on - an
@@ -2343,18 +1720,7 @@ def test_an_action_the_autonomy_policy_refuses_when_it_comes_to_be_taken_is_neve
             )
         ) \
         .when(lambda: mitigation_node(an_incident_aimed_outside_the_estate,
-                                      take=take,
-                                      plan_action=plan_action,
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
+                                      **stand_ins(plan_action=plan_action),
                                       publisher=published.append)) \
         .then(all_of(
             the_action_was_not_taken(take),
@@ -2902,11 +2268,8 @@ def _no_platform_was_published_as_unavailable(
 def test_a_put_back_that_could_not_be_put_on_the_claim_as_owed_does_not_stop_the_attempt(
     record_action: MagicMock,
     complete_action: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    owe_a_put_back: MagicMock,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    owe_a_put_back: MagicMock
 ) -> None:
     # The change made being recorded early is the reasoning here too: the
     # put-back is what the refutation is owed, and the completion writes the
@@ -2924,18 +2287,7 @@ def test_a_put_back_that_could_not_be_put_on_the_claim_as_owed_does_not_stop_the
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=owe_a_put_back,
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(take=take))) \
         .then(all_of(
             the_walk_goes_on(),
             the_action_row_records_the_outcome(Verdict.REFUTED, complete_action)
@@ -2946,11 +2298,8 @@ def test_a_put_back_that_could_not_be_put_on_the_claim_as_owed_does_not_stop_the
 def test_a_put_back_that_could_not_be_put_on_the_claim_of_a_lost_run_stops_the_attempt(
     record_action: MagicMock,
     complete_action: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    owe_a_put_back: MagicMock,
-    record_outcome: MagicMock,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    owe_a_put_back: MagicMock
 ) -> None:
     # The run is another claim's now: the put-back is that walk's to make or
     # not, and a completion from here would be refused for the same reason.
@@ -2965,18 +2314,7 @@ def test_a_put_back_that_could_not_be_put_on_the_claim_of_a_lost_run_stops_the_a
             )
         ) \
         .when(attempting(lambda: mitigation_node(an_action_taking_incident,
-                                                 take=take,
-                                                 plan_action=_a_plan_nobody_checks(),
-                                                 resuming=resuming_nobody_checks(),
-                                                 advance_action=an_advance_nobody_checks(),
-                                                 owe_a_put_back=owe_a_put_back,
-                                                 record_action=record_action,
-                                                 complete_action=complete_action,
-                                                 record_outcome=record_outcome,
-                                                 already_taken=already_taken,
-                                                 acting_for=acting_for,
-                                                 resume=_a_resume_nobody_checks(),
-                                                 still_wanted=still_wanted))) \
+                                                 **stand_ins(take=take)))) \
         .then(all_of(
             an_error_was_raised(RunLost),
             no_action_row_was_completed(complete_action)
@@ -3009,13 +2347,9 @@ def _an_agent_that_owes_a_put_back(undo_descriptor: UndoDescriptor,
 
 @pytest.mark.unit
 def test_a_walk_refused_the_claim_hands_the_resume_the_claim_it_read(
-    take: MagicMock,
+    stand_ins: _StandInsWith,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    already_taken: MagicMock
 ) -> None:
     # Refused the claim, the walk is a resumed one, and how far the earlier
     # attempt got is on the row it reads - so that row, and the incident it is
@@ -3032,18 +2366,7 @@ def test_a_walk_refused_the_claim_hands_the_resume_the_claim_it_read(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=resume,
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(resume=resume))) \
         .then(_the_resume_was_handed_the_claim(an_action_taking_incident, an_earlier_claim,
                                                resume))
 
@@ -3059,7 +2382,8 @@ def test_a_walk_refused_the_claim_hands_the_resume_what_it_was_handed_to_act_wit
     advance_action: MagicMock,
     owe_a_put_back: MagicMock,
     resuming: ports.Resuming,
-    still_wanted: MagicMock
+    still_wanted: MagicMock,
+    stand_ins: _StandInsWith
 ) -> None:
     # The resume carries the earlier attempt on with the live walk's own steps,
     # so it is handed every collaborator the live walk acts with - the clock,
@@ -3080,18 +2404,7 @@ def test_a_walk_refused_the_claim_hands_the_resume_what_it_was_handed_to_act_wit
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming,
-                                      advance_action=advance_action,
-                                      owe_a_put_back=owe_a_put_back,
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=resume,
-                                      still_wanted=still_wanted,
+                                      **stand_ins(resume=resume),
                                       publisher=published.append,
                                       now=a_clock,
                                       recorder=receipts.take)) \
@@ -3117,13 +2430,9 @@ def test_a_walk_refused_the_claim_hands_the_resume_the_policy_s_admission_and_it
     this_walk_s_planning: Callable[[], Planned[Any] | Outcome | None],
     planned: Callable[[], Planned[Any] | None],
     refused: Callable[[], Outcome | None],
-    take: MagicMock,
+    stand_ins: _StandInsWith,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    already_taken: MagicMock
 ) -> None:
     # The walk plans before it claims, so a walk refused the claim has a plan
     # of its own, or the tier's refusal of one - what the resume takes the
@@ -3142,18 +2451,10 @@ def test_a_walk_refused_the_claim_hands_the_resume_the_policy_s_admission_and_it
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_planning_answering(this_walk_s_planning()),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=resume,
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(
+                                          plan_action=_planning_answering(this_walk_s_planning()),
+                                          resume=resume
+                                      ))) \
         .then(all_of(
             _the_resume_was_handed_the_admission_of(the_proposal, resume),
             _the_resume_was_handed_this_walk_s_plan(planned(), refused(), resume)
@@ -3162,13 +2463,9 @@ def test_a_walk_refused_the_claim_hands_the_resume_the_policy_s_admission_and_it
 
 @pytest.mark.unit
 def test_a_walk_the_policy_now_refuses_hands_an_earlier_claim_to_the_resume_unplanned(
-    take: MagicMock,
+    stand_ins: _StandInsWith,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    already_taken: MagicMock
 ) -> None:
     # A refusal is about writing anew, and an earlier attempt may have written
     # already: its claim is read rather than claimed, and handed to the resume
@@ -3188,18 +2485,7 @@ def test_a_walk_the_policy_now_refuses_hands_an_earlier_claim_to_the_resume_unpl
             )
         ) \
         .when(lambda: mitigation_node(an_incident_aimed_outside_the_estate,
-                                      take=take,
-                                      plan_action=plan_action,
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=resume,
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(plan_action=plan_action, resume=resume))) \
         .then(all_of(
             _the_resume_was_handed_the_claim(an_incident_aimed_outside_the_estate,
                                              an_earlier_claim, resume),
@@ -3219,11 +2505,8 @@ def test_a_walk_with_no_earlier_attempt_to_pick_up_never_resumes(
     proposing: Callable[[], Action],
     take: MagicMock,
     record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    already_taken: MagicMock
 ) -> None:
     # A walk that won the claim is the one attempt, and a refused one with no
     # earlier claim has nothing anybody began: neither has anything to resume.
@@ -3238,18 +2521,7 @@ def test_a_walk_with_no_earlier_attempt_to_pick_up_never_resumes(
                                                                listing=[])
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=resume,
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(resume=resume))) \
         .then(_nothing_was_resumed(resume))
 
 
@@ -3258,10 +2530,8 @@ def test_a_walk_refused_the_claim_answers_with_what_the_resume_answered(
     take: MagicMock,
     record_action: MagicMock,
     complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith,
+    already_taken: MagicMock
 ) -> None:
     # What the resume made of the earlier attempt is the node's answer, as it
     # stands: the node adds nothing to it and records nothing of its own.
@@ -3280,18 +2550,7 @@ def test_a_walk_refused_the_claim_answers_with_what_the_resume_answered(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=_a_plan_nobody_checks(),
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=resume,
-                                      still_wanted=still_wanted)) \
+                                      **stand_ins(resume=resume))) \
         .then(all_of(
             _the_answer_is(what_the_resume_answered),
             the_action_was_not_taken(take),
@@ -3474,12 +2733,7 @@ def _the_answer_is(expected: StateDelta) -> Assertion[StateDelta]:
 @pytest.mark.unit
 def test_the_action_is_planned_and_taken_under_the_incident_s_receipts(
     take: MagicMock,
-    record_action: MagicMock,
-    complete_action: MagicMock,
-    record_outcome: MagicMock,
-    already_taken: MagicMock,
-    acting_for: ports.ActingFor,
-    still_wanted: MagicMock
+    stand_ins: _StandInsWith
 ) -> None:
     # Every call the Mitigator makes is filed under the incident it was made
     # for, and the agent is not told which incident that is any other way - so
@@ -3495,18 +2749,7 @@ def test_the_action_is_planned_and_taken_under_the_incident_s_receipts(
             )
         ) \
         .when(lambda: mitigation_node(an_action_taking_incident,
-                                      take=take,
-                                      plan_action=plan_action,
-                                      resuming=resuming_nobody_checks(),
-                                      advance_action=an_advance_nobody_checks(),
-                                      owe_a_put_back=an_owing_nobody_checks(),
-                                      record_action=record_action,
-                                      complete_action=complete_action,
-                                      record_outcome=record_outcome,
-                                      already_taken=already_taken,
-                                      acting_for=acting_for,
-                                      resume=_a_resume_nobody_checks(),
-                                      still_wanted=still_wanted,
+                                      **stand_ins(plan_action=plan_action),
                                       recorder=receipts.take)) \
         .then(all_of(
             it_was_handed_the_receipts_of(an_action_taking_incident, plan_action, receipts),

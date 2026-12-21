@@ -557,11 +557,6 @@ def an_agent_whose_answer_was_lost() -> MagicMock:
     return take
 
 
-def an_owing_nobody_checks() -> MagicMock:
-    """Somewhere for a put-back to be owed, in a case about something else."""
-    return cast(MagicMock, create_autospec(ports.OweAPutBack, instance=True))
-
-
 def the_put_back_cannot_be_owed(owe_a_put_back: MagicMock) -> None:
     owe_a_put_back.side_effect = RuntimeError("the database went away")
 
