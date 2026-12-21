@@ -30,6 +30,7 @@ from investigation_agent_test.framework.assertions.conclusions import (
     the_anchor_published_was,
     the_candidates_are_numbered,
     the_candidates_published_are_numbered,
+    the_disproof_spans,
     the_only_candidate_says,
     the_onset_published_was,
 )
@@ -87,6 +88,33 @@ def test_a_flat_window_under_a_series_alarm_reports_the_alarm_disproven() -> Non
         ) \
         .then(
             _an_ending_where(the_alarm_was_disproven_over(THE_JUDGED_SIGNALS))
+        )
+
+
+@pytest.mark.unit
+def test_a_disproof_spans_the_window_from_its_first_minute_to_its_last() -> None:
+    # The span is the other half of what a disproof claims. A reader weighs "no
+    # departure" by how long it was looked for, and a disproof naming the wrong
+    # ends - a minute in, or the window backwards - claims a span nobody read.
+    a_window = a_steady_window()
+    the_window_s_first_minute = a_window[0].bucket_id
+    the_window_s_last_minute = a_window[-1].bucket_id
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES,
+                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                established_onset=None, narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _an_ending_where(
+                the_disproof_spans(the_window_s_first_minute, the_window_s_last_minute)
+            )
         )
 
 

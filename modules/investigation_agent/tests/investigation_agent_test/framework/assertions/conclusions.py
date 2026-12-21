@@ -47,6 +47,30 @@ def the_alarm_was_disproven_over(signals: tuple[str, ...]) -> Assertion[Findings
     return assertion
 
 
+def the_disproof_spans(earliest_minute: str, latest_minute: str) -> Assertion[Findings]:
+    """That the disproof says it was made from `earliest_minute` to
+    `latest_minute` - the ends a reader weighs it by, since nothing later can
+    check it."""
+    def assertion(findings: Findings) -> bool:
+        if findings.disproof is None:
+            raise AssertionError(
+                f"Expected a disproof from [{earliest_minute}] to [{latest_minute}], "
+                f"got none."
+            )
+
+        said = (findings.disproof.earliest_minute, findings.disproof.latest_minute)
+
+        if said != (earliest_minute, latest_minute):
+            raise AssertionError(
+                f"Expected the disproof to span [{earliest_minute}] to "
+                f"[{latest_minute}], and it spans [{said[0]}] to [{said[1]}]."
+            )
+
+        return True
+
+    return assertion
+
+
 def the_candidates_are_numbered(*numbers: int) -> Assertion[Findings]:
     def assertion(findings: Findings) -> bool:
         numbered = [candidate.number for candidate in findings.candidates]
