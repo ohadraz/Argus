@@ -124,13 +124,13 @@ def test_the_loss_is_what_the_calm_hour_predicted_less_what_came_in() -> None:
 
 @pytest.mark.unit
 def test_a_shortfall_within_what_the_shop_varies_by_on_its_own_is_no_loss() -> None:
-    # Like with like: the incident against as long a stretch just before its
-    # onset, and that stretch against the one before it. Here the two calm
+    # Like with like: the incident against the same hours a week before it, and
+    # those against the same hours a week before that. Here the two calm
     # stretches differ by more than the incident fell short.
     Scenario() \
         .given(
-            money := some_money(revenue=_a_shop_taking(earlier=Decimal("1000.00"),
-                                                       just_before=Decimal("1300.00"),
+            money := some_money(revenue=_a_shop_taking(two_weeks_before=Decimal("1000.00"),
+                                                       a_week_before=Decimal("1300.00"),
                                                        during=Decimal("1100.00")))
         ) \
         .when(
@@ -148,8 +148,8 @@ def test_a_shortfall_within_what_the_shop_varies_by_on_its_own_is_no_loss() -> N
 def test_a_shortfall_beyond_what_the_shop_varies_by_is_the_loss() -> None:
     Scenario() \
         .given(
-            money := some_money(revenue=_a_shop_taking(earlier=Decimal("1000.00"),
-                                                       just_before=Decimal("1100.00"),
+            money := some_money(revenue=_a_shop_taking(two_weeks_before=Decimal("1000.00"),
+                                                       a_week_before=Decimal("1100.00"),
                                                        during=Decimal("100.00")))
         ) \
         .when(
@@ -224,7 +224,8 @@ def test_no_loss_is_claimed_where_one_stretch_of_takings_cannot_be_read(
         .given(
             money := some_money(revenue=_unread_from(
                 unread_from,
-                _a_shop_taking(earlier=some_takings, just_before=some_takings, during=far_less)
+                _a_shop_taking(two_weeks_before=some_takings, a_week_before=some_takings,
+                               during=far_less)
             ))
         ) \
         .when(
@@ -245,11 +246,11 @@ def test_takings_abroad_are_converted_at_the_published_rate() -> None:
     some_calm_hourly_revenue_abroad = 800
     some_revenue_abroad_during_the_incident = Decimal("200.00")
     some_rate = Decimal("0.80")
-    expected_loss = (
+    expected_baseline = (
         Decimal(some_calm_hourly_revenue_abroad) / some_rate
         * Decimal(str(hours_between(ONSET, ENDED_AT)))
-        - some_revenue_abroad_during_the_incident / some_rate
     )
+    expected_loss = expected_baseline - some_revenue_abroad_during_the_incident / some_rate
 
     Scenario() \
         .given(
@@ -271,6 +272,7 @@ def test_takings_abroad_are_converted_at_the_published_rate() -> None:
         ) \
         .then(
             all_of(
+                _the_baseline_was(expected_baseline),
                 _the_loss_was(expected_loss),
                 _the_figure_is_in(SOME_CURRENCY)
             )
@@ -363,6 +365,35 @@ def test_rates_that_cannot_be_read_still_leave_the_takings_that_needed_no_rate()
         )
 
 
+@pytest.mark.unit
+def test_rates_that_cannot_be_read_over_takings_all_abroad_leave_a_baseline_of_zero() -> None:
+    # None of what the shop took needed no rate, so none of it can be stated
+    # in the currency the document reports in. That is zero of it, a figure -
+    # the takings were read - and never nothing, which is the answer for a
+    # source that could not be read. Every currency taken is named as left out.
+    dont_care_hourly_revenue_abroad = 400
+    dont_care_revenue_abroad = Decimal("50.00")
+
+    Scenario() \
+        .given(
+            money := some_money(
+                revenue=revenue_that_was(
+                    per_hour={SOME_OTHER_CURRENCY: dont_care_hourly_revenue_abroad},
+                    until=ONSET,
+                    and_then={SOME_OTHER_CURRENCY: dont_care_revenue_abroad}),
+                rates=rates_that_cannot_be_read())
+        ) \
+        .when(
+            lambda: estimate_loss(ONSET, ENDED_AT, money)
+        ) \
+        .then(
+            all_of(
+                _the_baseline_was(Decimal(0)),
+                _left_out(SOME_OTHER_CURRENCY)
+            )
+        )
+
+
 def _estimates(expected: Decimal) -> Assertion[Decimal]:
     def assertion(estimate: Decimal) -> bool:
         if estimate != expected:
@@ -373,7 +404,7 @@ def _estimates(expected: Decimal) -> Assertion[Decimal]:
     return assertion
 
 
-def _a_shop_taking(earlier: Decimal, just_before: Decimal, during: Decimal) -> Revenue:
+def _a_shop_taking(two_weeks_before: Decimal, a_week_before: Decimal, during: Decimal) -> Revenue:
     """Three stretches as long as an incident shorter than a week: the incident
     itself, the same hours a week before it, and the same hours a week before
     that - told apart by where each window starts."""
@@ -382,7 +413,10 @@ def _a_shop_taking(earlier: Decimal, just_before: Decimal, during: Decimal) -> R
         if window_start >= ONSET:
             return {SOME_CURRENCY: during}
 
-        return {SOME_CURRENCY: just_before if window_start >= ONSET - A_WEEK else earlier}
+        if window_start >= ONSET - A_WEEK:
+            return {SOME_CURRENCY: a_week_before}
+
+        return {SOME_CURRENCY: two_weeks_before}
 
     return revenue_between
 
@@ -450,6 +484,18 @@ def _the_figure_is_in(expected: str | None) -> Assertion[LossEstimate]:
         if estimated.currency != expected:
             raise AssertionError(
                 f"Expected a figure in [{expected}], got [{estimated.currency}].")
+
+        return True
+
+    return assertion
+
+
+def _the_baseline_was(expected: Decimal) -> Assertion[LossEstimate]:
+    def assertion(estimated: LossEstimate) -> bool:
+        if estimated.baseline_revenue != expected:
+            raise AssertionError(
+                f"Expected the incident's hours whole weeks earlier to have taken "
+                f"[{expected}], got [{estimated.baseline_revenue}].")
 
         return True
 
