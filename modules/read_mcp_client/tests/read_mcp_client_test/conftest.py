@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from tempfile import TemporaryDirectory
@@ -29,7 +30,7 @@ from argocd_double import (
     HeldByArgoCd,
     serving,
 )
-from argus_testkit import a_free_port, refuse_the_e2e_stacks_project
+from argus_testkit import InTurn, a_free_port, refuse_the_e2e_stacks_project
 from core import get_settings, parse_iso
 from mcp.server.streamable_http import CONTENT_TYPE_JSON, CONTENT_TYPE_SSE
 from mcp.types import (
@@ -258,22 +259,19 @@ def postgres() -> Iterator[None]:
         subprocess.run(["docker", "compose", "down", _POSTGRES, _ITS_CLOCK], check=True)
 
 
-@pytest.fixture
-def argo_cd() -> HeldByArgoCd:
-    """The deployment platform `running_read_mcp` reads, holding no application,
-    for a test to put one in before it calls through the client."""
+def _a_platform_as_it_starts() -> HeldByArgoCd:
+    """A deployment platform holding no application."""
     return HeldByArgoCd(signed_in_as=None, now=DONT_CARE_TIME)
 
 
 @contextmanager
-def _served(held: HeldByArgoCd) -> Generator[str]:
-    """`held` served over HTTP from a thread of this process, and where - on a
+def _served(app: InTurn) -> Generator[str]:
+    """`app` served over HTTP from a thread of this process, and where - on a
     socket bound here and handed to the server whole, which listens from the
     moment it is bound. Without uvicorn's own `Date`, which it reads off the wall:
     the platform dates its answers by its own clock."""
     listening = socket.create_server((LOOPBACK, ANY_FREE_PORT))
-    server = uvicorn.Server(uvicorn.Config(serving(held), log_level="warning",
-                                           date_header=False))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", date_header=False))
     serving_it = Thread(target=server.run, kwargs={"sockets": [listening]}, daemon=True)
     serving_it.start()
 
@@ -285,25 +283,29 @@ def _served(held: HeldByArgoCd) -> Generator[str]:
         listening.close()
 
 
-@pytest.fixture
-def argo_cd_url(argo_cd: HeldByArgoCd) -> Iterator[str]:
-    """Where `argo_cd` is served, for the length of one test."""
-    with _served(argo_cd) as url:
-        yield url
+@dataclass(frozen=True)
+class RunningReadServer:
+    """A read server running in front of the fake Target Service and a
+    deployment platform served in turn: `platform` stands for whichever double
+    the test in hand was given, and `port` is where the server listens."""
+
+    platform: InTurn
+    port: int
 
 
-@pytest.fixture
-def running_read_mcp(postgres: None,
-                     argo_cd_url: str) -> Iterator[type[FakeTargetServiceHandler]]:
+@pytest.fixture(scope="session")
+def a_read_server_for_every_test(postgres: None) -> Iterator[RunningReadServer]:
     """Starts a fake Target Service (stdlib http.server, background thread,
     serving canned `/logs`, Prometheus's range query, Grafana's rule definitions,
-    and GitHub's comparisons, archives and branch heads) plus a real
-    `read_mcp_server` subprocess pointed at it and at `argo_cd` - proves
-    `read_mcp_client` reaches a real server without a real Target Service. The
-    server's own database is real (`postgres`), since the server refuses to
-    start without one. Yields the handler class so a test can set `.logs`,
-    `.metrics`, `.rules`, `.rule_queries`, `.comparisons`, `.archive` and
-    `.heads` before calling through the client.
+    and GitHub's comparisons, archives and branch heads), a deployment platform,
+    and a real `read_mcp_server` subprocess pointed at both, once for the suite:
+    a start is seconds, and no test here is about one. The server's own database
+    is real (`postgres`), since the server refuses to start without one.
+
+    Both fakes are served for as long as the server runs, because it is told
+    where they are once, as it starts; what they answer with is put back after
+    every test - the Target Service's by `running_read_mcp`, the platform by
+    `argo_cd`.
 
     The fake binds whatever port it is given and is asked which; the server
     is handed one the operating system just said was free, and counts as up
@@ -311,6 +313,7 @@ def running_read_mcp(postgres: None,
     fake_target_service = HTTPServer((LOOPBACK, ANY_FREE_PORT), FakeTargetServiceHandler)
     server_thread = Thread(target=fake_target_service.serve_forever, daemon=True)
     server_thread.start()
+    platform = InTurn(serving(_a_platform_as_it_starts()))
 
     fake_target_service_url = f"http://{LOOPBACK}:{fake_target_service.server_address[1]}"
     read_mcp_port = a_free_port()
@@ -318,41 +321,81 @@ def running_read_mcp(postgres: None,
     # Somewhere of its own, so a suite never writes into the repository's
     # telemetry directory.
     telemetry = TemporaryDirectory(prefix="argus-telemetry-", ignore_cleanup_errors=True)
-    env["TELEMETRY_DIRECTORY"] = telemetry.name
-    env["TARGET_SERVICE_URL"] = fake_target_service_url
-    env["ARGOCD_BASE_URL"] = argo_cd_url
-    env["ARGOCD_APPLICATION_PATH"] = APPLICATION
-    env["ARGOCD_RESOURCE_PATH"] = RESOURCE
-    env["ARGOCD_RESOURCE_TREE_PATH"] = RESOURCE_TREE
-    env["ARGOCD_ACTOR"] = ARGUS_S_ACCOUNT
-    # The metrics source, the alerting platform and the code host are separate
-    # settings from the Target Service's own URL - in production they are
-    # different systems entirely - so the fake has to be named four times even
-    # though one process answers all of them.
-    env["PROMETHEUS_BASE_URL"] = f"{fake_target_service_url}{PROMETHEUS_PREFIX}"
-    env["GRAFANA_BASE_URL"] = f"{fake_target_service_url}{GRAFANA_PREFIX}"
-    env["GITHUB_API_URL"] = f"{fake_target_service_url}{GITHUB_PREFIX}"
-    env["READ_MCP_HOST"] = LOOPBACK
-    env["READ_MCP_PORT"] = str(read_mcp_port)
-    read_mcp_process = subprocess.Popen([sys.executable, "-m", "apps.read_mcp"], env=env)
-
-    # Put back whole on the way out, so a variable that was set before keeps
-    # its value rather than being deleted with the ones set here.
-    the_environment_before = dict(os.environ)
-    os.environ["READ_MCP_HOST"] = env["READ_MCP_HOST"]
-    os.environ["READ_MCP_PORT"] = env["READ_MCP_PORT"]
-    get_settings.cache_clear()
 
     try:
-        _wait_for_read_mcp(read_mcp_process, f"http://{LOOPBACK}:{read_mcp_port}{MCP_PATH}")
-        yield FakeTargetServiceHandler
+        with _served(platform) as argo_cd_url:
+            env["TELEMETRY_DIRECTORY"] = telemetry.name
+            env["TARGET_SERVICE_URL"] = fake_target_service_url
+            env["ARGOCD_BASE_URL"] = argo_cd_url
+            env["ARGOCD_APPLICATION_PATH"] = APPLICATION
+            env["ARGOCD_RESOURCE_PATH"] = RESOURCE
+            env["ARGOCD_RESOURCE_TREE_PATH"] = RESOURCE_TREE
+            env["ARGOCD_ACTOR"] = ARGUS_S_ACCOUNT
+            # The metrics source, the alerting platform and the code host are
+            # separate settings from the Target Service's own URL - in production
+            # they are different systems entirely - so the fake has to be named
+            # four times even though one process answers all of them.
+            env["PROMETHEUS_BASE_URL"] = f"{fake_target_service_url}{PROMETHEUS_PREFIX}"
+            env["GRAFANA_BASE_URL"] = f"{fake_target_service_url}{GRAFANA_PREFIX}"
+            env["GITHUB_API_URL"] = f"{fake_target_service_url}{GITHUB_PREFIX}"
+            env["READ_MCP_HOST"] = LOOPBACK
+            env["READ_MCP_PORT"] = str(read_mcp_port)
+            read_mcp_process = subprocess.Popen([sys.executable, "-m", "apps.read_mcp"],
+                                                env=env)
+
+            try:
+                _wait_for_read_mcp(read_mcp_process,
+                                   f"http://{LOOPBACK}:{read_mcp_port}{MCP_PATH}")
+                yield RunningReadServer(platform=platform, port=read_mcp_port)
+            finally:
+                read_mcp_process.terminate()
+                read_mcp_process.wait(timeout=10)
     finally:
-        read_mcp_process.terminate()
-        read_mcp_process.wait(timeout=10)
         telemetry.cleanup()
         fake_target_service.shutdown()
         fake_target_service.server_close()
         server_thread.join()
+
+
+@pytest.fixture
+def argo_cd(a_read_server_for_every_test: RunningReadServer) -> Iterator[HeldByArgoCd]:
+    """The deployment platform the read server reads, holding no application,
+    for a test to put one in before it calls through the client - a new one for
+    every test, and another behind the server once it ends, so nothing the test
+    did to it is still answering."""
+    platform = a_read_server_for_every_test.platform
+    held = _a_platform_as_it_starts()
+    platform.stand_for(serving(held))
+
+    try:
+        yield held
+    finally:
+        platform.stand_for(serving(_a_platform_as_it_starts()))
+
+
+@pytest.fixture
+def running_read_mcp(
+    a_read_server_for_every_test: RunningReadServer, argo_cd: HeldByArgoCd
+) -> Iterator[type[FakeTargetServiceHandler]]:
+    """The suite's real `read_mcp_server`, proving `read_mcp_client` reaches a
+    real server without a real Target Service, for the length of one test. Yields
+    the fake Target Service's handler class so a test can set `.logs`,
+    `.metrics`, `.rules`, `.rule_queries`, `.comparisons`, `.archive` and
+    `.heads` before calling through the client; all of them are emptied again
+    after it, and the platform behind the server is `argo_cd`'s new one.
+
+    Where the server listens is set in this process's environment for the test,
+    which is where the client reads it from."""
+    # Put back whole on the way out, so a variable that was set before keeps
+    # its value rather than being deleted with the ones set here.
+    the_environment_before = dict(os.environ)
+    os.environ["READ_MCP_HOST"] = LOOPBACK
+    os.environ["READ_MCP_PORT"] = str(a_read_server_for_every_test.port)
+    get_settings.cache_clear()
+
+    try:
+        yield FakeTargetServiceHandler
+    finally:
         FakeTargetServiceHandler.logs = []
         FakeTargetServiceHandler.metrics = []
         FakeTargetServiceHandler.rules = {}

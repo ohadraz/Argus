@@ -49,12 +49,13 @@ from write_mcp_client_test.a_running_deployment_platform import (
     THE_PLATFORM_S_TIME,
     THE_REVISION_BEFORE_IT,
     THE_REVISION_RUNNING_NOW,
-    a_running_platform,
     an_application,
 )
 from write_mcp_client_test.a_running_write_server import (
     THE_PROVIDER_S_TIME,
+    RunningWriteServer,
     a_running_write_mcp,
+    a_world_of_its_own,
 )
 from write_mcp_client_test.a_write_server_holding_one_run import THE_RUN_HELD
 
@@ -265,23 +266,29 @@ EVERY_PLATFORM_WRITE_ASKED_AGAIN = [
 ]
 
 
-@pytest.fixture
-def running_write_mcp_over_a_platform() -> Iterator[HeldByArgoCd]:
-    """The same real server, with a deployment platform behind it too.
+@pytest.fixture(scope="module")
+def a_write_server_for_every_test() -> Iterator[RunningWriteServer]:
+    """One real `write_mcp_server` process for the whole module, started once:
+    a start is seconds, and no test here is about one."""
+    with a_running_write_mcp() as server:
+        yield server
 
-    Nested in this order because the write server reads its settings once, at
-    start-up, from the environment it was launched with - so the platform has
-    to have said where it is listening before the subprocess exists.
-    """
-    with a_running_platform() as platform, a_running_write_mcp():
+
+@pytest.fixture
+def running_write_mcp_over_a_platform(
+    a_write_server_for_every_test: RunningWriteServer
+) -> Iterator[HeldByArgoCd]:
+    """The real server with a deployment platform behind it as it starts, for
+    the length of one test."""
+    with a_world_of_its_own(a_write_server_for_every_test) as (_, platform):
         yield platform
 
 
 @pytest.fixture
-def running_write_mcp() -> Iterator[HeldByUnleash]:
-    """A flag provider holding no flag and a real `write_mcp_server` process in
-    front of it, for the length of one test."""
-    with a_running_write_mcp() as provider:
+def running_write_mcp(a_write_server_for_every_test: RunningWriteServer) -> Iterator[HeldByUnleash]:
+    """The real server with a flag provider holding no flag behind it, for the
+    length of one test."""
+    with a_world_of_its_own(a_write_server_for_every_test) as (provider, _):
         yield provider
 
 

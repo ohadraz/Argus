@@ -23,10 +23,12 @@ from argus_testkit.doubles import (
 from argus_testkit.logs import Captured, one_record_was_logged
 from argus_testkit.ports import a_free_port
 from argus_testkit.scenario import Scenario, attempting, calling
+from argus_testkit.serving import InTurn
 
 __all__ = [
     "Assertion",
     "Captured",
+    "InTurn",
     "Kept",
     "Scenario",
     "a_factory_that_must_not_be_called",

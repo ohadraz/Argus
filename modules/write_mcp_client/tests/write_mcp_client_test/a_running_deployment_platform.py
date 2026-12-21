@@ -1,12 +1,10 @@
-"""The deployment platform the write server is put in front of: `argocd_double`, on
-a port of its own, holding one application an operator declared and deployed twice.
+"""The deployment platform the write server is put in front of: `argocd_double`,
+holding one application an operator declared and deployed twice, and the settings
+that say where it is served.
 """
 
 from __future__ import annotations
 
-import os
-from collections.abc import Generator
-from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
@@ -24,11 +22,7 @@ from argocd_double import (
     HeldByArgoCd,
     Pod,
     Source,
-    serving,
 )
-from core import get_settings
-
-from write_mcp_client_test.served_on_a_port import served
 
 SOME_APPLICATION = "io-shop"
 
@@ -110,46 +104,32 @@ def an_application(name: str) -> Application:
     )
 
 
-@contextmanager
-def a_running_platform() -> Generator[HeldByArgoCd]:
-    """Runs a deployment platform holding `SOME_APPLICATION`, and points the
-    platform settings at it.
+def a_platform_as_it_starts() -> HeldByArgoCd:
+    """A deployment platform holding `SOME_APPLICATION` and nothing any test did to
+    it, for a test to stage what somebody did, say when a sync it accepted has
+    finished, and read back what it was asked to do and what it is now.
 
-    Entered *around* `a_running_write_mcp` rather than inside it: that manager
-    copies the environment to launch the server subprocess, so the settings set
-    here are the ones the subprocess resolves from. Nesting is what orders the
-    two, and the write server must start second.
-
-    Yields what the platform holds, so a test can stage what somebody did to it,
-    say when a sync it accepted has finished, and read back what it was asked to
-    do and what it is now.
+    Restarted pods land at once: the server is a process of its own, so its wait
+    between looks would be real time.
     """
-    # Restarted pods land at once: the server is a process of its own, so its
-    # wait between looks would be real time.
-    held = HeldByArgoCd(an_application(SOME_APPLICATION),
+    return HeldByArgoCd(an_application(SOME_APPLICATION),
                         signed_in_as=THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
                         now=THE_PLATFORM_S_TIME, rollouts_land_at_once=True)
 
-    with served(serving(held)) as platform_url:
-        # Put back whole on the way out, so a variable that was set before keeps
-        # its value rather than being deleted with the ones set here.
-        the_environment_before = dict(os.environ)
-        os.environ["ARGOCD_BASE_URL"] = platform_url
-        os.environ["ARGOCD_APPLICATION_PATH"] = APPLICATION
-        os.environ["ARGOCD_RESOURCE_PATH"] = RESOURCE
-        os.environ["ARGOCD_RESOURCE_ACTION_PATH"] = RESOURCE_ACTION
-        os.environ["ARGOCD_RESOURCE_TREE_PATH"] = RESOURCE_TREE
-        os.environ["ARGOCD_ROLLBACK_PATH"] = ROLLBACK
-        os.environ["ARGOCD_MANIFESTS_PATH"] = MANIFESTS
-        os.environ["ARGOCD_ACTOR"] = THE_ACCOUNT_ARGUS_SIGNS_IN_AS
+
+def the_platform_settings(platform_url: str) -> dict[str, str]:
+    """The settings that point the write server at the platform served at
+    `platform_url`."""
+    return {
+        "ARGOCD_BASE_URL": platform_url,
+        "ARGOCD_APPLICATION_PATH": APPLICATION,
+        "ARGOCD_RESOURCE_PATH": RESOURCE,
+        "ARGOCD_RESOURCE_ACTION_PATH": RESOURCE_ACTION,
+        "ARGOCD_RESOURCE_TREE_PATH": RESOURCE_TREE,
+        "ARGOCD_ROLLBACK_PATH": ROLLBACK,
+        "ARGOCD_MANIFESTS_PATH": MANIFESTS,
+        "ARGOCD_ACTOR": THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
         # Empty on purpose: the double takes no credential, and an inherited one
         # would be sent to it.
-        os.environ["ARGOCD_AUTH_TOKEN"] = ""
-        get_settings.cache_clear()
-
-        try:
-            yield held
-        finally:
-            os.environ.clear()
-            os.environ.update(the_environment_before)
-            get_settings.cache_clear()
+        "ARGOCD_AUTH_TOKEN": ""
+    }
