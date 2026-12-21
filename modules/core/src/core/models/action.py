@@ -165,6 +165,12 @@ class Leaves(StrEnum):
     rather than undo it. A row with no descriptor against it means one of three
     things, and only the kind says which.
 
+    Each action's row keeps its kind's answer to whether it leaves something to
+    put back, as `has_a_way_back`: written from the kind by the claim alone, and
+    read by the database as well as by Python, so every reader asks the column
+    and none asks the kind it was written from. A kind whose answer changes
+    ships a schema revision that rewrites the column for that kind's rows.
+
     `IRREVERSIBLE` - a change that cannot be put back and is not recomputed
     either: a stored record rewritten, a fleet rolled forward that cannot be
     returned to half-deployed. No kind Argus has today leaves this, and the

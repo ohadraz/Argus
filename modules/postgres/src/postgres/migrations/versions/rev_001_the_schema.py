@@ -171,7 +171,10 @@ CREATE TABLE IF NOT EXISTS action (
     -- and is a property of the kind the `type` column already names. This is
     -- what tells a NULL `undo_descriptor` below apart from a change nobody
     -- accounted for - a restart leaves nothing to restore, and a flag revert
-    -- that recorded nothing is a write whose fate is unknown.
+    -- that recorded nothing is a write whose fate is unknown. Written from
+    -- the kind by the claim alone (`leaves_something_to_put_back`), and the
+    -- one place every reader asks: a kind whose answer changes ships a
+    -- revision that rewrites it for that kind's rows.
     has_a_way_back BOOLEAN NOT NULL,
     -- The change the claim was taken to make (`UndoDescriptor`'s shape),
     -- worked out before it: what the write compares the estate with, and what

@@ -21,13 +21,13 @@ from typing import Protocol
 
 from core.events import ChangeUndone
 from core.models import (
+    Leaves,
     TakenAction,
     UndoDescriptor,
     Undone,
     UnreadableAction,
-    changes_something_persistent,
-    leaves_something_to_put_back,
     the_identity_recorded,
+    the_kind,
 )
 from core.replay import Recorder, Replay
 from core.replay import nobody as records_nothing
@@ -98,19 +98,14 @@ def _changed_something_and_owed_nothing_back(taken_action: TakenAction) -> bool:
     Not one that was never made: it changed nothing, so it is passed over as
     any other action that never happened is.
 
-    Both predicates, because either alone gets a row wrong. A kind that leaves
-    something to put back and recorded no descriptor is a change nobody
-    accounted for, and a line here would claim something was deliberately left
-    - so the first question has to be asked and answered no. A kind that
-    changes nothing persistent is the restart, which has nothing to say.
-    What is left is the kind that changed something it cannot put back.
-
-    Asked of the kind the row recorded rather than of `has_a_way_back`. The
-    column was written from the kind, and on a row old enough it was written
-    by a version that spelled the kinds differently - so the kind is the
-    authority and the column is its copy. A kind this version cannot read at
-    all is passed over, as it is everywhere else a stored tag is resolved: an
-    incident whose actions predate the vocabulary is history, and history is
+    Asked of the kind the row recorded, because that is the one thing the
+    column cannot say. `has_a_way_back` is no for both kinds that leave
+    nothing to put back, and they want opposite answers here: the restart
+    changed nothing that outlives it and has nothing to say, and the discard
+    changed something real whose old value nobody should want written in
+    again. Only the second owes nothing back. A kind this version cannot read
+    at all is passed over, as it is everywhere else a stored tag is resolved:
+    an incident whose actions predate the vocabulary is history, and history is
     not something to invent a line about.
     """
     recorded = the_identity_recorded(taken_action.type, taken_action.subject or "")
@@ -118,8 +113,7 @@ def _changed_something_and_owed_nothing_back(taken_action: TakenAction) -> bool:
     if recorded is None or taken_action.its_change_was_made() is False:
         return False
 
-    return (not leaves_something_to_put_back(recorded.action_type)
-            and changes_something_persistent(recorded.action_type))
+    return the_kind(recorded.action_type).leaves is Leaves.NOTHING_OWED_BACK
 
 
 def _keeps_a_put_back(taken_action: TakenAction | UnreadableAction) -> bool:

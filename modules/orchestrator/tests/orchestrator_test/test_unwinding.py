@@ -37,10 +37,12 @@ from argus_testkit import (
     attempting,
     calling,
     one_record_was_logged,
+    the_error_mentioned,
 )
 from core import new_id
 from core.events import ChangeUndone, IncidentEvent
 from core.models import (
+    RESTART_SERVICE,
     ActionProgress,
     FlagUndo,
     TakenAction,
@@ -60,6 +62,7 @@ from orchestrator_test.framework.assertions import happened_in_order
 _DONT_CARE_INCIDENT_ID = "buki-123"
 _DONT_CARE_VERDICT = Verdict.CONFIRMED
 _DONT_CARE_FLAG = "dont-care-flag"
+_DONT_CARE_SERVICE = "dont-care-service"
 
 # Where the unwind's own lines are logged from.
 _THE_UNWIND = "orchestrator.unwinding"
@@ -375,14 +378,18 @@ def test_a_change_a_newer_argus_wrote_is_left_to_a_later_try_once_the_rest_are_p
 ) -> None:
     # A worker of that release can put it back, so the run has to be tried
     # again - which the worker does for this failure. Not before the others are
-    # put back: no such worker may come.
+    # put back: no such worker may come. The failed run names which change it
+    # waits on and what stopped this release reading it.
     a_change_that_can_be_read = _an_undo_descriptor_for("checkout-kill-switch")
     undo.return_value = _restored("checkout-kill-switch")
+    some_flag_a_newer_argus_changed = "monthly-spend-feature"
+    some_why = "NewerShape: a shape this release does not know"
 
     Scenario() \
         .given(
             an_incident := _an_incident_of(
-                _an_unreadable_change_to("monthly-spend-feature", newer=True),
+                _an_unreadable_change_to(some_flag_a_newer_argus_changed, newer=True,
+                                         why=some_why),
                 _a_taken_action_carrying(a_change_that_can_be_read)
             )
         ) \
@@ -397,6 +404,8 @@ def test_a_change_a_newer_argus_wrote_is_left_to_a_later_try_once_the_rest_are_p
         )) \
         .then(all_of(
             an_error_was_raised(NewerShape),
+            the_error_mentioned(f"[{some_flag_a_newer_argus_changed}]"),
+            the_error_mentioned(some_why),
             lambda _: _the_changes_put_back(undo, a_change_that_can_be_read)(None),
             lambda _: _both_were_reported(published)(None)
         ))
@@ -637,6 +646,30 @@ def test_figures_that_were_never_discarded_are_passed_over(
             lambda: unwind_incident(
                 _DONT_CARE_INCIDENT_ID,
                 taken_actions_of=_reading(an_incident_that_discarded_nothing),
+                undo=_an_undo_never_asked(),
+                acting_for=_acting_for_whichever,
+                record_undone=_saying_into(published)
+            )
+        ) \
+        .then(
+            _nothing_was_reported(published)
+        )
+
+
+@pytest.mark.unit
+def test_a_restart_that_was_made_is_passed_over(published: list[IncidentEvent]) -> None:
+    # A restart has no way back, as the discard has none, and the two are told
+    # apart by the kind: the discard changed something real and is said to owe
+    # nothing back, and a restart changed nothing that outlives it, so there is
+    # nothing to say.
+    Scenario() \
+        .given(
+            an_incident_that_restarted := _an_incident_that_restarted()
+        ) \
+        .when(
+            lambda: unwind_incident(
+                _DONT_CARE_INCIDENT_ID,
+                taken_actions_of=_reading(an_incident_that_restarted),
                 undo=_an_undo_never_asked(),
                 acting_for=_acting_for_whichever,
                 record_undone=_saying_into(published)
@@ -1337,6 +1370,25 @@ def _an_incident_that_discarded_cached_figures(
     ]
 
 
+def _an_incident_that_restarted() -> list[TakenAction]:
+    """A restart that was made: no way back, and nothing kept, as the claim
+    records every restart."""
+    return [
+        TakenAction(
+            id=new_id(),
+            incident_id=_DONT_CARE_INCIDENT_ID,
+            hypothesis_id=new_id(),
+            type=RESTART_SERVICE,
+            subject=_DONT_CARE_SERVICE,
+            has_a_way_back=False,
+            undo_descriptor=None,
+            outcome=_DONT_CARE_VERDICT,
+            taken_at=datetime.now(UTC),
+            progress=ActionProgress.PERFORMED
+        )
+    ]
+
+
 def _reading(recorded: Sequence[TakenAction | UnreadableAction]) -> unwinding.TakenActionsOf:
     """The incident's own changes, as the unwind asks for them."""
     def taken_actions_of(_incident_id: str) -> Sequence[TakenAction | UnreadableAction]:
@@ -1359,7 +1411,8 @@ def _an_unreadable_change_to(flag: str,
                              keeps_a_put_back: bool = True,
                              progress: ActionProgress | None = ActionProgress.PERFORMED,
                              undone: Undone | None = None,
-                             undone_is_unknown: bool = False) -> UnreadableAction:
+                             undone_is_unknown: bool = False,
+                             why: str = "dont care") -> UnreadableAction:
     """A change whose row could not be read - one a newer Argus wrote, where
     `newer`, and otherwise one nobody can read."""
     return UnreadableAction(
@@ -1370,7 +1423,7 @@ def _an_unreadable_change_to(flag: str,
         progress=progress,
         undone=undone,
         undone_is_unknown=undone_is_unknown,
-        unreadable=Unreadable(why="dont care", newer=newer)
+        unreadable=Unreadable(why=why, newer=newer)
     )
 
 
