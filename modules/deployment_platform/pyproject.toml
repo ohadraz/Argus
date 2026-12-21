@@ -14,12 +14,18 @@ dependencies = [
 dev = [
     "argus-argus_testkit",
     "argus-deployment_platform_double",
+    # The Argo CD the port's suite asks the Argo CD adapters of, served in-process
+    # through Starlette's `TestClient` - which is what `httpx` is here for.
+    "argus-argocd_double",
+    "fastapi>=0.115",
+    "httpx",
 ]
 
 
 [tool.uv.sources]
 argus-core = { workspace = true }
 argus-http_applying = { workspace = true }
+argus-argocd_double = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-deployment_platform_double = { workspace = true }
 

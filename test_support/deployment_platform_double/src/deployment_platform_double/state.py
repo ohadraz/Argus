@@ -40,7 +40,8 @@ class Container:
 @dataclass(frozen=True)
 class Rendering:
     """What the platform renders the application's Deployment as at one
-    revision: the containers its pods start."""
+    revision: the containers its pods start, none where the revision renders no
+    Deployment."""
 
     revision: str
     containers: tuple[Container, ...]

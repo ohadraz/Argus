@@ -10,7 +10,8 @@ from anybody's as the Argo CD adapter does.
 What a platform finishes later - a rollback's history entry once its sync runs,
 a restart's new pods once the Deployment rolls - lands here at once. The suite
 asks every adapter to finish before it reads such an effect, so "at once" is
-never part of the port.
+never part of the port. So a rollback is never a sync still asked for, only the
+last one run, succeeded.
 """
 
 from __future__ import annotations
@@ -30,6 +31,8 @@ from deployment_platform import (
     PlatformRefused,
     PlatformUnreachable,
     SyncOperations,
+    SyncPhase,
+    SyncRun,
 )
 
 from deployment_platform_double.state import (
@@ -67,6 +70,7 @@ class InMemoryPlatform:
         self._clock = clock
         self._unreachable = unreachable
         self._marks: dict[tuple[str, MarkedObject], MarkFound] = {}
+        self._last_runs: dict[str, SyncRun] = {}
 
     def deployments_of(self, application: str, /) -> list[DeploymentRecord]:
         return [
@@ -119,7 +123,7 @@ class InMemoryPlatform:
     def sync_operations_of(self, application: str, /) -> SyncOperations:
         self._the(application)
 
-        return SyncOperations(requested=None, last_run=None)
+        return SyncOperations(requested=None, last_run=self._last_runs.get(application))
 
     def is_syncing_itself(self, application: str, /) -> bool:
         return self._the(application).syncs_itself
@@ -165,6 +169,13 @@ class InMemoryPlatform:
         )
         self._applications[application] = replace(held, history=(*held.history, added),
                                                   running=None)
+        self._last_runs[application] = SyncRun(
+            revision=returned_to.revision,
+            initiated_by=self._signed_in_as,
+            started_at=self._now(),
+            phase=SyncPhase.SUCCEEDED,
+            made_by_argus=self._whether_argus_started(self._signed_in_as)
+        )
 
         return self._now()
 
@@ -234,11 +245,16 @@ class InMemoryPlatform:
     def images_at(self, application: str, revision: str, /) -> dict[str, str]:
         """Refused for a revision rendering no Deployment, as the Argo CD
         adapter refuses it: compared with nothing, every image running would
-        read as somebody else's."""
+        read as somebody else's. A revision the repository does not have is the
+        platform failing to render it, as Argo CD fails a checkout - the
+        platform's own fault, and so unreachable."""
         rendered = next((rendering for rendering in self._the(application).renderings
                          if rendering.revision == revision), None)
 
         if rendered is None:
+            raise PlatformUnreachable(f"[{application}] could not be rendered at [{revision}]",
+                                      known_not_applied=True)
+        if not rendered.containers:
             raise PlatformRefused(f"[{application}] renders no Deployment at [{revision}]",
                                   known_not_applied=True)
 

@@ -1,11 +1,11 @@
 """The deployment platform's port, as every adapter of it answers.
 
 What the port promises, asked of each adapter over one seed: the Argo CD adapter
-against an in-process Argo CD (`framework.argo_world`), and the in-memory double
-(`deployment_platform_double`) - and what the read tier asks, of the read tier's
-Argo CD adapter too. A promise one of them keeps and the other does
-not fails here, so the double cannot drift from the port, and the port names
-nothing only Argo CD's wire could answer.
+against `argocd_double` served in-process (`framework.argocd_in_process`), and
+the in-memory double (`deployment_platform_double`) - and what the read tier
+asks, of the read tier's Argo CD adapter too. A promise one of them keeps and
+the other does not fails here, so the double cannot drift from the port, and the
+port names nothing only Argo CD's wire could answer.
 
 The promises and nothing beyond them. What lands later than the answer - a
 rollback's history entry, a restart's new processes - is read only once the
@@ -20,7 +20,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
-import httpx2
 import pytest
 from argus_testkit import (
     Assertion,
@@ -45,6 +44,8 @@ from deployment_platform import (
     PlatformRefused,
     PlatformUnreachable,
     SyncOperations,
+    SyncPhase,
+    SyncRun,
 )
 from deployment_platform.argocd import ArgoCd, ArgoCdReads
 from deployment_platform_double import (
@@ -60,7 +61,7 @@ from deployment_platform_double import (
 )
 
 from deployment_platform_test.framework import (
-    ArgoWorld,
+    argo_cd_holding,
     argo_cd_read_settings,
     argo_cd_settings,
 )
@@ -99,6 +100,10 @@ THE_IMAGES_RUNNING = {SOME_APPLICATION: "io-shop:0d8e826",
                       "migrate": "io-shop-migrations:0d8e826"}
 THE_EARLIER_IMAGES = {SOME_APPLICATION: "io-shop:544cef3",
                       "migrate": "io-shop-migrations:544cef3"}
+# One the repository has, whose manifests hold no Deployment of the application's.
+A_REVISION_RENDERING_NOTHING = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
+# One the repository does not have.
+NO_SUCH_REVISION = "4c810f22894e612ced87f5ee3f3062dfeb785050"
 SOME_RENDERINGS = (
     Rendering(revision=SOME_EARLIER_REVISION, containers=(
         Container(name=SOME_APPLICATION, image=THE_EARLIER_IMAGES[SOME_APPLICATION]),
@@ -107,9 +112,9 @@ SOME_RENDERINGS = (
     Rendering(revision=SOME_REVISION, containers=(
         Container(name=SOME_APPLICATION, image=THE_IMAGES_RUNNING[SOME_APPLICATION]),
         Container(name="migrate", image=THE_IMAGES_RUNNING["migrate"], init=True)
-    ))
+    )),
+    Rendering(revision=A_REVISION_RENDERING_NOTHING, containers=())
 )
-A_REVISION_RENDERING_NOTHING = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
 # What somebody set on the Deployment by hand, over what the revision renders.
 SOME_IMAGES_SET_BY_HAND = {SOME_APPLICATION: "io-shop:hotfix-1",
                            "migrate": "io-shop-migrations:hotfix-1"}
@@ -134,7 +139,9 @@ A_LATER_START_MID_SECOND = A_LATER_START.replace(microsecond=208000)
 SOME_AUTOSCALER = Autoscaler(name="io-shop-hpa", namespace="production")
 SOME_OTHER_AUTOSCALER = Autoscaler(name="kuki-hpa", namespace="production")
 SOME_BOUNDS = AutoscalerBounds(floor=2, ceiling=8)
-SOME_FLOOR = 8
+# Between the two, so that a floor written as the ceiling, or as the ceiling too,
+# is seen.
+SOME_FLOOR = 5
 SOME_COUNT = 3
 SOME_OTHER_COUNT = 6
 
@@ -199,19 +206,19 @@ def _argo_cd(state: PlatformState,
              argus_account: str | None = THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
              clock: Callable[[], datetime] = lambda: SOME_MOMENT,
              unreachable: bool = False) -> _Standing:
-    world = ArgoWorld(state, clock=clock, unreachable=unreachable)
-    platform = ArgoCd(argo_cd_settings(argus_account), transport=httpx2.MockTransport(world))
+    argo_cd = argo_cd_holding(state, clock=clock, unreachable=unreachable)
+    platform = ArgoCd(argo_cd_settings(argus_account), transport=argo_cd.transport)
 
-    return _Standing(platform=platform, finished=world.finished)
+    return _Standing(platform=platform, finished=argo_cd.finished)
 
 
 def _argo_cd_reads(state: PlatformState,
                    *,
                    argus_account: str | None = THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
                    unreachable: bool = False) -> _Reading:
-    world = ArgoWorld(state, clock=lambda: SOME_MOMENT, unreachable=unreachable)
+    argo_cd = argo_cd_holding(state, clock=lambda: SOME_MOMENT, unreachable=unreachable)
     platform = ArgoCdReads(argo_cd_read_settings(argus_account),
-                           transport=httpx2.MockTransport(world))
+                           transport=argo_cd.transport)
 
     return _Reading(platform=platform)
 
@@ -401,6 +408,23 @@ def test_suspended_and_resumed_the_platform_stops_and_starts_syncing_itself_mark
 
 @pytest.mark.unit
 @EVERY_ADAPTER
+@pytest.mark.parametrize("syncs_itself", [
+    pytest.param(True, id="syncing itself"),
+    pytest.param(False, id="with no policy of syncing itself")
+])
+def test_whether_the_platform_syncs_an_application_itself_is_as_it_holds_it(
+    stand_up: _StandsUp, *, syncs_itself: bool
+) -> None:
+    Scenario() \
+        .given(standing := stand_up(_a_platform_holding(_an_application(
+            syncs_itself=syncs_itself
+        )))) \
+        .when(lambda: standing.platform.is_syncing_itself(SOME_APPLICATION)) \
+        .then(the_answer_was(syncs_itself))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
 def test_a_scale_is_the_count_the_deployment_is_then_asked_for_marked(
     stand_up: _StandsUp
 ) -> None:
@@ -535,6 +559,34 @@ def test_the_newest_start_counts_a_process_still_waiting_for_a_node(
 
 
 @pytest.mark.unit
+@EVERY_READER
+def test_an_application_never_deployed_has_nothing_placed(stand_up: _StandsUpToRead) -> None:
+    # No Deployment, no autoscaler and no pod: a tree with nothing in it at all.
+    Scenario() \
+        .given(reading := stand_up(_a_platform_holding(_an_application(history=(), pods=())))) \
+        .when(lambda: reading.platform.placements_of(SOME_APPLICATION)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
+def test_an_application_never_deployed_has_no_newest_start(stand_up: _StandsUp) -> None:
+    Scenario() \
+        .given(standing := stand_up(_a_platform_holding(_an_application(history=(), pods=())))) \
+        .when(lambda: standing.platform.newest_pod_started_at(SOME_APPLICATION)) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
+def test_an_application_never_deployed_has_no_autoscaler(stand_up: _StandsUp) -> None:
+    Scenario() \
+        .given(standing := stand_up(_a_platform_holding(_an_application(history=(), pods=())))) \
+        .when(lambda: standing.platform.autoscaler_of(SOME_APPLICATION)) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.unit
 @EVERY_ADAPTER
 def test_an_application_running_nothing_has_no_newest_start(stand_up: _StandsUp) -> None:
     Scenario() \
@@ -606,6 +658,32 @@ def test_a_finished_rollback_is_recorded_as_argus_s_and_runs_what_it_returned_to
                              made_by_argus=True),
             THE_EARLIER_IMAGES
         )))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
+def test_a_finished_rollback_is_the_last_sync_run_argus_s_and_succeeded(
+    stand_up: _StandsUp
+) -> None:
+    # Nothing is asked for any more once it has run.
+    def rolled_back() -> SyncOperations:
+        standing.platform.roll_back(SOME_APPLICATION, THE_EARLIER_ENTRY.history_id)
+        standing.finished()
+
+        return standing.platform.sync_operations_of(SOME_APPLICATION)
+
+    Scenario() \
+        .given(standing := stand_up(_a_platform_holding(
+            _an_application(syncs_itself=False), signed_in_as=AS_THE_PLATFORM_RECORDS_IT
+        ))) \
+        .when(rolled_back) \
+        .then(the_answer_was(SyncOperations(requested=None, last_run=SyncRun(
+            revision=SOME_EARLIER_REVISION,
+            initiated_by=AS_THE_PLATFORM_RECORDS_IT,
+            started_at=THE_MOMENT_TO_THE_SECOND,
+            phase=SyncPhase.SUCCEEDED,
+            made_by_argus=True
+        ))))
 
 
 @pytest.mark.unit
@@ -697,6 +775,22 @@ def test_a_revision_rendering_no_deployment_is_refused(stand_up: _StandsUp) -> N
                                                              A_REVISION_RENDERING_NOTHING))) \
         .then(all_of(
             an_error_was_raised(PlatformRefused),
+            _known_not_applied()
+        ))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
+def test_a_revision_the_repository_does_not_have_is_unreachable_and_applied_nothing(
+    stand_up: _StandsUp
+) -> None:
+    # The platform failing to render it, which is no refusal of what was asked.
+    Scenario() \
+        .given(standing := stand_up(_a_platform_holding(_an_application()))) \
+        .when(attempting(lambda: standing.platform.images_at(SOME_APPLICATION,
+                                                             NO_SUCH_REVISION))) \
+        .then(all_of(
+            an_error_was_raised(PlatformUnreachable),
             _known_not_applied()
         ))
 

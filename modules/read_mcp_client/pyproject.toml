@@ -18,6 +18,9 @@ dependencies = [
 # well-populated the local workspace venv is.
 dev = [
     "argus-argus_testkit",
+    # The deployment platform the server reads, and what serves it on a port.
+    "argus-argocd_double",
+    "uvicorn[standard]>=0.30",
     # The server as its process starts it: its root, which builds every adapter
     # it serves through.
     "argus-apps[read_mcp]",
@@ -33,6 +36,7 @@ dev = [
 [tool.uv.sources]
 argus-core = { workspace = true }
 argus-mcp_transport = { workspace = true }
+argus-argocd_double = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-apps = { workspace = true }
 argus-postgres = { workspace = true }

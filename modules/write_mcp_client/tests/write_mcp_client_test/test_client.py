@@ -7,9 +7,10 @@ from typing import Any, NamedTuple
 from unittest.mock import create_autospec
 
 import pytest
+from argocd_double import HeldByArgoCd, Write, WriteTaken
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.scenario import Scenario, attempting, calling
-from core import Fence, Holding, RunLost, WriteMcpEndpoint, get_settings, parse_iso, to_iso
+from core import Fence, Holding, RunLost, WriteMcpEndpoint, get_settings, parse_iso
 from core.models import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
@@ -26,7 +27,6 @@ from core.models import (
     RestartedService,
     UndoDescriptor,
 )
-from deployment_platform.argocd import AUTOMATED, ENABLED
 from mcp_transport import (
     Asking,
     ChangedSince,
@@ -37,12 +37,10 @@ from mcp_transport import (
 from unleash_double import HeldByUnleash
 from write_mcp_client import WriteTier, write_mcp
 
-from write_mcp_client_test.a_running_write_server import (
-    THE_PROVIDER_S_TIME,
-    a_running_write_mcp,
-)
-from write_mcp_client_test.a_write_server_holding_one_run import THE_RUN_HELD
-from write_mcp_client_test.fake_deployment_platform import (
+from write_mcp_client_test.a_running_deployment_platform import (
+    A_REVISION_SOMEBODY_DEPLOYED,
+    SOME_APPLICATION,
+    THE_AUTOSCALER,
     THE_AUTOSCALER_CEILING,
     THE_AUTOSCALER_FLOOR,
     THE_COUNT_RUNNING,
@@ -51,14 +49,18 @@ from write_mcp_client_test.fake_deployment_platform import (
     THE_PLATFORM_S_TIME,
     THE_REVISION_BEFORE_IT,
     THE_REVISION_RUNNING_NOW,
-    FakeDeploymentPlatformHandler,
     a_running_platform,
+    an_application,
 )
+from write_mcp_client_test.a_running_write_server import (
+    THE_PROVIDER_S_TIME,
+    a_running_write_mcp,
+)
+from write_mcp_client_test.a_write_server_holding_one_run import THE_RUN_HELD
 
 SINCE = "2026-08-20T11:00:00Z"
 INSIDE_THE_WINDOW = parse_iso("2026-08-20T11:04:38.033Z")
 SOME_HUMAN = "admin"
-SOME_APPLICATION = "io-shop"
 SOME_CARD = "Tesla-V100-SXM2-16GB"
 SOME_FLAG = "monthly-spend-feature"
 # The action row a walk's platform writes are made for.
@@ -67,10 +69,11 @@ SOME_ACTION_ID = "6f1c1d2e-0000-4000-8000-0000000000a1"
 # rather than imported: the wire shape is the adapter's suite's to pin, and this
 # one asserts the action travelled the whole way to it.
 THE_ACTION_ANNOTATION = "argus/action"
+# The node label a card is selected by, spelled out for the same reason.
+THE_CARD_LABEL = "nvidia.com/gpu.product"
 
-# Somebody who deployed after Argus rolled back, and the revision they deployed.
+# Somebody who deployed after Argus rolled back.
 SOME_PERSON_DEPLOYING = "alice"
-A_REVISION_SOMEBODY_DEPLOYED = "9b2c4e1f0a7d8c6b5e4f3a2d1c0b9a8f7e6d5c4b"
 
 # A moment after each party's clock stands, which is where a change somebody
 # made since a plan is recorded.
@@ -263,8 +266,8 @@ EVERY_PLATFORM_WRITE_ASKED_AGAIN = [
 
 
 @pytest.fixture
-def running_write_mcp_over_a_platform() -> Iterator[type[FakeDeploymentPlatformHandler]]:
-    """The same real server, with a fake deployment platform behind it too.
+def running_write_mcp_over_a_platform() -> Iterator[HeldByArgoCd]:
+    """The same real server, with a deployment platform behind it too.
 
     Nested in this order because the write server reads its settings once, at
     start-up, from the environment it was launched with - so the platform has
@@ -453,19 +456,22 @@ def test_a_change_the_client_made_can_be_undone_through_the_same_calls(
 
 @pytest.mark.integration
 def test_restarting_a_service_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # The second write, over the same path as the first: the typed client, a
     # real MCP round trip, the tool, the platform adapter, and Argo CD's own
     # resource-action shape - with only the platform at the far end faked.
     #
-    # It is also the only test that proves the wait is real end to end. The
-    # fake moves its own gauge when the action runs, so a server that returned
-    # on the POST alone would answer with the process that was serving before,
-    # and the assertion on what is serving now would catch it.
+    # It is also the only test that proves the confirmation is read end to end.
+    # The platform replaces the pods when the action runs, so a server that
+    # returned on the POST alone would answer with the process that was serving
+    # before, and the assertion on what is serving now would catch it.
     some_service = "kuki-service"
 
     Scenario() \
+        .given(
+            calling(lambda: running_write_mcp_over_a_platform.hold(an_application(some_service)))
+        ) \
         .when(
             _asking_the_server(lambda tier: tier.restart_service(
                 some_service))
@@ -475,7 +481,7 @@ def test_restarting_a_service_reaches_the_platform_through_the_real_write_server
                 running_write_mcp_over_a_platform, some_service
             ),
             the_process_reported_is_the_one_now_serving(
-                running_write_mcp_over_a_platform
+                running_write_mcp_over_a_platform, some_service
             )
         ))
 
@@ -483,7 +489,7 @@ def test_restarting_a_service_reaches_the_platform_through_the_real_write_server
 @pytest.mark.integration
 @pytest.mark.parametrize(("ask", "with_an_autoscaler", "planned"), EVERY_PLATFORM_PLAN)
 def test_a_platform_plan_survives_the_wire_and_changes_nothing(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler],
+    running_write_mcp_over_a_platform: HeldByArgoCd,
     ask: Callable[[WriteTier], Planned[Any]],
     *, with_an_autoscaler: bool,
     planned: UndoDescriptor
@@ -492,29 +498,29 @@ def test_a_platform_plan_survives_the_wire_and_changes_nothing(
     # back is the plan whole - a descriptor of the action's own kind, every
     # field of it - dated by the platform's own clock: the moment a resumed walk
     # later asks whether anything landed after.
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
-            calling(_an_autoscaler_staged_on(handler, staged=with_an_autoscaler))
+            calling(_an_autoscaler_staged_on(platform, staged=with_an_autoscaler))
         ) \
         .when(
             _asking_the_server_as(None, ask)
         ) \
         .then(all_of(
             _the_plan_is(planned, THE_PLATFORM_S_TIME),
-            _nothing_was_written_to(handler)
+            _nothing_was_written_to(platform)
         ))
 
 
 @pytest.mark.integration
 def test_rolling_a_configuration_back_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
-    # The third write, and the first that is more than one request. The fake
+    # The third write, and the first that is more than one request. The double
     # refuses a rollback while it still reports syncing itself, so a caller that
     # asked for the rollback without suspending reconciliation first would be
-    # refused by the fake exactly as a real server refuses it - which is what
+    # refused by it exactly as a real server refuses it - which is what
     # makes the order of the three requests something this test can witness
     # rather than assume.
     Scenario() \
@@ -537,7 +543,7 @@ def test_rolling_a_configuration_back_reaches_the_platform_through_the_real_writ
 
 @pytest.mark.integration
 def test_restoring_a_configuration_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # What a withdrawal does to a rollback, over the same path. Both halves have
     # to arrive: a deployment whose revision is back while the reconciliation
@@ -547,11 +553,12 @@ def test_restoring_a_configuration_reaches_the_platform_through_the_real_write_s
     # Driven from a real rollback rather than from a descriptor written here,
     # because a descriptor a test invented is one nothing proves the tier would
     # ever produce - and the entry it names is the whole of what the restore
-    # acts on.
+    # acts on. Put back once the rollback's sync has finished: while it runs,
+    # the platform refuses another.
     Scenario() \
         .when(
             _asking_the_server(lambda tier: tier.restore_deployment(
-                _rolling_back(tier)))
+                _rolled_back_and_landed(running_write_mcp_over_a_platform, tier)))
         ) \
         .then(all_of(
             both_halves_were_put_back(),
@@ -566,7 +573,7 @@ def test_restoring_a_configuration_reaches_the_platform_through_the_real_write_s
 
 @pytest.mark.integration
 def test_a_rollback_somebody_deployed_over_is_left_as_they_set_it_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # The whole path of the question a put-back asks before it writes: the
     # history and the images read through the adapter, against the account the
@@ -574,48 +581,48 @@ def test_a_rollback_somebody_deployed_over_is_left_as_they_set_it_through_the_re
     # rollback, so neither the revision nor the sync is touched, the
     # suspension Argus made is said to stand, and the answer says what was
     # found.
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .when(
             _asking_the_server(lambda tier: tier.restore_deployment(
-                _rolled_back_and_then_deployed_over(handler, tier)
+                _rolled_back_and_then_deployed_over(platform, tier)
             ))
         ) \
         .then(all_of(
             _it_was_left_as_somebody_set_it(mentioning=A_REVISION_SOMEBODY_DEPLOYED),
-            _the_platform_was_not_rolled_back_again(handler),
-            the_platform_stopped_reconciling(handler)
+            _the_platform_was_not_rolled_back_again(platform),
+            the_platform_stopped_reconciling(platform)
         ))
 
 
 @pytest.mark.integration
 def test_a_rollback_somebody_deployed_over_since_its_plan_arrives_as_changed_since(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # This action's earlier asking suspended the sync and its answer was lost;
     # somebody has deployed since the plan. The rollback is not made over them,
     # and the refusal reaches the walk as its own type carrying the suspension
     # this action's mark shows landed - the one change of Argus's out there,
     # recorded nowhere else - and saying that is all of it.
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .when(attempting(
             _asking_the_server(lambda tier: _planned_and_then_deployed_over_after_a_suspension(
-                handler, tier
+                platform, tier
             ))
         )) \
         .then(all_of(
             an_error_was_raised(ChangedSince),
             _it_left_behind(THE_ROLLBACK_PLANNED),
-            _the_platform_was_never_rolled_back(handler)
+            _the_platform_was_never_rolled_back(platform)
         ))
 
 
 @pytest.mark.integration
 def test_an_unreachable_platform_arrives_as_its_own_type_through_the_client(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # The whole of what the typed client owes this change, which is nothing. The
     # refusal's kind is read once, where a tool's reported error becomes an
@@ -624,7 +631,7 @@ def test_an_unreachable_platform_arrives_as_its_own_type_through_the_client(
     # failure to classify it would be a second reading of the same field, and
     # this test fails the day one is added - it catches the type, and a re-wrap
     # into anything else does not satisfy it.
-    running_write_mcp_over_a_platform.unavailable = True
+    running_write_mcp_over_a_platform.goes_down()
 
     Scenario() \
         .when(
@@ -637,7 +644,7 @@ def test_an_unreachable_platform_arrives_as_its_own_type_through_the_client(
 
 @pytest.mark.integration
 def test_scaling_out_from_its_plan_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # The count the plan asked for is the count the platform's Deployment now
     # declares, and reconciliation was suspended first - a count left under
@@ -657,31 +664,31 @@ def test_scaling_out_from_its_plan_reaches_the_platform_through_the_real_write_s
 
 @pytest.mark.integration
 def test_pinning_an_autoscaler_from_its_plan_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # The floor the plan raised to is the floor the platform's autoscaler now
     # declares, and reconciliation was suspended first - a floor left under
     # automated sync is put back by the next sync.
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
-            calling(_an_autoscaler_staged_on(handler, staged=True))
+            calling(_an_autoscaler_staged_on(platform, staged=True))
         ) \
         .when(
             _asking_the_server(lambda tier: tier.pin_autoscaler(
                 tier.plan_autoscaler_pin(SOME_APPLICATION)))
         ) \
         .then(all_of(
-            _the_autoscaler_s_floor_is(handler, THE_AUTOSCALER_PIN_PLANNED.min_replicas_asked_for),
-            the_platform_stopped_reconciling(handler),
+            _the_autoscaler_s_floor_is(platform, THE_AUTOSCALER_PIN_PLANNED.min_replicas_asked_for),
+            the_platform_stopped_reconciling(platform),
             _it_answered_as(THE_AUTOSCALER_PIN_PLANNED)
         ))
 
 
 @pytest.mark.integration
 def test_pinning_to_a_card_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # The one action whose subject arrives from the caller: which card to hold
     # the pods to was worked out from a placement this tier never saw. So what is
@@ -701,7 +708,7 @@ def test_pinning_to_a_card_reaches_the_platform_through_the_real_write_server(
 
 @pytest.mark.integration
 def test_restoring_a_pin_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # Driven from a real pin rather than a descriptor written here, for the
     # rollback's reason. And from a deployment that was held to no card, which
@@ -723,7 +730,7 @@ def test_restoring_a_pin_reaches_the_platform_through_the_real_write_server(
 
 @pytest.mark.integration
 def test_a_platform_write_carries_the_action_it_was_made_for_to_the_platform(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # The whole path the mark travels: the action the walk acts for, into the
     # call's `_meta` by the client, out of it by the tool, and onto the object
@@ -740,7 +747,7 @@ def test_a_platform_write_carries_the_action_it_was_made_for_to_the_platform(
 
 @pytest.mark.integration
 def test_a_platform_write_made_while_no_action_is_taken_is_refused_and_changes_nothing(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # Made, it would be a write on the platform nobody could tell from a
     # person's. Refused as an ordinary refusal - the run is still held, so not a
@@ -874,7 +881,7 @@ def _the_session_was_closed(session: Any) -> Assertion[None]:
 @pytest.mark.parametrize(("plan", "write", "with_an_autoscaler", "planned"),
                          EVERY_PLATFORM_WRITE_ASKED_AGAIN)
 def test_a_platform_write_asked_again_for_the_same_action_is_answered_as_made_and_writes_nothing(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler],
+    running_write_mcp_over_a_platform: HeldByArgoCd,
     plan: Callable[[WriteTier], Planned[Any]],
     write: Callable[[Planned[Any], WriteTier], UndoDescriptor],
     *, with_an_autoscaler: bool,
@@ -885,14 +892,14 @@ def test_a_platform_write_asked_again_for_the_same_action_is_answered_as_made_an
     # landed; the second finds the change at its target under this action's
     # mark and answers as made, writing nothing - so asking again is how a lost
     # answer is recovered, never how a change is made twice.
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
-            calling(_an_autoscaler_staged_on(handler, staged=with_an_autoscaler))
+            calling(_an_autoscaler_staged_on(platform, staged=with_an_autoscaler))
         ) \
         .when(
-            _asking_the_server(_asked_twice(handler, plan, write))
+            _asking_the_server(_asked_twice(platform, plan, write))
         ) \
         .then(all_of(
             _answered_again_as(planned),
@@ -1009,48 +1016,56 @@ def _rolling_back(tier: WriteTier) -> DeploymentRollbackUndo:
     return tier.roll_back_deployment(tier.plan_rollback(SOME_APPLICATION))
 
 
+def _rolled_back_and_landed(platform: HeldByArgoCd,
+                            tier: WriteTier) -> DeploymentRollbackUndo:
+    """A real rollback through the server, and its sync finished - the descriptor
+    the rollback answered with."""
+    rolled_back = _rolling_back(tier)
+    platform.finished()
+
+    return rolled_back
+
+
 def _pinning_to(card: str, tier: WriteTier) -> AcceleratorPinUndo:
     """`SOME_APPLICATION` planned and then pinned to `card` from its plan."""
     return tier.pin_to_accelerator(tier.plan_accelerator_pin(SOME_APPLICATION, card))
 
 
 def _planned_and_then_deployed_over_after_a_suspension(
-    handler: type[FakeDeploymentPlatformHandler], tier: WriteTier
+    platform: HeldByArgoCd, tier: WriteTier
 ) -> DeploymentRollbackUndo:
     """The rollback planned; then the sync off under this action's own mark, as
     an earlier asking whose answer was lost left it, and a deployment of
     somebody else's recorded after the plan; then the rollback asked again from
     the plan."""
     planned = tier.plan_rollback(SOME_APPLICATION)
-    handler.sync_policy = {AUTOMATED: {"selfHeal": True, ENABLED: False}}
-    handler.syncs_itself = False
-    handler.application_annotations = {THE_ACTION_ANNOTATION: SOME_ACTION_ID}
-    handler.history = handler.history + [{
-        "id": handler.history[-1]["id"] + 1,
-        "revision": A_REVISION_SOMEBODY_DEPLOYED,
-        "deployedAt": to_iso(AFTER_THE_PLATFORM_S_PLAN),
-        "initiatedBy": {"username": SOME_PERSON_DEPLOYING}
-    }]
+    platform.application(SOME_APPLICATION).patch({
+        "metadata": {"annotations": {THE_ACTION_ANNOTATION: SOME_ACTION_ID}},
+        "spec": {"syncPolicy": {"automated": {"enabled": False}}}
+    })
+    platform.somebody_deployed(SOME_APPLICATION, A_REVISION_SOMEBODY_DEPLOYED,
+                               at=AFTER_THE_PLATFORM_S_PLAN, by=SOME_PERSON_DEPLOYING)
 
     return tier.roll_back_deployment(planned)
 
 
-def _an_autoscaler_staged_on(handler: type[FakeDeploymentPlatformHandler],
+def _an_autoscaler_staged_on(platform: HeldByArgoCd,
                              *, staged: bool) -> Callable[[], None]:
     """An autoscaler beside the Deployment at its declared floor, where
     `staged` - and none, as the platform starts, where not."""
     def step() -> None:
-        handler.autoscaler_floor = THE_AUTOSCALER_FLOOR if staged else None
+        if staged:
+            platform.application(SOME_APPLICATION).declare(THE_AUTOSCALER)
 
     return step
 
 
-def _every_sync_patch_was_for(handler: type[FakeDeploymentPlatformHandler],
+def _every_sync_patch_was_for(platform: HeldByArgoCd,
                               action_id: str) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
         marked = [
             patch.get("metadata", {}).get("annotations", {}).get(THE_ACTION_ANNOTATION)
-            for patch in handler.sync_patches_received
+            for patch in platform.written(Write.APPLICATION_PATCH)
         ]
 
         if not marked or any(each != action_id for each in marked):
@@ -1065,13 +1080,14 @@ def _every_sync_patch_was_for(handler: type[FakeDeploymentPlatformHandler],
 
 
 def _the_sync_policy_was_never_patched(
-    handler: type[FakeDeploymentPlatformHandler]
+    platform: HeldByArgoCd
 ) -> Assertion[Exception | None]:
     def assertion(dont_care_error: Exception | None) -> bool:
-        if handler.sync_patches_received:
+        patched = platform.written(Write.APPLICATION_PATCH)
+
+        if patched:
             raise AssertionError(
-                f"Expected the sync policy left alone, and it was patched "
-                f"{handler.sync_patches_received}."
+                f"Expected the sync policy left alone, and it was patched {patched}."
             )
 
         return True
@@ -1079,19 +1095,14 @@ def _the_sync_policy_was_never_patched(
     return assertion
 
 
-def _nothing_was_written_to(handler: type[FakeDeploymentPlatformHandler]) -> Assertion[object]:
+def _nothing_was_written_to(platform: HeldByArgoCd) -> Assertion[object]:
     """No patch of the application or of any resource, no rollback and no
     action run: the platform holds what it held."""
     def assertion(dont_care_result: object) -> bool:
-        written = {
-            "sync patches": handler.sync_patches_received,
-            "resource patches": handler.resource_patches_received,
-            "rollbacks": handler.rolled_back_to,
-            "actions": handler.actions_run
-        }
-
-        if any(written.values()):
-            raise AssertionError(f"Expected nothing written to the platform, and it got {written}")
+        if platform.writes:
+            raise AssertionError(
+                f"Expected nothing written to the platform, and it got {platform.writes}."
+            )
 
         return True
 
@@ -1099,13 +1110,15 @@ def _nothing_was_written_to(handler: type[FakeDeploymentPlatformHandler]) -> Ass
 
 
 def _the_platform_was_never_rolled_back(
-    handler: type[FakeDeploymentPlatformHandler]
+    platform: HeldByArgoCd
 ) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
-        if handler.rolled_back_to:
+        rolled_back_to = platform.written(Write.ROLLBACK)
+
+        if rolled_back_to:
             raise AssertionError(
                 f"Expected the platform never rolled back, and it was rolled back to "
-                f"{handler.rolled_back_to}."
+                f"{rolled_back_to}."
             )
 
         return True
@@ -1249,34 +1262,26 @@ class _AskedAgain(NamedTuple):
     been asked to write after the first asking and after both."""
 
     answered_again: UndoDescriptor
-    written_after_the_first: dict[str, int]
-    written_after_both: dict[str, int]
+    written_after_the_first: list[WriteTaken]
+    written_after_both: list[WriteTaken]
 
 
-def _written_to(handler: type[FakeDeploymentPlatformHandler]) -> dict[str, int]:
-    """How many of each kind of write the platform has been asked for."""
-    return {
-        "sync patches": len(handler.sync_patches_received),
-        "resource patches": len(handler.resource_patches_received),
-        "rollbacks": len(handler.rolled_back_to),
-        "actions": len(handler.actions_run)
-    }
-
-
-def _asked_twice(handler: type[FakeDeploymentPlatformHandler],
+def _asked_twice(platform: HeldByArgoCd,
                  plan: Callable[[WriteTier], Planned[Any]],
                  write: Callable[[Planned[Any], WriteTier], UndoDescriptor]
                  ) -> Callable[[WriteTier], _AskedAgain]:
     """Planned once, and written from that plan twice over one session under
-    one action - the second asking as the transport makes it."""
+    one action - the second asking as the transport makes it, once the first has
+    landed."""
     def both_askings(tier: WriteTier) -> _AskedAgain:
         planned = plan(tier)
         write(planned, tier)
-        written_after_the_first = _written_to(handler)
+        platform.finished()
+        written_after_the_first = _what_was_written_to(platform)
 
         return _AskedAgain(answered_again=write(planned, tier),
                            written_after_the_first=written_after_the_first,
-                           written_after_both=_written_to(handler))
+                           written_after_both=_what_was_written_to(platform))
 
     return both_askings
 
@@ -1290,10 +1295,9 @@ def _answered_again_as(planned: UndoDescriptor) -> Assertion[_AskedAgain]:
 
 def _the_second_asking_wrote_nothing() -> Assertion[_AskedAgain]:
     def assertion(asked: _AskedAgain) -> bool:
-        if not any(asked.written_after_the_first.values()):
+        if not asked.written_after_the_first:
             raise AssertionError(
-                f"Expected the first asking to write to the platform, and it wrote "
-                f"nothing: {asked.written_after_the_first}."
+                "Expected the first asking to write to the platform, and it wrote nothing."
             )
 
         if asked.written_after_both != asked.written_after_the_first:
@@ -1438,7 +1442,7 @@ def the_changes_are(expected: list[tuple[str, bool]]) -> Assertion[list[FlagChan
 
 
 def the_platform_was_asked_to_restart(
-    handler: type[FakeDeploymentPlatformHandler], service: str
+    platform: HeldByArgoCd, service: str
 ) -> Assertion[RestartedService]:
     """The platform's own record of what it was told to do.
 
@@ -1447,20 +1451,12 @@ def the_platform_was_asked_to_restart(
     take is the failure that matters.
     """
     def assertion(dont_care_restarted: RestartedService) -> bool:
-        asked_for = [
-            action for action in handler.actions_run if service in action["path"]
-        ]
+        the_restart = WriteTaken(Write.RESOURCE_ACTION, service, "restart")
 
-        if not asked_for:
+        if platform.writes != [the_restart]:
             raise AssertionError(
-                f"Expected the platform to be asked to restart [{service}], "
-                f"and it was asked for {handler.actions_run}."
-            )
-
-        if asked_for[-1]["asked_for"].get("action") != "restart":
-            raise AssertionError(
-                f"Expected the restart action to be run on [{service}], "
-                f"and {asked_for[-1]['asked_for']} was."
+                f"Expected the platform to be asked to restart [{service}] and for "
+                f"nothing else, and it was asked for {platform.writes}."
             )
 
         return True
@@ -1469,7 +1465,7 @@ def the_platform_was_asked_to_restart(
 
 
 def the_process_reported_is_the_one_now_serving(
-    handler: type[FakeDeploymentPlatformHandler]
+    platform: HeldByArgoCd, service: str
 ) -> Assertion[RestartedService]:
     """What came back is the process the platform is actually serving with.
 
@@ -1478,7 +1474,8 @@ def the_process_reported_is_the_one_now_serving(
     reports, is the only evidence a caller has that the restart happened.
     """
     def assertion(restarted: RestartedService) -> bool:
-        serving = handler.process_start_time_seconds
+        serving = max(pod.created_at.timestamp()
+                      for pod in platform.application(service).pods)
 
         if restarted.process_start_time_seconds != serving:
             raise AssertionError(
@@ -1492,7 +1489,7 @@ def the_process_reported_is_the_one_now_serving(
 
 
 def the_platform_stopped_reconciling(
-    handler: type[FakeDeploymentPlatformHandler]
+    platform: HeldByArgoCd
 ) -> Assertion[object]:
     """Reconciliation was suspended by switching `automated` off, and the rest
     of the policy is as the operator declared it.
@@ -1503,7 +1500,9 @@ def the_platform_stopped_reconciling(
     that sent a policy to the spec route would replace the whole spec.
     """
     def assertion(dont_care_result: object) -> bool:
-        if not handler.sync_patches_received:
+        policy = platform.application(SOME_APPLICATION).sync_policy
+
+        if not platform.written(Write.APPLICATION_PATCH):
             raise AssertionError(
                 "Expected the sync policy to have been patched before the "
                 "change, and the platform was never asked to change it - so "
@@ -1511,19 +1510,18 @@ def the_platform_stopped_reconciling(
                 "reconciling itself."
             )
 
-        automated = handler.sync_policy.get(AUTOMATED)
+        automated = policy.get("automated")
 
-        if automated is None or automated.get(ENABLED) is not False:
+        if automated is None or automated.get("enabled") is not False:
             raise AssertionError(
                 f"Expected reconciliation to be suspended by switching "
-                f"`automated` off, and the platform holds "
-                f"[{handler.sync_policy}]."
+                f"`automated` off, and the platform holds [{policy}]."
             )
 
         if automated.get("selfHeal") is not True:
             raise AssertionError(
                 f"Expected the operator's `selfHeal` to survive the suspension, "
-                f"and the platform holds [{handler.sync_policy}]."
+                f"and the platform holds [{policy}]."
             )
 
         return True
@@ -1532,7 +1530,7 @@ def the_platform_stopped_reconciling(
 
 
 def the_platform_was_rolled_back_to(
-    handler: type[FakeDeploymentPlatformHandler], history_id: int
+    platform: HeldByArgoCd, history_id: int
 ) -> Assertion[object]:
     """The entry the platform was actually returned to.
 
@@ -1541,11 +1539,12 @@ def the_platform_was_rolled_back_to(
     things worth keeping apart.
     """
     def assertion(dont_care_result: object) -> bool:
-        if history_id not in handler.rolled_back_to:
+        rolled_back_to = platform.written(Write.ROLLBACK)
+
+        if history_id not in rolled_back_to:
             raise AssertionError(
                 f"Expected the platform to be rolled back to history entry "
-                f"[{history_id}], and it was asked for "
-                f"{handler.rolled_back_to}."
+                f"[{history_id}], and it was asked for {rolled_back_to}."
             )
 
         return True
@@ -1610,7 +1609,7 @@ def both_halves_were_put_back() -> Assertion[DeploymentRestored]:
 
 
 def the_platform_is_reconciling_itself_again(
-    handler: type[FakeDeploymentPlatformHandler]
+    platform: HeldByArgoCd
 ) -> Assertion[object]:
     """The arrangement Argus found, put back as it found it.
 
@@ -1619,7 +1618,7 @@ def the_platform_is_reconciling_itself_again(
     ship to it again - not that a request was made.
     """
     def assertion(dont_care_result: object) -> bool:
-        if not handler.syncs_itself:
+        if not platform.application(SOME_APPLICATION).syncs_itself:
             raise AssertionError(
                 "Expected the platform to be reconciling the application "
                 "itself again, and it is still suspended - so the deployment "
@@ -1631,7 +1630,7 @@ def the_platform_is_reconciling_itself_again(
     return assertion
 
 
-def _the_platform_selects(handler: type[FakeDeploymentPlatformHandler],
+def _the_platform_selects(platform: HeldByArgoCd,
                           card: str | None) -> Assertion[object]:
     """The card the platform's own Deployment now holds its pods to.
 
@@ -1640,10 +1639,12 @@ def _the_platform_selects(handler: type[FakeDeploymentPlatformHandler],
     the two things worth keeping apart.
     """
     def assertion(dont_care_result: object) -> bool:
-        if handler.accelerator_pin != card:
+        held_to = platform.application(SOME_APPLICATION).node_selector.get(THE_CARD_LABEL)
+
+        if held_to != card:
             raise AssertionError(
                 f"Expected the platform's Deployment to be held to [{card}], and "
-                f"it is held to [{handler.accelerator_pin}]."
+                f"it is held to [{held_to}]."
             )
 
         return True
@@ -1651,15 +1652,17 @@ def _the_platform_selects(handler: type[FakeDeploymentPlatformHandler],
     return assertion
 
 
-def _the_platform_runs(handler: type[FakeDeploymentPlatformHandler],
+def _the_platform_runs(platform: HeldByArgoCd,
                        replicas: int | None) -> Assertion[object]:
     """The count the platform's own Deployment now declares, read from the
     platform for `_the_platform_selects`'s reason."""
     def assertion(dont_care_result: object) -> bool:
-        if handler.replicas != replicas:
+        declared = platform.application(SOME_APPLICATION).replicas
+
+        if declared != replicas:
             raise AssertionError(
                 f"Expected the platform's Deployment to declare [{replicas}] replicas, "
-                f"and it declares [{handler.replicas}]."
+                f"and it declares [{declared}]."
             )
 
         return True
@@ -1667,15 +1670,17 @@ def _the_platform_runs(handler: type[FakeDeploymentPlatformHandler],
     return assertion
 
 
-def _the_autoscaler_s_floor_is(handler: type[FakeDeploymentPlatformHandler],
+def _the_autoscaler_s_floor_is(platform: HeldByArgoCd,
                                floor: int) -> Assertion[object]:
     """The floor the platform's own autoscaler now declares, read from the
     platform for `_the_platform_selects`'s reason."""
     def assertion(dont_care_result: object) -> bool:
-        if handler.autoscaler_floor != floor:
+        declared = platform.application(SOME_APPLICATION).autoscaler_floor
+
+        if declared != floor:
             raise AssertionError(
                 f"Expected the platform's autoscaler to declare the floor [{floor}], "
-                f"and it declares [{handler.autoscaler_floor}]."
+                f"and it declares [{declared}]."
             )
 
         return True
@@ -1697,18 +1702,14 @@ def _both_halves_of_the_pin_were_put_back() -> Assertion[AcceleratorPinRestored]
     return assertion
 
 
-def _rolled_back_and_then_deployed_over(handler: type[FakeDeploymentPlatformHandler],
+def _rolled_back_and_then_deployed_over(platform: HeldByArgoCd,
                                         tier: WriteTier) -> DeploymentRollbackUndo:
-    """A real rollback through the server, and then a deployment of somebody
-    else's recorded after it - the descriptor the rollback answered with, to
-    put back."""
-    rolled_back = _rolling_back(tier)
-    handler.history = handler.history + [{
-        "id": handler.history[-1]["id"] + 1,
-        "revision": A_REVISION_SOMEBODY_DEPLOYED,
-        "deployedAt": to_iso(AFTER_THE_PLATFORM_S_PLAN),
-        "initiatedBy": {"username": SOME_PERSON_DEPLOYING}
-    }]
+    """A real rollback through the server, and once it landed a deployment of
+    somebody else's after it - the descriptor the rollback answered with, to put
+    back."""
+    rolled_back = _rolled_back_and_landed(platform, tier)
+    platform.somebody_deployed(SOME_APPLICATION, A_REVISION_SOMEBODY_DEPLOYED,
+                               at=AFTER_THE_PLATFORM_S_PLAN, by=SOME_PERSON_DEPLOYING)
 
     return rolled_back
 
@@ -1748,15 +1749,17 @@ def _it_was_left_as_somebody_set_it(mentioning: str) -> Assertion[DeploymentRest
 
 
 def _the_platform_was_not_rolled_back_again(
-    handler: type[FakeDeploymentPlatformHandler]
+    platform: HeldByArgoCd
 ) -> Assertion[object]:
     """One rollback - Argus's own - and none after it: the put-back wrote
     nothing over the deployment somebody made since."""
     def assertion(dont_care_result: object) -> bool:
-        if handler.rolled_back_to != [THE_HISTORY_BEFORE_IT]:
+        rolled_back_to = platform.written(Write.ROLLBACK)
+
+        if rolled_back_to != [THE_HISTORY_BEFORE_IT]:
             raise AssertionError(
                 f"Expected only Argus's rollback to entry [{THE_HISTORY_BEFORE_IT}], "
-                f"and the platform was asked for {handler.rolled_back_to}."
+                f"and the platform was asked for {rolled_back_to}."
             )
 
         return True
@@ -1847,18 +1850,20 @@ def test_a_flag_whose_history_shows_no_change_since_its_plan_is_said_to_be_nobod
 
 @pytest.mark.integration
 def test_a_rollback_still_argus_s_is_said_so_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # Driven from a real rollback, for the restore's reason: a descriptor a test
     # invented is one nothing proves the tier would produce. The history and
     # the images read through the adapter, against the account the server was
     # told Argus signs in as - the restore's own check, asked on its own.
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
-            the_rollback_made := _asking_the_server(_rolling_back)(),
-            written_by_then := _what_was_written_to(handler)
+            the_rollback_made := _asking_the_server(
+                lambda tier: _rolled_back_and_landed(platform, tier)
+            )(),
+            written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(lambda tier: tier.rollback_still_argus_s(
@@ -1866,24 +1871,24 @@ def test_a_rollback_still_argus_s_is_said_so_through_the_real_write_server(
         ) \
         .then(all_of(
             _it_was_found(still_argus_s=True),
-            _nothing_more_was_written_to(handler, written_by_then)
+            _nothing_more_was_written_to(platform, written_by_then)
         ))
 
 
 @pytest.mark.integration
 def test_a_rollback_somebody_deployed_over_is_said_so_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # A person deployed after Argus's rollback: the answer says what was found,
     # in the words the restore leaves a rollback standing with.
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
             the_rollback_made := _asking_the_server(
-                lambda tier: _rolled_back_and_then_deployed_over(handler, tier)
+                lambda tier: _rolled_back_and_then_deployed_over(platform, tier)
             )(),
-            written_by_then := _what_was_written_to(handler)
+            written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(lambda tier: tier.rollback_still_argus_s(
@@ -1891,24 +1896,24 @@ def test_a_rollback_somebody_deployed_over_is_said_so_through_the_real_write_ser
         ) \
         .then(all_of(
             _it_was_found(still_argus_s=False, mentioning=A_REVISION_SOMEBODY_DEPLOYED),
-            _nothing_more_was_written_to(handler, written_by_then)
+            _nothing_more_was_written_to(platform, written_by_then)
         ))
 
 
 @pytest.mark.integration
 def test_a_scale_out_still_argus_s_is_said_so_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # Asked acting for the action that made it, as a resumed walk asks it: the
     # count is the one asked for, and the Deployment carries this action's mark,
     # which travels to the tier in the call's `_meta` as a write's does.
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
             the_scale_out_made := _asking_the_server(lambda tier: tier.scale_out(
                 tier.plan_scale_out(SOME_APPLICATION)))(),
-            written_by_then := _what_was_written_to(handler)
+            written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(lambda tier: tier.scale_out_still_argus_s(
@@ -1916,24 +1921,24 @@ def test_a_scale_out_still_argus_s_is_said_so_through_the_real_write_server(
         ) \
         .then(all_of(
             _it_was_found(still_argus_s=True),
-            _nothing_more_was_written_to(handler, written_by_then)
+            _nothing_more_was_written_to(platform, written_by_then)
         ))
 
 
 @pytest.mark.integration
 def test_an_autoscaler_pin_still_argus_s_is_said_so_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # The autoscaler is staged inside the step that pins it: a `calling` step
     # runs after every value in `given` is built, and the pin is one of them.
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
             the_pin_made := _asking_the_server(
-                lambda tier: _an_autoscaler_pinned_on(handler, tier)
+                lambda tier: _an_autoscaler_pinned_on(platform, tier)
             )(),
-            written_by_then := _what_was_written_to(handler)
+            written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(lambda tier: tier.autoscaler_pin_still_argus_s(
@@ -1941,20 +1946,20 @@ def test_an_autoscaler_pin_still_argus_s_is_said_so_through_the_real_write_serve
         ) \
         .then(all_of(
             _it_was_found(still_argus_s=True),
-            _nothing_more_was_written_to(handler, written_by_then)
+            _nothing_more_was_written_to(platform, written_by_then)
         ))
 
 
 @pytest.mark.integration
 def test_a_pin_to_a_card_still_argus_s_is_said_so_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
             the_pin_made := _asking_the_server(lambda tier: _pinning_to(SOME_CARD, tier))(),
-            written_by_then := _what_was_written_to(handler)
+            written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(lambda tier: tier.accelerator_pin_still_argus_s(
@@ -1962,15 +1967,15 @@ def test_a_pin_to_a_card_still_argus_s_is_said_so_through_the_real_write_server(
         ) \
         .then(all_of(
             _it_was_found(still_argus_s=True),
-            _nothing_more_was_written_to(handler, written_by_then)
+            _nothing_more_was_written_to(platform, written_by_then)
         ))
 
 
-def _an_autoscaler_pinned_on(handler: type[FakeDeploymentPlatformHandler],
+def _an_autoscaler_pinned_on(platform: HeldByArgoCd,
                              tier: WriteTier) -> AutoscalerUndo:
     """An autoscaler staged beside the Deployment, then pinned from its plan, as
     the walk makes a change: two calls over one session."""
-    _an_autoscaler_staged_on(handler, staged=True)()
+    _an_autoscaler_staged_on(platform, staged=True)()
 
     return tier.pin_autoscaler(tier.plan_autoscaler_pin(SOME_APPLICATION))
 
@@ -1996,22 +2001,17 @@ def _it_was_found(*, still_argus_s: bool | None,
     return assertion
 
 
-def _what_was_written_to(handler: type[FakeDeploymentPlatformHandler]) -> dict[str, list[Any]]:
-    """Every write the platform has been asked for so far, by route."""
-    return {
-        "sync patches": list(handler.sync_patches_received),
-        "resource patches": list(handler.resource_patches_received),
-        "rollbacks": list(handler.rolled_back_to),
-        "actions": list(handler.actions_run)
-    }
+def _what_was_written_to(platform: HeldByArgoCd) -> list[WriteTaken]:
+    """Every write the platform has taken so far."""
+    return list(platform.writes)
 
 
-def _nothing_more_was_written_to(handler: type[FakeDeploymentPlatformHandler],
-                                 written_by_then: dict[str, list[Any]]) -> Assertion[object]:
+def _nothing_more_was_written_to(platform: HeldByArgoCd,
+                                 written_by_then: list[WriteTaken]) -> Assertion[object]:
     """The platform was asked for no write beyond `written_by_then`: the check
     read, and changed nothing."""
     def assertion(dont_care_result: object) -> bool:
-        written_now = _what_was_written_to(handler)
+        written_now = _what_was_written_to(platform)
 
         if written_now != written_by_then:
             raise AssertionError(
@@ -2106,17 +2106,19 @@ def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_through
 
 @pytest.mark.integration
 def test_a_rollback_argus_made_from_its_plan_is_found_made_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # Made, when the platform's history has this rollback's entry by the account
     # Argus signs in as - dated by that entry, which the platform stamps with its
     # own clock - and nothing more written by asking.
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
-            the_plan := _asking_the_server(_planned_and_rolled_back)(),
-            written_by_then := _what_was_written_to(handler)
+            the_plan := _asking_the_server(
+                lambda tier: _planned_and_rolled_back(platform, tier)
+            )(),
+            written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(lambda tier: tier.whether_rollback_was_made(the_plan))
@@ -2124,20 +2126,20 @@ def test_a_rollback_argus_made_from_its_plan_is_found_made_through_the_real_writ
         .then(all_of(
             _it_was_made_as(THE_ROLLBACK_PLANNED),
             _it_was_made_at(THE_PLATFORM_S_TIME),
-            _nothing_more_was_written_to(handler, written_by_then)
+            _nothing_more_was_written_to(platform, written_by_then)
         ))
 
 
 @pytest.mark.integration
 def test_a_scale_out_argus_made_from_its_plan_is_found_made_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
     # Asked acting for the action that made it, as a resumed walk asks it: the
     # count the plan asked for under this action's mark, which travels to the
     # tier in the call's `_meta`. Dated by the mark - when the write tier wrote
     # it, on the tier's own clock, which nothing here holds - so said only to be
     # dated.
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
@@ -2145,7 +2147,7 @@ def test_a_scale_out_argus_made_from_its_plan_is_found_made_through_the_real_wri
                 tier.plan_scale_out(SOME_APPLICATION),
                 lambda planned: tier.scale_out(planned)
             ))(),
-            written_by_then := _what_was_written_to(handler)
+            written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(lambda tier: tier.whether_scale_out_was_made(the_plan))
@@ -2153,23 +2155,23 @@ def test_a_scale_out_argus_made_from_its_plan_is_found_made_through_the_real_wri
         .then(all_of(
             _it_was_made_as(THE_SCALE_OUT_PLANNED),
             _it_was_dated(),
-            _nothing_more_was_written_to(handler, written_by_then)
+            _nothing_more_was_written_to(platform, written_by_then)
         ))
 
 
 @pytest.mark.integration
 def test_an_autoscaler_pin_argus_made_from_its_plan_is_found_made_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
             the_plan := _asking_the_server(lambda tier: _planned_and_made(
-                _an_autoscaler_planned_on(handler, tier),
+                _an_autoscaler_planned_on(platform, tier),
                 lambda planned: tier.pin_autoscaler(planned)
             ))(),
-            written_by_then := _what_was_written_to(handler)
+            written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(lambda tier: tier.whether_autoscaler_pin_was_made(
@@ -2178,15 +2180,15 @@ def test_an_autoscaler_pin_argus_made_from_its_plan_is_found_made_through_the_re
         .then(all_of(
             _it_was_made_as(THE_AUTOSCALER_PIN_PLANNED),
             _it_was_dated(),
-            _nothing_more_was_written_to(handler, written_by_then)
+            _nothing_more_was_written_to(platform, written_by_then)
         ))
 
 
 @pytest.mark.integration
 def test_a_pin_to_a_card_argus_made_from_its_plan_is_found_made_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler]
+    running_write_mcp_over_a_platform: HeldByArgoCd
 ) -> None:
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
@@ -2194,7 +2196,7 @@ def test_a_pin_to_a_card_argus_made_from_its_plan_is_found_made_through_the_real
                 tier.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD),
                 lambda planned: tier.pin_to_accelerator(planned)
             ))(),
-            written_by_then := _what_was_written_to(handler)
+            written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(lambda tier: tier.whether_accelerator_pin_was_made(
@@ -2203,23 +2205,23 @@ def test_a_pin_to_a_card_argus_made_from_its_plan_is_found_made_through_the_real
         .then(all_of(
             _it_was_made_as(THE_ACCELERATOR_PIN_PLANNED),
             _it_was_dated(),
-            _nothing_more_was_written_to(handler, written_by_then)
+            _nothing_more_was_written_to(platform, written_by_then)
         ))
 
 
 # Every platform kind's plan, made through the server holding no run, and the
 # read of whether a claim's change on that plan was made.
 EVERY_PLATFORM_KIND_PLANNED_AND_ASKED_AFTER = [
-    pytest.param(lambda handler, tier: tier.plan_rollback(SOME_APPLICATION),
+    pytest.param(lambda platform, tier: tier.plan_rollback(SOME_APPLICATION),
                  lambda planned, tier: tier.whether_rollback_was_made(planned),
                  id="rollback"),
-    pytest.param(lambda handler, tier: tier.plan_scale_out(SOME_APPLICATION),
+    pytest.param(lambda platform, tier: tier.plan_scale_out(SOME_APPLICATION),
                  lambda planned, tier: tier.whether_scale_out_was_made(planned),
                  id="scale-out"),
-    pytest.param(lambda handler, tier: _an_autoscaler_planned_on(handler, tier),
+    pytest.param(lambda platform, tier: _an_autoscaler_planned_on(platform, tier),
                  lambda planned, tier: tier.whether_autoscaler_pin_was_made(planned),
                  id="autoscaler-pin"),
-    pytest.param(lambda handler, tier: tier.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD),
+    pytest.param(lambda platform, tier: tier.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD),
                  lambda planned, tier: tier.whether_accelerator_pin_was_made(planned),
                  id="accelerator-pin")
 ]
@@ -2228,8 +2230,8 @@ EVERY_PLATFORM_KIND_PLANNED_AND_ASKED_AFTER = [
 @pytest.mark.integration
 @pytest.mark.parametrize(("plan", "ask"), EVERY_PLATFORM_KIND_PLANNED_AND_ASKED_AFTER)
 def test_a_platform_change_planned_and_never_made_is_found_not_made_through_the_real_write_server(
-    running_write_mcp_over_a_platform: type[FakeDeploymentPlatformHandler],
-    plan: Callable[[type[FakeDeploymentPlatformHandler], WriteTier], Planned[Any]],
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    plan: Callable[[HeldByArgoCd, WriteTier], Planned[Any]],
     ask: Callable[[Planned[Any], WriteTier], Made[Any] | NotMade[Any]]
 ) -> None:
     # The claim was written and its worker died before the write: the platform
@@ -2237,19 +2239,19 @@ def test_a_platform_change_planned_and_never_made_is_found_not_made_through_the_
     # landed and nothing of the claim's is out there - not made across the wire,
     # not a refusal - and asking wrote nothing.
     no_suspension = None
-    handler = running_write_mcp_over_a_platform
+    platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
-            the_plan := _asking_the_server_as(None, lambda tier: plan(handler, tier))(),
-            written_by_then := _what_was_written_to(handler)
+            the_plan := _asking_the_server_as(None, lambda tier: plan(platform, tier))(),
+            written_by_then := _what_was_written_to(platform)
         ) \
         .when(
             _asking_the_server(lambda tier: ask(the_plan, tier))
         ) \
         .then(all_of(
             _nothing_landed(left_behind=no_suspension),
-            _nothing_more_was_written_to(handler, written_by_then)
+            _nothing_more_was_written_to(platform, written_by_then)
         ))
 
 
@@ -2281,11 +2283,15 @@ def _a_flag_switched_off_by_argus(provider: HeldByUnleash,
     return planned
 
 
-def _planned_and_rolled_back(tier: WriteTier) -> Planned[DeploymentRollbackUndo]:
-    """`SOME_APPLICATION`'s rollback planned and made from its plan; the plan,
-    as the claim carries it."""
-    return _planned_and_made(tier.plan_rollback(SOME_APPLICATION),
-                             lambda planned: tier.roll_back_deployment(planned))
+def _planned_and_rolled_back(platform: HeldByArgoCd,
+                             tier: WriteTier) -> Planned[DeploymentRollbackUndo]:
+    """`SOME_APPLICATION`'s rollback planned and made from its plan, and its sync
+    finished; the plan, as the claim carries it."""
+    planned = _planned_and_made(tier.plan_rollback(SOME_APPLICATION),
+                                lambda planned: tier.roll_back_deployment(planned))
+    platform.finished()
+
+    return planned
 
 
 def _planned_and_made[D](planned: Planned[D],
@@ -2297,10 +2303,10 @@ def _planned_and_made[D](planned: Planned[D],
     return planned
 
 
-def _an_autoscaler_planned_on(handler: type[FakeDeploymentPlatformHandler],
+def _an_autoscaler_planned_on(platform: HeldByArgoCd,
                               tier: WriteTier) -> Planned[AutoscalerUndo]:
     """An autoscaler staged beside the Deployment, and its pin planned."""
-    _an_autoscaler_staged_on(handler, staged=True)()
+    _an_autoscaler_staged_on(platform, staged=True)()
 
     return tier.plan_autoscaler_pin(SOME_APPLICATION)
 

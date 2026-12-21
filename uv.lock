@@ -14,6 +14,7 @@ members = [
     "argus-alerting-platform-double",
     "argus-anthropic-double",
     "argus-apps",
+    "argus-argocd-double",
     "argus-argus-testkit",
     "argus-cache-store",
     "argus-cache-store-double",
@@ -408,6 +409,17 @@ dev = [
 ]
 
 [[package]]
+name = "argus-argocd-double"
+version = "0.1.0"
+source = { editable = "test_support/argocd_double" }
+dependencies = [
+    { name = "fastapi" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "fastapi", specifier = ">=0.115" }]
+
+[[package]]
 name = "argus-argus-testkit"
 version = "0.1.0"
 source = { editable = "test_support/argus_testkit" }
@@ -659,8 +671,11 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
     { name = "argus-deployment-platform-double" },
+    { name = "fastapi" },
+    { name = "httpx" },
 ]
 
 [package.metadata]
@@ -672,8 +687,11 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-deployment-platform-double", editable = "test_support/deployment_platform_double" },
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx" },
 ]
 
 [[package]]
@@ -1536,9 +1554,11 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-apps", extra = ["read-mcp"] },
+    { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
     { name = "argus-postgres", extra = ["migrations"] },
     { name = "mcp-types" },
+    { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
@@ -1550,9 +1570,11 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-apps", extras = ["read-mcp"], editable = "modules/apps" },
+    { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
     { name = "mcp-types", specifier = ">=2.3.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 
 [[package]]
@@ -1908,6 +1930,7 @@ dev = [
     { name = "argus-alert-source-double" },
     { name = "argus-alerting-platform-double" },
     { name = "argus-anthropic-double" },
+    { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
     { name = "argus-cache-store-double" },
     { name = "argus-chat-platform-double" },
@@ -1950,6 +1973,7 @@ dev = [
     { name = "argus-alert-source-double", editable = "test_support/alert_source_double" },
     { name = "argus-alerting-platform-double", editable = "test_support/alerting_platform_double" },
     { name = "argus-anthropic-double", editable = "test_support/anthropic_double" },
+    { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-cache-store-double", editable = "test_support/cache_store_double" },
     { name = "argus-chat-platform-double", editable = "test_support/chat_platform_double" },
@@ -1997,6 +2021,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-apps", extra = ["write-mcp"] },
+    { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
     { name = "argus-unleash-double" },
     { name = "mcp-types" },
@@ -2012,6 +2037,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-apps", extras = ["write-mcp"], editable = "modules/apps" },
+    { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-unleash-double", editable = "test_support/unleash_double" },
     { name = "mcp-types", specifier = ">=2.3.0" },

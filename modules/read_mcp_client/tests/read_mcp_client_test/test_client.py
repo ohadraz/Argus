@@ -24,6 +24,15 @@ from alerting_platform.grafana import (
     THRESHOLD,
     TYPE,
 )
+from argocd_double import (
+    Application,
+    Container,
+    Deployed,
+    HeldByArgoCd,
+    Host,
+    Pod,
+    Source,
+)
 from argus_testkit.assertions import Assertion, all_of, the_answer_was
 from argus_testkit.scenario import Scenario, attempting, calling
 from core import ReadMcpEndpoint, get_settings, parse_iso
@@ -51,6 +60,7 @@ from read_mcp_client_test.framework.builders import (
 )
 
 SOME_BRANCH = "main"
+SOME_SERVICE = "kukibuki-service"
 SOME_REVISION = "53f02e9f6cb774f7f5869637bcc879941dcbc82d"
 SOME_HEAD = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
 
@@ -205,25 +215,23 @@ def test_both_retrieval_phases_drive_each_other_through_the_client(
 
 
 @pytest.mark.integration
-def test_get_change_events_reaches_the_real_read_mcp_server(
-    running_read_mcp: type[FakeTargetServiceHandler]
-) -> None:
+@pytest.mark.usefixtures("running_read_mcp")
+def test_get_change_events_reaches_the_real_read_mcp_server(argo_cd: HeldByArgoCd) -> None:
     # The whole path, in one call: the typed client, a real MCP round trip, the
     # tool, the port, the Argo CD adapter, and an HTTP response in Argo CD's own
     # shape - with only the server at the far end faked.
     some_deploy_time = datetime(2026, 8, 20, 11, 45, 0, tzinfo=UTC)
     some_revision = "9f4c1e7b2a3d5c8e"
-    the_target_service_has_deploys = partial(_the_target_service_has_deploys, running_read_mcp)
 
     Scenario() \
         .given(
-            calling(the_target_service_has_deploys(
-                [_an_argocd_deploy_at(some_deploy_time, revision=some_revision)]
-            ))
+            calling(_the_platform_deployed(argo_cd, [
+                _a_deploy_at(some_deploy_time, revision=some_revision)
+            ]))
         ) \
         .when(
             _asking_the_server(lambda read: read.get_change_events(
-                "kukibuki-service",
+                SOME_SERVICE,
                 window_start=an_iso_minute(some_deploy_time - timedelta(hours=1)),
                 window_end=an_iso_minute(some_deploy_time + timedelta(hours=1))
             ))
@@ -234,8 +242,9 @@ def test_get_change_events_reaches_the_real_read_mcp_server(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("running_read_mcp")
 def test_argus_s_own_deployments_are_left_out_over_the_real_read_mcp_server(
-    running_read_mcp: type[FakeTargetServiceHandler]
+    argo_cd: HeldByArgoCd
 ) -> None:
     # The whole of how Mitigation stops reading its own rollback as somebody
     # else's change: the client asks, the tier passes the question on, and the
@@ -243,19 +252,18 @@ def test_argus_s_own_deployments_are_left_out_over_the_real_read_mcp_server(
     some_deploy_time = datetime(2026, 8, 20, 11, 45, 0, tzinfo=UTC)
     argus_s_rollback = "a1a1a1a1"
     somebody_else_s = "b2b2b2b2"
-    the_target_service_has_deploys = partial(_the_target_service_has_deploys, running_read_mcp)
 
     Scenario() \
         .given(
-            calling(the_target_service_has_deploys([
-                _an_argocd_deploy_at(some_deploy_time, revision=argus_s_rollback,
-                                     started_by=ARGUS_S_ACCOUNT),
-                _an_argocd_deploy_at(some_deploy_time, revision=somebody_else_s)
+            calling(_the_platform_deployed(argo_cd, [
+                _a_deploy_at(some_deploy_time, revision=argus_s_rollback, history_id=12,
+                             started_by=ARGUS_S_ACCOUNT),
+                _a_deploy_at(some_deploy_time, revision=somebody_else_s, history_id=13)
             ]))
         ) \
         .when(
             _asking_the_server(lambda read: read.get_change_events(
-                "kukibuki-service",
+                SOME_SERVICE,
                 window_start=an_iso_minute(some_deploy_time - timedelta(hours=1)),
                 window_end=an_iso_minute(some_deploy_time + timedelta(hours=1)),
                 excluding_argus_s_own=True
@@ -268,7 +276,7 @@ def test_argus_s_own_deployments_are_left_out_over_the_real_read_mcp_server(
 
 @pytest.mark.integration
 def test_one_session_serves_every_call_made_over_it(
-    running_read_mcp: type[FakeTargetServiceHandler]
+    running_read_mcp: type[FakeTargetServiceHandler], argo_cd: HeldByArgoCd
 ) -> None:
     """Three tools over one client, which is the whole point of holding one.
 
@@ -287,7 +295,8 @@ def test_one_session_serves_every_call_made_over_it(
                 metrics=[a_metric_at(
                     datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(minutes=5))],
                 logs=some_logs
-            ))
+            )),
+            calling(_the_platform_deployed(argo_cd, []))
         ) \
         .when(
             _asking_the_server(_every_channel_in_turn)
@@ -330,39 +339,30 @@ def test_the_paging_rules_series_reaches_the_caller_through_the_client(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("running_read_mcp")
 def test_where_the_replicas_run_reaches_the_caller_through_the_client(
-    running_read_mcp: type[FakeTargetServiceHandler]
+    argo_cd: HeldByArgoCd
 ) -> None:
     # A start time crosses the protocol as text and has to come back the moment
     # it was, zone and all: a placement whose start arrived naive could not be
     # put either side of an onset, and that comparison is all it is read for.
+    some_pod, some_node, some_card = "io-shop-a", "gpu-a100-0", "NVIDIA-A100-SXM4-40GB"
+    some_start = datetime(2026, 10, 7, 21, 40, 30, tzinfo=UTC)
+
     Scenario() \
         .given(
-            calling(_the_platform_places(running_read_mcp, {
-                "nodes": [{
-                    "kind": "Pod",
-                    "name": "io-shop-a",
-                    "namespace": "production",
-                    "createdAt": "2026-10-07T21:40:30Z",
-                    "info": [{"name": "Node", "value": "gpu-a100-0"}]
-                }],
-                "hosts": [{
-                    "name": "gpu-a100-0",
-                    "labels": {"nvidia.com/gpu.product": "NVIDIA-A100-SXM4-40GB"}
-                }]
-            }))
+            calling(lambda: argo_cd.hold(
+                Application(SOME_SERVICE,
+                            pods=[Pod(name=some_pod, node=some_node, created_at=some_start)]),
+                Host(name=some_node, labels={"nvidia.com/gpu.product": some_card})
+            ))
         ) \
         .when(
-            _asking_the_server(lambda read: read.get_placements(
-                "io-shop"
-            ))
+            _asking_the_server(lambda read: read.get_placements(SOME_SERVICE))
         ) \
         .then(
             _the_placements_are([PodPlacement(
-                pod="io-shop-a",
-                node="gpu-a100-0",
-                accelerator="NVIDIA-A100-SXM4-40GB",
-                started_at=datetime(2026, 10, 7, 21, 40, 30, tzinfo=UTC)
+                pod=some_pod, node=some_node, accelerator=some_card, started_at=some_start
             )])
         )
 
@@ -618,14 +618,6 @@ def _the_branch_contains_it() -> Assertion[bool]:
     return assertion
 
 
-def _the_platform_places(handler: type[FakeTargetServiceHandler],
-                         tree: dict[str, object]) -> Callable[[], None]:
-    def step() -> None:
-        handler.tree = tree
-
-    return step
-
-
 def _the_placements_are(expected: list[PodPlacement]) -> Assertion[list[PodPlacement]]:
     def assertion(placements: list[PodPlacement]) -> bool:
         if placements != expected:
@@ -654,7 +646,7 @@ def _every_channel_in_turn(read: ReadTier) -> _ThreeAnswers:
         lines=read.get_log_lines(),
         buckets=read.get_metrics_summary(),
         changes=read.get_change_events(
-            "kukibuki-service",
+            SOME_SERVICE,
             window_start=an_iso_minute(some_window - timedelta(hours=1)),
             window_end=an_iso_minute(some_window + timedelta(hours=1))
         )
@@ -680,30 +672,35 @@ def _every_call_was_answered() -> Assertion[_ThreeAnswers]:
     return assertion
 
 
-def _the_target_service_has_deploys(
-    handler: type[FakeTargetServiceHandler], deploys: list[dict[str, object]]
-) -> Callable[[], None]:
+def _the_platform_deployed(argo_cd: HeldByArgoCd,
+                           deploys: list[Deployed]) -> Callable[[], None]:
+    """`SOME_SERVICE` held by the platform, deployed as `deploys` say - and never
+    deployed, where there are none."""
     def step() -> None:
-        handler.deploys = deploys
+        argo_cd.hold(Application(
+            SOME_SERVICE,
+            history=deploys,
+            renderings={deploy.revision: [Container(name=SOME_SERVICE, image=deploy.revision)]
+                        for deploy in deploys}
+        ))
 
     return step
 
 
-def _an_argocd_deploy_at(moment: datetime,
-                         revision: str,
-                         started_by: str = "kuki") -> dict[str, object]:
-    return {
-        "id": 12,
-        "revision": revision,
-        "deployedAt": an_iso_minute(moment),
-        "deployStartedAt": an_iso_minute(moment - timedelta(minutes=1)),
-        "source": {
-            "repoURL": "https://github.com/kuki/k8s-configs",
-            "path": "apps/target-service/production",
-            "targetRevision": "main"
-        },
-        "initiatedBy": {"username": started_by}
-    }
+def _a_deploy_at(moment: datetime,
+                 revision: str,
+                 history_id: int = 12,
+                 started_by: str = "kuki") -> Deployed:
+    return Deployed(
+        id=history_id,
+        revision=revision,
+        deployed_at=moment,
+        started_at=moment - timedelta(minutes=1),
+        source=Source(repo_url="https://github.com/kuki/k8s-configs",
+                      path="apps/target-service/production",
+                      target_revision="main"),
+        by=started_by
+    )
 
 
 def _the_changes_reference(*expected_references: str) -> Assertion[list[ChangeEvent]]:

@@ -8,7 +8,6 @@ real `write_mcp_server` process pointed at it, so a test can prove
 from __future__ import annotations
 
 import os
-import socket
 import subprocess
 import sys
 import time
@@ -19,10 +18,8 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Thread
 from typing import Final
 
-import uvicorn
 from argus_testkit import a_free_port
 from core import get_settings
 from mcp.server.streamable_http import CONTENT_TYPE_JSON, CONTENT_TYPE_SSE
@@ -38,13 +35,8 @@ from mcp.types import (
 from mcp_types.version import LATEST_HANDSHAKE_VERSION
 from unleash_double import HeldByUnleash, serving
 
-# Where the servers listen: loopback, on whatever port the operating system
-# hands out. A port written here is shared by every copy of this suite running
-# at once - a second checkout's, or a WSL run's, whose listeners `wslrelay.exe`
-# forwards to this machine's loopback - and one copy's client then talks to the
-# other's server.
-LOOPBACK = "127.0.0.1"
-ANY_FREE_PORT = 0
+from write_mcp_client_test.served_on_a_port import LOOPBACK, served
+
 # How long a started server has to answer before it is taken to hang. A guard
 # against a hang and nothing tighter: a server that fails to start is seen
 # exiting and said at once, and with every suite running at once a start that
@@ -53,9 +45,6 @@ LONG_PAST_ANY_START_SECONDS = 180.0
 A_MOMENT_BETWEEN_KNOCKS_SECONDS = 0.2
 # How long one knock on a starting server waits for its answer.
 A_KNOCK_SECONDS = 1.0
-# How long the provider has to let go of its port before it is left to its
-# daemon thread.
-LONG_ENOUGH_TO_STOP_SECONDS = 10.0
 
 # Who the write tier says it is when a session is opened over MCP: the name its
 # server is built with. What a knock is answered with before the server counts
@@ -111,7 +100,7 @@ def a_running_write_mcp() -> Generator[HeldByUnleash]:
     held = HeldByUnleash(environment=THE_ENVIRONMENT, signed_in_as=THE_ARGUS_ACTOR,
                          now=THE_PROVIDER_S_TIME, evaluation_lags=False)
 
-    with _served(held) as provider_url:
+    with served(serving(held)) as provider_url:
         write_mcp_port = a_free_port()
         env = os.environ.copy()
         # Somewhere of its own, so a suite never writes into the repository's
@@ -152,29 +141,6 @@ def a_running_write_mcp() -> Generator[HeldByUnleash]:
             os.environ.clear()
             os.environ.update(the_environment_before)
             get_settings.cache_clear()
-
-
-@contextmanager
-def _served(held: HeldByUnleash) -> Generator[str]:
-    """`held` served over HTTP from a thread of this process, and where.
-
-    On a socket bound here and handed to the server whole. It listens from the
-    moment it is bound, so a request made before the server is up waits for it
-    rather than being refused. Without uvicorn's own `Date`, which it reads off
-    the wall: the provider dates its answers by its own clock.
-    """
-    listening = socket.create_server((LOOPBACK, ANY_FREE_PORT))
-    server = uvicorn.Server(uvicorn.Config(serving(held), log_level="warning",
-                                           date_header=False))
-    serving_it = Thread(target=server.run, kwargs={"sockets": [listening]}, daemon=True)
-    serving_it.start()
-
-    try:
-        yield f"http://{LOOPBACK}:{listening.getsockname()[1]}"
-    finally:
-        server.should_exit = True
-        serving_it.join(timeout=LONG_ENOUGH_TO_STOP_SECONDS)
-        listening.close()
 
 
 def _wait_for_write_mcp(process: subprocess.Popen[bytes], url: str) -> None:

@@ -23,7 +23,9 @@ dev = [
     # reads the version it opens a session at from (`mcp_types.version`). It
     # arrives with `mcp`, and is declared because the suite imports it by name.
     "mcp-types>=2.3.0",
-    # The flag provider behind the server, and what serves it on a port.
+    # The flag provider and the deployment platform behind the server, and what
+    # serves each on a port.
+    "argus-argocd_double",
     "argus-unleash_double",
     "uvicorn[standard]>=0.30",
 ]
@@ -31,6 +33,7 @@ dev = [
 [tool.uv.sources]
 argus-core = { workspace = true }
 argus-mcp_transport = { workspace = true }
+argus-argocd_double = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-apps = { workspace = true }
 argus-unleash_double = { workspace = true }

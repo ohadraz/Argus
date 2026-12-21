@@ -1066,7 +1066,9 @@ def _a_record_of(entry: dict[str, Any], argus: str) -> DeploymentRecord:
         history_id=int(entry[_HISTORY_ID]),
         revision=str(entry[_REVISION]),
         deployed_at=str(entry[_DEPLOYED_AT]),
-        repo_url=source.get(_REPO_URL),
+        # Argo CD always writes a source, and one it does not know - an entry of
+        # an application with several sources - as an empty address.
+        repo_url=source.get(_REPO_URL) or None,
         # The root is no directory within the repository, and "." is only
         # Argo CD's way of saying it.
         path=None if source.get(_PATH) == _THE_ROOT else source.get(_PATH),

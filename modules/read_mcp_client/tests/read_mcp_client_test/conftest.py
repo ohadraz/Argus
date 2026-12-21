@@ -3,14 +3,16 @@ from __future__ import annotations
 import io
 import json
 import os
+import socket
 import subprocess
 import sys
 import tarfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterator
-from datetime import timedelta
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -18,7 +20,15 @@ from typing import Final
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+import uvicorn
 from alerting_platform.grafana import RULE_DEFINITION_PATH
+from argocd_double import (
+    APPLICATION,
+    RESOURCE,
+    RESOURCE_TREE,
+    HeldByArgoCd,
+    serving,
+)
 from argus_testkit import a_free_port, refuse_the_e2e_stacks_project
 from core import get_settings, parse_iso
 from mcp.server.streamable_http import CONTENT_TYPE_JSON, CONTENT_TYPE_SSE
@@ -56,6 +66,9 @@ LONG_PAST_ANY_START_SECONDS = 180.0
 A_MOMENT_BETWEEN_KNOCKS_SECONDS = 0.2
 # How long one knock on a starting server waits for its answer.
 A_KNOCK_SECONDS = 1.0
+# How long the deployment platform has to let go of its port before it is left
+# to its daemon thread.
+LONG_ENOUGH_TO_STOP_SECONDS = 10.0
 
 # Who the read tier says it is when a session is opened over MCP: the name its
 # server is built with. What a knock is answered with before the server counts
@@ -106,6 +119,9 @@ ARCHIVE_ROOT = "owner-repo-77296ac"
 # environment's.
 ARGUS_S_ACCOUNT = "argus-in-the-suite"
 
+# The deployment platform's clock, which no read of this tier's asks.
+DONT_CARE_TIME = datetime(2026, 8, 20, 12, 0, tzinfo=UTC)
+
 
 class FakeTargetServiceHandler(BaseHTTPRequestHandler):
     logs: list[str] = []
@@ -114,19 +130,12 @@ class FakeTargetServiceHandler(BaseHTTPRequestHandler):
     # it describes - because the adapter under test is the one that would read
     # a real Prometheus.
     metrics: list[dict[str, object]] = []
-    # One Argo CD `status.history` entry per deploy the scenario had. Served
-    # under `/argocd/<application>`, in Argo CD's own wire shape, because the
-    # adapter under test is the one that would read a real server.
-    deploys: list[dict[str, object]] = []
     # Alert rule definitions by uid, in Grafana's provisioning shape, and the
     # queries those definitions name beyond the adapter's own - each mapped to
     # the row field that answers it, so a rule's series is served from the same
     # rows as everything else.
     rules: dict[str, dict[str, object]] = {}
     rule_queries: dict[str, str] = {}
-    # One application's resource tree, in Argo CD's own wire shape: its pods
-    # with the node each runs on, and the nodes with their labels.
-    tree: dict[str, object] = {}
     # How the second commit of each comparison stands to the first, by the
     # `base...head` the comparison names, in GitHub's own words.
     comparisons: dict[str, str] = {}
@@ -169,16 +178,6 @@ class FakeTargetServiceHandler(BaseHTTPRequestHandler):
             else:
                 self.send_response(404)
                 self.end_headers()
-        elif url.path.startswith("/argocd/") and url.path.endswith("/resource-tree"):
-            self._respond_with(self.tree)
-        elif url.path.startswith("/argocd/"):
-            application = url.path.removeprefix("/argocd/")
-            self._respond_with(
-                {
-                    "metadata": {"name": application, "namespace": "argocd"},
-                    "status": {"history": self.deploys}
-                }
-            )
         else:
             self.send_response(404)
             self.end_headers()
@@ -260,16 +259,51 @@ def postgres() -> Iterator[None]:
 
 
 @pytest.fixture
-def running_read_mcp(postgres: None) -> Iterator[type[FakeTargetServiceHandler]]:
+def argo_cd() -> HeldByArgoCd:
+    """The deployment platform `running_read_mcp` reads, holding no application,
+    for a test to put one in before it calls through the client."""
+    return HeldByArgoCd(signed_in_as=None, now=DONT_CARE_TIME)
+
+
+@contextmanager
+def _served(held: HeldByArgoCd) -> Generator[str]:
+    """`held` served over HTTP from a thread of this process, and where - on a
+    socket bound here and handed to the server whole, which listens from the
+    moment it is bound. Without uvicorn's own `Date`, which it reads off the wall:
+    the platform dates its answers by its own clock."""
+    listening = socket.create_server((LOOPBACK, ANY_FREE_PORT))
+    server = uvicorn.Server(uvicorn.Config(serving(held), log_level="warning",
+                                           date_header=False))
+    serving_it = Thread(target=server.run, kwargs={"sockets": [listening]}, daemon=True)
+    serving_it.start()
+
+    try:
+        yield f"http://{LOOPBACK}:{listening.getsockname()[1]}"
+    finally:
+        server.should_exit = True
+        serving_it.join(timeout=LONG_ENOUGH_TO_STOP_SECONDS)
+        listening.close()
+
+
+@pytest.fixture
+def argo_cd_url(argo_cd: HeldByArgoCd) -> Iterator[str]:
+    """Where `argo_cd` is served, for the length of one test."""
+    with _served(argo_cd) as url:
+        yield url
+
+
+@pytest.fixture
+def running_read_mcp(postgres: None,
+                     argo_cd_url: str) -> Iterator[type[FakeTargetServiceHandler]]:
     """Starts a fake Target Service (stdlib http.server, background thread,
     serving canned `/logs`, Prometheus's range query, Grafana's rule definitions,
-    GitHub's comparisons, archives and branch heads and `/argocd/<application>`
-    JSON) plus a real `read_mcp_server` subprocess pointed at it - proves
+    and GitHub's comparisons, archives and branch heads) plus a real
+    `read_mcp_server` subprocess pointed at it and at `argo_cd` - proves
     `read_mcp_client` reaches a real server without a real Target Service. The
     server's own database is real (`postgres`), since the server refuses to
     start without one. Yields the handler class so a test can set `.logs`,
-    `.metrics`, `.deploys`, `.rules`, `.rule_queries`, `.tree`, `.comparisons`,
-    `.archive` and `.heads` before calling through the client.
+    `.metrics`, `.rules`, `.rule_queries`, `.comparisons`, `.archive` and
+    `.heads` before calling through the client.
 
     The fake binds whatever port it is given and is asked which; the server
     is handed one the operating system just said was free, and counts as up
@@ -286,12 +320,15 @@ def running_read_mcp(postgres: None) -> Iterator[type[FakeTargetServiceHandler]]
     telemetry = TemporaryDirectory(prefix="argus-telemetry-", ignore_cleanup_errors=True)
     env["TELEMETRY_DIRECTORY"] = telemetry.name
     env["TARGET_SERVICE_URL"] = fake_target_service_url
-    # The change source and the metrics source are separate settings from the
-    # Target Service's own URL - in production they are different systems
-    # entirely - so the fake has to be named three times even though one
-    # process answers all of them.
-    env["ARGOCD_BASE_URL"] = fake_target_service_url
+    env["ARGOCD_BASE_URL"] = argo_cd_url
+    env["ARGOCD_APPLICATION_PATH"] = APPLICATION
+    env["ARGOCD_RESOURCE_PATH"] = RESOURCE
+    env["ARGOCD_RESOURCE_TREE_PATH"] = RESOURCE_TREE
     env["ARGOCD_ACTOR"] = ARGUS_S_ACCOUNT
+    # The metrics source, the alerting platform and the code host are separate
+    # settings from the Target Service's own URL - in production they are
+    # different systems entirely - so the fake has to be named four times even
+    # though one process answers all of them.
     env["PROMETHEUS_BASE_URL"] = f"{fake_target_service_url}{PROMETHEUS_PREFIX}"
     env["GRAFANA_BASE_URL"] = f"{fake_target_service_url}{GRAFANA_PREFIX}"
     env["GITHUB_API_URL"] = f"{fake_target_service_url}{GITHUB_PREFIX}"
@@ -318,10 +355,8 @@ def running_read_mcp(postgres: None) -> Iterator[type[FakeTargetServiceHandler]]
         server_thread.join()
         FakeTargetServiceHandler.logs = []
         FakeTargetServiceHandler.metrics = []
-        FakeTargetServiceHandler.deploys = []
         FakeTargetServiceHandler.rules = {}
         FakeTargetServiceHandler.rule_queries = {}
-        FakeTargetServiceHandler.tree = {}
         FakeTargetServiceHandler.comparisons = {}
         FakeTargetServiceHandler.archive = {}
         FakeTargetServiceHandler.heads = {}
