@@ -12,6 +12,7 @@ can be decided from.
 from __future__ import annotations
 
 from http import HTTPStatus
+from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
 
@@ -21,10 +22,10 @@ from argus_testkit import (
     Scenario,
     an_error_was_raised,
     attempting,
-    calling,
     the_answer_was,
 )
 from core.models import Ownership, ServiceDependency
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 from service_register import RegistryUnavailable
 from service_register.target_service import (
     DEPENDENCIES_FIELD,
@@ -169,25 +170,25 @@ def test_the_register_carries_where_it_is_and_no_credential() -> None:
 
 @pytest.mark.unit
 def test_the_register_is_configured_by_the_variables_it_always_was(
-    monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path
 ) -> None:
     # The names a deployment already sets, unchanged by the move out of the
     # kernel's `Settings` - a renamed variable is a deployment that silently
     # falls back to its defaults.
     some_base_url = "http://kuki.invalid:8181"
     some_service_path = "/buki/{service}/calls"
+    an_env_file = tmp_path / ".env"
+    an_env_file.write_text(f"SERVICE_REGISTRY_BASE_URL={some_base_url}\n"
+                           f"SERVICE_REGISTRY_SERVICE_PATH={some_service_path}\n",
+                           encoding="utf-8")
 
     Scenario() \
-        .given(
-            calling(lambda: monkeypatch.setenv("SERVICE_REGISTRY_BASE_URL", some_base_url)),
-            calling(lambda: monkeypatch.setenv("SERVICE_REGISTRY_SERVICE_PATH",
-                                               some_service_path))
-        ) \
-        .when(lambda: TargetServiceRegisterSettings()) \
+        .given(an_env_file) \
+        .when(lambda: _settings_read_from(an_env_file).model_dump()) \
         .then(the_answer_was(TargetServiceRegisterSettings(
             service_registry_base_url=some_base_url,
             service_registry_service_path=some_service_path
-        )))
+        ).model_dump()))
 
 
 @pytest.mark.unit
@@ -264,3 +265,24 @@ def _the_url_asked_for(get: Mock, expected: str) -> Assertion[Any]:
         return True
 
     return assertion
+
+
+def _settings_read_from(env_file: Path) -> TargetServiceRegisterSettings:
+    """The register's settings as read from `env_file` alone - everything else
+    inherited, and nothing from the environment the suite runs in."""
+    class ReadFromThatFile(TargetServiceRegisterSettings):
+        model_config = SettingsConfigDict(env_file=env_file)
+
+        @classmethod
+        def settings_customise_sources(cls,
+                                       settings_cls: type[BaseSettings],
+                                       init_settings: PydanticBaseSettingsSource,
+                                       env_settings: PydanticBaseSettingsSource,
+                                       dotenv_settings: PydanticBaseSettingsSource,
+                                       file_secret_settings: PydanticBaseSettingsSource
+                                       ) -> tuple[PydanticBaseSettingsSource, ...]:
+            """What is handed over and what the file says, and never the
+            process's own environment, which would outrank the file."""
+            return init_settings, dotenv_settings
+
+    return ReadFromThatFile()

@@ -31,6 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -42,7 +43,6 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
-    calling,
     dont_care_sleep,
     one_record_was_logged,
     the_answer_was,
@@ -56,6 +56,7 @@ from flag_provider.unleash import (
     UnleashFrontendSettings,
     UnleashSettings,
 )
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 DONT_CARE_BASE_URL = "http://flags.invalid"
 SOME_FRONTEND_TOKEN = "default:production.some-frontend-token"
@@ -1554,9 +1555,7 @@ def test_a_history_that_could_not_be_read_for_whether_anybody_else_changed_a_fla
 
 
 @pytest.mark.unit
-def test_the_provider_is_configured_by_the_variables_it_always_was(
-    monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_provider_is_configured_by_the_variables_it_always_was(tmp_path: Path) -> None:
     # The names a deployment already sets, unchanged by the move out of the
     # kernel's `Settings` - a renamed variable is a deployment that silently
     # falls back to its defaults.
@@ -1566,26 +1565,27 @@ def test_the_provider_is_configured_by_the_variables_it_always_was(
     some_project = "buki-project"
     some_environment = "staging"
     some_actor = "Kuki Buki"
+    an_env_file = tmp_path / ".env"
+    an_env_file.write_text(f"UNLEASH_BASE_URL={some_base_url}\n"
+                           f"UNLEASH_FRONTEND_TOKEN={some_frontend_token}\n"
+                           f"UNLEASH_ADMIN_TOKEN={some_admin_token}\n"
+                           f"UNLEASH_PROJECT={some_project}\n"
+                           f"UNLEASH_ENVIRONMENT={some_environment}\n"
+                           f"UNLEASH_ACTOR={some_actor}\n", encoding="utf-8")
 
     Scenario() \
-        .given(
-            calling(lambda: monkeypatch.setenv("UNLEASH_BASE_URL", some_base_url)),
-            calling(lambda: monkeypatch.setenv("UNLEASH_FRONTEND_TOKEN", some_frontend_token)),
-            calling(lambda: monkeypatch.setenv("UNLEASH_ADMIN_TOKEN", some_admin_token)),
-            calling(lambda: monkeypatch.setenv("UNLEASH_PROJECT", some_project)),
-            calling(lambda: monkeypatch.setenv("UNLEASH_ENVIRONMENT", some_environment)),
-            calling(lambda: monkeypatch.setenv("UNLEASH_ACTOR", some_actor))
-        ) \
-        .when(lambda: (UnleashSettings(), UnleashFrontendSettings())) \
+        .given(an_env_file) \
+        .when(lambda: (_settings_read_from(an_env_file).model_dump(),
+                       _frontend_settings_read_from(an_env_file).model_dump())) \
         .then(the_answer_was((
             UnleashSettings(base_url=some_base_url,
                             frontend_token=some_frontend_token,
                             admin_token=some_admin_token,
                             project=some_project,
                             environment=some_environment,
-                            actor=some_actor),
+                            actor=some_actor).model_dump(),
             UnleashFrontendSettings(base_url=some_base_url,
-                                    frontend_token=some_frontend_token)
+                                    frontend_token=some_frontend_token).model_dump()
         )))
 
 
@@ -1794,3 +1794,45 @@ def _it_failed_the_write(*, known_not_applied: bool,
         return True
 
     return assertion
+
+
+def _settings_read_from(env_file: Path) -> UnleashSettings:
+    """The provider's settings as read from `env_file` alone - everything else
+    inherited, and nothing from the environment the suite runs in."""
+    class ReadFromThatFile(UnleashSettings):
+        model_config = SettingsConfigDict(env_file=env_file)
+
+        @classmethod
+        def settings_customise_sources(cls,
+                                       settings_cls: type[BaseSettings],
+                                       init_settings: PydanticBaseSettingsSource,
+                                       env_settings: PydanticBaseSettingsSource,
+                                       dotenv_settings: PydanticBaseSettingsSource,
+                                       file_secret_settings: PydanticBaseSettingsSource
+                                       ) -> tuple[PydanticBaseSettingsSource, ...]:
+            """What is handed over and what the file says, and never the
+            process's own environment, which would outrank the file."""
+            return init_settings, dotenv_settings
+
+    return ReadFromThatFile()
+
+
+def _frontend_settings_read_from(env_file: Path) -> UnleashFrontendSettings:
+    """The frontend's settings as read from `env_file` alone - everything else
+    inherited, and nothing from the environment the suite runs in."""
+    class ReadFromThatFile(UnleashFrontendSettings):
+        model_config = SettingsConfigDict(env_file=env_file)
+
+        @classmethod
+        def settings_customise_sources(cls,
+                                       settings_cls: type[BaseSettings],
+                                       init_settings: PydanticBaseSettingsSource,
+                                       env_settings: PydanticBaseSettingsSource,
+                                       dotenv_settings: PydanticBaseSettingsSource,
+                                       file_secret_settings: PydanticBaseSettingsSource
+                                       ) -> tuple[PydanticBaseSettingsSource, ...]:
+            """What is handed over and what the file says, and never the
+            process's own environment, which would outrank the file."""
+            return init_settings, dotenv_settings
+
+    return ReadFromThatFile()

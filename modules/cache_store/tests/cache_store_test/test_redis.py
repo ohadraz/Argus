@@ -14,6 +14,7 @@ be spelled as, which fails before anything is asked of any network.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -24,11 +25,11 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
-    calling,
     the_answer_was,
 )
 from cache_store import DiscardUnaccounted, StoreNotReached
 from cache_store.redis import RedisSettings, RedisStore, StoreClient, a_redis_at
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 from redis.exceptions import RedisError
 
 SOME_CACHE_URL = "redis://cache.invalid:6379"
@@ -222,20 +223,18 @@ def test_the_settings_carry_the_endpoint_and_no_credential() -> None:
 
 
 @pytest.mark.unit
-def test_the_store_is_configured_by_the_variable_it_always_was(
-    monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_store_is_configured_by_the_variable_it_always_was(tmp_path: Path) -> None:
     # The name a deployment already sets, unchanged by the move out of the
     # kernel's `Settings` - a renamed variable is a deployment that silently
     # falls back to its default.
     some_cache_url = "redis://kuki.invalid:6380"
+    an_env_file = tmp_path / ".env"
+    an_env_file.write_text(f"CACHE_URL={some_cache_url}\n", encoding="utf-8")
 
     Scenario() \
-        .given(
-            calling(lambda: monkeypatch.setenv("CACHE_URL", some_cache_url))
-        ) \
-        .when(lambda: RedisSettings()) \
-        .then(the_answer_was(RedisSettings(cache_url=some_cache_url)))
+        .given(an_env_file) \
+        .when(lambda: _settings_read_from(an_env_file).model_dump()) \
+        .then(the_answer_was(RedisSettings(cache_url=some_cache_url).model_dump()))
 
 
 @pytest.mark.unit
@@ -366,3 +365,24 @@ def _it_carries_exactly(fields: set[str]) -> Assertion[set[str]]:
         return True
 
     return assertion
+
+
+def _settings_read_from(env_file: Path) -> RedisSettings:
+    """The store's settings as read from `env_file` alone - everything else
+    inherited, and nothing from the environment the suite runs in."""
+    class ReadFromThatFile(RedisSettings):
+        model_config = SettingsConfigDict(env_file=env_file)
+
+        @classmethod
+        def settings_customise_sources(cls,
+                                       settings_cls: type[BaseSettings],
+                                       init_settings: PydanticBaseSettingsSource,
+                                       env_settings: PydanticBaseSettingsSource,
+                                       dotenv_settings: PydanticBaseSettingsSource,
+                                       file_secret_settings: PydanticBaseSettingsSource
+                                       ) -> tuple[PydanticBaseSettingsSource, ...]:
+            """What is handed over and what the file says, and never the
+            process's own environment, which would outrank the file."""
+            return init_settings, dotenv_settings
+
+    return ReadFromThatFile()
