@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from argus_testkit import Assertion
-from core.models import IncidentStatus
+from core.models import IncidentStatus, ThreadMessage
+from incident_record import incident_conversation_over
+from postgres import connect_from_env
 from pydantic import BaseModel
 
+from incident_record_test.framework.builders import EVERY_MESSAGE, SOME_NOW
 from incident_record_test.framework.transactions import Seen
 
 
@@ -23,20 +26,6 @@ def the_account_was_written_inside_the_change(seen: list[Seen],
                 f"as [{status}] where it was written and still as "
                 f"[{IncidentStatus.ACKNOWLEDGED}] anywhere else; it was written "
                 f"{seen}."
-            )
-
-        return True
-
-    return assertion
-
-
-def the_run_is_held(*, expected: bool) -> Assertion[bool]:
-    """Whether this claim still holds its run."""
-    def assertion(held: object) -> bool:
-        if held is not expected:
-            raise AssertionError(
-                f"Expected the run {"still" if expected else "no longer"} held by this "
-                f"claim, got [{held!r}]."
             )
 
         return True
@@ -77,6 +66,40 @@ def each_field_of(model: type[BaseModel]) -> Assertion[tuple[str, ...]]:
                 f"Expected a column for each of [{model.__name__}]'s fields, once; "
                 f"missing {missing}, with no field {unknown}, named more than once "
                 f"{repeated}."
+            )
+
+        return True
+
+    return assertion
+
+
+def nothing_awaits_an_answer() -> Assertion[object]:
+    return these_await_an_answer([])
+
+
+def these_await_an_answer(expected: list[tuple[str, str]]) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        awaiting = [(written.incident_id, written.message.value) for written
+                    in incident_conversation_over(connect_from_env).awaiting_an_answer(
+                        SOME_NOW, EVERY_MESSAGE)]
+
+        if awaiting != expected:
+            raise AssertionError(
+                f"Expected {expected} to await an answer, and {awaiting} did."
+            )
+
+        return True
+
+    return assertion
+
+
+def the_messages_are(expected: list[tuple[str, str]]) -> Assertion[list[ThreadMessage]]:
+    def assertion(messages: list[ThreadMessage]) -> bool:
+        found = [(written.incident_id, written.message.value) for written in messages]
+
+        if found != expected:
+            raise AssertionError(
+                f"Expected the messages {expected}, and they were {found}."
             )
 
         return True

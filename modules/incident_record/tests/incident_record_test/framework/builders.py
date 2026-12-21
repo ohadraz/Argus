@@ -1,5 +1,6 @@
 """Rows these repository suites need to exist before they can read anything, and
-the documents they write into them."""
+the documents they write into them - among them an incident's conversation: its
+messages, the names it is known by, and what a message was understood to mean."""
 
 from __future__ import annotations
 
@@ -9,7 +10,9 @@ from typing import TypedDict, Unpack
 
 import psycopg
 from core import utc_now
+from core.events import MessageUnderstood
 from core.models import (
+    NOTIFICATION_KEY,
     ActionItem,
     ActionItemStatus,
     ActionItemType,
@@ -28,6 +31,7 @@ from core.models import (
     Impact,
     ImpactExtent,
     Lessons,
+    Meaning,
     NoTrigger,
     OpenedPullRequest,
     PostmortemDocument,
@@ -44,10 +48,25 @@ from core.models import (
     Trigger,
     Weighing,
     WhyNoTrigger,
+    a_chat_message,
 )
+from incident_record import ingest_a_message
 from incident_record.repository import incidents
+from postgres import connect_from_env
 
 DONT_CARE_MOMENT = datetime(2026, 10, 11, 14, 3, tzinfo=UTC)
+
+DONT_CARE_ALERT = Alert(service="kuki-service", alert_name="HighErrorRate")
+THE_CHAT_PLATFORM = "Slack"
+SOME_MESSAGE = a_chat_message(THE_CHAT_PLATFORM, "C-some-channel", "1760000100.000200")
+SOME_PERSON = "U-some-person"
+SOME_WORDS = "rolled the flag back by hand, we're fine"
+SOME_MEANING = Meaning.INFORMATION
+# More than any case here has written.
+EVERY_MESSAGE = 10
+# A moment the reader looks at. Whether a message is due depends on when it is
+# to be tried again, not on when it was written.
+SOME_NOW = datetime(2026, 10, 11, 2, 0, tzinfo=UTC)
 
 
 def an_incident_created_for(conn: psycopg.Connection, alert: Alert) -> str:
@@ -304,3 +323,22 @@ def a_lead_weighed_as(standing: Standing | None, effect: str | None) -> Postmort
                           weighing=(Weighing(standing=standing, reason="dont care")
                                     if standing is not None else None),
                           effect=effect)
+
+
+def an_incident_with_a_message() -> str:
+    """An incident, and one message a person wrote in its thread, committed."""
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+
+    ingest_a_message(incident_id, SOME_MESSAGE, SOME_PERSON, SOME_WORDS, connect_from_env)
+
+    return incident_id
+
+
+def an_understanding_in(incident_id: str, meaning: Meaning = SOME_MEANING) -> MessageUnderstood:
+    """SOME_MESSAGE understood to mean `meaning`, told of in this incident."""
+    return MessageUnderstood(incident_id=incident_id, message=SOME_MESSAGE, meaning=meaning)
+
+
+def a_key(monitor: str, key: str) -> Reference:
+    return Reference(source=monitor, kind=NOTIFICATION_KEY, value=key)

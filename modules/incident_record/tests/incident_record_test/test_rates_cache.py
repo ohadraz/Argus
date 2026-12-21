@@ -19,7 +19,7 @@ SOME_RATES = PublishedRates(base=SOME_BASE, on=SOME_DAY,
                             per_unit={"EUR": Decimal("0.92"), "GBP": Decimal("0.79")})
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_rates_kept_are_the_latest_for_their_base() -> None:
     with connect_from_env() as conn:
         cache = rates_cache_on(conn)
@@ -30,7 +30,7 @@ def test_rates_kept_are_the_latest_for_their_base() -> None:
             .then(the_answer_was(SOME_RATES))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_base_never_kept_has_no_rates() -> None:
     with connect_from_env() as conn:
         Scenario() \

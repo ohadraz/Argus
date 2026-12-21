@@ -33,7 +33,6 @@ from read_mcp_client import ReadTier
 
 DONT_CARE_START = datetime(2026, 9, 2, 11, 0, tzinfo=UTC)
 DONT_CARE_END = datetime(2026, 9, 2, 12, 30, tzinfo=UTC)
-DONT_CARE_INCIDENT_ID = "kuki-123"
 DONT_CARE_RULE = "dont-care-rule"
 # What a read that failed says, which nothing here reads.
 SOME_FAILURE = "some failure"

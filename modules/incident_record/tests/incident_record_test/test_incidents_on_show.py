@@ -21,7 +21,7 @@ from incident_record_test.framework.builders import (
 DONT_CARE_ALERT = Alert(service="kuki-service", alert_name="HighErrorRate")
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_there_is_no_current_incident_before_there_has_been_one() -> None:
     with connect_from_env() as conn:
         Scenario() \
@@ -29,7 +29,7 @@ def test_there_is_no_current_incident_before_there_has_been_one() -> None:
             .then(the_answer_was(None))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_the_history_shows_every_incident() -> None:
     with connect_from_env() as conn:
         some_incidents = {an_incident_created_for(conn, DONT_CARE_ALERT),
@@ -40,7 +40,7 @@ def test_the_history_shows_every_incident() -> None:
             .then(_the_incidents_are(some_incidents))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_the_current_incident_is_the_newest_still_running() -> None:
     # Both are still running, so the newer is the one somebody opening Argus is
     # looking for.
@@ -50,10 +50,10 @@ def test_the_current_incident_is_the_newest_still_running() -> None:
 
         Scenario() \
             .when(lambda: incidents_on_show_on(conn).current()) \
-            .then(_the_incident_is(the_newest))
+            .then(_the_current_incident_is(the_newest))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_an_older_incident_is_not_current_where_the_newest_cannot_be_read() -> None:
     # Answering with the older one would say that nothing newer is wrong.
     with connect_from_env() as conn:
@@ -77,7 +77,7 @@ def _the_incidents_are(expected: set[str]) -> Assertion[list[Incident]]:
     return assertion
 
 
-def _the_incident_is(expected: str) -> Assertion[Incident | None]:
+def _the_current_incident_is(expected: str) -> Assertion[Incident | None]:
     def assertion(current: Incident | None) -> bool:
         shown = current.id if current is not None else None
 

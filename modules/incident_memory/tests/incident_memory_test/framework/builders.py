@@ -8,6 +8,10 @@ its caller cares about.
 The incident's identity is fixed too. Every action in one test belongs to one
 incident, and a test that had to thread an id through three builders to say so
 would be about the threading.
+
+Beside them, the keeper both halves of the delivery suite hand the deliverer,
+and the model it embeds with - which the component half also searches the
+store by.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from core import new_id
+from core.embedding import Embedder
 from core.models import (
     REVERT_FEATURE_FLAG,
     ActionIdentity,
@@ -27,7 +32,11 @@ from core.models import (
     Verdict,
     WhatWasTried,
 )
+from core.vector_store import VectorIndex
+from incident_memory.filing import file
+from incident_memory.keeping import Keeper, kept_in
 from incident_memory.records import RememberedIncident
+from postgres import connect_from_env
 
 SOME_INCIDENT = "0f5c4d6e-3a1b-4c2d-8e9f-1a2b3c4d5e6f"
 
@@ -164,3 +173,31 @@ def an_action_on_nothing(verdict: Verdict = Verdict.REFUTED) -> TakenAction:
     use for however determined its outcome was.
     """
     return an_action(subject=None, verdict=verdict)
+
+
+def an_embedder() -> Embedder:
+    """A model with one arrangement instead of weights.
+
+    Every record here is described the same way, so the one text it is given
+    is the one the search asks with.
+    """
+    def embed(texts: list[str], /) -> list[list[float]]:
+        return [[1.0, 0.0, 0.0, 0.0] for _ in texts]
+
+    return embed
+
+
+def a_keeper_in(store: VectorIndex,
+                then_refiling: RememberedIncident | None = None) -> Keeper:
+    """The store's own keeper - and, where asked, the walk refiling the same
+    incident while the record is on its way."""
+    keep = kept_in(store, an_embedder())
+
+    def keeping(record: RememberedIncident) -> None:
+        keep(record)
+
+        if then_refiling is not None:
+            with connect_from_env() as the_walks:
+                file(the_walks, then_refiling)
+
+    return keeping

@@ -6,26 +6,36 @@ with them. A withdrawal sends it out at once and has its changes put back; a
 resolution sends it on to remember and write the incident up, and puts nothing
 back. A plain "no longer wanted" would have to be one of those, and either is
 the wrong one half the time.
+
+And the question the walk asks of its own claim, put to the database that
+holds it: a run is still held while its claim is the one the run is at, and
+no longer once another worker has taken it back.
 """
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
-from core import Holding, RunLost
-from core.models import IncidentStatus
+from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, calling
+from core import Fence, Holding, RunLost, utc_now
+from core.models import Alert, IncidentStatus
 from incident_record.ending import (
     EndedByAPerson,
     StillHeld,
     still_held_via,
     wanted_until_a_person_ends_it,
 )
-
-from incident_record_test.framework.assertions import the_run_is_held
+from incident_record.repository import incidents, runs
+from postgres import connect_from_env
 
 DONT_CARE_INCIDENT_ID = "buki-123"
+
+# The first claim's lease is over before it begins, which is what lets the
+# second claim take the run back; the second's outlasts the test.
+A_LEASE_ALREADY_OVER = timedelta(seconds=-1)
+A_GENEROUS_LEASE = timedelta(minutes=5)
 
 
 @pytest.mark.unit
@@ -141,7 +151,27 @@ def test_a_process_holding_no_run_has_none_to_lose() -> None:
             lambda: still_held_via(_no_connections_at_all, holding)()
         ) \
         .then(
-            the_run_is_held(expected=True)
+            _the_run_is_held(expected=True)
+        )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("taken_back", [False, True], ids=["still-its-claim", "taken-back"])
+def test_a_run_is_still_held_while_its_claim_is_the_one_the_run_is_at(
+    *, taken_back: bool, a_clean_database: None
+) -> None:
+    holding = Holding()
+
+    Scenario() \
+        .given(
+            held := _a_claimed_run(),
+            calling(lambda: _the_run_taken_back(held) if taken_back else None)
+        ) \
+        .when(
+            lambda: _asked_while_holding(holding, held, still_held_via(connect_from_env, holding))
+        ) \
+        .then(
+            _the_run_is_held(expected=not taken_back)
         )
 
 
@@ -189,6 +219,45 @@ def _it_asked_about(asked: list[str], incident_id: str) -> Assertion[bool]:
         if asked != [incident_id]:
             raise AssertionError(
                 f"Expected one question about [{incident_id}], got {asked}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _a_claimed_run() -> Fence:
+    """An incident whose run a worker has claimed, as the claim it holds."""
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, some_alert, at=utc_now())
+        runs.enqueue(conn, incident_id)
+        claimed = runs.claim(conn, "worker-that-was-paused", A_LEASE_ALREADY_OVER)
+        assert claimed is not None
+
+    return Fence(run_id=claimed.id, epoch=claimed.epoch)
+
+
+def _the_run_taken_back(held: Fence) -> None:
+    """Its lease already over, so the next worker to look takes it."""
+    with connect_from_env() as conn:
+        claimed = runs.claim(conn, "worker-that-came-after", A_GENEROUS_LEASE)
+        assert claimed is not None and claimed.id == held.run_id
+
+
+def _asked_while_holding(holding: Holding, held: Fence, still_held: StillHeld) -> bool:
+    with holding.of(held):
+        return still_held()
+
+
+def _the_run_is_held(*, expected: bool) -> Assertion[bool]:
+    """Whether this claim still holds its run."""
+    def assertion(held: object) -> bool:
+        if held is not expected:
+            raise AssertionError(
+                f"Expected the run {"still" if expected else "no longer"} held by this "
+                f"claim, got [{held!r}]."
             )
 
         return True

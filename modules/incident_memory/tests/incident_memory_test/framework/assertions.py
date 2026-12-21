@@ -1,9 +1,16 @@
-"""What the store handed back, and in what order."""
+"""What the store handed back, and in what order - and what waits to be
+delivered."""
 
 from __future__ import annotations
 
 from argus_testkit import Assertion
+from incident_memory.filing import Filed, UnreadableRecord
 from incident_memory.records import RememberedIncident
+
+# Which incidents wait, each with the version waiting - or `CANNOT_BE_READ`
+# where its record could not be.
+type Waiting = list[tuple[str, int | None]]
+CANNOT_BE_READ = None
 
 
 def these_incidents_come_back(expected: list[str]) -> Assertion[list[RememberedIncident]]:
@@ -22,3 +29,23 @@ def these_incidents_come_back(expected: list[str]) -> Assertion[list[RememberedI
         return True
 
     return assertion
+
+
+def these_are_waiting(expected: Waiting) -> Assertion[list[Filed | UnreadableRecord]]:
+    def assertion(found: list[Filed | UnreadableRecord]) -> bool:
+        waiting = _waiting(found)
+
+        if waiting != expected:
+            raise AssertionError(
+                f"Expected {expected} waiting to be delivered, got {waiting}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _waiting(filed: list[Filed | UnreadableRecord]) -> Waiting:
+    return [(one.incident_id, CANNOT_BE_READ) if isinstance(one, UnreadableRecord)
+            else (one.record.incident_id, one.version)
+            for one in filed]

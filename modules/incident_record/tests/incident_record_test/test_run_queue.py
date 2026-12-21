@@ -30,7 +30,7 @@ SOME_OTHER_WORKER = "another-worker"
 A_GENEROUS_LEASE = timedelta(minutes=5)
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_run_waiting_is_claimed_once() -> None:
     with connect_from_env() as conn:
         incident_id = _an_incident_waiting_to_be_walked(conn)
@@ -42,7 +42,7 @@ def test_a_run_waiting_is_claimed_once() -> None:
             .then(_only_the_first_claimed(incident_id))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_run_finished_is_no_longer_its_claims_to_renew() -> None:
     with connect_from_env() as conn:
         _an_incident_waiting_to_be_walked(conn)
@@ -55,7 +55,7 @@ def test_a_run_finished_is_no_longer_its_claims_to_renew() -> None:
             .then(the_answer_was(expected=False))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_walk_that_stopped_escalates_an_incident_still_running() -> None:
     with connect_from_env() as conn:
         incident_id = _an_incident_waiting_to_be_walked(conn)
@@ -68,7 +68,7 @@ def test_a_walk_that_stopped_escalates_an_incident_still_running() -> None:
             ))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_change_is_held_for_the_claim_that_still_holds_the_run() -> None:
     # The write tier's connection says each statement as it goes, as the
     # tier's does: the run is held by the session, not by a transaction.

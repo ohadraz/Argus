@@ -35,7 +35,7 @@ SOME_RECIPE = "some-model lines=60 overlap=10 scope=src"
 ANOTHER_RECIPE = "another-model lines=60 overlap=10 scope=src"
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_repository_nothing_has_been_recorded_about_is_not_there(
     records: psycopg.Connection
 ) -> None:
@@ -47,7 +47,7 @@ def test_a_repository_nothing_has_been_recorded_about_is_not_there(
         .then(_nothing_was_recorded())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_pushed_commit_is_recorded_for_a_repository_never_seen_before(
     records: psycopg.Connection
 ) -> None:
@@ -66,7 +66,7 @@ def test_a_pushed_commit_is_recorded_for_a_repository_never_seen_before(
         )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_second_push_replaces_the_commit_the_first_reported(
     records: psycopg.Connection
 ) -> None:
@@ -82,7 +82,7 @@ def test_a_second_push_replaces_the_commit_the_first_reported(
         .then(_the_pending_commit_is(A_LATER_SHA))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_finished_index_records_the_commit_it_described(
     records: psycopg.Connection
 ) -> None:
@@ -100,7 +100,7 @@ def test_a_finished_index_records_the_commit_it_described(
         )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_finished_index_does_not_disturb_what_the_last_push_reported(
     records: psycopg.Connection
 ) -> None:
@@ -124,7 +124,7 @@ def test_a_finished_index_does_not_disturb_what_the_last_push_reported(
         )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_push_does_not_disturb_what_an_index_described(
     records: psycopg.Connection
 ) -> None:
@@ -144,7 +144,7 @@ def test_a_push_does_not_disturb_what_an_index_described(
         )
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_an_index_that_finished_on_a_repository_never_pushed_is_recorded_too(
     records: psycopg.Connection
 ) -> None:
@@ -158,7 +158,7 @@ def test_an_index_that_finished_on_a_repository_never_pushed_is_recorded_too(
         .then(_the_indexed_commit_is(SOME_SHA))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_an_index_another_recipe_built_is_not_one_this_recipe_built(
     records: psycopg.Connection
 ) -> None:
@@ -172,7 +172,7 @@ def test_an_index_another_recipe_built_is_not_one_this_recipe_built(
         .then(_the_indexed_commit_is(None))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_each_recipe_keeps_the_commit_its_own_index_described(
     records: psycopg.Connection
 ) -> None:
@@ -187,7 +187,7 @@ def test_each_recipe_keeps_the_commit_its_own_index_described(
         .then(_the_indexed_commit_is(SOME_SHA))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_one_repositorys_mark_is_not_anothers(
     records: psycopg.Connection
 ) -> None:

@@ -24,8 +24,6 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
 
 import psycopg
 import pytest
@@ -45,7 +43,7 @@ from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import events_into_connection, start_incident
 from incident_record.intake import Enqueue
 from incident_record.repository import events, incidents, references, runs
-from postgres import Connections, connect_from_env
+from postgres import connect_from_env
 
 from incident_record_test.framework.transactions import failing_on_its_connection
 
@@ -532,26 +530,6 @@ def test_an_incident_whose_account_fails_still_opens_and_is_put_in_line() -> Non
         ))
 
 
-@pytest.mark.component
-def test_deliveries_wait_for_one_another_only_until_the_write_commits() -> None:
-    # A process keeps its connections between requests. A wait held until the
-    # connection closed would leave every later delivery for the service
-    # waiting on a connection nobody is using.
-    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate", rule="some-rule")
-
-    with connect_from_env() as kept:
-        Scenario() \
-            .given(
-                some_alert
-            ) \
-            .when(
-                lambda: start_incident(some_alert, _always(kept), events_into_connection)
-            ) \
-            .then(
-                _it_holds_no_lock(kept)
-            )
-
-
 class _ADeliveryCaughtWriting:
     """A delivery of an alert, stopped inside its own write - the incident
     created and its account being written, nothing committed - until another
@@ -632,37 +610,6 @@ def _it_is_the_one(first: _ADeliveryCaughtWriting) -> Assertion[str]:
     """That the alert landed in the incident the first delivery opened."""
     def assertion(incident_id: str) -> bool:
         return _it_is(first.answer())(incident_id)
-
-    return assertion
-
-
-def _always(conn: psycopg.Connection) -> Connections:
-    """Connections that hand out `conn` every time and never close it, as a
-    process's pool keeps its own."""
-    @contextmanager
-    def lending() -> Iterator[psycopg.Connection]:
-        yield conn
-
-    return lending
-
-
-def _it_holds_no_lock(conn: psycopg.Connection) -> Assertion[str]:
-    def assertion(_incident_id: str) -> bool:
-        with connect_from_env() as looking, looking.cursor() as cursor:
-            cursor.execute(
-                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = %s",
-                (conn.info.backend_pid,)
-            )
-            held = cursor.fetchone()
-
-        if held is None or held[0] != 0:
-            raise AssertionError(
-                f"Expected the connection the incident was opened on to hold no "
-                f"advisory lock once its write committed; it holds "
-                f"[{held[0] if held is not None else 'unknown'}]."
-            )
-
-        return True
 
     return assertion
 

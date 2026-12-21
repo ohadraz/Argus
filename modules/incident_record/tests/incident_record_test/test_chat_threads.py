@@ -62,7 +62,7 @@ def test_a_thread_one_incident_holds_is_that_incidents() -> None:
 
     Scenario() \
         .when(lambda: the_incident_of_thread(names, SOME_THREAD)) \
-        .then(_the_incident_is(SOME_ARGUS_INCIDENT))
+        .then(_the_incident_found_is(SOME_ARGUS_INCIDENT))
 
 
 @pytest.mark.unit
@@ -73,7 +73,7 @@ def test_a_thread_no_incident_holds_is_nobodys() -> None:
 
     Scenario() \
         .when(lambda: the_incident_of_thread(names, SOME_THREAD)) \
-        .then(_the_incident_is(None))
+        .then(_the_incident_found_is(None))
 
 
 @pytest.mark.unit
@@ -84,7 +84,7 @@ def test_a_thread_two_incidents_hold_is_nobodys() -> None:
 
     Scenario() \
         .when(lambda: the_incident_of_thread(names, SOME_THREAD)) \
-        .then(_the_incident_is(None))
+        .then(_the_incident_found_is(None))
 
 
 @pytest.mark.unit
@@ -264,7 +264,7 @@ def _a_conversation(keeping: ThreadMessage | None) -> Any:
     return conversation
 
 
-def _the_incident_is(expected: str | None) -> Assertion[str | None]:
+def _the_incident_found_is(expected: str | None) -> Assertion[str | None]:
     def assertion(incident_id: str | None) -> bool:
         if incident_id != expected:
             raise AssertionError(

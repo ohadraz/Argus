@@ -59,10 +59,10 @@ ANOTHER_EMBEDDING_MODEL = "another-embedding-model"
 # carrying it was brought up through the step and not read as it was stored.
 A_DESCRIPTION_A_STEP_WROTE = "written by the step to the next shape"
 
-type _Waiting = list[Filed | UnreadableRecord]
+type _Undelivered = list[Filed | UnreadableRecord]
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_record_filed_waits_to_be_delivered_whole(records: psycopg.Connection) -> None:
     # Filed and not yet searchable: the store is filled from these rows, so a
     # row that lost part of the record on the way in is a memory of less than
@@ -80,7 +80,7 @@ def test_a_record_filed_waits_to_be_delivered_whole(records: psycopg.Connection)
         .then(_these_wait(the_record, at_version=1))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_the_same_record_filed_again_is_not_a_new_version(records: psycopg.Connection) -> None:
     # A walk that was resumed files its record again. Nothing changed, so
     # nothing is owed the store - a new version here would embed and upsert the
@@ -101,7 +101,7 @@ def test_the_same_record_filed_again_is_not_a_new_version(records: psycopg.Conne
         .then(_nothing_waits())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_record_that_changed_is_a_new_version(records: psycopg.Connection) -> None:
     # Delivered once, then filed again saying something else. The store holds
     # the old record until this one reaches it, so it waits again.
@@ -122,7 +122,7 @@ def test_a_record_that_changed_is_a_new_version(records: psycopg.Connection) -> 
         .then(_these_wait(what_it_says_now, at_version=2))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_record_delivered_at_its_version_waits_no_longer(records: psycopg.Connection) -> None:
     Scenario() \
         .given(
@@ -138,7 +138,7 @@ def test_a_record_delivered_at_its_version_waits_no_longer(records: psycopg.Conn
         .then(_nothing_waits())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_delivery_of_an_older_version_leaves_the_newer_one_waiting(
     records: psycopg.Connection
 ) -> None:
@@ -162,7 +162,7 @@ def test_a_delivery_of_an_older_version_leaves_the_newer_one_waiting(
         .then(_these_wait(what_it_says_now, at_version=2))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_late_mark_for_an_older_version_moves_nothing_back(
     records: psycopg.Connection
 ) -> None:
@@ -188,7 +188,7 @@ def test_a_late_mark_for_an_older_version_moves_nothing_back(
         .then(_nothing_waits())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_record_another_embedding_model_holds_waits_for_this_ones(
     records: psycopg.Connection
 ) -> None:
@@ -210,7 +210,7 @@ def test_a_record_another_embedding_model_holds_waits_for_this_ones(
         .then(_these_wait(the_record, at_version=1))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_mark_for_another_embedding_model_moves_this_ones_nowhere(
     records: psycopg.Connection
 ) -> None:
@@ -235,7 +235,7 @@ def test_a_mark_for_another_embedding_model_moves_this_ones_nowhere(
         .then(_nothing_waits())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_the_oldest_filing_is_handed_over_first(records: psycopg.Connection) -> None:
     # What bounds one pass, and in which order. A deliverer that fell behind by
     # a thousand incidents catches up a batch at a time, rather than embedding
@@ -259,7 +259,7 @@ def test_the_oldest_filing_is_handed_over_first(records: psycopg.Connection) -> 
         .then(_these_wait(a_remembered_incident(filed_first), at_version=1))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_record_a_lost_run_could_not_file_leaves_nothing_to_deliver(
     records: psycopg.Connection
 ) -> None:
@@ -279,7 +279,7 @@ def test_a_record_a_lost_run_could_not_file_leaves_nothing_to_deliver(
         ))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_record_filed_again_in_another_shape_is_a_new_version(
     records: psycopg.Connection
 ) -> None:
@@ -303,7 +303,7 @@ def test_a_record_filed_again_in_another_shape_is_a_new_version(
         .then(_these_wait(the_record, at_version=2))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_record_a_newer_release_filed_waits_for_a_deliverer_that_knows_it(
     records: psycopg.Connection
 ) -> None:
@@ -322,7 +322,7 @@ def test_a_record_a_newer_release_filed_waits_for_a_deliverer_that_knows_it(
         .then(_nothing_waits())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_record_in_an_older_shape_is_brought_up_before_it_is_handed_over(
     records: psycopg.Connection
 ) -> None:
@@ -346,7 +346,7 @@ def test_a_record_in_an_older_shape_is_brought_up_before_it_is_handed_over(
         ))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_record_that_cannot_be_read_is_handed_over_as_what_stopped_it(
     records: psycopg.Connection
 ) -> None:
@@ -364,7 +364,7 @@ def test_a_record_that_cannot_be_read_is_handed_over_as_what_stopped_it(
         .then(_it_could_not_be_read(SOME_INCIDENT))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_record_this_deliverer_parked_waits_no_longer_for_it(
     records: psycopg.Connection
 ) -> None:
@@ -380,7 +380,7 @@ def test_a_record_this_deliverer_parked_waits_no_longer_for_it(
         .then(_nothing_waits())
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_record_another_deliverer_parked_waits_for_this_one(
     records: psycopg.Connection
 ) -> None:
@@ -401,7 +401,7 @@ def test_a_record_another_deliverer_parked_waits_for_this_one(
         .then(_these_wait(the_record, at_version=1))
 
 
-@pytest.mark.component
+@pytest.mark.integration
 def test_a_parked_record_filed_again_waits_again(records: psycopg.Connection) -> None:
     # The record parked is not the record there now, so the deliverer that
     # parked it tries it again.
@@ -433,7 +433,7 @@ def _a_step_writing_the_description(raw: Stored) -> Stored:
     return {**raw, "described_as": A_DESCRIPTION_A_STEP_WROTE}
 
 
-def _these_wait(record: RememberedIncident, at_version: int) -> Assertion[_Waiting]:
+def _these_wait(record: RememberedIncident, at_version: int) -> Assertion[_Undelivered]:
     return all_of(
         _this_many_wait(1),
         _the_record_waiting_is(record),
@@ -441,7 +441,7 @@ def _these_wait(record: RememberedIncident, at_version: int) -> Assertion[_Waiti
     )
 
 
-def _the_filed(waiting: _Waiting) -> list[Filed]:
+def _the_filed(waiting: _Undelivered) -> list[Filed]:
     unreadable = [one for one in waiting if isinstance(one, UnreadableRecord)]
     if unreadable:
         raise AssertionError(f"Expected every record waiting to be read, these were not: "
@@ -450,8 +450,8 @@ def _the_filed(waiting: _Waiting) -> list[Filed]:
     return [one for one in waiting if isinstance(one, Filed)]
 
 
-def _this_many_wait(expected: int) -> Assertion[_Waiting]:
-    def assertion(waiting: _Waiting) -> bool:
+def _this_many_wait(expected: int) -> Assertion[_Undelivered]:
+    def assertion(waiting: _Undelivered) -> bool:
         filed = _the_filed(waiting)
         if len(filed) != expected:
             raise AssertionError(
@@ -464,8 +464,8 @@ def _this_many_wait(expected: int) -> Assertion[_Waiting]:
     return assertion
 
 
-def _the_record_waiting_is(record: RememberedIncident) -> Assertion[_Waiting]:
-    def assertion(waiting: _Waiting) -> bool:
+def _the_record_waiting_is(record: RememberedIncident) -> Assertion[_Undelivered]:
+    def assertion(waiting: _Undelivered) -> bool:
         filed = _the_filed(waiting)
         if not filed or filed[0].record != record:
             raise AssertionError(
@@ -477,8 +477,8 @@ def _the_record_waiting_is(record: RememberedIncident) -> Assertion[_Waiting]:
     return assertion
 
 
-def _it_could_not_be_read(incident_id: str) -> Assertion[_Waiting]:
-    def assertion(waiting: _Waiting) -> bool:
+def _it_could_not_be_read(incident_id: str) -> Assertion[_Undelivered]:
+    def assertion(waiting: _Undelivered) -> bool:
         held = [one.incident_id if isinstance(one, UnreadableRecord) else one
                 for one in waiting]
         if held != [incident_id]:
@@ -492,8 +492,8 @@ def _it_could_not_be_read(incident_id: str) -> Assertion[_Waiting]:
     return assertion
 
 
-def _the_version_waiting_is(version: int) -> Assertion[_Waiting]:
-    def assertion(waiting: _Waiting) -> bool:
+def _the_version_waiting_is(version: int) -> Assertion[_Undelivered]:
+    def assertion(waiting: _Undelivered) -> bool:
         filed = _the_filed(waiting)
         if not filed or filed[0].version != version:
             raise AssertionError(
@@ -519,8 +519,8 @@ def _nothing_is_waiting_in(records: psycopg.Connection) -> Assertion[object]:
     return assertion
 
 
-def _nothing_waits() -> Assertion[_Waiting]:
-    def assertion(waiting: _Waiting) -> bool:
+def _nothing_waits() -> Assertion[_Undelivered]:
+    def assertion(waiting: _Undelivered) -> bool:
         if waiting:
             raise AssertionError(f"Expected nothing waiting to be delivered, got {waiting}.")
 

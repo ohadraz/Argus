@@ -1,13 +1,32 @@
 """What the repository index's suites build to hand the code under test.
 
-Shared because three suites stand in for the same port, and a stand-in written
-three times is three answers to how the embedder's window is counted."""
+The window is shared because three suites stand in for the same port, and a
+stand-in written three times is three answers to how the embedder's window is
+counted."""
 
 from __future__ import annotations
 
 from unittest.mock import Mock, create_autospec
 
 from core.embedding import Fits
+from repository_index.building import IndexSettings
+
+SOME_DIRECTORY = "src/shop"
+DONT_CARE_BRANCH = "main"
+# The most lines a window holds where a file nothing here parses is cut, and
+# the most lines a window repeats of the one before - there, and wherever a
+# Python passage is too long for the embedder. A pair `Settings` would accept,
+# said out loud rather than defaulted, and part of the recipe a build's mark is
+# filed under.
+SOME_MAX_LINES = 60
+SOME_OVERLAP = 10
+# The collection the settings name, which each model's own is named from. Its
+# spelling matters to no case: the store a build is handed is bound to its
+# collection where it is built.
+DONT_CARE_COLLECTION = "repository_index_building_test"
+# The model the settings name. No case loads it - the embedder is always a
+# double - but it is part of the recipe a build's mark is filed under.
+SOME_EMBEDDING_MODEL = "some-embedding-model"
 
 
 def everything_fits() -> Fits:
@@ -39,3 +58,14 @@ def fits_in_weighing(lines: int, heavy: str, as_lines: int) -> Fits:
     ]
 
     return fits
+
+
+def some_build_settings(embedding_model: str = SOME_EMBEDDING_MODEL) -> IndexSettings:
+    return IndexSettings(
+        service_source_paths=SOME_DIRECTORY,
+        deployed_branch=DONT_CARE_BRANCH,
+        repository_index_collection=DONT_CARE_COLLECTION,
+        repository_index_embedding_model=embedding_model,
+        repository_index_max_lines=SOME_MAX_LINES,
+        repository_index_chunk_overlap=SOME_OVERLAP
+    )
