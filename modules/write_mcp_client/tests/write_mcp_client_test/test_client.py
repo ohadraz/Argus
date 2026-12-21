@@ -10,7 +10,7 @@ import pytest
 from argocd_double import HeldByArgoCd, Write, WriteTaken
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.scenario import Scenario, attempting, calling
-from core import Fence, Holding, RunLost, WriteMcpEndpoint, get_settings, parse_iso
+from core import Fence, Holding, RunLost, WriteMcpEndpoint, parse_iso
 from core.models import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
@@ -275,6 +275,12 @@ def a_write_server_for_every_test() -> Iterator[RunningWriteServer]:
 
 
 @pytest.fixture
+def the_server_s_endpoint(a_write_server_for_every_test: RunningWriteServer) -> WriteMcpEndpoint:
+    """Where the module's write server is, for a test to point its client at."""
+    return a_write_server_for_every_test.endpoint
+
+
+@pytest.fixture
 def running_write_mcp_over_a_platform(
     a_write_server_for_every_test: RunningWriteServer
 ) -> Iterator[HeldByArgoCd]:
@@ -294,7 +300,8 @@ def running_write_mcp(a_write_server_for_every_test: RunningWriteServer) -> Iter
 
 @pytest.mark.integration
 def test_a_flag_s_plan_survives_the_wire_and_changes_nothing(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Asked holding no run, because the walk plans before it claims. What comes
     # back is the plan whole: what the flag was found in, and the provider's own
@@ -304,7 +311,7 @@ def test_a_flag_s_plan_survives_the_wire_and_changes_nothing(
             calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(
-            _asking_the_server_as(None, lambda tier: tier.plan_flag(
+            _asking_the_server_as(the_server_s_endpoint, None, lambda tier: tier.plan_flag(
                 SOME_FLAG, enabled=False))
         ) \
         .then(all_of(
@@ -315,7 +322,8 @@ def test_a_flag_s_plan_survives_the_wire_and_changes_nothing(
 
 @pytest.mark.integration
 def test_switching_a_flag_off_reaches_the_provider_through_the_real_write_server(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The whole path in two calls: the typed client, a real MCP round trip for
     # the plan and another for the change made from it, the tool, the admin
@@ -328,7 +336,10 @@ def test_switching_a_flag_off_reaches_the_provider_through_the_real_write_server
             calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(
-            _asking_the_server(lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier)
+            )
         ) \
         .then(all_of(
             the_undo_descriptor_says_it_had_been(enabled=True),
@@ -338,7 +349,8 @@ def test_switching_a_flag_off_reaches_the_provider_through_the_real_write_server
 
 @pytest.mark.integration
 def test_switching_a_flag_on_reaches_the_provider_through_the_real_write_server(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The direction a revert-only write tier could not perform, and the one an
     # incident caused by a flag being switched off needs.
@@ -347,7 +359,10 @@ def test_switching_a_flag_on_reaches_the_provider_through_the_real_write_server(
             calling(_the_provider_holds(running_write_mcp, enabled=False))
         ) \
         .when(
-            _asking_the_server(lambda tier: _setting(SOME_FLAG, enabled=True, tier=tier))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: _setting(SOME_FLAG, enabled=True, tier=tier)
+            )
         ) \
         .then(all_of(
             the_undo_descriptor_says_it_had_been(enabled=False),
@@ -357,7 +372,8 @@ def test_switching_a_flag_on_reaches_the_provider_through_the_real_write_server(
 
 @pytest.mark.integration
 def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_and_is_left_as_set(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Somebody switched it off and back on after the plan read it: the value
     # is what the plan found, and only the history says a person is acting on
@@ -369,9 +385,10 @@ def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_and_is_
             calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(attempting(
-            _asking_the_server(lambda tier: _planned_and_then_toggled_by_somebody(
-                running_write_mcp, tier
-            ))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: _planned_and_then_toggled_by_somebody(running_write_mcp, tier)
+            )
         )) \
         .then(all_of(
             an_error_was_raised(ChangedSince),
@@ -382,7 +399,8 @@ def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_and_is_
 
 @pytest.mark.integration
 def test_reading_flag_changes_reaches_the_provider_through_the_real_write_server(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Asked holding no run, because a read changes nothing a stale walk could
     # get wrong, and is answered without asking after any run.
@@ -394,6 +412,7 @@ def test_reading_flag_changes_reaches_the_provider_through_the_real_write_server
         ) \
         .when(
             _asking_the_server_as(
+                the_server_s_endpoint,
                 None, lambda tier: tier.get_recent_flag_changes(SINCE)
             )
         ) \
@@ -404,7 +423,8 @@ def test_reading_flag_changes_reaches_the_provider_through_the_real_write_server
 
 @pytest.mark.integration
 def test_asking_whether_others_changed_a_flag_reaches_the_provider_through_the_real_write_server(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The question an undo asks before it writes: the typed client, a real MCP
     # round trip, the tool, the provider's own log and the name the server was
@@ -416,8 +436,11 @@ def test_asking_whether_others_changed_a_flag_reaches_the_provider_through_the_r
                                           at=INSIDE_THE_WINDOW))
         ) \
         .when(
-            _asking_the_server_as(None, lambda tier: tier.was_flag_changed_by_others_since(
-                SOME_FLAG, parse_iso(SINCE)))
+            _asking_the_server_as(
+                the_server_s_endpoint,
+                None,
+                lambda tier: tier.was_flag_changed_by_others_since(SOME_FLAG, parse_iso(SINCE))
+            )
         ) \
         .then(
             _the_answer_is(expected=True)
@@ -437,7 +460,8 @@ def _the_answer_is(*, expected: bool | None) -> Assertion[bool | None]:
 
 @pytest.mark.integration
 def test_a_change_the_client_made_can_be_undone_through_the_same_calls(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Undoing a refuted mitigation is the same plan and the same write with the
     # state reversed, which is the only reason one tool serves both directions.
@@ -452,7 +476,7 @@ def test_a_change_the_client_made_can_be_undone_through_the_same_calls(
             calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(
-            _asking_the_server(lambda tier: _undoing(
+            _asking_the_server(the_server_s_endpoint, lambda tier: _undoing(
                 _setting(SOME_FLAG, enabled=False, tier=tier), SOME_FLAG, tier
             ))
         ) \
@@ -463,7 +487,8 @@ def test_a_change_the_client_made_can_be_undone_through_the_same_calls(
 
 @pytest.mark.integration
 def test_restarting_a_service_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The second write, over the same path as the first: the typed client, a
     # real MCP round trip, the tool, the platform adapter, and Argo CD's own
@@ -480,7 +505,7 @@ def test_restarting_a_service_reaches_the_platform_through_the_real_write_server
             calling(lambda: running_write_mcp_over_a_platform.hold(an_application(some_service)))
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.restart_service(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.restart_service(
                 some_service))
         ) \
         .then(all_of(
@@ -497,6 +522,7 @@ def test_restarting_a_service_reaches_the_platform_through_the_real_write_server
 @pytest.mark.parametrize(("ask", "with_an_autoscaler", "planned"), EVERY_PLATFORM_PLAN)
 def test_a_platform_plan_survives_the_wire_and_changes_nothing(
     running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint,
     ask: Callable[[WriteTier], Planned[Any]],
     *, with_an_autoscaler: bool,
     planned: UndoDescriptor
@@ -512,7 +538,7 @@ def test_a_platform_plan_survives_the_wire_and_changes_nothing(
             calling(_an_autoscaler_staged_on(platform, staged=with_an_autoscaler))
         ) \
         .when(
-            _asking_the_server_as(None, ask)
+            _asking_the_server_as(the_server_s_endpoint, None, ask)
         ) \
         .then(all_of(
             _the_plan_is(planned, THE_PLATFORM_S_TIME),
@@ -522,7 +548,8 @@ def test_a_platform_plan_survives_the_wire_and_changes_nothing(
 
 @pytest.mark.integration
 def test_rolling_a_configuration_back_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The third write, and the first that is more than one request. The double
     # refuses a rollback while it still reports syncing itself, so a caller that
@@ -532,7 +559,7 @@ def test_rolling_a_configuration_back_reaches_the_platform_through_the_real_writ
     # rather than assume.
     Scenario() \
         .when(
-            _asking_the_server(_rolling_back)
+            _asking_the_server(the_server_s_endpoint, _rolling_back)
         ) \
         .then(all_of(
             the_platform_stopped_reconciling(running_write_mcp_over_a_platform),
@@ -550,7 +577,8 @@ def test_rolling_a_configuration_back_reaches_the_platform_through_the_real_writ
 
 @pytest.mark.integration
 def test_restoring_a_configuration_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # What a withdrawal does to a rollback, over the same path. Both halves have
     # to arrive: a deployment whose revision is back while the reconciliation
@@ -564,7 +592,7 @@ def test_restoring_a_configuration_reaches_the_platform_through_the_real_write_s
     # the platform refuses another.
     Scenario() \
         .when(
-            _asking_the_server(lambda tier: tier.restore_deployment(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.restore_deployment(
                 _rolled_back_and_landed(running_write_mcp_over_a_platform, tier)))
         ) \
         .then(all_of(
@@ -580,7 +608,8 @@ def test_restoring_a_configuration_reaches_the_platform_through_the_real_write_s
 
 @pytest.mark.integration
 def test_a_rollback_somebody_deployed_over_is_left_as_they_set_it_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The whole path of the question a put-back asks before it writes: the
     # history and the images read through the adapter, against the account the
@@ -592,7 +621,7 @@ def test_a_rollback_somebody_deployed_over_is_left_as_they_set_it_through_the_re
 
     Scenario() \
         .when(
-            _asking_the_server(lambda tier: tier.restore_deployment(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.restore_deployment(
                 _rolled_back_and_then_deployed_over(platform, tier)
             ))
         ) \
@@ -605,7 +634,8 @@ def test_a_rollback_somebody_deployed_over_is_left_as_they_set_it_through_the_re
 
 @pytest.mark.integration
 def test_a_rollback_somebody_deployed_over_since_its_plan_arrives_as_changed_since(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # This action's earlier asking suspended the sync and its answer was lost;
     # somebody has deployed since the plan. The rollback is not made over them,
@@ -616,9 +646,10 @@ def test_a_rollback_somebody_deployed_over_since_its_plan_arrives_as_changed_sin
 
     Scenario() \
         .when(attempting(
-            _asking_the_server(lambda tier: _planned_and_then_deployed_over_after_a_suspension(
-                platform, tier
-            ))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: _planned_and_then_deployed_over_after_a_suspension(platform, tier)
+            )
         )) \
         .then(all_of(
             an_error_was_raised(ChangedSince),
@@ -629,7 +660,8 @@ def test_a_rollback_somebody_deployed_over_since_its_plan_arrives_as_changed_sin
 
 @pytest.mark.integration
 def test_an_unreachable_platform_arrives_as_its_own_type_through_the_client(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The whole of what the typed client owes this change, which is nothing. The
     # refusal's kind is read once, where a tool's reported error becomes an
@@ -643,7 +675,7 @@ def test_an_unreachable_platform_arrives_as_its_own_type_through_the_client(
     Scenario() \
         .when(
             attempting(
-                _asking_the_server(_rolling_back)
+                _asking_the_server(the_server_s_endpoint, _rolling_back)
             )
         ) \
         .then(all_of(_it_came_back_as_an_unreachable_platform()))
@@ -651,14 +683,15 @@ def test_an_unreachable_platform_arrives_as_its_own_type_through_the_client(
 
 @pytest.mark.integration
 def test_scaling_out_from_its_plan_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The count the plan asked for is the count the platform's Deployment now
     # declares, and reconciliation was suspended first - a count left under
     # automated sync is put straight back by the next sync.
     Scenario() \
         .when(
-            _asking_the_server(lambda tier: tier.scale_out(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.scale_out(
                 tier.plan_scale_out(SOME_APPLICATION)))
         ) \
         .then(all_of(
@@ -671,7 +704,8 @@ def test_scaling_out_from_its_plan_reaches_the_platform_through_the_real_write_s
 
 @pytest.mark.integration
 def test_pinning_an_autoscaler_from_its_plan_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The floor the plan raised to is the floor the platform's autoscaler now
     # declares, and reconciliation was suspended first - a floor left under
@@ -683,7 +717,7 @@ def test_pinning_an_autoscaler_from_its_plan_reaches_the_platform_through_the_re
             calling(_an_autoscaler_staged_on(platform, staged=True))
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.pin_autoscaler(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.pin_autoscaler(
                 tier.plan_autoscaler_pin(SOME_APPLICATION)))
         ) \
         .then(all_of(
@@ -695,7 +729,8 @@ def test_pinning_an_autoscaler_from_its_plan_reaches_the_platform_through_the_re
 
 @pytest.mark.integration
 def test_pinning_to_a_card_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The one action whose subject arrives from the caller: which card to hold
     # the pods to was worked out from a placement this tier never saw. So what is
@@ -704,7 +739,7 @@ def test_pinning_to_a_card_reaches_the_platform_through_the_real_write_server(
     # sync is taken off by the next sync.
     Scenario() \
         .when(
-            _asking_the_server(lambda tier: _pinning_to(SOME_CARD, tier))
+            _asking_the_server(the_server_s_endpoint, lambda tier: _pinning_to(SOME_CARD, tier))
         ) \
         .then(all_of(
             _the_platform_selects(running_write_mcp_over_a_platform, SOME_CARD),
@@ -715,7 +750,8 @@ def test_pinning_to_a_card_reaches_the_platform_through_the_real_write_server(
 
 @pytest.mark.integration
 def test_restoring_a_pin_reaches_the_platform_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Driven from a real pin rather than a descriptor written here, for the
     # rollback's reason. And from a deployment that was held to no card, which
@@ -723,7 +759,7 @@ def test_restoring_a_pin_reaches_the_platform_through_the_real_write_server(
     # and a restore that read it as "nothing recorded" would leave the pin on.
     Scenario() \
         .when(
-            _asking_the_server(lambda tier: tier.restore_accelerator_pin(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.restore_accelerator_pin(
                 _pinning_to(SOME_CARD, tier)))
         ) \
         .then(all_of(
@@ -737,7 +773,8 @@ def test_restoring_a_pin_reaches_the_platform_through_the_real_write_server(
 
 @pytest.mark.integration
 def test_a_platform_write_carries_the_action_it_was_made_for_to_the_platform(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The whole path the mark travels: the action the walk acts for, into the
     # call's `_meta` by the client, out of it by the tool, and onto the object
@@ -745,7 +782,7 @@ def test_a_platform_write_carries_the_action_it_was_made_for_to_the_platform(
     # rollback's own merge patch and so what the platform keeps.
     Scenario() \
         .when(
-            _asking_the_server(_rolling_back)
+            _asking_the_server(the_server_s_endpoint, _rolling_back)
         ) \
         .then(
             _every_sync_patch_was_for(running_write_mcp_over_a_platform, SOME_ACTION_ID)
@@ -754,7 +791,8 @@ def test_a_platform_write_carries_the_action_it_was_made_for_to_the_platform(
 
 @pytest.mark.integration
 def test_a_platform_write_made_while_no_action_is_taken_is_refused_and_changes_nothing(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Made, it would be a write on the platform nobody could tell from a
     # person's. Refused as an ordinary refusal - the run is still held, so not a
@@ -762,7 +800,7 @@ def test_a_platform_write_made_while_no_action_is_taken_is_refused_and_changes_n
     # a read, and is answered.
     Scenario() \
         .when(attempting(
-            _asking_the_server_as(THE_RUN_HELD, _rolling_back)
+            _asking_the_server_as(the_server_s_endpoint, THE_RUN_HELD, _rolling_back)
         )) \
         .then(all_of(
             an_error_was_raised(McpToolError),
@@ -889,6 +927,7 @@ def _the_session_was_closed(session: Any) -> Assertion[None]:
                          EVERY_PLATFORM_WRITE_ASKED_AGAIN)
 def test_a_platform_write_asked_again_for_the_same_action_is_answered_as_made_and_writes_nothing(
     running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint,
     plan: Callable[[WriteTier], Planned[Any]],
     write: Callable[[Planned[Any], WriteTier], UndoDescriptor],
     *, with_an_autoscaler: bool,
@@ -906,7 +945,7 @@ def test_a_platform_write_asked_again_for_the_same_action_is_answered_as_made_an
             calling(_an_autoscaler_staged_on(platform, staged=with_an_autoscaler))
         ) \
         .when(
-            _asking_the_server(_asked_twice(platform, plan, write))
+            _asking_the_server(the_server_s_endpoint, _asked_twice(platform, plan, write))
         ) \
         .then(all_of(
             _answered_again_as(planned),
@@ -916,7 +955,8 @@ def test_a_platform_write_asked_again_for_the_same_action_is_answered_as_made_an
 
 @pytest.mark.integration
 def test_a_flag_set_asked_again_for_the_same_action_is_answered_as_made(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The flag's second asking, once the provider has recorded the first under
     # the name Argus writes as. Answered as made, dated by that record rather
@@ -927,7 +967,7 @@ def test_a_flag_set_asked_again_for_the_same_action_is_answered_as_made(
             calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(
-            _asking_the_server(lambda tier: _set_and_asked_again(
+            _asking_the_server(the_server_s_endpoint, lambda tier: _set_and_asked_again(
                 running_write_mcp, THE_FLAG_SET_AND_ASKED_AGAIN, tier
             ))
         ) \
@@ -952,7 +992,8 @@ def _it_came_back_as_an_unreachable_platform() -> Assertion[Exception | None]:
 
 @pytest.mark.integration
 def test_a_change_for_a_claim_the_run_moved_past_arrives_as_a_lost_run_and_changes_nothing(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The walk that made it stops writing on `RunLost`, so the tier's refusal
     # has to reach it as that and not as a tool that broke - and the flag has to
@@ -963,7 +1004,7 @@ def test_a_change_for_a_claim_the_run_moved_past_arrives_as_a_lost_run_and_chang
             calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(attempting(
-            _asking_the_server_as(A_CLAIM_THE_RUN_MOVED_PAST,
+            _asking_the_server_as(the_server_s_endpoint, A_CLAIM_THE_RUN_MOVED_PAST,
                                   lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier))
         )) \
         .then(all_of(
@@ -974,7 +1015,8 @@ def test_a_change_for_a_claim_the_run_moved_past_arrives_as_a_lost_run_and_chang
 
 @pytest.mark.integration
 def test_a_change_made_while_no_run_is_held_is_refused_and_changes_nothing(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # A caller that forgot to say which claim it acts for is a bug, not a walk
     # that lost its run - so it is an ordinary refusal that says it left nothing.
@@ -983,7 +1025,11 @@ def test_a_change_made_while_no_run_is_held_is_refused_and_changes_nothing(
             calling(_the_provider_holds(running_write_mcp, enabled=True))
         ) \
         .when(attempting(
-            _asking_the_server_as(None, lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier))
+            _asking_the_server_as(
+                the_server_s_endpoint,
+                None,
+                lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier)
+            )
         )) \
         .then(all_of(
             an_error_was_raised(McpToolError),
@@ -1347,23 +1393,22 @@ def _answered_as_exactly(expected: UndoDescriptor) -> Assertion[UndoDescriptor]:
     return assertion
 
 
-def _asking_the_server[T](ask: Callable[[WriteTier], T]) -> Callable[[], T]:
+def _asking_the_server[T](endpoint: WriteMcpEndpoint,
+                          ask: Callable[[WriteTier], T]) -> Callable[[], T]:
     """`_asking_the_server_as` the claim that holds the server's run, acting for
     an action, as a walk's worker asks it."""
-    return _asking_the_server_as(THE_RUN_HELD, ask, acting_for=SOME_ACTION_ID)
+    return _asking_the_server_as(endpoint, THE_RUN_HELD, ask, acting_for=SOME_ACTION_ID)
 
 
-def _asking_the_server_as[T](held: Fence | None,
+def _asking_the_server_as[T](endpoint: WriteMcpEndpoint,
+                             held: Fence | None,
                              ask: Callable[[WriteTier], T],
                              acting_for: str | None = None) -> Callable[[], T]:
-    """The write tier, over a session to the subprocess the fixture started,
-    held for one `when` by a process holding `held` - or holding no run, for
-    `None` - and acting for the action `acting_for` names, where it names one.
-
-    Where the subprocess is listening is read through `get_settings` rather than
-    named here, because the fixture is what decides the port - it sets the
-    environment and clears the cache before yielding, and this is the same
-    answer the server resolved from.
+    """The write tier, over a session to the subprocess the fixture started at
+    `endpoint`, held for one `when` by a process holding `held` - or holding no
+    run, for `None` - and acting for the action `acting_for` names, where it
+    names one. The endpoint is handed over rather than left in this process's
+    environment for the client to find.
 
     Closed on the way out, so a test leaves no session and no thread behind it.
     """
@@ -1371,7 +1416,7 @@ def _asking_the_server_as[T](held: Fence | None,
         holding = Holding()
 
         with (
-            write_mcp(WriteMcpEndpoint.of(get_settings()), holding=holding) as tier,
+            write_mcp(endpoint, holding=holding) as tier,
             holding.of(held) if held is not None else nullcontext(),
             holding.acting_for(acting_for) if acting_for is not None else nullcontext()
         ):
@@ -1782,7 +1827,8 @@ WHEN_SOMEBODY_CHANGED_IT_AFTER = WHEN_ARGUS_S_CHANGE_WAS_RECORDED + timedelta(mi
 
 @pytest.mark.integration
 def test_a_flag_still_as_argus_left_it_is_said_so_through_the_real_write_server(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The whole path of the question a resumed walk asks before it watches a
     # flag it did not set: the typed client, a real MCP round trip, the tool,
@@ -1790,12 +1836,15 @@ def test_a_flag_still_as_argus_left_it_is_said_so_through_the_real_write_server(
     # told Argus writes under. A read - the flag is where it was.
     Scenario() \
         .given(
-            the_plan := _asking_the_server(lambda tier: _a_flag_switched_off_by_argus(
-                running_write_mcp, WHEN_ARGUS_S_CHANGE_WAS_RECORDED, tier
-            ))()
+            the_plan := _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: _a_flag_switched_off_by_argus(
+                    running_write_mcp, WHEN_ARGUS_S_CHANGE_WAS_RECORDED, tier
+                )
+            )()
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.flag_still_argus_s(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.flag_still_argus_s(
                 the_plan, _as_recorded_at(the_plan, WHEN_ARGUS_S_CHANGE_WAS_RECORDED)
             ))
         ) \
@@ -1807,21 +1856,25 @@ def test_a_flag_still_as_argus_left_it_is_said_so_through_the_real_write_server(
 
 @pytest.mark.integration
 def test_a_flag_somebody_changed_since_argus_set_it_is_said_so_through_the_real_write_server(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Changed since crosses the wire as itself, with what was found - not as
     # nobody-can-say, and not as a refusal: it is an answer, and the walk
     # escalates on it rather than watch somebody's flag as Argus's.
     Scenario() \
         .given(
-            the_plan := _asking_the_server(lambda tier: _a_flag_switched_off_by_argus(
-                running_write_mcp, WHEN_ARGUS_S_CHANGE_WAS_RECORDED, tier
-            ))(),
+            the_plan := _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: _a_flag_switched_off_by_argus(
+                    running_write_mcp, WHEN_ARGUS_S_CHANGE_WAS_RECORDED, tier
+                )
+            )(),
             calling(_somebody_switched_it(running_write_mcp, enabled=True,
                                           at=WHEN_SOMEBODY_CHANGED_IT_AFTER))
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.flag_still_argus_s(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.flag_still_argus_s(
                 the_plan, _as_recorded_at(the_plan, WHEN_ARGUS_S_CHANGE_WAS_RECORDED)
             ))
         ) \
@@ -1833,19 +1886,20 @@ def test_a_flag_somebody_changed_since_argus_set_it_is_said_so_through_the_real_
 
 @pytest.mark.integration
 def test_a_flag_whose_history_shows_no_change_since_its_plan_is_said_to_be_nobody_s_to_say(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The row says Argus changed the flag, and the provider's history since the
     # plan holds no change at all: the two contradict each other, and the
     # answer crosses the wire as nobody-can-say rather than either of the others.
     Scenario() \
         .given(
-            the_plan := _asking_the_server(lambda tier: _a_flag_planned_off(
+            the_plan := _asking_the_server(the_server_s_endpoint, lambda tier: _a_flag_planned_off(
                 running_write_mcp, tier
             ))()
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.flag_still_argus_s(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.flag_still_argus_s(
                 the_plan, _as_recorded_at(the_plan, WHEN_ARGUS_S_CHANGE_WAS_RECORDED)
             ))
         ) \
@@ -1857,7 +1911,8 @@ def test_a_flag_whose_history_shows_no_change_since_its_plan_is_said_to_be_nobod
 
 @pytest.mark.integration
 def test_a_rollback_still_argus_s_is_said_so_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Driven from a real rollback, for the restore's reason: a descriptor a test
     # invented is one nothing proves the tier would produce. The history and
@@ -1868,12 +1923,13 @@ def test_a_rollback_still_argus_s_is_said_so_through_the_real_write_server(
     Scenario() \
         .given(
             the_rollback_made := _asking_the_server(
+                the_server_s_endpoint,
                 lambda tier: _rolled_back_and_landed(platform, tier)
             )(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.rollback_still_argus_s(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.rollback_still_argus_s(
                 the_rollback_made))
         ) \
         .then(all_of(
@@ -1884,7 +1940,8 @@ def test_a_rollback_still_argus_s_is_said_so_through_the_real_write_server(
 
 @pytest.mark.integration
 def test_a_rollback_somebody_deployed_over_is_said_so_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # A person deployed after Argus's rollback: the answer says what was found,
     # in the words the restore leaves a rollback standing with.
@@ -1893,12 +1950,13 @@ def test_a_rollback_somebody_deployed_over_is_said_so_through_the_real_write_ser
     Scenario() \
         .given(
             the_rollback_made := _asking_the_server(
+                the_server_s_endpoint,
                 lambda tier: _rolled_back_and_then_deployed_over(platform, tier)
             )(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.rollback_still_argus_s(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.rollback_still_argus_s(
                 the_rollback_made))
         ) \
         .then(all_of(
@@ -1909,7 +1967,8 @@ def test_a_rollback_somebody_deployed_over_is_said_so_through_the_real_write_ser
 
 @pytest.mark.integration
 def test_a_scale_out_still_argus_s_is_said_so_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Asked acting for the action that made it, as a resumed walk asks it: the
     # count is the one asked for, and the Deployment carries this action's mark,
@@ -1918,12 +1977,14 @@ def test_a_scale_out_still_argus_s_is_said_so_through_the_real_write_server(
 
     Scenario() \
         .given(
-            the_scale_out_made := _asking_the_server(lambda tier: tier.scale_out(
-                tier.plan_scale_out(SOME_APPLICATION)))(),
+            the_scale_out_made := _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: tier.scale_out(tier.plan_scale_out(SOME_APPLICATION))
+            )(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.scale_out_still_argus_s(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.scale_out_still_argus_s(
                 the_scale_out_made))
         ) \
         .then(all_of(
@@ -1934,7 +1995,8 @@ def test_a_scale_out_still_argus_s_is_said_so_through_the_real_write_server(
 
 @pytest.mark.integration
 def test_an_autoscaler_pin_still_argus_s_is_said_so_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The autoscaler is staged inside the step that pins it: a `calling` step
     # runs after every value in `given` is built, and the pin is one of them.
@@ -1943,13 +2005,16 @@ def test_an_autoscaler_pin_still_argus_s_is_said_so_through_the_real_write_serve
     Scenario() \
         .given(
             the_pin_made := _asking_the_server(
+                the_server_s_endpoint,
                 lambda tier: _an_autoscaler_pinned_on(platform, tier)
             )(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.autoscaler_pin_still_argus_s(
-                the_pin_made))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: tier.autoscaler_pin_still_argus_s(the_pin_made)
+            )
         ) \
         .then(all_of(
             _it_was_found(still_argus_s=True),
@@ -1959,18 +2024,24 @@ def test_an_autoscaler_pin_still_argus_s_is_said_so_through_the_real_write_serve
 
 @pytest.mark.integration
 def test_a_pin_to_a_card_still_argus_s_is_said_so_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
-            the_pin_made := _asking_the_server(lambda tier: _pinning_to(SOME_CARD, tier))(),
+            the_pin_made := _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: _pinning_to(SOME_CARD, tier)
+            )(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.accelerator_pin_still_argus_s(
-                the_pin_made))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: tier.accelerator_pin_still_argus_s(the_pin_made)
+            )
         ) \
         .then(all_of(
             _it_was_found(still_argus_s=True),
@@ -2037,7 +2108,8 @@ THE_FLAG_CHANGE_PLANNED = FlagUndo(flag=SOME_FLAG, was_enabled=True)
 
 @pytest.mark.integration
 def test_a_flag_change_argus_made_from_its_plan_is_found_made_through_the_real_write_server(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # The whole path of the first question a resumed walk asks of a claim: the
     # change made through the real server from its plan, the provider recording
@@ -2048,12 +2120,18 @@ def test_a_flag_change_argus_made_from_its_plan_is_found_made_through_the_real_w
 
     Scenario() \
         .given(
-            the_plan := _asking_the_server(lambda tier: _a_flag_switched_off_by_argus(
-                running_write_mcp, the_change_recorded_at, tier
-            ))()
+            the_plan := _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: _a_flag_switched_off_by_argus(
+                    running_write_mcp, the_change_recorded_at, tier
+                )
+            )()
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.whether_flag_was_made(the_plan))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: tier.whether_flag_was_made(the_plan)
+            )
         ) \
         .then(all_of(
             _it_was_made_as(THE_FLAG_CHANGE_PLANNED),
@@ -2064,7 +2142,8 @@ def test_a_flag_change_argus_made_from_its_plan_is_found_made_through_the_real_w
 
 @pytest.mark.integration
 def test_a_flag_change_nothing_landed_of_is_found_not_made_through_the_real_write_server(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Planned and never written: nothing in the history since the plan, so
     # nothing landed - not made across the wire, not a refusal, carrying nothing,
@@ -2074,12 +2153,15 @@ def test_a_flag_change_nothing_landed_of_is_found_not_made_through_the_real_writ
 
     Scenario() \
         .given(
-            the_plan := _asking_the_server(lambda tier: _a_flag_planned_off(
+            the_plan := _asking_the_server(the_server_s_endpoint, lambda tier: _a_flag_planned_off(
                 running_write_mcp, tier
             ))()
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.whether_flag_was_made(the_plan))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: tier.whether_flag_was_made(the_plan)
+            )
         ) \
         .then(all_of(
             _nothing_landed(left_behind=nothing_left),
@@ -2089,20 +2171,24 @@ def test_a_flag_change_nothing_landed_of_is_found_not_made_through_the_real_writ
 
 @pytest.mark.integration
 def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_through_the_read(
-    running_write_mcp: HeldByUnleash
+    running_write_mcp: HeldByUnleash,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Somebody switched it off and back on after the plan read it: the read
     # refuses as the write refuses, with the write's own type, saying it left
     # nothing - and the flag is as they left it.
     Scenario() \
         .given(
-            the_plan := _asking_the_server(lambda tier: _a_flag_planned_off(
+            the_plan := _asking_the_server(the_server_s_endpoint, lambda tier: _a_flag_planned_off(
                 running_write_mcp, tier
             ))(),
             calling(_somebody_switched_it_off_and_back_on(running_write_mcp))
         ) \
         .when(attempting(
-            _asking_the_server(lambda tier: tier.whether_flag_was_made(the_plan))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: tier.whether_flag_was_made(the_plan)
+            )
         )) \
         .then(all_of(
             an_error_was_raised(ChangedSince),
@@ -2113,7 +2199,8 @@ def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_through
 
 @pytest.mark.integration
 def test_a_rollback_argus_made_from_its_plan_is_found_made_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Made, when the platform's history has this rollback's entry by the account
     # Argus signs in as - dated by that entry, which the platform stamps with its
@@ -2123,12 +2210,16 @@ def test_a_rollback_argus_made_from_its_plan_is_found_made_through_the_real_writ
     Scenario() \
         .given(
             the_plan := _asking_the_server(
+                the_server_s_endpoint,
                 lambda tier: _planned_and_rolled_back(platform, tier)
             )(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.whether_rollback_was_made(the_plan))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: tier.whether_rollback_was_made(the_plan)
+            )
         ) \
         .then(all_of(
             _it_was_made_as(THE_ROLLBACK_PLANNED),
@@ -2139,7 +2230,8 @@ def test_a_rollback_argus_made_from_its_plan_is_found_made_through_the_real_writ
 
 @pytest.mark.integration
 def test_a_scale_out_argus_made_from_its_plan_is_found_made_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Asked acting for the action that made it, as a resumed walk asks it: the
     # count the plan asked for under this action's mark, which travels to the
@@ -2150,14 +2242,17 @@ def test_a_scale_out_argus_made_from_its_plan_is_found_made_through_the_real_wri
 
     Scenario() \
         .given(
-            the_plan := _asking_the_server(lambda tier: _planned_and_made(
+            the_plan := _asking_the_server(the_server_s_endpoint, lambda tier: _planned_and_made(
                 tier.plan_scale_out(SOME_APPLICATION),
                 lambda planned: tier.scale_out(planned)
             ))(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.whether_scale_out_was_made(the_plan))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: tier.whether_scale_out_was_made(the_plan)
+            )
         ) \
         .then(all_of(
             _it_was_made_as(THE_SCALE_OUT_PLANNED),
@@ -2168,21 +2263,24 @@ def test_a_scale_out_argus_made_from_its_plan_is_found_made_through_the_real_wri
 
 @pytest.mark.integration
 def test_an_autoscaler_pin_argus_made_from_its_plan_is_found_made_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
-            the_plan := _asking_the_server(lambda tier: _planned_and_made(
+            the_plan := _asking_the_server(the_server_s_endpoint, lambda tier: _planned_and_made(
                 _an_autoscaler_planned_on(platform, tier),
                 lambda planned: tier.pin_autoscaler(planned)
             ))(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.whether_autoscaler_pin_was_made(
-                the_plan))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: tier.whether_autoscaler_pin_was_made(the_plan)
+            )
         ) \
         .then(all_of(
             _it_was_made_as(THE_AUTOSCALER_PIN_PLANNED),
@@ -2193,21 +2291,24 @@ def test_an_autoscaler_pin_argus_made_from_its_plan_is_found_made_through_the_re
 
 @pytest.mark.integration
 def test_a_pin_to_a_card_argus_made_from_its_plan_is_found_made_through_the_real_write_server(
-    running_write_mcp_over_a_platform: HeldByArgoCd
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     platform = running_write_mcp_over_a_platform
 
     Scenario() \
         .given(
-            the_plan := _asking_the_server(lambda tier: _planned_and_made(
+            the_plan := _asking_the_server(the_server_s_endpoint, lambda tier: _planned_and_made(
                 tier.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD),
                 lambda planned: tier.pin_to_accelerator(planned)
             ))(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(lambda tier: tier.whether_accelerator_pin_was_made(
-                the_plan))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda tier: tier.whether_accelerator_pin_was_made(the_plan)
+            )
         ) \
         .then(all_of(
             _it_was_made_as(THE_ACCELERATOR_PIN_PLANNED),
@@ -2238,6 +2339,7 @@ EVERY_PLATFORM_KIND_PLANNED_AND_ASKED_AFTER = [
 @pytest.mark.parametrize(("plan", "ask"), EVERY_PLATFORM_KIND_PLANNED_AND_ASKED_AFTER)
 def test_a_platform_change_planned_and_never_made_is_found_not_made_through_the_real_write_server(
     running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint,
     plan: Callable[[HeldByArgoCd, WriteTier], Planned[Any]],
     ask: Callable[[Planned[Any], WriteTier], Made[Any] | NotMade[Any]]
 ) -> None:
@@ -2250,11 +2352,13 @@ def test_a_platform_change_planned_and_never_made_is_found_not_made_through_the_
 
     Scenario() \
         .given(
-            the_plan := _asking_the_server_as(None, lambda tier: plan(platform, tier))(),
+            the_plan := _asking_the_server_as(
+                the_server_s_endpoint, None, lambda tier: plan(platform, tier)
+            )(),
             written_by_then := _what_was_written_to(platform)
         ) \
         .when(
-            _asking_the_server(lambda tier: ask(the_plan, tier))
+            _asking_the_server(the_server_s_endpoint, lambda tier: ask(the_plan, tier))
         ) \
         .then(all_of(
             _nothing_landed(left_behind=no_suspension),

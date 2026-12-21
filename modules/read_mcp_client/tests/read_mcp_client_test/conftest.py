@@ -31,7 +31,7 @@ from argocd_double import (
     serving,
 )
 from argus_testkit import InTurn, a_free_port, refuse_the_e2e_stacks_project
-from core import get_settings, parse_iso
+from core import ReadMcpEndpoint, parse_iso
 from mcp.server.streamable_http import CONTENT_TYPE_JSON, CONTENT_TYPE_SSE
 from mcp.types import (
     ClientCapabilities,
@@ -287,10 +287,11 @@ def _served(app: InTurn) -> Generator[str]:
 class RunningReadServer:
     """A read server running in front of the fake Target Service and a
     deployment platform served in turn: `platform` stands for whichever double
-    the test in hand was given, and `port` is where the server listens."""
+    the test in hand was given, and `endpoint` is where a client reaches the
+    server."""
 
     platform: InTurn
-    port: int
+    endpoint: ReadMcpEndpoint
 
 
 @pytest.fixture(scope="session")
@@ -343,10 +344,12 @@ def a_read_server_for_every_test(postgres: None) -> Iterator[RunningReadServer]:
             read_mcp_process = subprocess.Popen([sys.executable, "-m", "apps.read_mcp"],
                                                 env=env)
 
+            endpoint = ReadMcpEndpoint(read_mcp_host=LOOPBACK, read_mcp_port=read_mcp_port,
+                                       read_mcp_url=f"http://{LOOPBACK}:{read_mcp_port}")
+
             try:
-                _wait_for_read_mcp(read_mcp_process,
-                                   f"http://{LOOPBACK}:{read_mcp_port}{MCP_PATH}")
-                yield RunningReadServer(platform=platform, port=read_mcp_port)
+                _wait_for_read_mcp(read_mcp_process, f"{endpoint.read_mcp_url}{MCP_PATH}")
+                yield RunningReadServer(platform=platform, endpoint=endpoint)
             finally:
                 read_mcp_process.terminate()
                 read_mcp_process.wait(timeout=10)
@@ -382,17 +385,7 @@ def running_read_mcp(
     the fake Target Service's handler class so a test can set `.logs`,
     `.metrics`, `.rules`, `.rule_queries`, `.comparisons`, `.archive` and
     `.heads` before calling through the client; all of them are emptied again
-    after it, and the platform behind the server is `argo_cd`'s new one.
-
-    Where the server listens is set in this process's environment for the test,
-    which is where the client reads it from."""
-    # Put back whole on the way out, so a variable that was set before keeps
-    # its value rather than being deleted with the ones set here.
-    the_environment_before = dict(os.environ)
-    os.environ["READ_MCP_HOST"] = LOOPBACK
-    os.environ["READ_MCP_PORT"] = str(a_read_server_for_every_test.port)
-    get_settings.cache_clear()
-
+    after it, and the platform behind the server is `argo_cd`'s new one."""
     try:
         yield FakeTargetServiceHandler
     finally:
@@ -403,9 +396,12 @@ def running_read_mcp(
         FakeTargetServiceHandler.comparisons = {}
         FakeTargetServiceHandler.archive = {}
         FakeTargetServiceHandler.heads = {}
-        os.environ.clear()
-        os.environ.update(the_environment_before)
-        get_settings.cache_clear()
+
+
+@pytest.fixture
+def the_server_s_endpoint(a_read_server_for_every_test: RunningReadServer) -> ReadMcpEndpoint:
+    """Where the suite's read server is, for a test to point its client at."""
+    return a_read_server_for_every_test.endpoint
 
 
 def _wait_for_read_mcp(process: subprocess.Popen[bytes], url: str) -> None:

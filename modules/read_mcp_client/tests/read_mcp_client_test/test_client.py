@@ -125,7 +125,8 @@ EVERY_READ = [
 
 @pytest.mark.integration
 def test_get_log_lines_reaches_the_real_read_mcp_server(
-    running_read_mcp: type[FakeTargetServiceHandler]
+    running_read_mcp: type[FakeTargetServiceHandler],
+    the_server_s_endpoint: ReadMcpEndpoint
 ) -> None:
     some_logs = ["INFO some line", "ERROR another line"]
     the_target_service_has_logs = partial(_the_target_service_has, running_read_mcp)
@@ -135,7 +136,7 @@ def test_get_log_lines_reaches_the_real_read_mcp_server(
             calling(the_target_service_has_logs(some_logs))
         ) \
         .when(
-            _asking_the_server(lambda read: read.get_log_lines())
+            _asking_the_server(the_server_s_endpoint, lambda read: read.get_log_lines())
         ) \
         .then(
             _the_returned_lines_are(some_logs)
@@ -144,7 +145,8 @@ def test_get_log_lines_reaches_the_real_read_mcp_server(
 
 @pytest.mark.integration
 def test_a_log_read_narrowed_to_a_text_reaches_the_real_read_mcp_server_narrowed(
-    running_read_mcp: type[FakeTargetServiceHandler]
+    running_read_mcp: type[FakeTargetServiceHandler],
+    the_server_s_endpoint: ReadMcpEndpoint
 ) -> None:
     # The text crosses the protocol under the name the tool takes it by: under
     # any other, the tier would read the whole log and the caller would take
@@ -162,7 +164,7 @@ def test_a_log_read_narrowed_to_a_text_reaches_the_real_read_mcp_server_narrowed
             ]))
         ) \
         .when(
-            _asking_the_server(lambda read: read.get_log_lines(
+            _asking_the_server(the_server_s_endpoint, lambda read: read.get_log_lines(
                 containing=some_text_only_the_failure_says
             ))
         ) \
@@ -173,7 +175,8 @@ def test_a_log_read_narrowed_to_a_text_reaches_the_real_read_mcp_server_narrowed
 
 @pytest.mark.integration
 def test_both_retrieval_phases_drive_each_other_through_the_client(
-    running_read_mcp: type[FakeTargetServiceHandler]
+    running_read_mcp: type[FakeTargetServiceHandler],
+    the_server_s_endpoint: ReadMcpEndpoint
 ) -> None:
     some_time_the_cause_happened = datetime(2026, 8, 20, 11, 45, 0, tzinfo=UTC)
     some_time_the_error_appeared = some_time_the_cause_happened + timedelta(minutes=1)
@@ -199,7 +202,8 @@ def test_both_retrieval_phases_drive_each_other_through_the_client(
         ) \
         .when(
             _drilling_down_from_metrics_to_logs(
-                some_alert_time, into=_error_rate_above(some_error_rate_threshold)
+                the_server_s_endpoint, some_alert_time,
+                into=_error_rate_above(some_error_rate_threshold)
             )
         ) \
         .then(all_of(
@@ -216,7 +220,10 @@ def test_both_retrieval_phases_drive_each_other_through_the_client(
 
 @pytest.mark.integration
 @pytest.mark.usefixtures("running_read_mcp")
-def test_get_change_events_reaches_the_real_read_mcp_server(argo_cd: HeldByArgoCd) -> None:
+def test_get_change_events_reaches_the_real_read_mcp_server(
+    argo_cd: HeldByArgoCd,
+    the_server_s_endpoint: ReadMcpEndpoint
+) -> None:
     # The whole path, in one call: the typed client, a real MCP round trip, the
     # tool, the port, the Argo CD adapter, and an HTTP response in Argo CD's own
     # shape - with only the server at the far end faked.
@@ -230,7 +237,7 @@ def test_get_change_events_reaches_the_real_read_mcp_server(argo_cd: HeldByArgoC
             ]))
         ) \
         .when(
-            _asking_the_server(lambda read: read.get_change_events(
+            _asking_the_server(the_server_s_endpoint, lambda read: read.get_change_events(
                 SOME_SERVICE,
                 window_start=an_iso_minute(some_deploy_time - timedelta(hours=1)),
                 window_end=an_iso_minute(some_deploy_time + timedelta(hours=1))
@@ -244,7 +251,8 @@ def test_get_change_events_reaches_the_real_read_mcp_server(argo_cd: HeldByArgoC
 @pytest.mark.integration
 @pytest.mark.usefixtures("running_read_mcp")
 def test_argus_s_own_deployments_are_left_out_over_the_real_read_mcp_server(
-    argo_cd: HeldByArgoCd
+    argo_cd: HeldByArgoCd,
+    the_server_s_endpoint: ReadMcpEndpoint
 ) -> None:
     # The whole of how Mitigation stops reading its own rollback as somebody
     # else's change: the client asks, the tier passes the question on, and the
@@ -262,7 +270,7 @@ def test_argus_s_own_deployments_are_left_out_over_the_real_read_mcp_server(
             ]))
         ) \
         .when(
-            _asking_the_server(lambda read: read.get_change_events(
+            _asking_the_server(the_server_s_endpoint, lambda read: read.get_change_events(
                 SOME_SERVICE,
                 window_start=an_iso_minute(some_deploy_time - timedelta(hours=1)),
                 window_end=an_iso_minute(some_deploy_time + timedelta(hours=1)),
@@ -276,7 +284,9 @@ def test_argus_s_own_deployments_are_left_out_over_the_real_read_mcp_server(
 
 @pytest.mark.integration
 def test_one_session_serves_every_call_made_over_it(
-    running_read_mcp: type[FakeTargetServiceHandler], argo_cd: HeldByArgoCd
+    running_read_mcp: type[FakeTargetServiceHandler],
+    argo_cd: HeldByArgoCd,
+    the_server_s_endpoint: ReadMcpEndpoint
 ) -> None:
     """Three tools over one client, which is the whole point of holding one.
 
@@ -299,7 +309,7 @@ def test_one_session_serves_every_call_made_over_it(
             calling(_the_platform_deployed(argo_cd, []))
         ) \
         .when(
-            _asking_the_server(_every_channel_in_turn)
+            _asking_the_server(the_server_s_endpoint, _every_channel_in_turn)
         ) \
         .then(
             _every_call_was_answered()
@@ -308,7 +318,8 @@ def test_one_session_serves_every_call_made_over_it(
 
 @pytest.mark.integration
 def test_the_paging_rules_series_reaches_the_caller_through_the_client(
-    running_read_mcp: type[FakeTargetServiceHandler]
+    running_read_mcp: type[FakeTargetServiceHandler],
+    the_server_s_endpoint: ReadMcpEndpoint
 ) -> None:
     # The rule's uid crosses the protocol one way and its readings cross it
     # back, direction and all - which is the half no unit test reaches: a
@@ -326,7 +337,7 @@ def test_the_paging_rules_series_reaches_the_caller_through_the_client(
             ))
         ) \
         .when(
-            _asking_the_server(lambda read: read.get_metrics_summary(
+            _asking_the_server(the_server_s_endpoint, lambda read: read.get_metrics_summary(
                 window_start=an_iso_minute(some_minute),
                 window_end=an_iso_minute(some_minute + timedelta(minutes=1)),
                 rule=some_rule
@@ -341,7 +352,8 @@ def test_the_paging_rules_series_reaches_the_caller_through_the_client(
 @pytest.mark.integration
 @pytest.mark.usefixtures("running_read_mcp")
 def test_where_the_replicas_run_reaches_the_caller_through_the_client(
-    argo_cd: HeldByArgoCd
+    argo_cd: HeldByArgoCd,
+    the_server_s_endpoint: ReadMcpEndpoint
 ) -> None:
     # A start time crosses the protocol as text and has to come back the moment
     # it was, zone and all: a placement whose start arrived naive could not be
@@ -358,7 +370,10 @@ def test_where_the_replicas_run_reaches_the_caller_through_the_client(
             ))
         ) \
         .when(
-            _asking_the_server(lambda read: read.get_placements(SOME_SERVICE))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda read: read.get_placements(SOME_SERVICE)
+            )
         ) \
         .then(
             _the_placements_are([PodPlacement(
@@ -369,7 +384,8 @@ def test_where_the_replicas_run_reaches_the_caller_through_the_client(
 
 @pytest.mark.integration
 def test_whether_the_branch_contains_a_revision_reaches_the_caller_through_the_client(
-    running_read_mcp: type[FakeTargetServiceHandler]
+    running_read_mcp: type[FakeTargetServiceHandler],
+    the_server_s_endpoint: ReadMcpEndpoint
 ) -> None:
     # Held, rather than the `False` a lost answer would read as: Code-Fix is
     # told the files it reads are not the files that ran only when they are not.
@@ -380,7 +396,7 @@ def test_whether_the_branch_contains_a_revision_reaches_the_caller_through_the_c
             }))
         ) \
         .when(
-            _asking_the_server(lambda read: read.branch_contains_revision(
+            _asking_the_server(the_server_s_endpoint, lambda read: read.branch_contains_revision(
                 SOME_BRANCH, SOME_REVISION
             ))
         ) \
@@ -391,14 +407,18 @@ def test_whether_the_branch_contains_a_revision_reaches_the_caller_through_the_c
 
 @pytest.mark.integration
 def test_where_a_branch_points_reaches_the_caller_through_the_client(
-    running_read_mcp: type[FakeTargetServiceHandler]
+    running_read_mcp: type[FakeTargetServiceHandler],
+    the_server_s_endpoint: ReadMcpEndpoint
 ) -> None:
     Scenario() \
         .given(
             calling(_github_s_heads_are(running_read_mcp, {SOME_BRANCH: SOME_HEAD}))
         ) \
         .when(
-            _asking_the_server(lambda read: read.get_branch_head(SOME_BRANCH))
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda read: read.get_branch_head(SOME_BRANCH)
+            )
         ) \
         .then(
             the_answer_was(SOME_HEAD)
@@ -407,7 +427,8 @@ def test_where_a_branch_points_reaches_the_caller_through_the_client(
 
 @pytest.mark.integration
 def test_the_code_outside_a_patch_reaches_the_caller_through_the_client(
-    running_read_mcp: type[FakeTargetServiceHandler]
+    running_read_mcp: type[FakeTargetServiceHandler],
+    the_server_s_endpoint: ReadMcpEndpoint
 ) -> None:
     # The patch crosses the protocol one way, whole files keyed by path, and the
     # rows and the map of names to files cross it back - the half no unit test
@@ -425,7 +446,7 @@ def test_the_code_outside_a_patch_reaches_the_caller_through_the_client(
             }))
         ) \
         .when(
-            _asking_the_server(lambda read: read.get_code_outside_the_patch(
+            _asking_the_server(the_server_s_endpoint, lambda read: read.get_code_outside_the_patch(
                 {some_ledger: "def record(account, price):\n"
                               "    return replace(account, total=account.total + price, "
                               "month=account.month + price)\n"},
@@ -771,24 +792,23 @@ class _DrillDown(NamedTuple):
     lines: list[str]
 
 
-def _asking_the_server[T](ask: Callable[[ReadTier], T]) -> Callable[[], T]:
-    """The read tier the fixture started, held for one `when`.
-
-    Where the subprocess is listening is read through `get_settings` rather than
-    named here, because the fixture is what decides the port - it sets the
-    environment and clears the cache before yielding, and this is the same
-    answer the server itself resolved from.
+def _asking_the_server[T](endpoint: ReadMcpEndpoint,
+                          ask: Callable[[ReadTier], T]) -> Callable[[], T]:
+    """The read tier the fixture started, held for one `when` over a client
+    pointed at `endpoint`: where the fixture started it, handed over rather than
+    left in this process's environment for the client to find.
 
     Closed on the way out, so a test leaves no session and no thread behind it.
     """
     def step() -> T:
-        with read_mcp(ReadMcpEndpoint.of(get_settings())) as read:
+        with read_mcp(endpoint) as read:
             return ask(read)
 
     return step
 
 
-def _drilling_down_from_metrics_to_logs(alert_time: str,
+def _drilling_down_from_metrics_to_logs(endpoint: ReadMcpEndpoint,
+                                        alert_time: str,
                                         into: Callable[[MetricBucket], bool]
 ) -> Callable[[], _DrillDown]:
     def both_phases(read: ReadTier) -> _DrillDown:
@@ -809,7 +829,7 @@ def _drilling_down_from_metrics_to_logs(alert_time: str,
             )
         )
 
-    return _asking_the_server(both_phases)
+    return _asking_the_server(endpoint, both_phases)
 
 
 def _a_window_anchored_on(onset: str) -> tuple[str, str]:

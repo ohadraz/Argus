@@ -6,7 +6,9 @@ their own and starts a real `write_mcp_server` process pointed at them, so a tes
 can prove `write_mcp_client` reaches a real server without Docker or a real
 provider. `a_world_of_its_own` then gives each test doubles nothing before it
 touched: the server keeps nothing between calls, so new doubles behind it are
-the whole of putting it back to its start.
+the whole of putting it back to its start. Where the server listens is the
+suite's to hand to a client, and nothing of it is written into this process's
+environment.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Generator, Mapping
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -28,7 +30,7 @@ from typing import Final
 from argocd_double import HeldByArgoCd
 from argocd_double import serving as serving_a_platform
 from argus_testkit import InTurn, a_free_port
-from core import get_settings
+from core import WriteMcpEndpoint
 from mcp.server.streamable_http import CONTENT_TYPE_JSON, CONTENT_TYPE_SSE
 from mcp.types import (
     ClientCapabilities,
@@ -105,12 +107,12 @@ def a_provider_as_it_starts() -> HeldByUnleash:
 class RunningWriteServer:
     """A write server running in front of a flag provider and a deployment
     platform, each served in turn: `provider` and `platform` stand for whichever
-    double the test in hand was given. `settings` are the ones a test's own
-    process reads to reach the server, as the server was launched with them."""
+    double the test in hand was given. `endpoint` is where a client reaches the
+    server."""
 
     provider: InTurn
     platform: InTurn
-    settings: Mapping[str, str]
+    endpoint: WriteMcpEndpoint
 
 
 @contextmanager
@@ -136,8 +138,11 @@ def a_running_write_mcp() -> Generator[RunningWriteServer]:
 
     with served(provider) as provider_url, served(platform) as platform_url:
         write_mcp_port = a_free_port()
-        settings = {"WRITE_MCP_HOST": LOOPBACK, "WRITE_MCP_PORT": str(write_mcp_port)}
-        env = os.environ.copy() | settings | the_platform_settings(platform_url)
+        endpoint = WriteMcpEndpoint(write_mcp_host=LOOPBACK, write_mcp_port=write_mcp_port,
+                                    write_mcp_url=f"http://{LOOPBACK}:{write_mcp_port}")
+        env = os.environ.copy() | the_platform_settings(platform_url)
+        env["WRITE_MCP_HOST"] = LOOPBACK
+        env["WRITE_MCP_PORT"] = str(write_mcp_port)
         # Somewhere of its own, so a suite never writes into the repository's
         # telemetry directory.
         telemetry = TemporaryDirectory(prefix="argus-telemetry-", ignore_cleanup_errors=True)
@@ -157,9 +162,8 @@ def a_running_write_mcp() -> Generator[RunningWriteServer]:
         )
 
         try:
-            _wait_for_write_mcp(write_mcp_process,
-                                f"http://{LOOPBACK}:{write_mcp_port}{MCP_PATH}")
-            yield RunningWriteServer(provider=provider, platform=platform, settings=settings)
+            _wait_for_write_mcp(write_mcp_process, f"{endpoint.write_mcp_url}{MCP_PATH}")
+            yield RunningWriteServer(provider=provider, platform=platform, endpoint=endpoint)
         finally:
             write_mcp_process.terminate()
             write_mcp_process.wait(timeout=10)
@@ -171,9 +175,8 @@ def a_world_of_its_own(
     server: RunningWriteServer
 ) -> Generator[tuple[HeldByUnleash, HeldByArgoCd]]:
     """A flag provider and a deployment platform as they start, behind `server`
-    for the length of one test, and the settings that reach the server in this
-    process; and new ones behind it again after, so nothing the test did to them
-    is still answering once it ends.
+    for the length of one test; and new ones behind it again after, so nothing
+    the test did to them is still answering once it ends.
 
     Yields what each holds, so a test can stage what somebody did before calling
     through the client and read back afterwards what it was asked to do.
@@ -181,20 +184,12 @@ def a_world_of_its_own(
     provider, platform = a_provider_as_it_starts(), a_platform_as_it_starts()
     server.provider.stand_for(serving_a_provider(provider))
     server.platform.stand_for(serving_a_platform(platform))
-    # Put back whole on the way out, so a variable that was set before keeps
-    # its value rather than being deleted with the ones set here.
-    the_environment_before = dict(os.environ)
-    os.environ.update(server.settings)
-    get_settings.cache_clear()
 
     try:
         yield provider, platform
     finally:
         server.provider.stand_for(serving_a_provider(a_provider_as_it_starts()))
         server.platform.stand_for(serving_a_platform(a_platform_as_it_starts()))
-        os.environ.clear()
-        os.environ.update(the_environment_before)
-        get_settings.cache_clear()
 
 
 def _wait_for_write_mcp(process: subprocess.Popen[bytes], url: str) -> None:
