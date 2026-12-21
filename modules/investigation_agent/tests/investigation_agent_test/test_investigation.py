@@ -105,6 +105,7 @@ from investigation_agent_test.framework.assertions.conclusions import (
     the_anchor_published_was,
     the_candidates_are_numbered,
     the_candidates_published_are_numbered,
+    the_only_candidate_says,
     the_onset_published_was,
 )
 from investigation_agent_test.framework.builders.budget import (
@@ -2275,7 +2276,7 @@ def test_an_answer_naming_no_explanation_on_the_last_turn_ends_as_running_out() 
         .when(lambda: investigation.investigate()) \
         .then(all_of(
             _the_model_was_asked(investigation.model, times=2),
-            _the_only_candidate_says(the_candidate_says)
+            the_only_candidate_says(the_candidate_says)
         ))
 
 
@@ -4216,7 +4217,7 @@ def test_metrics_that_could_not_be_read_under_an_alert_that_never_said_when_it_f
         ) \
         .then(all_of(
             _the_reads_said_to_have_gone_unanswered(published, "the service's metrics"),
-            _the_only_candidate_says("could not be read"),
+            the_only_candidate_says("could not be read"),
             _the_model_was_never_asked(investigation.model)
         ))
 
@@ -5113,33 +5114,6 @@ def _the_reads_said_to_have_gone_unanswered(
             raise AssertionError(
                 f"Expected {list(what_was_asked)} to have been said to have gone "
                 f"unanswered, got {said}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_only_candidate_says(expected: str) -> Assertion[Findings]:
-    """The one candidate a stopped investigation forms, and what it blames.
-
-    Asserted on the summary because that is the sentence a person picking the
-    incident up reads first, and the two silences this has to keep apart are a
-    phrase apart in it: "no metrics were retrieved" is what an empty answer
-    earns, and a read nobody could take must not borrow it.
-    """
-    def assertion(findings: Findings) -> bool:
-        summaries = [candidate.summary for candidate in findings.candidates]
-
-        if len(summaries) != 1:
-            raise AssertionError(
-                f"Expected one candidate from an investigation that stopped at "
-                f"its first act, got {summaries}."
-            )
-
-        if expected not in summaries[0]:
-            raise AssertionError(
-                f"Expected the candidate to say [{expected}], got [{summaries[0]}]."
             )
 
         return True

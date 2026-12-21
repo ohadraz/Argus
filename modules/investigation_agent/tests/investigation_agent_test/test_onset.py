@@ -14,7 +14,14 @@ from argus_testkit import Assertion, Scenario, all_of
 from core import new_id, to_iso_minute
 from core.anomaly import THE_JUDGED_SIGNALS
 from core.events import IncidentEvent, Narrator
-from core.models import AlarmClaim, EstablishedOnset, Findings, HowTheMinuteIsKnown, RuleReading
+from core.models import (
+    AlarmClaim,
+    EstablishedOnset,
+    Findings,
+    HowTheMinuteIsKnown,
+    MetricBucket,
+    RuleReading,
+)
 from investigation_agent.onset import TheOnset, the_onset_or_an_ending
 
 from investigation_agent_test.framework.assertions.conclusions import (
@@ -23,6 +30,7 @@ from investigation_agent_test.framework.assertions.conclusions import (
     the_anchor_published_was,
     the_candidates_are_numbered,
     the_candidates_published_are_numbered,
+    the_only_candidate_says,
     the_onset_published_was,
 )
 from investigation_agent_test.framework.builders.configuration import some_thresholds
@@ -46,6 +54,11 @@ THE_RULES_SERIES = "rule_reading"
 # The share of answers given confidently while nothing is wrong - the series a
 # quality rule watches, and one that is worse falling.
 SOME_CALM_SHARE = 0.9
+
+# What an undated ending says it was left with, in the words the reader is
+# given. Restated rather than imported, for the reason the series name is.
+NO_MINUTES_WERE_READ = "no metrics were retrieved"
+NO_MINUTE_DEPARTED = "no departure from the service's baseline in the metrics window"
 
 
 @pytest.mark.unit
@@ -221,6 +234,38 @@ def test_a_disproven_alarm_numbers_its_candidate_on_and_says_none_was_formed() -
                 _an_ending_where(the_candidates_are_numbered(some_earlier_candidates + 1)),
                 the_candidates_published_are_numbered(published)
             )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("a_window", "the_candidate_says"), [
+    pytest.param([], NO_MINUTES_WERE_READ, id="no-minutes"),
+    pytest.param(a_steady_window(), NO_MINUTE_DEPARTED, id="minutes-with-no-departure")
+])
+def test_an_undated_ending_says_whether_it_had_minutes_to_judge(
+    a_window: list[MetricBucket],
+    the_candidate_says: str
+) -> None:
+    # Nothing dates the incident and the alert never said when it fired, so the
+    # round ends where it began. Why it ended is the one thing its candidate
+    # tells a person, and the two reasons send them different ways: a read that
+    # answered with no minutes says the metrics are the thing to look at, and
+    # minutes that held no departure say the service looked well while a rule
+    # no window can contradict went off.
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(started_at=None, claim=AlarmClaim.ITS_OWN_FINDING),
+                DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
+                metrics_answered=True, thresholds=some_thresholds(),
+                established_onset=None, narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _an_ending_where(the_only_candidate_says(the_candidate_says))
         )
 
 

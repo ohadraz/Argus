@@ -122,3 +122,31 @@ def the_candidates_published_are_numbered(published: list[IncidentEvent],
         return True
 
     return assertion
+
+
+def the_only_candidate_says(expected: str) -> Assertion[Findings]:
+    """The one candidate a stopped investigation forms, and what it blames.
+
+    Asserted on the summary because that is the sentence a person picking the
+    incident up reads first, and the silences this has to keep apart are a
+    phrase apart in it: "no metrics were retrieved" is what an empty answer
+    earns, a read nobody could take must not borrow it, and minutes that were
+    read and held no departure are neither.
+    """
+    def assertion(findings: Findings) -> bool:
+        summaries = [candidate.summary for candidate in findings.candidates]
+
+        if len(summaries) != 1:
+            raise AssertionError(
+                f"Expected one candidate from an investigation that stopped, got "
+                f"{summaries}."
+            )
+
+        if expected not in summaries[0]:
+            raise AssertionError(
+                f"Expected the candidate to say [{expected}], got [{summaries[0]}]."
+            )
+
+        return True
+
+    return assertion
