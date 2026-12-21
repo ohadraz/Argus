@@ -99,7 +99,7 @@ from core.models.flagged_claim import FlaggedClaim
 from core.models.hypothesis import Hypothesis
 from core.models.incident import Incident, IncidentStanding
 from core.models.incident_status import IncidentStatus
-from core.models.lifespan import Lifespan
+from core.models.lifespan import Lifespan, ReadPagesLife
 from core.models.meaning import Meaning
 from core.models.metrics import (
     RULE_READING_FIELD,
@@ -323,6 +323,7 @@ __all__ = [
     "Leads",
     "Leaves",
     "Lifespan",
+    "ReadPagesLife",
     "Meaning",
     "MetricBucket",
     "DEFAULT_MAX_OUTPUT_TOKENS",

@@ -32,6 +32,7 @@ from core.models import (
     IncidentStanding,
     IncidentStatus,
     Lifespan,
+    ReadPagesLife,
 )
 from incident_record import IncidentNames, incidents_a_page_is_about
 
@@ -190,7 +191,8 @@ def test_a_failing_read_of_the_pages_life_is_raised() -> None:
     # and sent again - a match lost to a blip would be a person's word Argus
     # never heard.
     names = _names_holding({(NOTIFICATION_KEY, SOME_KEY): [_an_incident_during_the_page()]})
-    the_pages_life = Mock(side_effect=_TheLifeUnreadable("unreachable"))
+    the_pages_life = create_autospec(ReadPagesLife, instance=True,
+                                     side_effect=_TheLifeUnreadable("unreachable"))
 
     Scenario() \
         .when(attempting(lambda: incidents_a_page_is_about(names, SOME_PAGE, [SOME_KEY],
@@ -201,7 +203,10 @@ def test_a_failing_read_of_the_pages_life_is_raised() -> None:
 def _the_pages_life() -> Mock:
     """When the page was open, as the platform would say it, counting each
     time it is asked."""
-    return Mock(return_value=THE_PAGES_LIFE)
+    the_pages_life: Mock = create_autospec(ReadPagesLife, instance=True,
+                                           return_value=THE_PAGES_LIFE)
+
+    return the_pages_life
 
 
 def _an_incident(incident_id: str,

@@ -12,7 +12,7 @@ import psycopg
 from alert_source import AlertSource, AlertUnreadable, OnlyResolved
 from chat_platform import ChatDeliveryUnreadable, ChatDeliveryUnverified, ChatPlatformReads
 from core import DatabaseSettings
-from core.models import IncidentStatus, Lifespan, Reference, Report, ReportChannel
+from core.models import IncidentStatus, ReadPagesLife, Reference, Report, ReportChannel
 from core.stored import NewerShape, RowUnreadable
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request, Response
@@ -662,7 +662,7 @@ class _TheOnCallRecord:
     def incidents_a_page_is_about(self,
                                   page: str,
                                   keys: Sequence[str],
-                                  the_pages_life: Callable[[], Lifespan]) -> list[str]:
+                                  the_pages_life: ReadPagesLife) -> list[str]:
         return incidents_a_page_is_about(incident_names_over(self._connections),
                                          page, keys, the_pages_life)
 

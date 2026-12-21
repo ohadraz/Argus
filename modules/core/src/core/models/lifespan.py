@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Protocol
 
 from pydantic import BaseModel
 
@@ -34,3 +35,11 @@ class Lifespan(BaseModel, frozen=True):
             (other.ended_at is None or self.began_at <= other.ended_at)
             and (self.ended_at is None or other.began_at <= self.ended_at)
         )
+
+
+class ReadPagesLife(Protocol):
+    """When an on-call platform's page was open, read only when it is asked
+    for: the read is a call to the platform, made only where an incident holds
+    one of the page's keys."""
+
+    def __call__(self) -> Lifespan: ...

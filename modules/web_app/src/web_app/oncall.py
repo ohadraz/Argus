@@ -15,10 +15,17 @@ Nothing here knows which platform answered. It holds the port.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Protocol
 
-from core.models import ON_CALL_INCIDENT, Lifespan, Reference, Report, ReportChannel
+from core.models import (
+    ON_CALL_INCIDENT,
+    Lifespan,
+    ReadPagesLife,
+    Reference,
+    Report,
+    ReportChannel,
+)
 from incident_record import PersonsEnding
 from oncall_source.platform import (
     Merged,
@@ -42,7 +49,7 @@ class IncidentRecord(Protocol):
     def incidents_a_page_is_about(self,
                                   page: str,
                                   keys: Sequence[str],
-                                  the_pages_life: Callable[[], Lifespan]) -> list[str]:
+                                  the_pages_life: ReadPagesLife) -> list[str]:
         """The Argus incidents the platform's page is about, each once."""
         ...
 

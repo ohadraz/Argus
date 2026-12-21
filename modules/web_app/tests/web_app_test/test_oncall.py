@@ -18,7 +18,6 @@ suite.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import call, create_autospec
@@ -33,7 +32,14 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
-from core.models import ON_CALL_INCIDENT, Lifespan, Reference, Report, ReportChannel
+from core.models import (
+    ON_CALL_INCIDENT,
+    Lifespan,
+    ReadPagesLife,
+    Reference,
+    Report,
+    ReportChannel,
+)
 from incident_record import EndedAsSaid
 from oncall_source import OnCallUnavailable, ReportedIncident
 from oncall_source.platform import (
@@ -276,7 +282,7 @@ def _a_record(about: list[str]) -> Any:
 
     def incidents_a_page_is_about(_page: str,
                                   _keys: list[str],
-                                  the_pages_life: Callable[[], Lifespan]) -> list[str]:
+                                  the_pages_life: ReadPagesLife) -> list[str]:
         the_pages_life()
 
         return about

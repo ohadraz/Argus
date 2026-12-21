@@ -129,6 +129,7 @@ from core.models import (
     Weighing,
     WhatArgusDid,
     a_chat_message,
+    claimed_as_asked,
 )
 from core.replay import CallType, Recorder, ReplayEntry
 from core.stored import NewerShape
@@ -4171,7 +4172,7 @@ def test_a_claim_that_cannot_be_read_is_not_taken_for_no_claim() -> None:
     # the walk to answer.
     repository = a_repository()
     conversations = create_autospec(Conversations, instance=True)
-    claim = Mock(side_effect=lambda fix: fix)
+    claim = create_autospec(claimed_as_asked, side_effect=claimed_as_asked)
 
     def a_claim_a_newer_release_wrote() -> ClaimedFix | None:
         raise NewerShape("shape 2 of [fix-claim], and this reader knows up to 1")
@@ -4239,7 +4240,7 @@ def test_a_claimed_fix_nobody_wants_any_more_is_not_written_again() -> None:
 def test_an_answer_that_writes_nothing_claims_nothing(answering: Callable[[], _Model]) -> None:
     # Nothing is written for either, so there is nothing a step run again would
     # find refused - and a claim would have it propose a fix nobody kept.
-    claim = Mock(side_effect=lambda claimed: claimed)
+    claim = create_autospec(claimed_as_asked, side_effect=claimed_as_asked)
 
     Scenario() \
         .when(
@@ -4267,7 +4268,7 @@ def test_a_head_that_could_not_be_read_asks_nothing_and_raises_as_itself() -> No
     repository = a_repository()
     repository.branch_head.side_effect = RuntimeError("the head could not be read")
     conversations = create_autospec(Conversations, instance=True)
-    claim = Mock(side_effect=lambda claimed: claimed)
+    claim = create_autospec(claimed_as_asked, side_effect=claimed_as_asked)
 
     Scenario() \
         .when(

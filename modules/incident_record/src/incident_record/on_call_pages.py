@@ -16,9 +16,9 @@ which installs no on-call port here.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 
-from core.models import NOTIFICATION_KEY, ON_CALL_INCIDENT, Lifespan
+from core.models import NOTIFICATION_KEY, ON_CALL_INCIDENT, ReadPagesLife
 
 from incident_record.incident_names import IncidentNames
 
@@ -26,7 +26,7 @@ from incident_record.incident_names import IncidentNames
 def incidents_a_page_is_about(names: IncidentNames,
                               page: str,
                               keys: Sequence[str],
-                              the_pages_life: Callable[[], Lifespan]) -> list[str]:
+                              the_pages_life: ReadPagesLife) -> list[str]:
     """The Argus incidents the platform's page `page` is about, each once.
 
     Those an earlier read already linked to it, and those holding one of its

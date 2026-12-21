@@ -29,18 +29,19 @@ class _AssertThat[A]:
     def __init__(self, actual: A) -> None:
         self._actual = actual
 
-    def is_equal_to[R](self, expected: A) -> Assertion[R]:
-        def assertion(_result: R) -> bool:
-            assert self._actual == expected
-            return True
-
-        return assertion
-
     def was_called_with[R](self, *args: object, **kwargs: object) -> Assertion[R]:
         mock = cast(MagicMock, self._actual)
 
         def assertion(_result: R) -> bool:
-            assert mock.call_args == call(*args, **kwargs)
+            expected = call(*args, **kwargs)
+
+            if mock.call_args is None:
+                raise AssertionError(f"Expected a call [{expected}], got none.")
+
+            if mock.call_args != expected:
+                raise AssertionError(f"Expected the last call [{expected}], "
+                                     f"got [{mock.call_args}].")
+
             return True
 
         return assertion
@@ -49,7 +50,9 @@ class _AssertThat[A]:
 def the_result_is[R](expected: R) -> Assertion[R]:
     """What `when` produced, whole."""
     def assertion(result: R) -> bool:
-        assert result == expected
+        if result != expected:
+            raise AssertionError(f"Expected the result [{expected}], got [{result}].")
+
         return True
 
     return assertion
@@ -65,7 +68,11 @@ def the_result_at(field: str, is_: object) -> Assertion[BaseModel]:
     is something mypy will believe of anything.
     """
     def assertion(result: BaseModel) -> bool:
-        assert getattr(result, field) == is_
+        actual = getattr(result, field)
+
+        if actual != is_:
+            raise AssertionError(f"Expected the result's [{field}] to be [{is_}], got [{actual}].")
+
         return True
 
     return assertion
@@ -368,7 +375,9 @@ def the_claim_was_advanced_to[R](expected: ActionProgress,
     carrying `undo_descriptor` - and made at `performed_at`, where a case is
     about the moment; a case that is not compares everything else."""
     def assertion(dont_care_result: R) -> bool:
-        assert state.cursor.hypothesis is not None
+        if state.cursor.hypothesis is None:
+            raise AssertionError("Expected the incident's cursor on a hypothesis, got none.")
+
         made = [(call.args,
                  {name: value for name, value in call.kwargs.items()
                   if performed_at is not None or name != "performed_at"})
