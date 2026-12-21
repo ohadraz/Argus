@@ -27,6 +27,13 @@ from read_mcp_server.window import (
 from read_mcp_server_test.framework.timestamps import an_iso_minute
 
 MINUTES_IN_A_DAY = 24 * 60
+MINUTES_IN_A_MONTH = 30 * MINUTES_IN_A_DAY
+
+# Where the instants a test is given are drawn from: how far back each sits.
+# Named rather than left to the process, so a failure is the same distance
+# back on every run. The minute itself still moves with the clock, and no
+# outcome here depends on it: a day or more back, no window reaches now.
+SOME_SEED = 1
 
 SOME_ALERT_TIME = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
 
@@ -57,7 +64,7 @@ def test_no_alert_time_and_no_window_resolves_to_no_window() -> None:
 def test_a_log_window_spans_the_configured_lookback_and_lookahead() -> None:
     Scenario() \
         .given(
-            some_alert_time := _an_alert_time()
+            some_alert_time := _an_alert_time(seed=SOME_SEED)
         ) \
         .when(
             lambda: resolve_log_window(
@@ -110,7 +117,7 @@ def test_a_log_window_whose_lookahead_runs_past_now_ends_at_now() -> None:
 
 @pytest.mark.unit
 def test_an_explicit_log_window_exactly_on_the_ceiling_is_used_as_given() -> None:
-    some_window_start = _an_alert_time()
+    some_window_start = _an_alert_time(seed=SOME_SEED)
     window_end_exactly_on_the_ceiling = some_window_start + timedelta(
         minutes=CONFIGURED_WINDOWS.log_max_window_minutes
     )
@@ -137,7 +144,7 @@ def test_an_explicit_log_window_exactly_on_the_ceiling_is_used_as_given() -> Non
 
 @pytest.mark.unit
 def test_an_explicit_window_overrides_the_alert_time() -> None:
-    some_alert_time = _an_alert_time()
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
     some_unrelated_window_start = some_alert_time - timedelta(days=1)
     some_unrelated_window_end = some_unrelated_window_start + timedelta(minutes=1)
 
@@ -164,7 +171,7 @@ def test_an_explicit_window_overrides_the_alert_time() -> None:
 
 @pytest.mark.unit
 def test_an_over_span_log_window_is_clamped_forward_from_its_start() -> None:
-    some_window_start = _an_alert_time()
+    some_window_start = _an_alert_time(seed=SOME_SEED)
     window_end_past_the_ceiling = some_window_start + timedelta(
         minutes=CONFIGURED_WINDOWS.log_max_window_minutes + 1
     )
@@ -197,7 +204,7 @@ def test_an_over_span_log_window_is_clamped_forward_from_its_start() -> None:
 def test_a_log_window_with_only_a_start_is_clamped_forward_from_it() -> None:
     Scenario() \
         .given(
-            some_window_start := _an_alert_time()
+            some_window_start := _an_alert_time(seed=SOME_SEED)
         ) \
         .when(
             lambda: resolve_log_window(
@@ -220,7 +227,7 @@ def test_a_log_window_with_only_a_start_is_clamped_forward_from_it() -> None:
 def test_a_log_window_with_only_an_end_is_clamped_back_from_it() -> None:
     Scenario() \
         .given(
-            some_window_end := _an_alert_time()
+            some_window_end := _an_alert_time(seed=SOME_SEED)
         ) \
         .when(
             lambda: resolve_log_window(
@@ -241,7 +248,7 @@ def test_a_log_window_with_only_an_end_is_clamped_back_from_it() -> None:
 
 @pytest.mark.unit
 def test_a_metrics_window_spans_the_metrics_window_on_both_sides_of_the_alert() -> None:
-    some_alert_time = _an_alert_time()
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
     metrics_window = timedelta(minutes=CONFIGURED_WINDOWS.metrics_window_minutes)
 
     Scenario() \
@@ -293,7 +300,7 @@ def test_a_metrics_window_that_runs_past_now_ends_at_now() -> None:
 
 @pytest.mark.unit
 def test_a_metrics_window_wider_than_the_log_ceiling_is_not_clamped() -> None:
-    some_window_start = _an_alert_time()
+    some_window_start = _an_alert_time(seed=SOME_SEED)
     window_end_past_only_the_log_ceiling = some_window_start + timedelta(
         minutes=CONFIGURED_WINDOWS.log_max_window_minutes + 1
     )
@@ -322,7 +329,7 @@ def test_a_metrics_window_wider_than_the_log_ceiling_is_not_clamped() -> None:
 
 @pytest.mark.unit
 def test_an_over_span_metrics_window_is_clamped_to_the_metrics_span() -> None:
-    some_window_start = _an_alert_time()
+    some_window_start = _an_alert_time(seed=SOME_SEED)
     window_end_past_the_metrics_span = some_window_start + timedelta(
         minutes=CONFIGURED_WINDOWS.metrics_window_minutes + 1
     )
@@ -369,11 +376,12 @@ def _a_minute_ago(minutes: int) -> datetime:
     return datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(minutes=minutes)
 
 
-def _an_alert_time() -> datetime:
-    """A random minute-aligned instant, far enough back that no window reaches now.
+def _an_alert_time(*, seed: int) -> datetime:
+    """A minute-aligned instant drawn from `seed`, far enough back that no window
+    reaches now.
 
     Anywhere between a day and a month ago - wider than the widest configured
     span, so a test that does not mean to exercise the "now" bound never
     stumbles into it.
     """
-    return _a_minute_ago(random.randint(MINUTES_IN_A_DAY, 30 * MINUTES_IN_A_DAY))
+    return _a_minute_ago(random.Random(seed).randint(MINUTES_IN_A_DAY, MINUTES_IN_A_MONTH))

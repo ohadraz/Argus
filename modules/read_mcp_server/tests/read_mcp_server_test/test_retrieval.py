@@ -49,6 +49,14 @@ from read_mcp_server.window import RetrievalSettings
 from read_mcp_server_test.framework.timestamps import an_iso_minute
 
 MINUTES_IN_A_DAY = 24 * 60
+MINUTES_IN_A_MONTH = 30 * MINUTES_IN_A_DAY
+
+# Where the instants a test is given are drawn from: how far back an alert
+# sits, and where each minute falls around it. Named rather than left to the
+# process, so a failure is the same arrangement on every run. The minute
+# itself still moves with the clock, and no outcome here depends on it: a day
+# or more back, no window reaches now.
+SOME_SEED = 1
 
 SOME_SERVICE = "kukibuki-service"
 A_CHANGE_MINUTE = "2026-08-20T11:05:00Z"
@@ -90,8 +98,8 @@ def test_get_log_lines_returns_whatever_fetch_returns() -> None:
 
 @pytest.mark.unit
 def test_get_log_lines_windows_around_the_alert_time() -> None:
-    some_alert_time = _an_alert_time()
-    some_timeline = _a_log_timeline_around(some_alert_time)
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
+    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
     some_lines = _some_log_lines_at(some_timeline)
 
     Scenario() \
@@ -115,8 +123,8 @@ def test_get_log_lines_windows_around_the_alert_time() -> None:
 
 @pytest.mark.unit
 def test_get_log_lines_explicit_window_overrides_the_alert_time() -> None:
-    some_alert_time = _an_alert_time()
-    some_timeline = _a_log_timeline_around(some_alert_time)
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
+    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
     some_lines = _some_log_lines_at(some_timeline)
     a_window_start_around_the_too_late_minute = some_timeline.too_late - timedelta(minutes=1)
     a_window_end_around_the_too_late_minute = some_timeline.too_late + timedelta(minutes=1)
@@ -143,8 +151,8 @@ def test_get_log_lines_explicit_window_overrides_the_alert_time() -> None:
 
 @pytest.mark.unit
 def test_get_log_lines_clamps_an_over_span_window_and_reports_it() -> None:
-    some_alert_time = _an_alert_time()
-    some_timeline = _a_log_timeline_around(some_alert_time)
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
+    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
     some_lines = _some_log_lines_at(some_timeline)
     an_over_span_window_end = some_timeline.too_early + timedelta(
         minutes=CONFIGURED_WINDOWS.log_max_window_minutes + 1
@@ -173,8 +181,8 @@ def test_get_log_lines_clamps_an_over_span_window_and_reports_it() -> None:
 
 @pytest.mark.unit
 def test_get_log_lines_drops_lines_with_no_timestamp_when_windowed() -> None:
-    some_alert_time = _an_alert_time()
-    some_timeline = _a_log_timeline_around(some_alert_time)
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
+    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
     some_untimestamped_line = "ERROR target-service: legacy line with no timestamp"
     some_lines = [*_some_log_lines_at(some_timeline), some_untimestamped_line]
 
@@ -202,8 +210,8 @@ def test_get_log_lines_keeps_the_lines_in_the_window_containing_the_text_in_any_
     # The text is asked in a case no line is written in, so a match that minded
     # case would keep nothing; and one line saying it sits outside the window,
     # so narrowing is shown to apply inside the window rather than in its place.
-    some_alert_time = _an_alert_time()
-    some_timeline = _a_log_timeline_around(some_alert_time)
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
+    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
     some_error = "OutOfStockError"
     some_lines = [
         _a_log_line_saying(some_error, at=some_timeline.too_early),
@@ -238,7 +246,7 @@ def test_get_log_lines_keeps_the_lines_in_the_window_containing_the_text_in_any_
 def test_get_log_lines_without_a_window_keeps_only_the_lines_containing_the_text() -> None:
     # With no window, no line is dropped for its timestamp - so the line with
     # none is kept where it says the text, and narrowing alone decides the rest.
-    some_minute = _an_alert_time()
+    some_minute = _an_alert_time(seed=SOME_SEED)
     some_error = "OutOfStockError"
     some_untimestamped_line_saying_it = f"ERROR target-service: legacy {some_error.lower()}"
     some_untimestamped_line = "INFO target-service: legacy line with no timestamp"
@@ -274,8 +282,8 @@ def test_get_log_lines_reports_the_clamp_where_no_line_contains_the_text() -> No
     # the service's, so narrowing never drops it - least of all where nothing
     # matched, since a narrowed read of a shortened window that came back empty
     # is exactly the absence a caller would otherwise take for evidence.
-    some_alert_time = _an_alert_time()
-    some_timeline = _a_log_timeline_around(some_alert_time)
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
+    some_timeline = _a_log_timeline_around(some_alert_time, seed=SOME_SEED)
     some_lines = _some_log_lines_at(some_timeline)
     some_text_no_line_says = "OutOfStockError"
     an_over_span_window_end = some_timeline.too_early + timedelta(
@@ -303,7 +311,7 @@ def test_get_log_lines_reports_the_clamp_where_no_line_contains_the_text() -> No
 
 @pytest.mark.unit
 def test_get_metrics_summary_returns_what_the_source_reports() -> None:
-    some_alert_time = _an_alert_time()
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
     some_buckets = [_a_bucket(some_alert_time), _a_bucket(some_alert_time + timedelta(minutes=1))]
     metrics_source = _a_mock_metrics_source()
 
@@ -329,7 +337,7 @@ def test_get_metrics_summary_asks_the_source_for_the_window_around_the_alert() -
     # The window is the source's to honour, not this function's to filter:
     # Prometheus answers for a window, and asking it for everything to throw
     # most of it away would be six hours of series per question.
-    some_alert_time = _an_alert_time()
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
     the_metrics_window = timedelta(minutes=CONFIGURED_WINDOWS.metrics_window_minutes)
     metrics_source = _a_mock_metrics_source()
 
@@ -356,7 +364,7 @@ def test_get_metrics_summary_asks_the_source_for_the_window_around_the_alert() -
 
 @pytest.mark.unit
 def test_get_metrics_summary_for_a_live_incident_asks_for_the_window_up_to_now() -> None:
-    some_alert_time = _an_alert_time()
+    some_alert_time = _an_alert_time(seed=SOME_SEED)
     the_metrics_window = timedelta(minutes=CONFIGURED_WINDOWS.metrics_window_minutes)
     now_before_the_window_ends = some_alert_time + the_metrics_window - timedelta(minutes=1)
     metrics_source = _a_mock_metrics_source()
@@ -427,7 +435,7 @@ def test_an_unreadable_metrics_source_surfaces_as_a_failure() -> None:
         .when(
             attempting(
                 lambda: get_metrics_summary(
-                    alert_time=an_iso_minute(_an_alert_time()),
+                    alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
                     settings=CONFIGURED_WINDOWS,
                     source=metrics_source,
                     series_of=_a_platform_following_nothing()
@@ -454,7 +462,7 @@ def test_get_metrics_summary_for_a_rule_asks_the_source_for_the_rules_series() -
         ) \
         .when(
             lambda: get_metrics_summary(
-                alert_time=an_iso_minute(_an_alert_time()),
+                alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
                 rule=some_rule,
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
@@ -503,7 +511,7 @@ def test_get_metrics_summary_for_no_rule_asks_for_no_rules_series() -> None:
         ) \
         .when(
             lambda: get_metrics_summary(
-                alert_time=an_iso_minute(_an_alert_time()),
+                alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
                 series_of=_a_platform_following_nothing()
@@ -527,7 +535,7 @@ def test_a_rule_whose_series_cannot_be_followed_reads_the_window_without_it() ->
         ) \
         .when(
             lambda: get_metrics_summary(
-                alert_time=an_iso_minute(_an_alert_time()),
+                alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
                 rule=some_rule,
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
@@ -730,13 +738,13 @@ def _the_buckets_are(expected: list[MetricBucket]) -> Assertion[list[MetricBucke
     return assertion
 
 
-def _an_alert_time() -> datetime:
-    """A random minute-aligned instant, safely in the past.
+def _an_alert_time(*, seed: int) -> datetime:
+    """A minute-aligned instant drawn from `seed`, safely in the past.
 
     Old enough that a window around it cannot be confused with one around now -
     anywhere between a day and a month ago.
     """
-    minutes_ago_way_back = random.randint(MINUTES_IN_A_DAY, 30 * MINUTES_IN_A_DAY)
+    minutes_ago_way_back = random.Random(seed).randint(MINUTES_IN_A_DAY, MINUTES_IN_A_MONTH)
     old_time = datetime.now(UTC) - timedelta(minutes=minutes_ago_way_back)
 
     return old_time.replace(second=0, microsecond=0)
@@ -744,11 +752,13 @@ def _an_alert_time() -> datetime:
 
 def _a_timeline_around(alert_time: datetime,
                        lookback_minutes: int,
-                       lookahead_minutes: int) -> _Timeline:
+                       lookahead_minutes: int,
+                       *, seed: int) -> _Timeline:
     """Four minutes straddling both edges of `[T0 - lookback, T0 + lookahead]`.
 
-    Each offset is random within its band, so a test that passes only because
-    of one particular arrangement of minutes will eventually say so.
+    Each offset is drawn from `seed` anywhere within its band rather than picked
+    by hand, so no test is written around one convenient arrangement of minutes,
+    and the one it was given is the same on every run.
     How far past an edge a minute may sit is derived, not picked: the whole
     timeline has to fit inside the clamp ceiling, or the clamp test would lose
     lines to the ceiling rather than to the behavior it checks.
@@ -757,26 +767,29 @@ def _a_timeline_around(alert_time: datetime,
         CONFIGURED_WINDOWS.log_max_window_minutes - lookback_minutes - lookahead_minutes
     ) // 2
 
+    entropy = random.Random(seed)
+
     def random_minutes_beyond_an_edge() -> int:
-        return random.randint(1, max_minutes_beyond_an_edge)
+        return entropy.randint(1, max_minutes_beyond_an_edge)
 
     return _Timeline(
         too_early=alert_time - timedelta(
             minutes=lookback_minutes + random_minutes_beyond_an_edge()),
         inside_lookback=alert_time - timedelta(
-            minutes=random.randint(1, lookback_minutes - 1)),
+            minutes=entropy.randint(1, lookback_minutes - 1)),
         inside_lookahead=alert_time + timedelta(
-            minutes=random.randint(1, lookahead_minutes - 1)),
+            minutes=entropy.randint(1, lookahead_minutes - 1)),
         too_late=alert_time + timedelta(
             minutes=lookahead_minutes + random_minutes_beyond_an_edge())
     )
 
 
-def _a_log_timeline_around(alert_time: datetime) -> _Timeline:
+def _a_log_timeline_around(alert_time: datetime, *, seed: int) -> _Timeline:
     return _a_timeline_around(
         alert_time,
         lookback_minutes=CONFIGURED_WINDOWS.log_initial_lookback_minutes,
-        lookahead_minutes=CONFIGURED_WINDOWS.log_initial_lookahead_minutes
+        lookahead_minutes=CONFIGURED_WINDOWS.log_initial_lookahead_minutes,
+        seed=seed
     )
 
 
