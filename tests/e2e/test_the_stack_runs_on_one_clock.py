@@ -13,6 +13,9 @@ So this asserts the agreement itself, the rate, and the one consequence two
 databases can show between them: a change the flag provider stamped during an
 incident lands inside the incident Argus's own database stamped. It holds on the
 real clock as well, which is what the paid `e2e` runs on.
+
+And that faking the clock took nothing else from Argus's Postgres: a deadlock
+there is still ended within a second or so of forming, whatever the clock reads.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Final
@@ -31,6 +35,7 @@ from argus_testkit import Assertion, Scenario, all_of, calling, eventually
 from core import the_clock_named_by, utc_now
 from core.models import IncidentStatus
 from flag_provider.unleash import UnleashSettings
+from psycopg.errors import DeadlockDetected
 
 from tests.e2e.framework.argus import (
     DATABASE_URL,
@@ -67,6 +72,14 @@ A_DATE_HEADER_MAY_DIFFER_BY: Final = A_DATABASE_MAY_DIFFER_BY + timedelta(
 # How far the measured rate may stray from the configured one. Two readings a real
 # second apart, each taking some milliseconds to come back, so not exact.
 THE_RATE_MAY_STRAY_BY: Final = 0.2
+
+# How long, in real seconds, a deadlock on Argus's Postgres may stand before it
+# is ended. Postgres looks for one `deadlock_timeout` - a second - after a wait
+# begins, so ten is room for a slow runner and nothing more. When libfaketime
+# handed Postgres the wall's clock inside a wait, the look came as many real
+# seconds late as the simulated clock was ahead: twenty minutes, on a CI shard
+# whose stack had been up for two.
+A_DEADLOCK_IS_ENDED_WITHIN: Final = 10.0
 
 # The provider's records of a flag being switched, which is what Argus's revert is.
 A_FLAG_SWITCHED: Final = ("feature-environment-enabled", "feature-environment-disabled")
@@ -121,6 +134,25 @@ def test_the_stacks_clock_runs_at_the_speed_it_was_given() -> None:
         ) \
         .then(
             _the_rate_is(THE_SPEED)
+        )
+
+
+@pytest.mark.e2e
+def test_a_deadlock_on_argus_postgres_is_ended_within_seconds() -> None:
+    # Two sessions, each holding the lock the other then asks for. Advisory
+    # locks, so no table of Argus's is touched and no case's rows are waited on.
+    some_lock = 7_340_001
+    some_other_lock = 7_340_002
+
+    Scenario() \
+        .given(
+            (some_lock, some_other_lock)
+        ) \
+        .when(
+            lambda: _the_seconds_a_deadlock_stood_between(some_lock, some_other_lock)
+        ) \
+        .then(
+            _it_was_ended_within(A_DEADLOCK_IS_ENDED_WITHIN)
         )
 
 
@@ -194,6 +226,51 @@ def _the_rate_argus_postgres_runs_at_over(real_seconds: float) -> float:
     return (second - first).total_seconds() / (time.monotonic() - real_before)
 
 
+def _the_seconds_a_deadlock_stood_between(one_lock: int, another_lock: int) -> float:
+    """How many real seconds two sessions deadlocked on Argus's Postgres waited
+    before Postgres ended one of them.
+
+    Each takes one lock, then asks for the other's. The one Postgres ends gives
+    its lock up as its transaction fails, and the other is then granted it - so
+    both asks are over once the deadlock is. Where they are not within twice the
+    bound, both are cancelled rather than waited out, so a deadlock nobody ends
+    fails this case and does not hold the run for as long as it stands.
+    """
+    with psycopg.connect(DATABASE_URL) as one, psycopg.connect(DATABASE_URL) as another:
+        try:
+            _takes(one, one_lock)
+            _takes(another, another_lock)
+            started = time.monotonic()
+
+            with ThreadPoolExecutor(max_workers=2) as both:
+                asks = [both.submit(_asks_for, one, another_lock),
+                        both.submit(_asks_for, another, one_lock)]
+                _, standing = wait(asks, timeout=2 * A_DEADLOCK_IS_ENDED_WITHIN)
+
+                if standing:
+                    one.cancel_safe()
+                    another.cancel_safe()
+
+                wait(asks)
+
+            return time.monotonic() - started
+        finally:
+            one.rollback()
+            another.rollback()
+
+
+def _takes(conn: psycopg.Connection, lock: int) -> None:
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (lock,))
+
+
+def _asks_for(conn: psycopg.Connection, lock: int) -> None:
+    """Waits for `lock`, and takes being ended for the deadlock as an answer."""
+    try:
+        _takes(conn, lock)
+    except DeadlockDetected:
+        return
+
+
 def _the_incident_and_its_first_action(incident_id: str) -> tuple[datetime, datetime, datetime]:
     """When Argus's database says the incident began, ended, and was first acted on.
 
@@ -249,6 +326,19 @@ def _the_rate_is(expected: float) -> Assertion[float]:
             raise AssertionError(
                 f"Expected Argus's Postgres to run at [{expected:g}] times real time, "
                 f"and it ran at [{rate:.2f}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_ended_within(seconds: float) -> Assertion[float]:
+    def assertion(stood: float) -> bool:
+        if stood > seconds:
+            raise AssertionError(
+                f"Expected a deadlock on Argus's Postgres to be ended within "
+                f"[{seconds:g}s], and it stood for [{stood:.1f}s]."
             )
 
         return True
