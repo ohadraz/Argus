@@ -15,6 +15,7 @@ nothing.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -83,6 +84,7 @@ from codefix_agent.tools import (
     PATH_ARGUMENT,
     QUERY_ARGUMENT,
     READ_FILE_TOOL,
+    READ_TIER_HELD,
     REF_ARGUMENT,
     SEARCH_BY_MEANING_TOOL,
     SEARCH_TOOL,
@@ -1024,6 +1026,29 @@ def test_the_model_is_told_to_search_before_it_reads() -> None:
             )
         ) \
         .then(_the_model_was_told(model, "search"))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("retrieval", list(CodeSearch))
+def test_the_opening_names_only_the_searches_the_model_is_offered(retrieval: CodeSearch) -> None:
+    # Pointing a model at a search it was not given is the one way to make an
+    # opening message worse than none: it asks for a tool that is not there, is
+    # refused, and has spent a call learning what the message got wrong. And a
+    # search it was given and not told of is one it reaches for last.
+    repository = a_repository()
+    model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
+
+    Scenario() \
+        .when(
+            lambda: propose_fix(
+                DONT_CARE_HYPOTHESIS,
+                DONT_CARE_INCIDENT,
+                settings=some_settings(retrieval=retrieval),
+                conversations=model.conversations,
+                **repository.ports()
+            )
+        ) \
+        .then(_the_opening_named_only_the_searches_held_for(model, retrieval))
 
 
 @pytest.mark.unit
@@ -4750,6 +4775,28 @@ def _the_opening_said_in_order(model: _Model, said: list[str]) -> Assertion[Any]
             raise AssertionError(
                 f"Expected the opening message to say {said} in that order; it "
                 f"said them at {where}, -1 where it did not say one at all."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_opening_named_only_the_searches_held_for(model: _Model,
+                                                  retrieval: CodeSearch) -> Assertion[Any]:
+    """Every way of searching the opening message names is one Code-Fix holds
+    for `retrieval`, and every one it holds is named."""
+    def assertion(_: Any) -> bool:
+        searches = {SEARCH_TOOL, SEARCH_BY_MEANING_TOOL}
+        opening = model.what_it_was_told_first()
+        # By the whole name: one search's name is the start of the other's.
+        named = {tool for tool in searches if re.search(rf"\b{tool}\b", opening)}
+        held = set(READ_TIER_HELD[retrieval]) & searches
+
+        if named != held:
+            raise AssertionError(
+                f"Expected the opening message to name the searches held for "
+                f"[{retrieval}], {sorted(held)}, and it named {sorted(named)}"
             )
 
         return True
