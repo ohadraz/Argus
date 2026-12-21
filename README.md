@@ -21,76 +21,89 @@ This project is the team course project for [The AI Institute](https://www.thein
 
 ## Development conventions: TDD
 
-This project follows strict test-driven development: **tests are a human-owned contract, and AI coding agents are structurally blocked from writing to any `tests/` directory.** Claude Code (or any other AI agent working in this repo) cannot create, edit, or delete files under `tests/`, `modules/*/tests/`, or `benchmark/tests/` - enforced mechanically, not just by convention. An agent proposes a test as text/diff in conversation; a human adds it by hand; only then does the agent implement against it.
+This project follows strict test-driven development: **tests are a human-owned contract, and AI coding agents may not write them.** No agent creates, edits, or deletes files under any `tests/` directory (root `tests/` and every `modules/*/tests/`) or anywhere under `test_support/` - the testkits and every test double, since an agent able to reshape an assertion helper or a double could turn a suite green without the code being right. For Claude Code this is enforced mechanically by a hook (`.claude/hooks/block_test_writes.py`), not just by convention. An agent proposes a test as text in conversation; a human adds it by hand; only then does the agent implement against it.
 
 See [`AGENTS.md`](AGENTS.md) for the full, tool-agnostic policy and its rationale, and [`CLAUDE.md`](CLAUDE.md) for Claude-Code-specific project conventions.
 
 ## Architecture at a glance
 
-- **`web_app`** - the only HTTP surface. Receives the alert webhook on each sender's route, has that sender's adapter behind the `alert_source` port read it into Argus's own domain object (currently: a deterministic Grafana unified-alerting parser), and calls the Orchestrator in-process.
-- **`orchestrator`** - a LangGraph `StateGraph` implementing the incident state machine (`investigating -> mitigating -> resolved`, with `fixing`/`escalated` branches), Postgres-backed and checkpointed.
-- **`investigation_agent`, `mitigation`, `codefix_agent`, `communication`, `postmortem_writing`** - the five delegates, each its own workspace package; the Investigator and Code-Fix are the agents among them.
-- **`core`** - shared domain models, Postgres schema, and configuration.
+Argus runs as several processes, each started by its own composition root in `modules/apps` (`python -m apps.<process>`):
 
-Full component-by-component detail, the data model, the tool-integration strategy, and every locked-in design decision are in [`docs/spec-and-architecture.md`](docs/spec-and-architecture.md).
+- **`web`** - receives alerts (`/webhooks/alerts/<sender>`), code pushes and chat and on-call deliveries, records the incident and queues a run for it, and serves Argus's own incident pages and postmortems.
+- **`worker`** - claims queued runs and walks each incident through the **`orchestrator`**: a LangGraph `StateGraph`, checkpointed in Postgres, that moves an incident from `acknowledged` through `investigating` and `mitigating` to an ending (`mitigated`, `resolved`, `recommended`, `escalated`, `disproven` or `withdrawn`), with a `fixing` step for Code-Fix.
+- **`read_mcp` and `write_mcp`** - the two MCP servers the agents' tools are served from, split by autonomy tier rather than by integration: reads on one, writes on the other.
+- **`relay`**, **`intent_reader`**, **`deliverer`**, **`indexer`** and **`schema`** - posting to the chat, understanding what people reply, carrying what each incident tried into long-term memory, keeping the index of the Target Service's source current, and applying the database schema.
+
+The packages those processes are built from, by role:
+
+- **The agents and delegates** - `investigation_agent`, `codefix_agent`, `mitigation`, `communication`, `postmortem_writing`, plus `message_intent` (the Intent Reader) and `executive_synopsis`.
+- **The tool tiers** - `read_mcp_server`/`read_mcp_client`, `write_mcp_server`/`write_mcp_client`, sharing `mcp_transport`.
+- **Ports, each named for its role with adapters named for the vendor** - `deployment_platform` (Argo CD), `flag_provider` (Unleash), `code_host` (GitHub), `chat_platform` (Slack), `oncall_source` (PagerDuty), `alert_source` and `alerting_platform` (Grafana), `push_source` (GitHub), `metrics_source` (Prometheus), `revenue_source` (Stripe), `exchange_rate_source` (Frankfurter), `pay_band_source` (BambooHR), `cache_store` (Redis), `log_source`, `service_register`, and the model, vector-store and embedding adapters `llm_anthropic`, `vector_store_qdrant`, `embedding_fastembed`.
+- **Records and memory** - `postgres` (connections and the Alembic schema), `incident_record`, `incident_memory`, `repository_index`.
+- **Saying and costing** - `narration`, `postmortem_rendering`, `incident_cost`.
+- **The kernel and shared plumbing** - `core` (domain models, the ports for the model, vector store and embedder, settings), `http_applying`, `telemetry`.
+
+What every module and test double is for, and the rule each boundary holds, is in [`docs/workspace-map.md`](docs/workspace-map.md). Component-by-component detail, the data model, the tool-integration strategy, and every locked-in design decision are in [`docs/spec-and-architecture.md`](docs/spec-and-architecture.md).
 
 ## Repository structure
 
-This is a [`uv` workspace](https://docs.astral.sh/uv/concepts/workspaces/) - each module under `modules/` is an independently versioned package with its own `pyproject.toml`:
+This is a [`uv` workspace](https://docs.astral.sh/uv/concepts/workspaces/) - each member under `modules/` and `test_support/` is an independently versioned package with its own `pyproject.toml`, resolved together by one `uv.lock`:
 
 ```
-modules/
-├── core/                 # shared models, Postgres schema, config
-├── web_app/              # HTTP surface: alert webhook
-├── orchestrator/         # LangGraph StateGraph, incident FSM
-├── investigation_agent/
-├── mitigation/
-├── codefix_agent/
-├── communication/
-└── postmortem_writing/
+modules/                        # Argus itself: the packages above, each with its own tests/
+test_support/                   # the testkits and every test double - dev dependencies only
 
 tests/
-├── e2e/                  # full stack via docker-compose
-├── integration/          # cross-module, against postgres and the doubles
-├── contract/             # each double against the party it stands in for
-└── eval/                 # the model's answers judged, the recorded fixes graded
+├── e2e/                        # full stack via docker-compose
+├── integration/                # cross-module, against postgres and the doubles
+├── contract/                   # each double against the party it stands in for
+├── eval/                       # the model's answers judged, the recorded fixes graded
+└── scripts/                    # the suites of the scripts under scripts/
 
 docs/spec-and-architecture.md   # the spec - source of truth
+docs/workspace-map.md           # every module, port, adapter and boundary
+docs/failure-modes-backlog.md   # which kinds of incident Argus handles, and which to build next
 openspec/                       # change proposals, design docs, delta specs
+scripts/                        # guards and stack helpers the nox sessions run
+noxfile.py                      # every task: lint, typecheck, guards, suites, stacks
 ```
 
 ## Getting started
 
-**Prerequisites:** Python 3.14, [`uv`](https://docs.astral.sh/uv/), Docker, and Google Chrome for `web_app`'s own tests.
+**Prerequisites:** Python 3.14, [`uv`](https://docs.astral.sh/uv/), Docker, and Google Chrome for `web_app`'s own tests. The stack and several suites also need the demo Target Service, [`Argus-Demo-Target-App`](https://github.com/ohadraz/Argus-Demo-Target-App), checked out beside this repository (`../Argus-Demo-Target-App`).
 
 ```bash
 uv sync --all-packages
+cp .env.example .env    # then fill in the secrets at its top
 ```
 
-Run the full end-to-end suite (brings up Postgres and `web_app`, runs the tests, tears both down):
+Run the end-to-end suite for free - the whole docker-compose stack, including the Target Environment, with every model answer replayed from a committed recording (what CI runs on every push):
 
 ```bash
-uv run python -m nox -s e2e
+uv run python -m nox -s "e2e_replay(mode='both')"
+```
+
+Watch Argus work: `stack_replay` brings up the same replaying stack and holds it open. Stage a scenario on the shop's console at http://localhost:8080 and follow Argus walking it on its recorded answers at http://localhost:8000. Enter brings it down.
+
+```bash
+uv run python -m nox -s stack_replay
 ```
 
 Other useful sessions - `uv run python -m nox --list` shows the full set:
 
 ```bash
-uv run python -m nox -s lint              # ruff, whole repo
-uv run python -m nox -s typecheck         # mypy --strict, modules/ and tests/
+uv run python -m nox -s unit                # every unit test, one process, no containers
 uv run python -m nox -s "test_module(module='<name>')"  # one module's unit, component and integration tests
-uv run python -m nox -s guard_e2e_boundary             # enforces e2e-test placement rules
+uv run python -m nox -s test_all            # every module's full suite
+uv run python -m nox -s lint                # ruff, whole repo
+uv run python -m nox -s typecheck           # mypy (strict), modules/, test_support/ and tests/
+uv run python -m nox -s guard_layering      # module boundaries: import-linter plus the repo's own checks
+uv run python -m nox -s guard_e2e_boundary  # enforces e2e-test placement rules
+uv run python -m nox -s schema              # applies the schema to a development database - drops it first
 ```
+
+`nox -s e2e` and `nox -s stack` run the same suite and stack against the **real** Anthropic API, Slack and GitHub: they need those credentials in `.env` and spend tokens on every incident.
 
 ## Configuration
 
-Argus reads its Postgres connection from the environment (see `core/config.py`):
-
-| Variable | Default |
-|---|---|
-| `DATABASE_USER` | `argus` |
-| `DATABASE_PASSWORD` | `argus` |
-| `DATABASE_HOST` | `localhost` |
-| `DATABASE_PORT` | `5432` |
-
-Defaults match the local `docker-compose.yml` Postgres service - no setup needed for local dev. For anything else, drop overrides in a `.env` file at the repo root (already gitignored) or set real environment variables at deploy time; nothing sensitive is ever hardcoded.
+Every setting Argus reads is listed in [`.env.example`](.env.example), each commented with its default; copy it to `.env` (gitignored) and fill in the secrets at the top. What each setting means is in `modules/core/src/core/config.py`. The database defaults (`argus`/`argus` at `localhost:5432`) match the local `docker-compose.yml` Postgres service. Nothing sensitive is ever hardcoded.

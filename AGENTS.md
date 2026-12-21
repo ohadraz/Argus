@@ -4,9 +4,9 @@
 
 Any AI coding agent operating in this repository - Claude Code, or any other tool -
 must never create, edit, or delete a test file. This applies to every `tests/`
-directory in the repo: root `tests/`, every `modules/*/tests/`, and
-`benchmark/tests/`. It applies equally to everything under `test_support/`:
-`argus_testkit`, the shared test-support module, and the stand-ins for an
+directory in the repo: root `tests/` and every `modules/*/tests/`. It applies
+equally to everything under `test_support/`: `argus_testkit`, the shared
+test-support module, and the stand-ins for an
 outside party - `anthropic_double` for the Anthropic API, `slack_double` for
 Slack, `github_double` for GitHub, `pagerduty_double` for PagerDuty,
 `unleash_double` for Unleash, `argocd_double` for Argo CD and
