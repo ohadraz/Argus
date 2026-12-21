@@ -21,7 +21,10 @@ turn onto the same replay minutes, from two anchors, with the shop's reset
 between them as a case's teardown makes it, are each required to be the shop's
 at their own anchor: a shop that remembered generated minutes past its reset
 served one case the minutes drawn for the case before it, and a replay saw that
-only as a figure cited now and then that the shop had not shown.
+only as a figure cited now and then that the shop had not shown. And an anchor
+kept for a scenario, as a stack staged by hand keeps one for each, is required
+to draw that scenario's recorded world every time it is seeded, and no other
+scenario's.
 
 The shop is a party that changes out from under Argus - its own repository, its
 own commits. This runs in its environment, with its own interpreter, the way

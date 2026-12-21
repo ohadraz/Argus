@@ -1,8 +1,9 @@
 """The shop's own app, with a door for a case to name the world it replays into.
 
 Everything the shop serves is served as the shop serves it. What is added is the
-house's `/double-control/*` seam: a case stages its recording's anchor there and
-reads back which anchor the last seed used. The only thing changed is what a
+house's `/double-control/*` seam: a case stages its recording's anchor there -
+for the next seed, or kept for every seed of one scenario - and reads back
+which anchor the last seed used. The only thing changed is what a
 seed is - the shop's own `seed`, run through `Seeding`, so a staged anchor's
 world is the one seeded.
 """
@@ -31,14 +32,18 @@ def standing_in_for(shop: FastAPI, state: Any, seeding: Seeding) -> FastAPI:
     """
     seed_as_the_shop_does = state.seed
 
-    def seed(*arguments: Any, **keywords: Any) -> Any:
-        return seeding.seed(lambda: seed_as_the_shop_does(*arguments, **keywords))
+    def seed(scenario: Any, *arguments: Any, **keywords: Any) -> Any:
+        return seeding.seed(
+            lambda: seed_as_the_shop_does(scenario, *arguments, **keywords),
+            scenario=scenario.id
+        )
 
     state.seed = seed
 
     @shop.post("/double-control/anchor")
     def stage_the_anchor(body: dict[str, Any]) -> JSONResponse:
-        seeding.stage(_an_instant(body.get("anchor")))
+        seeding.stage(_an_instant(body.get("anchor")),
+                      for_scenario=_a_scenario(body.get("scenario")))
 
         return _the_state_of(seeding)
 
@@ -74,13 +79,24 @@ def _an_instant(anchor: Any) -> datetime:
     return instant
 
 
+def _a_scenario(scenario: Any) -> str | None:
+    """The scenario an anchor is kept for, `None` for the next seed's, or a
+    refusal saying why it is neither."""
+    if scenario is not None and not isinstance(scenario, str):
+        raise HTTPException(status_code=_UNREADABLE,
+                            detail="a scenario is named by its id, as text")
+
+    return scenario
+
+
 def _the_state_of(seeding: Seeding) -> JSONResponse:
     state = seeding.state()
 
     return JSONResponse({
         "staged": _as_text(state.staged),
         "shift_seconds": state.shift / timedelta(seconds=1),
-        "last_seeded_from": _as_text(state.last_seeded_from)
+        "last_seeded_from": _as_text(state.last_seeded_from),
+        "kept": {scenario: anchor.isoformat() for scenario, anchor in state.kept.items()}
     })
 
 

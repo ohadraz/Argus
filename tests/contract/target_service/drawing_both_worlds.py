@@ -28,6 +28,15 @@ and not by the draws it made them from; a reset that left them behind would
 serve the second world the first one's minutes, and only a second world drawn
 onto them can see it.
 
+And an anchor kept for a scenario, as a stack staged by hand keeps one for
+each: two seeds of the scenario in turn, the shop reset between them, each
+required to be the shop's world at that anchor - and with another scenario's
+anchor kept beside it, so a seed that took the wrong scenario's draws the
+wrong world. A scenario nothing is kept for is required to be the shop's
+own, whatever another keeps; and one staged for the next seed comes before
+the kept one, so a case run against such a stack draws its own recording's
+world.
+
 Not every scenario: one the shop does not generate has no window to compare.
 """
 
@@ -78,6 +87,11 @@ SOME_SHIFTS = (
 # minutes, and nine seconds earlier in its minute, so both are still seeded in
 # the replay's first minute ahead - the same minutes, from different draws.
 ANOTHER_ANCHOR = AN_ANCHOR - timedelta(days=3, minutes=17, seconds=9)
+
+# A scenario other than the one drawn, for an anchor kept beside its own.
+# Named rather than taken from the shop: the stand-in keeps an anchor for any
+# name it is given.
+SOME_OTHER_SCENARIO = "some-other-scenario"
 
 # When each window is read, counted from where the seed left the clock: just
 # before the seed's own minute ends, the minutes before the onset, the incident
@@ -220,6 +234,23 @@ def the_stand_ins_world(scenario: Any,
     from the instant the stand-in says it seeded at: a caller has only the
     clock, so a stand-in that seeded late, early or at the wrong instant has to
     show in what the clock reads."""
+    [drawn] = the_stand_ins_worlds(scenario, staged=anchor, kept={}, asked_at=[asked_at])
+
+    return drawn
+
+
+def the_stand_ins_worlds(scenario: Any,
+                         *,
+                         staged: datetime | None,
+                         kept: dict[str, datetime],
+                         asked_at: list[datetime]
+                         ) -> list[tuple[timedelta, list[dict[str, Any]]]]:
+    """The scenario seeded by one stand-in once at each of `asked_at` in turn,
+    with `staged` staged for the first seed and `kept` kept by scenario for
+    them all, and how far ahead of its anchor each seeded - each put back by
+    the shop's own reset, as a case's teardown puts it back.
+
+    Read as `the_stand_ins_world` reads its one."""
     draws = ShiftedDraws(random, scenarios.TIMESTAMP_FORMAT)
     own_checks = {check: getattr(state, check) for check in THE_CHECKS}
 
@@ -232,17 +263,23 @@ def the_stand_ins_world(scenario: Any,
         seeding = Seeding(draws, now=_the_clock, sleep=wait,
                           pin_the_shops_clock=pinning_the_clock_of(state))
         world = _a_fresh_shop()
-        NOW[0] = asked_at
 
-        if anchor is not None:
-            seeding.stage(anchor)
+        if staged is not None:
+            seeding.stage(staged)
 
-        seeding.seed(lambda: world.seed(scenario))
-        shift = seeding.state().shift
-        readings = _readings_after(NOW[0], world)
-        world.reset()
+        for some_scenario, anchor in kept.items():
+            seeding.stage(anchor, for_scenario=some_scenario)
 
-        return shift, readings
+        drawn = []
+
+        for at in asked_at:
+            NOW[0] = at
+            seeding.seed(lambda: world.seed(scenario), scenario=scenario.id)
+            shift = seeding.state().shift
+            drawn.append((shift, _readings_after(NOW[0], world)))
+            world.reset()
+
+        return drawn
     finally:
         generator.random = random
 
@@ -397,6 +434,44 @@ def main() -> int:
 
         compared(f"{scenario_id}, two anchors onto one replay's minutes",
                  two_anchors_onto_the_same_minutes, found)
+
+        def kept_for_it_and_seeded_twice(scenario: Any = scenario) -> list[str]:
+            shops = the_shops_world(scenario)
+            drawn = the_stand_ins_worlds(
+                scenario, staged=None,
+                kept={scenario.id: AN_ANCHOR, SOME_OTHER_SCENARIO: ANOTHER_ANCHOR},
+                asked_at=[AN_ANCHOR + some_shift for some_shift in SOME_SHIFTS[:2]]
+            )
+
+            return [f"seed {seed}: {said}"
+                    for seed, (shift, stand_ins) in enumerate(drawn, start=1)
+                    for said in differences(shops, stand_ins, shift)]
+
+        compared(f"{scenario_id}, kept for it and seeded twice",
+                 kept_for_it_and_seeded_twice, found)
+
+        def kept_for_another(scenario: Any = scenario) -> list[str]:
+            shops = the_shops_world(scenario)
+            [(shift, stand_ins)] = the_stand_ins_worlds(
+                scenario, staged=None, kept={SOME_OTHER_SCENARIO: ANOTHER_ANCHOR},
+                asked_at=[AN_ANCHOR]
+            )
+
+            return differences(shops, stand_ins, shift)
+
+        compared(f"{scenario_id}, an anchor kept for another", kept_for_another, found)
+
+        def staged_before_kept(scenario: Any = scenario) -> list[str]:
+            shops = the_shops_world(scenario)
+            [(shift, stand_ins)] = the_stand_ins_worlds(
+                scenario, staged=AN_ANCHOR, kept={scenario.id: ANOTHER_ANCHOR},
+                asked_at=[AN_ANCHOR + SOME_SHIFTS[0]]
+            )
+
+            return differences(shops, stand_ins, shift)
+
+        compared(f"{scenario_id}, staged for the next seed beside a kept anchor",
+                 staged_before_kept, found)
 
     print(json.dumps({"compared": found, "excluded": excluded}))
 

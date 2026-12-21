@@ -3331,3 +3331,39 @@ def stack(session: nox.Session) -> None:
         github_stands_in=False,
         pagerduty_stands_in=False
     )
+
+
+@_a_session()
+def stack_replay(session: nox.Session) -> None:
+    """
+    Registers `stack_replay` as a nox session, i.e., runnable via
+    `uv run python -m nox -s stack_replay`.
+    Brings the same stack up as `e2e_replay` and holds it open, as `stack`
+    does, for a scenario staged on the shop's console to be walked on the
+    model's recorded answers - free, keyless, and every party a double but the
+    shop's own world, which its stand-in draws as the recording saw it. Enter
+    brings it down, through the teardown the suites use.
+
+    The console drives it and `scripts/replay_the_stack.py` answers: which
+    scenarios it can replay, and how each is loaded before the walk asks its
+    first question, is said there. A replayed walk shows the pipeline moving and
+    nothing about the reasoning, for `stack`'s reason - watch a judgement on
+    `stack`, which pays for it.
+
+    `both`, for `e2e_replay`'s reason: it is what a deployment runs and the only
+    mode every recording is current in.
+    """
+    os.environ["CODE_SEARCH"] = _SEARCHING_BOTH_WAYS
+
+    _run_against_the_stack(
+        session,
+        test_paths=[],
+        # `-m`, for `record`'s reason: the script loads each recording as the
+        # e2e suite's own steps load it, and only the module form puts the repo
+        # root on the path for `tests.` to resolve.
+        command=["uv", "run", "python", "-m", "scripts.replay_the_stack"],
+        service_env=_THE_MODEL_AT_ITS_DOUBLES,
+        model_stands_in=True,
+        shop_stands_in=True,
+        on_a_simulated_clock=True
+    )
