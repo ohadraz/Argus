@@ -1,4 +1,4 @@
-# Failure modes Argus should eventually handle
+# Failure modes: which Argus handles, and which to build next
 
 What kinds of incident exist, which ones Argus can handle today, and which are
 worth building next. Kept so that "add another scenario" is a choice from a list

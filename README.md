@@ -62,7 +62,7 @@ tests/
 
 docs/spec-and-architecture.md   # the spec - source of truth
 docs/workspace-map.md           # every module, port, adapter and boundary
-docs/failure-modes-backlog.md   # which kinds of incident Argus handles, and which to build next
+docs/failure-modes.md           # which kinds of incident Argus handles, and which to build next
 openspec/                       # change proposals, design docs, delta specs
 scripts/                        # guards and stack helpers the nox sessions run
 noxfile.py                      # every task: lint, typecheck, guards, suites, stacks

@@ -21,7 +21,7 @@ is answering a question; one inventing a label is writing prose that something
 downstream then has to parse - and the thing downstream is a mapping from mode
 to action, which a spelling nobody registered silently falls out of.
 
-`docs/failure-modes-backlog.md` holds the taxonomy these come from, which modes
+`docs/failure-modes.md` holds the taxonomy these come from, which modes
 exist in the world, and which are worth adding next.
 """
 
