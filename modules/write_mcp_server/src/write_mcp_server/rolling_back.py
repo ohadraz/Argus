@@ -271,6 +271,10 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
     plan, the rollback is written as above; where one has, nobody can say whose
     it was, and the refusal says nothing it cannot establish - not said to be
     all it left, and carrying the suspension where this claim's still stands.
+    A history whose times cannot be read cannot say either - an entry of this
+    rollback's may be among them - so it is refused with nothing written,
+    carrying what the other reads show of this claim's out there, and not said
+    to be all it left.
 
     The answer is the plan dated, on the platform's own clock, by when the
     change was made: the rollback's answer, for one written here; for one
@@ -406,7 +410,7 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
     # What of this claim's is out there is worked out before any refusal that
     # follows the reads, so every one of them carries it: the suspension under
     # this claim's mark, and the rollback itself - asked and not yet finished,
-    # running or done, or in the history.
+    # running, done or stopped, or in the history.
     requested, last_run = operations.requested, operations.last_run
     suspension_stands = this_claim_s_suspension_stands(
         was_syncing_itself=descriptor.was_syncing_itself, syncing_now=syncing_now,
@@ -415,13 +419,20 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
     asked = _asked_by_argus(operations, target_revision)
     run = _run_by_argus_since(operations, target_revision, planned.since)
     rollback_under_way = asked or run is not None
+    # Asked, running or done - or stopped, which only a sync that was asked can
+    # be: the change itself has been made, whatever came of it after.
+    stopped = (last_run is not None and last_run.started_at >= planned.since
+               and bool(last_run.made_by_argus) and last_run.revision == target_revision
+               and last_run.phase in _STOPPED)
 
+    # A history that cannot be read may hold an entry of this rollback's, so
+    # what the other reads show landed is carried, and never said to be all.
     try:
         since_the_plan = [entry for entry in history
                           if datetime.fromisoformat(entry.deployed_at) >= planned.since]
     except ValueError as error:
-        landed = rollback_under_way or suspension_stands
-        raise RollbackRefused(a_refusal_saying_what_it_left(
+        landed = rollback_under_way or stopped or suspension_stands
+        raise RollbackRefused(with_what_it_left(
             f"[{application}]'s history says a time that is not one: {error}",
             descriptor if landed else None
         )) from error
@@ -429,11 +440,6 @@ def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
     named_since = [entry for entry in since_the_plan if entry.initiated_by]
     this_rollback_s = [entry for entry in named_since
                        if entry.made_by_argus and entry.revision == target_revision]
-    # Asked, running or done - or stopped, which only a sync that was asked can
-    # be: the change itself has been made, whatever came of it after.
-    stopped = (last_run is not None and last_run.started_at >= planned.since
-               and bool(last_run.made_by_argus) and last_run.revision == target_revision
-               and last_run.phase in _STOPPED)
     performed = bool(this_rollback_s) or rollback_under_way or stopped
     left_behind = descriptor if performed or suspension_stands else None
 
