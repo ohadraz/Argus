@@ -2551,7 +2551,8 @@ def test_an_answer_failing_more_than_one_check_is_sent_back_for_the_first(
         .when(lambda: investigation.investigate(leads=lambda: [a_lead()])) \
         .then(all_of(
             _the_model_was_asked(investigation.model, times=2),
-            _the_reply_to_was(investigation.model, THE_ANSWER_SENT_BACK, refused_with)
+            _the_call_was_sent_back_with(investigation.model, THE_ANSWER_SENT_BACK,
+                                         refused_with)
         ))
 
 
@@ -2786,19 +2787,20 @@ def _an_answer_sent_back_as(explanations: list[dict[str, Any]], *, weighed_besid
     })
 
 
-def _the_reply_to_was(model: Mock, call_id: str, expected: str) -> Assertion[Findings]:
-    """What the loop answered one call with, whole - found by its id as
-    `_the_reply_to` finds it."""
+def _the_call_was_sent_back_with(model: Mock, call_id: str, expected: str) -> Assertion[Findings]:
+    """What the loop sent one call back with, whole - found by its id as
+    `_the_reply_to` finds it - and marked as failed: what tells a model a result
+    is something to recover from, not evidence about the incident."""
     def assertion(dont_care_findings: Findings) -> bool:
         transcript = model.call_args_list[-1].args[0]
-        replies = [result.content for exchange in transcript
+        replies = [(result.content, result.failed) for exchange in transcript
                    if isinstance(exchange, ToolResults)
                    for result in exchange.results if result.call_id == call_id]
 
-        if replies != [expected]:
+        if replies != [(expected, True)]:
             raise AssertionError(
-                f"Expected the call [{call_id}] to be answered once, with [{expected}], "
-                f"and it was answered {replies}"
+                f"Expected the call [{call_id}] to be sent back once, failed, with "
+                f"[{expected}], and it was answered {replies} (what it said, failed)."
             )
 
         return True

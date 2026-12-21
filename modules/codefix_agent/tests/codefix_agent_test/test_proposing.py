@@ -2582,11 +2582,14 @@ def test_a_model_that_only_talks_once_asked_is_asked_again() -> None:
 @pytest.mark.unit
 def test_an_answer_that_cannot_be_read_is_asked_again() -> None:
     # The schema makes this rare, not impossible. Read as either answer, it
-    # would open a fix nobody said works, or hold back one that does.
+    # would open a fix nobody said works, or hold back one that does. Asked
+    # again as a failure, so the model takes it as something to put right and
+    # not as what its answer was found to be.
+    answering = f"call-{ANSWER_TOOL_NAME}"
     repository = a_repository()
     model = a_model_that(
         submits_a_fix_touching(SOME_PATH),
-        _a_turn_calling("answer_question", {}),
+        _a_turn_calling(ANSWER_TOOL_NAME, {}),
         answers_it_works_on_its_own()
     )
 
@@ -2603,6 +2606,8 @@ def test_an_answer_that_cannot_be_read_is_asked_again() -> None:
         .then(
             all_of(
                 _the_conversation_said(model, THE_QUESTION_A_SUBMISSION_IS_ASKED, times=2),
+                _the_call_was_first_answered(model, answering, failed=True,
+                                             said=THE_QUESTION_A_SUBMISSION_IS_ASKED),
                 _a_pull_request_was_opened(repository)
             )
         )
