@@ -194,9 +194,28 @@ WHAT_WAS_LEFT_BEHIND = DeploymentRollbackUndo(
 )
 
 
+@pytest.fixture(scope="module")
+def a_double_for_every_test() -> Iterator[RunningDouble]:
+    """One real MCP server for every test that only asks it something: a
+    process started once rather than once a test."""
+    with a_running_double() as double:
+        yield double
+
+
 @pytest.fixture
-def running_double() -> Iterator[RunningDouble]:
-    """A real MCP server for the length of one test, restartable mid-test."""
+def running_double(a_double_for_every_test: RunningDouble) -> Iterator[RunningDouble]:
+    """The shared server, put back as it started after the test - after rather
+    than before, so what a failed test left is still there while it is read.
+    Never restarted, stopped or ended by a test: one that takes its server away
+    has `a_double_of_its_own`."""
+    yield a_double_for_every_test
+
+    a_double_for_every_test.reset()
+
+
+@pytest.fixture
+def a_double_of_its_own() -> Iterator[RunningDouble]:
+    """A real MCP server for one test alone, which it may restart, stop or end."""
     with a_running_double() as double:
         yield double
 
@@ -382,7 +401,9 @@ def test_a_failure_nobody_foresaw_that_said_nothing_is_said_by_its_type(
 
 
 @pytest.mark.component
-def test_a_refusal_the_server_gave_as_exhausted_says_so_to_the_caller() -> None:
+def test_a_refusal_the_server_gave_as_exhausted_says_so_to_the_caller(
+    running_double: RunningDouble
+) -> None:
     """A tool refusing because there is nothing left to do is its own answer.
 
     The distinction a walk acts on. A tier that cannot make a deployment larger
@@ -392,11 +413,10 @@ def test_a_refusal_the_server_gave_as_exhausted_says_so_to_the_caller() -> None:
     crosses the wire and arrives as a type, because the alternative is matching
     on the words of a sentence somebody will rewrite.
     """
-    with a_running_double() as double:
-        Scenario() \
-            .given(double) \
-            .when(_asking(double, _refusing_as_exhausted)) \
-            .then(_what_was_raised_was(ActionExhausted))
+    Scenario() \
+        .given(running_double) \
+        .when(_asking(running_double, _refusing_as_exhausted)) \
+        .then(_what_was_raised_was(ActionExhausted))
 
 
 @pytest.mark.component
@@ -580,7 +600,7 @@ def test_an_ordinary_refusal_is_not_read_as_a_lost_run(
     ids=["suspension-alone", "change-landed"]
 )
 def test_a_refusal_the_server_gave_as_changed_since_says_so_with_what_it_left(
-    tool: str, *, performed: bool
+    tool: str, *, performed: bool, running_double: RunningDouble
 ) -> None:
     """A tool refusing because somebody else changed the estate since the plan.
 
@@ -592,16 +612,15 @@ def test_a_refusal_the_server_gave_as_changed_since_says_so_with_what_it_left(
     the walk records an action whose change landed and was overtaken as
     performed, and one that landed only a suspension as not.
     """
-    with a_running_double() as double:
-        Scenario() \
-            .given(double) \
-            .when(_asking(double, _refusing_with(tool))) \
-            .then(all_of(
-                _what_was_raised_was(ChangedSince),
-                _what_it_left_behind_is_known(expected=True),
-                _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND),
-                _its_change_is_said_performed(expected=performed)
-            ))
+    Scenario() \
+        .given(running_double) \
+        .when(_asking(running_double, _refusing_with(tool))) \
+        .then(all_of(
+            _what_was_raised_was(ChangedSince),
+            _what_it_left_behind_is_known(expected=True),
+            _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND),
+            _its_change_is_said_performed(expected=performed)
+        ))
 
 
 @pytest.mark.component
@@ -642,7 +661,7 @@ def test_the_session_still_serves_calls_after_a_tool_refused(
 
 @pytest.mark.component
 def test_a_call_is_answered_after_the_server_it_was_held_to_restarted(
-    running_double: RunningDouble
+    a_double_of_its_own: RunningDouble
 ) -> None:
     """The failure a per-call connection could not have.
 
@@ -652,9 +671,9 @@ def test_a_call_is_answered_after_the_server_it_was_held_to_restarted(
     the incident being walked never learns anything happened.
     """
     Scenario() \
-        .given(running_double) \
+        .given(a_double_of_its_own) \
         .when(
-            _asking(running_double, _asking_either_side_of_a_restart(running_double))
+            _asking(a_double_of_its_own, _asking_either_side_of_a_restart(a_double_of_its_own))
         ) \
         .then(
             _the_answer_is(["something"])
@@ -663,7 +682,7 @@ def test_a_call_is_answered_after_the_server_it_was_held_to_restarted(
 
 @pytest.mark.component
 def test_a_call_not_to_be_asked_twice_finds_by_its_ping_that_the_server_restarted_and_runs_once(
-    running_double: RunningDouble
+    a_double_of_its_own: RunningDouble
 ) -> None:
     """A server restarted beneath a held session is found restarted by the ping
     sent before a call that must not run twice, and the call is sent once, over
@@ -676,9 +695,10 @@ def test_a_call_not_to_be_asked_twice_finds_by_its_ping_that_the_server_restarte
     the asking once.
     """
     Scenario() \
-        .given(running_double) \
+        .given(a_double_of_its_own) \
         .when(
-            _asking(running_double, _counting_once_only_either_side_of_a_restart(running_double))
+            _asking(a_double_of_its_own,
+                    _counting_once_only_either_side_of_a_restart(a_double_of_its_own))
         ) \
         .then(
             _the_count_is(THE_FIRST_ASKING_A_SERVER_HEARD)
@@ -912,7 +932,7 @@ def test_a_call_awaited_not_to_be_asked_twice_that_got_no_answer_is_lost_after_s
 
 @pytest.mark.component
 def test_a_call_not_to_be_asked_twice_over_a_session_whose_server_stopped_is_unreachable(
-    running_double: RunningDouble
+    a_double_of_its_own: RunningDouble
 ) -> None:
     """A held session whose server has gone is found gone before the call is
     sent, and the call fails as a server that could not be reached.
@@ -924,10 +944,10 @@ def test_a_call_not_to_be_asked_twice_over_a_session_whose_server_stopped_is_unr
     and an unreachable server says exactly that.
     """
     Scenario() \
-        .given(running_double) \
+        .given(a_double_of_its_own) \
         .when(
             _asking_with_no_patience_for_a_ping(
-                running_double, _asking_once_only_after_the_server_stopped(running_double)
+                a_double_of_its_own, _asking_once_only_after_the_server_stopped(a_double_of_its_own)
             )
         ) \
         .then(all_of(
@@ -1051,7 +1071,7 @@ def test_a_read_that_got_no_answer_either_time_raises_the_second_asking_s_failur
 
 @pytest.mark.component
 def test_a_change_that_may_be_asked_again_sent_and_unanswered_whose_server_then_went_is_lost(
-    running_double: RunningDouble
+    a_double_of_its_own: RunningDouble
 ) -> None:
     """A change sent and left unanswered, whose server is gone by its second
     asking, is lost after sending - not a server that could not be reached.
@@ -1061,9 +1081,9 @@ def test_a_change_that_may_be_asked_again_sent_and_unanswered_whose_server_then_
     server says nothing was done, which nobody here knows.
     """
     Scenario() \
-        .given(running_double) \
+        .given(a_double_of_its_own) \
         .when(
-            _asking_with_no_patience(running_double, ENDING_THE_SERVER_TOOL, ITS_FIRST_ASKING,
+            _asking_with_no_patience(a_double_of_its_own, ENDING_THE_SERVER_TOOL, ITS_FIRST_ASKING,
                                      _asking_a_server_that_ends_on_being_asked)
         ) \
         .then(all_of(
@@ -1173,7 +1193,7 @@ def test_a_call_unanswered_and_then_refused_as_a_lost_run_is_the_lost_run(
 
 @pytest.mark.component
 def test_a_call_whose_first_asking_never_ran_and_whose_second_got_no_answer_is_lost(
-    running_double: RunningDouble
+    a_double_of_its_own: RunningDouble
 ) -> None:
     """A call that may be asked again, turned away over a session the restarted
     server never opened, and asked again over a new one that got no answer, is
@@ -1184,10 +1204,10 @@ def test_a_call_whose_first_asking_never_ran_and_whose_second_got_no_answer_is_l
     be running still, which is all a lost call ever says.
     """
     Scenario() \
-        .given(running_double) \
+        .given(a_double_of_its_own) \
         .when(
-            _asking_with_no_patience(running_double, STALLING_TOOL, ITS_SECOND_ASKING,
-                                     _stalling_after_a_restart_and_counting(running_double))
+            _asking_with_no_patience(a_double_of_its_own, STALLING_TOOL, ITS_SECOND_ASKING,
+                                     _stalling_after_a_restart_and_counting(a_double_of_its_own))
         ) \
         .then(all_of(
             _what_was_raised_was(LostAfterSending),
@@ -1236,7 +1256,9 @@ def test_a_server_that_cannot_be_reached_is_reported_as_unreachable() -> None:
 
 
 @pytest.mark.component
-def test_a_refusal_the_server_gave_as_an_unreachable_platform_says_so() -> None:
+def test_a_refusal_the_server_gave_as_an_unreachable_platform_says_so(
+    running_double: RunningDouble
+) -> None:
     """A tool that could not reach the platform it acts through is its own answer.
 
     The distinction the walk narrows itself on. Five of the seven generic
@@ -1247,14 +1269,13 @@ def test_a_refusal_the_server_gave_as_an_unreachable_platform_says_so() -> None:
     the reason an exhausted action does: the alternative is matching on the words
     of a sentence somebody will rewrite.
     """
-    with a_running_double() as double:
-        Scenario() \
-            .given(double) \
-            .when(_asking(double, _refusing_as_an_unreachable_platform)) \
-            .then(all_of(
-                _what_was_raised_was(PlatformUnreachable),
-                _what_was_said_names(PLATFORM)
-            ))
+    Scenario() \
+        .given(running_double) \
+        .when(_asking(running_double, _refusing_as_an_unreachable_platform)) \
+        .then(all_of(
+            _what_was_raised_was(PlatformUnreachable),
+            _what_was_said_names(PLATFORM)
+        ))
 
 
 @pytest.mark.component
@@ -1278,7 +1299,9 @@ def test_an_ordinary_refusal_is_not_read_as_an_unreachable_platform(
 
 
 @pytest.mark.component
-def test_an_unreachable_platform_is_not_reported_as_an_unreachable_server() -> None:
+def test_an_unreachable_platform_is_not_reported_as_an_unreachable_server(
+    running_double: RunningDouble
+) -> None:
     """A reachable server whose platform is down is not a server that is gone.
 
     They look alike and mean opposite things. If the write server is gone, every
@@ -1289,14 +1312,13 @@ def test_an_unreachable_platform_is_not_reported_as_an_unreachable_server() -> N
     reporting: the platform is named when it is the platform, and not named when
     the session itself could not be had.
     """
-    with a_running_double() as double:
-        Scenario() \
-            .given(double) \
-            .when(_asking(double, _refusing_as_an_unreachable_platform)) \
-            .then(all_of(
-                _what_was_raised_was_not(McpUnreachable),
-                _what_was_said_names(PLATFORM)
-            ))
+    Scenario() \
+        .given(running_double) \
+        .when(_asking(running_double, _refusing_as_an_unreachable_platform)) \
+        .then(all_of(
+            _what_was_raised_was_not(McpUnreachable),
+            _what_was_said_names(PLATFORM)
+        ))
 
 
 @pytest.mark.component
@@ -1318,7 +1340,9 @@ def test_a_server_that_could_not_be_reached_names_no_platform() -> None:
 
 
 @pytest.mark.component
-def test_a_platform_lost_after_something_landed_carries_what_it_left_behind() -> None:
+def test_a_platform_lost_after_something_landed_carries_what_it_left_behind(
+    running_double: RunningDouble
+) -> None:
     """The failure that is both: the platform is gone and the estate changed.
 
     Four of the five actions through this platform change something before the
@@ -1332,21 +1356,22 @@ def test_a_platform_lost_after_something_landed_carries_what_it_left_behind() ->
     answers the failed call with - and on the failure the caller raises, where
     the walk reads it.
     """
-    with a_running_double() as double:
-        Scenario() \
-            .given(double) \
-            .when(_asking(
-                double, _refusing_as_an_unreachable_platform_that_changed_something
-            )) \
-            .then(all_of(
-                _what_was_raised_was(PlatformUnreachable),
-                _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND),
-                _what_was_said_names(PLATFORM)
-            ))
+    Scenario() \
+        .given(running_double) \
+        .when(_asking(
+            running_double, _refusing_as_an_unreachable_platform_that_changed_something
+        )) \
+        .then(all_of(
+            _what_was_raised_was(PlatformUnreachable),
+            _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND),
+            _what_was_said_names(PLATFORM)
+        ))
 
 
 @pytest.mark.component
-def test_a_platform_lost_before_anything_landed_carries_nothing_to_put_back() -> None:
+def test_a_platform_lost_before_anything_landed_carries_nothing_to_put_back(
+    running_double: RunningDouble
+) -> None:
     """The ordinary case, and the one that says the field means something.
 
     Most of the time the platform is gone before the first write, so there is
@@ -1354,14 +1379,13 @@ def test_a_platform_lost_before_anything_landed_carries_nothing_to_put_back() ->
     that filled this in regardless would have every walk record a change nobody
     made.
     """
-    with a_running_double() as double:
-        Scenario() \
-            .given(double) \
-            .when(_asking(double, _refusing_as_an_unreachable_platform)) \
-            .then(all_of(
-                _what_was_raised_was(PlatformUnreachable),
-                _it_left_nothing_behind()
-            ))
+    Scenario() \
+        .given(running_double) \
+        .when(_asking(running_double, _refusing_as_an_unreachable_platform)) \
+        .then(all_of(
+            _what_was_raised_was(PlatformUnreachable),
+            _it_left_nothing_behind()
+        ))
 
 
 @pytest.mark.unit
@@ -1387,47 +1411,51 @@ def test_a_descriptor_recording_that_there_was_nothing_before_survives_the_cross
 
 
 @pytest.mark.component
-def test_a_refusal_saying_it_left_nothing_is_known_to_have_changed_nothing() -> None:
+def test_a_refusal_saying_it_left_nothing_is_known_to_have_changed_nothing(
+    running_double: RunningDouble
+) -> None:
     """A tier that refused before it asked for anything to change says so.
 
     The refusal is still an ordinary one - the platform answered and said no, so
     nothing is narrowed and nothing is spent - but a caller can now tell it from
     a failure nobody can account for, and say the estate is as it was.
     """
-    with a_running_double() as double:
-        Scenario() \
-            .given(double) \
-            .when(_asking(double, _refusing_with("refuse_saying_it_left_nothing"))) \
-            .then(all_of(
-                _what_was_raised_was(McpToolError),
-                _what_was_raised_was_not(ActionExhausted),
-                _what_was_raised_was_not(PlatformUnreachable),
-                _what_it_left_behind_is_known(expected=True),
-                _it_left_nothing_behind()
-            ))
+    Scenario() \
+        .given(running_double) \
+        .when(_asking(running_double, _refusing_with("refuse_saying_it_left_nothing"))) \
+        .then(all_of(
+            _what_was_raised_was(McpToolError),
+            _what_was_raised_was_not(ActionExhausted),
+            _what_was_raised_was_not(PlatformUnreachable),
+            _what_it_left_behind_is_known(expected=True),
+            _it_left_nothing_behind()
+        ))
 
 
 @pytest.mark.component
-def test_a_refusal_saying_what_it_left_carries_it_and_is_known() -> None:
+def test_a_refusal_saying_what_it_left_carries_it_and_is_known(
+    running_double: RunningDouble
+) -> None:
     """A tier refused the action's own write after suspending reconciliation.
 
     The application is sitting un-reconciled, and the refusal is the only record
     of it - so it travels on the failure, and the failure says that is all.
     """
-    with a_running_double() as double:
-        Scenario() \
-            .given(double) \
-            .when(_asking(double, _refusing_with("refuse_saying_what_it_left"))) \
-            .then(all_of(
-                _what_was_raised_was(McpToolError),
-                _what_was_raised_was_not(PlatformUnreachable),
-                _what_it_left_behind_is_known(expected=True),
-                _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND)
-            ))
+    Scenario() \
+        .given(running_double) \
+        .when(_asking(running_double, _refusing_with("refuse_saying_what_it_left"))) \
+        .then(all_of(
+            _what_was_raised_was(McpToolError),
+            _what_was_raised_was_not(PlatformUnreachable),
+            _what_it_left_behind_is_known(expected=True),
+            _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND)
+        ))
 
 
 @pytest.mark.component
-def test_a_refusal_that_may_have_changed_more_still_carries_what_it_knows_it_left() -> None:
+def test_a_refusal_that_may_have_changed_more_still_carries_what_it_knows_it_left(
+    running_double: RunningDouble
+) -> None:
     """A tier whose change request may have landed, after one that surely did.
 
     Not known: the request whose answer was lost may be taking effect this
@@ -1435,16 +1463,15 @@ def test_a_refusal_that_may_have_changed_more_still_carries_what_it_knows_it_lef
     suspension they report is in place either way and something has to put it
     back.
     """
-    with a_running_double() as double:
-        Scenario() \
-            .given(double) \
-            .when(_asking(double, _refusing_with("refuse_with_what_it_left"))) \
-            .then(all_of(
-                _what_was_raised_was(McpToolError),
-                _what_was_raised_was_not(PlatformUnreachable),
-                _what_it_left_behind_is_known(expected=False),
-                _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND)
-            ))
+    Scenario() \
+        .given(running_double) \
+        .when(_asking(running_double, _refusing_with("refuse_with_what_it_left"))) \
+        .then(all_of(
+            _what_was_raised_was(McpToolError),
+            _what_was_raised_was_not(PlatformUnreachable),
+            _what_it_left_behind_is_known(expected=False),
+            _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND)
+        ))
 
 
 @pytest.mark.component
@@ -1467,15 +1494,16 @@ def test_an_ordinary_refusal_is_not_known_to_have_changed_nothing(
     "tool", ["refuse_as_exhausted", "refuse_as_unreachable_platform"],
     ids=["exhausted", "unreachable platform"]
 )
-def test_a_refusal_of_its_own_kind_is_known_to_say_what_it_left(tool: str) -> None:
+def test_a_refusal_of_its_own_kind_is_known_to_say_what_it_left(
+    tool: str, running_double: RunningDouble
+) -> None:
     """Both kinds already promise it: an exhausted action is spent before
     anything is touched, and a platform is only said to be unreachable where the
     tier can say what it left behind."""
-    with a_running_double() as double:
-        Scenario() \
-            .given(double) \
-            .when(_asking(double, _refusing_with(tool))) \
-            .then(_what_it_left_behind_is_known(expected=True))
+    Scenario() \
+        .given(running_double) \
+        .when(_asking(running_double, _refusing_with(tool))) \
+        .then(_what_it_left_behind_is_known(expected=True))
 
 
 @pytest.mark.unit
@@ -1518,7 +1546,7 @@ def test_a_refusal_no_client_can_read_is_one_nobody_accounted_for(
 
 
 @pytest.mark.component
-def test_what_a_person_reads_is_not_the_payload() -> None:
+def test_what_a_person_reads_is_not_the_payload(running_double: RunningDouble) -> None:
     """What the refusal left behind travels beside its words, never in them.
 
     The words are what a human is shown - the timeline, the postmortem, a Slack
@@ -1527,13 +1555,12 @@ def test_what_a_person_reads_is_not_the_payload() -> None:
     whatever its kind, the caller raises a refusal with its words and nothing
     else.
     """
-    with a_running_double() as double:
-        Scenario() \
-            .given(double) \
-            .when(_asking(
-                double, _refusing_as_an_unreachable_platform_that_changed_something
-            )) \
-            .then(_what_was_raised_said(f"{PLATFORM} {WHAT_THE_TIER_SAID}"))
+    Scenario() \
+        .given(running_double) \
+        .when(_asking(
+            running_double, _refusing_as_an_unreachable_platform_that_changed_something
+        )) \
+        .then(_what_was_raised_said(f"{PLATFORM} {WHAT_THE_TIER_SAID}"))
 
 
 @pytest.mark.component

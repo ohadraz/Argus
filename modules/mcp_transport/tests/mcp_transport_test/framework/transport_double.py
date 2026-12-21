@@ -94,6 +94,11 @@ _times_asked_stalling_first = 0
 # a server that forgot them answers whatever arrives over one with the 404 a
 # server answers a session it does not hold.
 _forgetting_after_the_next_ping = False
+# How many times the process has been put back as it started. A request held
+# when it is put back belongs to a test that has ended, so the door holding it
+# notes this before it sleeps and, finding it moved on waking, answers the
+# request as a forgetting server would rather than pass it on to the next test.
+_resets = 0
 # The requests over MCP to hold before passing them on, by JSON-RPC method: how
 # many more of each, and for how long - a server that took the connection and
 # has not answered. And every request seen and held, by method. Armed and read
@@ -129,10 +134,12 @@ _SESSION_NOT_FOUND = (
 _HOST: Final = "127.0.0.1"
 _A_PING: Final = "ping"
 # Where the double's own control routes are, beside `/mcp` and never reaching
-# the SDK: one that arms a hold (`hold_the_next`), and one that says what was
-# seen and held (`requests_seen`, `requests_held`).
+# the SDK: one that arms a hold (`hold_the_next`), one that says what was seen
+# and held (`requests_seen`, `requests_held`), and one that puts the server back
+# as it started (`reset`).
 _HOLDING_PATH: Final = "/double-control/holding"
 _REQUESTS_PATH: Final = "/double-control/requests"
+_RESET_PATH: Final = "/double-control/reset"
 
 # What the refusals that changed something leave behind: one suspension, as the
 # rollback's shape leaves it.
@@ -465,6 +472,25 @@ def build_double(port: int) -> TracedMCPServer:
     return server
 
 
+def _as_it_started() -> None:
+    """Everything this process counts, holds or forgets, put back as it started,
+    and every request still held turned away when it wakes: what one test left
+    is never what the next one reads."""
+    global _times_refused, _times_counted, _times_stalled, _times_asked_stalling_first
+    global _forgetting_after_the_next_ping, _resets
+
+    _resets += 1
+    _times_refused = 0
+    _times_counted = 0
+    _times_stalled = 0
+    _times_asked_stalling_first = 0
+    _forgetting_after_the_next_ping = False
+    _sessions_forgotten.clear()
+    _to_hold.clear()
+    _seen.clear()
+    _held.clear()
+
+
 async def _stalling_at_the_first_asking(seconds: float) -> None:
     """Counts one asking, and stalls `seconds` where it is the first."""
     global _times_asked_stalling_first
@@ -515,7 +541,8 @@ class _ForgettingSessionsAfterAPing:
 class _HoldingRequestsWhenTold:
     """The server's app behind a door that counts every request over MCP by its
     method, and holds the next ones of a method before passing them on when
-    told to - and that answers the two control routes that tell and ask it.
+    told to - and that answers the control routes that tell it, ask it and put
+    it back.
 
     In front of the SDK rather than inside it, because what it holds - the
     handshake, a list of tools, a ping - is the SDK's own and answered before
@@ -535,6 +562,11 @@ class _HoldingRequestsWhenTold:
             body, _ = await _read_whole(receive)
             told = json.loads(body)
             _to_hold[told["method"]] = (told["times"], told["seconds"])
+            await JSONResponse({})(scope, receive, send)
+            return
+
+        if scope["path"] == _RESET_PATH:
+            _as_it_started()
             await JSONResponse({})(scope, receive, send)
             return
 
@@ -559,7 +591,13 @@ class _HoldingRequestsWhenTold:
             if times > 0:
                 _to_hold[method] = (times - 1, seconds)
                 _held[method] += 1
+                held_since = _resets
                 await asyncio.sleep(seconds)
+
+                if _resets != held_since:
+                    await Response(_SESSION_NOT_FOUND, status_code=404,
+                                   media_type="application/json")(scope, receive, send)
+                    return
 
         await self._app(scope, receive_again, send)
 
@@ -618,9 +656,19 @@ class RunningDouble:
             timeout=CONTROL_TIMEOUT_SECONDS
         ).close()
 
+    def reset(self) -> None:
+        """Puts the server back as it started: nothing counted, held, armed or
+        forgotten, and a request it was holding is answered when it wakes as a
+        server that forgot its session would answer it, never passed on. The
+        sessions a client still holds stay open."""
+        urllib.request.urlopen(
+            urllib.request.Request(self._control(_RESET_PATH), data=b"", method="POST"),
+            timeout=CONTROL_TIMEOUT_SECONDS
+        ).close()
+
     def requests_seen(self, method: str) -> int:
         """How many requests whose JSON-RPC method is `method` the server has
-        been sent since it started, held ones included."""
+        been sent since it started or was last put back, held ones included."""
         return int(self._requests(CONTROL_TIMEOUT_SECONDS)["seen"].get(method, 0))
 
     def requests_held(self, method: str) -> int:
@@ -744,10 +792,10 @@ class RunningDouble:
 
 @contextmanager
 def a_running_double() -> Generator[RunningDouble]:
-    """One double, running for the length of one test, on a port the operating
-    system handed out rather than one written here - a written one is shared by
-    every copy of this suite running at once, a second checkout's or a WSL
-    run's, and one copy's client then talks to the other's double."""
+    """One double, running until the block ends, on a port the operating system
+    handed out rather than one written here - a written one is shared by every
+    copy of this suite running at once, a second checkout's or a WSL run's, and
+    one copy's client then talks to the other's double."""
     with RunningDouble(a_free_port()) as double:
         yield double
 
