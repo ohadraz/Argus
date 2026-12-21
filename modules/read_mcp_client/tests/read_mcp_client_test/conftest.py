@@ -30,7 +30,7 @@ from argocd_double import (
     HeldByArgoCd,
     serving,
 )
-from argus_testkit import InTurn, a_free_port, refuse_the_e2e_stacks_project
+from argus_testkit import InTurn, a_free_port
 from core import ReadMcpEndpoint, parse_iso
 from mcp.server.streamable_http import CONTENT_TYPE_JSON, CONTENT_TYPE_SSE
 from mcp.types import (
@@ -44,13 +44,6 @@ from mcp.types import (
 )
 from mcp_types.version import LATEST_HANDSHAKE_VERSION
 from metrics_source.prometheus_adapter import QUERIES
-from postgres import connect_from_env, reset_schema
-
-# The compose service the read server's database is, and what it takes down.
-_POSTGRES: Final = "postgres"
-# What postgres depends on in docker-compose.yml, so `up` starts it with
-# postgres and the teardown names it too - or it outlives the suite.
-_ITS_CLOCK: Final = "sim-clock"
 
 # Where the fakes listen: loopback, on whatever port the operating system hands
 # out. A port written here is shared by every copy of this suite running at
@@ -237,26 +230,15 @@ class FakeTargetServiceHandler(BaseHTTPRequestHandler):
         pass  # silence default request logging
 
 
+# The read server's database is `postgres_testkit`'s `postgres`: the server
+# refuses to start without one, since its root opens its pool as it starts and a
+# pool refuses a database with no schema. Nothing here asks for
+# `a_clean_database` - the read tier writes no row, so there is nothing to empty.
 @pytest.fixture(scope="session")
-def postgres() -> Iterator[None]:
-    """The read server's database, up for the whole suite with the schema
-    applied, and taken down after it.
-
-    The server refuses to start without one: its root opens its pool as it
-    starts, and a pool refuses a database with no schema. Nothing here writes a
-    row - the read tier writes none - so nothing is emptied between tests.
-
-    Refused in the e2e stack's compose project, where the reset would empty the
-    database a running stack's worker is attached to.
-    """
-    refuse_the_e2e_stacks_project("test_module(module='read_mcp_client')")
-    subprocess.run(["docker", "compose", "up", "-d", "--wait", _POSTGRES], check=True)
-    try:
-        with connect_from_env() as conn:
-            reset_schema(conn)
-        yield
-    finally:
-        subprocess.run(["docker", "compose", "down", _POSTGRES, _ITS_CLOCK], check=True)
+def this_suites_session() -> str:
+    """The nox session that gives this suite a compose project of its own, which
+    `postgres_testkit` names where it refuses the e2e stack's."""
+    return "test_module(module='read_mcp_client')"
 
 
 def _a_platform_as_it_starts() -> HeldByArgoCd:

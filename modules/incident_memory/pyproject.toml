@@ -20,10 +20,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    # The schema, because the component and integration tests file records in
-    # a database started from an empty one rather than adopting whatever the
-    # container came up with.
-    "argus-postgres[migrations]",
+    "argus-postgres_testkit",
+    # The connection the component and integration tests file records through.
+    "argus-postgres",
     "argus-argus_testkit",
     # The store's adapter the integration tests write through, which no module
     # here imports: the deliverer's root builds it and hands `keeping` the port.
@@ -35,6 +34,7 @@ dev = [
 
 
 [tool.uv.sources]
+argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
 argus-postgres = { workspace = true }
 argus-vector_store_qdrant = { workspace = true }

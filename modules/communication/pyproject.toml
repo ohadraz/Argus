@@ -13,14 +13,9 @@ dependencies = [
 ]
 
 
-# `reset_schema` runs the migration chain, so this suite needs the extra the
-# database keeps it behind. Declared here rather than relied on from the
-# workspace venv: `test_module` resolves each module against its own
-# dependencies alone, and a suite that only passes locally is the failure that
-# arrangement exists to catch.
 [dependency-groups]
 dev = [
-    "argus-postgres[migrations]",
+    "argus-postgres_testkit",
     "argus-argus_testkit",
     "argus-slack_double",
     "httpx2",
@@ -29,6 +24,7 @@ dev = [
 
 
 [tool.uv.sources]
+argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
 argus-postgres = { workspace = true }
 argus-incident_record = { workspace = true }

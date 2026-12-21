@@ -17,6 +17,7 @@ dependencies = [
 # need must be declared here or it is simply absent on CI, however
 # well-populated the local workspace venv is.
 dev = [
+    "argus-postgres_testkit",
     "argus-argus_testkit",
     # The deployment platform the server reads, and what serves it on a port.
     "argus-argocd_double",
@@ -24,9 +25,6 @@ dev = [
     # The server as its process starts it: its root, which builds every adapter
     # it serves through.
     "argus-apps[read_mcp]",
-    # The server's database, which the suite brings up with the schema: the
-    # server refuses to start without one.
-    "argus-postgres[migrations]",
     # The SDK's own types package, which the suite's knock reads the version it
     # opens a session at from (`mcp_types.version`). It arrives with `mcp`, and
     # is declared because the suite imports it by name.
@@ -34,12 +32,12 @@ dev = [
 ]
 
 [tool.uv.sources]
+argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
 argus-mcp_transport = { workspace = true }
 argus-argocd_double = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-apps = { workspace = true }
-argus-postgres = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

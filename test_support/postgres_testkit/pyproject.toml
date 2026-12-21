@@ -1,0 +1,35 @@
+[project]
+name = "argus-postgres_testkit"
+version = "0.1.0"
+requires-python = ">=3.14"
+
+# `postgres` for the schema a suite starts from and the connection it is emptied
+# through, with the extra the migrations sit behind. Apart from `argus_testkit`,
+# which depends on nothing of this workspace, so that a suite with no database
+# does not install one to be written.
+dependencies = [
+    "pytest>=8.0",
+    "psycopg[binary]>=3.1",
+    "argus-postgres[migrations]",
+    "argus-argus_testkit",
+]
+
+
+# Loaded by pytest wherever this kit is installed, and offering fixtures there
+# without imposing one: none of them is autouse.
+[project.entry-points.pytest11]
+postgres_testkit = "postgres_testkit.fixtures"
+
+
+[tool.uv.sources]
+argus-postgres = { workspace = true }
+argus-argus_testkit = { workspace = true }
+
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/postgres_testkit"]

@@ -17,11 +17,12 @@ distroless, so there is no shell inside it to run a healthcheck with, and
 `up --wait` therefore returns when the container is running - a little before it
 will answer. Polling `/readyz` from outside is what closes that gap.
 
-Both fixtures are refused in the e2e stack's compose project, and each takes
-down only the service it brought up - removed, not just stopped, as a stopped
-container keeps its project's network and Docker has only so many to give.
-There, the store's emptying and the schema's reset would wipe what a running
-stack's worker is using, and a bare `down` would take the whole stack down.
+The store is refused in the e2e stack's compose project, as
+`postgres_testkit`'s database is, and takes down only the service it brought
+up - removed, not just stopped, as a stopped container keeps its project's
+network and Docker has only so many to give. There, the store's emptying would
+wipe what a running stack's worker is using, and a bare `down` would take the
+whole stack down.
 """
 
 from __future__ import annotations
@@ -36,8 +37,7 @@ import httpx2
 import psycopg
 import pytest
 from argus_testkit import refuse_the_e2e_stacks_project
-from postgres import connect_from_env, reset_schema
-from psycopg import sql
+from postgres import connect_from_env
 from qdrant_client import QdrantClient
 from vector_store_qdrant.indexing import QdrantIndex
 
@@ -47,12 +47,9 @@ from vector_store_qdrant.indexing import QdrantIndex
 LONGEST_WAIT_SECONDS = 60.0
 BETWEEN_POLLS_SECONDS = 0.5
 
-# The compose services this suite brings up, and what it takes down.
+# The compose service this suite brings up, and what it takes down. The
+# database beside it is `postgres_testkit`'s.
 _QDRANT: Final = "qdrant"
-_POSTGRES: Final = "postgres"
-# What postgres depends on in docker-compose.yml, so `up` starts it with
-# postgres and the teardown names it too - or it outlives the suite.
-_ITS_CLOCK: Final = "sim-clock"
 
 # The session that gives this suite a compose project of its own.
 _THIS_SUITES_SESSION: Final = "test_module(module='repository_index')"
@@ -94,58 +91,10 @@ def qdrant() -> Iterator[str]:
 
 
 @pytest.fixture(scope="session")
-def postgres() -> Iterator[None]:
-    """The database, up for the whole suite and taken down after it.
-
-    Started from an empty schema rather than an adopted one: the container may
-    be a previous run's, and a run that was killed left its rows behind. The
-    same shape as the incident modules' conftests, deliberately - several
-    answers to "what is this suite's state" are several ways for a suite to be
-    dirty.
-    """
-    refuse_the_e2e_stacks_project(_THIS_SUITES_SESSION)
-    subprocess.run(["docker", "compose", "up", "-d", "--wait", _POSTGRES], check=True)
-
-    try:
-        with connect_from_env() as conn:
-            reset_schema(conn)
-
-        yield
-    finally:
-        subprocess.run(["docker", "compose", "down", _POSTGRES, _ITS_CLOCK], check=True)
-
-
-@pytest.fixture
-def a_clean_database(postgres: None) -> Iterator[None]:
-    """Empties every table after each test that asks for the database - which a
-    test does by asking for `records`.
-
-    After rather than before, so a test that failed leaves nothing for the next
-    one to trip over - and so its rows are still there to look at while the
-    failure is being read.
-
-    Asked for rather than applied to every test: the unit cases beside the ones
-    that need a database share this suite, and bringing Postgres up for them
-    would make a test of a function wait on a container.
-
-    What to empty is asked of the database rather than listed here. A list would
-    be a second statement of the schema, and the day a table is added the suite
-    would keep passing while quietly leaking its rows into the next test.
-    """
-    yield
-
-    with connect_from_env() as conn, conn.cursor() as cursor:
-        cursor.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
-        tables = [name for (name,) in cursor.fetchall()]
-
-        if tables:
-            cursor.execute(
-                sql.SQL("TRUNCATE {} RESTART IDENTITY CASCADE").format(
-                    sql.SQL(", ").join(sql.Identifier(table) for table in tables)
-                )
-            )
-
-        conn.commit()
+def this_suites_session() -> str:
+    """The nox session that gives this suite a compose project of its own, which
+    `postgres_testkit` names where it refuses the e2e stack's."""
+    return _THIS_SUITES_SESSION
 
 
 @pytest.fixture

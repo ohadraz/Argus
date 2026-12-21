@@ -49,6 +49,7 @@ dependencies = [
 # arrangement exists to catch.
 [dependency-groups]
 dev = [
+    "argus-postgres_testkit",
     "argus-postgres[migrations]",
     "argus-argus_testkit",
     # What the walk's spans and measurements are asserted through: an SDK's
@@ -57,6 +58,7 @@ dev = [
 ]
 
 [tool.uv.sources]
+argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
 argus-postgres = { workspace = true }
 argus-mcp_transport = { workspace = true }

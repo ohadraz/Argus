@@ -286,7 +286,7 @@ def test_module(session: nox.Session, module: str) -> None:
     - so it can run beside `e2e_replay`, beside another module's suite, or
     beside this same suite in another checkout, rather than stop the database
     any of them is using or lose the bind to a store any of them is talking
-    to. The conftests that bring postgres and the stores up inherit this
+    to. The fixtures that bring postgres and the stores up inherit this
     environment; none of them is handed one. A server a suite runs itself - a
     double, a fake, an MCP tier - takes a port the operating system hands it,
     and is given none here.
@@ -1068,7 +1068,7 @@ def integration(session: nox.Session) -> None:
     beside another copy of itself, a second checkout's or a WSL run's, without
     either suite reaching the other's servers or resetting the other's
     database. Set on this process's environment rather than passed to each
-    call, because the `conftest` that starts postgres, and the doubles' own
+    call, because the fixture that starts postgres, and the doubles' own
     modules that the tests read their addresses from, cannot be handed an
     environment of their own - they inherit this one.
     """

@@ -22,12 +22,14 @@ migrations = ["alembic>=1.20.0"]
 # this suite applies the schema it runs against.
 [dependency-groups]
 dev = [
+    "argus-postgres_testkit",
     "argus-postgres[migrations]",
     "argus-argus_testkit",
 ]
 
 
 [tool.uv.sources]
+argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
 argus-argus_testkit = { workspace = true }
 

@@ -57,6 +57,7 @@ members = [
     "argus-pay-band-source",
     "argus-pay-band-source-double",
     "argus-postgres",
+    "argus-postgres-testkit",
     "argus-postmortem-rendering",
     "argus-postmortem-writing",
     "argus-push-source",
@@ -605,7 +606,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
-    { name = "argus-postgres", extra = ["migrations"] },
+    { name = "argus-postgres-testkit" },
     { name = "argus-slack-double" },
     { name = "httpx2" },
     { name = "uvicorn", extra = ["standard"] },
@@ -624,7 +625,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
-    { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "argus-slack-double", editable = "test_support/slack_double" },
     { name = "httpx2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
@@ -927,7 +928,8 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
-    { name = "argus-postgres", extra = ["migrations"] },
+    { name = "argus-postgres" },
+    { name = "argus-postgres-testkit" },
     { name = "argus-vector-store-qdrant" },
     { name = "httpx2" },
 ]
@@ -941,7 +943,8 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
-    { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
+    { name = "argus-postgres", editable = "modules/postgres" },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "argus-vector-store-qdrant", editable = "modules/vector_store_qdrant" },
     { name = "httpx2" },
 ]
@@ -960,7 +963,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
-    { name = "argus-postgres", extra = ["migrations"] },
+    { name = "argus-postgres-testkit" },
     { name = "opentelemetry-sdk" },
 ]
 
@@ -975,7 +978,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
-    { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "opentelemetry-sdk", specifier = ">=1.45" },
 ]
 
@@ -1323,6 +1326,7 @@ dependencies = [
 dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-postgres", extra = ["migrations"] },
+    { name = "argus-postgres-testkit" },
     { name = "opentelemetry-sdk" },
 ]
 
@@ -1358,6 +1362,7 @@ requires-dist = [
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "opentelemetry-sdk", specifier = ">=1.45" },
 ]
 
@@ -1435,6 +1440,7 @@ migrations = [
 dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-postgres", extra = ["migrations"] },
+    { name = "argus-postgres-testkit" },
 ]
 
 [package.metadata]
@@ -1450,6 +1456,26 @@ provides-extras = ["migrations"]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-postgres", extras = ["migrations"] },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
+]
+
+[[package]]
+name = "argus-postgres-testkit"
+version = "0.1.0"
+source = { editable = "test_support/postgres_testkit" }
+dependencies = [
+    { name = "argus-argus-testkit" },
+    { name = "argus-postgres", extra = ["migrations"] },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.1" },
+    { name = "pytest", specifier = ">=8.0" },
 ]
 
 [[package]]
@@ -1556,7 +1582,7 @@ dev = [
     { name = "argus-apps", extra = ["read-mcp"] },
     { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
-    { name = "argus-postgres", extra = ["migrations"] },
+    { name = "argus-postgres-testkit" },
     { name = "mcp-types" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -1572,7 +1598,7 @@ dev = [
     { name = "argus-apps", extras = ["read-mcp"], editable = "modules/apps" },
     { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
-    { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "mcp-types", specifier = ">=2.3.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
@@ -1637,7 +1663,8 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
-    { name = "argus-postgres", extra = ["migrations"] },
+    { name = "argus-postgres" },
+    { name = "argus-postgres-testkit" },
     { name = "argus-vector-store-qdrant" },
 ]
 
@@ -1651,7 +1678,8 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
-    { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
+    { name = "argus-postgres", editable = "modules/postgres" },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "argus-vector-store-qdrant", editable = "modules/vector_store_qdrant" },
 ]
 
@@ -1884,6 +1912,7 @@ dependencies = [
 dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-postgres", extra = ["migrations"] },
+    { name = "argus-postgres-testkit" },
     { name = "html5lib" },
     { name = "opentelemetry-sdk" },
     { name = "playwright" },
@@ -1914,6 +1943,7 @@ requires-dist = [
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "html5lib", specifier = ">=1.1" },
     { name = "opentelemetry-sdk", specifier = ">=1.45" },
     { name = "playwright", specifier = ">=1.66.1" },
@@ -1944,6 +1974,7 @@ dev = [
     { name = "argus-model-provider-double" },
     { name = "argus-oncall-source-double" },
     { name = "argus-pay-band-source-double" },
+    { name = "argus-postgres-testkit" },
     { name = "argus-push-source-double" },
     { name = "argus-revenue-source-double" },
     { name = "argus-service-register-double" },
@@ -1989,6 +2020,7 @@ dev = [
     { name = "argus-model-provider-double", editable = "test_support/model_provider_double" },
     { name = "argus-oncall-source-double", editable = "test_support/oncall_source_double" },
     { name = "argus-pay-band-source-double", editable = "test_support/pay_band_source_double" },
+    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "argus-push-source-double", editable = "test_support/push_source_double" },
     { name = "argus-revenue-source-double", editable = "test_support/revenue_source_double" },
     { name = "argus-service-register-double", editable = "test_support/service_register_double" },
