@@ -34,6 +34,7 @@ from datetime import datetime
 from functools import partial
 from typing import Final, NoReturn, Protocol
 
+import psycopg
 from core import utc_now
 from core.events import IncidentEvent
 from core.llm import LLMClient
@@ -218,11 +219,26 @@ def look_forever(look: Look,
     """Looks for as long as the process lives: again at once after a look that
     did anything, and after `pause` seconds after one that did nothing.
 
+    A look the database failed - a deadlock, a restart under the reader - is
+    logged and slept off like one that did nothing: what it did not do is still
+    on the record, so the next look finds it. A reader that died of one would
+    leave every message after it ununderstood until something restarted it,
+    and in the e2e stack nothing does. A warning, because nobody has to act.
+    Only the database failing to answer for now (`psycopg.OperationalError`):
+    anything else is a fault, and ends the process where somebody will see
+    it.
+
     `sleep` is how the pause is spent, injected so that a test can end a loop
     that never returns.
     """
     while True:
-        if not look():
+        try:
+            did = look()
+        except psycopg.OperationalError:
+            logger.warning("looking failed", exc_info=True)
+            did = 0
+
+        if not did:
             sleep(pause)
 
 

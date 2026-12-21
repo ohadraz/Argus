@@ -18,6 +18,7 @@ from argus_testkit import (
     all_of,
     attempting,
     calling,
+    dont_care_sleep,
     one_record_was_logged,
     these_were_collected,
 )
@@ -53,6 +54,12 @@ A_GENEROUS_LEASE = timedelta(minutes=5)
 # How a run a later try may finish is tried again where the case is about
 # something else: the deployment's own defaults, stated.
 DONT_CARE_TRYING_AGAIN = worker.TryingAgain(attempts=3, first_wait=timedelta(seconds=60))
+
+# How a worker paces itself where the case is about something else.
+DONT_CARE_RUN_SETTINGS = worker.RunSettings(run_lease_seconds=A_GENEROUS_LEASE.total_seconds(),
+                                            run_poll_interval_seconds=2.5,
+                                            run_attempts=3,
+                                            run_first_retry_wait_seconds=60)
 
 # Who takes a run back from a worker that was paused past its lease.
 THE_WORKER_THAT_TOOK_IT_BACK = "worker-that-took-it-back"
@@ -210,6 +217,78 @@ def test_the_worker_takes_the_next_run_at_once_and_waits_only_when_there_is_none
                     happened, [first, second, some_settings.run_poll_interval_seconds]
                 )
             )
+
+
+@pytest.mark.component
+def test_a_claim_the_database_failed_is_slept_off_and_the_next_taken_on_a_new_connection(
+    a_clean_database: None
+) -> None:
+    # A database that refused the claim - a deadlock with whoever was emptying
+    # the tables, a restart under the worker - has usually stopped refusing by
+    # the next look. A worker that died of it would leave every incident after
+    # it in the queue until something restarted it, and in the e2e stack
+    # nothing does.
+    some_settings = worker.RunSettings(run_lease_seconds=A_GENEROUS_LEASE.total_seconds(),
+                                       run_poll_interval_seconds=2.5,
+                                       run_attempts=3,
+                                       run_first_retry_wait_seconds=60)
+    happened = Kept[str | float]()
+
+    with connect_from_env() as conn:
+        queued = _a_queued_incident(conn)
+
+    Scenario() \
+        .given(
+            queued
+        ) \
+        .when(
+            attempting(
+                lambda: worker.work_forever(
+                    _connections_the_first_of_them_gone(),
+                    walk=happened.take,
+                    unwind=_an_unwind_that_must_not_be_called(),
+                    ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                    holding=Holding(),
+                    settings=some_settings,
+                    sleep=_a_sleep_that_ends_the_loop_the_second_time(happened.take)
+                )
+            )
+        ) \
+        .then(
+            these_were_collected(
+                happened,
+                [some_settings.run_poll_interval_seconds, queued,
+                 some_settings.run_poll_interval_seconds]
+            )
+        )
+
+
+@pytest.mark.component
+def test_a_claim_the_database_failed_is_logged_as_a_warning(
+    a_clean_database: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A warning rather than an error: nobody has to act. A run claimed before
+    # the failure is taken back when its lease runs out, like any other a
+    # worker stopped answering for.
+    Scenario() \
+        .when(
+            attempting(
+                lambda: worker.work_forever(
+                    _connections_the_first_of_them_gone(),
+                    walk=_a_walk_that_must_not_be_called(),
+                    unwind=_an_unwind_that_must_not_be_called(),
+                    ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                    holding=Holding(),
+                    settings=DONT_CARE_RUN_SETTINGS,
+                    sleep=a_sleep_that_ends_the_loop(dont_care_sleep)
+                )
+            )
+        ) \
+        .then(
+            one_record_was_logged(caplog, THE_WORKER, logging.WARNING,
+                                  "taking a run failed",
+                                  failure=psycopg.OperationalError)
+        )
 
 
 @pytest.mark.component
@@ -3087,6 +3166,41 @@ def _a_queued_incident(conn: psycopg.Connection) -> str:
     conn.commit()
 
     return incident_id
+
+
+def _connections_the_first_of_them_gone() -> Connections:
+    """Connections to the database, the first of them - the loop's own -
+    closed before it is handed over: a database gone from under the claim."""
+    opened: list[psycopg.Connection] = []
+
+    def connections() -> psycopg.Connection:
+        conn = connect_from_env()
+
+        if not opened:
+            conn.close()
+
+        opened.append(conn)
+
+        return conn
+
+    return connections
+
+
+def _a_sleep_that_ends_the_loop_the_second_time(keep: Callable[[float], None]
+                                                ) -> Callable[[float], None]:
+    """A wait that returns the first time, and ends the loop the second - each
+    one kept, as `a_sleep_that_ends_the_loop` keeps its one."""
+    ending = a_sleep_that_ends_the_loop(keep)
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        if slept:
+            ending(seconds)
+
+        slept.append(seconds)
+        keep(seconds)
+
+    return sleep
 
 
 @contextmanager

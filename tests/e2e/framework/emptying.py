@@ -23,6 +23,7 @@ from core.models import CodeSearch
 from incident_memory.filing import UnreadableRecord, get_undelivered
 from postgres import connect_from_env
 from psycopg import sql
+from psycopg.errors import DeadlockDetected, LockNotAvailable
 from qdrant_client import QdrantClient
 from repository_index.building import IndexSettings
 from repository_index.records import get as the_index_recorded_for
@@ -47,6 +48,13 @@ SETTLING_TIMEOUT_SECONDS = max(
     get_settings().mitigation_verification_timeout_seconds
 )
 SETTLING_POLL_SECONDS = 0.5
+
+# How many times the tables are emptied before a deadlock is let through. The
+# stack's worker asks for a run on a poll of its own while they are emptied, and
+# its claim and the emptying take their locks in opposite orders; Postgres ends
+# one of the two, and the other goes through. Ended, the emptying is the same
+# statement a moment later.
+_TRIES_THROUGH_A_DEADLOCK = 3
 
 # The one table that is not emptied. The rates are fetched from outside and
 # cached here, and they do not change between incidents - emptying them would
@@ -91,7 +99,7 @@ def every_reader_caught_up() -> None:
                 f"A reader was still [{behind}] line(s) behind the event log "
                 f"[{SETTLING_TIMEOUT_SECONDS}s] after every run stopped. "
                 f"Emptying the tables now would kill it on a foreign key to an "
-                f"incident about to be removed."
+                f"incident about to be removed.\n{_what_the_database_is_doing()}"
             )
 
         time.sleep(SETTLING_POLL_SECONDS)
@@ -133,7 +141,7 @@ def every_record_was_delivered() -> None:
                 f"The records of {waiting} were still waiting to be delivered "
                 f"[{SETTLING_TIMEOUT_SECONDS}s] after every run stopped. Dropping "
                 f"the collection now would leave the deliverer to put them back, "
-                f"for the next incident to recall."
+                f"for the next incident to recall.\n{_what_the_database_is_doing()}"
             )
 
         time.sleep(SETTLING_POLL_SECONDS)
@@ -145,8 +153,38 @@ def every_table_was_emptied() -> None:
     What to empty is asked of the database rather than listed here: a list
     would be a second statement of the schema, and the day a table is added
     the next incident would quietly read the last one's rows.
+
+    Tried again where Postgres ended it to break a deadlock with the worker's
+    claim (`_TRIES_THROUGH_A_DEADLOCK`). And never waiting on a lock longer
+    than a stack takes to settle: one held that long is a transaction somebody
+    left open, and an emptying that waited it out would hold every case after
+    it - so it fails, saying who holds what.
     """
+    for tried in range(1, _TRIES_THROUGH_A_DEADLOCK + 1):
+        try:
+            _every_table_emptied_once()
+        except DeadlockDetected:
+            if tried == _TRIES_THROUGH_A_DEADLOCK:
+                raise
+
+            time.sleep(SETTLING_POLL_SECONDS)
+        except LockNotAvailable as refused:
+            raise AssertionError(
+                f"The tables could not be emptied: a lock they need was still held "
+                f"[{SETTLING_TIMEOUT_SECONDS}s] after every run stopped.\n"
+                f"{_what_the_database_is_doing()}"
+            ) from refused
+        else:
+            return
+
+
+def _every_table_emptied_once() -> None:
     with connect_from_env() as conn, conn.cursor() as cursor:
+        cursor.execute(
+            sql.SQL("SET lock_timeout = {}").format(
+                sql.Literal(f"{SETTLING_TIMEOUT_SECONDS}s")
+            )
+        )
         cursor.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
         tables = [
             name for (name,) in cursor.fetchall() if name not in _KEPT_TABLES
@@ -249,3 +287,31 @@ def _the_lines_the_slowest_reader_has_not_reached() -> int:
         (read,) = cursor.fetchone() or (0,)
 
     return max(int(published) - int(read), 0)
+
+
+def _what_the_database_is_doing() -> str:
+    """Every other session on the database, as Postgres sees it: who it is, what
+    it is waiting for, how long its transaction has been open and what it last
+    ran - what a wait that gave up needs to say which process it waited on.
+
+    Read on a connection of its own, and said rather than raised where it cannot
+    be read: it explains a failure, and must not replace it.
+    """
+    try:
+        with connect_from_env() as conn, conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT pid, application_name, state, wait_event_type, wait_event, "
+                "now() - xact_start, left(query, 200) "
+                "FROM pg_stat_activity "
+                "WHERE datname = current_database() AND pid <> pg_backend_pid() "
+                "ORDER BY xact_start NULLS LAST"
+            )
+            sessions = cursor.fetchall()
+    except Exception as unread:
+        return f"What the database was doing could not be read: {unread!r}"
+
+    return "What the database was doing:\n" + "\n".join(
+        f"  pid [{pid}] [{application}] [{state}] waiting on [{kind}/{event}] "
+        f"in a transaction open [{open_for}]: [{query}]"
+        for pid, application, state, kind, event, open_for, query in sessions
+    )

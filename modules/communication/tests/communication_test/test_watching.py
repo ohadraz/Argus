@@ -7,14 +7,18 @@ through its sleep, which ends it.
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import Mock, create_autospec
 
+import psycopg
 import pytest
 from argus_testkit import (
     Kept,
     Scenario,
     a_sleep_that_ends_the_loop,
     attempting,
+    dont_care_sleep,
+    one_record_was_logged,
     these_were_collected,
 )
 from communication.watching import watch_forever
@@ -30,6 +34,9 @@ from communication_test.framework.builders import (
 
 # One look at the log, beside the pauses in what a loop did.
 LOOKED = "looked"
+
+# Where the relay's loop says what it met.
+THE_RELAY = "communication.watching"
 
 
 @pytest.mark.unit
@@ -47,6 +54,39 @@ def test_the_relay_looks_again_at_once_after_saying_something_and_pauses_after_n
                                                some_pause,
                                                sleep=a_sleep_that_ends_the_loop(happened.take)))) \
         .then(these_were_collected(happened, [LOOKED, LOOKED, some_pause]))
+
+
+@pytest.mark.unit
+def test_a_look_the_database_failed_is_slept_off() -> None:
+    # A database that failed a look - a deadlock with whoever was emptying the
+    # tables, a restart under the relay - has usually stopped failing by the
+    # next. A relay that died of it would leave every incident after it unheard
+    # of until something restarted it, and in the e2e stack nothing does.
+    some_pause = 1.5
+    happened = Kept[str | float]()
+
+    Scenario() \
+        .when(attempting(lambda: watch_forever(_a_backlog_the_database_failed(), _a_place(),
+                                               a_destination_that_takes_everything(),
+                                               some_pause,
+                                               sleep=a_sleep_that_ends_the_loop(happened.take)))) \
+        .then(these_were_collected(happened, [some_pause]))
+
+
+@pytest.mark.unit
+def test_a_look_the_database_failed_is_logged_as_a_warning(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # A warning rather than an error: nobody has to act. The next look starts
+    # from the place the last one kept.
+    dont_care_pause = 1.5
+
+    Scenario() \
+        .when(attempting(lambda: watch_forever(
+            _a_backlog_the_database_failed(), _a_place(), a_destination_that_takes_everything(),
+            dont_care_pause, sleep=a_sleep_that_ends_the_loop(dont_care_sleep)))) \
+        .then(one_record_was_logged(caplog, THE_RELAY, logging.WARNING, "relaying failed",
+                                    failure=psycopg.OperationalError))
 
 
 def _three_steps_recorded() -> list[events.RecordedEvent | UnreadableEvent]:
@@ -67,6 +107,16 @@ def _a_backlog_of(batches: list[list[events.RecordedEvent | UnreadableEvent]],
         return found
 
     backlog: Mock = create_autospec(Backlog, instance=True, side_effect=following)
+
+    return backlog
+
+
+def _a_backlog_the_database_failed() -> Mock:
+    """A log the database could not be asked."""
+    backlog: Mock = create_autospec(
+        Backlog, instance=True,
+        side_effect=psycopg.OperationalError("the database could not be reached")
+    )
 
     return backlog
 

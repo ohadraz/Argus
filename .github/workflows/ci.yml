@@ -2,8 +2,15 @@ name: CI
 
 on: [push, pull_request]
 jobs:
+  # Every job has a ceiling of its own: GitHub's is six hours, and a job wedged
+  # on a stack that stopped answering - a worker dead of a deadlock, each case
+  # after it waiting out its own timeouts - holds the run and its runner that
+  # long. Measured on the fifteen green runs of 2026-12-21: e2e-replay's slowest
+  # share took 15.2 minutes, so it stops at twice that; every other job took
+  # under two, and stops at fifteen, which leaves room for a cold cache.
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.0.1
@@ -12,6 +19,7 @@ jobs:
 
   typecheck:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.0.1
@@ -27,6 +35,7 @@ jobs:
   # nothing.
   guards:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.0.1
@@ -54,6 +63,7 @@ jobs:
   # a runner checks out only this one.
   grade-fixes:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     defaults:
       run:
@@ -86,6 +96,7 @@ jobs:
   # behind the manual paid workflow.
   integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     # Runs from the Argus checkout rather than the workspace root, for the same
     # reason `e2e-replay` does - see the two-repo layout there.
@@ -146,6 +157,7 @@ jobs:
   # confined to one module is exactly when to expect.
   e2e-replay:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     # One share of the suite per runner, each bringing up a stack of its own.
     # These are long walks run one after another, so the wall-clock cost is the
@@ -260,6 +272,7 @@ jobs:
 
   detect-changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read  # needed to walk prior workflow runs in the history-fallback step below
@@ -416,6 +429,7 @@ jobs:
     needs: detect-changes  # only run if there are modules to test
     if: needs.detect-changes.outputs.modules != '[]'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       matrix:
         module: ${{ fromJSON(needs.detect-changes.outputs.modules) }}

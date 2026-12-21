@@ -607,6 +607,17 @@ def work_forever(connections: Connections,
     walk was given when it was built - this loop's own connection is only ever
     the claim, the lease and the settling.
 
+    A claim or a settling the database failed - a deadlock, a restart under
+    the worker - is logged and slept off, and the next look is on a new
+    connection. A worker that died of one would leave every incident after
+    it queued until something restarted it, and in the e2e stack nothing
+    does; a run it had claimed is taken back when its lease runs out, as
+    from any worker that stopped answering for one. A warning, because nobody has to
+    act. Only the database failing to answer for now
+    (`psycopg.OperationalError`, which a deadlock and a lost connection both
+    are): anything else is a fault, and ends the process where somebody will
+    see it.
+
     `settings` is how the loop paces itself, read by the process's root.
     `sleep` is how its wait is spent, injected so that a test can end a loop
     that never returns.
@@ -616,11 +627,18 @@ def work_forever(connections: Connections,
     trying_again = TryingAgain.of(settings)
     me = this_worker()
 
-    with connections() as conn:
-        while True:
-            if not take_one_run(conn, me, lease, walk, unwind, ended_by_a_person,
-                                connections, holding=holding, trying_again=trying_again):
-                sleep(idle_wait)
+    while True:
+        try:
+            with connections() as conn:
+                while True:
+                    if not take_one_run(conn, me, lease, walk, unwind, ended_by_a_person,
+                                        connections, holding=holding,
+                                        trying_again=trying_again):
+                        sleep(idle_wait)
+        except psycopg.OperationalError:
+            logger.warning("taking a run failed", exc_info=True)
+
+        sleep(idle_wait)
 
 
 def this_worker() -> str:

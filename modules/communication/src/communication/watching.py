@@ -12,12 +12,16 @@ would go quiet exactly while an incident was most worth hearing about.
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 
+import psycopg
 from incident_record import Backlog, Place
 
 from communication.relaying import Destination, relay_once
+
+logger = logging.getLogger(__name__)
 
 
 def watch_forever(backlog: Backlog,
@@ -33,14 +37,24 @@ def watch_forever(backlog: Backlog,
     hearing about it, and paying it between two lines that were already waiting
     would add it to every one of them.
 
-    Nothing here catches anything. A pass that fails on the database fails the
-    process, and the place it kept is what makes that harmless - a relay
-    restarted carries on from the last line anybody saw, saying at worst one
-    line twice.
+    A pass the database failed - a deadlock, a restart under the relay - is
+    logged and slept off, and the next starts from the place the last one
+    kept: from the last line anybody saw, saying at worst one line twice. A
+    relay that died of one would leave every incident after it unheard of
+    until something restarted it, and in the e2e stack nothing does. A
+    warning, because nobody has to act. Only the database failing to answer
+    for now (`psycopg.OperationalError`): anything else is a fault, and ends
+    the process where somebody will see it.
 
     `sleep` is how the pause is spent, injected so that a test can end a loop
     that never returns.
     """
     while True:
-        if not relay_once(backlog, place, say):
+        try:
+            said = relay_once(backlog, place, say)
+        except psycopg.OperationalError:
+            logger.warning("relaying failed", exc_info=True)
+            said = False
+
+        if not said:
             sleep(pause)

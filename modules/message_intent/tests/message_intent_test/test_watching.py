@@ -19,7 +19,8 @@ on (`message_intent.retrying` says when). A failure that cannot itself be kept
 look to find again.
 
 Each look is taken for as long as the process lives: again at once after one
-that did anything, and after a pause after one that did nothing.
+that did anything, and after a pause after one that did nothing - or one the
+database failed, which is said.
 
 The two looks run side by side, each on a thread of its own, and the first to
 stop takes the process down with it - a process understanding and no longer
@@ -38,6 +39,7 @@ from datetime import UTC, datetime
 from typing import NoReturn, Protocol
 from unittest.mock import Mock, create_autospec
 
+import psycopg
 import pytest
 from argus_testkit import (
     Assertion,
@@ -47,6 +49,7 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
+    dont_care_sleep,
     one_record_was_logged,
     the_answer_was,
     these_were_collected,
@@ -87,6 +90,9 @@ FAILED_ONCE = FailedSoFar(counted=1, since=SOME_NOW)
 
 # One look taken, beside the pauses in what a loop did.
 LOOKED = "looked"
+
+# Where the reader's loops say what they met.
+THE_READER = "message_intent.watching"
 
 
 class _Look(Protocol):
@@ -373,6 +379,37 @@ def test_the_loop_looks_again_at_once_after_doing_something_and_pauses_after_not
 
 
 @pytest.mark.unit
+def test_a_look_the_database_failed_is_slept_off() -> None:
+    # A database that failed a look - a deadlock with whoever was emptying the
+    # tables, a restart under the reader - has usually stopped failing by the
+    # next. A reader that died of it would leave every message after it
+    # ununderstood until something restarted it, and in the e2e stack nothing
+    # does.
+    some_pause = 2.5
+    happened = Kept[str | float]()
+
+    Scenario() \
+        .when(attempting(lambda: look_forever(_a_look_the_database_failed, some_pause,
+                                              sleep=a_sleep_that_ends_the_loop(happened.take)))) \
+        .then(these_were_collected(happened, [some_pause]))
+
+
+@pytest.mark.unit
+def test_a_look_the_database_failed_is_logged_as_a_warning(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # A warning rather than an error: nobody has to act. What the look did not
+    # do is still on the record for the next.
+    dont_care_pause = 2.5
+
+    Scenario() \
+        .when(attempting(lambda: look_forever(_a_look_the_database_failed, dont_care_pause,
+                                              sleep=a_sleep_that_ends_the_loop(dont_care_sleep)))) \
+        .then(one_record_was_logged(caplog, THE_READER, logging.WARNING, "looking failed",
+                                    failure=psycopg.OperationalError))
+
+
+@pytest.mark.unit
 def test_side_by_side_raises_what_the_first_to_stop_raised(released: threading.Event) -> None:
     # None of them returns, so one that stops has failed - and the process goes
     # down with it rather than understanding without answering, or the other
@@ -430,6 +467,10 @@ def _looks_doing(counts: list[int], happened: Kept[str | float]) -> Callable[[],
         return did
 
     return look
+
+
+def _a_look_the_database_failed() -> int:
+    raise psycopg.OperationalError("the database could not be reached")
 
 
 def _a_person_writing(words: str) -> ThreadMessage:

@@ -35,6 +35,10 @@ services:
     # switches with `gosu`, and under libfaketime that switch hangs with no
     # output.
     user: postgres
+    # Every wait on a lock longer than a second (`deadlock_timeout`) is logged,
+    # naming who holds it: a teardown stalled behind a process still writing
+    # otherwise leaves nothing in the log to say which.
+    command: ["postgres", "-c", "log_lock_waits=on"]
     depends_on:
       sim-clock:
         condition: service_healthy
