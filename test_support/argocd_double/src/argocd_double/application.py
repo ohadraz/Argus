@@ -58,7 +58,13 @@ _THE_CLUSTER: Final = "https://kubernetes.default.svc"
 _HISTORY_LIMIT: Final = 10
 
 _CONTAINERS: Final = "containers"
+# The label a Deployment selects its pods by, Kubernetes' recommended one for an
+# application's name. A Deployment with no selector is one Kubernetes refuses,
+# and so is an autoscaler naming nothing it scales: both are required fields.
+_NAME_LABEL: Final = "app.kubernetes.io/name"
 _INIT_CONTAINERS: Final = "initContainers"
+# The API group and version a Deployment is in.
+_APPS: Final = "apps/v1"
 
 _MOMENT_FORMAT: Final = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -208,7 +214,9 @@ class Application:
                 "spec": {
                     "replicas": replicas,
                     "paused": paused,
-                    "template": {"spec": {"nodeSelector": dict(node_selector or {}),
+                    "selector": _selecting(name),
+                    "template": {"metadata": _labelled(name),
+                                 "spec": {"nodeSelector": dict(node_selector or {}),
                                           **_as_containers(running)}}
                 },
                 "status": dict(deployment_status or {})
@@ -253,7 +261,9 @@ class Application:
             "apiVersion": "autoscaling/v2",
             "kind": AUTOSCALER,
             "metadata": {"name": autoscaler.name, "namespace": autoscaler.namespace},
-            "spec": {"minReplicas": autoscaler.floor, "maxReplicas": autoscaler.ceiling}
+            "spec": {"scaleTargetRef": {"apiVersion": _APPS, "kind": DEPLOYMENT,
+                                        "name": self.name},
+                     "minReplicas": autoscaler.floor, "maxReplicas": autoscaler.ceiling}
         }
 
     def patch(self, patch: Mapping[str, Any]) -> None:
@@ -364,7 +374,9 @@ class Application:
             return []
 
         return [{**_a_deployment(self.name, self.namespace),
-                 "spec": {"template": {"spec": _as_containers(containers)}}}]
+                 "spec": {"selector": _selecting(self.name),
+                          "template": {"metadata": _labelled(self.name),
+                                       "spec": _as_containers(containers)}}}]
 
     def _what_runs_at(self, revision: str) -> Sequence[Container]:
         containers = self._renderings.get(revision)
@@ -414,8 +426,18 @@ def _as_history(entry: Deployed) -> dict[str, Any]:
 
 
 def _a_deployment(name: str, namespace: str) -> dict[str, Any]:
-    return {"apiVersion": "apps/v1", "kind": DEPLOYMENT,
+    return {"apiVersion": _APPS, "kind": DEPLOYMENT,
             "metadata": {"name": name, "namespace": namespace}}
+
+
+def _selecting(name: str) -> dict[str, Any]:
+    """The selector of the Deployment of the application `name`."""
+    return {"matchLabels": {_NAME_LABEL: name}}
+
+
+def _labelled(name: str) -> dict[str, Any]:
+    """The pod template's metadata its Deployment selects it by."""
+    return {"labels": {_NAME_LABEL: name}}
 
 
 def _as_containers(containers: Sequence[Container]) -> dict[str, Any]:

@@ -3,9 +3,9 @@
 Two surfaces, the arrangement every other double here has:
 
 - `GET /incidents/...` and `GET /users/{id}` - what `oncall_source`'s adapter
-  talks to, through PagerDuty's own SDK. Five reads, which is exactly the five
+  talks to, through PagerDuty's own SDK. Six reads, which is exactly the six
   Argus makes: an incident, the incidents carrying a key, an incident's alerts,
-  its notes, and the person who acknowledged it.
+  its notes, its log entries, and the person who acknowledged it.
 - `/double-control/*` - what the *test* talks to, to stage an incident and to
   put the double back.
 
@@ -53,6 +53,7 @@ _INCIDENT_ENVELOPE: Final = "incident"
 _INCIDENTS_ENVELOPE: Final = "incidents"
 _ALERTS_ENVELOPE: Final = "alerts"
 _NOTES_ENVELOPE: Final = "notes"
+_LOG_ENTRIES_ENVELOPE: Final = "log_entries"
 _USER_ENVELOPE: Final = "user"
 _ERROR_ENVELOPE: Final = "error"
 
@@ -65,6 +66,13 @@ _INCIDENT_TYPE: Final = "incident"
 _ALERT_TYPE: Final = "alert"
 _USER_TYPE: Final = "user"
 _USER_REFERENCE_TYPE: Final = "user_reference"
+_INCIDENT_REFERENCE_TYPE: Final = "incident_reference"
+
+# The kinds of log entry the double writes: the incident opening, each
+# acknowledgement, and its resolution.
+_TRIGGER_LOG_ENTRY: Final = "trigger_log_entry"
+_ACKNOWLEDGE_LOG_ENTRY: Final = "acknowledge_log_entry"
+_RESOLVE_LOG_ENTRY: Final = "resolve_log_entry"
 
 _TRIGGERED: Final = "triggered"
 _ACKNOWLEDGED: Final = "acknowledged"
@@ -79,6 +87,9 @@ _TIMESTAMP_FORMAT: Final = "%Y-%m-%dT%H:%M:%SZ"
 # marks it. The double writes it because PagerDuty does - a case says what the
 # person wrote, never how PagerDuty files it.
 _RESOLUTION_NOTE_PREFIX: Final = "Resolution Note: "
+
+# Where the address the double gives a person is: a domain kept for examples.
+_AN_EXAMPLE_DOMAIN: Final = "example.com"
 
 # A list's page, when the caller names none. PagerDuty's own default.
 _A_PAGE: Final = 25
@@ -267,6 +278,34 @@ def list_notes(incident_id: str) -> JSONResponse:
     })
 
 
+@app.get("/incidents/{incident_id}/log_entries")
+def list_log_entries(incident_id: str,
+                     limit: int = _A_PAGE,
+                     offset: int = 0) -> JSONResponse:
+    """One incident's log entries: its opening, each acknowledgement, and its
+    resolution, oldest first.
+
+    Where who acknowledged is kept once the incident has moved on: an incident
+    resolved or triggered again lists no acknowledgements (`_an_incident`), and
+    its log still holds every one, each naming its acknowledger as its agent.
+    """
+    incident = _state.incidents.get(incident_id)
+
+    if incident is None:
+        return _not_found()
+
+    entries = _the_log_of(incident)
+    page = entries[offset:offset + limit]
+
+    return JSONResponse({
+        _LOG_ENTRIES_ENVELOPE: page,
+        _LIMIT: limit,
+        _OFFSET: offset,
+        _MORE: offset + len(page) < len(entries),
+        _TOTAL: None
+    })
+
+
 @app.get("/users/{user_id}")
 def get_user(user_id: str) -> JSONResponse:
     """One person some staged incident names, with their title if they hold one."""
@@ -275,27 +314,44 @@ def get_user(user_id: str) -> JSONResponse:
     if user_id not in titles:
         return _not_found()
 
-    return JSONResponse({
-        _USER_ENVELOPE: {
-            "id": user_id,
-            "type": _USER_TYPE,
-            "summary": user_id,
-            "job_title": titles[user_id]
-        }
-    })
+    user: dict[str, Any] = {
+        "id": user_id,
+        "type": _USER_TYPE,
+        "summary": user_id,
+        # Required of every person PagerDuty answers with. A person's summary is
+        # their name, so the two are one here; and the double holds nobody's
+        # address, so the one it gives is in a domain kept for examples
+        # (RFC 2606). Nothing of Argus's reads either.
+        "name": user_id,
+        "email": f"{user_id.lower()}@{_AN_EXAMPLE_DOMAIN}"
+    }
+
+    # Left out where the person holds none: PagerDuty's schema types a title as
+    # a string, never as null.
+    if titles[user_id] is not None:
+        user["job_title"] = titles[user_id]
+
+    return JSONResponse({_USER_ENVELOPE: user})
 
 
 def _an_incident(incident: Staged) -> dict[str, Any]:
     """One incident in PagerDuty's shape.
 
     An acknowledgement names its acknowledger rather than carrying them - an
-    id, a type and a summary, which is all PagerDuty puts there - and that is
-    what forces the adapter's second request for a title.
+    id, a type and a summary, which is all PagerDuty puts there - as the log
+    entry recording it names its agent (`_the_log_of`).
+
+    Listed only while the incident is acknowledged. PagerDuty's description of
+    the field: "This list will be empty if the `Incident.status` is `resolved`
+    or `triggered`." Who acknowledged a resolved incident is in its log
+    (`list_log_entries`).
     """
+    status = _the_status_of(incident)
+
     return {
         "id": incident.id,
         "type": _INCIDENT_TYPE,
-        "status": _the_status_of(incident),
+        "status": status,
         "created_at": _as_text(incident.created_at),
         "resolved_at": _as_text(incident.resolved_at) if incident.resolved_at else None,
         "last_status_change_at": _as_text(_last_moved(incident)),
@@ -309,8 +365,36 @@ def _an_incident(incident: Staged) -> dict[str, Any]:
                 }
             }
             for acknowledgement in incident.acknowledgements
+            if status == _ACKNOWLEDGED
         ]
     }
+
+
+def _the_log_of(incident: Staged) -> list[dict[str, Any]]:
+    """The incident's log entries, oldest first: opened, each acknowledgement
+    by its acknowledger, and resolved where it was."""
+    happened = [
+        (incident.created_at, _TRIGGER_LOG_ENTRY, None),
+        *((acknowledgement.at, _ACKNOWLEDGE_LOG_ENTRY, acknowledgement.user_id)
+          for acknowledgement in incident.acknowledgements),
+        *([(incident.resolved_at, _RESOLVE_LOG_ENTRY, None)] if incident.resolved_at else [])
+    ]
+
+    return [
+        {
+            "id": f"{incident.id}-log-{position}",
+            "type": kind,
+            "summary": kind,
+            "created_at": _as_text(at),
+            "incident": {"id": incident.id, "type": _INCIDENT_REFERENCE_TYPE,
+                         "summary": incident.id},
+            # The agent named rather than carried, which is what has the adapter
+            # ask for the person's title in a request of its own.
+            **({"agent": {"id": agent, "type": _USER_REFERENCE_TYPE, "summary": agent}}
+               if agent is not None else {})
+        }
+        for position, (at, kind, agent) in enumerate(sorted(happened, key=lambda each: each[0]))
+    ]
 
 
 def _the_status_of(incident: Staged) -> str:

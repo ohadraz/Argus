@@ -1,7 +1,8 @@
-"""Reading the on-call provider - one incident, two resources, one object.
+"""Reading the on-call provider - one incident, three resources, one object.
 
-PagerDuty publishes the acknowledgement on the incident and the job title on
-the user, so an acknowledgement in Argus's terms is composed from both. That
+PagerDuty dates the incident on the incident, records each acknowledgement in
+the incident's log and holds the job title on the user, so an incident in
+Argus's terms is composed from all three. That
 composition is this module's whole job, and it is what this suite is about;
 the arithmetic on top of it belongs to `test_engagement`.
 
@@ -39,9 +40,9 @@ from core.models import Lifespan
 from oncall_source import OnCallUnavailable
 from oncall_source.pagerduty_adapter import (
     A_USER,
-    ACKNOWLEDGED_AT,
-    ACKNOWLEDGEMENTS,
-    ACKNOWLEDGER,
+    ACKNOWLEDGE_LOG_ENTRY,
+    AGENT,
+    AGENT_TYPE,
     ALERT_KEY,
     ALERTS_OF_AN_INCIDENT,
     CONTENT,
@@ -53,11 +54,15 @@ from oncall_source.pagerduty_adapter import (
     INCIDENT_LIST,
     JOB_TITLE,
     LAST_STATUS_CHANGE_AT,
+    LOG_ENTRIES_OF_AN_INCIDENT,
+    LOG_ENTRY_TYPE,
+    LOGGED_AT,
     NOTES_ON_AN_INCIDENT,
     RESOLUTION_NOTE_PREFIX,
     RESOLVED,
     RESOLVED_AT,
     STATUS,
+    USER_REFERENCE,
     PagerDuty,
     incidents_for,
     keys_of,
@@ -74,6 +79,7 @@ from oncall_source_test.framework.pagerduty_deliveries import as_pagerduty_sends
 
 SOME_INCIDENT = "incident-1"
 SOME_RESPONDER = "responder-1"
+SOME_OTHER_PERSON = "responder-2"
 
 # Where every user's path begins, so a request can be told apart by it.
 USERS = A_USER.format(responder_id="")
@@ -81,6 +87,13 @@ USERS = A_USER.format(responder_id="")
 ACKNOWLEDGED = "acknowledged"
 # Where a page of a PagerDuty listing says whether another follows it.
 MORE = "more"
+# Kinds of log entry that are not acknowledgements, though a person may be named
+# on them: the incident opening, and a person being told of it.
+TRIGGER_LOG_ENTRY = "trigger_log_entry"
+NOTIFY_LOG_ENTRY = "notify_log_entry"
+# An agent that is no person: a service, acknowledging on its own.
+SERVICE_REFERENCE = "service_reference"
+SOME_SERVICE = "service-1"
 
 
 @pytest.mark.unit
@@ -126,10 +139,9 @@ def test_an_acknowledgement_is_composed_with_the_title_the_user_resource_holds()
     Scenario() \
         .given(
             a_provider := _a_provider_holding(
-                incident=_a_reported_incident(
-                    began_at=some_incident_began_at,
-                    ended_at=some_incident_ended_at,
-                    acknowledged_at={SOME_RESPONDER: some_acknowledged_at}),
+                incident=_a_reported_incident(began_at=some_incident_began_at,
+                                              ended_at=some_incident_ended_at),
+                log=_a_log_acknowledged(at={SOME_RESPONDER: some_acknowledged_at}),
                 users={SOME_RESPONDER: {JOB_TITLE: some_title}})
         ) \
         .when(
@@ -160,9 +172,8 @@ def test_an_incident_not_yet_resolved_is_reported_unreadable() -> None:
                 incident={STATUS: ACKNOWLEDGED,
                           CREATED_AT: some_began_at.isoformat(),
                           RESOLVED_AT: None,
-                          LAST_STATUS_CHANGE_AT: some_acknowledged_at.isoformat(),
-                          ACKNOWLEDGEMENTS: [{ACKNOWLEDGED_AT: some_acknowledged_at.isoformat(),
-                                              ACKNOWLEDGER: {ID: SOME_RESPONDER}}]},
+                          LAST_STATUS_CHANGE_AT: some_acknowledged_at.isoformat()},
+                log=_a_log_acknowledged(at={SOME_RESPONDER: some_acknowledged_at}),
                 users={})
         ) \
         .when(
@@ -188,8 +199,8 @@ def test_a_resolved_incident_with_no_resolution_time_ends_at_its_last_move() -> 
                 incident={STATUS: RESOLVED,
                           CREATED_AT: some_began_at.isoformat(),
                           RESOLVED_AT: None,
-                          LAST_STATUS_CHANGE_AT: some_last_move.isoformat(),
-                          ACKNOWLEDGEMENTS: []},
+                          LAST_STATUS_CHANGE_AT: some_last_move.isoformat()},
+                log=[],
                 users={})
         ) \
         .when(
@@ -218,10 +229,9 @@ def test_a_user_the_provider_will_not_answer_for_leaves_the_title_unknown() -> N
     Scenario() \
         .given(
             a_provider := _a_provider_holding(
-                incident=_a_reported_incident(
-                    began_at=dont_care_began_at,
-                    ended_at=dont_care_ended_at,
-                    acknowledged_at={SOME_RESPONDER: some_acknowledged_at}),
+                incident=_a_reported_incident(began_at=dont_care_began_at,
+                                              ended_at=dont_care_ended_at),
+                log=_a_log_acknowledged(at={SOME_RESPONDER: some_acknowledged_at}),
                 users={})
         ) \
         .when(
@@ -250,10 +260,9 @@ def test_a_user_the_provider_will_not_answer_for_is_logged_as_a_warning(
     Scenario() \
         .given(
             a_provider := _a_provider_holding(
-                incident=_a_reported_incident(
-                    began_at=dont_care_began_at,
-                    ended_at=dont_care_ended_at,
-                    acknowledged_at={SOME_RESPONDER: dont_care_acknowledged_at}),
+                incident=_a_reported_incident(began_at=dont_care_began_at,
+                                              ended_at=dont_care_ended_at),
+                log=_a_log_acknowledged(at={SOME_RESPONDER: dont_care_acknowledged_at}),
                 users={})
         ) \
         .when(
@@ -282,10 +291,10 @@ def test_an_acknowledgement_with_no_moment_is_reported_unreadable() -> None:
     Scenario() \
         .given(
             a_provider := _a_provider_holding(
-                incident={STATUS: RESOLVED,
-                          CREATED_AT: dont_care_began_at.isoformat(),
-                          RESOLVED_AT: dont_care_ended_at.isoformat(),
-                          ACKNOWLEDGEMENTS: [{ACKNOWLEDGER: {ID: SOME_RESPONDER}}]},
+                incident=_a_reported_incident(began_at=dont_care_began_at,
+                                              ended_at=dont_care_ended_at),
+                log=[{LOG_ENTRY_TYPE: ACKNOWLEDGE_LOG_ENTRY,
+                      AGENT: {AGENT_TYPE: USER_REFERENCE, ID: SOME_RESPONDER}}],
                 users={SOME_RESPONDER: {JOB_TITLE: "dont care"}})
         ) \
         .when(
@@ -317,10 +326,9 @@ def test_a_user_answered_in_a_shape_this_cannot_read_leaves_the_title_unknown() 
     Scenario() \
         .given(
             a_provider := _a_provider_holding(
-                incident=_a_reported_incident(
-                    began_at=dont_care_began_at,
-                    ended_at=dont_care_ended_at,
-                    acknowledged_at={SOME_RESPONDER: some_acknowledged_at}),
+                incident=_a_reported_incident(began_at=dont_care_began_at,
+                                              ended_at=dont_care_ended_at),
+                log=_a_log_acknowledged(at={SOME_RESPONDER: some_acknowledged_at}),
                 users={SOME_RESPONDER: some_user_that_is_no_object})
         ) \
         .when(
@@ -333,6 +341,125 @@ def test_a_user_answered_in_a_shape_this_cannot_read_leaves_the_title_unknown() 
                 _the_responder_acknowledged_at(SOME_RESPONDER, some_acknowledged_at),
                 _the_responder_held(SOME_RESPONDER, None)
             )
+        )
+
+
+@pytest.mark.unit
+def test_only_what_the_log_records_as_an_acknowledgement_is_one() -> None:
+    # A log records every move made on the incident, and a person is named on
+    # more of them than their acknowledgements: told of it, say. Only a person's
+    # acknowledgements are responses - a service acknowledging on its own is
+    # nobody responding.
+    dont_care_began_at = datetime(2026, 9, 4, 2, 0, tzinfo=UTC)
+    dont_care_ended_at = dont_care_began_at + timedelta(hours=1)
+    some_acknowledged_at = dont_care_began_at + timedelta(minutes=12)
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_holding(
+                incident=_a_reported_incident(began_at=dont_care_began_at,
+                                              ended_at=dont_care_ended_at),
+                log=[
+                    {LOG_ENTRY_TYPE: TRIGGER_LOG_ENTRY, LOGGED_AT: dont_care_began_at.isoformat()},
+                    {LOG_ENTRY_TYPE: NOTIFY_LOG_ENTRY, LOGGED_AT: dont_care_began_at.isoformat(),
+                     AGENT: {AGENT_TYPE: USER_REFERENCE, ID: SOME_OTHER_PERSON}},
+                    {LOG_ENTRY_TYPE: ACKNOWLEDGE_LOG_ENTRY,
+                     LOGGED_AT: dont_care_began_at.isoformat(),
+                     AGENT: {AGENT_TYPE: SERVICE_REFERENCE, ID: SOME_SERVICE}},
+                    *_a_log_acknowledged(at={SOME_RESPONDER: some_acknowledged_at})
+                ],
+                users={})
+        ) \
+        .when(
+            lambda: reported_incident(SOME_INCIDENT,
+                                      settings=_settings_with(api_key="dont care"),
+                                      client_of=a_provider)
+        ) \
+        .then(
+            _only_they_acknowledged(SOME_RESPONDER)
+        )
+
+
+@pytest.mark.unit
+def test_an_incident_whose_log_the_provider_will_not_give_is_reported_unreadable() -> None:
+    # Who responded is the log's to say, so a log nobody could read is "nobody
+    # could say" - never an incident nobody responded to.
+    dont_care_began_at = datetime(2026, 9, 4, 2, 0, tzinfo=UTC)
+    dont_care_ended_at = dont_care_began_at + timedelta(hours=1)
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_holding(
+                incident=_a_reported_incident(began_at=dont_care_began_at,
+                                              ended_at=dont_care_ended_at),
+                log=None,
+                users={})
+        ) \
+        .when(
+            attempting(lambda: reported_incident(SOME_INCIDENT,
+                                                 settings=_settings_with(api_key="dont care"),
+                                                 client_of=a_provider))
+        ) \
+        .then(
+            _the_source_said_it_could_not_be_read()
+        )
+
+
+@pytest.mark.unit
+def test_a_log_in_a_shape_this_cannot_read_is_reported_unreadable() -> None:
+    dont_care_began_at = datetime(2026, 9, 4, 2, 0, tzinfo=UTC)
+    dont_care_ended_at = dont_care_began_at + timedelta(hours=1)
+    some_agent_that_is_no_object = SOME_RESPONDER
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_holding(
+                incident=_a_reported_incident(began_at=dont_care_began_at,
+                                              ended_at=dont_care_ended_at),
+                log=[{LOG_ENTRY_TYPE: ACKNOWLEDGE_LOG_ENTRY,
+                      LOGGED_AT: dont_care_began_at.isoformat(),
+                      AGENT: some_agent_that_is_no_object}],
+                users={})
+        ) \
+        .when(
+            attempting(lambda: reported_incident(SOME_INCIDENT,
+                                                 settings=_settings_with(api_key="dont care"),
+                                                 client_of=a_provider))
+        ) \
+        .then(
+            _the_source_said_it_could_not_be_read()
+        )
+
+
+@pytest.mark.unit
+def test_an_acknowledgement_by_nobody_the_provider_named_is_dropped_and_the_rest_kept() -> None:
+    # A responder nobody can tell apart from another cannot be counted, which is
+    # the one thing the count depends on - and the acknowledgements beside it
+    # are still a measurement, so the reading goes on without it.
+    dont_care_began_at = datetime(2026, 9, 4, 2, 0, tzinfo=UTC)
+    dont_care_ended_at = dont_care_began_at + timedelta(hours=1)
+    some_acknowledged_at = dont_care_began_at + timedelta(minutes=12)
+
+    Scenario() \
+        .given(
+            a_provider := _a_provider_holding(
+                incident=_a_reported_incident(began_at=dont_care_began_at,
+                                              ended_at=dont_care_ended_at),
+                log=[
+                    {LOG_ENTRY_TYPE: ACKNOWLEDGE_LOG_ENTRY,
+                     LOGGED_AT: some_acknowledged_at.isoformat(),
+                     AGENT: {AGENT_TYPE: USER_REFERENCE}},
+                    *_a_log_acknowledged(at={SOME_RESPONDER: some_acknowledged_at})
+                ],
+                users={})
+        ) \
+        .when(
+            lambda: reported_incident(SOME_INCIDENT,
+                                      settings=_settings_with(api_key="dont care"),
+                                      client_of=a_provider)
+        ) \
+        .then(
+            _only_they_acknowledged(SOME_RESPONDER)
         )
 
 
@@ -842,20 +969,23 @@ def _settings_with(api_key: str) -> PagerDutySettings:
     )
 
 
-def _a_reported_incident(began_at: datetime,
-                         ended_at: datetime,
-                         acknowledged_at: Mapping[str, datetime]) -> dict[str, Any]:
-    """One resolved incident in the provider's own shape - instants as text,
-    and an acknowledgement naming its acknowledger rather than carrying them."""
+def _a_reported_incident(began_at: datetime, ended_at: datetime) -> dict[str, Any]:
+    """One resolved incident in the provider's own shape, instants as text."""
     return {
         STATUS: RESOLVED,
         CREATED_AT: began_at.isoformat(),
-        RESOLVED_AT: ended_at.isoformat(),
-        ACKNOWLEDGEMENTS: [
-            {ACKNOWLEDGED_AT: at.isoformat(), ACKNOWLEDGER: {ID: responder}}
-            for responder, at in acknowledged_at.items()
-        ]
+        RESOLVED_AT: ended_at.isoformat()
     }
+
+
+def _a_log_acknowledged(at: Mapping[str, datetime]) -> list[dict[str, Any]]:
+    """An incident's log entries in the provider's own shape: one acknowledgement
+    by each person, at the moment given, naming them rather than carrying them."""
+    return [
+        {LOG_ENTRY_TYPE: ACKNOWLEDGE_LOG_ENTRY, LOGGED_AT: moment.isoformat(),
+         AGENT: {AGENT_TYPE: USER_REFERENCE, ID: responder}}
+        for responder, moment in at.items()
+    ]
 
 
 class _NotFound(PagerDutyError):
@@ -874,15 +1004,25 @@ class _NotFound(PagerDutyError):
 
 
 def _a_provider_holding(incident: Mapping[str, Any],
+                        log: list[Any] | None,
                         users: Mapping[str, Any]) -> Any:
     """A client factory answering these resources, and failing on any other.
 
     Stood in by hand rather than by `create_autospec`, because what is stood in
-    for is one method whose answer depends on the path it is given - which is a
+    for is a method whose answer depends on the path it is given - which is a
     behaviour rather than a signature, and a spec would assert nothing about
     it. A user the provider does not hold raises the vendor's own error, which
-    is what a real 404 does through this SDK.
+    is what a real 404 does through this SDK; so does the incident's log, where
+    `log` is `None`.
     """
+    incident_s_log = LOG_ENTRIES_OF_AN_INCIDENT.format(incident_id=SOME_INCIDENT)
+
+    def list_all(path: str, *dont_care_args: Any, **dont_care_kwargs: Any) -> Any:
+        if path != incident_s_log or log is None:
+            raise _NotFound(f"no index at {path}")
+
+        return log
+
     def rget(path: str, *dont_care_args: Any, **dont_care_kwargs: Any) -> Any:
         if not path.startswith(USERS):
             return incident
@@ -894,7 +1034,7 @@ def _a_provider_holding(incident: Mapping[str, Any],
 
         return users[responder]
 
-    client = Mock(rget=Mock(side_effect=rget))
+    client = Mock(rget=Mock(side_effect=rget), list_all=Mock(side_effect=list_all))
 
     return lambda *dont_care_args, **dont_care_kwargs: client
 
@@ -973,6 +1113,22 @@ def _the_responder_held(responder_id: str, title: str | None) -> Assertion[Any]:
                 f"Expected [{responder_id}] to have been reported holding "
                 f"[{title}], but what was reported was "
                 f"[{acknowledged[0].job_title}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _only_they_acknowledged(*responder_ids: str) -> Assertion[Any]:
+    def assertion(incident: Any) -> bool:
+        acknowledged = [acknowledgement.responder_id
+                        for acknowledgement in incident.acknowledgements]
+
+        if acknowledged != list(responder_ids):
+            raise AssertionError(
+                f"Expected acknowledgements by {list(responder_ids)} alone, but the "
+                f"incident reported them by {acknowledged}."
             )
 
         return True

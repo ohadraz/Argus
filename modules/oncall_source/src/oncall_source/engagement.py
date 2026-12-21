@@ -54,9 +54,10 @@ class Acknowledgement(BaseModel):
     """One person taking an incident: when, who, and what they were called.
 
     Argus's object, not a provider's. An on-call provider publishes the moment
-    and the identifier on the incident and the title on the person, and putting
-    all three here is the adapter's work - which leaves everything above it
-    with one object to read instead of two to join.
+    and the identifier in one place - on the incident, or in its log - and the
+    title on the person, and putting all three here is the adapter's work -
+    which leaves everything above it with one object to read instead of two to
+    join.
 
     The responder is an identifier and not a name: it is enough to tell two
     responders apart, and a document about an incident has no business naming

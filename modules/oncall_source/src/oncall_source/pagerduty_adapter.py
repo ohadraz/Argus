@@ -55,17 +55,29 @@ type ClientOf = Callable[..., RestApiV2Client]
 
 # The resources this reads. Paths rather than URLs: the client joins them to
 # whichever base address it was built with, which is the whole point of aiming
-# that address at the double. Two of them, because a title is held on the person
-# and not on the acknowledgement they made.
+# that address at the double. Three of them: the incident for when it began and
+# ended, its log for who acknowledged it and when, and the person for what they
+# are called, which is held on them and not on the acknowledgement they made.
 AN_INCIDENT: Final = "/incidents/{incident_id}"
+LOG_ENTRIES_OF_AN_INCIDENT: Final = "/incidents/{incident_id}/log_entries"
 A_USER: Final = "/users/{responder_id}"
 
-# How an incident is reported. `acknowledgements` carries one entry per
-# acknowledgement - not per person - each naming when it happened and who made
-# it, and PagerDuty publishes no matching moment for letting an incident go.
-ACKNOWLEDGEMENTS: Final = "acknowledgements"
-ACKNOWLEDGED_AT: Final = "at"
-ACKNOWLEDGER: Final = "acknowledger"
+# How an acknowledgement is logged: one entry per acknowledgement - not per
+# person - of its own type, dated when it was made, naming who made it as its
+# agent, a person where the agent is a user's reference. Read from the log
+# rather than from the incident's `acknowledgements`, which PagerDuty empties
+# once the incident resolves: "This list will be empty if the `Incident.status`
+# is `resolved` or `triggered`", in its own description of the field - and only
+# a resolved incident is ever read here (`_ended_at`). The entry's type and
+# agent as PagerDuty's own staff give them for reading who acknowledged a
+# resolved incident (May 2023):
+# https://community.pagerduty.com/ask-a-product-question-2/preserve-incident-acknowledgements-list-after-it-has-been-resolved-triggered-216
+LOG_ENTRY_TYPE: Final = "type"
+ACKNOWLEDGE_LOG_ENTRY: Final = "acknowledge_log_entry"
+LOGGED_AT: Final = "created_at"
+AGENT: Final = "agent"
+AGENT_TYPE: Final = "type"
+USER_REFERENCE: Final = "user_reference"
 ID: Final = "id"
 
 # What a person is called, on the person. Free text an administrator typed:
@@ -73,10 +85,11 @@ ID: Final = "id"
 # to match it rather than assume a taxonomy.
 JOB_TITLE: Final = "job_title"
 
-# When the incident began and ended. `resolved_at` is absent from an incident
-# that has not resolved, and `last_status_change_at` is the moment it last
-# moved - which for a resolved incident is that same resolution, and for an open
-# one is not an end at all. `status` says which it is.
+# When the incident began and ended. `resolved_at` is null on an incident that
+# has not resolved - PagerDuty's own description of the field - and
+# `last_status_change_at` is the moment it last moved - which for a resolved
+# incident is that same resolution, and for an open one is not an end at all.
+# `status` says which it is.
 STATUS: Final = "status"
 RESOLVED: Final = "resolved"
 CREATED_AT: Final = "created_at"
@@ -135,29 +148,30 @@ class _ListedIncident(_Dated):
     id: str = Field(alias=ID)
 
 
-class _Acknowledger(_PagerDutysShape):
-    """Who made an acknowledgement - nobody, where the provider did not name
+class _Agent(_PagerDutysShape):
+    """Who did what a log entry records - a person, a service or an
+    integration, by its kind - and nobody, where the provider did not name
     them."""
 
+    type: str | None = Field(default=None, alias=AGENT_TYPE)
     id: str | None = Field(default=None, alias=ID)
 
 
-class _Acknowledgement(_PagerDutysShape):
-    """One acknowledgement: when it was made, and by whom. Its moment is read
-    only once its acknowledger is found named."""
+class _LogEntry(_PagerDutysShape):
+    """One entry in an incident's log: what kind it is, when it was made, and
+    by whom. Its moment is read only once it is found an acknowledgement with
+    its agent named."""
 
-    at: str | None = Field(default=None, alias=ACKNOWLEDGED_AT)
-    acknowledger: _Acknowledger = Field(default_factory=_Acknowledger, alias=ACKNOWLEDGER)
+    type: str | None = Field(default=None, alias=LOG_ENTRY_TYPE)
+    created_at: str | None = Field(default=None, alias=LOGGED_AT)
+    agent: _Agent = Field(default_factory=_Agent, alias=AGENT)
 
 
 class _Incident(_Dated):
-    """One incident: whether it is resolved, its last move, and every
-    acknowledgement made of it."""
+    """One incident: whether it is resolved, and its last move."""
 
     status: str | None = Field(default=None, alias=STATUS)
     last_status_change_at: str | None = Field(default=None, alias=LAST_STATUS_CHANGE_AT)
-    acknowledgements: list[_Acknowledgement] = Field(default_factory=list,
-                                                     alias=ACKNOWLEDGEMENTS)
 
 
 class _Alert(_PagerDutysShape):
@@ -425,50 +439,69 @@ def reported_incident(incident_id: str,
         reported = _read(client, AN_INCIDENT.format(incident_id=incident_id))
 
         with _in_a_shape_this_reads("the incident", "incident"):
-            return _as_an_incident(_Incident.model_validate(reported), client)
+            incident = _Incident.model_validate(reported)
+            began_at = _began_at(incident)
+            ended_at = _ended_at(incident)
+
+        return ReportedIncident(began_at=began_at, ended_at=ended_at,
+                                acknowledgements=_acknowledgements_of(incident_id, client))
 
 
-def _as_an_incident(reported: _Incident, client: RestApiV2Client) -> ReportedIncident:
-    """One incident as PagerDuty reported it, read into Argus's own object.
+def _acknowledgements_of(incident_id: str, client: RestApiV2Client) -> list[Acknowledgement]:
+    """Every acknowledgement the incident's log records, each with the title of
+    the person who made it.
 
-    Each acknowledgement costs a second request, for the title of the person
-    who made it. One per acknowledgement rather than one per person: an
+    Across every page, as `list_all` reads them: a log holds every
+    notification and escalation too, and a first page alone could end before
+    an acknowledgement does.
+
+    Each acknowledgement costs a request of its own, for the title of the
+    person who made it. One per acknowledgement rather than one per person: an
     incident carries one or two of them, and deduplicating here would put the
     rule about who counts as a responder in two places.
 
-    An acknowledgement whose acknowledger the provider did not name is dropped
-    rather than counted: it would be a responder nobody can tell apart from
-    another, which is the one thing the count depends on.
+    An acknowledgement whose agent the provider did not name is dropped rather
+    than counted: it would be a responder nobody can tell apart from another,
+    which is the one thing the count depends on. So is one a service or an
+    integration made, acknowledging on its own: nobody responded.
     """
-    return ReportedIncident(
-        began_at=_began_at(reported),
-        ended_at=_ended_at(reported),
-        acknowledgements=[
-            Acknowledgement(
-                at=_acknowledged_at(acknowledgement),
-                responder_id=responder_id,
-                job_title=_title_held_by(responder_id, client)
-            )
-            for acknowledgement in reported.acknowledgements
-            if (responder_id := acknowledgement.acknowledger.id)
-        ]
-    )
+    try:
+        with _in_a_shape_this_reads("the incident's log", "log entry"):
+            entries = [
+                _LogEntry.model_validate(entry)
+                for entry in client.list_all(
+                    LOG_ENTRIES_OF_AN_INCIDENT.format(incident_id=incident_id)
+                )
+            ]
+
+            return [
+                Acknowledgement(
+                    at=_acknowledged_at(entry),
+                    responder_id=responder_id,
+                    job_title=_title_held_by(responder_id, client)
+                )
+                for entry in entries
+                if entry.type == ACKNOWLEDGE_LOG_ENTRY and entry.agent.type == USER_REFERENCE
+                and (responder_id := entry.agent.id)
+            ]
+    except PagerDutyError as error:
+        raise OnCallUnavailable(f"the on-call provider could not be read: {error}") from error
 
 
-def _acknowledged_at(acknowledgement: _Acknowledgement) -> datetime:
+def _acknowledged_at(acknowledgement: _LogEntry) -> datetime:
     """When the provider says an acknowledgement was made.
 
     An acknowledgement it named somebody on but gave no moment is one nobody
     can place against the incident, and the response it is part of cannot be
     measured - which is "nobody could say", not a responder taken at no time.
     """
-    if not acknowledgement.at:
+    if not acknowledgement.created_at:
         raise OnCallUnavailable(
             "the on-call provider reported an acknowledgement with no moment, so "
             "when its responder took the incident cannot be read"
         )
 
-    return parse_iso(acknowledgement.at)
+    return parse_iso(acknowledgement.created_at)
 
 
 def _title_held_by(responder_id: str, client: RestApiV2Client) -> str | None:

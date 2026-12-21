@@ -26,6 +26,10 @@ dev = [
     # walk not to have started yet. Cross-platform, which `SIGSTOP` is not.
     "psutil",
     "types-psutil",
+    # Checks a double's answers against the schema its vendor publishes, where
+    # the vendor has no free account to compare it with (`tests/contract/`).
+    "jsonschema",
+    "types-jsonschema",
     "argus-argus_testkit",
     "argus-alert_source_double",
     "argus-alerting_platform_double",
