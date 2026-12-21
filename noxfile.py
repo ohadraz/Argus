@@ -2135,6 +2135,12 @@ _THE_REPORTING_LAG: Final = os.environ.get("METRICS_REPORTING_LAG_MINUTES", "0")
 # And `e2e_replay` alone: a real model's answer takes tens of real seconds, which
 # at this speed ages a staged change out of the window Argus looks back over.
 _THE_SIMULATED_SPEED: Final = "10"
+
+# How long one replayed case may run, its teardown included, before the suite
+# prints where every thread of it is. Five times the slowest case's minute and a
+# quarter, measured on CI on 2026-12-21: a case past it is waiting on something,
+# and the shard it hangs in is killed by its timeout before pytest says what.
+_A_REPLAYED_CASE_HAS_STALLED_AFTER_SECONDS: Final = 375
 # Argus's credential on the stack's Argo CD stand-in, and the account it is.
 # Fixture values: the stand-in issues no tokens, it is told which it knows.
 _THE_ARGOCD_TOKEN: Final = "argocd_test_argus_demo"
@@ -2602,9 +2608,16 @@ def _run_against_the_stack(
     pagerduty_stands_in: bool = True,
     model_stands_in: bool = False,
     shop_stands_in: bool = False,
-    on_a_simulated_clock: bool = False
+    on_a_simulated_clock: bool = False,
+    stalled_after_seconds: int | None = None
 ) -> None:
     """Brings the whole stack up, runs `test_paths` against it, tears it down.
+
+    `stalled_after_seconds` has the suite print every thread's stack once a
+    case, its setup and teardown with it, has run that long - and go on. A
+    case stalled that long is waiting on something, and a CI job its timeout
+    kills says nothing else about what: pytest's own report comes at the end,
+    which a killed run never reaches.
 
     `on_a_simulated_clock` runs every process of the stack - Argus's, the
     containers', and the pytest process - on one clock `_THE_SIMULATED_SPEED`
@@ -2750,7 +2763,9 @@ def _run_against_the_stack(
         if holds_the_suite:
             os.environ[_THE_HOLD_VARIABLE] = "1"
         session.run(
-            *(command or ["uv", "run", "python", "-m", "pytest", *test_paths, "-v"]),
+            *(command or ["uv", "run", "python", "-m", "pytest", *test_paths, "-v",
+                          *(["-o", f"faulthandler_timeout={stalled_after_seconds}"]
+                            if stalled_after_seconds is not None else [])]),
             *("-s" if holds_the_suite and given == _HOLD else given for given in session.posargs),
             external=True
         )
@@ -3080,7 +3095,8 @@ def e2e_replay(session: nox.Session, mode: str) -> None:
         # A recorded answer cites the world it was recorded in, so the shop
         # has to draw that world again.
         shop_stands_in=True,
-        on_a_simulated_clock=True
+        on_a_simulated_clock=True,
+        stalled_after_seconds=_A_REPLAYED_CASE_HAS_STALLED_AFTER_SECONDS
     )
 
     # Every recording served is checked for being asked what it answered: a
