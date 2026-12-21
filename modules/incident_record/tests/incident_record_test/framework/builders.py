@@ -32,10 +32,12 @@ from core.models import (
     OpenedPullRequest,
     PostmortemDocument,
     PostmortemLead,
+    Reference,
     ResolutionStep,
     ReviewCriterion,
     RevisionSource,
     Standing,
+    ThreadMessage,
     TimelineEntry,
     TimelineMarker,
     TitleMinutes,
@@ -184,6 +186,12 @@ def a_postmortem_document_with_every_field() -> PostmortemDocument:
     }
 
     return a_postmortem_document(**(figures | every_section_of_the_template()))
+
+
+def a_message_written(incident_id: str, message: Reference, at: datetime) -> ThreadMessage:
+    """A person's message in the incident's thread, saying it is over."""
+    return ThreadMessage(incident_id=incident_id, message=message,
+                         person_id="some-person-id", text="it's over", written_at=at)
 
 
 def an_opened_pull_request(number: int = 7) -> OpenedPullRequest:

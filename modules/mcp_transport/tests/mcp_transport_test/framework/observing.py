@@ -20,7 +20,7 @@ from opentelemetry.sdk.metrics.export import HistogramDataPoint, InMemoryMetricR
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from opentelemetry.trace import Tracer
+from opentelemetry.trace import SpanContext, Tracer
 
 
 class Observed:
@@ -74,6 +74,18 @@ class Observed:
 
 def observing() -> Observed:
     return Observed()
+
+
+def the_context_of(span: ReadableSpan) -> SpanContext:
+    """A finished span's own context - which the SDK types as optional and never leaves out."""
+    context = span.get_span_context()
+
+    if context is None:
+        raise AssertionError(
+            f"Expected the span [{span.name}] to carry a context, and it had none."
+        )
+
+    return context
 
 
 def attributes_of(point: HistogramDataPoint) -> dict[str, Any]:

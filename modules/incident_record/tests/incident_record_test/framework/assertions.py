@@ -30,6 +30,35 @@ def the_account_was_written_inside_the_change(seen: list[Seen],
     return assertion
 
 
+def the_run_is_held(*, expected: bool) -> Assertion[bool]:
+    """Whether this claim still holds its run."""
+    def assertion(held: object) -> bool:
+        if held is not expected:
+            raise AssertionError(
+                f"Expected the run {"still" if expected else "no longer"} held by this "
+                f"claim, got [{held!r}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def the_walk_is_told_to_ask_again(*, expected: bool) -> Assertion[bool]:
+    """Whether the wait tells the walk something happened it has to ask about -
+    a person waited on, or the incident ended."""
+    def assertion(told: object) -> bool:
+        if told is not expected:
+            raise AssertionError(
+                f"Expected the walk {'' if expected else 'not '}told to ask again how "
+                f"the incident stands, it was told [{told}]."
+            )
+
+        return True
+
+    return assertion
+
+
 def each_field_of(model: type[BaseModel]) -> Assertion[tuple[str, ...]]:
     """That the columns name each of `model`'s fields once, and nothing else.
 
