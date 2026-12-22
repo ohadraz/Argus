@@ -48,6 +48,23 @@ x-argus: &argus
     - compose/stack.env
   environment: *argus-addresses
 
+# The password each process's database role logs in with (spec §14). Every
+# process but the schema job logs in as its own role, given its own password
+# and no other, so no two processes share a credential and none holds the
+# owner's; the schema job, which runs as the owner, is handed all of them to
+# let each role in. Read from `.env` where it sets them, and otherwise the
+# role's own name - a demo's database, which nothing outside the project's
+# network reaches. `nox -s guard_compose_roles` holds every service to this.
+x-database-logins: &database-logins
+  WEB_DATABASE_PASSWORD: ${WEB_DATABASE_PASSWORD:-argus_web}
+  WORKER_DATABASE_PASSWORD: ${WORKER_DATABASE_PASSWORD:-argus_worker}
+  READ_MCP_DATABASE_PASSWORD: ${READ_MCP_DATABASE_PASSWORD:-argus_read_mcp}
+  WRITE_MCP_DATABASE_PASSWORD: ${WRITE_MCP_DATABASE_PASSWORD:-argus_write_mcp}
+  RELAY_DATABASE_PASSWORD: ${RELAY_DATABASE_PASSWORD:-argus_relay}
+  INTENT_READER_DATABASE_PASSWORD: ${INTENT_READER_DATABASE_PASSWORD:-argus_intent_reader}
+  DELIVERER_DATABASE_PASSWORD: ${DELIVERER_DATABASE_PASSWORD:-argus_deliverer}
+  INDEXER_DATABASE_PASSWORD: ${INDEXER_DATABASE_PASSWORD:-argus_indexer}
+
 # What every long-running process waits for: the index built once, which itself
 # waited for the schema - so no process starts against a database without its
 # tables, and Code-Fix's first search never races the first pass.
@@ -76,6 +93,8 @@ services:
     build:
       <<: *argus-build
       args: {PROCESS: schema}
+    environment:
+      <<: [*argus-addresses, *database-logins]
     depends_on:
       postgres:
         condition: service_healthy
@@ -86,6 +105,10 @@ services:
   # (its image has nothing to probe with) and may still be starting.
   index:
     <<: *argus
+    environment:
+      <<: *argus-addresses
+      DATABASE_USER: argus_indexer
+      DATABASE_PASSWORD: ${INDEXER_DATABASE_PASSWORD:-argus_indexer}
     image: argus/indexer:demo
     build:
       <<: *argus-build
@@ -100,6 +123,10 @@ services:
 
   read-mcp:
     <<: *argus
+    environment:
+      <<: *argus-addresses
+      DATABASE_USER: argus_read_mcp
+      DATABASE_PASSWORD: ${READ_MCP_DATABASE_PASSWORD:-argus_read_mcp}
     image: argus/read_mcp:demo
     build:
       <<: *argus-build
@@ -137,6 +164,10 @@ services:
   # After the janitor, so no walk can propose before the leftovers are gone.
   write-mcp:
     <<: *argus
+    environment:
+      <<: *argus-addresses
+      DATABASE_USER: argus_write_mcp
+      DATABASE_PASSWORD: ${WRITE_MCP_DATABASE_PASSWORD:-argus_write_mcp}
     image: argus/write_mcp:demo
     build:
       <<: *argus-build
@@ -155,6 +186,10 @@ services:
   # PagerDuty points here. Bound to every interface for both.
   web:
     <<: *argus
+    environment:
+      <<: *argus-addresses
+      DATABASE_USER: argus_web
+      DATABASE_PASSWORD: ${WEB_DATABASE_PASSWORD:-argus_web}
     image: argus/web:demo
     build:
       <<: *argus-build
@@ -172,6 +207,10 @@ services:
   # has nothing to do with the incident.
   worker:
     <<: *argus
+    environment:
+      <<: *argus-addresses
+      DATABASE_USER: argus_worker
+      DATABASE_PASSWORD: ${WORKER_DATABASE_PASSWORD:-argus_worker}
     image: argus/worker:demo
     build:
       <<: *argus-build
@@ -187,6 +226,10 @@ services:
   # What carries filed incidents into long-term memory.
   deliverer:
     <<: *argus
+    environment:
+      <<: *argus-addresses
+      DATABASE_USER: argus_deliverer
+      DATABASE_PASSWORD: ${DELIVERER_DATABASE_PASSWORD:-argus_deliverer}
     image: argus/deliverer:demo
     build:
       <<: *argus-build
@@ -196,6 +239,10 @@ services:
   # What keeps the index describing what is deployed after the first pass.
   indexer:
     <<: *argus
+    environment:
+      <<: *argus-addresses
+      DATABASE_USER: argus_indexer
+      DATABASE_PASSWORD: ${INDEXER_DATABASE_PASSWORD:-argus_indexer}
     image: argus/indexer:demo
     build:
       <<: *argus-build
@@ -205,6 +252,10 @@ services:
   # What tells a human anything: it follows the event log to Slack.
   relay:
     <<: *argus
+    environment:
+      <<: *argus-addresses
+      DATABASE_USER: argus_relay
+      DATABASE_PASSWORD: ${RELAY_DATABASE_PASSWORD:-argus_relay}
     image: argus/relay:demo
     build:
       <<: *argus-build
@@ -214,6 +265,10 @@ services:
   # What understands what a person wrote in an incident's thread.
   intent-reader:
     <<: *argus
+    environment:
+      <<: *argus-addresses
+      DATABASE_USER: argus_intent_reader
+      DATABASE_PASSWORD: ${INTENT_READER_DATABASE_PASSWORD:-argus_intent_reader}
     image: argus/intent_reader:demo
     build:
       <<: *argus-build

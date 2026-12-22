@@ -11,22 +11,30 @@ place - and it is refused unless the environment says it may be destroyed
 (`Settings.schema_may_be_destroyed`). The flag says what is intended; the
 setting says the database is one nobody minds losing. A deployment that keeps
 its data sets neither, and runs the default.
+
+Once the schema is there, each process's role is let in with the password the
+environment configures for it, and a role with none is shut (`postgres.roles`).
+The job runs as the database's owner, and no long-running process does.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Final
 
 import psycopg
 from core import DatabaseSettings, Settings, get_settings, the_clock
-from postgres import apply_schema, connect, reset_schema
+from postgres import ProcessRole, apply_schema, connect, reset_schema, set_logins
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
 
 type ApplySchema = Callable[[psycopg.Connection], None]
+type Logins = Mapping[ProcessRole, str | None]
+type SetLogins = Callable[[psycopg.Connection, Logins], None]
 
 
 class DestructionRefused(Exception):
@@ -34,35 +42,86 @@ class DestructionRefused(Exception):
     not say may be destroyed."""
 
 
+class DatabaseLogins(BaseSettings):
+    """The password each process logs in to the database with, as the
+    environment configures it - `WEB_DATABASE_PASSWORD` and the rest.
+
+    The job's alone, and never the kernel's: every other process holds its own
+    password as `DATABASE_PASSWORD`, beside its role as `DATABASE_USER`, and a
+    process holding all of them could log in as any of them. A password left
+    unset shuts its role, which is how a role stands where a secret store
+    issues its logins instead.
+
+    Read from `.env` and frozen, as the kernel's settings and every adapter's
+    are.
+    """
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", frozen=True)
+
+    web_database_password: SecretStr | None = None
+    worker_database_password: SecretStr | None = None
+    read_mcp_database_password: SecretStr | None = None
+    write_mcp_database_password: SecretStr | None = None
+    relay_database_password: SecretStr | None = None
+    intent_reader_database_password: SecretStr | None = None
+    deliverer_database_password: SecretStr | None = None
+    indexer_database_password: SecretStr | None = None
+
+    def by_role(self) -> dict[ProcessRole, str | None]:
+        """Each process's role, and the password it logs in with or `None`."""
+        passwords = {
+            ProcessRole.WEB: self.web_database_password,
+            ProcessRole.WORKER: self.worker_database_password,
+            ProcessRole.READ_MCP: self.read_mcp_database_password,
+            ProcessRole.WRITE_MCP: self.write_mcp_database_password,
+            ProcessRole.RELAY: self.relay_database_password,
+            ProcessRole.INTENT_READER: self.intent_reader_database_password,
+            ProcessRole.DELIVERER: self.deliverer_database_password,
+            ProcessRole.INDEXER: self.indexer_database_password
+        }
+
+        return {role: password.get_secret_value() if password is not None else None
+                for role, password in passwords.items()}
+
+
 def the_schema_applied(conn: psycopg.Connection,
                        *,
                        destroy: bool,
                        settings: Settings,
+                       logins: Logins,
                        apply: ApplySchema = apply_schema,
-                       reset: ApplySchema = reset_schema) -> None:
+                       reset: ApplySchema = reset_schema,
+                       let_in: SetLogins = set_logins) -> None:
     """Applies the schema to `conn`'s database - dropping it first only where
-    `destroy` asks and `settings` allow it.
+    `destroy` asks and `settings` allow it - then sets each role's login from
+    `logins`.
 
     Refused before anything is asked of the database: a refusal that had
     applied the chain first would have done the one thing a database somebody
     minds losing can survive, and then said no to the rest - and a reader of
     the refusal could not tell which half happened.
 
-    `apply` and `reset` are what applying and destroying are, handed in so the
-    choice between them is asserted without a database behind it.
-    """
-    if not destroy:
-        apply(conn)
-        return
+    The logins come after the schema, because the schema creates the roles -
+    and after a drop as well, which takes the tables and leaves the roles,
+    since those belong to the server.
 
-    if not settings.schema_may_be_destroyed:
+    `apply`, `reset` and `let_in` are what applying, destroying and setting the
+    logins are, handed in so which ones are done, and in what order, is asserted
+    without a database behind it.
+    """
+    if destroy and not settings.schema_may_be_destroyed:
         raise DestructionRefused(
             f"`--destroy` drops every table and every row, and this environment does "
             f"not say its schema may be destroyed - set {_THE_SETTING}=true where it "
             f"may, which is a development stack's alone"
         )
 
-    reset(conn)
+    if destroy:
+        reset(conn)
+    else:
+        apply(conn)
+
+    let_in(conn, logins)
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -92,7 +151,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     settings = get_settings()
 
     with connect(DatabaseSettings.of(settings)) as conn:
-        the_schema_applied(conn, destroy=asked.destroy, settings=settings)
+        the_schema_applied(conn, destroy=asked.destroy, settings=settings,
+                           logins=DatabaseLogins().by_role())
         logger.info("schema %s to %s on %s:%s",
                     "dropped and applied" if asked.destroy else "applied",
                     conn.info.dbname, conn.info.host, conn.info.port)

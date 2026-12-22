@@ -1,0 +1,209 @@
+"""Each process's database role: what its process may do to the record, and who
+may log in as it.
+
+A role per process, granted only what its code does, is what bounds a
+compromised process by its code rather than by the database: the read tier,
+which answers whatever an agent asks of it, holds a credential that reads the
+index and nothing else, and the internet-facing web process can neither take a
+run off the queue nor rewrite a fix somebody claimed. The grants are the
+schema's, so these cases ask a database it was applied to.
+
+Who logs in as a role is the deployment's. A role is let in with the password
+configured for it, and a role with none cannot log in at all - which is also
+how a role stands where a secret store issues the logins instead.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import psycopg
+import pytest
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    an_error_was_raised,
+    attempting,
+    calling,
+    the_answer_was,
+)
+from core import DatabaseSettings, get_settings
+from postgres import ProcessRole, connect, connect_from_env, set_logins
+from psycopg import sql
+
+# A statement each process's code never makes, refused before a row is read: a
+# privilege is checked as the statement starts, so a WHERE matching nothing asks
+# the database the same question as one matching everything.
+NEVER_MADE_BY_ITS_PROCESS = [
+    (ProcessRole.READ_MCP, "DELETE FROM incident WHERE false"),
+    (ProcessRole.WEB, "UPDATE incident_run SET epoch = epoch WHERE false"),
+    (ProcessRole.WEB, "DELETE FROM fix_claim WHERE false"),
+    (ProcessRole.WRITE_MCP, "DELETE FROM action WHERE false"),
+    (ProcessRole.RELAY, "DELETE FROM hypothesis WHERE false"),
+    (ProcessRole.INTENT_READER, "UPDATE incident_run SET epoch = epoch WHERE false"),
+    (ProcessRole.DELIVERER, "DELETE FROM incident WHERE false"),
+    (ProcessRole.INDEXER, "DELETE FROM incident WHERE false")
+]
+
+# What the read tier reads, and all it reads.
+READING_THE_INDEX = "SELECT count(*) FROM repository_index"
+NOTHING_INDEXED = 0
+
+SOME_PASSWORD = "a password configured for one process"
+SOME_OTHER_PASSWORD = "a password nobody configured"
+
+
+@pytest.mark.integration
+def test_every_process_has_a_role_of_its_own(postgres: None) -> None:
+    Scenario() \
+        .when(
+            lambda: _the_roles_there_are()
+        ) \
+        .then(
+            _every_one_of(set(ProcessRole))
+        )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("role", "statement"), NEVER_MADE_BY_ITS_PROCESS,
+                         ids=[f"{role.value}: {statement}"
+                              for role, statement in NEVER_MADE_BY_ITS_PROCESS])
+def test_a_process_is_refused_what_its_code_never_does(postgres: None,
+                                                       *,
+                                                       role: ProcessRole,
+                                                       statement: str) -> None:
+    Scenario() \
+        .when(
+            attempting(lambda: _made_as(role, statement))
+        ) \
+        .then(
+            an_error_was_raised(psycopg.errors.InsufficientPrivilege)
+        )
+
+
+@pytest.mark.integration
+def test_the_read_tier_reads_the_index(a_clean_database: None) -> None:
+    # The other half of the refusals: a role refused everything would pass
+    # every one of them.
+    Scenario() \
+        .when(
+            lambda: _made_as(ProcessRole.READ_MCP, READING_THE_INDEX)
+        ) \
+        .then(
+            the_answer_was(expected=NOTHING_INDEXED)
+        )
+
+
+@pytest.mark.integration
+def test_a_role_given_a_password_logs_in_with_it(a_role_nobody_logs_in_as: ProcessRole) -> None:
+    Scenario() \
+        .given(
+            calling(lambda: _logins_set({a_role_nobody_logs_in_as: SOME_PASSWORD}))
+        ) \
+        .when(
+            lambda: _logged_in_as(a_role_nobody_logs_in_as, SOME_PASSWORD)
+        ) \
+        .then(
+            the_answer_was(expected=a_role_nobody_logs_in_as.value)
+        )
+
+
+@pytest.mark.integration
+def test_a_role_given_no_password_cannot_log_in(a_role_nobody_logs_in_as: ProcessRole) -> None:
+    # Taken back, rather than only never given: a deployment that stops
+    # configuring a password must not leave the last one working.
+    Scenario() \
+        .given(
+            calling(lambda: _logins_set({a_role_nobody_logs_in_as: SOME_PASSWORD})),
+            calling(lambda: _logins_set({a_role_nobody_logs_in_as: None}))
+        ) \
+        .when(
+            attempting(lambda: _logged_in_as(a_role_nobody_logs_in_as, SOME_PASSWORD))
+        ) \
+        .then(
+            an_error_was_raised(psycopg.OperationalError)
+        )
+
+
+@pytest.mark.integration
+def test_a_role_logs_in_with_its_own_password_and_no_other(
+        a_role_nobody_logs_in_as: ProcessRole) -> None:
+    Scenario() \
+        .given(
+            calling(lambda: _logins_set({a_role_nobody_logs_in_as: SOME_PASSWORD}))
+        ) \
+        .when(
+            attempting(lambda: _logged_in_as(a_role_nobody_logs_in_as, SOME_OTHER_PASSWORD))
+        ) \
+        .then(
+            an_error_was_raised(psycopg.OperationalError)
+        )
+
+
+@pytest.fixture
+def a_role_nobody_logs_in_as(postgres: None) -> Iterator[ProcessRole]:
+    """A process's role, which nobody may log in as before the case or after it.
+
+    Roles belong to the server rather than to the schema, so emptying the tables
+    after a case leaves a login standing for the next one: this takes it back.
+    """
+    role = ProcessRole.READ_MCP
+    _logins_set({role: None})
+
+    yield role
+
+    _logins_set({role: None})
+
+
+def _the_roles_there_are() -> set[str]:
+    with connect_from_env() as conn:
+        rows = conn.execute("SELECT rolname FROM pg_roles").fetchall()
+
+    return {row[0] for row in rows}
+
+
+def _made_as(role: ProcessRole, statement: str) -> object:
+    """`statement`, made as `role` would make it, and what it answered.
+
+    Through `SET ROLE` on the suite's own connection rather than a login, so the
+    grants are asked about with no password in play - the login has cases of
+    its own.
+    """
+    with connect_from_env() as conn:
+        conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(role.value)))
+        cursor = conn.execute(statement)
+        row = cursor.fetchone() if cursor.description is not None else None
+        conn.rollback()
+
+    return row[0] if row is not None else None
+
+
+def _logins_set(logins: dict[ProcessRole, str | None]) -> None:
+    with connect_from_env() as conn:
+        set_logins(conn, logins)
+
+
+def _logged_in_as(role: ProcessRole, password: str) -> str:
+    """Who the database says it is talking to, on a login as `role`."""
+    settings = get_settings().model_copy(update={"database_user": role.value,
+                                                 "database_password": password})
+
+    with connect(DatabaseSettings.of(settings)) as conn:
+        row = conn.execute("SELECT current_user").fetchone()
+
+    return str(row[0]) if row is not None else ""
+
+
+def _every_one_of(expected: set[ProcessRole]) -> Assertion[set[str]]:
+    def assertion(roles: set[str]) -> bool:
+        missing = sorted(role.value for role in expected if role.value not in roles)
+
+        if missing:
+            raise AssertionError(
+                f"Expected every process to have a role once the schema was applied, "
+                f"and the database has none named {missing}."
+            )
+
+        return True
+
+    return assertion

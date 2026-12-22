@@ -11,6 +11,7 @@ adapter's settings, tested in that adapter's suite.
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import pytest
 from argus_testkit import (
@@ -322,6 +323,32 @@ def test_a_slice_takes_a_derived_property_as_a_field() -> None:
 
 
 @pytest.mark.unit
+def test_a_login_is_read_back_from_the_database_url_as_it_was_configured() -> None:
+    # A password is whatever a deployment or its secret store chose. Put in the
+    # URL as it stands, an `@` in it is read as the end of the login, a `/` as
+    # the start of the database's name, and a space is refused outright.
+    Scenario() \
+        .given(
+            user_holding_what_a_url_reserves := "argus@web",
+            password_holding_what_a_url_reserves := "p@ss/w:rd word%",
+            some_host := "some-host",
+            some_settings := Settings(
+                database_user=user_holding_what_a_url_reserves,
+                database_password=password_holding_what_a_url_reserves,
+                database_host=some_host
+            )
+        ) \
+        .when(
+            lambda: DatabaseSettings.of(some_settings)
+        ) \
+        .then(
+            _the_login_in_the_url_is(user=user_holding_what_a_url_reserves,
+                                     password=password_holding_what_a_url_reserves,
+                                     host=some_host)
+        )
+
+
+@pytest.mark.unit
 def test_a_slice_cannot_be_edited_after_it_is_built() -> None:
     # Configuration is read at the top of a process. A slice that could be
     # edited on the way down would be a second way to configure Argus, and one
@@ -581,6 +608,31 @@ def _the_database_url_is(expected: str) -> Assertion[DatabaseSettings]:
         return True
 
     return the_database_url_is
+
+
+def _the_login_in_the_url_is(*, user: str, password: str,
+                             host: str) -> Assertion[DatabaseSettings]:
+    """That a reader of the URL takes from it the login, and the host, it was
+    built from.
+
+    Read back as a URL is read rather than compared with a spelling: which
+    characters a URL may carry as they are is the standard's, and the claim is
+    only that nothing of the login is lost or read as something else.
+    """
+    def the_login_in_the_url_is(narrowed: DatabaseSettings) -> bool:
+        read = urlsplit(narrowed.database_url)
+        read_back = (unquote(read.username or ""), unquote(read.password or ""), read.hostname)
+        configured = (user, password, host)
+
+        if read_back != configured:
+            raise AssertionError(
+                f"Expected the database url to be read as the user, password and host "
+                f"{configured}, and [{narrowed.database_url}] is read as {read_back}."
+            )
+
+        return True
+
+    return the_login_in_the_url_is
 
 
 def _it_is(expected: TelemetrySettings) -> Assertion[TelemetrySettings]:

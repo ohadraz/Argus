@@ -22,9 +22,10 @@ repos:
       # - guard_exports: no package's __all__ offers a name nothing outside it uses
       # - guard_written_columns: every column the schema declares is written somewhere
       # - guard_spec_diagram: every box of Argus the spec draws is a package or process that exists
+      # - guard_compose_roles: every process in the compose demos logs in as its own database role
       - id: checks
         name: type check and guards, side by side (via nox)
-        entry: uv run python scripts/run_sessions_together.py typecheck guard_layering guard_e2e_boundary guard_module_docstrings guard_exports guard_written_columns guard_spec_diagram
+        entry: uv run python scripts/run_sessions_together.py typecheck guard_layering guard_e2e_boundary guard_module_docstrings guard_exports guard_written_columns guard_spec_diagram guard_compose_roles
         language: system
         pass_filenames: false  # no filenames - every one of them reads the whole repository.
 

@@ -17,6 +17,7 @@ from postgres.db import (
     unit_of_work,
 )
 from postgres.fencing import fence
+from postgres.roles import ProcessRole, set_logins
 from postgres.schema import (
     SchemaNotApplied,
     SchemaPresent,
@@ -27,6 +28,7 @@ from postgres.schema import (
 
 __all__ = [
     "Connections",
+    "ProcessRole",
     "SchemaNotApplied",
     "SchemaPresent",
     "apply_schema",
@@ -38,5 +40,6 @@ __all__ = [
     "require_schema",
     "require_schema_at",
     "reset_schema",
+    "set_logins",
     "unit_of_work"
 ]
