@@ -1,23 +1,24 @@
 """Making a deployment larger through the platform (spec §7.3, §12.1, §13).
 
-The write tier's fourth action, and the only one that adds something rather than
-restoring something. Everything above the port sees an application name going in
-and a record of what changed coming back.
+The Argo CD adapter's scale-out, the port's `ScaleOuts` - the write tier's fourth
+action, and the only one that adds something rather than restoring something.
+Everything above the port sees an application name going in and a record of what
+changed coming back.
 
 Shaped like Argo CD's own scaling, which is not an endpoint of its own: `scale` is
 a built-in resource action for `apps/Deployment`, the same route the restart goes
-through. So this tier learns one more action rather than a second platform, where
-patching Kubernetes' own scale subresource would have put a Kubernetes client in a
-tier that has needed only Argo CD. How it is asked is the platform port's
-adapter's.
+through. So this adapter learns one more action rather than a second platform,
+where patching Kubernetes' own scale subresource would have put a Kubernetes
+client in an adapter that has needed only Argo CD. How it is asked is the
+client's (`client.ArgoCdClient`).
 
 The count is the platform's to tell and this module's to derive. The repository
 says what the deployment is asked to converge on and the platform says what it is
 running, and those are different numbers the moment anybody scales - so the count
-to replace is read from the live resource, doubled, and bounded by a ceiling this
-tier holds. Nothing above the port could have named it honestly: a target is
-meaningless without the count it replaces, and an agent asserting one would be
-asserting a fact no evidence in front of it carries.
+to replace is read from the live resource, doubled, and bounded by the port's
+ceiling (`THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR`). Nothing above the port could have
+named it honestly: a target is meaningless without the count it replaces, and an
+agent asserting one would be asserting a fact no evidence in front of it carries.
 
 Planned before it is made. The plan reads the count and whether the platform is
 reconciling the application, works out the count to ask for, is dated by the
@@ -70,7 +71,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Final
 
 from core.models import (
     CapacityRestored,
@@ -84,17 +84,14 @@ from core.models import (
     a_refusal_saying_what_it_left,
     an_exhausted_action,
 )
-from deployment_platform import (
+
+from deployment_platform.argocd.server import (
+    ArgoCdServer,
     Autoscaler,
-    DeploymentPlatformError,
-    DeploymentPlatformWrites,
-    Mark,
     MarkedObject,
     MarkFound,
 )
-
-from write_mcp_server.refusing import a_platform_refusal, no_claim_to_compare_with
-from write_mcp_server.sync_switch import (
+from deployment_platform.argocd.sync_switch import (
     Switch,
     is_this_claim_s,
     suspend_where_it_is_to_be,
@@ -103,20 +100,11 @@ from write_mcp_server.sync_switch import (
     this_claim_s_suspension_stands,
     tried,
 )
+from deployment_platform.failures import DeploymentPlatformError
+from deployment_platform.port import THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR, Mark
+from deployment_platform.refusing import a_platform_refusal
 
 logger = logging.getLogger(__name__)
-
-# How far one scale-out may take a deployment. Two doublings past the three
-# replicas this estate's one deployment is declared with, which is the bound on the
-# *size* of an attempt where the gate's cap bounds the *number* of them - and
-# either alone leaves the other's failure available: a cap of two with no ceiling
-# permits an unbounded second attempt, and a ceiling with no cap permits attempts
-# without end below it.
-#
-# A constant rather than a setting because this estate has one deployment, and a
-# figure configured per environment would be a knob nobody has a second value for.
-# The day there are two deployments of different sizes, this is the line that moves.
-THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR: Final = 12
 
 
 class AlreadyAtItsLargest(ChangeRefused):
@@ -154,7 +142,7 @@ def _refusing(said: str, error: DeploymentPlatformError, *,
     ))
 
 
-def plan_scale_out(application: str, platform: DeploymentPlatformWrites) -> Planned[ReplicaUndo]:
+def plan_scale_out(application: str, platform: ArgoCdServer) -> Planned[ReplicaUndo]:
     """The scale-out of `application` to make, worked out and dated - and
     nothing changed.
 
@@ -203,7 +191,7 @@ def plan_scale_out(application: str, platform: DeploymentPlatformWrites) -> Plan
 
 
 def scale_out(planned: Planned[ReplicaUndo],
-              platform: DeploymentPlatformWrites,
+              platform: ArgoCdServer,
               mark: Mark) -> ReplicaUndo:
     """Makes the scale-out `planned` describes, where the platform still stands
     as the plan found it, and reports what that cost - every write carrying
@@ -222,10 +210,10 @@ def scale_out(planned: Planned[ReplicaUndo],
     a count moved since the plan is doubled from where it is now - refused as
     exhausted where that is already as large as Argus may make it.
 
-    The plan is held to this tier's own rule again here rather than trusted - a
-    doubling of the count it found, within the ceiling, and larger than that
+    The plan is held to this module's own rule again here rather than trusted -
+    a doubling of the count it found, within the ceiling, and larger than that
     count - and refused plainly, nothing written, where it is not: the plan is
-    the caller's data, and the rule is this tier's.
+    the caller's data, and the rule is this module's.
 
     A scale-out written here is answered dated by the platform's answer to it,
     on its own clock; one already made is answered undated, since the platform
@@ -311,8 +299,8 @@ def _refusing_a_change(said: str, error: DeploymentPlatformError) -> ScaleRefuse
 
 
 def whether_it_was_made(planned: Planned[ReplicaUndo],
-                        platform: DeploymentPlatformWrites,
-                        action_id: str | None
+                        platform: ArgoCdServer,
+                        action_id: str
                         ) -> Made[ReplicaUndo] | NotMade[ReplicaUndo]:
     """Whether the scale-out `planned` describes was made under the claim
     `action_id` - the write's own rule on the plan, with the write left out,
@@ -325,17 +313,9 @@ def whether_it_was_made(planned: Planned[ReplicaUndo],
     make - carrying the plan where the claim's suspension of the sync stands,
     since that is the claim's all the same. Anything else is refused exactly as
     the write refuses it on the same estate - changed since, a read that never
-    came back, a plan the tier's rule does not give - since the two are one
-    compare.
-
-    A call naming no claim is refused plainly: whose mark the count carries is
-    the whole question, and nothing says it is anybody's. Writes nothing.
+    came back, a plan this module's rule does not give - since the two are one
+    compare. Writes nothing.
     """
-    if action_id is None:
-        raise ScaleRefused(no_claim_to_compare_with(
-            f"the scale-out of [{planned.descriptor.application}]"
-        ))
-
     found, compared = _compared_with_the_plan(planned, platform, action_id)
 
     if not compared.made:
@@ -348,8 +328,8 @@ def whether_it_was_made(planned: Planned[ReplicaUndo],
 
 
 def still_argus_s(descriptor: ReplicaUndo,
-                  platform: DeploymentPlatformWrites,
-                  action_id: str | None) -> ChangeFound:
+                  platform: ArgoCdServer,
+                  action_id: str) -> ChangeFound:
     """Whether the scale-out `descriptor` records is still as Argus left it -
     the write's own "made" rule, read and not acted on, for a walk resumed after
     the worker that made it died.
@@ -358,17 +338,12 @@ def still_argus_s(descriptor: ReplicaUndo,
     autoscaler, the mark alone - and the sync switch where the scale-out left
     it, is still Argus's. Anything else is somebody's change since, saying what
     was found: the count moved, the count right under no mark of the claim's,
-    the sync running again, or both halves gone. A read that never came back, a
-    call naming no claim, and a scale-out recorded without the count it asked
-    for are questions nobody can answer. Writes nothing.
+    the sync running again, or both halves gone. A read that never came back,
+    and a scale-out recorded without the count it asked for, are questions
+    nobody can answer. Writes nothing.
     """
     application = descriptor.application
     asked_for = descriptor.replicas_asked_for
-
-    if action_id is None:
-        return ChangeFound(still_argus_s=None, found=no_claim_to_compare_with(
-            f"the scale-out of [{application}]"
-        ).words)
 
     if asked_for is None:
         return ChangeFound(
@@ -422,7 +397,7 @@ class _Compared:
     left_behind: ReplicaUndo | None
 
 
-def _what_is_there(application: str, platform: DeploymentPlatformWrites) -> _Found:
+def _what_is_there(application: str, platform: ArgoCdServer) -> _Found:
     """The reads a scale-out is compared with. Raises `DeploymentPlatformError`
     where any of them fails."""
     return _Found(
@@ -466,12 +441,12 @@ def _compared(descriptor: ReplicaUndo,
 
 
 def _compared_with_the_plan(planned: Planned[ReplicaUndo],
-                            platform: DeploymentPlatformWrites,
+                            platform: ArgoCdServer,
                             claim: Mark | str) -> tuple[_Found, _Compared]:
     """What the platform is now, held against `planned` for `claim` - every
     comparison the write makes before it writes, raising as it raises.
 
-    The plan is held to this tier's own rule from its own "was" first - a
+    The plan is held to this module's own rule from its own "was" first - a
     doubling, bounded by the ceiling, and larger than what it found - and
     refused plainly where it is not. A read that fails is refused as the
     platform's failure says. Somebody's change since is refused as changed
@@ -518,7 +493,7 @@ def _as_it_stands(application: str, found: _Found) -> str:
 
 
 def restore_replica_count(descriptor: ReplicaUndo,
-                          platform: DeploymentPlatformWrites,
+                          platform: ArgoCdServer,
                           mark: Mark) -> CapacityRestored:
     """Puts back both of the things a scale-out changed, where they are still
     Argus's, and says which it managed - every write carrying `mark`, as the
@@ -602,7 +577,7 @@ def restore_replica_count(descriptor: ReplicaUndo,
 
 
 def _with_the_sync_put_back(descriptor: ReplicaUndo,
-                            platform: DeploymentPlatformWrites,
+                            platform: ArgoCdServer,
                             mark: Mark, *,
                             count: bool,
                             left_to_its_autoscaler: bool = False) -> CapacityRestored:
@@ -636,7 +611,7 @@ def _with_the_sync_put_back(descriptor: ReplicaUndo,
 
 def _left_as_somebody_set_it(because: str,
                              descriptor: ReplicaUndo,
-                             platform: DeploymentPlatformWrites) -> CapacityRestored:
+                             platform: ArgoCdServer) -> CapacityRestored:
     """The answer for a count somebody changed since: nothing written, sync not
     resumed, `because` said - and whether the reconciliation Argus suspended
     still stands (`suspension_still_stands`). Where that cannot be read, the

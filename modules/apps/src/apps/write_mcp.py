@@ -38,7 +38,6 @@ def main(holds: OpensHolds = holds_in_the_database) -> None:
 
     the_clock()
     settings = get_settings()
-    platform = ArgoCdSettings()
 
     with (
         start_telemetry(TelemetrySettings.of(settings), _SERVICE,
@@ -56,12 +55,11 @@ def main(holds: OpensHolds = holds_in_the_database) -> None:
             GitHub(GitHubSettings()),
             # The adapter is built here and nowhere else in this tier, and handed
             # on as the writes port: no action names a route.
-            ArgoCd(platform),
+            ArgoCd(ArgoCdSettings()),
             # The cache store's adapter, built here for the same reason and
             # handed on as its port: no action names a command or a client.
             RedisStore(RedisSettings()),
-            hold_for_a_change,
-            platform.argocd_actor
+            hold_for_a_change
         ).serve()
 
 

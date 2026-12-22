@@ -1,7 +1,8 @@
 """Rolling a deployment back through the platform (spec §7.3, §12.1).
 
-The write tier's third action. Everything above the port sees an application
-name going in and a record of what changed coming back.
+The Argo CD adapter's rollback, the port's `Rollbacks` - the write tier's third
+action. Everything above the port sees an application name going in and a
+record of what changed coming back.
 
 The deployment rather than its configuration, because a revision carries the
 code and the configuration it shipped with and the platform returns both
@@ -21,8 +22,8 @@ It is asked two facts nobody above this port holds: which entry is currently
 deployed, and whether it is reconciling the application itself. Automated sync
 is then suspended, because a real Argo CD *refuses* a rollback while it is on
 and would in any case re-apply the revision being rolled away from at the next
-pass. Only then is the rollback asked for. How each is asked is the platform
-port's adapter's, and nothing here names a route.
+pass. Only then is the rollback asked for. How each is asked is the client's
+(`client.ArgoCdClient`), and nothing here names a route.
 
 Which is also why this mitigates without resolving, and why the descriptor it
 returns records two things. The repository still holds the change that caused
@@ -75,20 +76,16 @@ from core.models import (
     an_exhausted_action,
     with_what_it_left,
 )
-from deployment_platform import (
-    DeploymentPlatformError,
-    DeploymentPlatformWrites,
-    DeploymentRecord,
-    Mark,
+
+from deployment_platform.argocd.server import (
+    ArgoCdServer,
     MarkedObject,
     RequestedSync,
     SyncOperations,
     SyncPhase,
     SyncRun,
 )
-
-from write_mcp_server.refusing import a_platform_refusal, no_claim_to_compare_with
-from write_mcp_server.sync_switch import (
+from deployment_platform.argocd.sync_switch import (
     Switch,
     suspend_where_it_is_to_be,
     suspension_still_stands,
@@ -96,6 +93,9 @@ from write_mcp_server.sync_switch import (
     this_claim_s_suspension_stands,
     tried,
 )
+from deployment_platform.failures import DeploymentPlatformError
+from deployment_platform.port import DeploymentRecord, Mark
+from deployment_platform.refusing import a_platform_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -165,7 +165,7 @@ def _refusing(said: str, error: DeploymentPlatformError, *,
 
 
 def plan_rollback(application: str,
-                  platform: DeploymentPlatformWrites) -> Planned[DeploymentRollbackUndo]:
+                  platform: ArgoCdServer) -> Planned[DeploymentRollbackUndo]:
     """The rollback of `application` to make, worked out and dated - and nothing
     changed.
 
@@ -224,7 +224,7 @@ def plan_rollback(application: str,
 
 
 def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
-                         platform: DeploymentPlatformWrites,
+                         platform: ArgoCdServer,
                          mark: Mark,
                          argus_account: str) -> DeploymentRollbackUndo:
     """Makes the rollback `planned` describes, where the platform still stands as
@@ -235,7 +235,7 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
     request has nowhere to put more.
 
     Every comparison is made before anything is written. The plan is first held
-    to this tier's own rule: the entry it returns to has to be the one the rule
+    to this module's own rule: the entry it returns to has to be the one the rule
     gives over the history up to the entry it found running, holding the
     revision it names - anything else is refused plainly, nothing written.
 
@@ -321,8 +321,8 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
 
 
 def whether_it_was_made(planned: Planned[DeploymentRollbackUndo],
-                        platform: DeploymentPlatformWrites,
-                        action_id: str | None,
+                        platform: ArgoCdServer,
+                        action_id: str,
                         argus_account: str
                         ) -> Made[DeploymentRollbackUndo] | NotMade[DeploymentRollbackUndo]:
     """Whether the rollback `planned` describes was made - the write's own
@@ -342,14 +342,8 @@ def whether_it_was_made(planned: Planned[DeploymentRollbackUndo],
     among it.
 
     `action_id` is the claim the sync switch is compared under, as the write's
-    mark is; a call naming none is refused plainly, as `scaling`'s read refuses
-    one. Writes nothing.
+    mark is. Writes nothing.
     """
-    if action_id is None:
-        raise RollbackRefused(no_claim_to_compare_with(
-            f"the rollback of [{planned.descriptor.application}]"
-        ))
-
     _, compared = _compared_with_the_plan(
         planned, platform, action_id, knows_argus_s_account=bool(argus_account))
 
@@ -376,7 +370,7 @@ class _Compared:
 
 
 def _compared_with_the_plan(planned: Planned[DeploymentRollbackUndo],
-                            platform: DeploymentPlatformWrites,
+                            platform: ArgoCdServer,
                             claim: Mark | str,
                             *,
                             knows_argus_s_account: bool) -> tuple[int, _Compared]:
@@ -629,7 +623,7 @@ def _refusing_a_change(said: str, error: DeploymentPlatformError) -> RollbackRef
 
 
 def restore_deployment(descriptor: DeploymentRollbackUndo,
-                       platform: DeploymentPlatformWrites,
+                       platform: ArgoCdServer,
                        mark: Mark,
                        argus_account: str) -> DeploymentRestored:
     """Puts back both of the things a rollback changed, where they are still
@@ -742,7 +736,7 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
 
 
 def what_became_of_the_rollback(descriptor: DeploymentRollbackUndo,
-                                platform: DeploymentPlatformWrites) -> RollbackStanding | str:
+                                platform: ArgoCdServer) -> RollbackStanding | str:
     """Where the rollback `descriptor` records stands now, or - where it is
     somebody's change since - what was found, said.
 
@@ -781,7 +775,7 @@ def what_became_of_the_rollback(descriptor: DeploymentRollbackUndo,
 
 
 def still_argus_s(descriptor: DeploymentRollbackUndo,
-                  platform: DeploymentPlatformWrites,
+                  platform: ArgoCdServer,
                   argus_account: str) -> ChangeFound:
     """Whether the rollback `descriptor` records is still as Argus left it, for
     a walk resumed after the worker that made it died - answered from
@@ -875,7 +869,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
 
 def _what_became_of(descriptor: DeploymentRollbackUndo,
                     operations: SyncOperations,
-                    platform: DeploymentPlatformWrites
+                    platform: ArgoCdServer
                     ) -> RollbackStanding | str | _ArgusSAccountElsewhere:
     """`what_became_of_the_rollback`, over the syncs `operations` already read -
     with a newest entry by Argus's account at another revision kept apart from
@@ -997,7 +991,7 @@ def _argus_s_failed_run(descriptor: DeploymentRollbackUndo,
 def _by_its_images(application: str,
                    revision: str,
                    standing: RollbackStanding,
-                   platform: DeploymentPlatformWrites) -> RollbackStanding | str:
+                   platform: ArgoCdServer) -> RollbackStanding | str:
     """`standing`, where the Deployment runs the images `revision` renders - or,
     where it runs others, what it runs, said: something other than a deployment
     set them, and left no entry in the history doing it."""
@@ -1020,7 +1014,7 @@ def _listed(images: dict[str, str]) -> str:
 
 def _left_as_somebody_set_it(because: str,
                              descriptor: DeploymentRollbackUndo,
-                             platform: DeploymentPlatformWrites) -> DeploymentRestored:
+                             platform: ArgoCdServer) -> DeploymentRestored:
     """The answer for a rollback somebody changed since: nothing written, sync
     not resumed, `because` said - and whether the reconciliation Argus
     suspended still stands (`suspension_still_stands`). Where that cannot be

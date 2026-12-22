@@ -27,17 +27,6 @@ def it_was_refused_as(refusal: type[Exception]) -> Assertion[object]:
     return assertion
 
 
-def it_was_refused_as_changed_since() -> Assertion[object]:
-    """The refusal is of the changed-since kind.
-
-    Its own kind because the walk does something different with each: a
-    changed-since refusal escalates - somebody is acting on the service now, and
-    Argus hands it to a person rather than act beside them - an exhausted one is
-    spent, and an unreachable platform narrows every action through it.
-    """
-    return its_kind_is(ChangeRefusalKind.CHANGED_SINCE)
-
-
 def its_kind_is(expected: ChangeRefusalKind) -> Assertion[object]:
     def assertion(raised: object) -> bool:
         refusal = _the_refusal_of(raised)

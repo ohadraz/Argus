@@ -26,7 +26,6 @@ members = [
     "argus-communication",
     "argus-core",
     "argus-deployment-platform",
-    "argus-deployment-platform-double",
     "argus-embedder-double",
     "argus-embedding-fastembed",
     "argus-exchange-rate-source",
@@ -674,7 +673,6 @@ dependencies = [
 dev = [
     { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
-    { name = "argus-deployment-platform-double" },
     { name = "fastapi" },
     { name = "httpx" },
 ]
@@ -690,24 +688,8 @@ requires-dist = [
 dev = [
     { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
-    { name = "argus-deployment-platform-double", editable = "test_support/deployment_platform_double" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx" },
-]
-
-[[package]]
-name = "argus-deployment-platform-double"
-version = "0.1.0"
-source = { editable = "test_support/deployment_platform_double" }
-dependencies = [
-    { name = "argus-core" },
-    { name = "argus-deployment-platform" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "argus-core", editable = "modules/core" },
-    { name = "argus-deployment-platform", editable = "modules/deployment_platform" },
 ]
 
 [[package]]
@@ -1965,7 +1947,6 @@ dev = [
     { name = "argus-cache-store-double" },
     { name = "argus-chat-platform-double" },
     { name = "argus-code-host-double" },
-    { name = "argus-deployment-platform-double" },
     { name = "argus-embedder-double" },
     { name = "argus-exchange-rate-source-double" },
     { name = "argus-flag-provider-double" },
@@ -2011,7 +1992,6 @@ dev = [
     { name = "argus-cache-store-double", editable = "test_support/cache_store_double" },
     { name = "argus-chat-platform-double", editable = "test_support/chat_platform_double" },
     { name = "argus-code-host-double", editable = "test_support/code_host_double" },
-    { name = "argus-deployment-platform-double", editable = "test_support/deployment_platform_double" },
     { name = "argus-embedder-double", editable = "test_support/embedder_double" },
     { name = "argus-exchange-rate-source-double", editable = "test_support/exchange_rate_source_double" },
     { name = "argus-flag-provider-double", editable = "test_support/flag_provider_double" },

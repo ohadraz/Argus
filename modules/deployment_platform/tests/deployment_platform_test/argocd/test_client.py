@@ -1,15 +1,21 @@
-"""The deployment platform as Argo CD serves it, said in Argus's own values.
+"""An Argo CD server, as the adapter's two clients ask it and read its answers
+in Argus's own values.
 
-The one suite in Argus that knows Argo CD's wire shape. Every action and every
-read above the port is tested against the port, so what is pinned here is the
-whole of what they rely on: which route each question goes to, the exact body
-each change is sent as, how each answer is read - and which failures mean the
-platform is not there at all.
+The one suite in Argus that knows Argo CD's wire shape. Every intent's
+choreography is tested against `ArgoCdServer`, and every read above the port
+against the port, so what is pinned here is the whole of what they rely on:
+which route each question goes to, the exact body each change is sent as, how
+each answer is read - and which failures mean the platform is not there at all.
 
 The platform is a `MockTransport` rather than a stubbed function, so what is
 asserted is the request as it would leave the process: method, path, query,
 headers and body. A selector dropped or a body reshaped is a request a real
-Argo CD answers differently, and nothing above the port could notice.
+Argo CD answers differently, and nothing above the client could notice.
+
+The cases at the end ask `argocd_double` instead, served in-process
+(`framework.argocd_in_process`): what a change leaves the server holding, read
+back through the client - what lands later than the answer, a rollback's
+history entry, only once the server has been told to finish what it was asked.
 """
 
 from __future__ import annotations
@@ -29,33 +35,44 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
+    calling,
     one_record_was_logged,
     the_answer_was,
 )
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 from core.models import PodPlacement, RolloutProgress
 from deployment_platform import (
-    Autoscaler,
-    AutoscalerBounds,
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentRecord,
     Mark,
-    MarkedObject,
-    MarkFound,
     PlatformRefused,
     PlatformUnreachable,
+)
+from deployment_platform.argocd import ArgoCdReads, ArgoCdReadSettings, ArgoCdSettings
+from deployment_platform.argocd.client import ANOTHER_OPERATION_IN_PROGRESS, ArgoCdClient
+from deployment_platform.argocd.server import (
+    Autoscaler,
+    AutoscalerBounds,
+    MarkedObject,
+    MarkFound,
     RequestedSync,
     SyncOperations,
     SyncPhase,
     SyncRun,
 )
-from deployment_platform.argocd import (
-    ANOTHER_OPERATION_IN_PROGRESS,
-    ArgoCd,
-    ArgoCdReads,
-    ArgoCdReadSettings,
-    ArgoCdSettings,
+
+from deployment_platform_test.framework import (
+    ApplicationState,
+    AutoscalerState,
+    Container,
+    HistoryEntry,
+    Node,
+    PlatformState,
+    Pod,
+    Rendering,
+    argo_cd_holding,
+    argo_cd_settings,
 )
 
 SOME_APPLICATION = "io-shop"
@@ -68,7 +85,7 @@ SOME_READ_TOKEN = "some-argocd-read-token"
 THE_ACCOUNT_ARGUS_SIGNS_IN_AS = "Argus"
 SOMEBODY_ELSE = "buki"
 # Every way whose a deployment or a sync is gets told: the account configured
-# as Argus's, the one the platform recorded, and what the adapter says of it.
+# as Argus's, the one the platform recorded, and what the client says of it.
 EVERY_WAY_WHOSE_A_CHANGE_IS_TOLD = [
     # A rollback is recorded as a deployment like any other, under the account
     # that asked for it - so Argus's own is told by that account.
@@ -245,13 +262,14 @@ def _ok_dated(date: str | None, body: Any = None) -> httpx2.Response:
 
 def _argo_cd_over(platform: Any,
                   auth_token: str = SOME_TOKEN,
-                  argus: str = THE_ACCOUNT_ARGUS_SIGNS_IN_AS) -> ArgoCd:
-    """The adapter, configured as a real server would be and reaching only `platform`.
+                  argus: str = THE_ACCOUNT_ARGUS_SIGNS_IN_AS) -> ArgoCdClient:
+    """The write tier's client, configured as a real server would be and reaching
+    only `platform`.
 
     The host does not resolve, so a request that escaped the transport would fail
     as a connection error rather than reach anything real.
     """
-    return ArgoCd(
+    return ArgoCdClient(
         ArgoCdSettings(
             argocd_base_url=DONT_CARE_BASE_URL,
             argocd_auth_token=auth_token,
@@ -276,7 +294,7 @@ def _argo_cd_over(platform: Any,
 def _argo_cd_reads_over(platform: Any,
                         read_token: str = SOME_READ_TOKEN,
                         argus: str = THE_ACCOUNT_ARGUS_SIGNS_IN_AS) -> ArgoCdReads:
-    """The read tier's adapter, configured as `_argo_cd_over`'s is for the routes
+    """The read tier's adapter, configured as `_argo_cd_over`'s client is for the routes
     a read asks, and reaching only `platform`."""
     return ArgoCdReads(
         ArgoCdReadSettings(
@@ -516,7 +534,7 @@ def test_the_read_tier_asks_what_the_write_tier_asks_and_reads_it_alike(
 ) -> None:
     # One read, two credentials: what each tier sends and makes of the answer
     # is the same request and the same value, so every read pinned below
-    # through the write tier's adapter is pinned for the read tier's too.
+    # through the write tier's client is pinned for the read tier's too.
     write_tier_s_platform = _a_platform_answering_every_read()
     read_tier_s_platform = _a_platform_answering_every_read()
 
@@ -931,7 +949,7 @@ def test_the_moment_a_write_was_made_is_said_in_utc_to_the_second(
 
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
-        .when(lambda: argo_cd.pin_to_accelerator(
+        .when(lambda: argo_cd.set_accelerator_pin(
             SOME_APPLICATION, SOME_CARD,
             Mark(action_id=SOME_MARK.action_id, written_at=written_at)
         )) \
@@ -1044,7 +1062,7 @@ def test_a_pod_whose_start_cannot_be_read_is_logged_as_a_warning(
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(lambda: argo_cd.newest_pod_started_at(SOME_APPLICATION)) \
         .then(
-            one_record_was_logged(caplog, "deployment_platform.argocd", logging.WARNING,
+            one_record_was_logged(caplog, "deployment_platform.argocd.client", logging.WARNING,
                                   "pod start time unreadable",
                                   values={"application": SOME_APPLICATION, "pod": "unreadable"})
         )
@@ -1250,7 +1268,7 @@ def test_a_placed_pod_whose_start_cannot_be_read_is_logged_as_a_warning(
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(lambda: argo_cd.placements_of(SOME_APPLICATION)) \
         .then(
-            one_record_was_logged(caplog, "deployment_platform.argocd", logging.WARNING,
+            one_record_was_logged(caplog, "deployment_platform.argocd.client", logging.WARNING,
                                   "pod start time unreadable",
                                   values={"application": SOME_APPLICATION, "pod": "unreadable"})
         )
@@ -1368,7 +1386,7 @@ def test_pinning_merge_patches_the_card_label_alone_as_text_beside_the_mark() ->
 
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
-        .when(lambda: argo_cd.pin_to_accelerator(SOME_APPLICATION, SOME_CARD, SOME_MARK)) \
+        .when(lambda: argo_cd.set_accelerator_pin(SOME_APPLICATION, SOME_CARD, SOME_MARK)) \
         .then(lambda _: _the_last_request_was(
             platform, POST, THE_RESOURCE,
             query={
@@ -1391,7 +1409,7 @@ def test_releasing_a_pin_removes_the_card_label_with_a_null_beside_the_mark() ->
 
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
-        .when(lambda: argo_cd.pin_to_accelerator(SOME_APPLICATION, None, SOME_MARK)) \
+        .when(lambda: argo_cd.set_accelerator_pin(SOME_APPLICATION, None, SOME_MARK)) \
         .then(lambda _: _the_last_request_was(
             platform, POST, THE_RESOURCE,
             body=json.dumps({
@@ -2100,7 +2118,7 @@ def _it_was_not(failure: type[Exception]) -> Assertion[Exception | None]:
 DONT_CARE_COUNT = 6
 
 # Each write that makes a change Argus records a way back for, with the route it
-# is sent to - asked of the adapter, for the cases about when the platform says
+# is sent to - asked of the client, for the cases about when the platform says
 # it was made.
 EVERY_WRITE_ARGUS_PUTS_BACK = [
     pytest.param(POST, THE_ROLLBACK,
@@ -2114,8 +2132,8 @@ EVERY_WRITE_ARGUS_PUTS_BACK = [
                                                               DONT_CARE_COUNT, SOME_MARK),
                  id="autoscaler-floor"),
     pytest.param(POST, THE_RESOURCE,
-                 lambda argo_cd: argo_cd.pin_to_accelerator(SOME_APPLICATION, SOME_CARD,
-                                                            SOME_MARK),
+                 lambda argo_cd: argo_cd.set_accelerator_pin(SOME_APPLICATION, SOME_CARD,
+                                                             SOME_MARK),
                  id="card-pin")
 ]
 
@@ -2123,7 +2141,7 @@ EVERY_WRITE_ARGUS_PUTS_BACK = [
 @pytest.mark.integration
 @pytest.mark.parametrize(("method", "route", "write"), EVERY_WRITE_ARGUS_PUTS_BACK)
 def test_a_write_answers_with_the_moment_the_platform_dated_its_answer(
-        method: str, route: str, write: Callable[[ArgoCd], datetime | None]) -> None:
+        method: str, route: str, write: Callable[[ArgoCdClient], datetime | None]) -> None:
     # What the change's way back is dated by, on the platform's own clock - the
     # clock a later look at its record compares with - and read off the answer
     # to the write itself, which needs no read of its own.
@@ -2142,7 +2160,7 @@ def test_a_write_answers_with_the_moment_the_platform_dated_its_answer(
     ids=["no date", "a date that is not one", "a year no moment holds"]
 )
 def test_a_write_whose_answer_does_not_say_when_answers_with_no_moment(
-        method: str, route: str, write: Callable[[ArgoCd], datetime | None],
+        method: str, route: str, write: Callable[[ArgoCdClient], datetime | None],
         date: str | None) -> None:
     # The change was made, so refusing here would report a change that landed
     # as one that did not. Nor is Argus's clock a stand-in for the platform's:
@@ -2184,3 +2202,479 @@ def test_a_mark_whose_moment_cannot_be_read_still_names_its_claim(
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(lambda: argo_cd.mark_on(SOME_APPLICATION, kind)) \
         .then(the_answer_was(MarkFound(action_id=SOME_MARK.action_id, written_at=None)))
+
+
+# ---------------------------------------------------------------------------
+# What a change leaves the server holding, on `argocd_double` in-process
+# ---------------------------------------------------------------------------
+
+# The account the platform records Argus's syncs under: the account Argus is
+# configured to recognise as its own, spelled in another case - which is the
+# drift telling them apart exists to survive.
+AS_THE_PLATFORM_RECORDS_IT = THE_ACCOUNT_ARGUS_SIGNS_IN_AS.lower()
+NO_SUCH_APPLICATION = "kuki-shop"
+
+# The server's clock, read to the millisecond so that a moment said to the
+# second is seen to be cut there - and that moment, cut, and as the server
+# spells one it records.
+SOME_MOMENT = datetime(2026, 11, 25, 9, 30, 15, 417000, tzinfo=UTC)
+THE_MOMENT_TO_THE_SECOND = SOME_MOMENT.replace(microsecond=0)
+THE_MOMENT_AS_RECORDED = "2026-11-25T09:30:15Z"
+
+# Two revisions, the earlier one deployed first, and what each renders.
+SOME_EARLIER_REVISION = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
+THE_REVISION_RUNNING = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
+SOME_REPOSITORY = "https://github.com/ohadraz/io-shop"
+SOME_PATH = "deploy/io-shop"
+THE_EARLIER_ENTRY = HistoryEntry(history_id=8, revision=SOME_EARLIER_REVISION,
+                                 deployed_at="2026-11-25T08:05:00Z",
+                                 repo_url=SOME_REPOSITORY, path=SOME_PATH,
+                                 initiated_by=SOMEBODY_ELSE)
+THE_ENTRY_RUNNING = HistoryEntry(history_id=9, revision=THE_REVISION_RUNNING,
+                                 deployed_at="2026-11-25T09:05:00Z",
+                                 repo_url=SOME_REPOSITORY, path=SOME_PATH,
+                                 initiated_by=SOMEBODY_ELSE)
+THE_IMAGES_RUNNING = {SOME_APPLICATION: "io-shop:0d8e826",
+                      "migrate": "io-shop-migrations:0d8e826"}
+THE_EARLIER_IMAGES = {SOME_APPLICATION: "io-shop:544cef3",
+                      "migrate": "io-shop-migrations:544cef3"}
+# One the repository has, whose manifests hold no Deployment of the application's.
+A_REVISION_RENDERING_NOTHING = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
+# One the repository does not have.
+NO_SUCH_REVISION = "4c810f22894e612ced87f5ee3f3062dfeb785050"
+SOME_RENDERINGS = (
+    Rendering(revision=SOME_EARLIER_REVISION, containers=(
+        Container(name=SOME_APPLICATION, image=THE_EARLIER_IMAGES[SOME_APPLICATION]),
+        Container(name="migrate", image=THE_EARLIER_IMAGES["migrate"], init=True)
+    )),
+    Rendering(revision=THE_REVISION_RUNNING, containers=(
+        Container(name=SOME_APPLICATION, image=THE_IMAGES_RUNNING[SOME_APPLICATION]),
+        Container(name="migrate", image=THE_IMAGES_RUNNING["migrate"], init=True)
+    )),
+    Rendering(revision=A_REVISION_RENDERING_NOTHING, containers=())
+)
+# What somebody set on the Deployment by hand, over what the revision renders.
+SOME_IMAGES_SET_BY_HAND = {SOME_APPLICATION: "io-shop:hotfix-1",
+                           "migrate": "io-shop-migrations:hotfix-1"}
+SOME_CONTAINERS_SET_BY_HAND = (
+    Container(name=SOME_APPLICATION, image=SOME_IMAGES_SET_BY_HAND[SOME_APPLICATION]),
+    Container(name="migrate", image=SOME_IMAGES_SET_BY_HAND["migrate"], init=True)
+)
+
+# Nodes, one carrying a card and one carrying none, and the pod serving.
+SOME_NODE = "gpu-node-1"
+SOME_NODES = (Node(name=SOME_NODE, card=SOME_CARD), Node(name="cpu-node-1"))
+DONT_CARE_WHEN_THE_POD_SERVING_STARTED = datetime(2026, 11, 25, 9, 6, 2, tzinfo=UTC)
+
+# An autoscaler the server does not hold, beside the one it does, and bounds
+# with a floor between them, so that a floor written as the ceiling, or as the
+# ceiling too, is seen.
+SOME_OTHER_AUTOSCALER = Autoscaler(name="kuki-hpa", namespace=SOME_AUTOSCALER.namespace)
+SOME_BOUNDS = AutoscalerBounds(floor=2, ceiling=8)
+SOME_FLOOR = 5
+SOME_COUNT = 3
+SOME_OTHER_COUNT = 6
+
+# `SOME_MARK` as the server reads it back, and another claim's mark.
+THE_MARK_FOUND = MarkFound(action_id=SOME_MARK.action_id, written_at=THE_MOMENT_THE_MARK_SAYS)
+SOME_OTHER_MARK = Mark(action_id="6f1c1d2e-0000-4000-8000-0000000000a2",
+                       written_at=datetime(2026, 11, 18, 13, 5, 9, tzinfo=UTC))
+
+
+@dataclass(frozen=True)
+class _Held:
+    """The write tier's client on a server of its own, and how to tell the
+    server to finish what it was asked."""
+
+    client: ArgoCdClient
+    finished: Callable[[], None]
+
+
+def _a_client_on(state: PlatformState, *, unreachable: bool = False) -> _Held:
+    """The write tier's client, recognising `THE_ACCOUNT_ARGUS_SIGNS_IN_AS` as
+    Argus's, on a server holding `state` whose clock stands at `SOME_MOMENT`."""
+    argo_cd = argo_cd_holding(state, clock=lambda: SOME_MOMENT, unreachable=unreachable)
+
+    return _Held(client=ArgoCdClient(argo_cd_settings(THE_ACCOUNT_ARGUS_SIGNS_IN_AS),
+                                     transport=argo_cd.transport),
+                 finished=argo_cd.finished)
+
+
+# Every write the server answers with when it answered, on its own clock, and
+# the read that asks it the time.
+EVERY_DATED_ASK = [
+    pytest.param(lambda client: client.scale(SOME_APPLICATION, SOME_COUNT, SOME_MARK),
+                 id="scale"),
+    pytest.param(lambda client: client.set_accelerator_pin(SOME_APPLICATION, SOME_CARD,
+                                                           SOME_MARK),
+                 id="pin"),
+    pytest.param(lambda client: client.set_autoscaler_floor(SOME_APPLICATION, SOME_AUTOSCALER,
+                                                            SOME_FLOOR, SOME_MARK),
+                 id="floor"),
+    pytest.param(lambda client: client.roll_back(SOME_APPLICATION,
+                                                 THE_EARLIER_ENTRY.history_id),
+                 id="rollback"),
+    pytest.param(lambda client: client.now(SOME_APPLICATION), id="now")
+]
+
+
+@pytest.mark.integration
+def test_the_images_running_are_the_running_revision_s_init_containers_among_them() -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application()))) \
+        .when(lambda: a_held.client.images_running(SOME_APPLICATION)) \
+        .then(the_answer_was(THE_IMAGES_RUNNING))
+
+
+@pytest.mark.integration
+def test_images_set_by_hand_are_what_runs_whatever_the_revision_renders() -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
+            running=SOME_CONTAINERS_SET_BY_HAND
+        )))) \
+        .when(lambda: a_held.client.images_running(SOME_APPLICATION)) \
+        .then(the_answer_was(SOME_IMAGES_SET_BY_HAND))
+
+
+@pytest.mark.integration
+def test_the_images_at_a_revision_are_what_the_server_renders_it_as() -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application()))) \
+        .when(lambda: a_held.client.images_at(SOME_APPLICATION, SOME_EARLIER_REVISION)) \
+        .then(the_answer_was(THE_EARLIER_IMAGES))
+
+
+@pytest.mark.integration
+def test_suspended_and_resumed_the_server_stops_and_starts_syncing_itself_marked() -> None:
+    def suspended_then_resumed() -> tuple[bool, bool, MarkFound | None]:
+        a_held.client.suspend_sync(SOME_APPLICATION, SOME_OTHER_MARK)
+        after_suspending = a_held.client.is_syncing_itself(SOME_APPLICATION)
+        a_held.client.resume_sync(SOME_APPLICATION, SOME_MARK)
+
+        return (after_suspending,
+                a_held.client.is_syncing_itself(SOME_APPLICATION),
+                a_held.client.mark_on(SOME_APPLICATION, MarkedObject.APPLICATION))
+
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application()))) \
+        .when(suspended_then_resumed) \
+        .then(the_answer_was((False, True, THE_MARK_FOUND)))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("syncs_itself", [
+    pytest.param(True, id="syncing itself"),
+    pytest.param(False, id="with no policy of syncing itself")
+])
+def test_whether_the_server_syncs_an_application_itself_is_as_it_holds_it(
+    *, syncs_itself: bool
+) -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
+            syncs_itself=syncs_itself
+        )))) \
+        .when(lambda: a_held.client.is_syncing_itself(SOME_APPLICATION)) \
+        .then(the_answer_was(syncs_itself))
+
+
+@pytest.mark.integration
+def test_a_scale_is_the_count_the_deployment_is_then_asked_for_marked() -> None:
+    def scaled() -> tuple[int, MarkFound | None]:
+        a_held.client.scale(SOME_APPLICATION, SOME_OTHER_COUNT, SOME_MARK)
+
+        return (a_held.client.rollout_of(SOME_APPLICATION).replicas_wanted,
+                a_held.client.mark_on(SOME_APPLICATION, MarkedObject.DEPLOYMENT))
+
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
+            replicas=SOME_COUNT
+        )))) \
+        .when(scaled) \
+        .then(the_answer_was((SOME_OTHER_COUNT, THE_MARK_FOUND)))
+
+
+@pytest.mark.integration
+def test_a_pin_holds_the_pods_to_a_card_and_its_release_to_none_marked() -> None:
+    def pinned_then_released() -> tuple[str | None, str | None, MarkFound | None]:
+        a_held.client.set_accelerator_pin(SOME_APPLICATION, SOME_CARD, SOME_OTHER_MARK)
+        pinned = a_held.client.accelerator_pin_of(SOME_APPLICATION)
+        a_held.client.set_accelerator_pin(SOME_APPLICATION, None, SOME_MARK)
+
+        return (pinned,
+                a_held.client.accelerator_pin_of(SOME_APPLICATION),
+                a_held.client.mark_on(SOME_APPLICATION, MarkedObject.DEPLOYMENT))
+
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
+            accelerator_pin=SOME_OTHER_CARD
+        )))) \
+        .when(pinned_then_released) \
+        .then(the_answer_was((SOME_CARD, None, THE_MARK_FOUND)))
+
+
+@pytest.mark.integration
+def test_a_floor_raises_the_autoscaler_s_and_nothing_else_of_it_marked() -> None:
+    def floor_raised() -> tuple[AutoscalerBounds, MarkFound | None]:
+        a_held.client.set_autoscaler_floor(SOME_APPLICATION, SOME_AUTOSCALER, SOME_FLOOR,
+                                         SOME_MARK)
+
+        return (a_held.client.autoscaler_bounds(SOME_APPLICATION, SOME_AUTOSCALER),
+                a_held.client.mark_on(SOME_APPLICATION, MarkedObject.AUTOSCALER))
+
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
+            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS)
+        )))) \
+        .when(floor_raised) \
+        .then(the_answer_was((AutoscalerBounds(floor=SOME_FLOOR, ceiling=SOME_BOUNDS.ceiling),
+                              THE_MARK_FOUND)))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("dated", EVERY_DATED_ASK)
+def test_the_server_answers_with_when_it_answered_by_its_own_clock_to_the_second(
+    dated: Callable[[ArgoCdClient], datetime | None]
+) -> None:
+    # What a change's way back is dated by. A server that does not sync the
+    # application itself, so that a rollback is answered rather than refused.
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
+            syncs_itself=False,
+            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS)
+        )))) \
+        .when(lambda: dated(a_held.client)) \
+        .then(the_answer_was(THE_MOMENT_TO_THE_SECOND))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("kind", list(MarkedObject))
+def test_an_object_nobody_marked_carries_no_mark(kind: MarkedObject) -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
+            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS)
+        )))) \
+        .when(lambda: a_held.client.mark_on(SOME_APPLICATION, kind)) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.integration
+def test_an_application_with_no_autoscaler_has_no_mark_on_one_after_its_deployment_is_marked(
+) -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(autoscaler=None))),
+               calling(lambda: a_held.client.scale(SOME_APPLICATION, SOME_COUNT, SOME_MARK))) \
+        .when(lambda: a_held.client.mark_on(SOME_APPLICATION, MarkedObject.AUTOSCALER)) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("seeded", "found"), [
+    pytest.param(AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS),
+                 SOME_AUTOSCALER, id="one"),
+    pytest.param(None, None, id="none")
+])
+def test_an_application_s_autoscaler_is_the_one_the_server_holds(
+    seeded: AutoscalerState | None, found: Autoscaler | None
+) -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
+            autoscaler=seeded
+        )))) \
+        .when(lambda: a_held.client.autoscaler_of(SOME_APPLICATION)) \
+        .then(the_answer_was(found))
+
+
+@pytest.mark.integration
+def test_an_application_never_deployed_has_no_autoscaler() -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(history=(),
+                                                                            pods=())))) \
+        .when(lambda: a_held.client.autoscaler_of(SOME_APPLICATION)) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.integration
+def test_a_rollback_while_the_server_syncs_the_application_itself_is_refused() -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
+            syncs_itself=True
+        )))) \
+        .when(attempting(lambda: a_held.client.roll_back(SOME_APPLICATION,
+                                                       THE_EARLIER_ENTRY.history_id))) \
+        .then(all_of(
+            an_error_was_raised(PlatformRefused),
+            _it_was_known_not_applied(expected=True)
+        ))
+
+
+@pytest.mark.integration
+def test_a_rollback_to_an_entry_the_history_does_not_hold_is_refused() -> None:
+    no_such_entry = THE_ENTRY_RUNNING.history_id + 100
+
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
+            syncs_itself=False
+        )))) \
+        .when(attempting(lambda: a_held.client.roll_back(SOME_APPLICATION, no_such_entry))) \
+        .then(all_of(
+            an_error_was_raised(PlatformRefused),
+            _it_was_known_not_applied(expected=True)
+        ))
+
+
+@pytest.mark.integration
+def test_a_finished_rollback_is_recorded_as_argus_s_and_runs_what_it_returned_to() -> None:
+    # Recorded under the account Argus signs in as, spelled as the server
+    # spells it - which is still told as Argus's. What was set by hand is
+    # rendered over by the revision returned to.
+    def rolled_back() -> tuple[DeploymentRecord, dict[str, str]]:
+        a_held.client.suspend_sync(SOME_APPLICATION, SOME_MARK)
+        a_held.client.roll_back(SOME_APPLICATION, THE_EARLIER_ENTRY.history_id)
+        a_held.finished()
+
+        return (a_held.client.deployments_of(SOME_APPLICATION)[-1],
+                a_held.client.images_running(SOME_APPLICATION))
+
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(
+            _a_seeded_application(syncs_itself=True, running=SOME_CONTAINERS_SET_BY_HAND),
+            signed_in_as=AS_THE_PLATFORM_RECORDS_IT
+        ))) \
+        .when(rolled_back) \
+        .then(the_answer_was((
+            DeploymentRecord(history_id=THE_ENTRY_RUNNING.history_id + 1,
+                             revision=SOME_EARLIER_REVISION,
+                             deployed_at=THE_MOMENT_AS_RECORDED,
+                             repo_url=SOME_REPOSITORY,
+                             path=SOME_PATH,
+                             initiated_by=AS_THE_PLATFORM_RECORDS_IT,
+                             made_by_argus=True),
+            THE_EARLIER_IMAGES
+        )))
+
+
+@pytest.mark.integration
+def test_a_finished_rollback_is_the_last_sync_run_argus_s_and_succeeded() -> None:
+    # Nothing is asked for any more once it has run.
+    def rolled_back() -> SyncOperations:
+        a_held.client.roll_back(SOME_APPLICATION, THE_EARLIER_ENTRY.history_id)
+        a_held.finished()
+
+        return a_held.client.sync_operations_of(SOME_APPLICATION)
+
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(
+            _a_seeded_application(syncs_itself=False), signed_in_as=AS_THE_PLATFORM_RECORDS_IT
+        ))) \
+        .when(rolled_back) \
+        .then(the_answer_was(SyncOperations(requested=None, last_run=SyncRun(
+            revision=SOME_EARLIER_REVISION,
+            initiated_by=AS_THE_PLATFORM_RECORDS_IT,
+            started_at=THE_MOMENT_TO_THE_SECOND,
+            phase=SyncPhase.SUCCEEDED,
+            made_by_argus=True
+        ))))
+
+
+@pytest.mark.integration
+def test_a_change_to_an_application_the_server_does_not_hold_is_refused_as_never_applied(
+) -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application()))) \
+        .when(attempting(lambda: a_held.client.scale(NO_SUCH_APPLICATION, SOME_COUNT,
+                                                   SOME_MARK))) \
+        .then(all_of(
+            an_error_was_raised(PlatformRefused),
+            _it_was_known_not_applied(expected=True)
+        ))
+
+
+@pytest.mark.integration
+def test_a_change_to_a_server_nothing_reaches_is_unreachable_and_applied_nothing() -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application()),
+                                    unreachable=True)) \
+        .when(attempting(lambda: a_held.client.scale(SOME_APPLICATION, SOME_COUNT,
+                                                   SOME_MARK))) \
+        .then(all_of(
+            an_error_was_raised(PlatformUnreachable),
+            _it_was_known_not_applied(expected=True)
+        ))
+
+
+@pytest.mark.integration
+def test_a_revision_the_server_renders_no_deployment_of_is_refused() -> None:
+    # Compared with nothing, every image running would read as somebody else's.
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application()))) \
+        .when(attempting(lambda: a_held.client.images_at(SOME_APPLICATION,
+                                                       A_REVISION_RENDERING_NOTHING))) \
+        .then(all_of(
+            an_error_was_raised(PlatformRefused),
+            _it_was_known_not_applied(expected=True)
+        ))
+
+
+@pytest.mark.integration
+def test_a_revision_the_repository_does_not_have_is_unreachable_and_applied_nothing() -> None:
+    # The server failing to render it, which is no refusal of what was asked.
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application()))) \
+        .when(attempting(lambda: a_held.client.images_at(SOME_APPLICATION, NO_SUCH_REVISION))) \
+        .then(all_of(
+            an_error_was_raised(PlatformUnreachable),
+            _it_was_known_not_applied(expected=True)
+        ))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("asked", [
+    pytest.param(lambda client: client.autoscaler_bounds(SOME_APPLICATION,
+                                                         SOME_OTHER_AUTOSCALER),
+                 id="its bounds"),
+    pytest.param(lambda client: client.set_autoscaler_floor(SOME_APPLICATION,
+                                                            SOME_OTHER_AUTOSCALER,
+                                                            SOME_FLOOR, SOME_MARK),
+                 id="its floor")
+])
+def test_an_autoscaler_the_server_does_not_hold_is_refused(
+    asked: Callable[[ArgoCdClient], Any]
+) -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
+            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS)
+        )))) \
+        .when(attempting(lambda: asked(a_held.client))) \
+        .then(all_of(
+            an_error_was_raised(PlatformRefused),
+            _it_was_known_not_applied(expected=True)
+        ))
+
+
+@pytest.mark.integration
+def test_a_server_at_rest_has_no_sync_asked_for_or_run() -> None:
+    Scenario() \
+        .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application()))) \
+        .when(lambda: a_held.client.sync_operations_of(SOME_APPLICATION)) \
+        .then(the_answer_was(SyncOperations(requested=None, last_run=None)))
+
+
+def _a_seeded_application(**changed: Any) -> ApplicationState:
+    """`SOME_APPLICATION` as the server holds it, running `THE_REVISION_RUNNING`
+    - with whatever a case says differently."""
+    return ApplicationState(**{
+        "name": SOME_APPLICATION,
+        "history": (THE_EARLIER_ENTRY, THE_ENTRY_RUNNING),
+        "renderings": SOME_RENDERINGS,
+        "replicas": SOME_COUNT,
+        "pods": (Pod(name="io-shop-1", node=SOME_NODE,
+                     started_at=DONT_CARE_WHEN_THE_POD_SERVING_STARTED),),
+        **changed
+    })
+
+
+def _a_server_holding(*applications: ApplicationState,
+                      signed_in_as: str | None = THE_ACCOUNT_ARGUS_SIGNS_IN_AS
+                      ) -> PlatformState:
+    return PlatformState(applications=applications, nodes=SOME_NODES,
+                         signed_in_as=signed_in_as)

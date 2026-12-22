@@ -12,7 +12,8 @@ How it is asked and answered, where Argo CD's source says so, read at v3.6.7:
 
 Left out on purpose: credentials. No token is looked at here, where Argo CD
 answers a 401 to none or an unknown one and a 403 to an account its policy does
-not let write. Which token goes where is `deployment_platform_test/test_argocd.py`'s.
+not let write. Which token goes where is
+`deployment_platform_test/argocd/test_client.py`'s.
 
 Every answer its routes give is dated by the server's own clock. Served through
 uvicorn, the app needs `date_header=False`, or uvicorn adds a second `Date` read

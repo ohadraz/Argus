@@ -1,9 +1,9 @@
 """What a deployment platform holds before anybody asks it anything.
 
-The seed both adapters in the port's suite are built from: the double reads it
-directly, and the suite's Argo CD stand-in serves it in Argo CD's own shapes.
-Every value is frozen and every collection a tuple, so a seed is the same seed
-whoever holds it and however many platforms are built from it.
+The seed the suite's Argo CD stand-in serves, in Argo CD's own shapes, to the
+adapter under test. Every value is frozen and every collection a tuple, so a
+seed is the same seed whoever holds it and however many servers are built from
+it.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from deployment_platform import Autoscaler, AutoscalerBounds
+from deployment_platform.argocd.server import Autoscaler, AutoscalerBounds
 
 
 @dataclass(frozen=True)

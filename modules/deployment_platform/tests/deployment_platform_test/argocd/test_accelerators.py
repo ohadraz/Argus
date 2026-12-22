@@ -10,10 +10,10 @@ because "there was no pin" and "nobody wrote down what there was" lead an undo
 to opposite actions.
 
 Which card to pin to is not decided here. It arrives worked out from a placement
-recorded before anything was done; this tier is told it, as the scale-out is told
+recorded before anything was done; the adapter is told it, as the scale-out is told
 nothing and the rollback is told nothing, and does the work.
 
-A pin is planned before it is made, as the tier's other changes are. The plan
+A pin is planned before it is made, as the adapter's other changes are. The plan
 reads which card the pods are held to and whether the platform reconciles the
 application, is dated by the platform's own clock, and changes nothing. The write
 takes the plan and compares before it writes: the selector and the sync switch
@@ -30,7 +30,7 @@ the reconciliation Argus suspended left suspended where it still is, since
 resuming it would have the platform re-apply git over them.
 
 How Argo CD is asked any of this - the selectors, a merge patch carried as text,
-a null that removes a key - is the adapter's, and pinned in its own suite.
+a null that removes a key - is the client's, and pinned in its own suite.
 """
 
 from __future__ import annotations
@@ -58,14 +58,8 @@ from core.models import (
     ChangeRefused,
     Planned,
 )
-from deployment_platform import (
-    DeploymentPlatformWrites,
-    MarkedObject,
-    MarkFound,
-    PlatformRefused,
-    PlatformUnreachable,
-)
-from write_mcp_server.accelerators import (
+from deployment_platform import PlatformRefused, PlatformUnreachable
+from deployment_platform.argocd.accelerators import (
     AcceleratorPinRefused,
     AlreadyPinned,
     pin_to_accelerator,
@@ -74,8 +68,9 @@ from write_mcp_server.accelerators import (
     still_argus_s,
     whether_it_was_made,
 )
+from deployment_platform.argocd.server import ArgoCdServer, MarkedObject, MarkFound
 
-from write_mcp_server_test.framework.marks import (
+from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THE_MOMENT_A_MARK_SAYS,
     THIS_CLAIM,
@@ -83,12 +78,12 @@ from write_mcp_server_test.framework.marks import (
     a_mark_found,
     every_write_carried,
 )
-from write_mcp_server_test.framework.putting_back import (
+from deployment_platform_test.framework.putting_back import (
     it_was_left_because,
     it_was_not_left_alone,
     the_suspension_is_said_to_stand,
 )
-from write_mcp_server_test.framework.refusals import (
+from deployment_platform_test.framework.refusals import (
     it_is_refused_as_unreachable,
     it_left_behind,
     it_was_refused_as,
@@ -96,8 +91,7 @@ from write_mcp_server_test.framework.refusals import (
     its_change_is_said_performed,
     what_it_left_is_known,
 )
-from write_mcp_server_test.framework.resuming import (
-    it_is_not_said_changed_since,
+from deployment_platform_test.framework.resuming import (
     it_is_still_argus_s,
     it_refused_as_the_write_does,
     it_was_changed_since,
@@ -137,18 +131,21 @@ THE_SUSPENSION = AcceleratorPinUndo(
     was_syncing_itself=True
 )
 
+# Where the change under test logs its records.
+ITS_LOGGER = "deployment_platform.argocd.accelerators"
+
 
 def a_platform(pinned_to: str | None = None,
                *, reconciling_itself: bool = True,
                marked: Mapping[MarkedObject, str | MarkFound] | None = None) -> Any:
     """A platform whose pods are held to `pinned_to`, its objects carrying the
     claims `marked` names by object - none, unless a case says so."""
-    platform = create_autospec(DeploymentPlatformWrites, instance=True)
+    platform = create_autospec(ArgoCdServer, instance=True)
     platform.accelerator_pin_of.return_value = pinned_to
     platform.is_syncing_itself.return_value = reconciling_itself
     platform.now.return_value = SOME_TIME_ON_THE_PLATFORM
     # A write whose answer said no moment, unless a case gives it one.
-    platform.pin_to_accelerator.return_value = None
+    platform.set_accelerator_pin.return_value = None
 
     marks = marked or {}
 
@@ -373,7 +370,7 @@ def test_reconciliation_is_suspended_before_the_pin() -> None:
     Scenario() \
         .given(a_plan := _a_plan(was_syncing_itself=True)) \
         .when(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK)) \
-        .then(_it_was_asked_in_order(platform, "suspend_sync", "pin_to_accelerator"))
+        .then(_it_was_asked_in_order(platform, "suspend_sync", "set_accelerator_pin"))
 
 
 @pytest.mark.unit
@@ -387,7 +384,7 @@ def test_every_write_a_pin_makes_carries_its_actions_mark() -> None:
         .when(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK)) \
         .then(all_of(
             every_write_carried(platform, "suspend_sync", SOME_MARK),
-            every_write_carried(platform, "pin_to_accelerator", SOME_MARK)
+            every_write_carried(platform, "set_accelerator_pin", SOME_MARK)
         ))
 
 
@@ -674,7 +671,7 @@ def test_a_pin_that_left_sync_suspended_says_so_and_still_reports_the_platform()
     # behind is the suspension alone - and it travels on the failure, so the walk
     # can narrow itself and still know an application is sitting un-reconciled.
     platform = a_platform(pinned_to=None, reconciling_itself=True)
-    platform.pin_to_accelerator.side_effect = PlatformUnreachable(
+    platform.set_accelerator_pin.side_effect = PlatformUnreachable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=True
     )
 
@@ -708,7 +705,7 @@ def test_a_suspension_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
 @pytest.mark.unit
 def test_a_pin_rejected_after_sync_was_suspended_says_the_suspension_is_left() -> None:
     platform = a_platform(pinned_to=None, reconciling_itself=True)
-    platform.pin_to_accelerator.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS,
+    platform.set_accelerator_pin.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS,
                                                               known_not_applied=True)
 
     Scenario() \
@@ -726,7 +723,7 @@ def test_a_pin_whose_answer_was_lost_carries_the_suspension_and_no_more() -> Non
     # The pods may be moving this second. The suspension is carried, and
     # nothing is said to be all of it.
     platform = a_platform(pinned_to=None, reconciling_itself=True)
-    platform.pin_to_accelerator.side_effect = PlatformUnreachable(
+    platform.set_accelerator_pin.side_effect = PlatformUnreachable(
         DONT_CARE_PLATFORM_WORDS, known_not_applied=False
     )
 
@@ -743,7 +740,7 @@ def test_a_pin_whose_answer_was_lost_carries_the_suspension_and_no_more() -> Non
 @pytest.mark.unit
 def test_a_platform_that_answered_and_refused_is_not_reported_as_unreachable() -> None:
     platform = a_platform(reconciling_itself=False)
-    platform.pin_to_accelerator.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.set_accelerator_pin.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(a_plan := _a_plan(was_syncing_itself=False)) \
@@ -759,7 +756,7 @@ def test_every_write_a_restore_makes_carries_its_mark() -> None:
         .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
         .when(lambda: restore_accelerator_pin(descriptor, platform, SOME_MARK)) \
         .then(all_of(
-            every_write_carried(platform, "pin_to_accelerator", SOME_MARK),
+            every_write_carried(platform, "set_accelerator_pin", SOME_MARK),
             every_write_carried(platform, "resume_sync", SOME_MARK)
         ))
 
@@ -796,7 +793,7 @@ def test_the_pin_is_put_back_before_reconciliation_is() -> None:
     Scenario() \
         .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
         .when(lambda: restore_accelerator_pin(descriptor, platform, SOME_MARK)) \
-        .then(_it_was_asked_in_order(platform, "pin_to_accelerator", "resume_sync"))
+        .then(_it_was_asked_in_order(platform, "set_accelerator_pin", "resume_sync"))
 
 
 @pytest.mark.unit
@@ -826,7 +823,7 @@ def test_a_restore_that_only_managed_the_pin_says_so() -> None:
 @pytest.mark.unit
 def test_a_restore_that_could_not_reach_the_platform_at_all_says_so() -> None:
     platform = a_platform_as_the_pin_left_it()
-    platform.pin_to_accelerator.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
+    platform.set_accelerator_pin.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
     platform.resume_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
@@ -962,7 +959,7 @@ def test_a_pin_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         ) \
         .when(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.accelerators", logging.INFO,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "deployment pinned to accelerator",
                                   values={"application": SOME_APPLICATION,
                                           "accelerator": THE_FLEETS_CARD})
@@ -977,13 +974,13 @@ def test_a_pin_refused_after_sync_was_suspended_is_logged_as_a_warning(
     # an application nobody is reconciling looks healthy until the next deploy
     # quietly does not arrive.
     platform = a_platform(reconciling_itself=True)
-    platform.pin_to_accelerator.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.set_accelerator_pin.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(a_plan := _a_plan(was_syncing_itself=True)) \
         .when(attempting(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK))) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.accelerators", logging.WARNING,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "accelerator pin refused",
                                   values={"application": SOME_APPLICATION,
                                           "sync_suspended": True})
@@ -1002,7 +999,7 @@ def test_a_complete_restore_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         ) \
         .when(lambda: restore_accelerator_pin(descriptor, platform, SOME_MARK)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.accelerators", logging.INFO,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "accelerator pin restored",
                                   values={"application": SOME_APPLICATION})
         )
@@ -1021,7 +1018,7 @@ def test_a_restore_that_only_managed_the_pin_is_logged_as_a_warning(
         .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
         .when(lambda: restore_accelerator_pin(descriptor, platform, SOME_MARK)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.accelerators", logging.WARNING,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "accelerator pin not fully restored",
                                   values={"application": SOME_APPLICATION,
                                           "pin_put_back": True,
@@ -1042,7 +1039,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
         .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
         .when(lambda: restore_accelerator_pin(descriptor, platform, SOME_MARK)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.accelerators", logging.ERROR,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.ERROR,
                                   "restore step failed",
                                   values={"application": SOME_APPLICATION,
                                           "step": "automated sync"},
@@ -1072,7 +1069,7 @@ def _nothing_was_written(platform: Any) -> Assertion[object]:
     that left the pods alone did ask."""
     def assertion(dont_care_result: object) -> bool:
         written = [name for name, operation in (
-            ("the pin", platform.pin_to_accelerator),
+            ("the pin", platform.set_accelerator_pin),
             ("the sync policy", platform.resume_sync),
             ("the sync policy", platform.suspend_sync)
         ) if operation.called]
@@ -1092,7 +1089,7 @@ def _it_pinned(platform: Any, cards: list[str | None]) -> Assertion[object]:
     """The cards pinned to, in turn - the mark each carried is
     `every_write_carried`'s to say."""
     def assertion(dont_care_result: object) -> bool:
-        asked = [call.args[:2] for call in platform.pin_to_accelerator.call_args_list]
+        asked = [call.args[:2] for call in platform.set_accelerator_pin.call_args_list]
         expected = [(SOME_APPLICATION, card) for card in cards]
 
         if asked != expected:
@@ -1140,7 +1137,7 @@ def _nothing_was_changed(platform: Any) -> Assertion[Exception | None]:
     def assertion(dont_care_error: Exception | None) -> bool:
         changed = [
             name for name, operation in (
-                ("the pin", platform.pin_to_accelerator),
+                ("the pin", platform.set_accelerator_pin),
                 ("the sync policy", platform.suspend_sync)
             )
             if operation.called
@@ -1309,7 +1306,7 @@ def test_a_pin_made_is_answered_dated_by_the_platform_s_answer_to_it() -> None:
     # What the way back is dated by, on the platform's own clock - never the
     # mark's moment, which is Argus's.
     platform = a_platform(pinned_to=None)
-    platform.pin_to_accelerator.return_value = THE_MOMENT_THE_PLATFORM_ANSWERED
+    platform.set_accelerator_pin.return_value = THE_MOMENT_THE_PLATFORM_ANSWERED
 
     Scenario() \
         .given(a_plan := _a_plan()) \
@@ -1426,20 +1423,6 @@ def test_a_pin_to_a_card_whose_platform_could_not_be_read_is_nobody_s_to_say(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM)) \
-        .then(nobody_can_say())
-
-
-@pytest.mark.unit
-def test_a_pin_to_a_card_asked_after_by_no_claim_is_nobody_s_to_say() -> None:
-    # Whose mark the Deployment carries is the whole question, and a call naming
-    # no claim has none to compare it with.
-    no_claim = None
-    platform = a_platform(pinned_to=THE_FLEETS_CARD, reconciling_itself=False,
-                          marked=MARKED_BY_THIS_CLAIM)
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, no_claim)) \
         .then(nobody_can_say())
 
 
@@ -1627,21 +1610,5 @@ def test_a_pin_plan_naming_where_it_found_the_pods_is_refused_as_the_write_refus
         .then(all_of(
             it_was_refused_as(AcceleratorPinRefused),
             it_refused_as_the_write_does(lambda: pin_to_accelerator(a_plan, platform, SOME_MARK)),
-            _nothing_was_changed(platform)
-        ))
-
-
-@pytest.mark.unit
-def test_a_pin_to_a_card_asked_after_by_no_claim_is_refused_saying_nobody_can_say() -> None:
-    no_claim = None
-    platform = a_platform(pinned_to=THE_FLEETS_CARD, reconciling_itself=False,
-                          marked=MARKED_BY_THIS_CLAIM)
-
-    Scenario() \
-        .given(a_plan := _a_plan(was_syncing_itself=True)) \
-        .when(attempting(lambda: whether_it_was_made(a_plan, platform, no_claim))) \
-        .then(all_of(
-            it_was_refused_as(AcceleratorPinRefused),
-            it_is_not_said_changed_since(),
             _nothing_was_changed(platform)
         ))

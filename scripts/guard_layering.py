@@ -214,7 +214,7 @@ WHO_MAY_ADMIT = frozenset({"orchestrator", "apps.worker", KERNEL})
 # reads by its root building the read side alone: a root that built a write side
 # would hand the read server a rollback, whatever its port is typed as.
 THE_WRITE_SIDES = {
-    "deployment_platform.argocd": frozenset({"ArgoCd", "ArgoCdSettings"}),
+    "deployment_platform.argocd": frozenset({"ArgoCd", "ArgoCdClient", "ArgoCdSettings"}),
     "flag_provider.unleash": frozenset({"Unleash", "UnleashSettings"}),
     "code_host.github": frozenset({"GitHub", "GitHubSettings"})
 }

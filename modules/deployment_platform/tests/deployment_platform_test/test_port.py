@@ -1,16 +1,18 @@
-"""The deployment platform's port, as every adapter of it answers.
+"""The deployment platform's ports, as the Argo CD adapter answers them.
 
-What the port promises, asked of each adapter over one seed: the Argo CD adapter
-against `argocd_double` served in-process (`framework.argocd_in_process`), and
-the in-memory double (`deployment_platform_double`) - and what the read tier
-asks, of the read tier's Argo CD adapter too. A promise one of them keeps and
-the other does not fails here, so the double cannot drift from the port, and the
-port names nothing only Argo CD's wire could answer.
+What the ports promise, asked of `ArgoCd` against `argocd_double` served
+in-process (`framework.argocd_in_process`) - and what the read tier asks, of
+the read tier's `ArgoCdReads` too, over the same seed.
 
-The promises and nothing beyond them. What lands later than the answer - a
-rollback's history entry, a restart's new processes - is read only once the
-platform has been told to finish what it was asked, so "at once" is never part
-of the port. How each answer travels is `test_argocd.py`'s.
+The promises and nothing beyond them: the reads, a restart and the newest
+start, and each intent whole - planned, made, found made and still Argus's, and
+put back. Which asks an intent takes is its choreography's, pinned in
+`argocd/`; how each ask travels is `argocd/test_client.py`'s. What lands later
+than the answer - a rollback's history entry, a restart's new processes - is
+read only once the server has been told to finish what it was asked, so "at
+once" is never part of the port. Where a round trip says what the server now
+holds that no port read can say - an autoscaler's floor, the card pods are held
+to, whether it syncs itself - it asks the server through the client.
 """
 
 from __future__ import annotations
@@ -27,40 +29,49 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
-    calling,
     the_answer_was,
 )
-from core.models import PodPlacement, RolloutProgress
+from core.models import (
+    AcceleratorPinRestored,
+    AutoscalingRestored,
+    CapacityRestored,
+    ChangeFound,
+    DeploymentRestored,
+    Made,
+    NotMade,
+    Planned,
+    PodPlacement,
+    RolloutProgress,
+    UndoDescriptor,
+)
 from deployment_platform import (
-    Autoscaler,
-    AutoscalerBounds,
+    THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentPlatformWrites,
     DeploymentRecord,
     Mark,
-    MarkedObject,
-    MarkFound,
     PlatformRefused,
     PlatformUnreachable,
-    SyncOperations,
-    SyncPhase,
-    SyncRun,
 )
 from deployment_platform.argocd import ArgoCd, ArgoCdReads
-from deployment_platform_double import (
+from deployment_platform.argocd.client import ArgoCdClient
+from deployment_platform.argocd.server import (
+    Autoscaler,
+    AutoscalerBounds,
+    MarkedObject,
+    SyncOperations,
+)
+
+from deployment_platform_test.framework import (
     ApplicationState,
     AutoscalerState,
     Container,
     HistoryEntry,
-    InMemoryPlatform,
     Node,
     PlatformState,
     Pod,
     Rendering,
-)
-
-from deployment_platform_test.framework import (
     argo_cd_holding,
     argo_cd_read_settings,
     argo_cd_settings,
@@ -80,8 +91,6 @@ SOMEBODY_ELSE = "buki"
 # second is seen to be cut there - and that moment, cut.
 SOME_MOMENT = datetime(2026, 11, 25, 9, 30, 15, 417000, tzinfo=UTC)
 THE_MOMENT_TO_THE_SECOND = SOME_MOMENT.replace(microsecond=0)
-# That moment as the platform spells one it records.
-THE_MOMENT_AS_RECORDED = "2026-11-25T09:30:15Z"
 
 # Two revisions, the earlier one deployed first, and what each renders.
 SOME_EARLIER_REVISION = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
@@ -96,38 +105,21 @@ THE_ENTRY_RUNNING = HistoryEntry(history_id=9, revision=SOME_REVISION,
                                  deployed_at="2026-11-25T09:05:00Z",
                                  repo_url=SOME_REPOSITORY, path=SOME_PATH,
                                  initiated_by=SOMEBODY_ELSE)
-THE_IMAGES_RUNNING = {SOME_APPLICATION: "io-shop:0d8e826",
-                      "migrate": "io-shop-migrations:0d8e826"}
-THE_EARLIER_IMAGES = {SOME_APPLICATION: "io-shop:544cef3",
-                      "migrate": "io-shop-migrations:544cef3"}
-# One the repository has, whose manifests hold no Deployment of the application's.
-A_REVISION_RENDERING_NOTHING = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
-# One the repository does not have.
-NO_SUCH_REVISION = "4c810f22894e612ced87f5ee3f3062dfeb785050"
 SOME_RENDERINGS = (
     Rendering(revision=SOME_EARLIER_REVISION, containers=(
-        Container(name=SOME_APPLICATION, image=THE_EARLIER_IMAGES[SOME_APPLICATION]),
-        Container(name="migrate", image=THE_EARLIER_IMAGES["migrate"], init=True)
+        Container(name=SOME_APPLICATION, image="io-shop:544cef3"),
+        Container(name="migrate", image="io-shop-migrations:544cef3", init=True)
     )),
     Rendering(revision=SOME_REVISION, containers=(
-        Container(name=SOME_APPLICATION, image=THE_IMAGES_RUNNING[SOME_APPLICATION]),
-        Container(name="migrate", image=THE_IMAGES_RUNNING["migrate"], init=True)
-    )),
-    Rendering(revision=A_REVISION_RENDERING_NOTHING, containers=())
-)
-# What somebody set on the Deployment by hand, over what the revision renders.
-SOME_IMAGES_SET_BY_HAND = {SOME_APPLICATION: "io-shop:hotfix-1",
-                           "migrate": "io-shop-migrations:hotfix-1"}
-SOME_CONTAINERS_SET_BY_HAND = (
-    Container(name=SOME_APPLICATION, image=SOME_IMAGES_SET_BY_HAND[SOME_APPLICATION]),
-    Container(name="migrate", image=SOME_IMAGES_SET_BY_HAND["migrate"], init=True)
+        Container(name=SOME_APPLICATION, image="io-shop:0d8e826"),
+        Container(name="migrate", image="io-shop-migrations:0d8e826", init=True)
+    ))
 )
 
 # Nodes, one carrying a card and one carrying none, and pods on them.
 SOME_NODE = "gpu-node-1"
 SOME_OTHER_NODE = "cpu-node-1"
 SOME_CARD = "Tesla-V100-SXM2-16GB"
-SOME_OTHER_CARD = "NVIDIA-A100-SXM4-40GB"
 SOME_NODES = (Node(name=SOME_NODE, card=SOME_CARD), Node(name=SOME_OTHER_NODE))
 AN_EARLIER_START = datetime(2026, 11, 25, 9, 6, 2, tzinfo=UTC)
 A_LATER_START = datetime(2026, 11, 25, 9, 7, 41, tzinfo=UTC)
@@ -136,22 +128,26 @@ A_LATER_START = datetime(2026, 11, 25, 9, 7, 41, tzinfo=UTC)
 AN_EARLIER_START_MID_SECOND = AN_EARLIER_START.replace(microsecond=652000)
 A_LATER_START_MID_SECOND = A_LATER_START.replace(microsecond=208000)
 
-SOME_AUTOSCALER = Autoscaler(name="io-shop-hpa", namespace="production")
-SOME_OTHER_AUTOSCALER = Autoscaler(name="kuki-hpa", namespace="production")
-SOME_BOUNDS = AutoscalerBounds(floor=2, ceiling=8)
-# Between the two, so that a floor written as the ceiling, or as the ceiling too,
-# is seen.
-SOME_FLOOR = 5
-SOME_COUNT = 3
-SOME_OTHER_COUNT = 6
+# The count the application runs, a quarter of the most replicas Argus may ask
+# for - so a scale-out doubles it, short of the cap, rather than stopping there or
+# being refused as exhausted.
+THE_COUNT_RUNNING = THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR // 4
+SOME_OTHER_COUNT = 2 * THE_COUNT_RUNNING
 
-# The mark a write is made under, to the millisecond, and as it is read back.
+# An autoscaler with room between its floor and its ceiling for a pin, and a
+# ceiling under the most replicas Argus may ask for - so a pin raises the floor
+# to the ceiling itself, rather than stopping at the cap.
+SOME_AUTOSCALER = Autoscaler(name="io-shop-hpa", namespace="production")
+BOUNDS_WITH_ROOM_UNDER_THE_CAP = AutoscalerBounds(
+    floor=THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR // 6,
+    ceiling=THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR * 2 // 3
+)
+
+# The mark an intent's change is made under, and the moment it says it was
+# written once it is read back off the object it marks: cut to the second.
 SOME_MARK = Mark(action_id="6f1c1d2e-0000-4000-8000-0000000000a1",
                  written_at=datetime(2026, 11, 25, 9, 30, 1, 417000, tzinfo=UTC))
-THE_MARK_FOUND = MarkFound(action_id=SOME_MARK.action_id,
-                           written_at=SOME_MARK.written_at.replace(microsecond=0))
-SOME_OTHER_MARK = Mark(action_id="6f1c1d2e-0000-4000-8000-0000000000a2",
-                       written_at=datetime(2026, 11, 25, 9, 30, 9, tzinfo=UTC))
+THE_MOMENT_THE_MARK_SAYS = SOME_MARK.written_at.replace(microsecond=0)
 
 
 @dataclass(frozen=True)
@@ -163,11 +159,12 @@ class _Reading:
 
 @dataclass(frozen=True)
 class _Standing(_Reading):
-    """A platform an adapter answers every question for, and how to tell it to
-    finish what it was asked - a step that does nothing where everything landed
-    at once."""
+    """The write adapter on a server of its own, the write tier's client on the
+    same server - to read what the server holds that the port does not say -
+    and how to tell the server to finish what it was asked."""
 
     platform: DeploymentPlatformWrites
+    server: ArgoCdClient
     finished: Callable[[], None]
 
 
@@ -180,36 +177,16 @@ class _StandsUpToRead(Protocol):
         ...
 
 
-class _StandsUp(Protocol):
-    def __call__(self,
-                 state: PlatformState,
-                 *,
-                 argus_account: str | None = ...,
-                 clock: Callable[[], datetime] = ...,
-                 unreachable: bool = ...) -> _Standing:
-        ...
-
-
-def _in_memory(state: PlatformState,
-               *,
-               argus_account: str | None = THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
-               clock: Callable[[], datetime] = lambda: SOME_MOMENT,
-               unreachable: bool = False) -> _Standing:
-    platform = InMemoryPlatform(state, argus_account=argus_account, clock=clock,
-                                unreachable=unreachable)
-
-    return _Standing(platform=platform, finished=lambda: None)
-
-
 def _argo_cd(state: PlatformState,
              *,
              argus_account: str | None = THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
-             clock: Callable[[], datetime] = lambda: SOME_MOMENT,
              unreachable: bool = False) -> _Standing:
-    argo_cd = argo_cd_holding(state, clock=clock, unreachable=unreachable)
-    platform = ArgoCd(argo_cd_settings(argus_account), transport=argo_cd.transport)
+    argo_cd = argo_cd_holding(state, clock=lambda: SOME_MOMENT, unreachable=unreachable)
+    settings = argo_cd_settings(argus_account)
 
-    return _Standing(platform=platform, finished=argo_cd.finished)
+    return _Standing(platform=ArgoCd(settings, transport=argo_cd.transport),
+                     server=ArgoCdClient(settings, transport=argo_cd.transport),
+                     finished=argo_cd.finished)
 
 
 def _argo_cd_reads(state: PlatformState,
@@ -223,13 +200,8 @@ def _argo_cd_reads(state: PlatformState,
     return _Reading(platform=platform)
 
 
-EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
-    pytest.param(_in_memory, id="in-memory"),
-    pytest.param(_argo_cd, id="argo-cd")
-])
-# And the read tier's, for what the read tier asks.
+# Both adapters that answer what the read tier asks.
 EVERY_READER = pytest.mark.parametrize("stand_up", [
-    pytest.param(_in_memory, id="in-memory"),
     pytest.param(_argo_cd, id="argo-cd"),
     pytest.param(_argo_cd_reads, id="argo-cd-reads")
 ])
@@ -246,23 +218,37 @@ EVERY_WAY_WHOSE_A_CHANGE_IS_TOLD = [
     pytest.param(None, THE_ACCOUNT_ARGUS_SIGNS_IN_AS, None, id="no-account-configured")
 ]
 
-# Every write the platform answers with when it answered, on its own clock, and
-# the read that asks it the time.
-EVERY_DATED_WRITE = [
-    pytest.param(lambda platform: platform.scale(SOME_APPLICATION, SOME_COUNT, SOME_MARK),
-                 id="scale"),
-    pytest.param(lambda platform: platform.pin_to_accelerator(SOME_APPLICATION, SOME_CARD,
-                                                              SOME_MARK),
-                 id="pin"),
-    pytest.param(lambda platform: platform.set_autoscaler_floor(SOME_APPLICATION,
-                                                                SOME_AUTOSCALER,
-                                                                SOME_FLOOR, SOME_MARK),
-                 id="floor"),
-    pytest.param(lambda platform: platform.roll_back(SOME_APPLICATION,
-                                                     THE_EARLIER_ENTRY.history_id),
-                 id="rollback"),
-    pytest.param(lambda platform: platform.now(SOME_APPLICATION), id="now")
+# Every intent's plan, of an application each can be planned for.
+EVERY_PLAN = [
+    pytest.param(lambda platform: platform.plan_rollback(SOME_APPLICATION), id="rollback"),
+    pytest.param(lambda platform: platform.plan_scale_out(SOME_APPLICATION), id="scale-out"),
+    pytest.param(lambda platform: platform.plan_autoscaler_pin(SOME_APPLICATION),
+                 id="autoscaler-pin"),
+    pytest.param(lambda platform: platform.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD),
+                 id="accelerator-pin")
 ]
+
+
+@dataclass(frozen=True)
+class _Made:
+    """An intent's change made from its plan, and what the port then says of it:
+    what the write answered, whether the claim's change was made, whether it
+    still stands as Argus left it, and what the server holds of it."""
+
+    answered: UndoDescriptor
+    found: Made[Any] | NotMade[Any]
+    still: ChangeFound
+    holds: object
+
+
+@dataclass(frozen=True)
+class _PutBack:
+    """An intent's change made and put back: what the put-back answered, what
+    the server then holds of it, and whether it syncs the application itself."""
+
+    answered: object
+    holds: object
+    syncing_itself: bool
 
 
 @pytest.mark.integration
@@ -278,10 +264,10 @@ def test_the_history_is_every_deployment_in_the_order_the_platform_serves_it(
                                             deployed_at=some_later_deployment)
 
     Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(
+        .given(a_standing := stand_up(_a_platform_holding(_an_application(
             history=(THE_EARLIER_ENTRY, THE_ENTRY_RUNNING, later_but_numbered_lower)
         )))) \
-        .when(lambda: standing.platform.deployments_of(SOME_APPLICATION)) \
+        .when(lambda: a_standing.platform.deployments_of(SOME_APPLICATION)) \
         .then(the_answer_was([
             _as_recorded(THE_EARLIER_ENTRY, made_by_argus=False),
             _as_recorded(THE_ENTRY_RUNNING, made_by_argus=False),
@@ -301,9 +287,9 @@ def test_whose_a_deployment_is_is_told_by_the_account_that_started_it(
                            deployed_at=THE_ENTRY_RUNNING.deployed_at, initiated_by=recorded)
 
     Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(history=(started,))),
+        .given(a_standing := stand_up(_a_platform_holding(_an_application(history=(started,))),
                                     argus_account=configured)) \
-        .when(lambda: standing.platform.deployments_of(SOME_APPLICATION)[0].made_by_argus) \
+        .when(lambda: a_standing.platform.deployments_of(SOME_APPLICATION)[0].made_by_argus) \
         .then(the_answer_was(made_by_argus))
 
 
@@ -313,16 +299,16 @@ def test_a_rollout_is_read_as_far_as_the_platform_says_it_has_got(
     stand_up: _StandsUpToRead
 ) -> None:
     # Three counts apart, so no one is read as another.
-    some_updated_count = SOME_COUNT - 2
+    some_updated_count = THE_COUNT_RUNNING - 2
 
     Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(
-            replicas=SOME_OTHER_COUNT, serving=SOME_COUNT, updated=some_updated_count,
+        .given(a_standing := stand_up(_a_platform_holding(_an_application(
+            replicas=SOME_OTHER_COUNT, serving=THE_COUNT_RUNNING, updated=some_updated_count,
             paused=True, has_failed=True
         )))) \
-        .when(lambda: standing.platform.rollout_of(SOME_APPLICATION)) \
+        .when(lambda: a_standing.platform.rollout_of(SOME_APPLICATION)) \
         .then(the_answer_was(RolloutProgress(replicas_wanted=SOME_OTHER_COUNT,
-                                             replicas_serving=SOME_COUNT,
+                                             replicas_serving=THE_COUNT_RUNNING,
                                              replicas_updated=some_updated_count,
                                              is_paused=True,
                                              has_failed=True)))
@@ -337,12 +323,12 @@ def test_each_placed_pod_runs_on_its_node_with_its_node_s_card(
     # guessed at; a node carrying no card says none; a start between two
     # seconds is said as the second it began in.
     Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(pods=(
+        .given(a_standing := stand_up(_a_platform_holding(_an_application(pods=(
             Pod(name="io-shop-1", node=SOME_NODE, started_at=AN_EARLIER_START_MID_SECOND),
             Pod(name="io-shop-2", node=SOME_OTHER_NODE, started_at=AN_EARLIER_START),
             Pod(name="io-shop-3", node=None, started_at=A_LATER_START)
         ))))) \
-        .when(lambda: standing.platform.placements_of(SOME_APPLICATION)) \
+        .when(lambda: a_standing.platform.placements_of(SOME_APPLICATION)) \
         .then(the_answer_was([
             PodPlacement(pod="io-shop-1", node=SOME_NODE, accelerator=SOME_CARD,
                          started_at=AN_EARLIER_START),
@@ -352,359 +338,13 @@ def test_each_placed_pod_runs_on_its_node_with_its_node_s_card(
 
 
 @pytest.mark.integration
-@EVERY_ADAPTER
-def test_the_images_running_are_the_running_revision_s_init_containers_among_them(
-    stand_up: _StandsUp
-) -> None:
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application()))) \
-        .when(lambda: standing.platform.images_running(SOME_APPLICATION)) \
-        .then(the_answer_was(THE_IMAGES_RUNNING))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_images_set_by_hand_are_what_runs_whatever_the_revision_renders(
-    stand_up: _StandsUp
-) -> None:
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(
-            running=SOME_CONTAINERS_SET_BY_HAND
-        )))) \
-        .when(lambda: standing.platform.images_running(SOME_APPLICATION)) \
-        .then(the_answer_was(SOME_IMAGES_SET_BY_HAND))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_the_images_at_a_revision_are_what_the_platform_renders_it_as(
-    stand_up: _StandsUp
-) -> None:
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application()))) \
-        .when(lambda: standing.platform.images_at(SOME_APPLICATION, SOME_EARLIER_REVISION)) \
-        .then(the_answer_was(THE_EARLIER_IMAGES))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_suspended_and_resumed_the_platform_stops_and_starts_syncing_itself_marked(
-    stand_up: _StandsUp
-) -> None:
-    def suspended_then_resumed() -> tuple[bool, bool, MarkFound | None]:
-        standing.platform.suspend_sync(SOME_APPLICATION, SOME_OTHER_MARK)
-        after_suspending = standing.platform.is_syncing_itself(SOME_APPLICATION)
-        standing.platform.resume_sync(SOME_APPLICATION, SOME_MARK)
-
-        return (after_suspending,
-                standing.platform.is_syncing_itself(SOME_APPLICATION),
-                standing.platform.mark_on(SOME_APPLICATION, MarkedObject.APPLICATION))
-
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application()))) \
-        .when(suspended_then_resumed) \
-        .then(the_answer_was((False, True, THE_MARK_FOUND)))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-@pytest.mark.parametrize("syncs_itself", [
-    pytest.param(True, id="syncing itself"),
-    pytest.param(False, id="with no policy of syncing itself")
-])
-def test_whether_the_platform_syncs_an_application_itself_is_as_it_holds_it(
-    stand_up: _StandsUp, *, syncs_itself: bool
-) -> None:
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(
-            syncs_itself=syncs_itself
-        )))) \
-        .when(lambda: standing.platform.is_syncing_itself(SOME_APPLICATION)) \
-        .then(the_answer_was(syncs_itself))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_scale_is_the_count_the_deployment_is_then_asked_for_marked(
-    stand_up: _StandsUp
-) -> None:
-    def scaled() -> tuple[int, MarkFound | None]:
-        standing.platform.scale(SOME_APPLICATION, SOME_OTHER_COUNT, SOME_MARK)
-
-        return (standing.platform.rollout_of(SOME_APPLICATION).replicas_wanted,
-                standing.platform.mark_on(SOME_APPLICATION, MarkedObject.DEPLOYMENT))
-
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(replicas=SOME_COUNT)))) \
-        .when(scaled) \
-        .then(the_answer_was((SOME_OTHER_COUNT, THE_MARK_FOUND)))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_pin_holds_the_pods_to_a_card_and_its_release_to_none_marked(
-    stand_up: _StandsUp
-) -> None:
-    def pinned_then_released() -> tuple[str | None, str | None, MarkFound | None]:
-        standing.platform.pin_to_accelerator(SOME_APPLICATION, SOME_CARD, SOME_OTHER_MARK)
-        pinned = standing.platform.accelerator_pin_of(SOME_APPLICATION)
-        standing.platform.pin_to_accelerator(SOME_APPLICATION, None, SOME_MARK)
-
-        return (pinned,
-                standing.platform.accelerator_pin_of(SOME_APPLICATION),
-                standing.platform.mark_on(SOME_APPLICATION, MarkedObject.DEPLOYMENT))
-
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(
-            accelerator_pin=SOME_OTHER_CARD
-        )))) \
-        .when(pinned_then_released) \
-        .then(the_answer_was((SOME_CARD, None, THE_MARK_FOUND)))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_floor_raises_the_autoscaler_s_and_nothing_else_of_it_marked(
-    stand_up: _StandsUp
-) -> None:
-    def floor_raised() -> tuple[AutoscalerBounds, MarkFound | None]:
-        standing.platform.set_autoscaler_floor(SOME_APPLICATION, SOME_AUTOSCALER, SOME_FLOOR,
-                                               SOME_MARK)
-
-        return (standing.platform.autoscaler_bounds(SOME_APPLICATION, SOME_AUTOSCALER),
-                standing.platform.mark_on(SOME_APPLICATION, MarkedObject.AUTOSCALER))
-
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(
-            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS)
-        )))) \
-        .when(floor_raised) \
-        .then(the_answer_was((AutoscalerBounds(floor=SOME_FLOOR, ceiling=SOME_BOUNDS.ceiling),
-                              THE_MARK_FOUND)))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-@pytest.mark.parametrize("dated", EVERY_DATED_WRITE)
-def test_the_platform_answers_with_when_it_answered_by_its_own_clock_to_the_second(
-    stand_up: _StandsUp, dated: Callable[[DeploymentPlatformWrites], datetime | None]
-) -> None:
-    # What a change's way back is dated by. A platform that does not sync the
-    # application itself, so that a rollback is answered rather than refused.
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(
-            syncs_itself=False,
-            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS)
-        )))) \
-        .when(lambda: dated(standing.platform)) \
-        .then(the_answer_was(THE_MOMENT_TO_THE_SECOND))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-@pytest.mark.parametrize("kind", list(MarkedObject))
-def test_an_object_nobody_marked_carries_no_mark(
-    stand_up: _StandsUp, kind: MarkedObject
-) -> None:
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(
-            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS)
-        )))) \
-        .when(lambda: standing.platform.mark_on(SOME_APPLICATION, kind)) \
-        .then(the_answer_was(None))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_an_application_with_no_autoscaler_has_no_mark_on_one(stand_up: _StandsUp) -> None:
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(autoscaler=None))),
-               calling(lambda: standing.platform.scale(SOME_APPLICATION, SOME_COUNT,
-                                                       SOME_MARK))) \
-        .when(lambda: standing.platform.mark_on(SOME_APPLICATION, MarkedObject.AUTOSCALER)) \
-        .then(the_answer_was(None))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-@pytest.mark.parametrize(("held", "found"), [
-    pytest.param(AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS),
-                 SOME_AUTOSCALER, id="one"),
-    pytest.param(None, None, id="none")
-])
-def test_an_application_s_autoscaler_is_the_one_the_platform_holds(
-    stand_up: _StandsUp, held: AutoscalerState | None, found: Autoscaler | None
-) -> None:
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(autoscaler=held)))) \
-        .when(lambda: standing.platform.autoscaler_of(SOME_APPLICATION)) \
-        .then(the_answer_was(found))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_the_newest_start_counts_a_process_still_waiting_for_a_node(
-    stand_up: _StandsUp
-) -> None:
-    # The state right after a restart: the new process is the newest, and is
-    # not placed yet.
-    # A start between two seconds, said as the second it began in.
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(pods=(
-            Pod(name="io-shop-1", node=SOME_NODE, started_at=AN_EARLIER_START),
-            Pod(name="io-shop-2", node=None, started_at=A_LATER_START_MID_SECOND)
-        ))))) \
-        .when(lambda: standing.platform.newest_pod_started_at(SOME_APPLICATION)) \
-        .then(the_answer_was(A_LATER_START.timestamp()))
-
-
-@pytest.mark.integration
 @EVERY_READER
 def test_an_application_never_deployed_has_nothing_placed(stand_up: _StandsUpToRead) -> None:
     # No Deployment, no autoscaler and no pod: a tree with nothing in it at all.
     Scenario() \
-        .given(reading := stand_up(_a_platform_holding(_an_application(history=(), pods=())))) \
-        .when(lambda: reading.platform.placements_of(SOME_APPLICATION)) \
+        .given(a_reading := stand_up(_a_platform_holding(_an_application(history=(), pods=())))) \
+        .when(lambda: a_reading.platform.placements_of(SOME_APPLICATION)) \
         .then(the_answer_was([]))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_an_application_never_deployed_has_no_newest_start(stand_up: _StandsUp) -> None:
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(history=(), pods=())))) \
-        .when(lambda: standing.platform.newest_pod_started_at(SOME_APPLICATION)) \
-        .then(the_answer_was(None))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_an_application_never_deployed_has_no_autoscaler(stand_up: _StandsUp) -> None:
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(history=(), pods=())))) \
-        .when(lambda: standing.platform.autoscaler_of(SOME_APPLICATION)) \
-        .then(the_answer_was(None))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_an_application_running_nothing_has_no_newest_start(stand_up: _StandsUp) -> None:
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(pods=())))) \
-        .when(lambda: standing.platform.newest_pod_started_at(SOME_APPLICATION)) \
-        .then(the_answer_was(None))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_rollback_while_the_platform_syncs_the_application_itself_is_refused(
-    stand_up: _StandsUp
-) -> None:
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(syncs_itself=True)))) \
-        .when(attempting(lambda: standing.platform.roll_back(SOME_APPLICATION,
-                                                             THE_EARLIER_ENTRY.history_id))) \
-        .then(all_of(
-            an_error_was_raised(PlatformRefused),
-            _known_not_applied()
-        ))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_rollback_to_an_entry_the_history_does_not_hold_is_refused(
-    stand_up: _StandsUp
-) -> None:
-    no_such_entry = THE_ENTRY_RUNNING.history_id + 100
-
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(syncs_itself=False)))) \
-        .when(attempting(lambda: standing.platform.roll_back(SOME_APPLICATION, no_such_entry))) \
-        .then(all_of(
-            an_error_was_raised(PlatformRefused),
-            _known_not_applied()
-        ))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_finished_rollback_is_recorded_as_argus_s_and_runs_what_it_returned_to(
-    stand_up: _StandsUp
-) -> None:
-    # Recorded under the account Argus signs in as, spelled as the platform
-    # spells it - which is still told as Argus's. What was set by hand is
-    # rendered over by the revision returned to.
-    def rolled_back() -> tuple[DeploymentRecord, dict[str, str]]:
-        standing.platform.suspend_sync(SOME_APPLICATION, SOME_MARK)
-        standing.platform.roll_back(SOME_APPLICATION, THE_EARLIER_ENTRY.history_id)
-        standing.finished()
-
-        return (standing.platform.deployments_of(SOME_APPLICATION)[-1],
-                standing.platform.images_running(SOME_APPLICATION))
-
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(
-            _an_application(syncs_itself=True, running=SOME_CONTAINERS_SET_BY_HAND),
-            signed_in_as=AS_THE_PLATFORM_RECORDS_IT
-        ))) \
-        .when(rolled_back) \
-        .then(the_answer_was((
-            DeploymentRecord(history_id=THE_ENTRY_RUNNING.history_id + 1,
-                             revision=SOME_EARLIER_REVISION,
-                             deployed_at=THE_MOMENT_AS_RECORDED,
-                             repo_url=SOME_REPOSITORY,
-                             path=SOME_PATH,
-                             initiated_by=AS_THE_PLATFORM_RECORDS_IT,
-                             made_by_argus=True),
-            THE_EARLIER_IMAGES
-        )))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_finished_rollback_is_the_last_sync_run_argus_s_and_succeeded(
-    stand_up: _StandsUp
-) -> None:
-    # Nothing is asked for any more once it has run.
-    def rolled_back() -> SyncOperations:
-        standing.platform.roll_back(SOME_APPLICATION, THE_EARLIER_ENTRY.history_id)
-        standing.finished()
-
-        return standing.platform.sync_operations_of(SOME_APPLICATION)
-
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(
-            _an_application(syncs_itself=False), signed_in_as=AS_THE_PLATFORM_RECORDS_IT
-        ))) \
-        .when(rolled_back) \
-        .then(the_answer_was(SyncOperations(requested=None, last_run=SyncRun(
-            revision=SOME_EARLIER_REVISION,
-            initiated_by=AS_THE_PLATFORM_RECORDS_IT,
-            started_at=THE_MOMENT_TO_THE_SECOND,
-            phase=SyncPhase.SUCCEEDED,
-            made_by_argus=True
-        ))))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_finished_restart_leaves_no_process_from_before_it(stand_up: _StandsUp) -> None:
-    def restarted() -> tuple[float | None, list[datetime]]:
-        standing.platform.restart(SOME_APPLICATION)
-        standing.finished()
-
-        return (standing.platform.newest_pod_started_at(SOME_APPLICATION),
-                [placed.started_at
-                 for placed in standing.platform.placements_of(SOME_APPLICATION)])
-
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(pods=(
-            Pod(name="io-shop-1", node=SOME_NODE, started_at=AN_EARLIER_START),
-            Pod(name="io-shop-2", node=SOME_OTHER_NODE, started_at=A_LATER_START)
-        ))))) \
-        .when(restarted) \
-        .then(_every_process_started_at_or_after(THE_MOMENT_TO_THE_SECOND,
-                                                 newer_than=A_LATER_START))
 
 
 @pytest.mark.integration
@@ -713,23 +353,8 @@ def test_an_application_the_platform_does_not_hold_is_refused_as_never_applied(
     stand_up: _StandsUpToRead
 ) -> None:
     Scenario() \
-        .given(reading := stand_up(_a_platform_holding(_an_application()))) \
-        .when(attempting(lambda: reading.platform.deployments_of(NO_SUCH_APPLICATION))) \
-        .then(all_of(
-            an_error_was_raised(PlatformRefused),
-            _known_not_applied()
-        ))
-
-
-@pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_change_to_an_application_the_platform_does_not_hold_is_refused_as_never_applied(
-    stand_up: _StandsUp
-) -> None:
-    Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application()))) \
-        .when(attempting(lambda: standing.platform.scale(NO_SUCH_APPLICATION, SOME_COUNT,
-                                                         SOME_MARK))) \
+        .given(a_reading := stand_up(_a_platform_holding(_an_application()))) \
+        .when(attempting(lambda: a_reading.platform.deployments_of(NO_SUCH_APPLICATION))) \
         .then(all_of(
             an_error_was_raised(PlatformRefused),
             _known_not_applied()
@@ -742,8 +367,8 @@ def test_a_platform_nothing_reaches_is_unreachable_and_applied_nothing(
     stand_up: _StandsUpToRead
 ) -> None:
     Scenario() \
-        .given(reading := stand_up(_a_platform_holding(_an_application()), unreachable=True)) \
-        .when(attempting(lambda: reading.platform.deployments_of(SOME_APPLICATION))) \
+        .given(a_reading := stand_up(_a_platform_holding(_an_application()), unreachable=True)) \
+        .when(attempting(lambda: a_reading.platform.deployments_of(SOME_APPLICATION))) \
         .then(all_of(
             an_error_was_raised(PlatformUnreachable),
             _known_not_applied()
@@ -751,92 +376,308 @@ def test_a_platform_nothing_reaches_is_unreachable_and_applied_nothing(
 
 
 @pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_change_to_a_platform_nothing_reaches_is_unreachable_and_applied_nothing(
-    stand_up: _StandsUp
-) -> None:
+def test_the_newest_start_counts_a_process_still_waiting_for_a_node() -> None:
+    # The state right after a restart: the new process is the newest, and is
+    # not placed yet. A start between two seconds, said as the second it began
+    # in.
     Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application()), unreachable=True)) \
-        .when(attempting(lambda: standing.platform.scale(SOME_APPLICATION, SOME_COUNT,
-                                                         SOME_MARK))) \
-        .then(all_of(
-            an_error_was_raised(PlatformUnreachable),
-            _known_not_applied()
-        ))
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(pods=(
+            Pod(name="io-shop-1", node=SOME_NODE, started_at=AN_EARLIER_START),
+            Pod(name="io-shop-2", node=None, started_at=A_LATER_START_MID_SECOND)
+        ))))) \
+        .when(lambda: a_standing.platform.newest_pod_started_at(SOME_APPLICATION)) \
+        .then(the_answer_was(A_LATER_START.timestamp()))
 
 
 @pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_revision_rendering_no_deployment_is_refused(stand_up: _StandsUp) -> None:
-    # Compared with nothing, every image running would read as somebody else's.
+def test_an_application_never_deployed_has_no_newest_start() -> None:
     Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application()))) \
-        .when(attempting(lambda: standing.platform.images_at(SOME_APPLICATION,
-                                                             A_REVISION_RENDERING_NOTHING))) \
-        .then(all_of(
-            an_error_was_raised(PlatformRefused),
-            _known_not_applied()
-        ))
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(history=(),
+                                                                        pods=())))) \
+        .when(lambda: a_standing.platform.newest_pod_started_at(SOME_APPLICATION)) \
+        .then(the_answer_was(None))
 
 
 @pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_revision_the_repository_does_not_have_is_unreachable_and_applied_nothing(
-    stand_up: _StandsUp
-) -> None:
-    # The platform failing to render it, which is no refusal of what was asked.
+def test_an_application_running_nothing_has_no_newest_start() -> None:
     Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application()))) \
-        .when(attempting(lambda: standing.platform.images_at(SOME_APPLICATION,
-                                                             NO_SUCH_REVISION))) \
-        .then(all_of(
-            an_error_was_raised(PlatformUnreachable),
-            _known_not_applied()
-        ))
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(pods=())))) \
+        .when(lambda: a_standing.platform.newest_pod_started_at(SOME_APPLICATION)) \
+        .then(the_answer_was(None))
 
 
 @pytest.mark.integration
-@EVERY_ADAPTER
-@pytest.mark.parametrize("asked", [
-    pytest.param(lambda platform: platform.autoscaler_bounds(SOME_APPLICATION,
-                                                             SOME_OTHER_AUTOSCALER),
-                 id="its bounds"),
-    pytest.param(lambda platform: platform.set_autoscaler_floor(SOME_APPLICATION,
-                                                                SOME_OTHER_AUTOSCALER,
-                                                                SOME_FLOOR, SOME_MARK),
-                 id="its floor")
-])
-def test_an_autoscaler_the_platform_does_not_hold_is_refused(
-    stand_up: _StandsUp, asked: Callable[[DeploymentPlatformWrites], Any]
+def test_a_finished_restart_leaves_no_process_from_before_it() -> None:
+    def restarted() -> tuple[float | None, list[datetime]]:
+        a_standing.platform.restart(SOME_APPLICATION)
+        a_standing.finished()
+
+        return (a_standing.platform.newest_pod_started_at(SOME_APPLICATION),
+                [placed.started_at
+                 for placed in a_standing.platform.placements_of(SOME_APPLICATION)])
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(pods=(
+            Pod(name="io-shop-1", node=SOME_NODE, started_at=AN_EARLIER_START),
+            Pod(name="io-shop-2", node=SOME_OTHER_NODE, started_at=A_LATER_START)
+        ))))) \
+        .when(restarted) \
+        .then(_every_process_started_at_or_after(THE_MOMENT_TO_THE_SECOND,
+                                                 newer_than=A_LATER_START))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("plan", EVERY_PLAN)
+def test_a_plan_is_dated_by_the_platform_s_clock_to_the_second(
+    plan: Callable[[DeploymentPlatformWrites], Planned[Any]]
 ) -> None:
     Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application(
-            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS)
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER,
+                                       bounds=BOUNDS_WITH_ROOM_UNDER_THE_CAP)
         )))) \
-        .when(attempting(lambda: asked(standing.platform))) \
+        .when(lambda: plan(a_standing.platform).since) \
+        .then(the_answer_was(THE_MOMENT_TO_THE_SECOND))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("plan", EVERY_PLAN)
+def test_a_plan_changes_nothing_on_the_platform(
+    plan: Callable[[DeploymentPlatformWrites], Planned[Any]]
+) -> None:
+    # Every intent's change is marked wherever it lands and a rollback is a
+    # sync asked for, so an estate still syncing itself, with no mark on any
+    # object and no sync asked or run, is one the plan wrote nothing to.
+    def planned() -> tuple[bool, list[object], SyncOperations]:
+        plan(a_standing.platform)
+
+        return (a_standing.server.is_syncing_itself(SOME_APPLICATION),
+                [a_standing.server.mark_on(SOME_APPLICATION, kind) for kind in MarkedObject],
+                a_standing.server.sync_operations_of(SOME_APPLICATION))
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER,
+                                       bounds=BOUNDS_WITH_ROOM_UNDER_THE_CAP)
+        )))) \
+        .when(planned) \
+        .then(the_answer_was((True, [None for _ in MarkedObject],
+                              SyncOperations(requested=None, last_run=None))))
+
+
+@pytest.mark.integration
+def test_a_rollback_made_from_its_plan_is_found_made_and_still_argus_s() -> None:
+    # The revision returned to is the one the platform then runs, recorded as
+    # Argus's - and a walk resumed after its worker died finds what the write
+    # answered, dated by the entry the platform recorded.
+    def rolled_back() -> _Made:
+        planned = a_standing.platform.plan_rollback(SOME_APPLICATION)
+        answered = a_standing.platform.roll_back_deployment(planned, SOME_MARK)
+        a_standing.finished()
+        newest = a_standing.platform.deployments_of(SOME_APPLICATION)[-1]
+
+        return _Made(answered=answered,
+                     found=a_standing.platform.whether_rollback_was_made(planned,
+                                                                       SOME_MARK.action_id),
+                     still=a_standing.platform.rollback_still_argus_s(answered),
+                     holds=(newest.revision, newest.made_by_argus))
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application()))) \
+        .when(rolled_back) \
         .then(all_of(
-            an_error_was_raised(PlatformRefused),
-            _known_not_applied()
+            _found_made(made_at=THE_MOMENT_TO_THE_SECOND, dated_as_written=True),
+            _still_argus_s(),
+            _the_platform_holds((SOME_EARLIER_REVISION, True))
         ))
 
 
 @pytest.mark.integration
-@EVERY_ADAPTER
-def test_a_platform_at_rest_has_no_sync_asked_for_or_run(stand_up: _StandsUp) -> None:
+def test_a_rollback_put_back_runs_what_it_left_and_syncs_itself_again() -> None:
+    def rolled_back_and_put_back() -> _PutBack:
+        answered = a_standing.platform.roll_back_deployment(
+            a_standing.platform.plan_rollback(SOME_APPLICATION), SOME_MARK
+        )
+        a_standing.finished()
+        restored = a_standing.platform.restore_deployment(answered, SOME_MARK)
+        a_standing.finished()
+
+        return _PutBack(answered=restored,
+                        holds=a_standing.platform.deployments_of(SOME_APPLICATION)[-1].revision,
+                        syncing_itself=a_standing.server.is_syncing_itself(SOME_APPLICATION))
+
     Scenario() \
-        .given(standing := stand_up(_a_platform_holding(_an_application()))) \
-        .when(lambda: standing.platform.sync_operations_of(SOME_APPLICATION)) \
-        .then(the_answer_was(SyncOperations(requested=None, last_run=None)))
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application()))) \
+        .when(rolled_back_and_put_back) \
+        .then(the_answer_was(_PutBack(
+            answered=DeploymentRestored(revision_put_back=True, automated_sync_put_back=True),
+            holds=SOME_REVISION,
+            syncing_itself=True
+        )))
+
+
+@pytest.mark.integration
+def test_a_scale_out_made_from_its_plan_is_found_made_and_still_argus_s() -> None:
+    # Twice the count running, which is under the most Argus may ask for.
+    def scaled_out() -> _Made:
+        planned = a_standing.platform.plan_scale_out(SOME_APPLICATION)
+        answered = a_standing.platform.scale_out(planned, SOME_MARK)
+
+        return _Made(answered=answered,
+                     found=a_standing.platform.whether_scale_out_was_made(planned,
+                                                                        SOME_MARK.action_id),
+                     still=a_standing.platform.scale_out_still_argus_s(answered,
+                                                                     SOME_MARK.action_id),
+                     holds=a_standing.platform.rollout_of(SOME_APPLICATION).replicas_wanted)
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            replicas=THE_COUNT_RUNNING
+        )))) \
+        .when(scaled_out) \
+        .then(all_of(
+            _found_made(made_at=THE_MOMENT_THE_MARK_SAYS, dated_as_written=False),
+            _still_argus_s(),
+            _the_platform_holds(2 * THE_COUNT_RUNNING)
+        ))
+
+
+@pytest.mark.integration
+def test_a_scale_out_put_back_asks_for_the_count_it_found_and_syncs_itself_again() -> None:
+    def scaled_out_and_put_back() -> _PutBack:
+        answered = a_standing.platform.scale_out(
+            a_standing.platform.plan_scale_out(SOME_APPLICATION), SOME_MARK
+        )
+        restored = a_standing.platform.restore_replica_count(answered, SOME_MARK)
+
+        return _PutBack(answered=restored,
+                        holds=a_standing.platform.rollout_of(SOME_APPLICATION).replicas_wanted,
+                        syncing_itself=a_standing.server.is_syncing_itself(SOME_APPLICATION))
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            replicas=THE_COUNT_RUNNING
+        )))) \
+        .when(scaled_out_and_put_back) \
+        .then(the_answer_was(_PutBack(
+            answered=CapacityRestored(count_put_back=True, automated_sync_put_back=True),
+            holds=THE_COUNT_RUNNING,
+            syncing_itself=True
+        )))
+
+
+@pytest.mark.integration
+def test_an_autoscaler_pin_made_from_its_plan_is_found_made_and_still_argus_s() -> None:
+    # The floor raised to the ceiling, which is under the most Argus may ask
+    # for, and the ceiling left where a person declared it.
+    def pinned() -> _Made:
+        planned = a_standing.platform.plan_autoscaler_pin(SOME_APPLICATION)
+        answered = a_standing.platform.pin_autoscaler(planned, SOME_MARK)
+
+        return _Made(answered=answered,
+                     found=a_standing.platform.whether_autoscaler_pin_was_made(
+                         planned, SOME_MARK.action_id
+                     ),
+                     still=a_standing.platform.autoscaler_pin_still_argus_s(answered,
+                                                                          SOME_MARK.action_id),
+                     holds=a_standing.server.autoscaler_bounds(SOME_APPLICATION, SOME_AUTOSCALER))
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER,
+                                       bounds=BOUNDS_WITH_ROOM_UNDER_THE_CAP)
+        )))) \
+        .when(pinned) \
+        .then(all_of(
+            _found_made(made_at=THE_MOMENT_THE_MARK_SAYS, dated_as_written=False),
+            _still_argus_s(),
+            _the_platform_holds(AutoscalerBounds(floor=BOUNDS_WITH_ROOM_UNDER_THE_CAP.ceiling,
+                                                 ceiling=BOUNDS_WITH_ROOM_UNDER_THE_CAP.ceiling))
+        ))
+
+
+@pytest.mark.integration
+def test_an_autoscaler_pin_put_back_lowers_the_floor_it_found_and_syncs_itself_again() -> None:
+    def pinned_and_put_back() -> _PutBack:
+        answered = a_standing.platform.pin_autoscaler(
+            a_standing.platform.plan_autoscaler_pin(SOME_APPLICATION), SOME_MARK
+        )
+        restored = a_standing.platform.restore_autoscaler_floor(answered, SOME_MARK)
+
+        return _PutBack(answered=restored,
+                        holds=a_standing.server.autoscaler_bounds(SOME_APPLICATION,
+                                                                SOME_AUTOSCALER),
+                        syncing_itself=a_standing.server.is_syncing_itself(SOME_APPLICATION))
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER,
+                                       bounds=BOUNDS_WITH_ROOM_UNDER_THE_CAP)
+        )))) \
+        .when(pinned_and_put_back) \
+        .then(the_answer_was(_PutBack(
+            answered=AutoscalingRestored(floor_put_back=True, automated_sync_put_back=True),
+            holds=BOUNDS_WITH_ROOM_UNDER_THE_CAP,
+            syncing_itself=True
+        )))
+
+
+@pytest.mark.integration
+def test_a_pin_to_a_card_made_from_its_plan_is_found_made_and_still_argus_s() -> None:
+    def pinned() -> _Made:
+        planned = a_standing.platform.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD)
+        answered = a_standing.platform.pin_to_accelerator(planned, SOME_MARK)
+
+        return _Made(answered=answered,
+                     found=a_standing.platform.whether_accelerator_pin_was_made(
+                         planned, SOME_MARK.action_id
+                     ),
+                     still=a_standing.platform.accelerator_pin_still_argus_s(answered,
+                                                                           SOME_MARK.action_id),
+                     holds=a_standing.server.accelerator_pin_of(SOME_APPLICATION))
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application()))) \
+        .when(pinned) \
+        .then(all_of(
+            _found_made(made_at=THE_MOMENT_THE_MARK_SAYS, dated_as_written=False),
+            _still_argus_s(),
+            _the_platform_holds(SOME_CARD)
+        ))
+
+
+@pytest.mark.integration
+def test_a_pin_to_a_card_put_back_holds_the_pods_to_none_and_syncs_itself_again() -> None:
+    # Held to no card before it: "there was none" is what is put back, and a
+    # put-back that read it as "nothing recorded" would leave the pin on.
+    def pinned_and_put_back() -> _PutBack:
+        answered = a_standing.platform.pin_to_accelerator(
+            a_standing.platform.plan_accelerator_pin(SOME_APPLICATION, SOME_CARD), SOME_MARK
+        )
+        restored = a_standing.platform.restore_accelerator_pin(answered, SOME_MARK)
+
+        return _PutBack(answered=restored,
+                        holds=a_standing.server.accelerator_pin_of(SOME_APPLICATION),
+                        syncing_itself=a_standing.server.is_syncing_itself(SOME_APPLICATION))
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(accelerator_pin=None)))) \
+        .when(pinned_and_put_back) \
+        .then(the_answer_was(_PutBack(
+            answered=AcceleratorPinRestored(pin_put_back=True, automated_sync_put_back=True),
+            holds=None,
+            syncing_itself=True
+        )))
 
 
 def _an_application(**changed: Any) -> ApplicationState:
-    """`SOME_APPLICATION` as the platform holds it, running `SOME_REVISION` -
-    with whatever a case says differently."""
+    """`SOME_APPLICATION` as the platform holds it, running `SOME_REVISION` and
+    syncing itself - with whatever a case says differently."""
     return ApplicationState(**{
         "name": SOME_APPLICATION,
         "history": (THE_EARLIER_ENTRY, THE_ENTRY_RUNNING),
         "renderings": SOME_RENDERINGS,
-        "replicas": SOME_COUNT,
+        "replicas": THE_COUNT_RUNNING,
         "pods": (Pod(name="io-shop-1", node=SOME_NODE, started_at=AN_EARLIER_START),),
         **changed
     })
@@ -883,7 +724,59 @@ def _every_process_started_at_or_after(moment: datetime, *, newer_than: datetime
             raise AssertionError(
                 f"Expected every process started at or after [{moment}] and the newest later "
                 f"than [{newer_than}], got the newest at [{newest}] and the processes "
-                f"started at {placed}."
+                f"started at [{placed}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _found_made(*, made_at: datetime, dated_as_written: bool) -> Assertion[_Made]:
+    """The claim's change was found made at `made_at`, as the write answered it.
+
+    `dated_as_written` is whether what is found carries the moment the write
+    dated its answer by - a rollback's, which the platform's history dates - or
+    none, as a change whose only record of when is its mark answers.
+    """
+    def assertion(made: _Made) -> bool:
+        descriptor = (made.answered if dated_as_written
+                      else made.answered.model_copy(update={"written_at": None}))
+        found = ((made.found.descriptor, made.found.made_at) if isinstance(made.found, Made)
+                 else made.found)
+
+        if found != (descriptor, made_at):
+            raise AssertionError(
+                f"Expected the change found made at [{made_at}] as [{descriptor!r}], got "
+                f"[{made.found!r}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _still_argus_s() -> Assertion[_Made]:
+    """The change still stands as Argus left it, with nothing else found."""
+    def assertion(made: _Made) -> bool:
+        if made.still.still_argus_s is not True or made.still.found is not None:
+            raise AssertionError(
+                f"Expected the change found still Argus's with nothing else found, got "
+                f"[{made.still.still_argus_s}] finding [{made.still.found}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_platform_holds(expected: object) -> Assertion[_Made]:
+    """What the platform holds of the change once it is made."""
+    def assertion(made: _Made) -> bool:
+        if made.holds != expected:
+            raise AssertionError(
+                f"Expected the platform to hold [{expected!r}] once the change was made, "
+                f"got [{made.holds!r}]."
             )
 
         return True

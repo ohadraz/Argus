@@ -32,9 +32,11 @@ from collections.abc import Callable
 from typing import Final
 
 from core.models import ChangeRefused, RestartedService, with_what_it_left
-from deployment_platform import DeploymentPlatformError, DeploymentPlatformWrites
-
-from write_mcp_server.refusing import a_platform_refusal
+from deployment_platform import (
+    DeploymentPlatformError,
+    DeploymentPlatformWrites,
+    a_platform_refusal,
+)
 
 logger = logging.getLogger(__name__)
 

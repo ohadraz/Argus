@@ -28,12 +28,9 @@ import logging
 from collections.abc import Callable
 from enum import Enum, auto
 
-from deployment_platform import (
-    DeploymentPlatformError,
-    DeploymentPlatformWrites,
-    Mark,
-    MarkFound,
-)
+from deployment_platform.argocd.server import ArgoCdServer, MarkFound
+from deployment_platform.failures import DeploymentPlatformError
+from deployment_platform.port import Mark
 
 
 class Switch(Enum):
@@ -88,7 +85,7 @@ def is_this_claim_s(marked_by: MarkFound | None, claim: Mark | str) -> bool:
 
 def suspend_where_it_is_to_be(application: str,
                               switch: Switch,
-                              platform: DeploymentPlatformWrites,
+                              platform: ArgoCdServer,
                               mark: Mark,
                               refusing: Callable[[str, DeploymentPlatformError], Exception]
                               ) -> None:
@@ -111,7 +108,7 @@ def suspend_where_it_is_to_be(application: str,
 
 
 def suspension_still_stands(application: str,
-                            platform: DeploymentPlatformWrites,
+                            platform: ArgoCdServer,
                             logger: logging.Logger,
                             *,
                             was_syncing_itself: bool) -> bool | None:

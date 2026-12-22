@@ -1,8 +1,9 @@
 """Holding a deployment's autoscaler still through the platform (spec §7.3, §12.1,
 §13).
 
-The write tier's fifth action, and the first that *stops* something rather than
-adding or restoring something. It stops it by raising a floor: the controller is
+The Argo CD adapter's autoscaler pin, the port's `AutoscalerPins` - the write
+tier's fifth action, and the first that *stops* something rather than adding or
+restoring something. It stops it by raising a floor: the controller is
 left running, with nowhere left to scale down to. Nothing is removed, nothing is
 deleted, and the ceiling a human declared is never moved - which is what keeps
 this reversible, and what makes the thing to put back one number.
@@ -10,7 +11,7 @@ this reversible, and what makes the thing to put back one number.
 Not a resource action, which is what separates it from the scale-out beside it.
 Argo CD registers Lua for `scale` on `apps/Deployment` and registers nothing for
 an autoscaler, so a floor is written by patching the resource itself. How is the
-platform port's adapter's.
+client's (`client.ArgoCdClient`).
 
 Where the autoscaler is is discovered rather than configured, which is the other
 thing that separates this from the restart and the scale-out. Both of those
@@ -65,19 +66,15 @@ from core.models import (
     an_exhausted_action,
     with_what_it_left,
 )
-from deployment_platform import (
+
+from deployment_platform.argocd.server import (
+    ArgoCdServer,
     Autoscaler,
     AutoscalerBounds,
-    DeploymentPlatformError,
-    DeploymentPlatformWrites,
-    Mark,
     MarkedObject,
     MarkFound,
 )
-
-from write_mcp_server.refusing import a_platform_refusal, no_claim_to_compare_with
-from write_mcp_server.scaling import THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR
-from write_mcp_server.sync_switch import (
+from deployment_platform.argocd.sync_switch import (
     Switch,
     is_this_claim_s,
     suspend_where_it_is_to_be,
@@ -86,6 +83,9 @@ from write_mcp_server.sync_switch import (
     this_claim_s_suspension_stands,
     tried,
 )
+from deployment_platform.failures import DeploymentPlatformError
+from deployment_platform.port import THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR, Mark
+from deployment_platform.refusing import a_platform_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +126,7 @@ def _refusing(said: str, error: DeploymentPlatformError, *,
 
 
 def plan_autoscaler_pin(application: str,
-                        platform: DeploymentPlatformWrites) -> Planned[AutoscalerUndo]:
+                        platform: ArgoCdServer) -> Planned[AutoscalerUndo]:
     """The pin of `application`'s autoscaler to make, worked out and dated - and
     nothing changed.
 
@@ -183,7 +183,7 @@ def plan_autoscaler_pin(application: str,
 
 
 def pin_autoscaler(planned: Planned[AutoscalerUndo],
-                   platform: DeploymentPlatformWrites,
+                   platform: ArgoCdServer,
                    mark: Mark) -> AutoscalerUndo:
     """Makes the pin `planned` describes, where the platform still stands as the
     plan found it, and reports what that cost - every write carrying `mark`.
@@ -196,10 +196,12 @@ def pin_autoscaler(planned: Planned[AutoscalerUndo],
     where this claim's marks show part of it landed. The sync switch is held to
     the same rule (`sync_switch`).
 
-    The plan is held to this tier's own rule again here rather than trusted - a
-    floor above the one it found, within the ceiling read now and the most Argus
-    may ask for - and refused plainly, nothing written, where it is not: the plan
-    is the caller's data, and the bounds are this tier's.
+    The plan is held to this module's own rule again here rather than trusted -
+    a floor above the one it found, within the ceiling read now and the most
+    Argus may ask for - and refused plainly, nothing written, where it is not:
+    the plan is the caller's data, and the bounds it is held to are the
+    autoscaler's ceiling as the platform reads it now and the port's
+    `THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR`.
 
     A pin written here is answered dated by the platform's answer to it, on its
     own clock; one already made is answered undated, as `scale_out`'s is.
@@ -256,8 +258,8 @@ def _refusing_a_change(said: str, error: DeploymentPlatformError) -> PinRefused:
 
 
 def whether_it_was_made(planned: Planned[AutoscalerUndo],
-                        platform: DeploymentPlatformWrites,
-                        action_id: str | None
+                        platform: ArgoCdServer,
+                        action_id: str
                         ) -> Made[AutoscalerUndo] | NotMade[AutoscalerUndo]:
     """Whether the pin `planned` describes was made under the claim `action_id`
     - the write's own rule on the plan, with the write left out, for a walk
@@ -269,14 +271,8 @@ def whether_it_was_made(planned: Planned[AutoscalerUndo],
     claim's, is nothing landed - carrying the plan where the claim's suspension
     of the sync stands, as `scaling`'s read does. Anything else is refused
     exactly as the write refuses it on the same estate, since the two are one
-    compare. A call naming no claim is refused plainly, as `scaling`'s read
-    refuses one. Writes nothing.
+    compare. Writes nothing.
     """
-    if action_id is None:
-        raise PinRefused(no_claim_to_compare_with(
-            f"the pin of [{planned.descriptor.application}]'s autoscaler"
-        ))
-
     _, found, compared = _compared_with_the_plan(planned, platform, action_id)
 
     if not compared.made:
@@ -289,8 +285,8 @@ def whether_it_was_made(planned: Planned[AutoscalerUndo],
 
 
 def still_argus_s(descriptor: AutoscalerUndo,
-                  platform: DeploymentPlatformWrites,
-                  action_id: str | None) -> ChangeFound:
+                  platform: ArgoCdServer,
+                  action_id: str) -> ChangeFound:
     """Whether the pin `descriptor` records is still as Argus left it - the
     write's own "made" rule, read and not acted on, for a walk resumed after the
     worker that made it died.
@@ -298,15 +294,9 @@ def still_argus_s(descriptor: AutoscalerUndo,
     The floor it asked for under the claim `action_id`'s mark, on an autoscaler
     still there, and the sync switch where the pin left it, is still Argus's.
     Anything else is somebody's change since, saying what was found. A read
-    that never came back, or a call naming no claim, is a question nobody can
-    answer. Writes nothing.
+    that never came back is a question nobody can answer. Writes nothing.
     """
     application = descriptor.application
-
-    if action_id is None:
-        return ChangeFound(still_argus_s=None, found=no_claim_to_compare_with(
-            f"the pin of [{application}]'s autoscaler"
-        ).words)
 
     try:
         found = _what_is_there(application, platform)
@@ -355,7 +345,7 @@ class _Compared:
     left_behind: AutoscalerUndo | None
 
 
-def _what_is_there(application: str, platform: DeploymentPlatformWrites) -> _Found:
+def _what_is_there(application: str, platform: ArgoCdServer) -> _Found:
     """The reads a pin is compared with. Raises `DeploymentPlatformError` where
     any of them fails."""
     autoscaler = platform.autoscaler_of(application)
@@ -396,13 +386,13 @@ def _compared(descriptor: AutoscalerUndo, found: _Found, claim: Mark | str) -> _
 
 
 def _compared_with_the_plan(planned: Planned[AutoscalerUndo],
-                            platform: DeploymentPlatformWrites,
+                            platform: ArgoCdServer,
                             claim: Mark | str) -> tuple[Autoscaler, _Found, _Compared]:
     """What the platform is now, held against `planned` for `claim` - every
     comparison the write makes before it writes, raising as it raises - with
     the autoscaler the change is to be made on.
 
-    The reads come first, because the plan is held to this tier's own rule
+    The reads come first, because the plan is held to this module's own rule
     against the bounds read now: a floor raised, and no higher than those
     bounds allow - refused plainly where it is not, carrying what of the
     claim's is out there. Somebody's change since is refused as changed since,
@@ -453,7 +443,7 @@ def _as_it_stands(application: str, found: _Found) -> str:
 
 
 def restore_autoscaler_floor(descriptor: AutoscalerUndo,
-                             platform: DeploymentPlatformWrites,
+                             platform: ArgoCdServer,
                              mark: Mark) -> AutoscalingRestored:
     """Puts back both of the things a pin changed, where they are still Argus's,
     and says which it managed - every write carrying `mark`, as the pin's did.
@@ -555,7 +545,7 @@ def restore_autoscaler_floor(descriptor: AutoscalerUndo,
 
 def _left_as_somebody_set_it(because: str,
                              descriptor: AutoscalerUndo,
-                             platform: DeploymentPlatformWrites) -> AutoscalingRestored:
+                             platform: ArgoCdServer) -> AutoscalingRestored:
     """The answer for a floor somebody changed since: nothing written, sync not
     resumed, `because` said - and whether the reconciliation Argus suspended
     still stands (`suspension_still_stands`). Where that cannot be read, the
@@ -607,7 +597,7 @@ def _said(restored: AutoscalingRestored, application: str) -> AutoscalingRestore
 
 
 def _where_the_autoscaler_is(application: str,
-                             platform: DeploymentPlatformWrites) -> Autoscaler:
+                             platform: ArgoCdServer) -> Autoscaler:
     """The autoscaler the platform names for `application`, or a refusal.
 
     Refused where it names none, which is the one thing a caller reading this

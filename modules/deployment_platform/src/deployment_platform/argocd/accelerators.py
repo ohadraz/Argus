@@ -1,6 +1,8 @@
 """Holding a deployment to one accelerator card through the platform, and letting
 it go (spec §7.3, §12.1, §13).
 
+The Argo CD adapter's pin to a card, the port's `AcceleratorPins`.
+
 A drain: the pods move off a class of hardware and nothing deployed changes. The
 platform is told which card the deployment's pods may be scheduled onto, and the
 scheduler does the rest. Nothing is removed and no replica count is touched,
@@ -8,8 +10,8 @@ which is what keeps this reversible, and what makes the thing to put back one
 selector - including that there was none.
 
 Which card is not decided here. It arrives worked out from a placement recorded
-before anything was done; this tier is told it, and does the work. A tier that
-chose the card would be judging which hardware is at fault from a cluster it can
+before anything was done; the adapter is told it, and does the work. An adapter
+that chose the card would be judging which hardware is at fault from a cluster it can
 see only now, after the walk had already read it as it was at the onset.
 
 Several asks rather than one, in the order every action that changes live state
@@ -32,7 +34,7 @@ another card, or none at all - is somebody's change since, and is left as they s
 it, with the reconciliation Argus suspended left suspended too, because resuming
 it would have the platform re-apply git over them.
 
-How Argo CD is asked any of this is the platform port's adapter's.
+How Argo CD is asked any of this is the client's (`client.ArgoCdClient`).
 """
 
 from __future__ import annotations
@@ -52,16 +54,9 @@ from core.models import (
     a_refusal_saying_what_it_left,
     an_exhausted_action,
 )
-from deployment_platform import (
-    DeploymentPlatformError,
-    DeploymentPlatformWrites,
-    Mark,
-    MarkedObject,
-    MarkFound,
-)
 
-from write_mcp_server.refusing import a_platform_refusal, no_claim_to_compare_with
-from write_mcp_server.sync_switch import (
+from deployment_platform.argocd.server import ArgoCdServer, MarkedObject, MarkFound
+from deployment_platform.argocd.sync_switch import (
     Switch,
     is_this_claim_s,
     suspend_where_it_is_to_be,
@@ -70,6 +65,9 @@ from write_mcp_server.sync_switch import (
     this_claim_s_suspension_stands,
     tried,
 )
+from deployment_platform.failures import DeploymentPlatformError
+from deployment_platform.port import Mark
+from deployment_platform.refusing import a_platform_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -109,7 +107,7 @@ def _refusing(said: str, error: DeploymentPlatformError, *,
 
 def plan_accelerator_pin(application: str,
                          accelerator: str,
-                         platform: DeploymentPlatformWrites) -> Planned[AcceleratorPinUndo]:
+                         platform: ArgoCdServer) -> Planned[AcceleratorPinUndo]:
     """The pin of `application`'s pods to `accelerator` to make, worked out and
     dated - and nothing changed.
 
@@ -153,7 +151,7 @@ def plan_accelerator_pin(application: str,
 
 
 def pin_to_accelerator(planned: Planned[AcceleratorPinUndo],
-                       platform: DeploymentPlatformWrites,
+                       platform: ArgoCdServer,
                        mark: Mark) -> AcceleratorPinUndo:
     """Makes the pin `planned` describes, where the platform still stands as the
     plan found it, and reports what that cost - every write carrying `mark`.
@@ -167,7 +165,7 @@ def pin_to_accelerator(planned: Planned[AcceleratorPinUndo],
     landed. The sync switch is held to the same rule (`sync_switch`).
 
     A plan naming the card it found the pods held to is refused plainly, nothing
-    written: the plan is the caller's data, and the rule is this tier's.
+    written: the plan is the caller's data, and the rule is this module's.
 
     A pin written here is answered dated by the platform's answer to it, on its
     own clock; one already made is answered undated, since the platform keeps no
@@ -193,7 +191,7 @@ def pin_to_accelerator(planned: Planned[AcceleratorPinUndo],
     suspend_where_it_is_to_be(application, compared.switch, platform, mark, _refusing_a_change)
 
     try:
-        answered_at = platform.pin_to_accelerator(application, accelerator, mark)
+        answered_at = platform.set_accelerator_pin(application, accelerator, mark)
     except DeploymentPlatformError as error:
         logger.warning("accelerator pin refused", extra={
             "application": application, "sync_suspended": descriptor.was_syncing_itself
@@ -219,8 +217,8 @@ def _refusing_a_change(said: str, error: DeploymentPlatformError) -> Accelerator
 
 
 def whether_it_was_made(planned: Planned[AcceleratorPinUndo],
-                        platform: DeploymentPlatformWrites,
-                        action_id: str | None
+                        platform: ArgoCdServer,
+                        action_id: str
                         ) -> Made[AcceleratorPinUndo] | NotMade[AcceleratorPinUndo]:
     """Whether the pin `planned` describes was made under the claim `action_id`
     - the write's own rule on the plan, with the write left out, for a walk
@@ -232,14 +230,8 @@ def whether_it_was_made(planned: Planned[AcceleratorPinUndo],
     claim's, are nothing landed - carrying the plan where the claim's
     suspension of the sync stands, as `scaling`'s read does. Anything else is
     refused exactly as the write refuses it on the same estate, since the two
-    are one compare. A call naming no claim is refused plainly, as `scaling`'s
-    read refuses one. Writes nothing.
+    are one compare. Writes nothing.
     """
-    if action_id is None:
-        raise AcceleratorPinRefused(no_claim_to_compare_with(
-            f"the pin of [{planned.descriptor.application}] to a card"
-        ))
-
     found, compared = _compared_with_the_plan(planned, platform, action_id)
 
     if not compared.made:
@@ -252,8 +244,8 @@ def whether_it_was_made(planned: Planned[AcceleratorPinUndo],
 
 
 def still_argus_s(descriptor: AcceleratorPinUndo,
-                  platform: DeploymentPlatformWrites,
-                  action_id: str | None) -> ChangeFound:
+                  platform: ArgoCdServer,
+                  action_id: str) -> ChangeFound:
     """Whether the pin `descriptor` records is still as Argus left it - the
     write's own "made" rule, read and not acted on, for a walk resumed after the
     worker that made it died.
@@ -261,15 +253,9 @@ def still_argus_s(descriptor: AcceleratorPinUndo,
     The pods held to the card the pin named under the claim `action_id`'s
     mark, and the sync switch where the pin left it, is still Argus's. Anything
     else is somebody's change since, saying what was found. A read that never
-    came back, or a call naming no claim, is a question nobody can answer.
-    Writes nothing.
+    came back is a question nobody can answer. Writes nothing.
     """
     application = descriptor.application
-
-    if action_id is None:
-        return ChangeFound(still_argus_s=None, found=no_claim_to_compare_with(
-            f"the pin of [{application}] to a card"
-        ).words)
 
     try:
         found = _what_is_there(application, platform)
@@ -316,7 +302,7 @@ class _Compared:
     left_behind: AcceleratorPinUndo | None
 
 
-def _what_is_there(application: str, platform: DeploymentPlatformWrites) -> _Found:
+def _what_is_there(application: str, platform: ArgoCdServer) -> _Found:
     """The reads a pin to a card is compared with. Raises
     `DeploymentPlatformError` where any of them fails."""
     return _Found(
@@ -352,12 +338,12 @@ def _compared(descriptor: AcceleratorPinUndo, found: _Found, claim: Mark | str) 
 
 
 def _compared_with_the_plan(planned: Planned[AcceleratorPinUndo],
-                            platform: DeploymentPlatformWrites,
+                            platform: ArgoCdServer,
                             claim: Mark | str) -> tuple[_Found, _Compared]:
     """What the platform is now, held against `planned` for `claim` - every
     comparison the write makes before it writes, raising as it raises.
 
-    The plan is held to this tier's own rule from its own "was" first - a pin
+    The plan is held to this module's own rule from its own "was" first - a pin
     moves the pods somewhere they were not held - and refused plainly where it
     is not. A read that fails is refused as the platform's failure says.
     Somebody's change since is refused as changed since, carrying what of the
@@ -403,7 +389,7 @@ def _as_it_stands(application: str, found: _Found) -> str:
 
 
 def restore_accelerator_pin(descriptor: AcceleratorPinUndo,
-                            platform: DeploymentPlatformWrites,
+                            platform: ArgoCdServer,
                             mark: Mark
                             ) -> AcceleratorPinRestored:
     """Puts back both of the things a pin changed, where they are still Argus's,
@@ -440,7 +426,7 @@ def restore_accelerator_pin(descriptor: AcceleratorPinUndo,
     if held_to == descriptor.pinned_to:
         pin = tried(
             application, "pin",
-            lambda: platform.pin_to_accelerator(application, descriptor.was_pinned_to, mark),
+            lambda: platform.set_accelerator_pin(application, descriptor.was_pinned_to, mark),
             logger
         )
     elif held_to == descriptor.was_pinned_to:
@@ -484,7 +470,7 @@ def _the_card(card: str | None) -> str:
 
 def _left_as_somebody_set_it(because: str,
                              descriptor: AcceleratorPinUndo,
-                             platform: DeploymentPlatformWrites) -> AcceleratorPinRestored:
+                             platform: ArgoCdServer) -> AcceleratorPinRestored:
     """The answer for a pin somebody changed since: nothing written, sync not
     resumed, `because` said - and whether the reconciliation Argus suspended
     still stands (`suspension_still_stands`). Where that cannot be read, the

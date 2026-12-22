@@ -1,16 +1,15 @@
-"""The claims made about what a resumed walk's reads found of a change.
+"""The claims made about what a resumed walk's reads found of a flag change.
 
-Shared by the five suites whose change a walk resumed after its worker died asks
-after - a flag, a rollback, a scale-out, an autoscaler pin and a pin to a card.
-Each answers the same two questions in the same shapes, so the claims about them
-are made once.
+The flag's suite asks the two questions a walk resumed after its worker died asks
+after a change, and the claims about them are said here rather than among its
+cases. The same claims about a change through the deployment platform are its
+adapter's suite's own.
 
 Whether a claimed change was made: made, with what puts it back and when; not
-landed, saying what of the claim's is out there all the same - the suspension a
-patch kind or a rollback makes before its change, where that stands - or
-nothing; or refused as the write itself would refuse it on the same estate -
-the read is the write's own rule without the write, so the one way to say it
-agrees with the write is to ask the write.
+landed, saying what of the claim's is out there all the same, or nothing; or
+refused as the write itself would refuse it on the same estate - the read is the
+write's own rule without the write, so the one way to say it agrees with the
+write is to ask the write.
 
 Whether a performed change is still as Argus left it: still Argus's, somebody's
 change since - saying what was found - or nobody can say, saying why.
@@ -25,7 +24,6 @@ from typing import Any
 from argus_testkit import Assertion
 from core.models import (
     ChangeFound,
-    ChangeRefusalKind,
     ChangeRefused,
     Made,
     NotMade,
@@ -112,28 +110,6 @@ def it_refused_as_the_write_does(write: Callable[[], object]) -> Assertion[Excep
     return assertion
 
 
-def it_is_not_said_changed_since() -> Assertion[Exception | None]:
-    """Refused, and not as a change made since: a question nobody could answer
-    is no evidence anybody acted."""
-    def assertion(refused: Exception | None) -> bool:
-        if refused is None:
-            raise AssertionError(
-                "Expected a refusal saying nobody can say, not changed since, got an answer."
-            )
-
-        if isinstance(refused, ChangeRefused) and (
-            refused.refusal.kind is ChangeRefusalKind.CHANGED_SINCE
-        ):
-            raise AssertionError(
-                f"Expected a refusal saying nobody can say, not changed since, got "
-                f"{_said(refused)!r}."
-            )
-
-        return True
-
-    return assertion
-
-
 def it_is_still_argus_s() -> Assertion[ChangeFound]:
     """Still as Argus left it, with nothing of anybody else's found."""
     def assertion(found: ChangeFound) -> bool:
@@ -185,20 +161,6 @@ def nobody_can_say(*mentioning: str) -> Assertion[ChangeFound]:
         if missing:
             raise AssertionError(
                 f"Expected why nobody can say to name {list(mentioning)}, got [{found.found}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def what_was_found_does_not_say(words: str) -> Assertion[ChangeFound]:
-    """What was found is not said in `words` - a reading the estate does not
-    bear."""
-    def assertion(found: ChangeFound) -> bool:
-        if found.found is not None and words in found.found:
-            raise AssertionError(
-                f"Expected what was found not to say [{words}], got [{found.found}]."
             )
 
         return True

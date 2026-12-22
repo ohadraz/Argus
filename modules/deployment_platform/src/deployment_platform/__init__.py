@@ -3,7 +3,8 @@
 A port and the one adapter behind it. The port is named for the role - what
 Argus asks of whatever deploys its services - and the adapter for the vendor
 that answers today, in `deployment_platform.argocd`. Nothing above the port
-sees a route, a selector or a response body.
+sees a route, a selector or a response body, nor how many asks of the platform
+one intent takes.
 
 The adapter is not exported here. It is built where a server is wired, and
 everything else is handed it typed as a port - so the one module allowed to
@@ -18,34 +19,22 @@ from deployment_platform.failures import (
     PlatformUnreachable,
 )
 from deployment_platform.port import (
-    Autoscaler,
-    AutoscalerBounds,
+    THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
     DeploymentPlatformReads,
     DeploymentPlatformWrites,
     DeploymentRecord,
     Mark,
-    MarkedObject,
-    MarkFound,
-    RequestedSync,
-    SyncOperations,
-    SyncPhase,
-    SyncRun,
 )
+from deployment_platform.refusing import a_platform_refusal
 
 __all__ = [
-    "Autoscaler",
-    "AutoscalerBounds",
+    "THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR",
     "DeploymentPlatformError",
     "DeploymentPlatformReads",
     "DeploymentPlatformWrites",
     "DeploymentRecord",
     "Mark",
-    "MarkedObject",
-    "MarkFound",
     "PlatformRefused",
     "PlatformUnreachable",
-    "RequestedSync",
-    "SyncOperations",
-    "SyncPhase",
-    "SyncRun"
+    "a_platform_refusal"
 ]

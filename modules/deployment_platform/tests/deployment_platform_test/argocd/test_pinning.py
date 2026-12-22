@@ -42,7 +42,7 @@ reconciliation Argus suspended left suspended where it still is, since resuming
 it would have the platform re-apply git over them.
 
 How Argo CD is asked any of this - the tree, the selectors, a merge patch carried
-as text - is the adapter's, and pinned in its own suite.
+as text - is the client's, and pinned in its own suite.
 """
 
 from __future__ import annotations
@@ -72,15 +72,11 @@ from core.models import (
     Planned,
 )
 from deployment_platform import (
-    Autoscaler,
-    AutoscalerBounds,
-    DeploymentPlatformWrites,
-    MarkedObject,
-    MarkFound,
+    THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
     PlatformRefused,
     PlatformUnreachable,
 )
-from write_mcp_server.pinning import (
+from deployment_platform.argocd.pinning import (
     AlreadyHeldStill,
     PinRefused,
     pin_autoscaler,
@@ -89,9 +85,15 @@ from write_mcp_server.pinning import (
     still_argus_s,
     whether_it_was_made,
 )
-from write_mcp_server.scaling import THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR
+from deployment_platform.argocd.server import (
+    ArgoCdServer,
+    Autoscaler,
+    AutoscalerBounds,
+    MarkedObject,
+    MarkFound,
+)
 
-from write_mcp_server_test.framework.marks import (
+from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THE_MOMENT_A_MARK_SAYS,
     THIS_CLAIM,
@@ -99,12 +101,12 @@ from write_mcp_server_test.framework.marks import (
     a_mark_found,
     every_write_carried,
 )
-from write_mcp_server_test.framework.putting_back import (
+from deployment_platform_test.framework.putting_back import (
     it_was_left_because,
     it_was_not_left_alone,
     the_suspension_is_said_to_stand,
 )
-from write_mcp_server_test.framework.refusals import (
+from deployment_platform_test.framework.refusals import (
     it_is_refused_as_unreachable,
     it_left_behind,
     it_was_refused_as,
@@ -112,8 +114,7 @@ from write_mcp_server_test.framework.refusals import (
     its_change_is_said_performed,
     what_it_left_is_known,
 )
-from write_mcp_server_test.framework.resuming import (
-    it_is_not_said_changed_since,
+from deployment_platform_test.framework.resuming import (
     it_is_still_argus_s,
     it_refused_as_the_write_does,
     it_was_changed_since,
@@ -163,6 +164,9 @@ THE_SUSPENSION = AutoscalerUndo(
     was_syncing_itself=True
 )
 
+# Where the change under test logs its records.
+ITS_LOGGER = "deployment_platform.argocd.pinning"
+
 
 def a_platform(floor: int = THE_FLOOR,
                ceiling: int = THE_CEILING,
@@ -171,7 +175,7 @@ def a_platform(floor: int = THE_FLOOR,
                marked: Mapping[MarkedObject, str | MarkFound] | None = None) -> Any:
     """A platform whose autoscaler holds `floor`, its objects carrying the claims
     `marked` names by object - none, unless a case says so."""
-    platform = create_autospec(DeploymentPlatformWrites, instance=True)
+    platform = create_autospec(ArgoCdServer, instance=True)
     platform.autoscaler_of.return_value = (
         SOME_AUTOSCALER if holding_an_autoscaler else None
     )
@@ -378,7 +382,7 @@ def test_a_floor_already_past_what_argus_may_ask_for_is_refused() -> None:
 
 @pytest.mark.unit
 def test_an_autoscaler_with_no_room_refuses_in_a_way_a_caller_can_recognise() -> None:
-    # The pin's half of the same claim. Both of this tier's exhaustion refusals
+    # The pin's half of the same claim. Both of this adapter's exhaustion refusals
     # have to be recognisable, and they are two exceptions in two modules - so a
     # kind applied to one and forgotten on the other is exactly the shape this
     # catches.
@@ -1231,7 +1235,7 @@ def test_a_pin_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         ) \
         .when(lambda: pin_autoscaler(a_plan, platform, SOME_MARK)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.pinning", logging.INFO,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "autoscaler floor raised",
                                   values={"application": SOME_APPLICATION,
                                           "from_floor": THE_FLOOR,
@@ -1253,7 +1257,7 @@ def test_a_pin_refused_after_sync_was_suspended_is_logged_as_a_warning(
         .given(a_plan := _a_plan(was_syncing_itself=True)) \
         .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK))) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.pinning", logging.WARNING,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "autoscaler pin refused",
                                   values={"application": SOME_APPLICATION,
                                           "sync_suspended": True})
@@ -1272,7 +1276,7 @@ def test_a_complete_restore_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         ) \
         .when(lambda: restore_autoscaler_floor(descriptor, platform, SOME_MARK)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.pinning", logging.INFO,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "autoscaler floor restored",
                                   values={"application": SOME_APPLICATION})
         )
@@ -1291,7 +1295,7 @@ def test_a_restore_that_only_managed_the_floor_is_logged_as_a_warning(
         .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
         .when(lambda: restore_autoscaler_floor(descriptor, platform, SOME_MARK)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.pinning", logging.WARNING,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "autoscaler floor not fully restored",
                                   values={"application": SOME_APPLICATION,
                                           "floor_put_back": True,
@@ -1312,7 +1316,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
         .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
         .when(lambda: restore_autoscaler_floor(descriptor, platform, SOME_MARK)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.pinning", logging.ERROR,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.ERROR,
                                   "restore step failed",
                                   values={"application": SOME_APPLICATION,
                                           "step": "automated sync"},
@@ -1792,20 +1796,6 @@ def test_a_pin_whose_platform_could_not_be_read_is_nobody_s_to_say(read: str) ->
 
 
 @pytest.mark.unit
-def test_a_pin_asked_after_by_no_claim_is_nobody_s_to_say() -> None:
-    # Whose mark the floor carries is the whole question, and a call naming no
-    # claim has none to compare it with.
-    no_claim = None
-    platform = a_platform(floor=THE_CEILING, reconciling_itself=False,
-                          marked=MARKED_BY_THIS_CLAIM)
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, no_claim)) \
-        .then(nobody_can_say())
-
-
-@pytest.mark.unit
 @pytest.mark.parametrize("floor", [THE_CEILING, A_FLOOR_SOMEBODY_SET],
                          ids=["still-argus-s", "changed-since"])
 def test_asking_whether_a_pin_is_still_argus_s_writes_nothing(floor: int) -> None:
@@ -1994,21 +1984,5 @@ def test_a_pin_plan_past_the_ceiling_is_refused_as_the_write_refuses_it() -> Non
         .then(all_of(
             it_was_refused_as(PinRefused),
             it_refused_as_the_write_does(lambda: pin_autoscaler(a_plan, platform, SOME_MARK)),
-            _nothing_was_changed(platform)
-        ))
-
-
-@pytest.mark.unit
-def test_a_pin_asked_after_by_no_claim_is_refused_saying_nobody_can_say() -> None:
-    no_claim = None
-    platform = a_platform(floor=THE_CEILING, reconciling_itself=False,
-                          marked=MARKED_BY_THIS_CLAIM)
-
-    Scenario() \
-        .given(a_plan := _a_plan(was_syncing_itself=True)) \
-        .when(attempting(lambda: whether_it_was_made(a_plan, platform, no_claim))) \
-        .then(all_of(
-            it_was_refused_as(PinRefused),
-            it_is_not_said_changed_since(),
             _nothing_was_changed(platform)
         ))

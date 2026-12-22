@@ -45,7 +45,7 @@ it would have the platform re-apply git over them. Where an autoscaler owns the
 count, the count is the controller's and nobody's to put back: only the sync is.
 
 How the count is read and written on Argo CD - the manifest, the merge patch the
-count and the mark travel in - is the adapter's, and pinned in its own suite.
+count and the mark travel in - is the client's, and pinned in its own suite.
 """
 
 from __future__ import annotations
@@ -75,15 +75,11 @@ from core.models import (
     RolloutProgress,
 )
 from deployment_platform import (
-    Autoscaler,
-    DeploymentPlatformWrites,
-    MarkedObject,
-    MarkFound,
+    THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
     PlatformRefused,
     PlatformUnreachable,
 )
-from write_mcp_server.scaling import (
-    THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
+from deployment_platform.argocd.scaling import (
     AlreadyAtItsLargest,
     ScaleRefused,
     plan_scale_out,
@@ -92,8 +88,9 @@ from write_mcp_server.scaling import (
     still_argus_s,
     whether_it_was_made,
 )
+from deployment_platform.argocd.server import ArgoCdServer, Autoscaler, MarkedObject, MarkFound
 
-from write_mcp_server_test.framework.marks import (
+from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THE_MOMENT_A_MARK_SAYS,
     THIS_CLAIM,
@@ -101,12 +98,12 @@ from write_mcp_server_test.framework.marks import (
     a_mark_found,
     every_write_carried,
 )
-from write_mcp_server_test.framework.putting_back import (
+from deployment_platform_test.framework.putting_back import (
     it_was_left_because,
     it_was_not_left_alone,
     the_suspension_is_said_to_stand,
 )
-from write_mcp_server_test.framework.refusals import (
+from deployment_platform_test.framework.refusals import (
     it_is_refused_as_unreachable,
     it_left_behind,
     it_was_refused_as,
@@ -114,8 +111,7 @@ from write_mcp_server_test.framework.refusals import (
     its_change_is_said_performed,
     what_it_left_is_known,
 )
-from write_mcp_server_test.framework.resuming import (
-    it_is_not_said_changed_since,
+from deployment_platform_test.framework.resuming import (
     it_is_still_argus_s,
     it_refused_as_the_write_does,
     it_was_changed_since,
@@ -164,6 +160,9 @@ THE_SUSPENSION = ReplicaUndo(
     was_syncing_itself=True
 )
 
+# Where the change under test logs its records.
+ITS_LOGGER = "deployment_platform.argocd.scaling"
+
 
 def _running(replicas: int) -> RolloutProgress:
     """A Deployment asked for `replicas`, with every one of them serving."""
@@ -182,7 +181,7 @@ def a_platform(replicas: int = THE_COUNT_RUNNING,
                marked: Mapping[MarkedObject, str | MarkFound] | None = None) -> Any:
     """A platform running `replicas`, its objects carrying the claims `marked`
     names by object - none, unless a case says so."""
-    platform = create_autospec(DeploymentPlatformWrites, instance=True)
+    platform = create_autospec(ArgoCdServer, instance=True)
     platform.rollout_of.return_value = _running(replicas)
     platform.is_syncing_itself.return_value = reconciling_itself
     platform.autoscaler_of.return_value = autoscaler
@@ -270,7 +269,7 @@ def test_a_plan_that_doubling_would_take_past_the_ceiling_asks_for_the_ceiling()
 @pytest.mark.unit
 def test_a_plan_is_dated_by_the_platforms_own_clock() -> None:
     # What a resumed walk asks "has anybody changed it since?" from. The
-    # platform's clock rather than this tier's, because the platform's is the one
+    # platform's clock rather than the write tier's, because the platform's is the one
     # every change it records is dated by.
     platform = a_platform()
 
@@ -1214,7 +1213,7 @@ def test_a_scale_out_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         ) \
         .when(lambda: scale_out(a_plan, platform, SOME_MARK)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.scaling", logging.INFO,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "deployment scaled out",
                                   values={"application": SOME_APPLICATION,
                                           "from_replicas": THE_COUNT_RUNNING,
@@ -1236,7 +1235,7 @@ def test_a_scale_out_refused_after_sync_was_suspended_is_logged_as_a_warning(
         .given(a_plan := _a_plan(was_syncing_itself=True)) \
         .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK))) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.scaling", logging.WARNING,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "scale-out refused",
                                   values={"application": SOME_APPLICATION,
                                           "sync_suspended": True})
@@ -1255,7 +1254,7 @@ def test_a_complete_restore_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         ) \
         .when(lambda: restore_replica_count(descriptor, platform, SOME_MARK)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.scaling", logging.INFO,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "replica count restored",
                                   values={"application": SOME_APPLICATION})
         )
@@ -1274,7 +1273,7 @@ def test_a_restore_that_only_managed_the_count_is_logged_as_a_warning(
         .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
         .when(lambda: restore_replica_count(descriptor, platform, SOME_MARK)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.scaling", logging.WARNING,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "replica count not fully restored",
                                   values={"application": SOME_APPLICATION,
                                           "count_put_back": True,
@@ -1295,7 +1294,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
         .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
         .when(lambda: restore_replica_count(descriptor, platform, SOME_MARK)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.scaling", logging.ERROR,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.ERROR,
                                   "restore step failed",
                                   values={"application": SOME_APPLICATION,
                                           "step": "automated sync"},
@@ -1763,20 +1762,6 @@ def test_a_scale_out_whose_platform_could_not_be_read_is_nobody_s_to_say(read: s
 
 
 @pytest.mark.unit
-def test_a_scale_out_asked_after_by_no_claim_is_nobody_s_to_say() -> None:
-    # Whose mark the count carries is the whole question, and a call naming no
-    # claim has none to compare it with.
-    no_claim = None
-    platform = a_platform(replicas=TWICE_THAT, reconciling_itself=False,
-                          marked=MARKED_BY_THIS_CLAIM)
-
-    Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, no_claim)) \
-        .then(nobody_can_say())
-
-
-@pytest.mark.unit
 def test_a_scale_out_recorded_without_the_count_it_asked_for_is_nobody_s_to_say() -> None:
     # A row recorded before the count was kept: whether the live count is the
     # one Argus asked for cannot be asked without it.
@@ -1980,8 +1965,8 @@ def test_a_scale_out_whose_platform_could_not_be_read_is_refused_as_the_write_re
 
 
 @pytest.mark.unit
-def test_a_plan_the_tier_s_own_rule_does_not_give_is_refused_as_the_write_refuses_it() -> None:
-    # The plan is the caller's data, and the rule the tier's, for the read as
+def test_a_plan_the_module_s_own_rule_does_not_give_is_refused_as_the_write_refuses_it() -> None:
+    # The plan is the caller's data, and the rule the module's, for the read as
     # for the write.
     platform = a_platform(replicas=THE_COUNT_RUNNING)
 
@@ -1991,23 +1976,5 @@ def test_a_plan_the_tier_s_own_rule_does_not_give_is_refused_as_the_write_refuse
         .then(all_of(
             it_was_refused_as(ScaleRefused),
             it_refused_as_the_write_does(lambda: scale_out(a_plan, platform, SOME_MARK)),
-            _nothing_was_changed(platform)
-        ))
-
-
-@pytest.mark.unit
-def test_a_scale_out_asked_after_by_no_claim_is_refused_saying_nobody_can_say() -> None:
-    # Whose mark the count carries is the whole question, and a call naming no
-    # claim has none to compare it with - which is not evidence anybody acted.
-    no_claim = None
-    platform = a_platform(replicas=TWICE_THAT, reconciling_itself=False,
-                          marked=MARKED_BY_THIS_CLAIM)
-
-    Scenario() \
-        .given(a_plan := _a_plan(was_syncing_itself=True)) \
-        .when(attempting(lambda: whether_it_was_made(a_plan, platform, no_claim))) \
-        .then(all_of(
-            it_was_refused_as(ScaleRefused),
-            it_is_not_said_changed_since(),
             _nothing_was_changed(platform)
         ))

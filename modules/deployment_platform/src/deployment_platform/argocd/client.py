@@ -10,9 +10,10 @@ the credential, and how long to wait - so none of the three can be forgotten on 
 request or spelled differently on two. The routes are templates, because the
 demo's stand-in and a real server are one set of settings with two sets of values.
 
-Two adapters over the one wire: `ArgoCdReads`, the read tier's, under a credential
-that can change nothing, and `ArgoCd`, the write tier's, under the one that rolls
-back. The read tier's settings have no field for the write tier's credential.
+Two clients over the one wire: `ArgoCdReads`, the read tier's adapter, under a
+credential that can change nothing, and `ArgoCdClient`, under the one that rolls
+back - the server the write tier's adapter (`platform.ArgoCd`) makes its changes
+through. The read tier's settings have no field for the write tier's credential.
 """
 
 from __future__ import annotations
@@ -29,12 +30,9 @@ from core import AUTHORIZATION_HEADER, BEARER_SCHEME, AdapterSettings
 from core.models import PodPlacement, RolloutProgress
 from http_applying import known_not_applied, the_date_on
 
-from deployment_platform.failures import PlatformRefused, PlatformUnreachable
-from deployment_platform.port import (
+from deployment_platform.argocd.server import (
     Autoscaler,
     AutoscalerBounds,
-    DeploymentRecord,
-    Mark,
     MarkedObject,
     MarkFound,
     RequestedSync,
@@ -42,6 +40,8 @@ from deployment_platform.port import (
     SyncPhase,
     SyncRun,
 )
+from deployment_platform.failures import PlatformRefused, PlatformUnreachable
+from deployment_platform.port import DeploymentRecord, Mark
 
 logger = logging.getLogger(__name__)
 
@@ -338,8 +338,9 @@ class ArgoCdSettings(ArgoCdServerSettings):
 
 
 class _OneServer[S: ArgoCdServerSettings]:
-    """What both tiers' adapters share: one client configured for the server,
-    under the credential the tier holds, and every read the read tier asks.
+    """What the read tier's adapter and the write tier's client share: one
+    client configured for the server, under the credential the tier holds,
+    and every read the read tier asks.
 
     A class because everything here shares one configured client, and every
     request is a method on it. `transport` is where a test puts the platform; left
@@ -547,11 +548,12 @@ class ArgoCdReads(_OneServer[ArgoCdReadSettings]):
         super().__init__(settings, settings.argocd_read_token, transport)
 
 
-class ArgoCd(_OneServer[ArgoCdSettings]):
-    """Both deployment-platform ports, answered by one Argo CD server under the
-    write tier's credential - its reads included, made while it writes.
+class ArgoCdClient(_OneServer[ArgoCdSettings]):
+    """`ArgoCdServer`, answered by one Argo CD server under the write tier's
+    credential - its reads included, made while it writes.
 
-    Built by the write tier's root alone; the read tier's is `ArgoCdReads`.
+    Built by `ArgoCd` alone, which answers the port's intents through it; the
+    read tier's is `ArgoCdReads`.
     """
 
     def __init__(self,
@@ -871,11 +873,11 @@ class ArgoCd(_OneServer[ArgoCdSettings]):
 
         return _parsed(images, f"[{application}]'s manifests at [{revision}]")
 
-    def pin_to_accelerator(self,
-                           application: str,
-                           accelerator: str | None,
-                           mark: Mark,
-                           /) -> datetime | None:
+    def set_accelerator_pin(self,
+                            application: str,
+                            accelerator: str | None,
+                            mark: Mark,
+                            /) -> datetime | None:
         """A merge patch of the card label alone, on the pod template's selector,
         beside the mark on the Deployment's own metadata - answered with the
         answer's `Date`, as `roll_back` is.

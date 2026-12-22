@@ -13,7 +13,7 @@ back from it would roll forward to the revision that was rolled away from.
 
 The rollback is made from the plan and only where the platform still stands as
 the plan found it, every comparison made before anything is written - and the
-plan is first held to this tier's own rule, so one naming any entry but the one
+plan is first held to this module's own rule, so one naming any entry but the one
 the rule gives is refused plainly. Running the revision the plan found -
 whatever the entry's number - with no named account's entry since, is written.
 Running the revision the plan returns to, newest entry Argus's own and dated at
@@ -39,8 +39,8 @@ left as they set it, with the reconciliation Argus suspended left suspended wher
 it still is: resuming it would have the platform re-apply git over them.
 
 How each of those is asked of Argo CD - the routes, the merge patch, the rollback
-body - is the adapter's, and pinned in its own suite. This one stands the
-platform in at its port.
+body - is the client's, and pinned in its own suite. This one stands the server
+in where the choreography asks it, at `ArgoCdServer`.
 """
 
 from __future__ import annotations
@@ -69,18 +69,8 @@ from core.models import (
     DeploymentRollbackUndo,
     Planned,
 )
-from deployment_platform import (
-    DeploymentPlatformWrites,
-    DeploymentRecord,
-    MarkedObject,
-    PlatformRefused,
-    PlatformUnreachable,
-    RequestedSync,
-    SyncOperations,
-    SyncPhase,
-    SyncRun,
-)
-from write_mcp_server.rolling_back import (
+from deployment_platform import DeploymentRecord, PlatformRefused, PlatformUnreachable
+from deployment_platform.argocd.rolling_back import (
     NoEarlierRevision,
     RollbackRefused,
     RollbackStanding,
@@ -91,20 +81,28 @@ from write_mcp_server.rolling_back import (
     what_became_of_the_rollback,
     whether_it_was_made,
 )
+from deployment_platform.argocd.server import (
+    ArgoCdServer,
+    MarkedObject,
+    RequestedSync,
+    SyncOperations,
+    SyncPhase,
+    SyncRun,
+)
 
-from write_mcp_server_test.framework.marks import (
+from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THIS_CLAIM,
     a_mark,
     a_mark_found,
     every_write_carried,
 )
-from write_mcp_server_test.framework.putting_back import (
+from deployment_platform_test.framework.putting_back import (
     it_was_left_because,
     it_was_not_left_alone,
     the_suspension_is_said_to_stand,
 )
-from write_mcp_server_test.framework.refusals import (
+from deployment_platform_test.framework.refusals import (
     it_is_refused_as_unreachable,
     it_left_behind,
     it_was_refused_as,
@@ -112,7 +110,7 @@ from write_mcp_server_test.framework.refusals import (
     its_change_is_said_performed,
     what_it_left_is_known,
 )
-from write_mcp_server_test.framework.resuming import (
+from deployment_platform_test.framework.resuming import (
     it_is_not_said_changed_since,
     it_is_still_argus_s,
     it_refused_as_the_write_does,
@@ -181,6 +179,9 @@ THE_SUSPENSION = DeploymentRollbackUndo(
     rolled_back_to_history_id=THE_ENTRY_BEFORE_IT,
     was_syncing_itself=True
 )
+
+# Where the change under test logs its records.
+ITS_LOGGER = "deployment_platform.argocd.rolling_back"
 
 # A platform with no sync asked of it and none it has run - the demo's stand-in,
 # which keeps no state of its runs, among them - so the history alone says
@@ -293,9 +294,9 @@ EVERY_RETURN_TO_THE_TARGET_NOT_ARGUS_S = [
     )
 ]
 
-# Every write the platform port has. A plan asks none of them.
-EVERY_WRITE = ["suspend_sync", "resume_sync", "roll_back", "scale", "restart",
-               "set_autoscaler_floor", "pin_to_accelerator"]
+# Every write the server has. A plan asks none of them.
+EVERY_WRITE = ["suspend_sync", "resume_sync", "roll_back", "scale", "set_autoscaler_floor",
+               "set_accelerator_pin"]
 
 
 def _a_deployment(history_id: int,
@@ -439,7 +440,7 @@ def _two_deployments() -> list[DeploymentRecord]:
 def _a_platform_holding(history: list[DeploymentRecord] | None,
                         *, syncing_itself: bool,
                         operations: SyncOperations = NO_SYNC_ASKED_OR_RUN) -> Any:
-    platform = create_autospec(DeploymentPlatformWrites, instance=True)
+    platform = create_autospec(ArgoCdServer, instance=True)
     platform.deployments_of.return_value = (
         history if history is not None else _two_deployments()
     )
@@ -1096,7 +1097,7 @@ def test_a_rollback_under_way_when_somebody_deployed_is_said_performed(
         pytest.param({"rolled_back_to_history_id": None}, id="no-entry")
     ]
 )
-def test_a_plan_the_tier_s_own_rule_does_not_give_is_refused_by_the_write(
+def test_a_plan_the_module_s_own_rule_does_not_give_is_refused_by_the_write(
     a_plan_the_rule_does_not_give: dict[str, Any]
 ) -> None:
     # The write returns to the entry the plan names rather than working one
@@ -1953,7 +1954,7 @@ def test_a_rollback_that_left_sync_suspended_says_so_and_still_reports_the_platf
     # the outage landed on, which is learning the scenario rather than the mode.
     #
     # The suspension landed and the revision never moved, so what is left behind
-    # is one boolean this tier put there. It travels on the failure, which is
+    # is one boolean this rollback put there. It travels on the failure, which is
     # what makes marking safe: the earlier rule refused the mark because a
     # suspension was recorded nowhere, and now it is recorded here.
     platform = a_platform(syncing_itself=True)
@@ -2064,7 +2065,7 @@ def test_a_rollback_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         ) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.rolling_back", logging.INFO,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "deployment rolled back",
                                   values={"application": SOME_APPLICATION,
                                           "to_history_id": THE_ENTRY_BEFORE_IT})
@@ -2087,7 +2088,7 @@ def test_a_rollback_refused_after_sync_was_suspended_is_logged_as_a_warning(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.rolling_back", logging.WARNING,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "rollback refused",
                                   values={"application": SOME_APPLICATION,
                                           "sync_suspended": True})
@@ -2106,7 +2107,7 @@ def test_a_complete_restore_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         ) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.rolling_back", logging.INFO,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "deployment restored",
                                   values={"application": SOME_APPLICATION})
         )
@@ -2125,7 +2126,7 @@ def test_a_restore_that_only_managed_the_revision_is_logged_as_a_warning(
         .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.rolling_back", logging.WARNING,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "deployment not fully restored",
                                   values={"application": SOME_APPLICATION,
                                           "revision_put_back": True,
@@ -2146,7 +2147,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
         .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(
-            one_record_was_logged(caplog, "write_mcp_server.rolling_back", logging.ERROR,
+            one_record_was_logged(caplog, ITS_LOGGER, logging.ERROR,
                                   "restore step failed",
                                   values={"application": SOME_APPLICATION,
                                           "step": "automated sync"},
@@ -2266,7 +2267,7 @@ def _the_plan_records_sync_was(*, syncing: bool) -> Assertion[Planned[Deployment
 
 
 def _no_write_was_asked(platform: Any) -> Assertion[object]:
-    """None of the port's writes, whatever the act's answer - the reads are
+    """None of the server's writes, whatever the act's answer - the reads are
     what a plan, or a rollback that found the platform moved, did ask."""
     def assertion(dont_care: object) -> bool:
         written = [write for write in EVERY_WRITE if getattr(platform, write).called]
@@ -2729,8 +2730,8 @@ def test_a_rollback_as_argus_left_it_is_still_argus_s(*, was_syncing_itself: boo
 @pytest.mark.unit
 def test_whose_an_entry_is_is_the_platform_s_to_say_whatever_case_names_the_account() -> None:
     # The entry names Argus's account in another case than the setting does, and
-    # the platform's adapter says it is Argus's: the write reads it as the read
-    # tier does, rather than by a rule of its own that would make it somebody's.
+    # the client says it is Argus's: the write reads it as the read tier does,
+    # rather than by a rule of its own that would make it somebody's.
     platform = a_platform_as_the_rollback_left_it(
         newest=_a_deployment(THE_NEXT_ENTRY, THE_REVISION_BEFORE_IT,
                              initiated_by=SOME_ARGUS_ACCOUNT.upper(), made_by_argus=True)
@@ -3229,7 +3230,7 @@ def test_a_rollback_whose_platform_could_not_be_read_is_refused_as_the_write_ref
                      id="mid-sync-of-its-own"),
         pytest.param(lambda: a_platform(history=[_a_deployment(THE_ENTRY_RUNNING,
                                                                THE_REVISION_RUNNING)]),
-                     id="a-plan-the-tier-s-rule-does-not-give")
+                     id="a-plan-the-module-s-rule-does-not-give")
     ]
 )
 def test_a_rollback_nobody_can_answer_for_is_refused_as_the_write_refuses_it(
@@ -3249,26 +3250,6 @@ def test_a_rollback_nobody_can_answer_for_is_refused_as_the_write_refuses_it(
             it_refused_as_the_write_does(
                 lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
             ),
-            _no_write_was_asked(platform)
-        ))
-
-
-@pytest.mark.unit
-def test_a_rollback_asked_after_by_no_claim_is_refused_saying_nobody_can_say() -> None:
-    # Whose mark the sync switch carries is part of the write's compare, and a
-    # call naming no claim has none to compare it with - which is not evidence
-    # anybody acted.
-    no_claim = None
-    platform = a_platform(history=[*_two_deployments(), _argus_s_rollback_since_the_plan()],
-                          syncing_itself=False, marked_by=THIS_CLAIM)
-
-    Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
-        .when(attempting(lambda: whether_it_was_made(planned, platform, no_claim,
-                                                     SOME_ARGUS_ACCOUNT))) \
-        .then(all_of(
-            it_was_refused_as(RollbackRefused),
-            it_is_not_said_changed_since(),
             _no_write_was_asked(platform)
         ))
 

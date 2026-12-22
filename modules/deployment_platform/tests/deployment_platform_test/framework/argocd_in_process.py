@@ -1,4 +1,4 @@
-"""Argo CD as the port's suite reaches it: `argocd_double`, served in-process.
+"""Argo CD as this module's suites reach it: `argocd_double`, served in-process.
 
 Not a second stand-in for Argo CD. The two MCP clients' suites serve the same app
 to a real server, and a stand-in of this suite's own would be a second thing to
@@ -27,8 +27,14 @@ from argocd_double import (
     serving,
 )
 from deployment_platform.argocd import ArgoCdReadSettings, ArgoCdSettings
-from deployment_platform_double import ApplicationState, Container, HistoryEntry, PlatformState
 from fastapi.testclient import TestClient
+
+from deployment_platform_test.framework.seed import (
+    ApplicationState,
+    Container,
+    HistoryEntry,
+    PlatformState,
+)
 
 # Where the stand-in is addressed. Nothing listens there: the transport answers.
 _BASE_URL: Final = "http://argocd.invalid"
