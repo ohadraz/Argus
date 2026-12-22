@@ -16,39 +16,56 @@ anybody clicks:
   whichever is staged draws the world its recording saw;
 - the walk's model is held, so the walk's first question waits at the double.
 
-When a staged scenario appears, its recording's answers are loaded and the
-held question let go. When the walk has taken them all and stopped, the
-Target Environment is put back the way the stack booted it, as between two
-cases, and the model held again for the next. Argus's own record is left as it
-is, so the walks already watched stay on its page.
+When a staged scenario appears, the deployment its case stages, if any, is put
+into the repository double, its recording's answers are loaded, and the held
+question let go. In time, because the walk reads the repository only when its
+model asks to, and its model has not yet been answered. When the walk has
+stopped, its incident is resolved at the page's own door, the Target
+Environment and every double the suite empties between cases are put back the
+way the stack booted them, and the model held again for the next. Argus's own
+record is otherwise left as it is, so the walks already watched stay on its
+page.
 
-A scenario with no recording here is one whose case needs more than a click -
-a deployment staged, a person paged - or has none. Its walk is refused rather
-than answered from somebody else's.
+A scenario with no recording here is one whose case needs more than a click
+and a deployment - a person writing in the thread - or has none. Its walk is
+refused rather than answered from somebody else's.
 """
 
 from __future__ import annotations
 
 import threading
 import time
+from http import HTTPStatus
 from typing import Final
 
 import httpx2
 import psycopg
 from anthropic_double.server import DEFAULT_BASE_URL as ANTHROPIC_DOUBLE_BASE_URL
-from incident_record.repository import runs
+from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
+from incident_record.repository import incidents, runs
+from slack_double.server import DEFAULT_BASE_URL as SLACK_DOUBLE_BASE_URL
 
 from scripts.hold_the_stack import ARGUS_PAGE, RELEASE, SHOP_CONSOLE, wait_until_told_to_stop
 from tests.e2e.framework.argus import (
     DATABASE_URL,
+    GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
     RECORDED_ACCELERATOR_HETEROGENEITY,
     RECORDED_AUTOSCALER_FLAPPING,
+    RECORDED_BAD_DEPLOYMENT,
+    RECORDED_CACHE_MISCONFIGURED,
+    RECORDED_CONTROL_PLANE_UNREACHABLE,
     RECORDED_CPU_SATURATION,
+    RECORDED_DEPLOY_CAUSED_CORRUPTION,
     RECORDED_FALLBACK_DISABLED,
     RECORDED_FLAG_REVERT_LEAVES_A_FLAP,
     RECORDED_FLAG_TOGGLE,
     RECORDED_FLAG_TOGGLE_RED_HERRING,
+    RECORDED_HALF_FINISHED_ROLLOUT,
+    RECORDED_MONITORING_BLIND_SPOT,
+    RECORDED_MONITORING_CONFIGURATION_DRIFT,
+    RECORDED_OUTPUT_QUALITY_DEGRADATION,
     RECORDED_PRICING_SERVICE_DEGRADED,
+    RECORDED_RESOURCE_LEAK,
     RECORDED_SILENT_DATA_CORRUPTION,
     RECORDED_SLOW_CANARY_ROLLOUT,
     RECORDED_STATE_DIVERGENCE,
@@ -61,11 +78,24 @@ from tests.e2e.framework.argus import (
     the_held_model_answers_from,
     the_model_is_held,
 )
+from tests.e2e.framework.chat import INTENT_ANTHROPIC_DOUBLE_BASE_URL
+from tests.e2e.framework.deployments import (
+    THE_AVERAGE_SLOWED,
+    THE_CACHE_ENTRY_RESHAPED,
+    THE_CACHE_PORT_MOVED,
+    THE_CATEGORISER_UPGRADED,
+    THE_METRICS_PORT_RENAMED,
+    THE_MONTH_BOUNDARY_MOVED,
+    THE_MONTH_STOPPED_BEING_CARRIED,
+    THE_PORTS_NAMED_FOR_THEIR_PROTOCOL,
+    DeploymentPair,
+    the_deployment_was_staged,
+)
 from tests.e2e.framework.world import the_target_environment_was_put_back
 
 # Each scenario the console can stage, and the recording its e2e case replays -
-# only those whose case arranges nothing but the scenario and the model's
-# answers, since the console can arrange nothing else.
+# only those whose case arranges nothing but the scenario, the model's answers
+# and the deployment below, since that is all this script arranges.
 RECORDED_FOR: Final = {
     "feature-flag-toggle": RECORDED_FLAG_TOGGLE,
     "flag-toggle-red-herring": RECORDED_FLAG_TOGGLE_RED_HERRING,
@@ -76,11 +106,51 @@ RECORDED_FOR: Final = {
     "silent-data-corruption": RECORDED_SILENT_DATA_CORRUPTION,
     "slow-canary-rollout": RECORDED_SLOW_CANARY_ROLLOUT,
     "upstream-dependency-failure": RECORDED_UPSTREAM_DEPENDENCY_FAILURE,
+    "resource-leak": RECORDED_RESOURCE_LEAK,
+    "bad-deployment": RECORDED_BAD_DEPLOYMENT,
+    "cache-misconfigured": RECORDED_CACHE_MISCONFIGURED,
+    "half-finished-rollout": RECORDED_HALF_FINISHED_ROLLOUT,
+    "control-plane-unreachable": RECORDED_CONTROL_PLANE_UNREACHABLE,
+    "monitoring-blind-spot": RECORDED_MONITORING_BLIND_SPOT,
+    "monitoring-configuration-drift": RECORDED_MONITORING_CONFIGURATION_DRIFT,
+    RECORDED_OUTPUT_QUALITY_DEGRADATION: RECORDED_OUTPUT_QUALITY_DEGRADATION,
+    RECORDED_DEPLOY_CAUSED_CORRUPTION: RECORDED_DEPLOY_CAUSED_CORRUPTION,
     RECORDED_ACCELERATOR_HETEROGENEITY: RECORDED_ACCELERATOR_HETEROGENEITY,
     RECORDED_FLAG_REVERT_LEAVES_A_FLAP: RECORDED_FLAG_REVERT_LEAVES_A_FLAP,
     RECORDED_STATE_DIVERGENCE: RECORDED_STATE_DIVERGENCE,
     RECORDED_UNDATED_STATE_DIVERGENCE: RECORDED_UNDATED_STATE_DIVERGENCE
 }
+
+# The deployment a scenario's case stages in the repository double, for the
+# scenarios whose case stages one. Staged as each is walked rather than all at
+# boot, because four of them say `main` holds their revision and a branch's head
+# reaches back through one history.
+DEPLOYED_FOR: Final[dict[str, DeploymentPair]] = {
+    "bad-deployment": THE_AVERAGE_SLOWED,
+    "cache-misconfigured": THE_CACHE_PORT_MOVED,
+    "half-finished-rollout": THE_CACHE_ENTRY_RESHAPED,
+    "control-plane-unreachable": THE_MONTH_BOUNDARY_MOVED,
+    "monitoring-blind-spot": THE_METRICS_PORT_RENAMED,
+    "monitoring-configuration-drift": THE_PORTS_NAMED_FOR_THEIR_PROTOCOL,
+    RECORDED_OUTPUT_QUALITY_DEGRADATION: THE_CATEGORISER_UPGRADED,
+    RECORDED_DEPLOY_CAUSED_CORRUPTION: THE_MONTH_STOPPED_BEING_CARRIED
+}
+
+# Every double the e2e suite empties between cases, but the walk's model, which
+# holding the next walk empties. Each keeps what a walk left in it - a fix's
+# branch, a message posted, an answer never asked for - and a second walk of the
+# same scenario would otherwise find the first one's branch already there.
+_EMPTIED_BETWEEN_WALKS: Final = (
+    GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
+    INTENT_ANTHROPIC_DOUBLE_BASE_URL,
+    SLACK_DOUBLE_BASE_URL,
+    GITHUB_DOUBLE_BASE_URL
+)
+
+# What the page is told ended each walked incident. A conflict is a resolution
+# refused because the incident has already ended for its own reason - withdrawn,
+# disproven - which is the end being asked for anyway.
+_WHY_IT_WAS_RESOLVED: Final = "The replaying stack put the Target Environment back after the walk."
 
 # How often the shop and the walk are looked at. Often enough that a staged
 # scenario's walk is let go at once, rarely enough that looking costs nothing.
@@ -145,12 +215,20 @@ def replay_what_the_console_stages() -> None:
             continue
 
         print(f"  [{scenario}] staged - Argus walks it on recording [{recording}].", flush=True)
+        deployed = DEPLOYED_FOR.get(scenario or "")
+        if deployed is not None:
+            the_deployment_was_staged(deployed)()
         the_held_model_answers_from(recording)()
-        _until_the_walk_has_stopped()
+        unasked = _until_the_walk_has_stopped()
+        _every_walked_incident_was_resolved()
         the_target_environment_was_put_back()
+        _every_double_was_emptied()
         every_scenario_draws_its_recorded_world()
         the_model_is_held()()
         last_seeded_at = _the_shops_seed()[1]
+        if unasked:
+            print(f"  [{scenario}] left its recording: it stopped with [{unasked}] "
+                  f"recorded answers never asked for.", flush=True)
         print(f"  [{scenario}] walked. Stage the next.", flush=True)
 
 
@@ -164,23 +242,66 @@ def _the_shops_seed() -> tuple[str | None, str | None]:
     return status.get("active_scenario"), status.get("seeded_at")
 
 
-def _until_the_walk_has_stopped() -> None:
-    """Waits until the model has given every answer loaded for the walk, and no
-    run is waiting or being walked.
+def _until_the_walk_has_stopped() -> int:
+    """Waits until no run is waiting or being walked, once the walk has been
+    seen going or has taken every answer loaded for it - and answers how many
+    of those answers it never asked for.
 
-    Both, because neither says it alone: a run settles only after its last
-    answer, and before the alert lands there is no run yet to be unsettled.
+    Not on the answers alone: a walk that leaves its recording asks other
+    questions, ends on whatever it was answered, and leaves the rest queued for
+    ever. Nor on the runs alone: before the alert lands there is no run yet to
+    be unsettled.
     """
-    while _answers_still_queued() or _runs_still_going():
+    seen_going = False
+
+    while True:
+        going = _runs_still_going()
+        unasked = _answers_still_queued()
+
+        if going:
+            seen_going = True
+        elif seen_going or not unasked:
+            return unasked
+
         time.sleep(_LOOK_EVERY_SECONDS)
 
 
-def _answers_still_queued() -> bool:
+def _every_walked_incident_was_resolved() -> None:
+    """Resolves every incident a walk left open, at the page's own door.
+
+    Each walk's world is put back once it has stopped, so whatever its incident
+    changed is gone - and a change Argus still records as standing holds its
+    subject, so the next walk to act on the same thing would be refused beside
+    it and leave its recording. Resolving is how a person tells Argus the
+    change is theirs now; it starts no walk and rewrites no postmortem, and the
+    incident stays on the page saying who ended it and why.
+    """
+    with psycopg.connect(DATABASE_URL) as conn:
+        still_open = [incident.id for incident in incidents.get_recent(conn)
+                      if incident.status.accepts_resolution()]
+
+    for incident_id in still_open:
+        response = httpx2.post(f"{ARGUS_PAGE}/incidents/{incident_id}/resolve",
+                               data={"note": _WHY_IT_WAS_RESOLVED},
+                               timeout=REQUEST_TIMEOUT_SECONDS)
+
+        if response.status_code != HTTPStatus.CONFLICT:
+            response.raise_for_status()
+
+
+def _every_double_was_emptied() -> None:
+    for double in _EMPTIED_BETWEEN_WALKS:
+        httpx2.post(f"{double}/double-control/reset",
+                    timeout=REQUEST_TIMEOUT_SECONDS).raise_for_status()
+
+
+def _answers_still_queued() -> int:
     response = httpx2.get(f"{ANTHROPIC_DOUBLE_BASE_URL}/double-control/state",
                           timeout=REQUEST_TIMEOUT_SECONDS)
     response.raise_for_status()
+    queued: int = response.json()["queued"]
 
-    return bool(response.json()["queued"])
+    return queued
 
 
 def _runs_still_going() -> bool:
