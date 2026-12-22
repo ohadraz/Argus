@@ -7,11 +7,11 @@ Orchestrator invocation, the FSM's status transitions, timeline auditing, and st
 persistence across the sub-agent graph (Investigator, Mitigation, Code-Fix,
 Postmortem) and the tier-gate node.
 ## Requirements
-### Requirement: `web_app` receives the alert webhook and invokes the Orchestrator in-process
+### Requirement: `web_app` receives the alert webhook and queues the incident for a worker
 The system SHALL expose an alert webhook endpoint on `web_app` (spec §7.9)
-that validates the incoming payload and calls the Orchestrator's entrypoint
-in-process (spec §7.1), which creates a new `Incident` row and enqueues the run
-of the graph for it. The endpoint SHALL answer as soon as the incident exists,
+that validates the incoming payload and hands it to the incident record's intake
+(spec §7.1), which creates a new `Incident` row and enqueues the run of the graph
+for it. The endpoint SHALL answer as soon as the incident exists,
 carrying its id, and SHALL NOT wait for the graph. The web process SHALL NOT
 invoke the graph at all: an incident is walked by a worker, so an investigation
 outlives the request that asked for it and the connection that delivered the

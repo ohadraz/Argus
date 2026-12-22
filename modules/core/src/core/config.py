@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from typing import Final, Self
+from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -572,8 +573,12 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
+        """The database, as one URL - the login percent-encoded, since a password
+        is whatever a deployment or its secret store chose, and an `@`, a `/` or
+        a space in it would otherwise be read as part of the address."""
         return (
-            f"postgresql://{self.database_user}:{self.database_password}"
+            f"postgresql://{quote(self.database_user, safe='')}"
+            f":{quote(self.database_password, safe='')}"
             f"@{self.database_host}:{self.database_port}/argus"
         )
 

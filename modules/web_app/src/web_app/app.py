@@ -399,7 +399,8 @@ def _an_alert(body: bytes,
               tracer: Tracer) -> dict[str, str | None]:
     """`web_app`'s only incident-domain entrypoint (spec §7.9): the sender's
     adapter reads the delivery into an `Alert` domain object, then the
-    Orchestrator's entrypoint is called in-process - never the raw payload.
+    incident record's intake is handed that object - never the raw payload -
+    and writes the incident with its walk queued for a worker.
 
     Answers as soon as the incident exists, with its id. The walk belongs to a
     worker: an investigation run here would hold this connection open for its

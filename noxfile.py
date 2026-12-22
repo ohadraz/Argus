@@ -921,6 +921,44 @@ def guard_compose_demo(session: nox.Session) -> None:
 
 
 @_a_session()
+def guard_compose_roles(session: nox.Session) -> None:
+    """
+    Registers `guard_compose_roles` as a nox session, i.e., runnable via
+    `uv run python -m nox -s guard_compose_roles`.
+    Fails if a process in the compose demos logs in as anything but its own
+    database role: a service of `compose/demo.yml` that runs a process and
+    does not say `DATABASE_USER: argus_<process>`, or does not take its password
+    from `<PROCESS>_DATABASE_PASSWORD`, or a process the schema job is handed
+    no password for under `x-database-logins`.
+
+    Each role is granted only what its process's code does, so a container
+    left on the owner's login - the `.env` default every service once shared -
+    would run with every grant there is and nothing would refuse it. The schema
+    job is the one service that runs as the owner, and the one handed every
+    password.
+    """
+    session.run("uv", "run", "python", "scripts/guard_compose_roles.py", external=True)
+
+
+@_a_session()
+def guard_spec_diagram(session: nox.Session) -> None:
+    """
+    Registers `guard_spec_diagram` as a nox session, i.e., runnable via
+    `uv run python -m nox -s guard_spec_diagram`.
+    Fails if a box of Argus in the spec's architecture diagram (section 6) is
+    not something the workspace has: a box the table under the diagram names
+    nothing for, a package that table names that `modules/` does not have, a
+    process `apps` does not start, or a row for a box no longer drawn.
+
+    Prose cannot fail, so a box drawn inside Argus with nothing behind it goes
+    unnoticed until somebody reads the drawing against the tree. Only the Argus
+    subgraph is held to this: the systems around it, and the production design
+    this course project does not build, are not Argus's to have.
+    """
+    session.run("uv", "run", "python", "scripts/guard_spec_diagram.py", external=True)
+
+
+@_a_session()
 def contract(session: nox.Session) -> None:
     """
     Registers `contract` as a nox session, i.e., runnable via `uv run python -m nox -s contract`.
@@ -2460,6 +2498,35 @@ _LOCAL_SERVICES: list[tuple[str, list[str], str | None]] = [
     )
 ]
 
+# The database role each Argus process logs in as, by its name above (spec
+# §14), with the development stack's password for it: the role's own name, as
+# the compose demos' is where `.env` sets none (`compose/demo.yml`). Each process
+# is handed its own role and password and no other; the schema job, which runs as
+# the owner, is handed every password, to let each role in. Spelled out rather
+# than read from `postgres.roles`, because this file is read before anything is
+# necessarily installed.
+_THE_ROLE_OF_EACH_PROCESS: Final = {
+    "read_mcp": "argus_read_mcp",
+    _THE_WRITE_TIER: "argus_write_mcp",
+    "web_app": "argus_web",
+    "worker": "argus_worker",
+    "memory": "argus_deliverer",
+    "index-catch-up": "argus_indexer",
+    "relay": "argus_relay",
+    "intent": "argus_intent_reader"
+}
+_THE_INDEXERS_ROLE: Final = _THE_ROLE_OF_EACH_PROCESS["index-catch-up"]
+_EVERY_ROLES_LOGIN: Final = {
+    f"{role.removeprefix('argus_').upper()}_DATABASE_PASSWORD": role
+    for role in _THE_ROLE_OF_EACH_PROCESS.values()
+}
+
+
+def _logged_in_as(role: str) -> dict[str, str]:
+    """The settings a process logs in to the database with, as `role`."""
+    return {"DATABASE_USER": role, "DATABASE_PASSWORD": role}
+
+
 # Where each process that asks a model anything is pointed, when the model is a
 # double: the walk at one, its grounding judge at another, the intent reader at
 # its own. A map rather than entries written out at each session, so that the
@@ -2549,7 +2616,11 @@ def _start_each_of(services: list[tuple[str, list[str], str | None]],
     """
     stand_ins = {name for name, _, _ in _THE_STAND_INS}
     for name, module_args, ready_url in services:
-        env: Mapping[str, str | None] | None = service_env.get(name)
+        role = _THE_ROLE_OF_EACH_PROCESS.get(name)
+        env: Mapping[str, str | None] | None = {
+            **(_logged_in_as(role) if role is not None else {}),
+            **(service_env.get(name) or {})
+        } or None
         token: str | None = None
         if name in stand_ins:
             env, token = _started_with_a_token(env)
@@ -2706,7 +2777,7 @@ def _run_against_the_stack(
         # schema, so none of them can be the one that has to start first.
         session.run(
             "uv", "run", "python", "-m", "apps.schema", *_DESTROYING_THE_SCHEMA,
-            env=_THE_SCHEMA_MAY_BE_DESTROYED, external=True
+            env=_THE_SCHEMA_MAY_BE_DESTROYED | _EVERY_ROLES_LOGIN, external=True
         )
         services = _the_services_for(
             slack_stands_in=slack_stands_in, github_stands_in=github_stands_in,
@@ -2730,7 +2801,7 @@ def _run_against_the_stack(
         # that.
         session.run(
             "uv", "run", "python", "-m", "apps.indexer", "--once",
-            external=True
+            env=_logged_in_as(_THE_INDEXERS_ROLE), external=True
         )
         _start_each_of(
             [service for service in services if service not in _THE_STAND_INS],

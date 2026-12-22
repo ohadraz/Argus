@@ -44,6 +44,7 @@ from core.models import (
     Undone,
 )
 from postgres.fencing import A_WORKER, THE_FENCE
+from postgres.roles import ProcessRole
 
 revision: str = "001"
 down_revision: str | None = None
@@ -1059,9 +1060,90 @@ $fencing$;
 """
 
 
+# Each process's role, and what it may do (`postgres.roles`). A role is created
+# unable to log in, and only where it is missing: roles belong to the server
+# rather than to the schema, so dropping the schema leaves them standing - with
+# no grant left, since a grant goes with its table - and this gives them back.
+#
+# Writes are granted statement by statement, as each process's code makes them,
+# and reads by what a process reads: the incident record is read whole by the
+# processes that tell its story - the web process, the worker, the relay and
+# the Intent Reader - and by nothing else. The read tier reads the index and the
+# write tier asks whether a run is still held, and neither writes a row.
+#
+# The schema itself is granted first: a schema created again by a drop grants
+# nobody but its owner the use of it. Advisory locks, the snapshot the relay
+# reads and the settings a worker's fence is said in need no grant at all.
+_ROLES_DDL_AS_WRITTEN = """
+DO $roles$
+DECLARE
+    role_name TEXT;
+BEGIN
+    FOREACH role_name IN ARRAY ARRAY[@@EVERY_ROLE@@] LOOP
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+            EXECUTE 'CREATE ROLE ' || quote_ident(role_name) || ' NOLOGIN';
+        END IF;
+
+        EXECUTE 'GRANT USAGE ON SCHEMA ' || quote_ident(current_schema())
+                || ' TO ' || quote_ident(role_name);
+    END LOOP;
+END
+$roles$;
+
+GRANT SELECT ON incident, hypothesis, action, incident_event, replay_log, postmortem,
+                executive_synopsis, fix_claim, exchange_rate, incident_run,
+                incident_reference, thread_message, event_cursor
+    TO @@WEB@@, @@WORKER@@, @@RELAY@@, @@INTENT_READER@@;
+
+-- Intake, ingestion, a person's ending and the push webhook.
+GRANT INSERT, UPDATE ON incident TO @@WEB@@;
+GRANT INSERT ON incident_reference, incident_run, incident_event, thread_message TO @@WEB@@;
+GRANT UPDATE ON action TO @@WEB@@;
+GRANT SELECT, INSERT, UPDATE ON repository_index TO @@WEB@@;
+
+-- The walk, its checkpoints and the record it files for long-term memory.
+GRANT UPDATE ON incident, incident_run, thread_message TO @@WORKER@@;
+GRANT INSERT, UPDATE, DELETE ON hypothesis TO @@WORKER@@;
+GRANT INSERT, UPDATE ON action TO @@WORKER@@;
+GRANT INSERT, DELETE ON incident_event, postmortem, executive_synopsis TO @@WORKER@@;
+GRANT INSERT ON replay_log, fix_claim, exchange_rate, incident_reference TO @@WORKER@@;
+GRANT SELECT, INSERT, UPDATE ON incident_memory TO @@WORKER@@;
+GRANT SELECT ON checkpoint_migrations TO @@WORKER@@;
+GRANT SELECT, INSERT, UPDATE ON checkpoints, checkpoint_blobs, checkpoint_writes TO @@WORKER@@;
+
+GRANT SELECT ON repository_index, repository_index_build TO @@READ_MCP@@;
+
+GRANT SELECT ON incident_run TO @@WRITE_MCP@@;
+
+-- What the relay posts, where it has got to, and the thread it posted in.
+GRANT INSERT ON incident_event, incident_reference TO @@RELAY@@;
+GRANT INSERT, UPDATE ON event_cursor TO @@RELAY@@;
+
+-- What a person wrote, read and answered.
+GRANT UPDATE ON thread_message TO @@INTENT_READER@@;
+GRANT INSERT ON incident_event, replay_log TO @@INTENT_READER@@;
+
+GRANT SELECT, UPDATE ON incident_memory TO @@DELIVERER@@;
+GRANT SELECT, INSERT, UPDATE ON incident_memory_delivery TO @@DELIVERER@@;
+
+GRANT SELECT, INSERT ON repository_index TO @@INDEXER@@;
+GRANT SELECT, INSERT, UPDATE ON repository_index_build TO @@INDEXER@@;
+
+-- The numbers an event and a replayed call are filed under.
+GRANT USAGE ON SEQUENCE incident_event_seq_seq
+    TO @@WEB@@, @@WORKER@@, @@RELAY@@, @@INTENT_READER@@;
+GRANT USAGE ON SEQUENCE replay_log_seq_seq TO @@WORKER@@, @@INTENT_READER@@;
+"""
+
+
 def _as_sql_literal(value: str) -> str:
     """`value` as an SQL string literal, any quote in it doubled."""
     return "'" + value.replace("'", "''") + "'"
+
+
+def _as_sql_identifier(value: str) -> str:
+    """`value` as an SQL identifier, quoted, any quote in it doubled."""
+    return '"' + value.replace('"', '""') + '"'
 
 
 def _as_sql_list(values: Sequence[str]) -> str:
@@ -1127,11 +1209,15 @@ _FENCING_DDL: Final = _spliced(_FENCING_DDL_AS_WRITTEN, {
     "@@RUN_LOST@@": _as_sql_literal(RUN_LOST_SQLSTATE),
     "@@RUNNING@@": _as_sql_literal(RunState.RUNNING)
 })
+_ROLES_DDL: Final = _spliced(_ROLES_DDL_AS_WRITTEN, {
+    "@@EVERY_ROLE@@": _as_sql_list(tuple(ProcessRole)),
+    **{f"@@{role.name}@@": _as_sql_identifier(role) for role in ProcessRole}
+})
 
 
 def upgrade() -> None:
     """Every table, in one transaction: Argus's, LangGraph's, then the fence
-    over all of them.
+    over all of them, and each process's role granted what it may do.
 
     `op.execute` of the SQL rather than a run of `op.create_table` calls: the
     comments are the argument for half the columns in this system, and
@@ -1140,6 +1226,7 @@ def upgrade() -> None:
     op.execute(_DDL)
     op.execute(_LANGGRAPH_DDL)
     op.execute(_FENCING_DDL)
+    op.execute(_ROLES_DDL)
 
 
 def downgrade() -> None:
