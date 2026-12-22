@@ -5,14 +5,16 @@ workspace has.
 
 Section 6 of `docs/spec-and-architecture.md` draws Argus as boxes, and the table
 under the diagram names what each box is: the packages under `modules/` and the
-process whose root in `apps` starts it. The diagram once drew a Vault, a
-Backoffice and an email destination that never existed, and nothing noticed:
-prose cannot fail. This makes the drawing answerable to the tree, in both
-directions it can drift - a box the table does not name, a name the table gives
-that the workspace does not have - and a row for a box no longer drawn.
+process whose root in `apps` starts it. Prose cannot fail, so a box drawn
+inside Argus with nothing behind it goes unnoticed. This makes the drawing
+answerable to the tree, in both directions it can drift - a box the table does
+not name, a name the table gives that the workspace does not have - and a row
+for a box no longer drawn.
 
-The boxes outside Argus - the Target Environment, the real systems - are not
-Argus's to have, so only the `Argus` subgraph is read.
+Only the `Argus` subgraph is read. The boxes outside it are not Argus's to
+have: the Target Environment, the real systems, and the production design this
+course project does not build (Vault, the Backoffice, email), which the spec
+draws in a subgraph of its own.
 """
 import re
 import sys

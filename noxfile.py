@@ -930,9 +930,10 @@ def guard_spec_diagram(session: nox.Session) -> None:
     nothing for, a package that table names that `modules/` does not have, a
     process `apps` does not start, or a row for a box no longer drawn.
 
-    Prose cannot fail, so the diagram drew a Vault, a Backoffice and an email
-    destination for as long as nobody read it against the tree. Only the Argus
-    subgraph is held to this: the systems around it are not Argus's to have.
+    Prose cannot fail, so a box drawn inside Argus with nothing behind it goes
+    unnoticed until somebody reads the drawing against the tree. Only the Argus
+    subgraph is held to this: the systems around it, and the production design
+    this course project does not build, are not Argus's to have.
     """
     session.run("uv", "run", "python", "scripts/guard_spec_diagram.py", external=True)
 
