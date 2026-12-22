@@ -6,7 +6,7 @@ compiled graph at import time's first call and pulls the whole of langgraph in
 with it; anything importing it can run an incident, and a web process that can
 run an incident eventually does.
 
-The split is therefore the point rather than tidiness, and it is now a package
+The split is therefore the point rather than tidiness, and it is a package
 boundary rather than a convention: `web_app` depends on this package and not
 on `orchestrator`, so langgraph is never installed in the web process at all.
 What walks is the worker's, in its own process.
@@ -49,9 +49,10 @@ def start_incident(alert: Alert,
                    publisher_for: PublisherFor,
                    trace_context: Mapping[str, str] = incidents.NO_TRACE_CONTEXT,
                    enqueue: Enqueue = runs.enqueue) -> str:
-    """The Orchestrator's entrypoint (spec §7.1): creates the `Incident` row
-    and puts its walk in line - or, for a rule whose incident is still open or
-    a firing an incident already holds, answers with that incident - called by
+    """The incident record's intake (spec §7.1): creates the `Incident` row
+    and puts its walk in line for the Orchestrator's worker - or, for a rule
+    whose incident is still open or a firing an incident already holds,
+    answers with that incident - called by
     `web_app` (§7.9) with a normalized `Alert` domain object - never a
     vendor's raw payload.
 

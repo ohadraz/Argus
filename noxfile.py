@@ -921,6 +921,23 @@ def guard_compose_demo(session: nox.Session) -> None:
 
 
 @_a_session()
+def guard_spec_diagram(session: nox.Session) -> None:
+    """
+    Registers `guard_spec_diagram` as a nox session, i.e., runnable via
+    `uv run python -m nox -s guard_spec_diagram`.
+    Fails if a box of Argus in the spec's architecture diagram (section 6) is
+    not something the workspace has: a box the table under the diagram names
+    nothing for, a package that table names that `modules/` does not have, a
+    process `apps` does not start, or a row for a box no longer drawn.
+
+    Prose cannot fail, so the diagram drew a Vault, a Backoffice and an email
+    destination for as long as nobody read it against the tree. Only the Argus
+    subgraph is held to this: the systems around it are not Argus's to have.
+    """
+    session.run("uv", "run", "python", "scripts/guard_spec_diagram.py", external=True)
+
+
+@_a_session()
 def contract(session: nox.Session) -> None:
     """
     Registers `contract` as a nox session, i.e., runnable via `uv run python -m nox -s contract`.

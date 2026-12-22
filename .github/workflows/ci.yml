@@ -48,6 +48,7 @@ jobs:
           uv run python scripts/run_sessions_together.py
           guard_layering guard_e2e_boundary guard_module_docstrings
           guard_exports guard_written_columns guard_recordings guard_compose_demo
+          guard_spec_diagram
 
   # Whether the fixes Code-Fix proposed actually work, decided by the Target
   # Service's own tests rather than by a model or a threshold: each recorded

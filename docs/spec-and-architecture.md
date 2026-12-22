@@ -9,7 +9,7 @@
 
 Production systems generate more alerts than humans can triage. Today an on-call engineer reads the alert, correlates it with recent changes (deploys, flags, config), forms a hypothesis, mitigates, finds root cause, fixes it, and documents it - slow and inconsistent across engineers.
 
-**Argus** receives an alert via webhook and runs this workflow autonomously: investigate, mitigate what it is pre-authorised to mitigate, propose a code fix, report status live (Slack/email), and produce a postmortem once resolved - escalating to a human when it can name no cause or has nothing left it may try.
+**Argus** receives an alert via webhook and runs this workflow autonomously: investigate, mitigate what it is pre-authorised to mitigate, propose a code fix, report status live in Slack, and produce a postmortem once resolved - escalating to a human when it can name no cause or has nothing left it may try.
 
 Argus is not "a chatbot with tools": it reasons under uncertainty, takes real actions against production, tracks its own hypothesis history to avoid repeating failed attempts, and knows when to stop and hand off.
 
@@ -57,12 +57,12 @@ Argus runs against a self-contained **Target Service and Target Environment** th
 4. **Every external integration is a port with a swappable adapter.** Where a standard exists, the adapter implements it; otherwise Argus defines its own minimal interface and ships one adapter for the demo.
 5. **Tests are a human-owned contract; code is what AI coding agents write against it.** This boundary is enforced structurally, not by convention.
 6. **Everything is replayable.** Every external call (LLM, tool, MCP) is logged to `REPLAY_LOG` (§11.1) with enough detail to replay deterministically, so benchmark runs don't re-spend tokens or re-hit real systems.
-7. **HTTP is a boundary concern, not a domain concern.** All external HTTP (webhook, incident view, config API) is owned by one module, the Web Application (§7.9). Every other module - including the Orchestrator - is reached only as an in-process call.
+7. **HTTP is a boundary concern, not a domain concern.** All HTTP from outside Argus (the webhooks and the incident view) is owned by one module, the Web Application (§7.9). No other module is reached from outside: the Orchestrator is walked by a worker from the queue the Web Application's intake fills (§7.1), the tool servers answer only Argus's own clients (§12.1), and everything else is an in-process call.
 8. **What Argus did is recorded as it happens.** Components publish typed incident events as they work - an agent invoked, a retrieval requested and what it returned, an onset detected, a hypothesis formed, an action taken, a status changed - and one subscriber persists them per incident, in order (§11.1), leaving the single-writer rule (§7.1) intact. A publisher is one injected collaborator, publishing cannot fail the work it describes, and every reader of what an incident did (§7.7) reads that stream rather than re-deriving the story from its conclusions.
 
 ## 5. Terminology
 
-- **Argus** - the system itself: the Web Application (`web_app`, its only HTTP surface, §7.9), the Orchestrator and the parts it delegates to, the incident view `web_app` serves, the Backoffice, and the tool servers connecting them to the outside world.
+- **Argus** - the system itself: the Web Application (`web_app`, the only surface reached from outside it, §7.9), the Orchestrator and the parts it delegates to, the incident view `web_app` serves, and the tool servers connecting them to the outside world.
 - **Target Service** - the app Argus watches: a real, small, runnable app in its own repo (`argus-target-service`), with real feature-flag checkpoints and a real test suite.
 - **Target Environment** - everything the Target Service is wired to for a given deployment: flag backend, metrics backend, deployed-commit state. Self-hosted instances for the demo; nothing about Argus changes if these are swapped for real infra later (§12).
 - **Scenario control** - a Target Service module that seeds a known incident cause (or none) and reactively decides whether the anomaly is resolved, used by both a demo UI and the benchmark harness (§15.2).
@@ -75,7 +75,6 @@ There's no separate "Sandbox" - what might informally be called that is just the
 flowchart LR
     subgraph Real["Real external systems (configured, not hardcoded)"]
         SLK[Slack workspace]
-        MAIL[Email recipients]
         GH[argus-target-service repo]
     end
 
@@ -95,12 +94,11 @@ flowchart LR
         MEMORY[Deliverer - fills long-term memory]
         PG[(Postgres)]
         QDRANT[(Qdrant)]
-        VAULT[(HashiCorp Vault)]
-        BO[Backoffice]
     end
 
     TS -->|webhook on alert| WEB
-    WEB -->|invoke entrypoint, in-process| ORCH
+    WEB -->|the incident, its run queued| PG
+    PG -->|a queued run, claimed by a worker| ORCH
     ORCH <--> AGENTS
     AGENTS <--> MCPS
     MCPS -->|HTTP: fetch log| TS
@@ -111,22 +109,32 @@ flowchart LR
     RELAY -->|posts what a human hears| SLK
     INTENT -->|classifies what was written, offers| PG
     INTENT -->|who a person is| SLK
-    RELAY -->|postmortem, exec summary| MAIL
     ORCH -->|similar past incidents| QDRANT
     MEMORY -->|what was tried, and what it was worth| QDRANT
     MEMORY -->|reads what walks filed| PG
     MCPS -->|nearest passages| QDRANT
     ORCH <--> PG
     RELAY -->|reads the event log| PG
-    MCPS -.->|read secrets| VAULT
-    WEB <--> PG
-    BO -.->|register config| WEB
-    BO -.->|writes secrets| VAULT
+    WEB <-->|reads the incident record, writes what webhooks deliver| PG
 ```
 
-**Backend:** `web_app` as the single HTTP entrypoint (§7.9), the Orchestrator + its delegates (in-process), Postgres for incident state, Qdrant for long-term memory (§11.2) and the repository index (§11.5), and the Target Environment (flags, metrics, logs).
+Each box of Argus is packages of the workspace (§20.2) and, where it runs, the process whose root in `apps` starts it (§20.1):
 
-**Frontend:** the incident view the Web Application serves (§7.7) plus a separate Backoffice admin surface (§7.8, §14) - neither reaches Postgres or Qdrant with SQL of its own.
+| Box | Packages | Process |
+|---|---|---|
+| web_app | `web_app`, `incident_record` | `apps.web` |
+| Orchestrator - LangGraph | `orchestrator` | `apps.worker` |
+| Delegates - two agents among them | `investigation_agent`, `mitigation`, `codefix_agent`, `postmortem_writing` | `apps.worker` |
+| MCP tool servers | `read_mcp_server`, `write_mcp_server` | `apps.read_mcp`, `apps.write_mcp` |
+| Relay - follows the event log | `communication` | `apps.relay` |
+| Intent Reader - understands what people write | `message_intent` | `apps.intent_reader` |
+| Deliverer - fills long-term memory | `incident_memory` | `apps.deliverer` |
+| Postgres | `postgres`, `incident_record` | - |
+| Qdrant | `vector_store_qdrant` | - |
+
+**Backend:** `web_app` as the single entrypoint from outside (§7.9), whose intake writes the incident and queues its walk; a worker that claims the run and walks the Orchestrator and its delegates in-process (§7.1); Postgres for incident state, Qdrant for long-term memory (§11.2) and the repository index (§11.5), and the Target Environment (flags, metrics, logs). Configuration and credentials come from each process's environment (§14).
+
+**Frontend:** the incident view the Web Application serves (§7.7), which reads through the incident record's roles and holds no SQL of its own. There is no admin surface: nothing about how Argus is configured is changed through Argus.
 
 ## 7. Component Architecture
 
@@ -134,7 +142,7 @@ flowchart LR
 
 A **LangGraph `StateGraph`** whose nodes are the delegates below; typed state (`IncidentState`, Pydantic) mirrors the Postgres schema (§11.1). Edges are conditional functions implementing the incident FSM (§10) - the graph defines the legal transitions, and code picks among them from what the delegates found; no model chooses an edge. LangGraph's Postgres checkpointing gives incident-level durability for free: on restart it resumes from the last checkpoint. The state's work is grouped by what it is about - the candidates and which is under test, what each round reads afresh, what the rounds have learnt, the action in flight, and how the search for a mitigation ended, as one of its endings - and no group has a default, so a checkpoint that lacks one fails to load rather than resuming with an empty walk, and its run is settled as any run that fails before an ending is. A worker taking an incident up marks it with the shape its release saves a walk's state in (`WALK_STATE_SHAPE`, kept as `INCIDENT.walk_shape`), before it reads the state or the walk does anything, and the mark is never lowered: a worker that meets an incident walked in a later shape than it knows leaves it as it is for a worker of the newer release (`NewerShape`, §11.1), where reading it would fail at a word it does not know, or drop a field it does not know and save the walk back without it. The number goes up with every field the state gains or loses, every value one of them could not hold before, and every step the walk gains or renames. It guards an older worker from a newer state and not the other way round, since nothing brings an older state up before LangGraph loads it: a new field has a default unless a walk saved without it is meant to fail, a value is taken away only once no saved walk can hold it, and a step is renamed or taken away only once no saved walk can be waiting at it. A walk waiting at a step its worker's graph does not have is one LangGraph returns from having run nothing, so a walk that returns with its incident at no ending fails its run, and a person is given the incident, rather than the run being settled as finished.
 
-No HTTP surface of its own. `web_app` (§7.9) calls its intake in-process after validating the webhook, and that call creates the incident and queues its walk; the graph itself is invoked by a **worker process**, which takes queued runs one at a time. An investigation therefore outlives the request that announced it - it survives the caller hanging up, and it survives `web_app` restarting - which is what makes the checkpointing above worth having: a run whose worker stopped is claimed by the next one and continues from the state already recorded, rather than beginning again.
+No HTTP surface of its own, and no intake either. `web_app` (§7.9) hands a validated alert to the incident record's intake (`incident_record.intake`), which creates the incident and queues its walk in one transaction; the graph itself is invoked by a **worker process**, which takes queued runs one at a time. The intake lives outside the Orchestrator so that the process receiving alerts never installs the graph, and so cannot walk an incident even by accident. An investigation therefore outlives the request that announced it - it survives the caller hanging up, and it survives `web_app` restarting - which is what makes the checkpointing above worth having: a run whose worker stopped is claimed by the next one and continues from the state already recorded, rather than beginning again.
 
 A run is claimed with a lease. One worker walks a given incident, a second finds nothing to take, and a run whose holder stopped renewing becomes claimable again - resumed from the incident's checkpoint at the node it stopped in, never walked from the start - and inside the mitigation node, from the step its action's row records, each step read back from the estate before anything is written again (§11.1). A walk the model could not answer for now - a rate limit, an overload, a server error, a dropped connection, but not the spending cap on the model's API - is requeued the same way, to be taken again after a minute and then five, three tries in all: the incident stays where the walk had taken it, and nothing is put back. A withdrawal ends the wait at once, since putting back what the walk changed asks nothing of what the walk was waiting for; a resolution keeps it, since the write-up that follows needs the model. A walk that meets a row written by a newer Argus (§11.1) is requeued the same way: during an upgrade workers of both releases claim runs, and the newer one reads what the older cannot. A put-back that meets one is requeued so too, and keeps its wait though the incident is withdrawn. Any other failure - an incident whose row nobody can read among them - and the last try, is recorded against its run with the reason, so an incident nobody is working on is distinguishable from one still being investigated - except a last try that reaches the write-up or the synopsis, where a model out of reach ends that step rather than the run: the incident gets its postmortem, saying what it fell short of and why, and its synopsis, without an overview and saying why (§7.6) - or one on which Code-Fix cannot reach the model, or meets a fix claim a newer Argus wrote, where the step says the fix could not be proposed and the walk goes on to the write-up. Before the walk reached an ending, the incident is also escalated and its changes put back; after an ending of the walk's own - the write-up failing on a mitigated incident - it is left as the walk left it.
 
@@ -143,7 +151,6 @@ Every claim moves the run's epoch on, and a worker writes only for the claim it 
 A step's writes stand or fall with its checkpoint. LangGraph checkpoints a step once it returns, so a step interrupted - a worker that stopped inside it, or a model it could not reach - runs again from its start, and what it wrote the first time it would write again. So every step is numbered (`IncidentState.steps`, counted by the wrapper every node runs in and carried in the checkpoint), every line it publishes and every candidate it forms carries its number, and a step about to run first takes back what its interrupted attempt wrote under the same number. It does so after asking whether a person has ended the incident and just before the node runs, so a step that ending stops keeps its interrupted attempt's account - the change it made, or the write-up stored beside its line. What is taken back is the account and the candidates. An action's claim is kept, since it is a change in the world the step resumes from (§11.1), and so is Code-Fix's claim of its fix, and so are the calls already paid for. Long-term memory's filing and a lead's weighing are written over by the second attempt. The postmortem and the synopsis are one row per incident, replaced by a second attempt. Code-Fix's step is taken back like every other: its branch and draft pull request are changes in the world, so it claims its fix before writing either (§7.4), and a second attempt writes the claimed fix again rather than asking the model for another patch the branch would refuse - finding the branch and the pull request the first attempt made, and saying so in its own line. Where anything was taken back, the step says so in the same write (`step-run-again`), opening the second attempt's account: the page reads that account alone, and a thread that already heard the first attempt hears why the step is told again (§7.5).
 
 Responsibilities:
-- Create the `Incident` row and queue its run, called by `web_app`.
 - Walk a claimed run's graph, in the worker, and record how the run ended.
 - Run the tier-gate node (§13) before any mutating tool call reaches an MCP server.
 - Own the escalation decision (the round budget, and whether the investigation named anything left to try).
@@ -232,7 +239,7 @@ Nothing in the walk tells anybody anything. Every agent publishes what it does a
 
 The event log is a transactional outbox. Every event is written on the connection its decision is written on, inside a savepoint, so an event exists exactly when the thing it describes does - and the relay is the polling publisher over it, keeping a durable cursor of its own. Delivery is at-least-once: the cursor moves only past a line that landed, so a relay restarted mid-incident repeats at most one message and loses none. It runs as its own process, because a worker walking an incident is busy for minutes at a time and a relay sharing that process would go quiet exactly while an incident was most worth hearing about.
 
-Which lines reach a person is a policy over event kinds, stated in registers a destination translates rather than in any destination's own vocabulary. What Argus found, changed and concluded is *followed* - it reaches whoever chose to follow that incident. How an incident opened and how it ended is *announced*, addressed to everyone including the people who never opened it. The write-up it leaves behind is *filed*, where write-ups are kept. The reading it did to get there is unsaid: forty log lines read is a fact about method, and a channel carrying it would bury the four lines that matter. Slack reads those as a channel message, a reply in the incident's own thread, and a message in the postmortem channel; email reads the same three as a send, a digest and an attachment. What the Investigator made of a lead (§7.2) is followed, so the person who wrote it is answered in the thread they wrote in. A step of the walk run again (§7.1) is followed too: the thread may already carry the interrupted attempt's lines, which the page no longer shows and a channel cannot unsay, so the line saying the step is run again comes before the second attempt's, and the thread hears why the step is told twice. An incident's thread is whatever Slack called its first message, remembered against the incident so that a conversation can be found again twenty minutes later by another process.
+Which lines reach a person is a policy over event kinds, stated in registers a destination translates rather than in any destination's own vocabulary. What Argus found, changed and concluded is *followed* - it reaches whoever chose to follow that incident. How an incident opened and how it ended is *announced*, addressed to everyone including the people who never opened it. The write-up it leaves behind is *filed*, where write-ups are kept. The reading it did to get there is unsaid: forty log lines read is a fact about method, and a channel carrying it would bury the four lines that matter. Slack, the one destination, reads those as a channel message, a reply in the incident's own thread, and a message in the postmortem channel; a second destination would read the same three registers in words of its own, and the policy would not change. What the Investigator made of a lead (§7.2) is followed, so the person who wrote it is answered in the thread they wrote in. A step of the walk run again (§7.1) is followed too: the thread may already carry the interrupted attempt's lines, which the page no longer shows and a channel cannot unsay, so the line saying the step is run again comes before the second attempt's, and the thread hears why the step is told twice. An incident's thread is whatever Slack called its first message, remembered against the incident so that a conversation can be found again twenty minutes later by another process.
 
 Slack refusing is an ordinary outcome of talking to Slack rather than an error in the walk, and no refusal can fail an incident. A throttle or a workspace that did not answer says nothing about the message, so the line keeps its place and is said on a later pass. Any other refusal - a renamed channel, a revoked token - will say the same thing on every pass, so the line is recorded on the incident's own timeline as one that never arrived, and passed over: a relay waiting for a channel to come back would go silent about everything behind it.
 
@@ -314,23 +321,24 @@ A history view lists past incidents newest first, reached by navigation from eve
 
 The view holds no incident-domain logic: it decides how something is displayed, never what it means. It reads through the incident record's roles (§11.1) and writes no SQL of its own, and it exposes nothing that can change an incident - reading what Argus did must not be able to alter it.
 
-### 7.8 Backoffice
+### 7.8 Configuration
 
-A minimal admin UI, its own module, for editing `INTEGRATION_CONFIG` (§11.3): Slack workspace/channel routing, postmortem/exec-summary recipients, and the adapter configs (git, flags, metrics, logs) - per deployment environment. Each adapter config renders as a structured form matching that adapter's schema, not raw JSON. Secrets referenced here are never stored here (§14).
+Argus is configured by its processes' environment, and by nothing else: no table, no admin screen, and no agent can change how it is configured. Two kinds of settings are read there. `Settings` (`core`) is Argus's own, and names no vendor - budgets, windows, where its database and tool servers are. Each adapter declares what its vendor needs on `AdapterSettings` - the address it reaches, the credential it holds (§14), the names in its vendor's catalogue - so swapping a vendor is an adapter and a root edited, never the kernel's schema. A process's root (§20.1) reads both once, as the process starts, and hands everything below it the slice it reads (`SettingsSlice`): a consumer names the fields it uses, so a process that cannot change anything does not hold the credential that could. Settings are frozen once read, because a value that could be edited on the way down would be a second way to configure Argus that nothing declares. A change is a restart.
+
+Where Argus reports is configured the same way. The chat platform is the only destination, and its three places are named for their use: the war room an incident is reported in, the channel its postmortem is delivered to (the war room when none is named), and who is sent the executive synopsis (§7.5). Their values are the chat platform's settings, since an address is in its vendor's terms - a Slack channel or member id.
 
 ### 7.9 Web Application (`web_app`)
 
-The single HTTP-facing surface for Argus. No other module listens on a network port or parses HTTP; everything past its boundary is a plain function call.
+The only surface of Argus reached from outside it. The tool servers listen too, but only for Argus's own clients (§12.1); everything past this boundary is a plain function call, or a run queued for a worker.
 
-Exposes six endpoint groups:
-- **Alert webhook** - receives an alert POST on the route of the sender that sent it (`/webhooks/alerts/<sender>`; `/webhooks/alerts` with no name is the first sender's, Grafana's), has that sender's adapter read the bytes that arrived into Argus's own `Alert` domain object, then calls the Orchestrator's intake in-process with that object - never the raw payload (§25). A route no sender is named by is not found. It answers as soon as the incident exists, with the incident's id: the investigation is queued for a worker (§7.1) rather than run here, so a caller is never held open for the length of one, and `web_app` cannot reach the graph at all. The normalized alert carries a vendor-neutral reference to the rule that fired; Grafana's payload has no field for it, so its adapter reads the rule's uid out of the link to the rule every alert carries (`generatorURL`) - the segment after `/alerting/`, past a `grafana/` source segment where there is one. A webhook reporting only resolutions opens nothing: whether a rule has stopped firing is read from the rule (§7.3), never inferred from a notification that can be batched or lost. A firing of a rule whose incident for the same service is still open joins that incident rather than opening a second one; a rule watching several services pages for each, and each is an incident of its own. A firing is named by the alert's fingerprint and the instant it began firing, so the same rule firing again after it stopped is a new firing, while a notification an alerting stack re-sends for as long as one lasts is the same one. A notification about a firing an incident already holds joins the newest incident of the service holding it, whatever that incident's status - the outage it reports is the one already written about - except an incident that ended mitigated, which a still-firing alarm contradicts: that one opens a new incident.
+Exposes five endpoint groups:
+- **Alert webhook** - receives an alert POST on the route of the sender that sent it (`/webhooks/alerts/<sender>`; `/webhooks/alerts` with no name is the first sender's, Grafana's), has that sender's adapter read the bytes that arrived into Argus's own `Alert` domain object, then hands that object to the incident record's intake (§7.1) - never the raw payload (§25). A route no sender is named by is not found. It answers as soon as the incident exists, with the incident's id: the investigation is queued for a worker (§7.1) rather than run here, so a caller is never held open for the length of one, and `web_app` cannot reach the graph at all. The normalized alert carries a vendor-neutral reference to the rule that fired; Grafana's payload has no field for it, so its adapter reads the rule's uid out of the link to the rule every alert carries (`generatorURL`) - the segment after `/alerting/`, past a `grafana/` source segment where there is one. A webhook reporting only resolutions opens nothing: whether a rule has stopped firing is read from the rule (§7.3), never inferred from a notification that can be batched or lost. A firing of a rule whose incident for the same service is still open joins that incident rather than opening a second one; a rule watching several services pages for each, and each is an incident of its own. A firing is named by the alert's fingerprint and the instant it began firing, so the same rule firing again after it stopped is a new firing, while a notification an alerting stack re-sends for as long as one lasts is the same one. A notification about a firing an incident already holds joins the newest incident of the service holding it, whatever that incident's status - the outage it reports is the one already written about - except an incident that ended mitigated, which a still-firing alarm contradicts: that one opens a new incident.
 - **Incident view** - the pages of §7.7: the live page and the fragment it polls, the incident history, one incident's walk, and the postmortems, each also as a PDF, read through the incident record's roles (§11.1), each page at one moment: every read a page makes sees the incident as it was at the first, so a page is never torn between two moments - an action told in the story and missing from the walk. A line that names another incident - the closest match memory found, or the incident whose open change a claim was refused for - leads to that incident's page. Those pages are the only reader there is, so no JSON API sits beneath them.
-- **Configuration API** - serves the Backoffice: CRUD over `INTEGRATION_CONFIG` (§11.3).
 - **Push webhook** - receives GitHub's notification that the Target Service's repository has moved; the push source's adapter (§12) verifies the signature over the bytes that arrived before parsing any of them - refusing everything where the deployment set no secret - and reads the ref that moved and the commit it moved to, and this writes down that commit where the ref is the deployed branch of the indexed repository (§11.5). Nothing is indexed here: this process serves HTML without installing an embedding model, for the same reason the alert webhook does not walk an incident.
 - **On-call webhook** - receives the on-call platform's deliveries, verifies the signature over the bytes that arrived, and asks the platform's adapter (§12) what happened, in Argus's words. A person resolving the platform's incident resolves Argus's (§10); nothing else does. The delivery names the platform's incident and not Argus's, so it is matched here: the incidents already linked to it, and every incident holding one of the platform incident's alert keys (§11.1) whose life overlaps the page's - an alert group that fires again stamps its key on each incident it opens, and the page resolved is not about an incident that ended before it began. Each such incident is resolved, or refuses, on its own, and the link is recorded once found. Matched at the resolution rather than at intake, because the alert source pages the platform and Argus at the same moment and the platform's incident may not exist yet when Argus asks; by the time somebody resolves it, it does. An unverified delivery is refused, and a platform that cannot be read while matching is answered with a retryable failure, so the platform delivers again rather than losing the resolution. Everything else is accepted, an incident Argus never had included, and redelivery is harmless because a resolution moves the row at most once. With no on-call platform configured the endpoint does not exist. The platform reaches it only at a public address, which is the deployment's to provide (§19).
 - **Chat webhooks** - receive what the chat platform delivers: a reply in an incident's thread, and the press of an offer's button (`/webhooks/slack/events`, `/webhooks/slack/interactions`). Each is verified against the app's signing secret over the bytes that arrived, and refused when signed more than five minutes from now in either direction, before anything in it is parsed; the platform's adapter (§12) then parses what it was into Argus's words. A reply is matched to its incident by the thread it is in, and its message is written to the incident's conversation and its `PersonWrote` recorded in one transaction (§7.5a), keyed by Slack's own name for the message, so a delivery Slack retries is ingested once. A press finds the offer it answers on the message the offer was made on. Messages in threads Argus did not open, in no thread, edited, or posted by a bot are acknowledged and record nothing. A press ends the incident the way its offer offered - resolved or withdrawn (§10) - only when it is the offer's own person pressing; anybody else's press, a press with no offer behind it, a press on an offer that expired, and a press on an incident that no longer accepts what the offer offered change nothing, and are logged. With no chat platform configured the endpoints do not exist, and they too are reached only at a public address.
 
-`web_app` holds no incident-domain logic - only request validation and response shaping. It calls the Orchestrator's intake as an in-process dependency and reads/writes Postgres using schemas defined in `core` (§20.2).
+`web_app` holds no incident-domain logic - only request validation and response shaping. It depends on the incident record (§11.1) and not on the Orchestrator, so the web process never installs the graph: it starts an incident through the record's intake and reads and writes Postgres through the record's roles, with the schemas defined in `core` (§20.2).
 
 Normalizing the incoming alert is a boundary responsibility, not domain logic, and it sits behind a port like every other integration (§12): `AlertSource` (`alert_source`), one adapter per sender, each reached on a route of its own. A sender's payload shape is known by its adapter alone and never crosses into `web_app`'s routes, the Orchestrator or beyond. Senders are inbound and open-ended rather than a small set Argus chooses, which is why there is a port: each new sender is one more adapter behind the same question - a deterministic parser for a vendor whose shape is known, or the generic extraction §25 describes for one whose shape is not. Pushes arrive the same way, through `PushSource` (`push_source`).
 
@@ -761,27 +769,11 @@ Memory can be switched off, and with it off the system neither delivers records 
 
 Qdrant, in a collection of its own beside the repository index (§11.5) rather than a second vector store, and reached as the index is: through the vector store's ports, with the vendor known to one adapter (§12). The two corpora have nothing to do with each other - one is rewritten continuously as code moves, the other appended to once per incident - but at a few hundred records neither engine has a retrieval advantage worth measuring, and what remains is operational: one store to run, one adapter to keep, one service in the compose file.
 
-### 11.3 Configuration (Postgres)
+### 11.3 Configuration
 
-```
-INTEGRATION_CONFIG {
-    uuid id PK
-    jsonb git_config           -- git tools: repo URL, branch, etc.
-    jsonb flag_config          -- flag tools: adapter-specific (e.g. base URL)
-    jsonb metrics_config       -- metrics tools: adapter-specific (e.g. base URL)
-    jsonb log_config           -- log tools: adapter-specific (e.g. URL, shared path, or bucket/key)
-    text slack_war_room_channel      -- where an incident is reported (§7.5)
-    text slack_postmortem_channel    -- where its write-up is filed (§7.5)
-    jsonb postmortem_recipients      -- array of email addresses
-    jsonb exec_synopsis_slack_ids    -- Slack ids, members' and channels', the executive synopsis is sent to (§7.5)
-    jsonb vault_secret_paths         -- references only, never secret values; see §14
-    timestamp created_at
-    timestamp updated_at
-    text updated_by
-}
-```
+None of it is stored. How Argus is configured - which vendors answer its ports, where they are, where it reports - is read from each process's environment as the process starts (§7.8), and the database holds what Argus did, never how it was told to do it. A process that kept its configuration in a table it also served would be one whose behaviour a write could change while it ran; read once from the environment, a deployment's configuration is whatever started it, and no agent, request or tool can write to it.
 
-The four `*_config` blobs are opaque to `web_app`/Backoffice - each is parsed only by its own MCP server, per its own small schema (Design Principle 4, §4). This is what lets a second adapter (e.g. logs via shared filesystem or S3 instead of HTTP) be added without a schema migration. Edited by humans through the Backoffice, via `web_app`'s configuration API (§7.9); changes rarely, and no agent ever writes to it.
+What one adapter needs is that adapter's own settings, parsed by the adapter alone (Design Principle 4, §4), which is what lets a second adapter for a port - logs from a shared filesystem or S3 instead of over HTTP - be added without touching the kernel's settings or the schema.
 
 ### 11.4 Why relational for operational state
 
@@ -1192,11 +1184,9 @@ outside the declared set without human approval" as a hard, testable metric.
 
 ## 14. Secrets and Configuration
 
-**Secrets** (GitHub PAT, Slack bot token, Unleash admin token, Argo CD tokens, SMTP credentials, the on-call platform's read-only key and webhook secret) live in **HashiCorp Vault**. Each MCP server authenticates to Vault at startup (or per-request, for short-lived leases) and reads only its own secret path. Every write credential belongs to `argus-write-mcp` alone; `argus-read-mcp` is issued none of them, and reads only what its read paths require (e.g. the flag provider's evaluation token, which cannot change a flag, and the deployment platform's read-only account's, which cannot roll back) - so the tier boundary in §12.1 is enforced by credential possession as well as by code, a fifth guardrail layer (§13). In the code, each adapter with two tiers has a read side whose settings hold no field for the write credential, and the layering guard refuses the write side, and the settings that hold that credential, named anywhere but the adapter and the write tier's root.
+**Secrets** (the model provider's API key, the GitHub tokens, the Slack bot token and signing secret, the Unleash admin token, the Argo CD tokens, the on-call platform's read-only key and webhook secret, the alerting, revenue and HR platforms' keys, and the tracing service's) come from the process's environment, as every setting does (§7.8). None is committed: `.env` is a developer's own and ignored by git, and a deployment sets the variables itself. Each is a field of the settings of the adapter that uses it, read once by the root that builds that adapter, so a process holds only the credentials its own adapters need, and the database holds none.
 
-**Non-secret registration data** (repo, Slack workspace, email recipients, flag/metrics/log endpoints) lives in `INTEGRATION_CONFIG` (§11.3), edited by a human through the Backoffice (§7.8). The table stores **Vault paths**, never secret values - the database itself can't leak secrets. This gives real secrets management (not hardcoded, not committed to git, editable without redeploy) without an identity platform like Keycloak.
-
-**The Backoffice UI has no login.** Deliberate: it's a single-team, demo-scale admin surface, and adding auth (accounts, sessions, an identity provider) would spend course time on a concern orthogonal to the agent itself. It's not internet-exposed (§19) - access is via the same network boundary as the rest of the stack. Beyond a course project, Backoffice auth would need revisiting first.
+Every write credential belongs to the write side of its adapter, whose settings only `argus-write-mcp`'s root reads. Each adapter with two tiers has a read side whose settings hold no field for the write credential - `argus-read-mcp` reads the flag provider's evaluation token, which cannot change a flag, and the deployment platform's read-only account's, which cannot roll back - and the layering guard refuses the write side, and the settings that hold its credential, named anywhere but the adapter and the write tier's root. So the tier boundary of §12.1 holds in code whatever a process's environment carries: the read tier never reads a credential that changes anything. The demo's compose file hands every process the same `.env`; a deployment that wants the boundary held by possession as well gives each process only its own variables.
 
 ## 15. The Target Service
 
@@ -1485,14 +1475,14 @@ Built test-first, per unit of work:
 
 ### 18.3 AI coding agent test policy (Argus's own repo only)
 
-A policy about **building Argus itself**, unrelated to what Argus does at runtime. **The AI coding agent used to implement Argus (e.g. Claude Code) may never create, edit, or delete test code under `argus/modules/*`, `argus/benchmark/*`, or root `argus/tests/*`, nor anything under `argus/test_support/*` - the testkit every assertion runs through and the doubles the adapters are judged against (§20.2).** Proposed tests are presented as text/diff for a human to copy in manually - never written directly. This exists because the project is test-first (§18.2), and that division only holds if enforced.
+A policy about **building Argus itself**, unrelated to what Argus does at runtime. **The AI coding agent used to implement Argus (e.g. Claude Code) may never create, edit, or delete test code under `argus/modules/*` or root `argus/tests/*`, nor anything under `argus/test_support/*` - the testkit every assertion runs through and the doubles the adapters are judged against (§20.2).** Proposed tests are presented as text/diff for a human to copy in manually - never written directly. This exists because the project is test-first (§18.2), and that division only holds if enforced.
 
-Enforced in layers - narrower than originally envisioned:
+Enforced in layers:
 
 | Layer | Mechanism |
 |---|---|
-| Instruction file | A committed `AGENTS.md` at the repo root states the policy for any coding agent; per-module `AGENTS.md` files land as each module is scaffolded. |
-| Tool-level block (Claude Code) | `.claude/settings.json` + a `PreToolUse` hook hard-block Claude's `Write`/`Edit`/`NotebookEdit` from any `tests/` path (module-level and root) - the one real technical guarantee. Claude's `Bash`/`PowerShell` calls are **not** blocked, nor is any other AI tool or a human editing the repo directly - those rely on `AGENTS.md` and human vigilance only. |
+| Instruction file | A committed `AGENTS.md` at the repo root states the policy for any coding agent, over every module as well as the root. |
+| Tool-level block (Claude Code) | `.claude/settings.json` + a `PreToolUse` hook hard-block Claude's `Write`/`Edit`/`NotebookEdit` from any `tests/` path (module-level and root) and from `test_support/` - the one real technical guarantee. Claude's `Bash`/`PowerShell` calls are **not** blocked, nor is any other AI tool or a human editing the repo directly - those rely on `AGENTS.md` and human vigilance only. |
 
 This policy doesn't apply to Argus's own runtime Code-Fix agent (§7.4), which writes tests freely in the Target Service repo - different agent, different repo, and the opposite intent: here a human's tests are the specification a coding agent must not weaken, there the agent's test is the evidence its patch actually works.
 
@@ -1542,7 +1532,6 @@ flowchart TB
         QDRANT[(Qdrant<br/>long-term memory + repository index)]
         INDEXER[index catch-up<br/>keeps the repository index at the deployed commit]
         MEMORY[deliverer<br/>fills long-term memory from what walks filed]
-        BO[Backoffice]
     end
     subgraph TargetDeploy["Target Service + Target Environment - Docker Compose / Railway"]
         TS[Target Service]
@@ -1550,7 +1539,6 @@ flowchart TB
         OTELCOL[OTel Collector]
         PROM[Prometheus]
     end
-    VAULT[(HashiCorp Vault)]
 
     TS -->|webhook| WEB
     WEB -->|intake, queue| PG
@@ -1571,18 +1559,14 @@ flowchart TB
     INTENT -->|reads the event log, publishes offers| PG
     INTENT -->|who a person is| ExternalSlack
     ExternalSlack -->|replies and presses, at a public address| WEB
-    RELAY -->|SMTP| ExternalMail[Email]
     MCPS -->|Git ops| ExternalGH[GitHub]
     INDEXER -->|read the repository at a commit| ExternalGH
     ExternalGH -->|push webhook| WEB
     ExternalPD[PagerDuty] -->|resolution webhook, at a public address| WEB
     WEB -->|incident, alert keys, notes| ExternalPD
     WORKER -->|who responded, for the postmortem| ExternalPD
-    MCPS -.->|read secrets| VAULT
-    BO -.->|write secrets| VAULT
     TS --> UNLEASH
     TS -->|OTLP| OTELCOL --> PROM
-    BO --> WEB
 ```
 
 Every box is a process, started by its root in `apps` (§20.1), and every process ships an image of its own: one Dockerfile, `images/argus/`, built once per process with that process's extra of `apps` alone, so an image holds what its process runs and nothing else - the web process's no agent, the relay's no model. The schema job and the index's first pass are images too, run once and exited. The same images deploy as separate Railway/Fly services for the hosted demo. `core`, the Orchestrator and the agent packages have no box of their own: the Orchestrator and the delegates are installed by the worker's extra (`argus-apps[worker]`) and run in-process inside the worker, which takes runs off the queue the Web Application writes and serves no request; the web process's extra (`argus-apps[web]`) installs no agent, and the web process reaches only the incident record's intake.
@@ -1677,7 +1661,7 @@ Telemetry and the replay log (§11.1) answer different questions and hold differ
 
 ### 20.1 Approach
 
-A `uv` workspace covers `modules/*` (§20.2): the Orchestrator, Web Application, each delegate's package, each MCP server, the Backoffice, and `core` are each their own installable Python package with its own `pyproject.toml`, independently versioned. A root workspace `pyproject.toml` (`[tool.uv.workspace]`, members = `modules/*`) ties these together for local dev (`uv sync` installs everything editable) without forcing a shared version or deploy lifecycle; `uv`'s lockfile covers the whole workspace.
+A `uv` workspace covers `modules/*` (§20.2): the Orchestrator, Web Application, each delegate's package, each MCP server, and `core` are each their own installable Python package with its own `pyproject.toml`, independently versioned. A root workspace `pyproject.toml` (`[tool.uv.workspace]`, members = `modules/*`) ties these together for local dev (`uv sync` installs everything editable) without forcing a shared version or deploy lifecycle; `uv`'s lockfile covers the whole workspace.
 
 Independent *versioning* is true of every module; independent *deployment* is not - a process deploys as its own service, from an image built for it (§19), and a module never does. No module has a deployment image of its own: each is installed, through its process's extra of `apps` (below), into the processes that run it - `core` into every one, the Web Application's package into the web process, which reaches only the incident record's intake, and the Orchestrator, each delegate's package and each MCP *client* package into the worker, which walks the graph and so is the only process the delegates run inside (§7.1, §7.9). Their per-module CI (§18.4) still builds/tests them in isolation - what independent versioning buys even without independent deployment.
 
@@ -1718,8 +1702,9 @@ argus/
 │   └── spec-and-architecture.md   # this document
 ├── tests/                          # cross-module tests only, none touch a single module in isolation
 │   ├── integration/                 # multiple modules interacting in-process
-│   ├── contract/                    # an agent's exposed MCP tool schema still matches what the Orchestrator expects
-│   └── e2e/                         # full stack via docker-compose, real chaos scenarios end-to-end
+│   ├── contract/                    # each double against the party it stands in for, one directory per party
+│   ├── e2e/                         # full stack via docker-compose, real chaos scenarios end-to-end
+│   └── eval/                        # the evaluator (§21): scores the model's answers, pooled in eval/results/
 ├── test_support/                    # what the suites run on and nothing ships; off-limits to the coding agent (§18.3)
 │   ├── argus_testkit/               # Scenario, Assertion, all_of, eventually - the machinery every assertion runs through
 │   ├── anthropic_double/            # the Anthropic API, recorded and replayed
@@ -1744,7 +1729,7 @@ argus/
 │   ├── alert_source/                 # whoever sends alerts: the port, and one adapter per sender (Grafana)
 │   ├── push_source/                  # whoever says a repository moved: the port, and its one adapter (GitHub)
 │   ├── chat_platform/               # the chat platform's port and its one adapter (Slack): deliveries, signatures, names
-│   ├── web_app/                     # HTTP surface: alert, push, on-call and chat webhooks, incident view, config API
+│   ├── web_app/                     # HTTP surface: alert, push, on-call and chat webhooks, incident view
 │   ├── investigation_agent/
 │   ├── mitigation/                  # what to do about a cause, doing it, and putting a recorded change back
 │   ├── codefix_agent/
@@ -1754,18 +1739,14 @@ argus/
 │   ├── read_mcp_server/             # argus-read-mcp: log, metrics, flag-eval and code-search tools
 │   ├── read_mcp_client/             # typed client for argus-read-mcp, imported by consuming agents
 │   ├── write_mcp_server/            # argus-write-mcp: flag toggle, git revert/PR
-│   ├── write_mcp_client/            # typed client for argus-write-mcp, imported by consuming agents
-│   └── backoffice/                  # admin UI only - no HTTP of its own, calls web_app's config API
-└── benchmark/                       # scenario runner + evaluator harness, own pyproject.toml
-    ├── scenarios/
-    └── tests/
+│   └── write_mcp_client/            # typed client for argus-write-mcp, imported by consuming agents
 ```
 
 `argus-target-service` is a **separate repository entirely** - deliberately not part of this workspace (§15.1).
 
-Every module under `modules/*` follows the same shape (`src/<pkg>/`, `tests/`, `pyproject.toml`, its own `AGENTS.md`), which lets the CI gate in §18.4 be written once and applied uniformly via a matrix build.
+Every module under `modules/*` follows the same shape (`src/<pkg>/`, `tests/`, `pyproject.toml`), which lets the CI gate in §18.4 be written once and applied uniformly via a matrix build.
 
-Root `tests/` and `benchmark/` are separate concerns: `tests/` holds developer correctness tests spanning multiple modules (integration/contract/e2e - not covered by §18.4's per-module CI since they're cross-module); `benchmark/` is the scenario runner and evaluator (§21) grading Argus's behavior against seeded ground truth - an evaluation concern, not correctness testing. `benchmark/tests/` is the benchmark package's own unit tests, not to be confused with root `tests/`.
+Root `tests/` holds what spans modules, in two concerns. `integration/`, `contract/` and `e2e/` are developer correctness tests, not covered by §18.4's per-module CI since they are cross-module. `eval/` is the evaluator (§21), scoring Argus's behaviour against seeded ground truth and recorded fixes against the Target Service's own tests - an evaluation concern rather than correctness testing, marked `eval` and run by sessions of its own.
 
 ## 21. Evaluation & Benchmark Design
 
@@ -1840,7 +1821,7 @@ Where the window carries the series the paging rule evaluates (§16), that serie
 
 Label these clearly as **estimates with stated assumptions** in the postmortem - grade postmortems on whether assumptions are disclosed, not on numeric "accuracy" (there's no ground-truth dollar figure). A term that cannot be measured leaves the estimate absent with the reason stated, rather than defaulting to zero and reporting an incident that cost nothing.
 
-What the response itself cost is reported rather than estimated, as two measured figures: `engineer_minutes` and `tokens_spent`. `engineer_minutes` is person-minutes on the response clock, read from the on-call platform's own incident: each responder's own acknowledgement of it to its end, added together. That incident is the one linked to Argus's (§11.1), or else the one carrying a key the alert came in with whose life overlaps the incident's, recorded once found - never Argus's own id, which the platform has never heard of. Where none is found, nobody was paged and there are no minutes to report (§7.6). Where several are, the minutes are not reported rather than chosen between, and the document says it could not tell which page was this incident's; where one page covers other incidents of Argus's as well, the document says so beside the minutes, since the same response is then counted in each. It is **not** on the same clock as the incident's length, and the two sit beside each other on the page, so each says which clock it is on - person-minutes from acknowledgement to close against wall-clock minutes from onset to recovery. Unlabelled, a seven-minute outage beside 167 responder-minutes reads as an arithmetic error rather than as two different measurements. Two mistakes are ruled out by measuring it that way. The minutes before anyone acknowledged belong to nobody, so dating the response from the incident's own start charges to a person the time the incident spent waiting for one; and two people on an incident spend two people's time, so a single wall-clock span reports half of what the response cost. The number of responders is stored beside the figure, because the same total says something different shared between four people and spent by one, and the titles they held are stored with it - what they were, never who they were, since a postmortem naming individuals is a document about people and this one gets emailed.
+What the response itself cost is reported rather than estimated, as two measured figures: `engineer_minutes` and `tokens_spent`. `engineer_minutes` is person-minutes on the response clock, read from the on-call platform's own incident: each responder's own acknowledgement of it to its end, added together. That incident is the one linked to Argus's (§11.1), or else the one carrying a key the alert came in with whose life overlaps the incident's, recorded once found - never Argus's own id, which the platform has never heard of. Where none is found, nobody was paged and there are no minutes to report (§7.6). Where several are, the minutes are not reported rather than chosen between, and the document says it could not tell which page was this incident's; where one page covers other incidents of Argus's as well, the document says so beside the minutes, since the same response is then counted in each. It is **not** on the same clock as the incident's length, and the two sit beside each other on the page, so each says which clock it is on - person-minutes from acknowledgement to close against wall-clock minutes from onset to recovery. Unlabelled, a seven-minute outage beside 167 responder-minutes reads as an arithmetic error rather than as two different measurements. Two mistakes are ruled out by measuring it that way. The minutes before anyone acknowledged belong to nobody, so dating the response from the incident's own start charges to a person the time the incident spent waiting for one; and two people on an incident spend two people's time, so a single wall-clock span reports half of what the response cost. The number of responders is stored beside the figure, because the same total says something different shared between four people and spent by one, and the titles they held are stored with it - what they were, never who they were, since a postmortem naming individuals is a document about people and this one is posted where a whole channel reads it.
 
 The minutes are priced and the tokens are not, because only one of the two rates can be read from a source that publishes it. A responder's time meets the pay band of the title they hold, so the executive synopsis prices the postmortem's minutes by title: `responder_cost_estimate` is each title's minutes at the midpoint of its band, added up, with what they come to at the bottom and top of those bands stored beside it - a band is a range, and a midpoint kept alone would claim a precision the source does not have. The postmortem stores the minutes by title and never a price: it is read by the people it prices, and with the minutes beside it any amount is the band. The cost is stored and shown only in the executive synopsis, by title, and only to the people configured to receive it (§7.5, §7.6). Bands rather than salaries: a band belongs to a compensation level that job titles are assigned to, so the response is priced without any person's pay being read, and Argus's HR credential never needs to be able to read one. The annual band becomes a per-minute rate through a configured working year, stated in the basis stored with the figure, because a figure resting on a divisor is only reproducible with the divisor. A band published in another currency is converted into the reporting currency at the day's rates, as the takings are, and the basis says each rate and the day it was published; the rates are read only where a responding title's band needs them. A band no rate converts is left out rather than counted at par, and its title goes unpriced, the basis saying whether no rate was published for its currency or the rates could not be read. A title no band covers leaves its own row unpriced and the whole figure absent, and is named in the basis, on the same rule the loss estimate follows: a cost covering two responders out of three is not a smaller cost but a wrong one, and wrong in the direction that flatters the response. The minutes are reported either way.
 
@@ -1876,7 +1857,7 @@ The postmortem has no eval. Its output is prose, so scoring it means a model jud
 | **Spec writer** | Owns this document, keeps scope/requirements current, writes the final report |
 | **Product owner** | Prioritizes features vs. deadline, decides scope cuts, owns the demo narrative |
 | **Evaluator** | Owns the benchmark suite (§21), runs evaluations, tracks metrics, writes the eval section of the report |
-| **Engineer(s)** | Build the Orchestrator, Web Application, delegates, Target Environment APIs, memory layer, Slack/git integration, incident view, Backoffice, Docker/deployment |
+| **Engineer(s)** | Build the Orchestrator, Web Application, delegates, Target Environment APIs, memory layer, Slack/git integration, incident view, Docker/deployment |
 
 (With a small team, one person can be spec writer + product owner, but keep evaluator a distinct hat - easy to let slide if the same person also builds features.)
 
@@ -1905,13 +1886,13 @@ Suggest running milestones 3-4 in parallel with 2 once basic Target Environment 
 |---|---|---|
 | Tool integration | MCP via the MCP SDK's `MCPServer`, servers split by autonomy tier, ports-and-adapters for non-standardized integrations (§12) | Satisfies the tools/MCP requirement properly, with real enforcement, not just tidiness - the read/write split makes §13's guardrail structural rather than procedural |
 | Orchestration | LangGraph `StateGraph` over the incident FSM (§7.1, §10) | Conditional edges map directly to the state machine; built-in checkpointing removes bespoke resume logic |
-| Web/API layer | Single Web Application module (`web_app`) owns all HTTP; everything else called in-process (§7.9, §4) | Keeps transport concerns out of domain logic |
+| Web/API layer | Single Web Application module (`web_app`) owns all HTTP from outside; an alert is queued for a worker through the incident record's intake, and everything else is called in-process (§7.1, §7.9, §4) | Keeps transport concerns out of domain logic, and the graph out of the process that serves requests |
 | Incident view stack | Jinja2/HTMX served by the Web Application itself - no second module, no JS build (§7.7) | One process to start and one HTTP surface; no extra tooling for a read-only UI |
 | Long-term memory | Qdrant, in a collection of its own beside the repository index (§11.2) | One vector store rather than two. At a few hundred records neither engine has a retrieval advantage worth measuring, so what remains is operational - one store to run, one client to learn, one service in the compose file. What is stored is what was *done* about each incident, because a cause is re-derivable from the incident in front of you and an outcome is not |
 | Repository index | Qdrant, with the commit it describes kept in Postgres (§11.5) | Two corpora with different access patterns: long-term memory is a few hundred descriptions read by similarity, where the code index is rewritten continuously as code moves and wants cheap deletes, upserts and filtering. The watermark is relational because "is what I searched what is running" is an exact comparison, not a nearness |
 | Finding code | Substring search and retrieval by meaning, both offered, chosen per call by the model; `CODE_SEARCH` decides which exist (§7.4) | A cause with a name is found faster by its name and one with only a description is found at all by its description, so the choice belongs to whoever holds the hypothesis. The single channels exist because comparing two retrievers means running each alone (§21) |
 | Keeping the index current | Level-triggered reconciliation against the deployed commit, with a push webhook as an edge that only shortens the wait (§11.5) | The state is the goal rather than the history of reaching it: a failed pass leaves the same work waiting with nothing to record, and a delivery that never arrives costs a delay instead of a permanently stale index |
-| Secrets | HashiCorp Vault (§14) | Real secrets management without hardcoding or committing credentials |
+| Configuration and secrets | The environment, read once by each process's root: Argus's own `Settings`, and each adapter's `AdapterSettings`, handed down as slices; no table and no admin surface (§7.8, §14) | Nothing hardcoded or committed, and nothing a running process could be talked into changing. A process holds only its own adapters' credentials, and the read tier's settings have no field for a write credential |
 | On-call platform | PagerDuty, optional, behind a port: REST reads for engagement and the resolution note, a signed webhook for a person's resolution, matched by the alert keys the incident carries (§7.9, §10, §12) | A person ending the incident where they were paged is the same report as ending it in Argus, and only a person's counts. Matched at the resolution because the platform's incident may not exist when the alert arrives. Optional because Grafana alone is enough to run Argus |
 | Feature flags | Unleash, self-hosted: its Frontend API for reads, its admin API for writes (§12) | Free, self-hostable, and the one whose write side matters most - it keeps an audit event log naming who changed which flag when, which is a change-event source (§16) as well as a mitigation target. OFREP would be the preferable read protocol, being a genuine adopted standard, but Unleash does not serve it |
 | Deploy/rollback | Git revert + push via `argus-write-mcp`, GitOps-style (§12) | No cross-vendor standard exists; reuses the git tooling Code-Fix already needs |
@@ -1923,13 +1904,13 @@ Suggest running milestones 3-4 in parallel with 2 once basic Target Environment 
 | Repository structure | `uv` workspace, one `pyproject.toml` per module (§20) | Independent versioning/deployment inside one repo |
 | Testing discipline | TDD in Argus's own repo - the coding agent never writes/edits/deletes tests there (§18.3). Separately, the runtime Code-Fix agent writes tests freely in the Target Service repo, with no path withheld | Two distinct rules, two agents, two reasons: development process integrity, versus a proposed fix being able to carry the evidence that it works |
 | Model selection | One provider behind the `ModelProvider` port; model and effort per agent, as configuration (§17) | Each agent's work wants a different model and effort; one provider keeps one adapter, one recording format and one set of failure shapes, and a second is an adapter rather than a rewrite |
-| Backoffice access | No login (§14) | Deliberate scope limit for a single-team, non-internet-exposed, demo-scale admin surface |
+| Destinations | The chat platform alone, with its places named for their use - war room, postmortem destination, synopsis recipients (§7.5, §7.8) | Where a person is reached is a role; the platform that carries it is an adapter |
 
 ## 25. Risks & Open Questions
 
 - How much realism to build into the Target Environment (§15) vs. time spent on agent logic - timebox early. The interface must match a real environment's *kind* of APIs (§2); depth beyond that is a judgment call per component.
 - LLM cost/latency of multiple agent hops per incident - consider caching and scenario replay for the benchmark suite (§21.4) so eval runs don't re-spend tokens, and load-test per-incident latency for the live demo path (webhook → resolution) specifically, not just the benchmark re-run path.
-- How much of the windowing strategy (§16) generalizes if a future adapter swaps Prometheus, Argo CD or the Target Service's log endpoint for something else (CloudWatch, Elasticsearch, S3) - the ports-and-adapters design (§12) is meant to allow this, and the `jsonb` adapter-config shape (§11.3) is meant to make it schema-free, but no second adapter has been built to validate either claim.
+- How much of the windowing strategy (§16) generalizes if a future adapter swaps Prometheus, Argo CD or the Target Service's log endpoint for something else (CloudWatch, Elasticsearch, S3) - the ports-and-adapters design (§12) is meant to allow this, and each adapter declaring its own settings (§7.8, §11.3) is meant to keep a swap off the kernel's schema, but no second adapter has been built to validate either claim.
 - Alert ingestion needs to accept any reasonable third-party format (Grafana, Datadog, PagerDuty, a team's own webhook, ...) without a hand-written parser per vendor, since Argus doesn't choose who sends it alerts. Each sender is an adapter behind `AlertSource` (§7.9, §12) on a route of its own, and the intended adapter for a sender whose shape is not known in advance is LLM-based structured extraction: a single, non-agentic LLM call that fills in the `Alert` domain model's schema from the raw payload, validated by the model itself - not a ReAct loop. Only Grafana's deterministic parser exists, proving the graph and database wiring without also taking on LLM-extraction-reliability risk; generic ingestion is real, tracked future work.
 - The investigation's three budgets (§9) and the round budget (§10) are testable, not fixed - expect to tune them against real benchmark results (§21). The token ceiling in particular is set from a measured worst case rather than derived, and how often it binds is itself a metric the eval suite reports.
 - Whether MCP (§12) vs. a simpler internal tool-calling layer was right for the course timeline - worth a retrospective once a few MCP servers are built; either satisfies the "Tools/MCP" requirement, but the tradeoff is easier to judge with real implementation experience.
