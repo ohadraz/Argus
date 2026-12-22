@@ -117,8 +117,7 @@ attempt in progress.
 
 ### Requirement: Candidate order is informed by what was tried before
 
-Before the first action of each investigation round is proposed, the system
-SHALL search long-term memory for records of similar past incidents, and SHALL
+Before the first action of each investigation round is proposed, the system SHALL search long-term memory for records of similar past incidents, and SHALL
 demote any candidate whose action - its kind and its subject - was taken in one
 of them and refuted. Candidates not matched by any such record SHALL keep the
 model's ranking among themselves, and so SHALL the demoted ones.

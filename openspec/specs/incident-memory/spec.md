@@ -5,8 +5,7 @@ TBD - created by archiving change 2026-09-18-long-term-memory-of-what-was-tried.
 ## Requirements
 ### Requirement: An incident that ends is remembered by what was done to it
 
-When an incident's walk reaches its end, whichever ending it reaches - one of
-Argus's own or a person reporting it resolved - the system SHALL file one record
+When an incident's walk reaches its end, whichever ending it reaches - one of Argus's own or a person reporting it resolved - the system SHALL file one record
 of it for long-term memory, where at least one action taken on it named a
 subject and reached a determined outcome. The record SHALL carry the incident's
 identity, the text describing what the incident looked like, and every such

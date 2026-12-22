@@ -445,8 +445,7 @@ pass.
 
 ### Requirement: The metrics route answers rather than failing
 
-While the condition holds, `GET /scenario/metrics` - and the Prometheus
-stand-in, which reads the same minutes - SHALL answer successfully, carrying the
+While the condition holds, `GET /scenario/metrics` - and the Prometheus stand-in, which reads the same minutes - SHALL answer successfully, carrying the
 minutes it has and omitting the minutes it does not. It SHALL NOT refuse, error,
 hang or drop the connection.
 
