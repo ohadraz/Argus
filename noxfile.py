@@ -902,6 +902,25 @@ def guard_exports(session: nox.Session) -> None:
 
 
 @_a_session()
+def guard_compose_demo(session: nox.Session) -> None:
+    """
+    Registers `guard_compose_demo` as a nox session, i.e., runnable via
+    `uv run python -m nox -s guard_compose_demo`.
+    Fails if the compose demos have fallen out of step with the stack this file
+    runs on the host: a process `_LOCAL_SERVICES` starts that `compose/demo.yml`
+    has no service for, or a setting whose default is an address on
+    `localhost` that the containers are not given by service name.
+
+    The second is the one that cost a walk. On the host every party is
+    published on `localhost`, so a default there is right and nothing notices
+    it; in a container `localhost` is the container. The read tier's Grafana
+    address was such a default, and every alert-rule read was refused while
+    the demo came up healthy and walked, wrongly, to the end.
+    """
+    session.run("uv", "run", "python", "scripts/guard_compose_demo.py", external=True)
+
+
+@_a_session()
 def contract(session: nox.Session) -> None:
     """
     Registers `contract` as a nox session, i.e., runnable via `uv run python -m nox -s contract`.
@@ -1652,75 +1671,24 @@ def _stop_service(process: subprocess.Popen[bytes], timeout: float = 10.0) -> No
         process.wait()
 
 
-# The Target Service's own checkout, beside this one, and the branch a
-# deployment runs. Named here because two things read them - the guard below and
-# the message it raises - and a path spelled twice is a path that comes to
-# disagree with itself.
-_THE_TARGET_SERVICE_REPOSITORY: Final = "Argus-Demo-Target-App"
-_THE_DEPLOYED_BRANCH: Final = "main"
+# The check that a paid run's Target Service is the one Code-Fix will read - a
+# script, because the paid compose demo runs it too, from a container.
+_THE_UNPUSHED_SHOP_CHECK: Final = Path(__file__).parent / "scripts" / "refuse_an_unpushed_shop.py"
 
 
 def _refuse_a_target_service_the_model_cannot_see() -> None:
-    """Refuses a paid run whose Target Service is not the one Code-Fix will read.
-
-    The scenario is staged from the sibling checkout on this machine; the source
-    Code-Fix reads comes from GitHub, over the read tier's repository channel.
-    Those are two different copies, and when they differ the run is asking a
-    model to fix a world nobody is running. What comes back is not nonsense,
-    which is what makes it expensive: the model searches correctly for the
-    module the incident is about, does not find it, and bounds the nearest thing
-    that looks like the same fault. The answer reads perfectly and is about a
-    dependency the incident was never about.
-
-    Checked here rather than remembered, because remembering is what failed:
-    this cost two paid recordings, and the preflight checklist it should have
-    been on was read both times.
-
-    Two conditions, and both are the same question - is what is on disk what is
-    on the branch. A dirty tree is a scenario staged from source nobody pushed;
-    a HEAD that is not the remote tip is source the model cannot fetch. Asked of
-    the remote directly rather than of `origin/main`, which is only as fresh as
-    the last fetch and would pass while the push was still missing.
+    """Refuses a paid run whose Target Service is not the one Code-Fix will read
+    (`scripts/refuse_an_unpushed_shop.py` says why), with the script's reason.
 
     Only for runs against the real repository. Under the double the repository
     is a fixture the double holds, and nothing about this checkout reaches it.
     """
-    shop = Path(__file__).parent.parent / _THE_TARGET_SERVICE_REPOSITORY
+    checked = subprocess.run(
+        [sys.executable, str(_THE_UNPUSHED_SHOP_CHECK)], capture_output=True, text=True
+    )
 
-    if not (shop / ".git").exists():
-        raise RuntimeError(
-            f"[{shop}] is not a checkout, so there is no way to tell whether "
-            f"what Code-Fix will read is what this run stages. Clone the Target "
-            f"Service beside this repository."
-        )
-
-    def git(*arguments: str) -> str:
-        return subprocess.run(
-            ["git", "-C", str(shop), *arguments],
-            capture_output=True, text=True, check=True
-        ).stdout.strip()
-
-    if git("status", "--porcelain"):
-        raise RuntimeError(
-            f"[{shop}] has uncommitted changes, so the scenario this run stages "
-            f"is not the source Code-Fix will be given. Commit and push them "
-            f"first - a paid run against a stale Target Service spends money to "
-            f"watch a model fix the wrong file."
-        )
-
-    branch = os.environ.get("DEPLOYED_BRANCH", _THE_DEPLOYED_BRANCH)
-    here = git("rev-parse", "HEAD")
-    there = git("ls-remote", "origin", f"refs/heads/{branch}").split("\t")[0]
-
-    if here != there:
-        raise RuntimeError(
-            f"[{shop}] is at [{here[:8]}] and origin/{branch} is at "
-            f"[{there[:8] or 'nothing'}], so Code-Fix would read a different "
-            f"Target Service from the one this run stages. Push first: the "
-            f"module an incident is about is invisible to the model until it is "
-            f"on the branch, and what comes back is a confident fix to whatever "
-            f"else looked similar."
-        )
+    if checked.returncode != 0:
+        raise RuntimeError(checked.stderr.strip() or checked.stdout.strip())
 
 
 def _refuse_a_stack_that_is_already_up() -> None:
@@ -2107,30 +2075,68 @@ _SWEEP_PROJECTS: Final[dict[str, tuple[str, ...]]] = {
     _E2E_REPLAY_IN_PRODUCTION_MODE: (_THE_STACKS_OWN_PLACES["COMPOSE_PROJECT_NAME"],)
 }
 
-# Settings every process in an e2e run shares - the services started here and
-# the pytest process asserting on them. One place, because the two derive
-# different things from the same number: `mitigation` waits this long for
-# the service to recover, and the suite's own timeouts are computed from it. If
-# they disagreed, the suite would either give up before Argus did or wait long
-# after it had.
-#
-# The configured default, said out loud rather than left implicit: the suite
-# computes its own timeouts from this number, and reading it from `.env` would
-# make how long a run takes depend on the machine it runs on.
-#
-# It used to be double this, on the belief that a GitHub runner needed the
-# room. It never did. What made a working mitigation read as refuted was a
-# fixture that froze telemetry at the instant of the revert, so the first clean
-# minute could be dropped for having no elapsed seconds - fixed in the demo
-# app, and no width of window could have helped, since the evidence stopped
-# arriving a minute after the change either way.
-#
-# Eight nightly runs since say the same thing: a mitigation that confirms is
-# confirmed within seconds of the first whole minute, and the whole case -
-# intake, investigation, revert, verdict - finishes in 22-81s. The window is
-# only ever paid in full where recovery never comes, which is why halving it
-# takes about six minutes off a run and nothing off what a green run means.
-_THE_REPORTING_LAG: Final = os.environ.get("METRICS_REPORTING_LAG_MINUTES", "0")
+# The settings every process of a stack shares that are not addresses, in the
+# file Docker Compose loads for the same stacks - what each one is for is said
+# beside it there.
+_THE_STACKS_SHARED_SETTINGS: Final = Path(__file__).parent / "compose" / "stack.env"
+
+
+def _read_the_stacks_shared_settings(where: Path) -> dict[str, str]:
+    """Read the settings file every stack shares, as Docker Compose reads it.
+
+    Plain `KEY=value` lines, blank lines and `#` comments - the subset of the
+    env-file format whose meaning Compose and this parser cannot differ on. A
+    line outside it is refused with its number rather than guessed at: a quoted
+    value, one Compose would trim (surrounding spaces, a ` #` comment), and one
+    built from another - Compose fills `${...}` from the shell and `.env` before
+    the file, so the noxfile could only ever disagree with it.
+    Read by hand rather than through a dotenv library, so the noxfile imports
+    nothing that could fail before a session starts.
+    """
+    settings: dict[str, str] = {}
+    for number, line in enumerate(where.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        name, equals, value = line.partition("=")
+        quoted = value[:1] in {"'", '"'}
+        trimmed_by_compose = value != value.strip() or " #" in value
+        if not equals or not name.isidentifier() or quoted or trimmed_by_compose or "${" in value:
+            raise ValueError(
+                f"{where}:{number} is not a plain KEY=value line, the only kind both "
+                f"Docker Compose and the noxfile read the same way: {line!r}."
+            )
+        settings[name] = value
+    return settings
+
+
+_STACK_SETTINGS: Final = _read_the_stacks_shared_settings(_THE_STACKS_SHARED_SETTINGS)
+
+# The three Argo CD settings are one fact said three ways, and the file can only
+# write them out separately - so they are held to agreeing here, where a
+# disagreement stops every session before a stack is up rather than showing as
+# a rollback refused for a token nobody issued.
+if json.loads(_STACK_SETTINGS["ARGOCD_ACCOUNTS"]) != {
+    _STACK_SETTINGS["ARGOCD_AUTH_TOKEN"]: _STACK_SETTINGS["ARGOCD_ACTOR"]
+}:
+    raise ValueError(
+        f"{_THE_STACKS_SHARED_SETTINGS}: ARGOCD_ACCOUNTS must map ARGOCD_AUTH_TOKEN to "
+        f"ARGOCD_ACTOR and nothing else, and says {_STACK_SETTINGS['ARGOCD_ACCOUNTS']}."
+    )
+
+# The same for the reporting lag, which the stand-in and the walk each read
+# under a name of their own.
+_THE_WALKS_LAG, _THE_STAND_INS_LAG = (
+    _STACK_SETTINGS["METRICS_REPORTING_LAG_MINUTES"],
+    _STACK_SETTINGS["PROMETHEUS_REPORTING_LAG_MINUTES"]
+)
+if _THE_WALKS_LAG != _THE_STAND_INS_LAG:
+    raise ValueError(
+        f"{_THE_STACKS_SHARED_SETTINGS}: METRICS_REPORTING_LAG_MINUTES and "
+        "PROMETHEUS_REPORTING_LAG_MINUTES must be equal."
+    )
+
+# The file's lag, unless this process was handed one: the nightly passes 1.
+_THE_REPORTING_LAG: Final = os.environ.get("METRICS_REPORTING_LAG_MINUTES", _THE_WALKS_LAG)
 
 # How much faster than real time a replayed stack runs. Most of a replayed case
 # is waiting for minutes to pass - the next whole one, the clear ones a recovery
@@ -2148,40 +2154,22 @@ _THE_SIMULATED_SPEED: Final = "10"
 # quarter, measured on CI on 2026-12-21: a case past it is waiting on something,
 # and the shard it hangs in is killed by its timeout before pytest says what.
 _A_REPLAYED_CASE_HAS_STALLED_AFTER_SECONDS: Final = 375
-# Argus's credential on the stack's Argo CD stand-in, and the account it is.
-# Fixture values: the stand-in issues no tokens, it is told which it knows.
-_THE_ARGOCD_TOKEN: Final = "argocd_test_argus_demo"
-_THE_ARGOCD_ACCOUNT: Final = "Argus"
+# What every process of a stack started here shares - the services and the
+# pytest process asserting on them: the settings in `compose/stack.env`, and the
+# addresses, which are this world's and not compose's.
 _E2E_SETTINGS = {
-    "MITIGATION_VERIFICATION_TIMEOUT_SECONDS": "180",
+    **_STACK_SETTINGS,
     # Where the service's metrics are read from: the Target Service's own
     # Prometheus stand-in, at Prometheus's paths under the shop's prefix.
     "PROMETHEUS_BASE_URL": "http://localhost:8080/prometheus",
-    # How late that stand-in reports a minute, said once and handed to both
-    # sides - the stand-in that withholds the minute in progress and the walk
-    # that waits for it - because the two disagreeing is a walk that refutes a
-    # recovery or one that waits a minute for nothing. 0 on every push, so a run
-    # is as fast as the shop always was; the nightly passes 1, so the path a
-    # real Prometheus produces is still walked end to end.
     "METRICS_REPORTING_LAG_MINUTES": _THE_REPORTING_LAG,
     "PROMETHEUS_REPORTING_LAG_MINUTES": _THE_REPORTING_LAG,
     # What the shop took, read from the Target Service's own Stripe-shaped
     # endpoint instead of from Stripe - the arrangement `e2e_replay` has with
-    # the Anthropic double, one address below the vendor's SDK, so the SDK's
-    # request building, paging and object model all still run.
-    #
-    # The key is a fixture value and the endpoint accepts any: what matters is
-    # that it is *set*, because an empty credential makes the source report it
-    # could not answer, and the estimate would then be absent by configuration
-    # rather than by measurement.
-    "STRIPE_API_KEY": "sk_test_argus_demo",
+    # the Anthropic double.
     "STRIPE_BASE_URL": "http://localhost:8080/stripe",
     # What a responder's title is worth, read from the Target Service's own
-    # HR-shaped endpoint on the same terms as Stripe's. A fixture token that only
-    # has to be set: an empty credential makes the source report that it could
-    # not answer, and the response cost would then be absent by configuration
-    # rather than because a title had no band.
-    "HR_API_KEY": "hr_test_argus_demo",
+    # HR-shaped endpoint on the same terms as Stripe's.
     "HR_BASE_URL": "http://localhost:8080/bamboohr",
     # What a currency is worth, read from the Target Service's own
     # Frankfurter-shaped endpoint. The last source that was still reaching a
@@ -2190,42 +2178,11 @@ _E2E_SETTINGS = {
     # on, so one hiccup there is one red run. No key, because the provider
     # needs none and the stand-in asks for none.
     "EXCHANGE_RATE_BASE_URL": "http://localhost:8080/frankfurter",
-    # Who Argus is to the Argo CD stand-in: a token, the account it belongs to,
-    # and the map the stand-in knows it by - one entry, so the three cannot
-    # disagree. The stand-in records each rollback under the account whose token
-    # asked for it, as Argo CD does, and Argus tells its own rollbacks from
-    # everybody else's by that name; a token nobody issued is refused.
-    "ARGOCD_AUTH_TOKEN": _THE_ARGOCD_TOKEN,
-    "ARGOCD_ACTOR": _THE_ARGOCD_ACCOUNT,
-    "ARGOCD_ACCOUNTS": json.dumps({_THE_ARGOCD_TOKEN: _THE_ARGOCD_ACCOUNT}),
-    # How long the catch-up loop sleeps between passes. Short, because an e2e
-    # case that pushes waits for the index to catch up with it - and the
-    # default is a minute, which is the right pause for a deployment and a
-    # minute of a suite sitting on a row that is already decided. What it does
-    # *not* do is make the index arrive sooner than a suite can observe: a
-    # pass costs what it costs, and this only stops the wait being mostly
-    # sleep.
-    "REPOSITORY_INDEX_INTERVAL_SECONDS": "5",
-    # How long the intent reader waits after finding nothing new in the log. Short,
-    # for the relay's reason: a case that writes in a thread waits on the offer
-    # that understanding leads to, and the pause is paid on every look that
-    # found nothing.
-    "INTENT_POLL_SECONDS": "0.5",
     # Where Argus answers, which is what a message in a channel links back to.
     # Set for every stack rather than only the suites: a demo whose postmortem
     # linked nowhere would be a demo of the one thing a reader in a channel
     # actually wants to click.
-    "ARGUS_BASE_URL": "http://localhost:8000",
-    # Long-term memory, on. Named here rather than left to the default so that
-    # it is a decision the stack states: what the benchmark (spec 21) compares
-    # is a run with memory against a run without, and a setting nobody writes
-    # down is a variable nobody can turn.
-    "INCIDENT_MEMORY_ENABLED": "true",
-    # A collection of its own per stack, so a suite never recalls an incident a
-    # demo left behind. The corpus a case wants is the one its own `given` put
-    # there, and a record surviving into the next run is the flakiness nobody
-    # can reproduce.
-    "INCIDENT_MEMORY_COLLECTION": "incidents_remembered_under_test"
+    "ARGUS_BASE_URL": "http://localhost:8000"
 }
 
 # Where the relay posts when a suite is running, and where "Slack" is. The

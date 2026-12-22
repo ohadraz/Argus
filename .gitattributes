@@ -16,3 +16,8 @@
 # Said outright rather than left to detection, because a mis-detected image is
 # an image with LF substituted into it - corruption that survives a commit.
 *.png binary
+
+# Said outright as well, because a shell script is run inside a Linux container
+# whatever machine checked it out, and one CR at the end of its `#!` line is an
+# entrypoint that does not start.
+*.sh text eol=lf

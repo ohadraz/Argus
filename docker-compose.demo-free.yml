@@ -1,0 +1,190 @@
+# The free demo: the whole stack on the model's recorded answers, as
+# `nox -s stack_replay` brings it up - Argus in containers, the Target
+# Environment beside it with the shop served through its stand-in, the model and
+# the repository's reads at doubles. A scenario staged on the shop's console is
+# walked on the answers its e2e case replays, for nothing, and no model key is
+# needed. Slack, PagerDuty and the repository's writes are as `.env` configures
+# them: a walk reaches a person, and hands them a pull request they can open.
+#
+#   docker compose -f docker-compose.demo-free.yml up --build
+#   docker compose -f docker-compose.demo-free.yml down -v
+#
+# Run from this repository's root, with the Target Service checked out beside it.
+name: argus-demo-free
+
+include:
+  # One list, merged as `-f` merges, so the free demo's changes to the shared
+  # services can name them. `compose/stack.env` fills what the Target
+  # Environment's compose file asks of the environment, as nox's environment
+  # fills it for `stack_replay`.
+  - path:
+      - docker-compose.yml
+      - docker-compose.replay.yml
+      - compose/demo.yml
+      - compose/demo-free-overrides.yml
+    env_file: compose/stack.env
+
+# The stand-ins share one network namespace, as they share the host under
+# `stack_replay`: the driver and the framework it imports address the doubles
+# at `127.0.0.1` and the rest of the stack at `localhost`, in code that is the
+# suites'. So each runs inside `stand-ins`' namespace, and Argus's containers
+# reach the doubles at `stand-ins:<port>`.
+x-stand-in: &stand-in
+  image: argus/demo-stand-ins:demo
+  build:
+    context: .
+    dockerfile: images/argus-demo-stand-ins/Dockerfile
+  network_mode: service:stand-ins
+  # A process that reaps and passes signals on, so a `down` stops each at once
+  # rather than after the grace period.
+  init: true
+  volumes:
+    - clock-epoch:/clock-epoch:ro
+  depends_on:
+    stand-ins:
+      condition: service_started
+    epoch:
+      condition: service_completed_successfully
+
+# A double is up once its `/health` answers, asked on the loopback it shares -
+# every second while it starts and every half minute after, for the reason
+# `compose/demo.yml` gives: each probe starts a Python.
+x-healthy-at: &healthy-at
+  interval: 30s
+  timeout: 2s
+  retries: 3
+  start_period: 120s
+  start_interval: 1s
+
+# The model's doubles and the repository's run on the demo's clock: a recorded
+# answer is placed in time against it.
+x-a-double-on-the-clock: &a-double-on-the-clock
+  SIM_CLOCK_SPEED: "10"
+  CODE_SEARCH: both
+
+services:
+  # The instant the demo's simulated clock counts from, written once for every
+  # party to read: compose cannot compute a value at `up`. Atomically, so no
+  # reader ever finds half of it. Once per volume, not once per `up`: a second
+  # `up` recreates whatever changed and leaves the clock and the shop running on
+  # the instant they read at their start, so a new one would put every
+  # recreated party at another time from theirs. `down -v` is what starts the
+  # clock again.
+  epoch:
+    image: python:3.14-slim
+    volumes:
+      - clock-epoch:/clock-epoch
+    command:
+      - python
+      - -c
+      - |
+        import os, time
+        if not os.path.exists("/clock-epoch/epoch"):
+            with open("/clock-epoch/epoch.tmp", "w") as epoch:
+                epoch.write(str(time.time()))
+            os.replace("/clock-epoch/epoch.tmp", "/clock-epoch/epoch")
+
+  # Holds the namespace the stand-ins share, and does nothing else. Publishes
+  # nothing: a person reaches Argus and the shop at their own published ports.
+  stand-ins:
+    image: argus/demo-stand-ins:demo
+    build:
+      context: .
+      dockerfile: images/argus-demo-stand-ins/Dockerfile
+    init: true
+    command: ["sleep", "infinity"]
+
+  # Bound to every interface rather than the loopback a double's own `main`
+  # binds, so Argus's containers reach it too.
+  anthropic-double:
+    <<: *stand-in
+    environment: *a-double-on-the-clock
+    command: ["uvicorn", "anthropic_double.server:app", "--host", "0.0.0.0", "--port", "8091"]
+    healthcheck:
+      <<: *healthy-at
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/health')"]
+
+  grounding-judge-double:
+    <<: *stand-in
+    environment: *a-double-on-the-clock
+    command: ["uvicorn", "anthropic_double.server:app", "--host", "0.0.0.0", "--port", "8088"]
+    healthcheck:
+      <<: *healthy-at
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/health')"]
+
+  intent-double:
+    <<: *stand-in
+    environment: *a-double-on-the-clock
+    command: ["uvicorn", "anthropic_double.server:app", "--host", "0.0.0.0", "--port", "8098"]
+    healthcheck:
+      <<: *healthy-at
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8098/health')"]
+
+  github-double:
+    <<: *stand-in
+    environment: *a-double-on-the-clock
+    command: ["uvicorn", "github_double.server:app", "--host", "0.0.0.0", "--port", "8096"]
+    healthcheck:
+      <<: *healthy-at
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8096/health')"]
+
+  # Each `localhost` port the driver addresses that no stand-in serves, carried
+  # to the service behind it: Argus's page, the shop, and the flag provider's
+  # database. Read from what the driver's imports address, not guessed.
+  forwarder:
+    <<: *stand-in
+    command:
+      - sh
+      - -c
+      - >
+        socat TCP-LISTEN:8000,fork,reuseaddr TCP:web:8000 &
+        socat TCP-LISTEN:8080,fork,reuseaddr TCP:target-service:8000 &
+        exec socat TCP-LISTEN:5433,fork,reuseaddr TCP:unleash-db:5432
+
+  # What `stack_replay` runs once the stack is up: loads each scenario's
+  # recording as the console stages it, and puts the world back after each
+  # walk. Started once everything it touches answers. It stops on the SIGTERM
+  # `down` sends.
+  driver:
+    <<: *stand-in
+    command: ["python", "-m", "scripts.replay_the_stack"]
+    env_file:
+      - .env
+      - compose/stack.env
+    environment:
+      <<: *a-double-on-the-clock
+      # The shop is served through its stand-in.
+      TARGET_SERVICE_DOUBLE: "1"
+      # What it reads from settings rather than at a fixed address, by service
+      # name - and the repository's reads at the double, on the loopback the
+      # namespace shares.
+      DATABASE_HOST: postgres
+      DATABASE_PORT: "5432"
+      QDRANT_URL: http://qdrant:6333
+      UNLEASH_BASE_URL: http://unleash:4242
+      GITHUB_API_URL: http://127.0.0.1:8096
+    depends_on:
+      stand-ins:
+        condition: service_started
+      epoch:
+        condition: service_completed_successfully
+      forwarder:
+        condition: service_started
+      anthropic-double:
+        condition: service_healthy
+      grounding-judge-double:
+        condition: service_healthy
+      intent-double:
+        condition: service_healthy
+      github-double:
+        condition: service_healthy
+      target-service:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+      worker:
+        condition: service_started
+
+volumes:
+  # Where `epoch` writes the instant every party's clock counts from.
+  clock-epoch:

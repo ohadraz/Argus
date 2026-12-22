@@ -43,9 +43,11 @@ refused rather than answered from somebody else's.
 
 from __future__ import annotations
 
+import signal
 import threading
 import time
 from http import HTTPStatus
+from types import FrameType
 from typing import Final
 
 import httpx2
@@ -187,6 +189,10 @@ def main() -> None:
     print(f"  or, from anywhere, create {RELEASE}")
     print()
 
+    # The free compose demo's way to stop it: `down`, and Ctrl+C on a foreground
+    # `up`, end a container with SIGTERM, which would otherwise end it without
+    # the stop the other three ways reach.
+    signal.signal(signal.SIGTERM, _an_interrupt)
     every_scenario_draws_its_recorded_world()
     the_repositorys_main_is_the_snapshotted_commit()
     the_model_is_held()()
@@ -196,6 +202,11 @@ def main() -> None:
         wait_until_told_to_stop()
     except KeyboardInterrupt:
         print()
+
+
+def _an_interrupt(signum: int, frame: FrameType | None) -> None:
+    """Turns a polite stop into the interrupt the wait already ends on."""
+    raise KeyboardInterrupt
 
 
 def every_scenario_draws_its_recorded_world() -> None:

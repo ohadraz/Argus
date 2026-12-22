@@ -1,0 +1,221 @@
+# What both compose demos run of Argus: the schema job, one index pass, and the
+# eight long-running processes - the same processes, in the same order, as
+# `nox -s stack` starts on the host (`_LOCAL_SERVICES`). Never brought up on its
+# own: each demo's file (`docker-compose.demo-paid.yml`,
+# `docker-compose.demo-free.yml`) includes it beside `docker-compose.yml`.
+#
+# Included in a list whose first file is `docker-compose.yml`, so every relative
+# path here resolves against the repository root, as that file's do.
+#
+# Settings come from three places, later ones winning: `.env` (secrets and
+# vendors, as on the host), `compose/stack.env` (what every stack shares, the
+# file `noxfile.py` reads too), and `environment:` below - the addresses, which
+# are the one thing a container and a host process spell differently.
+
+x-argus-build: &argus-build
+  context: .
+  dockerfile: images/argus/Dockerfile
+
+# Where each party is from inside the project's network: a service's name in
+# place of `localhost` and its port inside the container in place of the one
+# published on the host. `ARGUS_BASE_URL` alone is not a service's name: a
+# link posted to a channel is opened by a person's browser, so it is the host's
+# `localhost` unless `.env` names a tunnel, which is also where Slack and
+# PagerDuty deliver to.
+x-argus-addresses: &argus-addresses
+  DATABASE_HOST: postgres
+  DATABASE_PORT: "5432"
+  QDRANT_URL: http://qdrant:6333
+  READ_MCP_HOST: read-mcp
+  READ_MCP_PORT: "8090"
+  WRITE_MCP_HOST: write-mcp
+  WRITE_MCP_PORT: "8092"
+  TARGET_SERVICE_URL: http://target-service:8000
+  PROMETHEUS_BASE_URL: http://target-service:8000/prometheus
+  STRIPE_BASE_URL: http://target-service:8000/stripe
+  HR_BASE_URL: http://target-service:8000/bamboohr
+  EXCHANGE_RATE_BASE_URL: http://target-service:8000/frankfurter
+  ARGOCD_BASE_URL: http://target-service:8000
+  GRAFANA_BASE_URL: http://target-service:8000/grafana
+  SERVICE_REGISTRY_BASE_URL: http://target-service:8000
+  UNLEASH_BASE_URL: http://unleash:4242
+  CACHE_URL: redis://cache:6379
+  ARGUS_BASE_URL: ${ARGUS_BASE_URL:-http://localhost:8000}
+
+x-argus: &argus
+  env_file:
+    - .env
+    - compose/stack.env
+  environment: *argus-addresses
+
+# What every long-running process waits for: the index built once, which itself
+# waited for the schema - so no process starts against a database without its
+# tables, and Code-Fix's first search never races the first pass.
+x-after-the-index: &after-the-index
+  index:
+    condition: service_completed_successfully
+
+# A process that listens is up once anything answers at its address. Asked
+# every second while it starts and every half minute once it has answered: each
+# probe starts a Python, and at two seconds apart the probes alone kept every
+# idle process at a third to a half of a CPU.
+x-answers: &answers
+  interval: 30s
+  timeout: 3s
+  retries: 3
+  start_period: 120s
+  start_interval: 1s
+
+services:
+  # The schema, applied to head. Without `--destroy`: a fresh volume (`down -v`)
+  # is an empty database anyway, and one kept by a plain `down` keeps its
+  # incidents.
+  schema:
+    <<: *argus
+    image: argus/schema:demo
+    build:
+      <<: *argus-build
+      args: {PROCESS: schema}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One pass of the index to completion, in the schema's slot and for the same
+  # reason: a process that started before it would search an index still being
+  # built. Restarted a few times on failure, because Qdrant has no healthcheck
+  # (its image has nothing to probe with) and may still be starting.
+  index:
+    <<: *argus
+    image: argus/indexer:demo
+    build:
+      <<: *argus-build
+      args: {PROCESS: indexer}
+    command: ["python", "-m", "apps.indexer", "--once"]
+    restart: on-failure:5
+    depends_on:
+      schema:
+        condition: service_completed_successfully
+      qdrant:
+        condition: service_started
+
+  read-mcp:
+    <<: *argus
+    image: argus/read_mcp:demo
+    build:
+      <<: *argus-build
+      args: {PROCESS: read_mcp}
+    depends_on: *after-the-index
+    healthcheck:
+      <<: *answers
+      test: ["CMD", "python", "/usr/local/lib/argus/answers.py", "http://read-mcp:8090/mcp"]
+
+  # Closes the pull requests Argus opened and deletes its branches on the way
+  # up and again on the way down - a script rather than anything of Argus's,
+  # because Argus may propose a fix and never dispose of one (spec §13). From
+  # the write tier's image, which has the code host's adapter it runs on, and
+  # with `.env` alone: it cleans the repository the write tier proposes to,
+  # which no demo points at a double.
+  janitor:
+    image: argus/write_mcp:demo
+    build:
+      <<: *argus-build
+      args: {PROCESS: write_mcp}
+    env_file:
+      - .env
+    command: ["sh", "/usr/local/lib/argus/janitor.sh"]
+    # Long enough for a cleanup of a handful of pull requests; whatever a kill
+    # cuts short, the next `up` cleans.
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/cleaned"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+
+  # Its own process, not a second module inside `read-mcp`: the tier split
+  # (spec §12.1, §13) is what makes "read-only" a property of a running process.
+  # After the janitor, so no walk can propose before the leftovers are gone.
+  write-mcp:
+    <<: *argus
+    image: argus/write_mcp:demo
+    build:
+      <<: *argus-build
+      args: {PROCESS: write_mcp}
+    depends_on:
+      <<: *after-the-index
+      janitor:
+        condition: service_healthy
+    healthcheck:
+      <<: *answers
+      test: ["CMD", "python", "/usr/local/lib/argus/answers.py", "http://write-mcp:8092/mcp"]
+
+  # The one Argus process published on the host: the page a person opens, the
+  # links a channel posts, and the webhooks - the shop's monitoring posts its
+  # alerts to `host.docker.internal:8000`, and a tunnel for Slack, GitHub and
+  # PagerDuty points here. Bound to every interface for both.
+  web:
+    <<: *argus
+    image: argus/web:demo
+    build:
+      <<: *argus-build
+      args: {PROCESS: web}
+    command: ["python", "-m", "apps.web", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    depends_on: *after-the-index
+    healthcheck:
+      <<: *answers
+      test: ["CMD", "python", "/usr/local/lib/argus/answers.py", "http://localhost:8000/openapi.json"]
+
+  # What walks an incident. Last, so the queue it reads is served by processes
+  # already up: a run claimed before the tiers answer fails for a reason that
+  # has nothing to do with the incident.
+  worker:
+    <<: *argus
+    image: argus/worker:demo
+    build:
+      <<: *argus-build
+      args: {PROCESS: worker}
+    depends_on:
+      read-mcp:
+        condition: service_healthy
+      write-mcp:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+
+  # What carries filed incidents into long-term memory.
+  deliverer:
+    <<: *argus
+    image: argus/deliverer:demo
+    build:
+      <<: *argus-build
+      args: {PROCESS: deliverer}
+    depends_on: *after-the-index
+
+  # What keeps the index describing what is deployed after the first pass.
+  indexer:
+    <<: *argus
+    image: argus/indexer:demo
+    build:
+      <<: *argus-build
+      args: {PROCESS: indexer}
+    depends_on: *after-the-index
+
+  # What tells a human anything: it follows the event log to Slack.
+  relay:
+    <<: *argus
+    image: argus/relay:demo
+    build:
+      <<: *argus-build
+      args: {PROCESS: relay}
+    depends_on: *after-the-index
+
+  # What understands what a person wrote in an incident's thread.
+  intent-reader:
+    <<: *argus
+    image: argus/intent_reader:demo
+    build:
+      <<: *argus-build
+      args: {PROCESS: intent_reader}
+    depends_on: *after-the-index

@@ -83,11 +83,36 @@ Run the end-to-end suite for free - the whole docker-compose stack, including th
 uv run python -m nox -s "e2e_replay(mode='both')"
 ```
 
-Watch Argus work: `stack_replay` brings up the same replaying stack and holds it open. Stage a scenario on the shop's console at http://localhost:8080 and follow Argus walking it on its recorded answers at http://localhost:8000. Enter brings it down.
+### Watch Argus work
+
+Two demos, each runnable two ways. Either way, stage a scenario on the shop's console at http://localhost:8080 and follow Argus walking it at http://localhost:8000.
+
+- **Free** - every model answer replayed from a committed recording, so no model key and nothing spent. Slack, PagerDuty and the pull requests are real: a walk reaches a person.
+- **Paid** - the real Anthropic API, so a walk is a real judgement and spends tokens on every incident staged.
+
+With nox, Argus runs on the host, beside the Target Environment's containers. Enter brings it down:
 
 ```bash
-uv run python -m nox -s stack_replay
+uv run python -m nox -s stack_replay   # free
+uv run python -m nox -s stack          # paid
 ```
+
+With Docker Compose alone, every process runs in a container, and nothing is needed on the host but Docker and the two checkouts:
+
+```bash
+docker compose -f docker-compose.demo-free.yml up --build    # free
+docker compose -f docker-compose.demo-paid.yml up --build    # paid
+docker compose -f docker-compose.demo-free.yml down -v       # the same -f file to stop it
+```
+
+`down -v` is how a compose demo ends: it closes the pull requests the demo opened, deletes their branches and empties its volumes. Bring it up again only from there - the free demo's doubles keep nothing across a restart, while its database would. The first build takes about a minute and a half, and a rebuild with nothing changed about twenty seconds.
+
+What `.env` needs:
+
+- **Both:** `GITHUB_TOKEN` and `GITHUB_REPOSITORY`, for the pull requests; `SLACK_BOT_TOKEN`, `SLACK_WAR_ROOM_CHANNEL` and `SLACK_SIGNING_SECRET`, for the war room. `PAGERDUTY_API_KEY` and `PAGERDUTY_WEBHOOK_SECRET` page someone too; left empty, nobody is paged.
+- **Paid only:** `ANTHROPIC_API_KEY`, and `GITHUB_READ_TOKEN` past GitHub's 60 unauthenticated reads an hour. The paid demo refuses to start while `../Argus-Demo-Target-App` has a commit GitHub does not, because Code-Fix reads the repository from GitHub.
+
+A reply in Slack, a press of a button there and a resolution in PagerDuty reach Argus as webhooks, on port 8000. For those to arrive, point a tunnel at it (`cloudflared tunnel --url http://localhost:8000`, or `ngrok http 8000`), set `ARGUS_BASE_URL` to the tunnel's address, and give that address to the Slack app and the PagerDuty webhook. Without one, the demos still walk; nothing from outside reaches them.
 
 Other useful sessions - `uv run python -m nox --list` shows the full set:
 
@@ -102,7 +127,7 @@ uv run python -m nox -s guard_e2e_boundary  # enforces e2e-test placement rules
 uv run python -m nox -s schema              # applies the schema to a development database - drops it first
 ```
 
-`nox -s e2e` and `nox -s stack` run the same suite and stack against the **real** Anthropic API, Slack and GitHub: they need those credentials in `.env` and spend tokens on every incident.
+`nox -s e2e` runs the same suite against the **real** Anthropic API: it needs the key in `.env` and spends tokens on every case.
 
 ## Configuration
 

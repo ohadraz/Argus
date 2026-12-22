@@ -1,0 +1,130 @@
+# What the free demo changes about the services both demos share, and about the
+# Target Environment's clock - the same world `nox -s stack_replay` brings up on
+# the host: every read of the repository and every model call at a double, and
+# every party on one simulated clock running ten times faster than the real one.
+# Slack, PagerDuty and the repository's writes stay as `.env` configures them,
+# for `stack_replay`'s reason: a walk reaches a person, and hands them a pull
+# request they can open.
+#
+# A file of its own, last but for nothing in the demo's include list, because a
+# service named both in an included file and beside the include is a conflict:
+# only a later file in the same list can change it, as `-f` would. Included in a
+# list whose first file is `docker-compose.yml`, so every relative path here
+# resolves against the repository root.
+
+# Every party of a walk on one clock: `SIM_CLOCK_SPEED` here, the epoch from the
+# file the `epoch` one-shot wrote, which the image's entrypoint exports. Ten,
+# because it is what `stack_replay` runs at (`_THE_SIMULATED_SPEED`) and what its
+# recordings were measured to walk correctly at.
+x-on-the-demos-clock: &on-the-demos-clock
+  SIM_CLOCK_SPEED: "10"
+
+x-the-epoch-mounted: &the-epoch-mounted
+  - clock-epoch:/clock-epoch:ro
+
+x-after-the-epoch: &after-the-epoch
+  epoch:
+    condition: service_completed_successfully
+
+# What `stack_replay` hands every process but the write tier: the repository at
+# its double (`_GITHUB_AT_THE_DOUBLE`), the code searched both ways, and the
+# clock. The double accepts any repository, token and secret; they are set
+# because the tiers refuse to start without them.
+x-reading-the-double: &reading-the-double
+  <<: *on-the-demos-clock
+  CODE_SEARCH: both
+  GITHUB_API_URL: http://stand-ins:8096
+  GITHUB_REPOSITORY: ohadraz/repository
+  GITHUB_TOKEN: the-double-never-reads-this
+  GITHUB_READ_TOKEN: the-double-never-reads-this-either
+  SERVICE_SOURCE_PATHS: src/io_shop,tests/io_shop,deploy
+  GITHUB_WEBHOOK_SECRET: the-suite-signs-its-pushes-with-this
+
+# A reader of the double, started after the epoch.
+x-a-reader: &a-reader
+  environment: *reading-the-double
+  volumes: *the-epoch-mounted
+  depends_on: *after-the-epoch
+
+# The command a Target Environment container already runs, run with the demo's
+# epoch exported first: the shop's compose file hands it `${SIM_CLOCK_EPOCH:-0}`,
+# and compose cannot compute the value at `up`. The shop's images name no
+# entrypoint of their own, so this one changes nothing else.
+x-the-epoch-exported: &the-epoch-exported
+  - sh
+  - -c
+  - export SIM_CLOCK_EPOCH="$$(cat /clock-epoch/epoch)" && exec "$$@"
+  - the-epoch-exported
+
+services:
+  # The Target Environment's clock writer and the shop's stand-in: the two of
+  # its containers that work the time out from the epoch rather than reading
+  # the offset `sim-clock` writes.
+  sim-clock:
+    entrypoint: *the-epoch-exported
+    environment: *on-the-demos-clock
+    volumes: *the-epoch-mounted
+    depends_on: *after-the-epoch
+
+  target-service:
+    entrypoint: *the-epoch-exported
+    environment: *on-the-demos-clock
+    volumes: *the-epoch-mounted
+    depends_on: *after-the-epoch
+
+  schema: *a-reader
+
+  # The first pass reads the repository double, so it waits for it to answer.
+  index:
+    <<: *a-reader
+    depends_on:
+      <<: *after-the-epoch
+      github-double:
+        condition: service_healthy
+
+  read-mcp: *a-reader
+  web: *a-reader
+  deliverer: *a-reader
+  indexer: *a-reader
+  relay: *a-reader
+
+  # The write tier proposes to the repository `.env` names, so a person can
+  # open the pull request a walk hands them; only the clock and the search mode
+  # are the demo's.
+  write-mcp:
+    environment:
+      <<: *on-the-demos-clock
+      CODE_SEARCH: both
+    volumes: *the-epoch-mounted
+    depends_on: *after-the-epoch
+
+  # The walk asks the model double, and its grounding judge a double of its own
+  # (`_THE_MODEL_AT_ITS_DOUBLES`). The key is a placeholder the doubles never
+  # read - set, because the SDK builds no client without one, and never `.env`'s,
+  # so the free demo needs no key and cannot spend one.
+  worker:
+    <<: *a-reader
+    environment:
+      <<: *reading-the-double
+      ANTHROPIC_API_KEY: the-double-never-reads-this
+      ANTHROPIC_BASE_URL: http://stand-ins:8091
+      GROUNDING_JUDGE_ANTHROPIC_BASE_URL: http://stand-ins:8088
+    depends_on:
+      <<: *after-the-epoch
+      anthropic-double:
+        condition: service_healthy
+      grounding-judge-double:
+        condition: service_healthy
+
+  # Understands what a person wrote at a third double, so a thread's message
+  # never draws on the walk's answers.
+  intent-reader:
+    <<: *a-reader
+    environment:
+      <<: *reading-the-double
+      ANTHROPIC_API_KEY: the-double-never-reads-this
+      ANTHROPIC_BASE_URL: http://stand-ins:8098
+    depends_on:
+      <<: *after-the-epoch
+      intent-double:
+        condition: service_healthy

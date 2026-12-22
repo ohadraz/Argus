@@ -1,0 +1,138 @@
+"""Refuses a paid run whose Target Service is not the one Code-Fix will read.
+
+The scenario is staged from the sibling checkout on this machine; the source
+Code-Fix reads comes from GitHub, over the read tier's repository channel.
+Those are two different copies, and when they differ the run is asking a model
+to fix a world nobody is running. What comes back is not nonsense, which is
+what makes it expensive: the model searches correctly for the module the
+incident is about, does not find it, and bounds the nearest thing that looks
+like the same fault. The answer reads perfectly and is about a dependency the
+incident was never about.
+
+Checked rather than remembered, because remembering is what failed: this cost
+two paid recordings, and the preflight checklist it should have been on was
+read both times.
+
+Two conditions, and both are the same question - is what is on disk what is on
+the branch. A dirty tree is a scenario staged from source nobody pushed; a HEAD
+that is not the remote tip is source the model cannot fetch. Asked of the remote
+directly rather than of `origin/main`, which is only as fresh as the last fetch
+and would pass while the push was still missing.
+
+Only for runs against the real repository: under the double the repository is a
+fixture the double holds, and nothing about this checkout reaches it. Two
+callers, and one check between them: `noxfile.py`, before `e2e`, `record` and
+`stack` start anything, and the paid compose demo's `preflight` service, before
+its index pass. So the remote is asked over HTTPS, which a container can do with
+no SSH key, and every git call trusts the checkout whoever owns it, which a
+checkout mounted into a container needs:
+
+    python scripts/refuse_an_unpushed_shop.py [<checkout>]
+
+The checkout defaults to the Target Service's beside this repository. The
+branch is `DEPLOYED_BRANCH`, or `main`. Exits 0 when the two agree, and 1 with
+the reason on stderr when they do not. The standard library only, so it runs
+wherever there is a Python and a git.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import Final
+
+# The Target Service's own checkout, beside this one, and the branch a
+# deployment runs.
+THE_TARGET_SERVICE_REPOSITORY: Final = "Argus-Demo-Target-App"
+THE_DEPLOYED_BRANCH: Final = "main"
+
+# A GitHub remote spelled for SSH (`git@github.com:owner/repo.git`), and the
+# HTTPS address of the same repository.
+_GITHUB_OVER_SSH: Final = re.compile(r"^(?:ssh://)?git@github\.com[:/](?P<path>.+)$")
+_GITHUB_OVER_HTTPS: Final = "https://github.com/{path}"
+
+
+def _as_any_platform_wrote_it(shop: Path) -> list[str]:
+    """The settings every git call here runs with, for a checkout that another
+    platform's git may have written.
+
+    The checkout is trusted whoever owns it: mounted into a container, it belongs
+    to a user the container does not have, and git refuses such a repository.
+    And its text is compared with line endings normalised (`core.autocrlf=input`):
+    Git for Windows checks text out with CRLF by default, and git elsewhere,
+    reading that checkout, would call every such file changed.
+    """
+    return ["-c", f"safe.directory={shop.as_posix()}", "-c", "core.autocrlf=input"]
+
+
+class Refused(Exception):
+    """The checkout is not what the deployed branch says, with the reason why."""
+
+
+def over_https(remote: str) -> str:
+    """The remote as HTTPS, when it is GitHub spelled for SSH; as it is, otherwise."""
+    matched = _GITHUB_OVER_SSH.match(remote)
+
+    return _GITHUB_OVER_HTTPS.format(path=matched["path"]) if matched else remote
+
+
+def refuse_an_unpushed(shop: Path, branch: str) -> None:
+    """Raises `Refused` unless `shop` is clean and at the tip of `branch` on its remote."""
+    if not (shop / ".git").exists():
+        raise Refused(
+            f"[{shop}] is not a checkout, so there is no way to tell whether "
+            f"what Code-Fix will read is what this run stages. Clone the Target "
+            f"Service beside this repository."
+        )
+
+    def git(*arguments: str) -> str:
+        return subprocess.run(
+            ["git", *_as_any_platform_wrote_it(shop), "-C", str(shop), *arguments],
+            capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    if git("status", "--porcelain"):
+        raise Refused(
+            f"[{shop}] has uncommitted changes, so the scenario this run stages "
+            f"is not the source Code-Fix will be given. Commit and push them "
+            f"first - a paid run against a stale Target Service spends money to "
+            f"watch a model fix the wrong file."
+        )
+
+    here = git("rev-parse", "HEAD")
+    remote = over_https(git("remote", "get-url", "origin"))
+    there = git("ls-remote", remote, f"refs/heads/{branch}").split("\t")[0]
+
+    if here != there:
+        raise Refused(
+            f"[{shop}] is at [{here[:8]}] and origin/{branch} is at "
+            f"[{there[:8] or 'nothing'}], so Code-Fix would read a different "
+            f"Target Service from the one this run stages. Push first: the "
+            f"module an incident is about is invisible to the model until it is "
+            f"on the branch, and what comes back is a confident fix to whatever "
+            f"else looked similar."
+        )
+
+
+def main() -> int:
+    """Checks the checkout named on the command line, or the sibling one."""
+    shop = (Path(sys.argv[1]) if len(sys.argv) > 1
+            else Path(__file__).resolve().parent.parent.parent / THE_TARGET_SERVICE_REPOSITORY)
+
+    try:
+        refuse_an_unpushed(shop, os.environ.get("DEPLOYED_BRANCH", THE_DEPLOYED_BRANCH))
+    except Refused as refused:
+        print(refused, file=sys.stderr)
+
+        return 1
+
+    print(f"[{shop}] is what Code-Fix will read")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,32 @@
+# What the paid demo adds to the services both demos share. A file of its own in
+# the demo's include list, because a service named both in an included file and
+# beside the include is a conflict: only a later file in the same list can add
+# to it, as `-f` would.
+#
+# Included in a list whose first file is `docker-compose.yml`, so every relative
+# path here resolves against the repository root.
+
+services:
+  # Refuses the demo when the shop's checkout is not what Code-Fix will read from
+  # GitHub - uncommitted, or not pushed - since every walk of this demo is paid
+  # for, and a walk of source the model cannot see is paid for nothing. The same
+  # check `nox -s stack` runs on the host.
+  preflight:
+    build:
+      context: .
+      dockerfile: images/argus-preflight/Dockerfile
+    image: argus/preflight:demo
+    command: ["/shop"]
+    env_file:
+      - .env
+    volumes:
+      - type: bind
+        source: ../Argus-Demo-Target-App
+        target: /shop
+        read_only: true
+
+  # Before the index reads the repository, and so before every Argus process.
+  index:
+    depends_on:
+      preflight:
+        condition: service_completed_successfully

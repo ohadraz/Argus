@@ -1,0 +1,22 @@
+# The paid demo: the whole stack on the real model, as `nox -s stack` brings it
+# up - Argus in containers, the Target Environment beside it, and every vendor
+# as `.env` configures it. Every incident staged from the shop's console is an
+# investigation paid for.
+#
+#   docker compose -f docker-compose.demo-paid.yml up --build
+#   docker compose -f docker-compose.demo-paid.yml down -v
+#
+# Run from this repository's root, with the Target Service checked out beside it
+# and pushed: the preflight refuses a checkout Code-Fix cannot read.
+name: argus-demo-paid
+
+include:
+  # One list, merged as `-f` merges, so the paid demo's additions to the shared
+  # services can name them. `compose/stack.env` fills what the Target
+  # Environment's compose file asks of the environment (the Argo CD stand-in's
+  # accounts, the reporting lag), as nox's environment fills it for `stack`.
+  - path:
+      - docker-compose.yml
+      - compose/demo.yml
+      - compose/demo-paid-overrides.yml
+    env_file: compose/stack.env

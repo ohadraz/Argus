@@ -49,6 +49,13 @@ jobs:
           guard_layering guard_e2e_boundary guard_module_docstrings
           guard_exports guard_written_columns guard_recordings
 
+      # Report-only until it has gone green once on a runner, for every new
+      # check's reason: a guard that fails for a reason of its own turns CI red
+      # for something nobody changed. Joins the list above once it has.
+      - name: guard_compose_demo (report-only)
+        continue-on-error: true
+        run: uv run python -m nox -s guard_compose_demo
+
   # Whether the fixes Code-Fix proposed actually work, decided by the Target
   # Service's own tests rather than by a model or a threshold: each recorded
   # patch's tests alone must not pass, and the whole patch must leave
@@ -88,6 +95,49 @@ jobs:
 
       - name: Grade the recorded fixes
         run: uv run python -m nox -s grade_fixes
+
+  # Every image both compose demos run - each Argus process's, the free demo's
+  # stand-ins, the paid demo's preflight, and the Target Environment's - built
+  # as `up --build` builds them, so a Dockerfile or an extra that no longer
+  # builds is found on the push that broke it rather than by the next person to
+  # bring a demo up. Built, never run: running is a demo, and a demo reaches
+  # Slack, PagerDuty and the real repository.
+  #
+  # The shop's checkout beside this one, for the reason `grade-fixes` needs it:
+  # the Target Environment's compose file is included from there. An empty
+  # `.env`, because each Argus service loads one and a runner has none - no
+  # build reads it.
+  #
+  # Report-only until it has gone green once, for every new check's reason.
+  demo-images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+
+    defaults:
+      run:
+        working-directory: Argus
+
+    steps:
+      - name: Check out Argus
+        uses: actions/checkout@v7
+        with:
+          path: Argus
+
+      - name: Check out the Target Service
+        uses: actions/checkout@v7
+        with:
+          repository: ohadraz/Argus-Demo-Target-App
+          path: Argus-Demo-Target-App
+
+      - name: Give the services the .env they load
+        run: touch .env
+
+      - name: Build the free demo's images
+        run: docker compose -f docker-compose.demo-free.yml build
+
+      - name: Build the paid demo's images
+        run: docker compose -f docker-compose.demo-paid.yml build
 
   # Free and keyless: every LLM answer is replayed from a recording committed
   # to this repo, so this exercises the real adapter - prompt, schema
