@@ -32,7 +32,7 @@ from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting, calling
 from core import Fence, Holding, RunLost
-from core.models import DeploymentRollbackUndo, UndoDescriptor
+from core.models import ChangeRefusal, ChangeRefusalKind, DeploymentRollbackUndo, UndoDescriptor
 from core.telemetry import (
     ERROR_TYPE,
     GEN_AI_TOOL_NAME,
@@ -44,15 +44,12 @@ from mcp.shared.exceptions import MCPError
 from mcp.types import REQUEST_TIMEOUT, Tool
 from mcp_transport import (
     PING_SECONDS,
-    ActionExhausted,
     Asking,
     AskingBound,
-    ChangedSince,
     LostAfterSending,
     McpClient,
     McpToolError,
     McpUnreachable,
-    PlatformUnreachable,
     WhichAsking,
     an_http_client_waiting,
 )
@@ -379,13 +376,13 @@ def test_a_refusal_the_server_gave_as_exhausted_says_so_to_the_caller(
     than it already is has not failed - it has answered - and a caller that read
     that as a failure would wake a human while the explanation that actually
     caused the incident sat untried further down the list. So the refusal's kind
-    crosses the wire and arrives as a type, because the alternative is matching
+    crosses the wire and arrives as itself, because the alternative is matching
     on the words of a sentence somebody will rewrite.
     """
     Scenario() \
         .given(running_double) \
         .when(_asking(running_double, _refusing_as_exhausted)) \
-        .then(_what_was_raised_was(ActionExhausted))
+        .then(_refused_as(ChangeRefusalKind.EXHAUSTED))
 
 
 @pytest.mark.component
@@ -403,7 +400,7 @@ def test_an_ordinary_refusal_is_not_read_as_an_exhausted_action(
         .when(_asking(running_double, _refusing_once_and_counting)) \
         .then(all_of(
             _what_was_raised_was(McpToolError),
-            _what_was_raised_was_not(ActionExhausted)
+            _not_refused_as(ChangeRefusalKind.EXHAUSTED)
         ))
 
 
@@ -575,7 +572,7 @@ def test_a_refusal_the_server_gave_as_changed_since_says_so_with_what_it_left(
 
     The distinction the walk hands an incident to a person on: somebody is
     acting on the service now, and Argus does not act beside them. The kind
-    crosses the wire and arrives as a type, for the reason an exhausted action
+    crosses the wire and arrives as itself, for the reason an exhausted action's
     does. What an earlier asking of the action left travels with it, because it
     is recorded nowhere else - and whether that included the change itself, since
     the walk records an action whose change landed and was overtaken as
@@ -585,7 +582,7 @@ def test_a_refusal_the_server_gave_as_changed_since_says_so_with_what_it_left(
         .given(running_double) \
         .when(_asking(running_double, _refusing_with(tool))) \
         .then(all_of(
-            _what_was_raised_was(ChangedSince),
+            _refused_as(ChangeRefusalKind.CHANGED_SINCE),
             _what_it_left_behind_is_known(expected=True),
             _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND),
             _its_change_is_said_performed(expected=performed)
@@ -604,7 +601,7 @@ def test_an_ordinary_refusal_is_not_read_as_changed_since(
         .when(_asking(running_double, _refusing_once_and_counting)) \
         .then(all_of(
             _what_was_raised_was(McpToolError),
-            _what_was_raised_was_not(ChangedSince)
+            _not_refused_as(ChangeRefusalKind.CHANGED_SINCE)
         ))
 
 
@@ -1089,7 +1086,7 @@ def test_a_call_unanswered_and_then_refused_as_changed_since_is_raised_as_it_cam
                                      _refused_after_a_stall(STALLING_THEN_CHANGED_SINCE_TOOL))
         ) \
         .then(all_of(
-            _what_was_raised_was(ChangedSince),
+            _refused_as(ChangeRefusalKind.CHANGED_SINCE),
             _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND),
             _what_was_raised_was_not(LostAfterSending)
         ))
@@ -1217,15 +1214,15 @@ def test_a_refusal_the_server_gave_as_an_unreachable_platform_says_so(
     mitigations act through one deployment platform, so a platform that is not
     answering has taken five actions away at once - and a caller that read that
     as this one action failing would escalate while a flag it could revert in
-    seconds sat untried. The kind crosses the wire and arrives as a type, for
-    the reason an exhausted action does: the alternative is matching on the words
+    seconds sat untried. The kind crosses the wire and arrives as itself, for
+    the reason an exhausted action's does: the alternative is matching on the words
     of a sentence somebody will rewrite.
     """
     Scenario() \
         .given(running_double) \
         .when(_asking(running_double, _refusing_as_an_unreachable_platform)) \
         .then(all_of(
-            _what_was_raised_was(PlatformUnreachable),
+            _refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
             _what_was_said_names(PLATFORM)
         ))
 
@@ -1246,7 +1243,7 @@ def test_an_ordinary_refusal_is_not_read_as_an_unreachable_platform(
         .when(_asking(running_double, _refusing_once_and_counting)) \
         .then(all_of(
             _what_was_raised_was(McpToolError),
-            _what_was_raised_was_not(PlatformUnreachable)
+            _not_refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE)
         ))
 
 
@@ -1314,7 +1311,7 @@ def test_a_platform_lost_after_something_landed_carries_what_it_left_behind(
             running_double, _refusing_as_an_unreachable_platform_that_changed_something
         )) \
         .then(all_of(
-            _what_was_raised_was(PlatformUnreachable),
+            _refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
             _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND),
             _what_was_said_names(PLATFORM)
         ))
@@ -1335,7 +1332,7 @@ def test_a_platform_lost_before_anything_landed_carries_nothing_to_put_back(
         .given(running_double) \
         .when(_asking(running_double, _refusing_as_an_unreachable_platform)) \
         .then(all_of(
-            _what_was_raised_was(PlatformUnreachable),
+            _refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
             _it_left_nothing_behind()
         ))
 
@@ -1355,8 +1352,8 @@ def test_a_refusal_saying_it_left_nothing_is_known_to_have_changed_nothing(
         .when(_asking(running_double, _refusing_with("refuse_saying_it_left_nothing"))) \
         .then(all_of(
             _what_was_raised_was(McpToolError),
-            _what_was_raised_was_not(ActionExhausted),
-            _what_was_raised_was_not(PlatformUnreachable),
+            _not_refused_as(ChangeRefusalKind.EXHAUSTED),
+            _not_refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
             _what_it_left_behind_is_known(expected=True),
             _it_left_nothing_behind()
         ))
@@ -1376,7 +1373,7 @@ def test_a_refusal_saying_what_it_left_carries_it_and_is_known(
         .when(_asking(running_double, _refusing_with("refuse_saying_what_it_left"))) \
         .then(all_of(
             _what_was_raised_was(McpToolError),
-            _what_was_raised_was_not(PlatformUnreachable),
+            _not_refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
             _what_it_left_behind_is_known(expected=True),
             _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND)
         ))
@@ -1398,7 +1395,7 @@ def test_a_refusal_that_may_have_changed_more_still_carries_what_it_knows_it_lef
         .when(_asking(running_double, _refusing_with("refuse_with_what_it_left"))) \
         .then(all_of(
             _what_was_raised_was(McpToolError),
-            _what_was_raised_was_not(PlatformUnreachable),
+            _not_refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
             _what_it_left_behind_is_known(expected=False),
             _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND)
         ))
@@ -1452,8 +1449,8 @@ def test_a_refusal_no_client_can_read_is_one_nobody_accounted_for(
         .when(_asking(running_double, _refusing_with("refuse_unreadably"))) \
         .then(all_of(
             _what_was_raised_was(McpToolError),
-            _what_was_raised_was_not(ActionExhausted),
-            _what_was_raised_was_not(PlatformUnreachable),
+            _not_refused_as(ChangeRefusalKind.EXHAUSTED),
+            _not_refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
             _what_it_left_behind_is_known(expected=False),
             _it_left_nothing_behind(),
             _what_was_said_names(AN_UNREADABLE_REFUSAL_SAYS),
@@ -2429,14 +2426,7 @@ def _what_was_raised_said(expected: str) -> Assertion[_Attempt]:
 def _what_was_raised_was_not(
     excluded: type[BaseException]
 ) -> Assertion[_Attempt]:
-    """The failure was of the general kind and not the particular one.
-
-    Needed because the particular kind is a subclass of the general one, so
-    asserting the general kind alone cannot catch the failure that matters here:
-    a transport reading every refusal as exhausted would pass every test above
-    and would have the walk skip a candidate whenever a server was merely
-    broken.
-    """
+    """The failure was not of the kind named."""
     def assertion(attempt: _Attempt) -> bool:
         if isinstance(attempt.raised, excluded):
             raise AssertionError(
@@ -2447,6 +2437,53 @@ def _what_was_raised_was_not(
         return True
 
     return assertion
+
+
+def _refused_as(expected: ChangeRefusalKind) -> Assertion[_Attempt]:
+    """The tool's refusal came back, carrying the refusal it gave, of this kind."""
+    def assertion(attempt: _Attempt) -> bool:
+        refusal = _the_refusal_raised(attempt)
+
+        if refusal is None or refusal.kind is not expected:
+            raise AssertionError(
+                f"Expected a {expected} refusal to be raised, got {attempt.raised!r}, "
+                f"carrying {refusal!r}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _not_refused_as(excluded: ChangeRefusalKind) -> Assertion[_Attempt]:
+    """The failure was not a refusal of this kind.
+
+    Needed beside the general case, because asserting a tool error alone cannot
+    catch the failure that matters here: a transport reading every refusal as
+    exhausted would pass every test above and would have the walk skip a
+    candidate whenever a server was merely broken.
+    """
+    def assertion(attempt: _Attempt) -> bool:
+        refusal = _the_refusal_raised(attempt)
+
+        if refusal is not None and refusal.kind is excluded:
+            raise AssertionError(
+                f"Expected the failure not to be a {excluded} refusal, and it "
+                f"was: {attempt.raised!r}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_refusal_raised(attempt: _Attempt) -> ChangeRefusal | None:
+    """The refusal the tool's error carried back, or `None` where what was
+    raised carried none."""
+    if isinstance(attempt.raised, McpToolError):
+        return attempt.raised.refusal
+
+    return None
 
 
 def _the_tool_was_asked(times: int) -> Assertion[_Attempt]:
@@ -2649,7 +2686,8 @@ def _what_it_left_behind_is(expected: UndoDescriptor) -> Assertion[_Attempt]:
     changed, and would look right in every assertion short of this one.
     """
     def assertion(attempt: _Attempt) -> bool:
-        carried = getattr(attempt.raised, "undo_descriptor", None)
+        refusal = _the_refusal_raised(attempt)
+        carried = None if refusal is None else refusal.left_behind
 
         if carried != expected:
             raise AssertionError(
@@ -2671,7 +2709,8 @@ def _it_left_nothing_behind() -> Assertion[_Attempt]:
     nothing.
     """
     def assertion(attempt: _Attempt) -> bool:
-        carried = getattr(attempt.raised, "undo_descriptor", None)
+        refusal = _the_refusal_raised(attempt)
+        carried = None if refusal is None else refusal.left_behind
 
         if carried is not None:
             raise AssertionError(
@@ -2697,19 +2736,22 @@ def _refusing_with(tool: str) -> Callable[[McpClient], _Attempt]:
 
 
 def _what_it_left_behind_is_known(*, expected: bool) -> Assertion[_Attempt]:
-    """Whether the failure says it carries the whole of what it left behind."""
+    """Whether the failure says it carries the whole of what it left behind - a
+    tool error carrying no refusal said nothing, and so vouches for nothing."""
     def assertion(attempt: _Attempt) -> bool:
         if not isinstance(attempt.raised, McpToolError):
             raise AssertionError(
                 f"Expected a tool's refusal, and what was raised was {attempt.raised!r}."
             )
 
-        if attempt.raised.left_behind_known is not expected:
+        refusal = attempt.raised.refusal
+        known = refusal is not None and refusal.left_behind_known
+
+        if known is not expected:
             raise AssertionError(
                 f"Expected the refusal to say what it left behind is "
-                f"{'known' if expected else 'not known'}, and it said "
-                f"left_behind_known={attempt.raised.left_behind_known}: "
-                f"[{attempt.raised}]."
+                f"{'known' if expected else 'not known'}, and it carried "
+                f"{refusal!r}: [{attempt.raised}]."
             )
 
         return True
@@ -2721,16 +2763,18 @@ def _its_change_is_said_performed(*, expected: bool) -> Assertion[_Attempt]:
     """Whether a changed-since refusal arrived saying the action's own change had
     landed before somebody overtook it."""
     def assertion(attempt: _Attempt) -> bool:
-        if not isinstance(attempt.raised, ChangedSince):
+        refusal = _the_refusal_raised(attempt)
+
+        if refusal is None or refusal.kind is not ChangeRefusalKind.CHANGED_SINCE:
             raise AssertionError(
                 f"Expected a changed-since refusal, and what was raised was {attempt.raised!r}."
             )
 
-        if attempt.raised.performed is not expected:
+        if refusal.performed is not expected:
             raise AssertionError(
                 f"Expected the refusal to say the change was "
                 f"{'performed' if expected else 'not performed'}, and it said "
-                f"performed={attempt.raised.performed}: [{attempt.raised}]."
+                f"performed={refusal.performed}: [{attempt.raised}]."
             )
 
         return True

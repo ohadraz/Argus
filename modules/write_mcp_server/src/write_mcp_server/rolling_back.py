@@ -64,11 +64,16 @@ from typing import Final, assert_never
 
 from core.models import (
     ChangeFound,
+    ChangeRefused,
     DeploymentRestored,
     DeploymentRollbackUndo,
     Made,
     NotMade,
     Planned,
+    a_change_made_since,
+    a_refusal_saying_what_it_left,
+    an_exhausted_action,
+    with_what_it_left,
 )
 from deployment_platform import (
     DeploymentPlatformError,
@@ -80,13 +85,6 @@ from deployment_platform import (
     SyncOperations,
     SyncPhase,
     SyncRun,
-)
-from mcp_transport import (
-    ToolRefused,
-    a_change_made_since,
-    a_refusal_saying_what_it_left,
-    an_exhausted_action,
-    with_what_it_left,
 )
 
 from write_mcp_server.refusing import a_platform_refusal, no_claim_to_compare_with
@@ -130,7 +128,7 @@ class RollbackStanding(Enum):
     UNDER_WAY = auto()
 
 
-class NoEarlierRevision(ToolRefused):
+class NoEarlierRevision(ChangeRefused):
     """The application has nothing to roll back to.
 
     Raised rather than answered with a no-op, and raised *before* anything is
@@ -145,7 +143,7 @@ class NoEarlierRevision(ToolRefused):
     """
 
 
-class RollbackRefused(ToolRefused):
+class RollbackRefused(ChangeRefused):
     """The platform would not perform the rollback."""
 
 

@@ -18,6 +18,8 @@ from core.models import (
     AcceleratorPinUndo,
     AutoscalerUndo,
     ChangeFound,
+    ChangeRefusalKind,
+    ChangeRefused,
     DeploymentRestored,
     DeploymentRollbackUndo,
     FlagChange,
@@ -29,7 +31,6 @@ from core.models import (
     RestartedService,
     UndoDescriptor,
 )
-from mcp_transport import ChangedSince, McpToolError, PlatformUnreachable
 from unleash_double import HeldByUnleash
 from write_mcp_client import WriteTier, write_mcp
 
@@ -270,7 +271,7 @@ def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_and_is_
 ) -> None:
     # Somebody switched it off and back on after the plan read it: the value
     # is what the plan found, and only the history says a person is acting on
-    # it. The refusal reaches the walk as its own type - the walk escalates on
+    # it. The refusal reaches the walk as its own kind - the walk escalates on
     # it rather than act beside them - saying it left nothing, and the flag is
     # as they left it.
     Scenario() \
@@ -284,7 +285,7 @@ def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_and_is_
             )
         )) \
         .then(all_of(
-            an_error_was_raised(ChangedSince),
+            _it_came_back_refused_as(ChangeRefusalKind.CHANGED_SINCE),
             _it_left_behind(None),
             the_provider_now_reports_enabled(running_write_mcp, [SOME_FLAG])
         ))
@@ -532,7 +533,7 @@ def test_a_rollback_somebody_deployed_over_since_its_plan_arrives_as_changed_sin
 ) -> None:
     # This action's earlier asking suspended the sync and its answer was lost;
     # somebody has deployed since the plan. The rollback is not made over them,
-    # and the refusal reaches the walk as its own type carrying the suspension
+    # and the refusal reaches the walk as its own kind carrying the suspension
     # this action's mark shows landed - the one change of Argus's out there,
     # recorded nowhere else - and saying that is all of it.
     platform = running_write_mcp_over_a_platform
@@ -545,24 +546,23 @@ def test_a_rollback_somebody_deployed_over_since_its_plan_arrives_as_changed_sin
             )
         )) \
         .then(all_of(
-            an_error_was_raised(ChangedSince),
+            _it_came_back_refused_as(ChangeRefusalKind.CHANGED_SINCE),
             _it_left_behind(THE_ROLLBACK_PLANNED),
             _the_platform_was_never_rolled_back(platform)
         ))
 
 
 @pytest.mark.component
-def test_an_unreachable_platform_arrives_as_its_own_type_through_the_client(
+def test_an_unreachable_platform_arrives_as_its_own_kind_through_the_client(
     running_write_mcp_over_a_platform: HeldByArgoCd,
     the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
-    # The whole of what the typed client owes this change, which is nothing. The
-    # refusal's kind is read once, where a tool's reported error becomes an
-    # exception, so by the time the call returns here the type is already right
-    # and the client has only to stay out of the way. A client that re-read the
-    # failure to classify it would be a second reading of the same field, and
-    # this test fails the day one is added - it catches the type, and a re-wrap
-    # into anything else does not satisfy it.
+    # The refusal's kind is said once, by the tool that refused, and travels
+    # whole: the client raises the refusal the tool gave, so the walk reads the
+    # kind the tool said. A client that re-read the failure to classify it
+    # would be a second reading of the same field, and this test fails the day
+    # one is added - it catches the kind, and a refusal of any other does not
+    # satisfy it.
     running_write_mcp_over_a_platform.goes_down()
 
     Scenario() \
@@ -571,7 +571,7 @@ def test_an_unreachable_platform_arrives_as_its_own_type_through_the_client(
                 _asking_the_server(the_server_s_endpoint, _rolling_back)
             )
         ) \
-        .then(all_of(_it_came_back_as_an_unreachable_platform()))
+        .then(all_of(_it_came_back_refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE)))
 
 
 @pytest.mark.component
@@ -696,9 +696,9 @@ def test_a_platform_write_made_while_no_action_is_taken_is_refused_and_changes_n
             _asking_the_server_as(the_server_s_endpoint, THE_RUN_HELD, _rolling_back)
         )) \
         .then(all_of(
-            an_error_was_raised(McpToolError),
+            an_error_was_raised(ChangeRefused),
             _it_did_not_come_back_as(RunLost),
-            _it_did_not_come_back_as(ChangedSince),
+            _it_did_not_come_back_refused_as(ChangeRefusalKind.CHANGED_SINCE),
             _the_sync_policy_was_never_patched(running_write_mcp_over_a_platform)
         ))
 
@@ -758,12 +758,27 @@ def test_a_flag_set_asked_again_for_the_same_action_is_answered_as_made(
         ))
 
 
-def _it_came_back_as_an_unreachable_platform() -> Assertion[Exception | None]:
+def _it_came_back_refused_as(expected: ChangeRefusalKind) -> Assertion[Exception | None]:
     def assertion(raised: Exception | None) -> bool:
-        if not isinstance(raised, PlatformUnreachable):
+        if not isinstance(raised, ChangeRefused) or raised.kind is not expected:
             raise AssertionError(
-                f"Expected the call to raise an unreachable platform, and what "
-                f"was raised was {raised!r}."
+                f"Expected the call to raise a {expected} refusal, and what was "
+                f"raised was {raised!r}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_did_not_come_back_refused_as(
+    excluded: ChangeRefusalKind
+) -> Assertion[Exception | None]:
+    def assertion(raised: Exception | None) -> bool:
+        if isinstance(raised, ChangeRefused) and raised.kind is excluded:
+            raise AssertionError(
+                f"Expected the call not to raise a {excluded} refusal, and it did: "
+                f"{raised!r}."
             )
 
         return True
@@ -813,7 +828,7 @@ def test_a_change_made_while_no_run_is_held_is_refused_and_changes_nothing(
             )
         )) \
         .then(all_of(
-            an_error_was_raised(McpToolError),
+            an_error_was_raised(ChangeRefused),
             _it_did_not_come_back_as(RunLost),
             the_provider_now_reports_enabled(running_write_mcp, [SOME_FLAG])
         ))
@@ -978,7 +993,7 @@ def _it_left_behind(expected: UndoDescriptor | None) -> Assertion[Exception | No
     every field of it but the moment it was written, which is the tier's to
     stamp."""
     def assertion(raised: Exception | None) -> bool:
-        if not isinstance(raised, McpToolError):
+        if not isinstance(raised, ChangeRefused):
             raise AssertionError(f"Expected a refusal of the tool's, and {raised!r} was raised.")
 
         if not raised.left_behind_known:
@@ -1907,7 +1922,7 @@ def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_through
     the_server_s_endpoint: WriteMcpEndpoint
 ) -> None:
     # Somebody switched it off and back on after the plan read it: the read
-    # refuses as the write refuses, with the write's own type, saying it left
+    # refuses as the write refuses, with the write's own kind, saying it left
     # nothing - and the flag is as they left it.
     Scenario() \
         .given(
@@ -1923,7 +1938,7 @@ def test_a_flag_somebody_changed_since_its_plan_arrives_as_changed_since_through
             )
         )) \
         .then(all_of(
-            an_error_was_raised(ChangedSince),
+            _it_came_back_refused_as(ChangeRefusalKind.CHANGED_SINCE),
             _it_left_behind(None),
             the_provider_now_reports_enabled(running_write_mcp, [SOME_FLAG])
         ))

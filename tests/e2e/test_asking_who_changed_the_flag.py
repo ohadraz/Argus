@@ -22,9 +22,16 @@ from typing import Any, Final
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import Fence, Holding, WriteMcpEndpoint, get_settings, utc_now
-from core.models import Alert, FlagUndo, Made, NotMade, Planned
+from core.models import (
+    Alert,
+    ChangeRefusalKind,
+    ChangeRefused,
+    FlagUndo,
+    Made,
+    NotMade,
+    Planned,
+)
 from incident_record.repository import incidents, runs
-from mcp_transport import ChangedSince
 from postgres import connect_from_env
 from write_mcp_client import WriteTier, write_mcp
 
@@ -131,7 +138,7 @@ def _it_was_found_made() -> Assertion[Any]:
         if isinstance(answered, Made):
             return True
 
-        if isinstance(answered, ChangedSince):
+        if isinstance(answered, ChangeRefused) and answered.kind is ChangeRefusalKind.CHANGED_SINCE:
             cause = ("the actor the write tier is configured with is not the one the "
                      "provider records Argus's writes under, so Argus's own change read as "
                      "somebody else's")

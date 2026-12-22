@@ -31,9 +31,8 @@ import time
 from collections.abc import Callable
 from typing import Final
 
-from core.models import RestartedService
+from core.models import ChangeRefused, RestartedService, with_what_it_left
 from deployment_platform import DeploymentPlatformError, DeploymentPlatformWrites
-from mcp_transport import ToolRefused, with_what_it_left
 
 from write_mcp_server.refusing import a_platform_refusal
 
@@ -52,7 +51,7 @@ _SECONDS_BETWEEN_ATTEMPTS: Final = 1.0
 Sleeper = Callable[[float], None]
 
 
-class ServiceNotRestarted(ToolRefused):
+class ServiceNotRestarted(ChangeRefused):
     """The service did not come back under a new process, whatever the reason.
 
     One exception for an unreachable platform, a rejected credential, a

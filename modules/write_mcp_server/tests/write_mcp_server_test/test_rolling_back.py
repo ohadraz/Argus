@@ -62,7 +62,13 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
-from core.models import DeploymentRestored, DeploymentRollbackUndo, Planned
+from core.models import (
+    ChangeRefusalKind,
+    ChangeRefused,
+    DeploymentRestored,
+    DeploymentRollbackUndo,
+    Planned,
+)
 from deployment_platform import (
     DeploymentPlatformWrites,
     DeploymentRecord,
@@ -74,7 +80,6 @@ from deployment_platform import (
     SyncPhase,
     SyncRun,
 )
-from mcp_transport import ToolRefusalKind, ToolRefused
 from write_mcp_server.rolling_back import (
     NoEarlierRevision,
     RollbackRefused,
@@ -2157,7 +2162,7 @@ def _it_is_reported_as_an_unreachable_platform() -> Assertion[Exception | None]:
                 f"{raised!r}."
             )
 
-        if raised.refusal.kind is not ToolRefusalKind.PLATFORM_UNREACHABLE:
+        if raised.refusal.kind is not ChangeRefusalKind.PLATFORM_UNREACHABLE:
             raise AssertionError(
                 f"Expected the refusal to report a platform that could not be "
                 f"reached, and it was [{raised.refusal.kind}]: [{raised}]."
@@ -2176,7 +2181,7 @@ def _it_is_not_reported_as_an_unreachable_platform() -> Assertion[Exception | No
                 f"{raised!r}."
             )
 
-        if raised.refusal.kind is ToolRefusalKind.PLATFORM_UNREACHABLE:
+        if raised.refusal.kind is ChangeRefusalKind.PLATFORM_UNREACHABLE:
             raise AssertionError(
                 f"Expected the refusal to be reported as this action's own, and "
                 f"it reported a platform that could not be reached: [{raised}]."
@@ -2371,14 +2376,14 @@ def _the_sync_policy_was_not_touched(platform: Any) -> Assertion[object]:
 
 
 def _the_refusal_says_the_action_is_exhausted() -> Assertion[Exception | None]:
-    """The refusal is of the kind the transport turns into a type - asserted
+    """The refusal is of the kind the Mitigator passes over as spent - asserted
     against the kind rather than the sentence, which is allowed to change."""
     def assertion(refusal: Exception | None) -> bool:
-        kind = refusal.refusal.kind if isinstance(refusal, ToolRefused) else None
+        kind = refusal.refusal.kind if isinstance(refusal, ChangeRefused) else None
 
-        if kind is not ToolRefusalKind.EXHAUSTED:
+        if kind is not ChangeRefusalKind.EXHAUSTED:
             raise AssertionError(
-                f"Expected the refusal to be [{ToolRefusalKind.EXHAUSTED}], so "
+                f"Expected the refusal to be [{ChangeRefusalKind.EXHAUSTED}], so "
                 f"that a caller can tell an exhausted action from a broken "
                 f"platform, and it was [{kind}]: [{refusal}]."
             )
@@ -2428,7 +2433,7 @@ def _it_says_what_it_left_behind(
     what was changed - and would satisfy every assertion short of this one.
     """
     def assertion(raised: Exception | None) -> bool:
-        carried = raised.refusal.left_behind if isinstance(raised, ToolRefused) else None
+        carried = raised.refusal.left_behind if isinstance(raised, ChangeRefused) else None
 
         if carried is None:
             raise AssertionError(

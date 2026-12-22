@@ -11,8 +11,7 @@ allowed to change.
 from __future__ import annotations
 
 from argus_testkit import Assertion
-from core.models import UndoDescriptor
-from mcp_transport import ToolRefusal, ToolRefusalKind, ToolRefused
+from core.models import ChangeRefusal, ChangeRefusalKind, ChangeRefused, UndoDescriptor
 
 
 def it_was_refused_as(refusal: type[Exception]) -> Assertion[object]:
@@ -36,10 +35,10 @@ def it_was_refused_as_changed_since() -> Assertion[object]:
     Argus hands it to a person rather than act beside them - an exhausted one is
     spent, and an unreachable platform narrows every action through it.
     """
-    return its_kind_is(ToolRefusalKind.CHANGED_SINCE)
+    return its_kind_is(ChangeRefusalKind.CHANGED_SINCE)
 
 
-def its_kind_is(expected: ToolRefusalKind) -> Assertion[object]:
+def its_kind_is(expected: ChangeRefusalKind) -> Assertion[object]:
     def assertion(raised: object) -> bool:
         refusal = _the_refusal_of(raised)
 
@@ -77,7 +76,7 @@ def its_change_is_said_performed(*, expected: bool) -> Assertion[object]:
 def it_is_refused_as_unreachable(*, expected: bool) -> Assertion[object]:
     def assertion(raised: object) -> bool:
         refusal = _the_refusal_of(raised)
-        unreachable = refusal.kind is ToolRefusalKind.PLATFORM_UNREACHABLE
+        unreachable = refusal.kind is ChangeRefusalKind.PLATFORM_UNREACHABLE
 
         if unreachable is not expected:
             raise AssertionError(
@@ -125,13 +124,13 @@ def it_left_behind(expected: UndoDescriptor | None) -> Assertion[object]:
     return assertion
 
 
-def _the_refusal_of(raised: object) -> ToolRefusal:
+def _the_refusal_of(raised: object) -> ChangeRefusal:
     """The refusal a tool raised, or the refusal itself where one is answered
     rather than raised - as `a_platform_refusal` answers what a tool raises."""
-    if isinstance(raised, ToolRefusal):
+    if isinstance(raised, ChangeRefusal):
         return raised
 
-    if not isinstance(raised, ToolRefused):
+    if not isinstance(raised, ChangeRefused):
         raise AssertionError(f"Expected the action to be refused, and what was raised was "
                              f"{raised!r}.")
 

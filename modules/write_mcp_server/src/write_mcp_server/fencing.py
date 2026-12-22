@@ -19,10 +19,10 @@ takes to commit - by a change another server process is making for it - is
 refused too, before it runs - but without saying it left nothing, since the
 change asking may be that same one asked again, and the first may have landed.
 
-Every refusal here is one the tier foresaw, and is raised as a `ToolRefused`,
+Every refusal here is one the tier foresaw, and is raised as a `ChangeRefused`,
 which the server answers itself with the refusal whole (`TracedMCPServer`):
 nothing reaches the SDK to be logged as a crash. The call's span says it
-failed with `ToolRefused`, which of the refusals it was being in the refusal.
+failed with `ChangeRefused`, which of the refusals it was being in the refusal.
 
 Within one server no change meets another's hold. The server answers one call
 at a time (`TracedMCPServer`), so a change asked again of it waits for the first
@@ -50,17 +50,11 @@ from typing import Any, Final
 
 from anyio import CancelScope, to_thread
 from core import DatabaseSettings, Fence
+from core.models import ChangeRefused, a_lost_run, a_refusal_saying_what_it_left, with_what_it_left
 from incident_record import ChangeInFlight, run_queue_on
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult
-from mcp_transport import (
-    FENCE_META_KEY,
-    ToolRefused,
-    TracedMCPServer,
-    a_lost_run,
-    a_refusal_saying_what_it_left,
-    with_what_it_left,
-)
+from mcp_transport import FENCE_META_KEY, TracedMCPServer
 from postgres import connect, require_schema_at
 
 from write_mcp_server.marking import the_action_in
@@ -169,14 +163,14 @@ class FencedMCPServer(TracedMCPServer):
         # refusal that said less would be written up as nobody knowing whether
         # anything was changed.
         if held is None:
-            raise ToolRefused(a_refusal_saying_what_it_left(
+            raise ChangeRefused(a_refusal_saying_what_it_left(
                 f"[{name}] changes the world, and the call named no run to change it for"
             ))
 
         # Before the hold is asked for, as the fence is: a write nobody could
         # tell from a person's is not made, and the run is not kept still for it.
         if name in self._marked and the_action_in(meta) is None:
-            raise ToolRefused(a_refusal_saying_what_it_left(
+            raise ChangeRefused(a_refusal_saying_what_it_left(
                 f"[{name}] marks what it writes with the action it is made for, and "
                 f"the call named none"
             ))
@@ -198,17 +192,17 @@ class FencedMCPServer(TracedMCPServer):
                 # first is still being made, and that one may well have changed
                 # the world. The walk records what it left as unknown, and a
                 # person is told.
-                raise ToolRefused(with_what_it_left(
+                raise ChangeRefused(with_what_it_left(
                     f"[{name}] was not made for run [{held.run_id}]: {in_flight}", None
                 )) from in_flight
             except Exception as unasked:
-                raise ToolRefused(a_refusal_saying_what_it_left(
+                raise ChangeRefused(a_refusal_saying_what_it_left(
                     f"whether run [{held.run_id}] is still held for [{name}] could not be "
                     f"asked: {unasked}"
                 )) from unasked
 
             if not still_held:
-                raise ToolRefused(a_lost_run(
+                raise ChangeRefused(a_lost_run(
                     f"[{name}] was asked for by claim [{held.epoch}] of run "
                     f"[{held.run_id}], which the run has moved past"
                 ))

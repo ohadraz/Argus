@@ -189,8 +189,7 @@ class PlannedFlagSetter(Protocol):
     Handed the plan the claim carries rather than the flag's name, because the
     write compares the provider's history since the plan's read with it before
     it changes anything, and a write handed the name alone would have nothing to
-    compare with. Refuses with `ChangedSince` where somebody else has changed
-    the flag since.
+    compare with. Refuses where somebody else has changed the flag since.
     """
 
     def __call__(self, planned: Planned[FlagUndo], /, *, enabled: bool) -> UndoDescriptor: ...

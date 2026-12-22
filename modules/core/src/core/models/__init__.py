@@ -64,6 +64,18 @@ from core.models.change_event import (
     as_a_change,
     the_identity_of_change,
 )
+from core.models.change_refusal import (
+    ChangeRefusal,
+    ChangeRefusalKind,
+    ChangeRefused,
+    OutcomeUnknown,
+    a_change_made_since,
+    a_lost_run,
+    a_refusal_saying_what_it_left,
+    an_exhausted_action,
+    an_unreachable_platform,
+    with_what_it_left,
+)
 from core.models.circumstances import Circumstances
 from core.models.code_search import CodeSearch
 from core.models.deployment_changes import (
@@ -272,6 +284,16 @@ __all__ = [
     "Attempt",
     "FailureMode",
     "FailedSoFar",
+    "ChangeRefusal",
+    "ChangeRefusalKind",
+    "ChangeRefused",
+    "OutcomeUnknown",
+    "a_change_made_since",
+    "a_lost_run",
+    "a_refusal_saying_what_it_left",
+    "an_exhausted_action",
+    "an_unreachable_platform",
+    "with_what_it_left",
     "ChangeEvent",
     "ChangeIdentity",
     "ChangeKind",

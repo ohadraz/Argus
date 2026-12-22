@@ -44,9 +44,13 @@ from core.models import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
     ChangeFound,
+    ChangeRefused,
     Made,
     NotMade,
     Planned,
+    a_change_made_since,
+    a_refusal_saying_what_it_left,
+    an_exhausted_action,
 )
 from deployment_platform import (
     DeploymentPlatformError,
@@ -54,12 +58,6 @@ from deployment_platform import (
     Mark,
     MarkedObject,
     MarkFound,
-)
-from mcp_transport import (
-    ToolRefused,
-    a_change_made_since,
-    a_refusal_saying_what_it_left,
-    an_exhausted_action,
 )
 
 from write_mcp_server.refusing import a_platform_refusal, no_claim_to_compare_with
@@ -76,7 +74,7 @@ from write_mcp_server.sync_switch import (
 logger = logging.getLogger(__name__)
 
 
-class AlreadyPinned(ToolRefused):
+class AlreadyPinned(ChangeRefused):
     """The deployment is already held to the card it was to be pinned to.
 
     Raised rather than answered with a no-op, and raised *before* anything is
@@ -90,7 +88,7 @@ class AlreadyPinned(ToolRefused):
     """
 
 
-class AcceleratorPinRefused(ToolRefused):
+class AcceleratorPinRefused(ChangeRefused):
     """The platform would not say which card the pods are held to, or would not
     change it."""
 

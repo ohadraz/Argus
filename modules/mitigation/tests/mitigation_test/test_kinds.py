@@ -46,6 +46,7 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
     the_answer_was,
+    the_same_error_reached_the_caller,
 )
 from core import RunLost
 from core.models import (
@@ -56,6 +57,7 @@ from core.models import (
     AutoscalingRestored,
     CapacityRestored,
     ChangeFound,
+    ChangeRefused,
     DeploymentRestored,
     DeploymentRollbackUndo,
     DiscardCacheEntries,
@@ -71,15 +73,11 @@ from core.models import (
     RolloutProgress,
     ScaleOut,
     UndoDescriptor,
-)
-from core.replay import CallType, Replay, ReplayEntry
-from mcp_transport import (
-    ActionExhausted,
-    ChangedSince,
-    McpToolError,
     a_change_made_since,
     an_exhausted_action,
+    with_what_it_left,
 )
+from core.replay import CallType, Replay, ReplayEntry
 from mitigation import UndoAttempt, Undone
 from mitigation.kinds import (
     ActionKind,
@@ -608,22 +606,21 @@ def test_a_plan_refused_reaches_whoever_planned_it_as_the_tier_raised_it(
 ) -> None:
     # A deployment already as large as Argus may make it, or a flag already as
     # asked, is refused at the plan as the write used to refuse it - and which
-    # refusal it was decides the verdict, from the exception's own type. A kind
+    # refusal it was decides the verdict, from the refusal's own kind. A kind
     # that caught it, or wrapped it, would turn an exhausted action into an
     # escalation.
     dont_care_refusal = "nothing left to do"
+    exhausted = ChangeRefused(an_exhausted_action(dont_care_refusal))
 
     Scenario() \
         .given(
-            nothing_left_to_do := _a_collaborator_raising(
-                spec, ActionExhausted(an_exhausted_action(dont_care_refusal).words)
-            )
+            nothing_left_to_do := _a_collaborator_raising(spec, exhausted)
         ) \
         .when(attempting(
             lambda: kind.plan(an_action(), the_writes(**{planner: nothing_left_to_do}))
         )) \
         .then(
-            an_error_was_raised(ActionExhausted)
+            the_same_error_reached_the_caller(exhausted)
         )
 
 
@@ -1079,22 +1076,21 @@ def test_a_refusal_reaches_whoever_took_the_action_as_the_tier_raised_it(
     # Which refusal it was is what decides the verdict - an exhausted action is
     # passed over, an unreachable platform narrows the walk, anything else
     # escalates - and that is decided by whoever took the action, from the
-    # exception's own type. A kind that caught it, or wrapped it, would turn
+    # refusal's own kind. A kind that caught it, or wrapped it, would turn
     # every one of the three into the third.
     dont_care_refusal = "nothing left to do"
+    exhausted = ChangeRefused(an_exhausted_action(dont_care_refusal))
 
     Scenario() \
         .given(
-            nothing_left_to_do := _a_collaborator_raising(
-                spec, ActionExhausted(an_exhausted_action(dont_care_refusal).words)
-            )
+            nothing_left_to_do := _a_collaborator_raising(spec, exhausted)
         ) \
         .when(attempting(
             lambda: kind.perform(an_action(), a_plan(),
                                  the_writes(**{write: nothing_left_to_do}))
         )) \
         .then(
-            an_error_was_raised(ActionExhausted)
+            the_same_error_reached_the_caller(exhausted)
         )
 
 
@@ -1106,18 +1102,17 @@ def test_a_refusal_of_an_action_with_no_plan_reaches_whoever_took_it_as_the_tier
     # The same, for the two kinds that leave nothing to compare and are
     # performed from no plan at all.
     dont_care_refusal = "nothing left to do"
+    exhausted = ChangeRefused(an_exhausted_action(dont_care_refusal))
 
     Scenario() \
         .given(
-            nothing_left_to_do := _a_collaborator_raising(
-                spec, ActionExhausted(an_exhausted_action(dont_care_refusal).words)
-            )
+            nothing_left_to_do := _a_collaborator_raising(spec, exhausted)
         ) \
         .when(attempting(
             lambda: kind.perform(an_action(), None, the_writes(**{write: nothing_left_to_do}))
         )) \
         .then(
-            an_error_was_raised(ActionExhausted)
+            the_same_error_reached_the_caller(exhausted)
         )
 
 
@@ -1130,22 +1125,21 @@ def test_a_change_made_since_the_plan_reaches_whoever_took_the_action_as_the_tie
 ) -> None:
     # The refusal that says somebody is acting on the service now. It escalates
     # where an exhausted action is passed over, and the walk tells the two apart
-    # by the exception's type - so a kind that caught it, or wrapped it, would
+    # by the refusal's kind - so a kind that caught it, or wrapped it, would
     # have Argus act on the next candidate beside a person already acting.
     dont_care_finding = "the count is [5], and the plan found [3]"
+    changed_since = ChangeRefused(a_change_made_since(dont_care_finding))
 
     Scenario() \
         .given(
-            somebody_has_been_in_there := _a_collaborator_raising(
-                spec, ChangedSince(a_change_made_since(dont_care_finding).words)
-            )
+            somebody_has_been_in_there := _a_collaborator_raising(spec, changed_since)
         ) \
         .when(attempting(
             lambda: kind.perform(an_action(), a_plan(),
                                  the_writes(**{write: somebody_has_been_in_there}))
         )) \
         .then(
-            an_error_was_raised(ChangedSince)
+            the_same_error_reached_the_caller(changed_since)
         )
 
 
@@ -3474,14 +3468,15 @@ EVERY_ANSWER_ABOUT_A_CLAIM = [
 SOMEBODY_CHANGED_IT_SINCE_THE_PLAN = "somebody changed it since the plan"
 AN_ANSWER_NOBODY_COULD_READ = "the platform's answer could not be read"
 
-# The two refusals a read can raise, as the transport raises them: somebody's
-# change since the plan, and a refusal that says nothing of what is there.
+# The two refusals a read can raise, as the tier's client raises them:
+# somebody's change since the plan, and a refusal that says nothing of what is
+# there.
 EVERY_REFUSAL_OF_A_READ = [
-    pytest.param(lambda: ChangedSince(
-        a_change_made_since(SOMEBODY_CHANGED_IT_SINCE_THE_PLAN, None).words, None
-    ), ChangedSince, id="changed-since"),
-    pytest.param(lambda: McpToolError(AN_ANSWER_NOBODY_COULD_READ),
-                 McpToolError, id="nobody-can-say")
+    pytest.param(lambda: ChangeRefused(
+        a_change_made_since(SOMEBODY_CHANGED_IT_SINCE_THE_PLAN, None)
+    ), id="changed-since"),
+    pytest.param(lambda: ChangeRefused(with_what_it_left(AN_ANSWER_NOBODY_COULD_READ, None)),
+                 id="nobody-can-say")
 ]
 
 
@@ -3539,28 +3534,30 @@ def test_asking_whether_the_claim_s_change_was_made_writes_nothing(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("a_refusal", "raised"), EVERY_REFUSAL_OF_A_READ)
+@pytest.mark.parametrize("a_refusal", EVERY_REFUSAL_OF_A_READ)
 @pytest.mark.parametrize(("kind", "an_action", "a_plan", "read", "spec"),
                          EVERY_KIND_OF_MADE_READ)
 def test_a_read_refused_reaches_whoever_asked_whether_it_was_made_as_the_tier_raised_it(
     kind: UndoableKind[Any], an_action: Callable[[], Action],
     a_plan: Callable[[], Planned[Any]], read: str, spec: type,
-    a_refusal: Callable[[], McpToolError], raised: type[McpToolError]
+    a_refusal: Callable[[], ChangeRefused]
 ) -> None:
     # Somebody's change since the plan, or an estate nobody can read: which it
     # was decides whether the walk escalates carrying what landed or says nobody
-    # can say - from the exception's own type. A kind that caught it, or wrapped
+    # can say - from the refusal's own kind. A kind that caught it, or wrapped
     # it, would turn the one into the other.
+    refused = a_refusal()
+
     Scenario() \
         .given(
-            refusing := _a_collaborator_raising(spec, a_refusal())
+            refusing := _a_collaborator_raising(spec, refused)
         ) \
         .when(attempting(
             lambda: kind.whether_it_was_made(an_action(), a_plan(),
                                              the_writes(**{read: refusing}))
         )) \
         .then(
-            an_error_was_raised(raised)
+            the_same_error_reached_the_caller(refused)
         )
 
 
@@ -3737,9 +3734,9 @@ def test_a_flag_s_call_that_raised_leaves_no_receipt(
 def _a_flag_plan_refused_as_already_as_asked() -> MagicMock:
     """The write tier refusing the plan as an action already spent - the flag
     already in the state asked for - in the words of the refusal the tier
-    builds, as the transport raises it."""
-    return _a_collaborator_raising(FlagPlanner, ActionExhausted(
-        an_exhausted_action(f"flag [{SOME_FLAG}] is already ON").words
+    builds, as the tier's client raises it."""
+    return _a_collaborator_raising(FlagPlanner, ChangeRefused(
+        an_exhausted_action(f"flag [{SOME_FLAG}] is already ON")
     ))
 
 

@@ -38,16 +38,9 @@ from typing import Any, Final, Self
 import uvicorn
 from argus_testkit import a_free_port
 from core import Fence
-from core.models import DeploymentRollbackUndo
-from mcp.server.mcpserver import Context
-from mcp.server.streamable_http import MCP_SESSION_ID_HEADER
-from mcp.types import CallToolResult, InputRequiredResult, TextContent
-from mcp_transport import (
-    ACTION_META_KEY,
-    FENCE_META_KEY,
-    REFUSAL_KEY,
-    ToolRefused,
-    TracedMCPServer,
+from core.models import (
+    ChangeRefused,
+    DeploymentRollbackUndo,
     a_change_made_since,
     a_lost_run,
     a_refusal_saying_what_it_left,
@@ -55,6 +48,10 @@ from mcp_transport import (
     an_unreachable_platform,
     with_what_it_left,
 )
+from mcp.server.mcpserver import Context
+from mcp.server.streamable_http import MCP_SESSION_ID_HEADER
+from mcp.types import CallToolResult, InputRequiredResult, TextContent
+from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY, TracedMCPServer
 from opentelemetry import trace
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from starlette.responses import JSONResponse, Response
@@ -230,7 +227,7 @@ def build_double(port: int) -> TracedMCPServer:
         the way `argus-write-mcp` refuses rather than the way a test imagines it
         does.
         """
-        raise ToolRefused(an_exhausted_action("this tool has nothing left to do"))
+        raise ChangeRefused(an_exhausted_action("this tool has nothing left to do"))
 
     @server.tool()
     def refuse_as_unreachable_platform() -> list[str]:
@@ -242,7 +239,7 @@ def build_double(port: int) -> TracedMCPServer:
         what is said, because naming it is the tier's job and a double that
         left it out would let a transport that dropped the name pass.
         """
-        raise ToolRefused(an_unreachable_platform(
+        raise ChangeRefused(an_unreachable_platform(
             "some-deployment-platform", "did not answer"
         ))
 
@@ -255,7 +252,7 @@ def build_double(port: int) -> TracedMCPServer:
         what is reported is an unreachable platform *and* the descriptor that
         puts the suspension back.
         """
-        raise ToolRefused(an_unreachable_platform(
+        raise ChangeRefused(an_unreachable_platform(
             "some-deployment-platform",
             "stopped answering after reconciliation was suspended",
             undo_descriptor=_A_SUSPENSION
@@ -265,7 +262,7 @@ def build_double(port: int) -> TracedMCPServer:
     def refuse_saying_it_left_nothing() -> list[str]:
         """Refuses the way a tier refuses before it has asked for any change -
         a read the platform answered with a no."""
-        raise ToolRefused(a_refusal_saying_what_it_left(
+        raise ChangeRefused(a_refusal_saying_what_it_left(
             "could not read some-application"
         ))
 
@@ -273,7 +270,7 @@ def build_double(port: int) -> TracedMCPServer:
     def refuse_saying_what_it_left() -> list[str]:
         """Refuses the way a tier refuses an action's own write that the
         platform answered with a no, after suspending reconciliation."""
-        raise ToolRefused(a_refusal_saying_what_it_left(
+        raise ChangeRefused(a_refusal_saying_what_it_left(
             "the rollback was refused after reconciliation was suspended",
             _A_SUSPENSION
         ))
@@ -283,7 +280,7 @@ def build_double(port: int) -> TracedMCPServer:
         """Refuses the way a tier refuses an action's own write whose answer was
         lost, after suspending reconciliation: what it left is carried, and not
         said to be all of it."""
-        raise ToolRefused(with_what_it_left(
+        raise ChangeRefused(with_what_it_left(
             "the rollback's answer was lost after reconciliation was suspended",
             _A_SUSPENSION
         ))
@@ -299,7 +296,7 @@ def build_double(port: int) -> TracedMCPServer:
         global _times_refused
         _times_refused += 1
 
-        raise ToolRefused(a_lost_run(A_NEWER_CLAIM_HOLDS_THE_RUN))
+        raise ChangeRefused(a_lost_run(A_NEWER_CLAIM_HOLDS_THE_RUN))
 
     @server.tool()
     def refuse_as_changed_since() -> list[str]:
@@ -310,7 +307,7 @@ def build_double(port: int) -> TracedMCPServer:
         Raised through the server's own helper for `refuse_as_exhausted`'s
         reason.
         """
-        raise ToolRefused(a_change_made_since(
+        raise ChangeRefused(a_change_made_since(
             "some-application was changed by somebody else since it was planned",
             _A_SUSPENSION
         ))
@@ -320,7 +317,7 @@ def build_double(port: int) -> TracedMCPServer:
         """Refuses as `refuse_as_changed_since` does, where the earlier asking
         landed the change itself before somebody overtook it - so the refusal
         says it was performed."""
-        raise ToolRefused(a_change_made_since(
+        raise ChangeRefused(a_change_made_since(
             "some-application was changed by somebody else after Argus changed it",
             _A_SUSPENSION,
             performed=True
@@ -386,7 +383,7 @@ def build_double(port: int) -> TracedMCPServer:
         tier turned away before it changed anything."""
         await _stalling_at_the_first_asking(seconds)
 
-        raise ToolRefused(a_refusal_saying_what_it_left(
+        raise ChangeRefused(a_refusal_saying_what_it_left(
             "could not read some-application"
         ))
 
@@ -397,7 +394,7 @@ def build_double(port: int) -> TracedMCPServer:
         else acting on the service since the plan."""
         await _stalling_at_the_first_asking(seconds)
 
-        raise ToolRefused(a_change_made_since(
+        raise ChangeRefused(a_change_made_since(
             "some-application was changed by somebody else since it was planned",
             _A_SUSPENSION
         ))
@@ -416,7 +413,7 @@ def build_double(port: int) -> TracedMCPServer:
         `refuse_as_lost_run` does - a second asking made after the run moved on."""
         await _stalling_at_the_first_asking(seconds)
 
-        raise ToolRefused(a_lost_run(A_NEWER_CLAIM_HOLDS_THE_RUN))
+        raise ChangeRefused(a_lost_run(A_NEWER_CLAIM_HOLDS_THE_RUN))
 
     @server.tool()
     def times_asked_stalling_first() -> int:

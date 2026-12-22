@@ -1,17 +1,22 @@
-"""A write tool's refusal, as the value both ends of the call read.
+"""Why the write tier did not make a change, and what an asking whose answer
+never came back comes to: the Mitigator's outcome words, as the write side's
+contract says them.
 
-A tool that refuses answers with an error result, and what the caller does
-next turns on which refusal it was and what the refused call left behind. That
-travelled once as tokens at the front of the words and a JSON payload at the
-end of them, read back by finding substrings; it travels now as structured
-content beside the words (`REFUSAL_KEY`), written by the server's own catch
-(`TracedMCPServer`) and read by the client's (`McpClient`).
+A write tool that refuses says which refusal it was and what the refused call
+left behind, and what its caller does next turns on both: try something else
+(an exhausted action), pass over a platform (one that did not answer), hand the
+incident to a person (somebody's change since), stop (a lost run). Said here,
+in the domain's words, rather than in the transport that carries them: the
+write tier raises a `ChangeRefused`, its server's catch puts the refusal on the
+wire, and the tier's client raises the same `ChangeRefused` on the other side -
+so the Mitigator and the walk decide on what was refused, never on how the
+refusal travelled. Moving the write tier in-process, or behind another
+protocol, changes the codec and nothing that decides.
 
-A write tool builds the refusal it raises with one of the functions here, one
-per kind, each saying when a tool may refuse with it.
+A tool builds the refusal it raises with one of the functions here, one per
+kind, each saying when a tool may refuse with it.
 
-Named apart from `core.models.Refusal`, which is the gate's: one word, one
-meaning.
+Named apart from `Refusal`, which is the gate's: one word, one meaning.
 """
 
 from __future__ import annotations
@@ -19,15 +24,12 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-from core.models import UndoDescriptor
 from pydantic import BaseModel, ConfigDict, model_validator
 
-# Where in an error result's structured content the refusal is said. Prefixed
-# with the project's name, as MCP asks of a key that is not its own.
-REFUSAL_KEY: Final = "argus/refusal"
+from core.models.undo_descriptor import UndoDescriptor
 
 
-class ToolRefusalKind(StrEnum):
+class ChangeRefusalKind(StrEnum):
     """Which refusal a write tool gave, and so what its caller does next."""
 
     # The claim the call was made for is one the run has moved past: the walk
@@ -45,15 +47,16 @@ class ToolRefusalKind(StrEnum):
     # An ordinary refusal that says the whole of what it left behind.
     LEFT_BEHIND_KNOWN = "left-behind-known"
     # A refusal that cannot vouch for the estate - a change request whose answer
-    # was lost - carrying what it knows it left and no more.
+    # was lost, or a tool that failed for a reason nobody foresaw - carrying
+    # what it knows it left and no more.
     UNACCOUNTED = "unaccounted"
 
 
 # The refusals raised before anything was touched, which can leave nothing.
-_CHANGED_NOTHING: Final = frozenset({ToolRefusalKind.RUN_LOST, ToolRefusalKind.EXHAUSTED})
+_CHANGED_NOTHING: Final = frozenset({ChangeRefusalKind.RUN_LOST, ChangeRefusalKind.EXHAUSTED})
 
 
-class ToolRefusal(BaseModel):
+class ChangeRefusal(BaseModel):
     """A write tool's refusal: which it was, in whose words, what the refused
     call left behind, and - for the two kinds that carry them - the platform
     that did not answer and whether the action's own change had landed.
@@ -63,25 +66,25 @@ class ToolRefusal(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    kind: ToolRefusalKind
+    kind: ChangeRefusalKind
     said: str
     left_behind: UndoDescriptor | None = None
     platform: str | None = None
     performed: bool = False
 
     @model_validator(mode="after")
-    def _says_only_what_its_kind_can(self) -> ToolRefusal:
+    def _says_only_what_its_kind_can(self) -> ChangeRefusal:
         """A platform on, and only on, a platform that did not answer; performed only on
         a change somebody overtook; and nothing left behind by a refusal raised
         before anything was touched."""
-        unreachable = self.kind is ToolRefusalKind.PLATFORM_UNREACHABLE
+        unreachable = self.kind is ChangeRefusalKind.PLATFORM_UNREACHABLE
         if unreachable and self.platform is None:
             raise ValueError("a refusal saying a platform did not answer names the platform, "
                              "and this one names none")
         if not unreachable and self.platform is not None:
             raise ValueError(f"a {self.kind} refusal names a platform only where the platform "
                              f"did not answer, and this one names {self.platform!r}")
-        if self.performed and self.kind is not ToolRefusalKind.CHANGED_SINCE:
+        if self.performed and self.kind is not ChangeRefusalKind.CHANGED_SINCE:
             raise ValueError(f"only a change somebody overtook says it was performed, not a "
                              f"{self.kind} refusal")
         if self.left_behind is not None and self.kind in _CHANGED_NOTHING:
@@ -93,7 +96,7 @@ class ToolRefusal(BaseModel):
     def left_behind_known(self) -> bool:
         """Whether what it left behind is all of it: so for every refusal but one
         that cannot vouch for the estate."""
-        return self.kind is not ToolRefusalKind.UNACCOUNTED
+        return self.kind is not ChangeRefusalKind.UNACCOUNTED
 
     @property
     def words(self) -> str:
@@ -104,32 +107,72 @@ class ToolRefusal(BaseModel):
         return said.strip()
 
 
-class ToolRefused(Exception):
-    """What a write tool raises to refuse: the refusal, carried whole to the
-    server's catch, which answers the call with it.
+class ChangeRefused(Exception):
+    """A change the write tier did not make, and why: the refusal, whole.
 
-    Its words are its message, so a log line and a span say what a person
-    reads."""
+    Raised by a write tool to refuse, carried to its server's catch, which
+    answers the call with it - and raised again by the tier's client from that
+    answer, so whoever asked for the change reads the same refusal the tool
+    gave. Its words are its message, so a log line and a span say what a person
+    reads.
 
-    def __init__(self, refusal: ToolRefusal) -> None:
+    The properties are the refusal's, for the caller that decides on them: a
+    refusal can follow a change - a rollback refused after the sync was
+    suspended - and what it left is recorded nowhere else.
+    """
+
+    def __init__(self, refusal: ChangeRefusal) -> None:
         super().__init__(refusal.words)
         self.refusal = refusal
 
+    @property
+    def kind(self) -> ChangeRefusalKind:
+        """Which refusal it was, and so what the caller does next."""
+        return self.refusal.kind
 
-def an_exhausted_action(said: str) -> ToolRefusal:
+    @property
+    def undo_descriptor(self) -> UndoDescriptor | None:
+        """What the refused call left behind, as far as the tool said - `None`
+        where it said nothing."""
+        return self.refusal.left_behind
+
+    @property
+    def left_behind_known(self) -> bool:
+        """Whether what it left behind is all of it."""
+        return self.refusal.left_behind_known
+
+    @property
+    def performed(self) -> bool:
+        """Whether this claim's own change had landed before somebody overtook it
+        - a suspension alone is not the change."""
+        return self.refusal.performed
+
+
+class OutcomeUnknown(Exception):
+    """A change was sent, and no answer came back: it may have been made.
+
+    Neither a refusal - nothing answered - nor a tier nobody could reach -
+    something was reached, and may be carrying the change out still. A restart
+    and a discard leave no mark a second asking could find, so nobody asks
+    again; what the caller is told instead is that nothing can say whether the
+    change was carried out, and the walk records the claim as such.
+    """
+
+
+def an_exhausted_action(said: str) -> ChangeRefusal:
     """A refusal that is an answer: the action is spent.
 
-    For a server to refuse with *before changing anything*, when what it is
+    For a tool to refuse with *before changing anything*, when what it is
     reporting is that the action is spent. Only then: a failure that arrives
     after something was written has left the estate changed, and a caller told
     the action was merely unavailable would be told nothing about the state it
     is now in.
     """
-    return ToolRefusal(kind=ToolRefusalKind.EXHAUSTED, said=said)
+    return ChangeRefusal(kind=ChangeRefusalKind.EXHAUSTED, said=said)
 
 
 def an_unreachable_platform(platform: str, said: str,
-                            undo_descriptor: UndoDescriptor | None = None) -> ToolRefusal:
+                            undo_descriptor: UndoDescriptor | None = None) -> ChangeRefusal:
     """A refusal saying the platform the action acts through was not there.
 
     Unlike `an_exhausted_action`, this is *not* restricted to a failure that
@@ -146,16 +189,17 @@ def an_unreachable_platform(platform: str, said: str,
     the next action's recovery unattributable, and a hypothesis confirmed
     against it would be confirmed wrongly.
 
-    `platform` is said in the words rather than carried on the exception the
-    caller raises, for the reason `PlatformUnreachable` gives: what a caller
-    branches on comes from the action's kind, and this is what a person reads.
+    `platform` is said in the words rather than decided on: which platform an
+    action acts through is a property of its kind (`core.models.action`), so a
+    caller holding the action it just attempted can already say it, and this is
+    what a person reads.
     """
-    return ToolRefusal(kind=ToolRefusalKind.PLATFORM_UNREACHABLE, said=said, platform=platform,
-                       left_behind=undo_descriptor)
+    return ChangeRefusal(kind=ChangeRefusalKind.PLATFORM_UNREACHABLE, said=said,
+                         platform=platform, left_behind=undo_descriptor)
 
 
 def a_refusal_saying_what_it_left(said: str,
-                                  left_behind: UndoDescriptor | None = None) -> ToolRefusal:
+                                  left_behind: UndoDescriptor | None = None) -> ChangeRefusal:
     """A refusal that says the whole of what it left behind.
 
     For a write tool's own refusal where it can say so: one raised before any
@@ -165,24 +209,24 @@ def a_refusal_saying_what_it_left(said: str,
     have changed more, and `with_what_it_left` carries what it knows without
     saying it is all.
     """
-    return ToolRefusal(kind=ToolRefusalKind.LEFT_BEHIND_KNOWN, said=said,
-                       left_behind=left_behind)
+    return ChangeRefusal(kind=ChangeRefusalKind.LEFT_BEHIND_KNOWN, said=said,
+                         left_behind=left_behind)
 
 
-def with_what_it_left(said: str, left_behind: UndoDescriptor | None) -> ToolRefusal:
+def with_what_it_left(said: str, left_behind: UndoDescriptor | None) -> ChangeRefusal:
     """A refusal carrying what a failure left behind where it left anything, and
     saying nothing about whether that is all of it.
 
     A change request whose answer was lost after an earlier change landed has
     that change to report, and no more it can vouch for.
     """
-    return ToolRefusal(kind=ToolRefusalKind.UNACCOUNTED, said=said, left_behind=left_behind)
+    return ChangeRefusal(kind=ChangeRefusalKind.UNACCOUNTED, said=said, left_behind=left_behind)
 
 
 def a_change_made_since(said: str,
                         left_behind: UndoDescriptor | None = None,
                         *,
-                        performed: bool = False) -> ToolRefusal:
+                        performed: bool = False) -> ChangeRefusal:
     """A refusal of a change somebody else made since the plan.
 
     For a write tool to refuse with *before writing anything*, when the estate
@@ -191,11 +235,11 @@ def a_change_made_since(said: str,
     call wrote, and whatever this claim's marks show an earlier asking of it
     landed. `performed` says the change itself was among what landed.
     """
-    return ToolRefusal(kind=ToolRefusalKind.CHANGED_SINCE, said=said, left_behind=left_behind,
-                       performed=performed)
+    return ChangeRefusal(kind=ChangeRefusalKind.CHANGED_SINCE, said=said,
+                         left_behind=left_behind, performed=performed)
 
 
-def a_lost_run(said: str) -> ToolRefusal:
+def a_lost_run(said: str) -> ChangeRefusal:
     """A refusal of a change asked for by a lost run.
 
     For a write tier to refuse with *before changing anything*, when the claim
@@ -204,4 +248,4 @@ def a_lost_run(said: str) -> ToolRefusal:
     refusal that says it left nothing - neither says the run was lost, and a
     walk told it was would stop where it should have reached a human.
     """
-    return ToolRefusal(kind=ToolRefusalKind.RUN_LOST, said=said)
+    return ChangeRefusal(kind=ChangeRefusalKind.RUN_LOST, said=said)

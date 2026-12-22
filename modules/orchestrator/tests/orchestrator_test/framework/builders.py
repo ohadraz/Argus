@@ -37,6 +37,7 @@ from core.models import (
     Meaning,
     NotMade,
     Outcome,
+    OutcomeUnknown,
     Ownership,
     PinAutoscaler,
     PinToAccelerator,
@@ -57,7 +58,6 @@ from core.models import (
     a_chat_message,
 )
 from incident_record.ending import EndedByAPerson
-from mcp_transport import LostAfterSending
 from mitigation import ChangeMade
 from orchestrator.walk import ports
 from orchestrator.walk.state import (
@@ -552,7 +552,7 @@ def an_agent_whose_answer_was_lost() -> MagicMock:
     """An agent whose write the tier was asked for and never answered, and that
     the transport could not ask again for an answer."""
     take = cast(MagicMock, create_autospec(ports.TakeAction, instance=True))
-    take.side_effect = LostAfterSending(DONT_CARE_WHAT_THE_TRANSPORT_SAID)
+    take.side_effect = OutcomeUnknown(DONT_CARE_WHAT_THE_TRANSPORT_SAID)
 
     return take
 

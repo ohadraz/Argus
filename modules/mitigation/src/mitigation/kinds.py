@@ -28,6 +28,8 @@ from core.models import (
     AcceleratorPinUndo,
     AutoscalerUndo,
     ChangeFound,
+    ChangeRefusalKind,
+    ChangeRefused,
     DeploymentRollbackUndo,
     DiscardCacheEntries,
     FlagUndo,
@@ -45,7 +47,6 @@ from core.models import (
     flag_state_name,
 )
 from core.replay import Replay, receipted
-from mcp_transport import ActionExhausted
 
 from mitigation.actions import Action, UndoAttempt, Undone
 from mitigation.receipting import (
@@ -173,8 +174,8 @@ class UndoableKind[U](Protocol):
         Handed the plan the claim carries, and no other: the write compares the
         estate with it before it changes anything, so a plan worked out again
         here would be compared against a state nobody wrote down. A change
-        somebody else made since the plan is refused by the tier with
-        `ChangedSince`, and raised as it was raised.
+        somebody else made since the plan is refused by the tier, and the
+        refusal raised as it was raised.
         """
         ...
 
@@ -364,7 +365,10 @@ class RevertFeatureFlagKind:
         try:
             try:
                 planned = putting_back.plan_flag(flag, enabled=was_enabled)
-            except ActionExhausted:
+            except ChangeRefused as refused:
+                if refused.kind is not ChangeRefusalKind.EXHAUSTED:
+                    raise
+
                 # Already back, and by nobody but Argus: put back, as asked.
                 planned = None
 

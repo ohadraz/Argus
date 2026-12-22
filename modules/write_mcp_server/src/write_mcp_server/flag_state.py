@@ -29,26 +29,24 @@ from datetime import datetime
 from core import parse_iso
 from core.models import (
     ChangeFound,
+    ChangeRefused,
     FlagChange,
     FlagUndo,
     Made,
     NotMade,
     Planned,
-    flag_state_name,
-)
-from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
-from mcp_transport import (
-    ToolRefused,
     a_change_made_since,
     a_refusal_saying_what_it_left,
     an_exhausted_action,
+    flag_state_name,
     with_what_it_left,
 )
+from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
 
 logger = logging.getLogger(__name__)
 
 
-class FlagNotSet(ToolRefused):
+class FlagNotSet(ChangeRefused):
     """The flag did not reach the requested state, whatever the reason.
 
     One exception for an unreachable provider, a rejected credential and a

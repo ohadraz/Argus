@@ -5,18 +5,23 @@ from typing import Any
 from unittest.mock import create_autospec
 
 import pytest
-from argus_testkit.assertions import Assertion
+from argus_testkit.assertions import Assertion, the_same_error_reached_the_caller
 from argus_testkit.scenario import Scenario, attempting
-from core import WriteMcpEndpoint
+from core import RunLost, WriteMcpEndpoint
 from core.models import (
     AcceleratorPinUndo,
     AutoscalerUndo,
+    ChangeRefusal,
+    ChangeRefused,
     DeploymentRollbackUndo,
     FlagUndo,
+    OutcomeUnknown,
     Planned,
     ReplicaUndo,
+    a_change_made_since,
+    with_what_it_left,
 )
-from mcp_transport import Asking, McpClient
+from mcp_transport import Asking, LostAfterSending, McpClient, McpToolError, McpUnreachable
 from write_mcp_client import WriteTier, write_mcp
 
 from write_mcp_client_test.a_running_deployment_platform import (
@@ -204,6 +209,34 @@ EVERY_READ_OF_THE_WRITE_TIER = [
 ]
 
 
+# Every call the tier has, whatever it asks: each is said to its caller in the
+# domain's words, never the wire's.
+EVERY_CALL_OF_THE_WRITE_TIER = [
+    *EVERY_WRITE_NOT_TO_BE_ASKED_TWICE,
+    *EVERY_WRITE_ASKED_AGAIN_AS_MADE,
+    *EVERY_READ_OF_THE_WRITE_TIER
+]
+
+
+# A refusal saying everything a refusal can - which it was, what it left, and
+# that the change had landed - so a translation that dropped any of it shows.
+SOMEBODY_S_CHANGE_SINCE = a_change_made_since("somebody scaled it since the plan",
+                                              THE_SCALE_OUT_PLANNED, performed=True)
+
+# What the transport said of a tool that failed without a refusal, and of a
+# change sent and never answered.
+SOME_FAILURE = "[scale_out] failed: the platform's answer could not be read"
+SOME_LOSS = "[restart_service] was sent and no answer came back"
+
+# The two failures that are not the tier's answer, and reach the caller as they
+# came: a walk whose run is another claim's, and a tier nobody could reach.
+EVERY_FAILURE_THAT_IS_NOT_THE_TIER_S_ANSWER = [
+    pytest.param(lambda: RunLost("a newer claim holds the run"), id="lost-run"),
+    pytest.param(lambda: McpUnreachable("no session to the write tier could be had"),
+                 id="tier-unreachable")
+]
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize("asking", EVERY_WRITE_NOT_TO_BE_ASKED_TWICE)
 def test_a_write_a_second_asking_would_make_twice_is_asked_not_to_be_asked_again(
@@ -266,6 +299,90 @@ def test_a_read_of_the_write_tier_is_asked_as_a_read(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("asking", EVERY_CALL_OF_THE_WRITE_TIER)
+def test_a_refusal_the_tier_answered_with_reaches_the_caller_as_the_refusal_it_gave(
+    asking: Callable[[WriteTier], object]
+) -> None:
+    # The Mitigator and the walk decide on which refusal it was and what it
+    # left, never on how it travelled - so what reaches them is the refusal the
+    # tool raised, whole, as the domain's own exception.
+    Scenario() \
+        .given(
+            session := _a_session_raising(McpToolError(SOMEBODY_S_CHANGE_SINCE.words,
+                                                       SOMEBODY_S_CHANGE_SINCE))
+        ) \
+        .when(
+            attempting(lambda: asking(WriteTier(session)))
+        ) \
+        .then(
+            _it_was_refused_with(SOMEBODY_S_CHANGE_SINCE)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("asking", EVERY_CALL_OF_THE_WRITE_TIER)
+def test_a_tool_that_failed_without_a_refusal_reaches_the_caller_vouching_for_nothing(
+    asking: Callable[[WriteTier], object]
+) -> None:
+    # A tool that raised for a reason nobody foresaw said nothing about the
+    # estate. It is a refusal all the same, in its own words - but one that
+    # cannot vouch for what it left, since a failure nobody accounted for is
+    # not one that changed nothing.
+    Scenario() \
+        .given(
+            session := _a_session_raising(McpToolError(SOME_FAILURE))
+        ) \
+        .when(
+            attempting(lambda: asking(WriteTier(session)))
+        ) \
+        .then(
+            _it_was_refused_with(with_what_it_left(SOME_FAILURE, None))
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("asking", EVERY_CALL_OF_THE_WRITE_TIER)
+def test_a_call_sent_and_never_answered_reaches_the_caller_as_an_outcome_nobody_knows(
+    asking: Callable[[WriteTier], object]
+) -> None:
+    # Neither a refusal - nothing answered - nor a tier nobody reached: the
+    # change may have been made, and the walk records the claim as nobody can
+    # say, in the transport's words.
+    Scenario() \
+        .given(
+            session := _a_session_raising(LostAfterSending(SOME_LOSS))
+        ) \
+        .when(
+            attempting(lambda: asking(WriteTier(session)))
+        ) \
+        .then(
+            _it_was_unknown_saying(SOME_LOSS)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_failure", EVERY_FAILURE_THAT_IS_NOT_THE_TIER_S_ANSWER)
+def test_a_failure_that_is_not_the_tier_s_answer_reaches_the_caller_as_it_came(
+    a_failure: Callable[[], Exception]
+) -> None:
+    # A lost run stops the walk, and a tier nobody reached passes over every
+    # action: neither is a refusal, and read as one the walk would try the next
+    # candidate on a run that is not its own, or on a tier that is not there.
+    failure = a_failure()
+
+    Scenario() \
+        .given(
+            session := _a_session_raising(failure)
+        ) \
+        .when(
+            attempting(lambda: WriteTier(session).restart_service(DONT_CARE_SERVICE))
+        ) \
+        .then(
+            the_same_error_reached_the_caller(failure)
+        )
+
+
+@pytest.mark.unit
 def test_a_write_client_waits_for_an_answer_as_long_as_its_endpoint_says() -> None:
     # Above the slowest tool this tier serves, a restart: waited for less, a
     # restart still being made is handed to a person as lost. The figure is the
@@ -320,6 +437,50 @@ def _a_session_answering_anything() -> Any:
     """A session whose every call is answered, with something no write reads -
     for the cases about how a write is asked rather than what comes back."""
     return create_autospec(McpClient, instance=True)
+
+
+def _a_session_raising(failure: Exception) -> Any:
+    """A session whose every call fails with `failure`, as the transport
+    raises it."""
+    session = create_autospec(McpClient, instance=True)
+    session.call.side_effect = failure
+
+    return session
+
+
+def _it_was_refused_with(expected: ChangeRefusal) -> Assertion[Exception | None]:
+    """The domain's refusal was raised, carrying `expected` whole and saying
+    its words."""
+    def assertion(raised: Exception | None) -> bool:
+        if not isinstance(raised, ChangeRefused):
+            raise AssertionError(
+                f"Expected the call to raise a ChangeRefused carrying {expected!r}, and it "
+                f"raised {raised!r}."
+            )
+
+        if raised.refusal != expected or str(raised) != expected.words:
+            raise AssertionError(
+                f"Expected the refusal raised to carry {expected!r} and say "
+                f"[{expected.words}], and it carried {raised.refusal!r} saying [{raised}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_unknown_saying(expected: str) -> Assertion[Exception | None]:
+    """An outcome nobody knows was raised, in the transport's words."""
+    def assertion(raised: Exception | None) -> bool:
+        if not isinstance(raised, OutcomeUnknown) or str(raised) != expected:
+            raise AssertionError(
+                f"Expected the call to raise OutcomeUnknown saying [{expected}], and it "
+                f"raised {raised!r}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _it_was_asked(session: Any, *, kind: Asking) -> Assertion[object]:

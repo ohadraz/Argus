@@ -24,13 +24,13 @@ from core.models import (
     ChangeFound,
     Made,
     NotMade,
+    OutcomeUnknown,
     Planned,
     Refusal,
     UndoDescriptor,
     UnreadVerdict,
     why_it_was_refused,
 )
-from mcp_transport import LostAfterSending
 from mitigation import (
     NobodyCanSay,
     Outcome,
@@ -350,7 +350,7 @@ def _the_claim_taken(state: IncidentState,
         # this write as it was before the one that was lost.
         result = taken(state, resumption, resumption.admission, planned,
                        acted_from=claimed.claimed_at, announced=announced)
-    except LostAfterSending:
+    except OutcomeUnknown:
         # As the live walk handles it: nobody can say whether it was carried out.
         logger.warning("the action was asked for and its answer was lost",
                        exc_info=True, extra={"incident_id": state.incident_id})

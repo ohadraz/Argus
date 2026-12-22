@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from types import TracebackType
-from typing import Final, Self
+from typing import Any, Final, Self
 
 from core import Holding, WriteMcpEndpoint, to_iso
 from core.models import (
@@ -14,6 +14,7 @@ from core.models import (
     CacheEntriesDiscarded,
     CapacityRestored,
     ChangeFound,
+    ChangeRefused,
     DeploymentRestored,
     DeploymentRollbackUndo,
     FlagChange,
@@ -21,13 +22,15 @@ from core.models import (
     Made,
     NotMade,
     OpenedPullRequest,
+    OutcomeUnknown,
     Planned,
     ReplicaUndo,
     RestartedService,
     UndoDescriptor,
     parse_undo_descriptor,
+    with_what_it_left,
 )
-from mcp_transport import Asking, McpClient
+from mcp_transport import Asking, LostAfterSending, McpClient, McpToolError
 from pydantic import TypeAdapter
 
 # One tool answers with a list this module has to build; the other answers with
@@ -150,6 +153,28 @@ class WriteTier:
                  traceback: TracebackType | None) -> None:
         self._session.close()
 
+    def _call[T](self, name: str, returns: Callable[[Any], T], *, asking: Asking,
+                 **arguments: object) -> T:
+        """Asks the tier's tool `name`, and says how it failed in the domain's
+        words rather than the wire's.
+
+        A refusal is raised as the `ChangeRefused` the tool raised, whole; a
+        tool that failed without one said nothing about the estate, and is a
+        refusal saying the same - in its own words, and vouching for nothing.
+        A change sent and never answered is `OutcomeUnknown`. So whoever asked
+        for the change decides on what was refused, never on how the refusal
+        travelled. A lost run and a tier nobody could reach are raised as they
+        came: neither is the tier's answer.
+        """
+        try:
+            return self._session.call(name, returns, asking=asking, **arguments)
+        except McpToolError as refused:
+            raise ChangeRefused(
+                refused.refusal or with_what_it_left(str(refused), None)
+            ) from refused
+        except LostAfterSending as lost:
+            raise OutcomeUnknown(str(lost)) from lost
+
     def plan_flag(self, flag: str, *, enabled: bool) -> Planned[FlagUndo]:
         """Plans setting a feature flag on or off: the state the provider holds it
         in, and the provider's own time for that read.
@@ -159,10 +184,10 @@ class WriteTier:
         back: the write compares the flag's history since `since` with it, and
         never works it out again.
 
-        Raises `ActionExhausted` where the flag is already as asked - an action
-        spent, not a mitigation that happened.
+        Refused as an exhausted action where the flag is already as asked - an
+        action spent, not a mitigation that happened.
         """
-        return self._session.call(
+        return self._call(
             "plan_flag",
             _PLANNED_FLAG.validate_python,
             asking=Asking.READ,
@@ -187,12 +212,12 @@ class WriteTier:
 
         The plan goes over the wire whole, for the reason a descriptor does: it is
         one record, and a caller assembling it from fields could assemble one nobody
-        planned. Raises `ChangedSince` where somebody else changed the flag since
+        planned. Refuses where somebody else changed the flag since
         the plan, and raises rather than returning quietly when the flag did not
         actually reach that state. A verdict formed against a service nothing was
         done to would describe an experiment that never ran.
         """
-        return self._session.call(
+        return self._call(
             "set_feature_flag",
             parse_undo_descriptor,
             asking=Asking.CHANGE,
@@ -227,10 +252,10 @@ class WriteTier:
 
         Not asked again where its answer was lost: a second asking finds nothing
         of the first to answer by, and discards whatever was written under the
-        keys since. Such a call is `LostAfterSending`, and a walk told so cannot
+        keys since. Such a call is `OutcomeUnknown`, and a walk told so cannot
         say whether the entries went.
         """
-        return self._session.call(
+        return self._call(
             "discard_cache_entries",
             _CACHE_ENTRIES_DISCARDED.validate_python,
             asking=Asking.CHANGE_ASKED_ONCE,
@@ -256,10 +281,10 @@ class WriteTier:
 
         Not asked again where its answer was lost: a restart is the platform's own
         resource action and carries no mark a second asking could find, so a
-        second asking is a second restart. Such a call is `LostAfterSending`, and a
+        second asking is a second restart. Such a call is `OutcomeUnknown`, and a
         walk told so cannot say whether the service was restarted.
         """
-        return self._session.call(
+        return self._call(
             "restart_service",
             _RESTARTED_SERVICE.validate_python,
             asking=Asking.CHANGE_ASKED_ONCE,
@@ -276,7 +301,7 @@ class WriteTier:
         a deployment history to choose from - the tier works it out, and the plan
         is how it says which.
         """
-        return self._session.call(
+        return self._call(
             "plan_rollback",
             _PLANNED_ROLLBACK.validate_python,
             asking=Asking.READ,
@@ -296,7 +321,7 @@ class WriteTier:
         the repository.
 
         The plan goes over the wire whole, and is what the tier compares the
-        platform with before it writes: `ChangedSince` where somebody else moved
+        platform with before it writes: refused where somebody else moved
         the deployment since, carrying what this action's earlier asking left.
 
         The descriptor is the point of the return value, and it records *two*
@@ -310,7 +335,7 @@ class WriteTier:
         the reason `set_feature_flag` is: the union decides which member a stored
         object is, and that decision has one door.
         """
-        descriptor = self._session.call(
+        descriptor = self._call(
             "roll_back_deployment",
             parse_undo_descriptor,
             asking=Asking.CHANGE,
@@ -339,7 +364,7 @@ class WriteTier:
         fails is the quiet one - a deployment whose revision is back while
         reconciliation is still suspended looks right and receives nothing.
         """
-        return self._session.call(
+        return self._call(
             "restore_deployment",
             _DEPLOYMENT_RESTORED.validate_python,
             asking=Asking.CHANGE,
@@ -354,7 +379,7 @@ class WriteTier:
         A read, asked before the action is claimed, and it changes nothing. How many
         is not a parameter, for the reason `scale_out` gives.
         """
-        return self._session.call(
+        return self._call(
             "plan_scale_out",
             _PLANNED_SCALE_OUT.validate_python,
             asking=Asking.READ,
@@ -387,7 +412,7 @@ class WriteTier:
         reason the two above are: the union decides which member a stored object is,
         and that decision has one door.
         """
-        descriptor = self._session.call(
+        descriptor = self._call(
             "scale_out",
             parse_undo_descriptor,
             asking=Asking.CHANGE,
@@ -416,7 +441,7 @@ class WriteTier:
         at its declared size while reconciliation is still suspended looks right and
         receives nothing.
         """
-        return self._session.call(
+        return self._call(
             "restore_replica_count",
             _CAPACITY_RESTORED.validate_python,
             asking=Asking.CHANGE,
@@ -431,7 +456,7 @@ class WriteTier:
         A read, asked before the action is claimed, and it changes nothing. No
         count, for the reason `pin_autoscaler` gives.
         """
-        return self._session.call(
+        return self._call(
             "plan_autoscaler_pin",
             _PLANNED_AUTOSCALER_PIN.validate_python,
             asking=Asking.READ,
@@ -463,7 +488,7 @@ class WriteTier:
         reason every descriptor here is: the union decides which member a stored object
         is, and that decision has one door.
         """
-        descriptor = self._session.call(
+        descriptor = self._call(
             "pin_autoscaler",
             parse_undo_descriptor,
             asking=Asking.CHANGE,
@@ -492,7 +517,7 @@ class WriteTier:
         at its declared floor while reconciliation is still suspended looks right and
         receives nothing.
         """
-        return self._session.call(
+        return self._call(
             "restore_autoscaler_floor",
             _AUTOSCALING_RESTORED.validate_python,
             asking=Asking.CHANGE,
@@ -512,7 +537,7 @@ class WriteTier:
         replicas started before the onset, which the caller recorded and the write
         tier never saw.
         """
-        return self._session.call(
+        return self._call(
             "plan_accelerator_pin",
             _PLANNED_ACCELERATOR_PIN.validate_python,
             asking=Asking.READ,
@@ -538,7 +563,7 @@ class WriteTier:
         reason every descriptor here is: the union decides which member a stored
         object is, and that decision has one door.
         """
-        descriptor = self._session.call(
+        descriptor = self._call(
             "pin_to_accelerator",
             parse_undo_descriptor,
             asking=Asking.CHANGE,
@@ -566,7 +591,7 @@ class WriteTier:
         Answers with which halves were managed rather than raising, because a
         restore can half-succeed and the half that fails is the quiet one.
         """
-        return self._session.call(
+        return self._call(
             "restore_accelerator_pin",
             _ACCELERATOR_PIN_RESTORED.validate_python,
             asking=Asking.CHANGE,
@@ -589,7 +614,7 @@ class WriteTier:
         Raises rather than returning an empty list when the provider cannot be
         reached: "nothing changed" is a conclusion the caller escalates on.
         """
-        return self._session.call(
+        return self._call(
             "get_recent_flag_changes",
             _FLAG_CHANGES.validate_python,
             asking=Asking.READ,
@@ -604,11 +629,11 @@ class WriteTier:
 
         The first question a walk resumed after its worker died asks of a claim -
         the write's own rule on the claim's plan, with the write left out. So it
-        refuses where `set_feature_flag` would: `ChangedSince` where somebody else
+        refuses where `set_feature_flag` would: where somebody else
         changed the flag since the plan, carrying what of the claim's landed, and a
         plain refusal where nobody can say.
         """
-        return self._session.call(
+        return self._call(
             "whether_flag_was_made",
             _MADE_FLAG.validate_python,
             asking=Asking.READ,
@@ -624,7 +649,7 @@ class WriteTier:
         an earlier worker made. A read; the plan and the descriptor go over the wire
         whole, as the claim stored them - the history is read from the plan's.
         """
-        return self._session.call(
+        return self._call(
             "flag_still_argus_s",
             _CHANGE_FOUND.validate_python,
             asking=Asking.READ,
@@ -639,8 +664,8 @@ class WriteTier:
         platform says it was - `None` for a rollback taken and not yet started -
         or not made where nothing landed, carrying the plan where the claim's
         suspension of the sync stands. Refuses where `roll_back_deployment` would,
-        `ChangedSince` among it, since the read is the write's own compare."""
-        return self._session.call(
+        somebody's change since among it, since the read is the write's own compare."""
+        return self._call(
             "whether_rollback_was_made",
             _MADE_ROLLBACK.validate_python,
             asking=Asking.READ,
@@ -651,7 +676,7 @@ class WriteTier:
         """Whether a rollback Argus made is still as Argus left it - the restore's
         own check, asked on its own - or somebody's change since, or nobody can
         say."""
-        return self._session.call(
+        return self._call(
             "rollback_still_argus_s",
             _CHANGE_FOUND.validate_python,
             asking=Asking.READ,
@@ -665,7 +690,7 @@ class WriteTier:
         is made for: made, with when its mark says it was written, or not made
         where nothing landed, carrying the plan where the claim's suspension of the
         sync stands. Refuses where `scale_out` would."""
-        return self._session.call(
+        return self._call(
             "whether_scale_out_was_made",
             _MADE_SCALE_OUT.validate_python,
             asking=Asking.READ,
@@ -675,7 +700,7 @@ class WriteTier:
     def scale_out_still_argus_s(self, descriptor: ReplicaUndo) -> ChangeFound:
         """Whether a scale-out Argus made is still as Argus left it under the claim
         the call is made for, or somebody's change since, or nobody can say."""
-        return self._session.call(
+        return self._call(
             "scale_out_still_argus_s",
             _CHANGE_FOUND.validate_python,
             asking=Asking.READ,
@@ -689,7 +714,7 @@ class WriteTier:
         call is made for: made, with when its mark says it was written, or not made
         where nothing landed, carrying the plan where the claim's suspension of the
         sync stands. Refuses where `pin_autoscaler` would."""
-        return self._session.call(
+        return self._call(
             "whether_autoscaler_pin_was_made",
             _MADE_AUTOSCALER_PIN.validate_python,
             asking=Asking.READ,
@@ -700,7 +725,7 @@ class WriteTier:
         """Whether an autoscaler pin Argus made is still as Argus left it under the
         claim the call is made for, or somebody's change since, or nobody can
         say."""
-        return self._session.call(
+        return self._call(
             "autoscaler_pin_still_argus_s",
             _CHANGE_FOUND.validate_python,
             asking=Asking.READ,
@@ -714,7 +739,7 @@ class WriteTier:
         call is made for: made, with when its mark says it was written, or not made
         where nothing landed, carrying the plan where the claim's suspension of the
         sync stands. Refuses where `pin_to_accelerator` would."""
-        return self._session.call(
+        return self._call(
             "whether_accelerator_pin_was_made",
             _MADE_ACCELERATOR_PIN.validate_python,
             asking=Asking.READ,
@@ -725,7 +750,7 @@ class WriteTier:
         """Whether a pin to a card Argus made is still as Argus left it under the
         claim the call is made for, or somebody's change since, or nobody can
         say."""
-        return self._session.call(
+        return self._call(
             "accelerator_pin_still_argus_s",
             _CHANGE_FOUND.validate_python,
             asking=Asking.READ,
@@ -739,7 +764,7 @@ class WriteTier:
         What an undo asks before it writes. `None` is never "nobody": the two are
         the difference between putting a change back and overwriting a person.
         """
-        return self._session.call(
+        return self._call(
             "was_flag_changed_by_others_since",
             _AN_ANSWER_OR_NONE.validate_python,
             asking=Asking.READ,
@@ -772,7 +797,7 @@ class WriteTier:
         land. A branch reported as written but only half there would be proposed as
         a whole fix, and read by a human as one.
         """
-        return self._session.call(
+        return self._call(
             "commit_to_new_branch",
             _A_BRANCH.validate_python,
             asking=Asking.CHANGE,
@@ -806,7 +831,7 @@ class WriteTier:
         reported as proposed but never opened closes an incident on a link to
         nothing.
         """
-        return self._session.call(
+        return self._call(
             "open_pull_request",
             _OPENED_PULL_REQUEST.validate_python,
             asking=Asking.CHANGE,

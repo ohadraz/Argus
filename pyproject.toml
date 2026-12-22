@@ -610,6 +610,33 @@ source_modules = ["read_mcp_server"]
 forbidden_modules = ["cache_store"]
 
 [[tool.importlinter.contracts]]
+name = "a change's refusal is decided on in the domain's words, never the wire's"
+type = "forbidden"
+# A write tool refuses with `core.models.ChangeRefused`, and the write tier's
+# client raises the same refusal on the other side of the call: the Mitigator,
+# the walk and the tools that make a change decide on what was refused, never
+# on how the refusal travelled. What reads the transport is what carries it -
+# the server, its fence and the two modules that read a call's meta keys - so
+# moving the tier in-process changes the codec and nothing that decides.
+# Direct imports alone: the tiers' clients carry the transport beneath the
+# Mitigator and the walk, and `refusing` reads a call's meta key beneath the
+# tools - each is what carries a refusal, and none decides on one.
+allow_indirect_imports = "true"
+source_modules = [
+    "mitigation",
+    "orchestrator",
+    "write_mcp_server.accelerators",
+    "write_mcp_server.discarding",
+    "write_mcp_server.flag_state",
+    "write_mcp_server.pinning",
+    "write_mcp_server.restarting",
+    "write_mcp_server.rolling_back",
+    "write_mcp_server.scaling",
+    "write_mcp_server.sync_switch",
+]
+forbidden_modules = ["mcp_transport"]
+
+[[tool.importlinter.contracts]]
 name = "the write server reads neither the service's logs nor its register"
 type = "forbidden"
 # Both are the read tier's channels. A write server reading them would be a

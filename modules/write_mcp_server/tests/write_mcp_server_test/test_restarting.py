@@ -29,13 +29,12 @@ from argus_testkit import (
     it_waited,
     one_record_was_logged,
 )
-from core.models import RestartedService
+from core.models import ChangeRefusalKind, RestartedService
 from deployment_platform import (
     DeploymentPlatformWrites,
     PlatformRefused,
     PlatformUnreachable,
 )
-from mcp_transport import ToolRefusalKind
 from write_mcp_server.restarting import ServiceNotRestarted, restart_service
 
 from write_mcp_server_test.framework.refusals import (
@@ -441,7 +440,7 @@ def _it_is_reported_as_an_unreachable_platform() -> Assertion[Exception | None]:
                 f"{raised!r}."
             )
 
-        if raised.refusal.kind is not ToolRefusalKind.PLATFORM_UNREACHABLE:
+        if raised.refusal.kind is not ChangeRefusalKind.PLATFORM_UNREACHABLE:
             raise AssertionError(
                 f"Expected the refusal to report a platform that could not be "
                 f"reached, and it was [{raised.refusal.kind}]: [{raised}]."
@@ -460,7 +459,7 @@ def _it_is_not_reported_as_an_unreachable_platform() -> Assertion[Exception | No
                 f"{raised!r}."
             )
 
-        if raised.refusal.kind is ToolRefusalKind.PLATFORM_UNREACHABLE:
+        if raised.refusal.kind is ChangeRefusalKind.PLATFORM_UNREACHABLE:
             raise AssertionError(
                 f"Expected the refusal to be reported as this action's own, and "
                 f"it reported a platform that could not be reached: [{raised}]."

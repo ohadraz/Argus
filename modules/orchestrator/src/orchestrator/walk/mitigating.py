@@ -22,6 +22,7 @@ from core.models import (
     Actor,
     AlreadyClaimed,
     IncidentStatus,
+    OutcomeUnknown,
     Planned,
     Refusal,
     SubjectOpen,
@@ -31,7 +32,6 @@ from core.models import (
 from core.replay import Recorder, Replay
 from core.replay import nobody as records_nothing
 from incident_record import IsStillWanted
-from mcp_transport import LostAfterSending
 from mitigation import (
     Outcome,
     stopped_before_it_was_taken,
@@ -261,7 +261,7 @@ def mitigation_node(
             result = _take_on_the_claim(state, collaborators, admission, planned,
                                         acted_from=claimed_at, action_id=action_id,
                                         announced=announced)
-        except LostAfterSending:
+        except OutcomeUnknown:
             logger.warning("the action was asked for and its answer was lost",
                            exc_info=True, extra={"incident_id": state.incident_id})
 
@@ -306,7 +306,7 @@ def _the_subject_is_open(state: IncidentState,
     stand - another incident's, or this one's own from an earlier candidate.
 
     Two changes open on one subject undo each other, so Argus does not act
-    beside one, as it does not act beside a person's (`ChangedSince`). No
+    beside one, as it does not act beside a person's (`CHANGED_SINCE`). No
     action row was written, so nothing is completed: the candidate is kept as
     untested, with the reason, and the refusal is published as the gate's
     are - Slack and the postmortem's declined step read it there. Said as the

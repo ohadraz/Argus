@@ -34,19 +34,12 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import DatabaseSettings, Fence
+from core.models import ChangeRefusal, ChangeRefusalKind, ChangeRefused, an_unreachable_platform
 from incident_record.repository import runs
 from mcp.client import Client
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult, RequestParamsMeta, TextContent
-from mcp_transport import (
-    ACTION_META_KEY,
-    FENCE_META_KEY,
-    REFUSAL_KEY,
-    ToolRefusal,
-    ToolRefusalKind,
-    ToolRefused,
-    an_unreachable_platform,
-)
+from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY
 from pydantic import TypeAdapter
 from write_mcp_server.fencing import FencedMCPServer, HoldForAChange, holds_in_the_database
 
@@ -134,7 +127,7 @@ def test_a_change_naming_no_run_is_refused_but_not_as_a_lost_run(
         ) \
         .then(all_of(
             _refused(as_a_lost_run=False),
-            _refused_as(ToolRefusalKind.LEFT_BEHIND_KNOWN),
+            _refused_as(ChangeRefusalKind.LEFT_BEHIND_KNOWN),
             _the_change_was_made(made, times=0),
             _the_run_was_asked_about(asked, [])
         ))
@@ -156,7 +149,7 @@ def test_a_change_whose_run_could_not_be_checked_is_refused_but_not_as_a_lost_ru
         ) \
         .then(all_of(
             _refused(as_a_lost_run=False),
-            _refused_as(ToolRefusalKind.LEFT_BEHIND_KNOWN),
+            _refused_as(ChangeRefusalKind.LEFT_BEHIND_KNOWN),
             _the_change_was_made(made, times=0)
         ))
 
@@ -179,7 +172,7 @@ def test_a_change_while_another_for_its_run_is_in_flight_is_refused_but_not_as_l
         ) \
         .then(all_of(
             _refused(as_a_lost_run=False),
-            _refused_as(ToolRefusalKind.UNACCOUNTED),
+            _refused_as(ChangeRefusalKind.UNACCOUNTED),
             _the_change_was_made(made, times=0)
         ))
 
@@ -248,7 +241,7 @@ def test_a_change_that_failed_is_answered_with_its_own_failure_and_lets_the_run_
             lambda: _asked(server, "make_a_change_the_platform_misses", _sent(SOME_FENCE))
         ) \
         .then(all_of(
-            _refused_as(ToolRefusalKind.PLATFORM_UNREACHABLE),
+            _refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
             _refused(as_a_lost_run=False),
             _happened_in_order(made, ["held", "let go"]),
             _nothing_was_logged_saying("the change was made and its run could not be let go",
@@ -321,7 +314,7 @@ def test_a_change_that_failed_is_answered_with_its_own_failure_where_its_hold_co
             lambda: _asked(server, "make_a_change_the_platform_misses", _sent(SOME_FENCE))
         ) \
         .then(all_of(
-            _refused_as(ToolRefusalKind.PLATFORM_UNREACHABLE),
+            _refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
             _refused(as_a_lost_run=False),
             one_record_was_logged(caplog, "write_mcp_server.fencing", logging.WARNING,
                                   "the change failed and its run could not be let go",
@@ -425,7 +418,7 @@ def test_a_marked_change_naming_no_action_is_refused_before_the_run_is_asked_aft
         ) \
         .then(all_of(
             _refused(as_a_lost_run=False),
-            _refused_as(ToolRefusalKind.LEFT_BEHIND_KNOWN),
+            _refused_as(ChangeRefusalKind.LEFT_BEHIND_KNOWN),
             _the_change_was_made(made, times=0),
             _the_run_was_asked_about(asked, [])
         ))
@@ -564,7 +557,7 @@ def _a_tier_making(made: list[str], hold: HoldForAChange) -> FencedMCPServer:
 
     @server.change()
     def make_a_change_the_platform_misses() -> list[str]:
-        raise ToolRefused(an_unreachable_platform("some-platform", "did not answer"))
+        raise ChangeRefused(an_unreachable_platform("some-platform", "did not answer"))
 
     @server.tool()
     def read_something() -> list[str]:
@@ -862,14 +855,14 @@ def _every_call_answered_with(expected: list[str],
     return assertion
 
 
-def _the_refusal_in(result: CallToolResult) -> ToolRefusal | None:
+def _the_refusal_in(result: CallToolResult) -> ChangeRefusal | None:
     """The refusal an error result carries beside its words, where it carries one."""
     carried = (result.structured_content or {}).get(REFUSAL_KEY)
 
-    return ToolRefusal.model_validate(carried) if carried is not None else None
+    return ChangeRefusal.model_validate(carried) if carried is not None else None
 
 
-def _the_kind_in(result: CallToolResult) -> ToolRefusalKind | None:
+def _the_kind_in(result: CallToolResult) -> ChangeRefusalKind | None:
     refusal = _the_refusal_in(result)
 
     return refusal.kind if refusal is not None else None
@@ -879,7 +872,7 @@ def _refused(*, as_a_lost_run: bool) -> Assertion[CallToolResult]:
     def assertion(result: CallToolResult) -> bool:
         kind = _the_kind_in(result)
 
-        if not result.is_error or (kind is ToolRefusalKind.RUN_LOST) is not as_a_lost_run:
+        if not result.is_error or (kind is ChangeRefusalKind.RUN_LOST) is not as_a_lost_run:
             raise AssertionError(
                 f"Expected the call refused {"as" if as_a_lost_run else "but not as"} a "
                 f"lost run, got a [{kind}] refusal saying [{_the_words_of(result)}] (an "
@@ -891,7 +884,7 @@ def _refused(*, as_a_lost_run: bool) -> Assertion[CallToolResult]:
     return assertion
 
 
-def _refused_as(expected: ToolRefusalKind) -> Assertion[CallToolResult]:
+def _refused_as(expected: ChangeRefusalKind) -> Assertion[CallToolResult]:
     def assertion(result: CallToolResult) -> bool:
         kind = _the_kind_in(result)
 

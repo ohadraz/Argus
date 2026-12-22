@@ -23,8 +23,14 @@ from datetime import datetime
 from typing import Any
 
 from argus_testkit import Assertion
-from core.models import ChangeFound, Made, NotMade, UndoDescriptor
-from mcp_transport import ToolRefusalKind, ToolRefused
+from core.models import (
+    ChangeFound,
+    ChangeRefusalKind,
+    ChangeRefused,
+    Made,
+    NotMade,
+    UndoDescriptor,
+)
 
 
 def it_was_made(descriptor: UndoDescriptor, made_at: datetime | None) -> Assertion[Any]:
@@ -115,8 +121,8 @@ def it_is_not_said_changed_since() -> Assertion[Exception | None]:
                 "Expected a refusal saying nobody can say, not changed since, got an answer."
             )
 
-        if isinstance(refused, ToolRefused) and (
-            refused.refusal.kind is ToolRefusalKind.CHANGED_SINCE
+        if isinstance(refused, ChangeRefused) and (
+            refused.refusal.kind is ChangeRefusalKind.CHANGED_SINCE
         ):
             raise AssertionError(
                 f"Expected a refusal saying nobody can say, not changed since, got "
@@ -204,4 +210,4 @@ def _said(refused: Exception) -> object:
     """What a refusal says: the whole of a write tool's refusal - its kind, its
     words, what it left behind and whether its change had landed - and the words
     of anything else."""
-    return refused.refusal if isinstance(refused, ToolRefused) else str(refused)
+    return refused.refusal if isinstance(refused, ChangeRefused) else str(refused)

@@ -25,11 +25,13 @@ from core.events import IncidentEvent
 from core.models import (
     DEPLOYMENT_PLATFORM,
     AlertRuleStanding,
+    ChangeRefused,
     DeploymentRollbackUndo,
     DiscardCacheEntries,
     Made,
     MetricBucket,
     NotMade,
+    OutcomeUnknown,
     PinAutoscaler,
     Planned,
     ReplicaUndo,
@@ -37,20 +39,13 @@ from core.models import (
     RollBackDeployment,
     ScaleOut,
     UndoDescriptor,
-)
-from core.replay import CallType, Replay, ReplayEntry
-from mcp_transport import (
-    ActionExhausted,
-    ChangedSince,
-    LostAfterSending,
-    McpToolError,
-    PlatformUnreachable,
     a_change_made_since,
     a_refusal_saying_what_it_left,
     an_exhausted_action,
     an_unreachable_platform,
     with_what_it_left,
 )
+from core.replay import CallType, Replay, ReplayEntry
 from mitigation import (
     Action,
     ChangeMade,
@@ -500,7 +495,7 @@ def test_an_action_lost_after_it_was_sent_is_raised_to_the_walk_and_tells_of_no_
             )
         )) \
         .then(all_of(
-            an_error_was_raised(LostAfterSending),
+            an_error_was_raised(OutcomeUnknown),
             _no_change_was_told(happened)
         ))
 
@@ -1123,7 +1118,7 @@ def test_an_autoscaler_with_no_room_left_is_not_attempted_rather_than_escalated(
     Scenario() \
         .given(
             the_autoscaler_is_already_held_still := _a_kind_that_cannot(
-                ActionExhausted(an_exhausted_action(THE_AUTOSCALER_HAS_NO_ROOM_LEFT).words),
+                ChangeRefused(an_exhausted_action(THE_AUTOSCALER_HAS_NO_ROOM_LEFT)),
                 intent=some_intent
             )
         ) \
@@ -1150,7 +1145,7 @@ def test_an_autoscaler_with_no_room_left_is_not_attempted_rather_than_escalated(
 @pytest.mark.unit
 def test_a_pin_refused_otherwise_than_as_exhausted_still_escalates() -> None:
     # The half that matters, and the one a single catch in the wrong order gets
-    # wrong. `ActionExhausted` is an `McpToolError` like any other, so the broad
+    # wrong. An exhausted action is a refusal like any other, so the broad
     # handler reached first swallows the exhausted case into an escalation - which
     # is the failure this pair is written around. This case is the other
     # direction: an ordinary refusal must *not* become the new verdict.
@@ -1165,7 +1160,8 @@ def test_a_pin_refused_otherwise_than_as_exhausted_still_escalates() -> None:
     Scenario() \
         .given(
             the_platform_would_not_patch_it := _a_kind_that_cannot(
-                McpToolError(THE_PATCH_WAS_REFUSED), intent=some_intent
+                ChangeRefused(with_what_it_left(THE_PATCH_WAS_REFUSED, None)),
+                intent=some_intent
             )
         ) \
         .when(
@@ -1666,7 +1662,7 @@ def test_a_plan_refused_as_spent_is_not_attempted_as_a_spent_write_was(
     Scenario() \
         .given(
             nothing_left_to_do := _a_collaborator_raising(
-                spec, ActionExhausted(an_exhausted_action(refusal).words)
+                spec, ChangeRefused(an_exhausted_action(refusal))
             )
         ) \
         .when(
@@ -1693,8 +1689,8 @@ def test_a_plan_whose_platform_was_not_there_narrows_the_walk_as_a_write_s_did()
         .given(
             the_platform_was_not_answering := _a_collaborator_raising(
                 RollbackPlanner,
-                PlatformUnreachable(
-                    an_unreachable_platform(DEPLOYMENT_PLATFORM, THE_PLATFORM_DID_NOT_ANSWER).words
+                ChangeRefused(
+                    an_unreachable_platform(DEPLOYMENT_PLATFORM, THE_PLATFORM_DID_NOT_ANSWER)
                 )
             )
         ) \
@@ -1716,7 +1712,8 @@ def test_a_plan_whose_platform_was_not_there_narrows_the_walk_as_a_write_s_did()
 
 @pytest.mark.unit
 @pytest.mark.parametrize("failure", [
-    pytest.param(McpToolError(THE_ROLLBACK_WAS_REFUSED), id="refused-without-saying-what-it-left"),
+    pytest.param(ChangeRefused(with_what_it_left(THE_ROLLBACK_WAS_REFUSED, None)),
+                 id="refused-without-saying-what-it-left"),
     pytest.param(RuntimeError(THE_ROLLBACK_WAS_REFUSED), id="failed-outside-the-tier")
 ])
 def test_a_plan_that_failed_otherwise_escalates_knowing_it_left_nothing(
@@ -1813,7 +1810,7 @@ def _a_restarter_whose_answer_was_lost() -> MagicMock:
     """The tier was asked to restart and never answered, and the transport
     would not ask a second time."""
     restart: MagicMock = create_autospec(ServiceRestarter, instance=True)
-    restart.side_effect = LostAfterSending(DONT_CARE_WHAT_THE_TRANSPORT_SAID)
+    restart.side_effect = OutcomeUnknown(DONT_CARE_WHAT_THE_TRANSPORT_SAID)
 
     return restart
 
@@ -1822,7 +1819,7 @@ def _a_discard_whose_answer_was_lost() -> MagicMock:
     """The tier was asked to discard and never answered, and the transport
     would not ask a second time."""
     discarding: MagicMock = create_autospec(CacheEntryDiscarder, instance=True)
-    discarding.side_effect = LostAfterSending(DONT_CARE_WHAT_THE_TRANSPORT_SAID)
+    discarding.side_effect = OutcomeUnknown(DONT_CARE_WHAT_THE_TRANSPORT_SAID)
 
     return discarding
 
@@ -1831,7 +1828,7 @@ def _a_roller_whose_answer_was_lost() -> MagicMock:
     """The tier was asked to roll back and never answered, and the transport's
     second asking got no answer either."""
     roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = LostAfterSending(DONT_CARE_WHAT_THE_TRANSPORT_SAID)
+    roll_back.side_effect = OutcomeUnknown(DONT_CARE_WHAT_THE_TRANSPORT_SAID)
 
     return roll_back
 
@@ -2272,16 +2269,14 @@ def _a_roller_returning(application: str) -> MagicMock:
 def _a_roller_that_cannot_reach_the_platform(failure: str) -> MagicMock:
     """Answers as the tier does when the platform was not there to be asked.
 
-    `PlatformUnreachable` rather than a bare error, because that is what the
-    transport raises when a tool refuses as a platform that did not answer - a
+    A refusal of a platform that did not answer rather than a bare error,
+    because that is what the tier's client raises when a tool refuses as one - a
     case raising anything else would exercise a failure production cannot
     produce. In the words of the refusal the tier builds rather than words
     written out here, so this stays true if how those words are said changes.
     """
     roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = PlatformUnreachable(
-        an_unreachable_platform(DEPLOYMENT_PLATFORM, failure).words
-    )
+    roll_back.side_effect = ChangeRefused(an_unreachable_platform(DEPLOYMENT_PLATFORM, failure))
 
     return roll_back
 
@@ -2294,7 +2289,7 @@ def _a_roller_that_cannot(failure: str) -> MagicMock:
     action through the platform is unavailable is refused as that.
     """
     roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = McpToolError(failure)
+    roll_back.side_effect = ChangeRefused(with_what_it_left(failure, None))
 
     return roll_back
 
@@ -2302,9 +2297,7 @@ def _a_roller_that_cannot(failure: str) -> MagicMock:
 def _a_pinner_that_cannot_reach_the_platform(failure: str) -> MagicMock:
     """The pin's version of `_a_roller_that_cannot_reach_the_platform`."""
     pin: MagicMock = create_autospec(AutoscalerPinner, instance=True)
-    pin.side_effect = PlatformUnreachable(
-        an_unreachable_platform(DEPLOYMENT_PLATFORM, failure).words
-    )
+    pin.side_effect = ChangeRefused(an_unreachable_platform(DEPLOYMENT_PLATFORM, failure))
 
     return pin
 
@@ -2332,17 +2325,16 @@ def _a_scale_out_planner_answering(plan: Planned[ReplicaUndo]) -> MagicMock:
 def _a_scaler_finding_it_changed_since(finding: str,
                                        left_behind: UndoDescriptor | None = None,
                                        *, performed: bool = False) -> MagicMock:
-    """Answers as the transport does when the write tier found the estate
-    changed since the plan: its own exception, carrying what this claim's marks
+    """Answers as the tier's client does when the write tier found the estate
+    changed since the plan: the tier's own refusal, carrying what this claim's marks
     show already landed - `None` where nothing of this claim's did - and
     whether this claim's own change was among it.
 
     In the words of the refusal the tier builds rather than words written out
     here, so this stays true if how those words are said changes."""
     scale_out: MagicMock = create_autospec(DeploymentScaler, instance=True)
-    scale_out.side_effect = ChangedSince(
-        a_change_made_since(finding, left_behind, performed=performed).words, left_behind,
-        performed=performed
+    scale_out.side_effect = ChangeRefused(
+        a_change_made_since(finding, left_behind, performed=performed)
     )
 
     return scale_out
@@ -2458,14 +2450,14 @@ def _a_pin_of(application: str) -> PinAutoscaler:
 def _a_pinner_with_no_room_left(refusal: str) -> MagicMock:
     """Answers as the tier does when there is nothing left to hold still.
 
-    `ActionExhausted` rather than a bare error, because that is what the transport
-    raises when a tool refuses an action as exhausted - a case raising anything
+    An exhausted refusal rather than a bare error, because that is what the
+    tier's client raises when a tool refuses an action as exhausted - a case raising anything
     else would be exercising a failure production cannot produce. In the words of
     the refusal the tier builds rather than words written out here, so this stays
     true if how those words are said changes.
     """
     pin: MagicMock = create_autospec(AutoscalerPinner, instance=True)
-    pin.side_effect = ActionExhausted(an_exhausted_action(refusal).words)
+    pin.side_effect = ChangeRefused(an_exhausted_action(refusal))
 
     return pin
 
@@ -2479,12 +2471,9 @@ def _a_roller_that_lost_the_platform_mid_action(failure: str) -> MagicMock:
     that an application is sitting un-reconciled.
     """
     roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = PlatformUnreachable(
-        an_unreachable_platform(
-            DEPLOYMENT_PLATFORM, failure, undo_descriptor=WHAT_THE_ROLLBACK_LEFT
-        ).words,
-        WHAT_THE_ROLLBACK_LEFT
-    )
+    roll_back.side_effect = ChangeRefused(an_unreachable_platform(
+        DEPLOYMENT_PLATFORM, failure, undo_descriptor=WHAT_THE_ROLLBACK_LEFT
+    ))
 
     return roll_back
 
@@ -2493,13 +2482,9 @@ def _a_roller_refusing_saying_what_it_left(
     failure: str, left_behind: UndoDescriptor | None
 ) -> MagicMock:
     """Answers as the tier does when the platform said no and the tier can say
-    what it left: built as the transport builds it from that refusal."""
+    what it left: that refusal, as the tier's client raises it."""
     roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = McpToolError(
-        a_refusal_saying_what_it_left(failure, left_behind).words,
-        undo_descriptor=left_behind,
-        left_behind_known=True
-    )
+    roll_back.side_effect = ChangeRefused(a_refusal_saying_what_it_left(failure, left_behind))
 
     return roll_back
 
@@ -2509,11 +2494,7 @@ def _a_roller_failing_with_what_it_left(failure: str,
     """Answers as the tier does when a change request's answer was lost after an
     earlier change landed: what it knows it left, and not that it is all."""
     roll_back: MagicMock = create_autospec(DeploymentRoller, instance=True)
-    roll_back.side_effect = McpToolError(
-        with_what_it_left(failure, left_behind).words,
-        undo_descriptor=left_behind,
-        left_behind_known=False
-    )
+    roll_back.side_effect = ChangeRefused(with_what_it_left(failure, left_behind))
 
     return roll_back
 
@@ -3468,8 +3449,10 @@ def test_a_claim_s_change_made_since_is_answered_as_the_live_write_s_refusal_is(
 
 @pytest.mark.unit
 @pytest.mark.parametrize("a_refusal", [
-    pytest.param(lambda: McpToolError(SOME_READ_NOBODY_COULD_ANSWER), id="refused"),
-    pytest.param(lambda: PlatformUnreachable(SOME_READ_NOBODY_COULD_ANSWER),
+    pytest.param(lambda: ChangeRefused(with_what_it_left(SOME_READ_NOBODY_COULD_ANSWER, None)),
+                 id="refused"),
+    pytest.param(lambda: ChangeRefused(an_unreachable_platform(DEPLOYMENT_PLATFORM,
+                                                               SOME_READ_NOBODY_COULD_ANSWER)),
                  id="platform-unreachable"),
     pytest.param(lambda: RuntimeError(SOME_READ_NOBODY_COULD_ANSWER), id="unexpected")
 ])
@@ -3480,10 +3463,11 @@ def test_a_read_that_could_not_say_whether_a_claim_s_change_was_made_says_nobody
     # change the dead worker may have made; not an outcome, since no attempt was
     # made by this walk. Nobody can say, in the tier's words, and nothing told.
     happened: list[tuple[str, UndoDescriptor | None]] = []
+    refused = a_refusal()
 
     Scenario() \
         .given(
-            reading := _a_made_read_raising(a_refusal())
+            reading := _a_made_read_raising(refused)
         ) \
         .when(
             lambda: whether_it_was_made(_a_scale_out_of(SOME_APPLICATION),
@@ -3492,7 +3476,7 @@ def test_a_read_that_could_not_say_whether_a_claim_s_change_was_made_says_nobody
                                         change_made=_each_change_kept_in(happened))
         ) \
         .then(all_of(
-            _it_answered(NobodyCanSay(because=SOME_READ_NOBODY_COULD_ANSWER)),
+            _it_answered(NobodyCanSay(because=str(refused))),
             _no_change_was_told(happened)
         ))
 
@@ -3507,8 +3491,8 @@ def test_a_read_refused_saying_what_it_left_says_nobody_can_and_carries_it() -> 
 
     Scenario() \
         .given(
-            reading := _a_made_read_raising(McpToolError(
-                SOME_READ_NOBODY_COULD_ANSWER, undo_descriptor=what_the_suspension_left
+            reading := _a_made_read_raising(ChangeRefused(
+                with_what_it_left(SOME_READ_NOBODY_COULD_ANSWER, what_the_suspension_left)
             ))
         ) \
         .when(
@@ -3551,8 +3535,9 @@ def test_a_read_refused_because_the_run_was_lost_is_raised_rather_than_said() ->
     pytest.param(lambda: _a_made_read_raising(_a_change_made_since_by_somebody(
         left_behind=_a_resize_descriptor_for(SOME_APPLICATION), performed=True
     )), id="changed-since"),
-    pytest.param(lambda: _a_made_read_raising(McpToolError(SOME_READ_NOBODY_COULD_ANSWER)),
-                 id="nobody-can-say")
+    pytest.param(lambda: _a_made_read_raising(ChangeRefused(
+        with_what_it_left(SOME_READ_NOBODY_COULD_ANSWER, None)
+    )), id="nobody-can-say")
 ])
 def test_asking_whether_a_claim_s_change_was_made_writes_nothing(
     a_read: Callable[[], MagicMock]
@@ -3583,20 +3568,17 @@ def _a_made_read_answering(answer: Made[ReplicaUndo] | NotMade[ReplicaUndo]) -> 
 
 def _a_made_read_raising(failure: Exception) -> MagicMock:
     """The write tier's read of whether a scale-out was made, raising `failure`
-    as the transport raises it."""
+    as the tier's client raises it."""
     return _a_collaborator_raising(WhetherAScaleOutWasMade, failure)
 
 
 def _a_change_made_since_by_somebody(left_behind: UndoDescriptor,
-                                     *, performed: bool) -> ChangedSince:
+                                     *, performed: bool) -> ChangeRefused:
     """The write's own changed-since refusal, as the read raises it: somebody
     has scaled it since, carrying what this claim's marks show landed, and
     whether this claim's own change was among it."""
-    return ChangedSince(
-        a_change_made_since(SOMEBODY_SCALED_IT, left_behind, performed=performed).words,
-        left_behind,
-        performed=performed
-    )
+    return ChangeRefused(a_change_made_since(SOMEBODY_SCALED_IT, left_behind,
+                                             performed=performed))
 
 
 def _it_answered(expected: object) -> Assertion[object]:

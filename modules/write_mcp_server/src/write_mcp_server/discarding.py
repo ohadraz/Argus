@@ -34,9 +34,10 @@ import logging
 from collections.abc import Sequence
 
 from cache_store import CacheStore, DiscardUnaccounted, StoreNotReached
-from core.models import CACHE, CacheEntriesDiscarded
-from mcp_transport import (
-    ToolRefused,
+from core.models import (
+    CACHE,
+    CacheEntriesDiscarded,
+    ChangeRefused,
     a_refusal_saying_what_it_left,
     an_exhausted_action,
     an_unreachable_platform,
@@ -46,7 +47,7 @@ from mcp_transport import (
 logger = logging.getLogger(__name__)
 
 
-class NothingLeftToDiscard(ToolRefused):
+class NothingLeftToDiscard(ChangeRefused):
     """None of the entries named are in the store, so there is nothing to remove.
 
     Raised rather than answered with a count of zero, and this is the one judgement
@@ -68,7 +69,7 @@ class NothingLeftToDiscard(ToolRefused):
     """
 
 
-class EntriesNotDiscarded(ToolRefused):
+class EntriesNotDiscarded(ChangeRefused):
     """The store could not be reached, or went once the discard was on its way.
 
     Raised rather than reported as a count of zero, because the two mean opposite

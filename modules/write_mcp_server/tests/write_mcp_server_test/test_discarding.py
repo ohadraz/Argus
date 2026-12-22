@@ -39,8 +39,7 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from cache_store import CacheStore, DiscardUnaccounted, StoreNotReached
-from core.models import CACHE, CacheEntriesDiscarded
-from mcp_transport import ToolRefusalKind, ToolRefused
+from core.models import CACHE, CacheEntriesDiscarded, ChangeRefusalKind, ChangeRefused
 from write_mcp_server.discarding import (
     EntriesNotDiscarded,
     NothingLeftToDiscard,
@@ -401,11 +400,11 @@ def _it_was_refused_as_the_platform_unreachable() -> Assertion[Exception | None]
     that failed and goes on offering the same action again.
     """
     def assertion(error: Exception | None) -> bool:
-        refusal = error.refusal if isinstance(error, ToolRefused) else None
+        refusal = error.refusal if isinstance(error, ChangeRefused) else None
         kind = refusal.kind if refusal is not None else None
         platform = refusal.platform if refusal is not None else None
 
-        if kind is not ToolRefusalKind.PLATFORM_UNREACHABLE or platform != CACHE:
+        if kind is not ChangeRefusalKind.PLATFORM_UNREACHABLE or platform != CACHE:
             raise AssertionError(
                 f"Expected the failure to be refused as the [{CACHE}] platform "
                 f"being unreachable, and it was [{kind}] naming [{platform}]: "
@@ -427,9 +426,9 @@ def _it_was_refused_as_exhausted() -> Assertion[Exception | None]:
     a refusal of neither reads as an error nobody classified.
     """
     def assertion(error: Exception | None) -> bool:
-        kind = error.refusal.kind if isinstance(error, ToolRefused) else None
+        kind = error.refusal.kind if isinstance(error, ChangeRefused) else None
 
-        if kind is not ToolRefusalKind.EXHAUSTED:
+        if kind is not ChangeRefusalKind.EXHAUSTED:
             raise AssertionError(
                 f"Expected the refusal to be of an exhausted action, and it was "
                 f"[{kind}]: [{error}] - otherwise, a walk cannot tell a store with "

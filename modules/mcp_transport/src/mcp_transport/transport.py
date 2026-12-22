@@ -59,7 +59,7 @@ from urllib.parse import urlsplit
 import httpx2
 import uvicorn
 from core import Holding, RunLost, said_in_its_words, said_with_its_type
-from core.models import UndoDescriptor
+from core.models import ChangeRefusal, ChangeRefusalKind, ChangeRefused
 from core.telemetry import (
     ERROR_TYPE,
     GEN_AI_EXECUTE_TOOL_OPERATION,
@@ -91,8 +91,6 @@ from opentelemetry import context, metrics, propagate, trace
 from opentelemetry.metrics import Meter
 from opentelemetry.trace import Span, SpanKind, Status, StatusCode, Tracer
 from pydantic import TypeAdapter, ValidationError
-
-from mcp_transport.refusals import REFUSAL_KEY, ToolRefusal, ToolRefusalKind, ToolRefused
 
 logger = logging.getLogger(__name__)
 
@@ -186,6 +184,13 @@ FENCE_META_KEY: Final = "argus/fence"
 # what the write tier marks the change with, so the platform says whose it was.
 ACTION_META_KEY: Final = "argus/action"
 
+# Where in an error result's structured content a write tool's refusal
+# (`core.models.ChangeRefusal`) is said, written by the server's catch
+# (`TracedMCPServer`) and read by the client's (`McpClient`) - beside the words
+# rather than inside them, so nothing finds it by reading substrings. Prefixed
+# with the project's name, as MCP asks of a key that is not its own.
+REFUSAL_KEY: Final = "argus/refusal"
+
 
 class McpToolError(RuntimeError):
     """A tool was reached, and it reported a failure.
@@ -194,162 +199,26 @@ class McpToolError(RuntimeError):
     said no has been reached, and a second session would carry the same answer.
     Every other failure means the connection, not the answer.
 
-    It carries what the failure left behind, as far as the tool said. A write
-    tool can refuse after it has changed something - a suspension that landed
-    before the action's own write was refused - and that change is recorded
-    nowhere but here. `undo_descriptor` is what the tool said it left, `None`
-    where it said nothing; `left_behind_known` is whether the tool said that is
-    all of it. The two are apart because they come apart: a change request
-    whose answer was lost after an earlier one landed carries the earlier one,
-    and nothing may say the estate holds no more than that.
-
-    `left_behind_known` is false unless something said otherwise, which is the
-    point of having it: a failure nobody accounted for is not one that changed
-    nothing.
+    `refusal` is the refusal the tool answered with (`core.models.ChangeRefusal`),
+    whole - which it was, what the refused call left behind, whether that is all
+    of it - or `None` for a tool that failed without one, which said nothing
+    about the estate. Read here only for what the retry turns on; what a refusal
+    means is its tier's client's to say, as the domain's `ChangeRefused`.
     """
 
-    def __init__(self, said: str,
-                 undo_descriptor: UndoDescriptor | None = None,
-                 *,
-                 left_behind_known: bool = False) -> None:
+    def __init__(self, said: str, refusal: ChangeRefusal | None = None) -> None:
         super().__init__(said)
-        self.undo_descriptor = undo_descriptor
-        self.left_behind_known = left_behind_known
-
-
-class ActionExhausted(McpToolError):
-    """A tool was reached, and what it reported is that there is nothing to do.
-
-    The refusal that is an answer. A deployment already as large as Argus may
-    make it, an autoscaler already held as still as it can be held - in both the
-    tool worked, the estate was read correctly, and the honest report is that the
-    action this tier has for the cause is spent. Nothing was changed, so there is
-    nothing to undo and nothing to judge, and a caller's next move is to try
-    something else rather than to wake somebody.
-
-    A subclass, so that every existing `except McpToolError` keeps catching it and
-    the retry reasoning above is unchanged: this is still a server that said no,
-    and asking again would still carry the same answer back. What it adds is that
-    a caller which cares can tell an exhausted action from a broken platform
-    without reading the words of the refusal.
-
-    Recognised here rather than in the tier's own client, because this is the
-    point where `is_error` becomes an exception, and a distinction drawn anywhere
-    later would be a second reading of the same field.
-
-    What it left behind is known, and is nothing: a refusal of this kind is
-    only ever raised before anything was touched.
-    """
-
-    def __init__(self, said: str) -> None:
-        super().__init__(said, undo_descriptor=None, left_behind_known=True)
-
-
-class PlatformUnreachable(McpToolError):
-    """A tool was reached, and the platform it acts through was not.
-
-    The other refusal that is not a fault of the action. The tier was there, it
-    understood what was asked, and the thing it would have asked on Argus's
-    behalf did not answer - refused the connection, took longer than the request
-    may take, or reported that its own API is unavailable. Nothing was changed,
-    so there is nothing to undo and nothing to judge.
-
-    What makes it worth its own type rather than a message is that it is never
-    about one action. Five of the seven generic mitigations act through the
-    deployment platform, so a platform that is not answering has taken five
-    actions away at once - and a caller's right next move is to pass over the
-    rest of them and reach for whatever acts through something else, which is a
-    different move from either trying again or waking somebody.
-
-    Carries no platform of its own. Which platform an action acts through is a
-    property of its kind (`core.models.action`), so a caller holding the
-    action it just attempted can already say it - and the name the refusal
-    carries, read back onto this, would be a second source for a fact that is
-    already derivable, free to disagree with the first. The platform is named in
-    what is *said*, for whoever reads the failure.
-
-    It does carry `undo_descriptor`, and that is the one thing a caller cannot
-    derive. Four of the five actions through the deployment platform suspend its
-    reconciliation before doing what they were asked, so a platform lost after
-    that point has taken every action through it away *and* left an application
-    un-reconciled. A caller told only the first would pass over the remaining
-    candidates believing the estate untouched.
-
-    `None` where nothing landed, which is most of the time. The field means
-    "this is what I left behind", not "something may have been left behind" - a
-    descriptor invented where none was sent would have the walk record a change
-    nobody made.
-
-    The descriptor describes a change this tier *believes* it made, not one the
-    platform confirmed: a suspension whose response was lost is reported here
-    exactly as one that never landed. Restoring reconciliation to the state it
-    is already in costs nothing and fails harmlessly, so the two are
-    indistinguishable and it does not matter today. It would matter for a
-    descriptor whose undo is not idempotent, and there is none yet.
-
-    A subclass of `McpToolError` for `ActionExhausted`'s reason: a caller that
-    does not know about this catches it exactly as it always did.
-
-    Recognised here rather than in the tier's own client, because this is the
-    point where `is_error` becomes an exception, and a distinction drawn anywhere
-    later would be a second reading of the same field.
-
-    What it left behind is known, whatever it carries: a refusal of this kind
-    says what it left, and a failure that may have changed more is never
-    refused as this (`an_unreachable_platform`).
-    """
-
-    def __init__(self, said: str,
-                 undo_descriptor: UndoDescriptor | None = None) -> None:
-        super().__init__(said, undo_descriptor=undo_descriptor, left_behind_known=True)
-
-
-class ChangedSince(McpToolError):
-    """A tool was reached, and what it reported is that somebody else has
-    changed what the action would change since the action was planned.
-
-    The refusal that is about people rather than the action. The estate is
-    neither as the plan found it nor as the plan asked for under this claim's
-    own mark, so somebody is acting on the service now - and Argus does not act
-    beside them. Nothing was written by the call that was refused, and a
-    caller's next move is to hand the incident to a person, which is a different
-    move from trying something else or passing over a platform.
-
-    It does carry `undo_descriptor`, for `PlatformUnreachable`'s reason: an
-    earlier asking of the same action whose answer was lost may have landed part
-    of the change - a suspension, under this claim's mark - and that is recorded
-    nowhere but here. `None` where this claim's marks show nothing landed.
-
-    A subclass of `McpToolError` for `ActionExhausted`'s reason: a caller that
-    does not know about this catches it exactly as it always did.
-
-    Recognised here rather than in the tier's own client, because this is the
-    point where `is_error` becomes an exception, and a distinction drawn anywhere
-    later would be a second reading of the same field.
-
-    What it left behind is known, whatever it carries: a refusal of this kind
-    is only ever raised before anything was written (`a_change_made_since`).
-
-    `performed` is whether this claim's own change - the value, under this
-    claim's mark - had landed before somebody overtook it. A suspension alone is
-    not the change, and leaves it false.
-    """
-
-    def __init__(self, said: str,
-                 undo_descriptor: UndoDescriptor | None = None,
-                 *,
-                 performed: bool = False) -> None:
-        super().__init__(said, undo_descriptor=undo_descriptor, left_behind_known=True)
-        self.performed = performed
+        self.refusal = refusal
 
 
 class McpUnreachable(RuntimeError):
     """No session to the server could be had at all.
 
-    Not `PlatformUnreachable`, and the difference is what a caller does next. If
-    no session can be had, every action is unavailable whatever platform it acts
-    through and there is nothing left to narrow to; if a platform is down, the
-    actions on the other platform are still there to be tried.
+    Not a refusal saying a platform did not answer, and the difference is what
+    a caller does next. If no session can be had, every action is unavailable
+    whatever platform it acts through and there is nothing left to narrow to; if
+    a platform is down, the actions on the other platform are still there to be
+    tried.
     """
 
 
@@ -398,8 +267,8 @@ class LostAfterSending(RuntimeError):
     a change asked once where the failure does not prove the call never ran
     (`_never_sent`); and for any change whose first asking may have been sent
     and whose second ended in neither an answer nor an answer about the world
-    (`ChangedSince`, `RunLost`); and for any change whose second asking failed
-    without proving it never ran.
+    (somebody's change since, `RunLost`); and for any change whose second
+    asking failed without proving it never ran.
     """
 
 
@@ -446,6 +315,13 @@ def _never_sent(failed: Exception) -> bool:
     )
 
 
+def _about_the_world(refused: McpToolError) -> bool:
+    """Whether a second asking's refusal speaks for the estate rather than for
+    that asking alone: somebody's change since, read by the tier after whatever
+    the first asking did."""
+    return refused.refusal is not None and refused.refusal.kind is ChangeRefusalKind.CHANGED_SINCE
+
+
 def _the_words_of(result: CallToolResult) -> str:
     """Everything the tool said, joined, with nothing escaped on the way.
 
@@ -469,7 +345,7 @@ def _the_tools_own_words(name: str, spoken: str) -> str:
     return own if own else f"[{name}] failed and said nothing"
 
 
-def _the_refusal_in(name: str, result: CallToolResult) -> ToolRefusal | None:
+def _the_refusal_in(name: str, result: CallToolResult) -> ChangeRefusal | None:
     """The refusal a failed call carried in its structured content, or `None`
     where it carried none - a tool that raised for a reason nobody foresaw.
 
@@ -482,14 +358,14 @@ def _the_refusal_in(name: str, result: CallToolResult) -> ToolRefusal | None:
         return None
 
     try:
-        return ToolRefusal.model_validate(structured[REFUSAL_KEY])
+        return ChangeRefusal.model_validate(structured[REFUSAL_KEY])
     except ValidationError:
         logger.warning("a refusal could not be read", exc_info=True, extra={"tool": name})
 
         return None
 
 
-def _a_refusing_answer(refusal: ToolRefusal) -> CallToolResult:
+def _a_refusing_answer(refusal: ChangeRefusal) -> CallToolResult:
     """The error result a refused call is answered with: the refusal's words for
     whoever reads the content, and the refusal whole for the caller to act on."""
     return CallToolResult(content=[TextContent(type="text", text=refusal.words)],
@@ -929,10 +805,11 @@ class McpClient:
         may be running still, and is `LostAfterSending` rather than asked again.
 
         And for a change whose first asking may have been sent, the call ends in
-        whatever the second answers for the world: its answer, a `ChangedSince`
-        as it came - the tier read the estate after whatever the first did - or
-        `RunLost`. Anything else speaks for the second asking alone, while the
-        first may be carrying the change out still, so it is `LostAfterSending`.
+        whatever the second answers for the world: its answer, a refusal of
+        somebody's change since as it came - the tier read the estate after
+        whatever the first did - or `RunLost`. Anything else speaks for the
+        second asking alone, while the first may be carrying the change out
+        still, so it is `LostAfterSending`.
         So is a second asking of a change that failed without proving it never
         ran, after a first that provably did not: it was sent, and there is no
         third.
@@ -959,9 +836,12 @@ class McpClient:
 
         try:
             return await self._ask(name, arguments, meta, asking, WhichAsking.SECOND)
-        except (ChangedSince, RunLost):
+        except RunLost:
             raise
         except McpToolError as refused:
+            if _about_the_world(refused):
+                raise
+
             if asking is not Asking.READ and may_have_been_sent:
                 raise self._lost_after_sending(name, refused) from refused
 
@@ -1129,25 +1009,14 @@ def _answered(name: str, result: CallToolResult) -> object:
         if refusal is None:
             raise McpToolError(_the_tools_own_words(name, _the_words_of(result)))
 
-        said = refusal.words
+        # The walk's own exception rather than a kind of tool error, because
+        # what it means is not about the tool: the walk is to stop.
+        if refusal.kind is ChangeRefusalKind.RUN_LOST:
+            raise RunLost(refusal.words)
 
-        match refusal.kind:
-            # The walk's own exception rather than a kind of tool error,
-            # because what it means is not about the tool: the walk is to stop.
-            case ToolRefusalKind.RUN_LOST:
-                raise RunLost(said)
-            case ToolRefusalKind.EXHAUSTED:
-                raise ActionExhausted(said)
-            case ToolRefusalKind.PLATFORM_UNREACHABLE:
-                raise PlatformUnreachable(said, refusal.left_behind)
-            case ToolRefusalKind.CHANGED_SINCE:
-                raise ChangedSince(said, refusal.left_behind, performed=refusal.performed)
-            case _:
-                # Any refusal may carry what it left, the unaccounted ones too:
-                # a change request whose answer was lost still reports the
-                # suspension before it.
-                raise McpToolError(said, undo_descriptor=refusal.left_behind,
-                                   left_behind_known=refusal.left_behind_known)
+        # Any refusal may carry what it left, the unaccounted ones too: a change
+        # request whose answer was lost still reports the suspension before it.
+        raise McpToolError(refusal.words, refusal)
 
     structured = result.structured_content
 
@@ -1292,12 +1161,12 @@ class TracedMCPServer(MCPServer):
             try:
                 with serving_a_tool_call(name, meta):
                     return await self.answer(name, arguments, meta, context)
-            except ToolRefused as refused:
+            except ChangeRefused as refused:
                 return _a_refusing_answer(refused.refusal)
             except UnexpectedToolError as crashed:
                 cause = crashed.__cause__
 
-                if isinstance(cause, ToolRefused):
+                if isinstance(cause, ChangeRefused):
                     return _a_refusing_answer(cause.refusal)
 
                 said = (str(cause) if cause is None or isinstance(cause, self._anticipated)

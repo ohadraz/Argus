@@ -46,6 +46,8 @@ from core.models import (
     AcceleratorPinUndo,
     AutoscalerUndo,
     ChangeFound,
+    ChangeRefusal,
+    ChangeRefusalKind,
     DeploymentRollbackUndo,
     FlagChange,
     FlagState,
@@ -66,13 +68,7 @@ from deployment_platform import (
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites
 from mcp.client import Client
 from mcp.types import CallToolResult, RequestParamsMeta, TextContent
-from mcp_transport import (
-    ACTION_META_KEY,
-    FENCE_META_KEY,
-    REFUSAL_KEY,
-    ToolRefusal,
-    ToolRefusalKind,
-)
+from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY
 from pydantic import BaseModel, TypeAdapter
 from write_mcp_server.fencing import FencedMCPServer, HoldForAChange
 from write_mcp_server.server import build_server
@@ -868,10 +864,10 @@ def _refused_as_changed_since(result: CallToolResult) -> bool:
     """Whether the result is a refusal of the changed-since kind, read off the
     refusal it carries beside its words."""
     carried = (result.structured_content or {}).get(REFUSAL_KEY)
-    refusal = ToolRefusal.model_validate(carried) if carried is not None else None
+    refusal = ChangeRefusal.model_validate(carried) if carried is not None else None
 
     return (result.is_error and refusal is not None
-            and refusal.kind is ToolRefusalKind.CHANGED_SINCE)
+            and refusal.kind is ChangeRefusalKind.CHANGED_SINCE)
 
 
 def _it_was_refused_as_changed_since(*, expected: bool) -> Assertion[CallToolResult]:

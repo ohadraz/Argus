@@ -20,22 +20,23 @@ the action's, which is why each says `asked_to_change` itself.
 
 from __future__ import annotations
 
-from core.models import DEPLOYMENT_PLATFORM, UndoDescriptor
-from deployment_platform import DeploymentPlatformError, PlatformUnreachable
-from mcp_transport import (
-    ACTION_META_KEY,
-    ToolRefusal,
+from core.models import (
+    DEPLOYMENT_PLATFORM,
+    ChangeRefusal,
+    UndoDescriptor,
     a_refusal_saying_what_it_left,
     an_unreachable_platform,
     with_what_it_left,
 )
+from deployment_platform import DeploymentPlatformError, PlatformUnreachable
+from mcp_transport import ACTION_META_KEY
 
 
 def a_platform_refusal(said: str,
                        error: DeploymentPlatformError,
                        *,
                        asked_to_change: bool,
-                       left_behind: UndoDescriptor | None = None) -> ToolRefusal:
+                       left_behind: UndoDescriptor | None = None) -> ChangeRefusal:
     """`said`, as the refusal the failure leaves known about the estate.
 
     `asked_to_change` is whether the call that failed was a change request
@@ -57,7 +58,7 @@ def a_platform_refusal(said: str,
     return a_refusal_saying_what_it_left(said, left_behind)
 
 
-def no_claim_to_compare_with(the_change: str) -> ToolRefusal:
+def no_claim_to_compare_with(the_change: str) -> ChangeRefusal:
     """What a read of whose a marked change is says where the call named no
     claim: the claim is the whole of whose a mark is, so nobody can say.
 

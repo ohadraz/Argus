@@ -56,9 +56,16 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import to_iso
-from core.models import FlagChange, FlagState, FlagUndo, Planned, flag_state_name
+from core.models import (
+    ChangeRefusalKind,
+    ChangeRefused,
+    FlagChange,
+    FlagState,
+    FlagUndo,
+    Planned,
+    flag_state_name,
+)
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
-from mcp_transport import ToolRefusalKind, ToolRefused
 from write_mcp_server.flag_state import (
     FlagNotSet,
     plan_flag,
@@ -692,9 +699,9 @@ def _it_is_refused_as_changed_since(*, expected: bool) -> Assertion[object]:
     """Both ways: a refusal of a change nobody could attribute is not a change
     somebody else made, and the walk does something different with each."""
     def assertion(raised: object) -> bool:
-        kind = raised.refusal.kind if isinstance(raised, ToolRefused) else None
+        kind = raised.refusal.kind if isinstance(raised, ChangeRefused) else None
 
-        if (kind is ToolRefusalKind.CHANGED_SINCE) is not expected:
+        if (kind is ChangeRefusalKind.CHANGED_SINCE) is not expected:
             raise AssertionError(
                 f"Expected the refusal {'' if expected else 'not '}to say the flag was "
                 f"changed since it was read, and it was a [{kind}] refusal: [{raised}]."
@@ -709,11 +716,11 @@ def _the_refusal_says_the_action_is_exhausted() -> Assertion[object]:
     """Asserted against the kind rather than the sentence, because the
     sentence is allowed to change and the kind is not."""
     def assertion(raised: object) -> bool:
-        kind = raised.refusal.kind if isinstance(raised, ToolRefused) else None
+        kind = raised.refusal.kind if isinstance(raised, ChangeRefused) else None
 
-        if kind is not ToolRefusalKind.EXHAUSTED:
+        if kind is not ChangeRefusalKind.EXHAUSTED:
             raise AssertionError(
-                f"Expected the refusal to be [{ToolRefusalKind.EXHAUSTED}], so that a "
+                f"Expected the refusal to be [{ChangeRefusalKind.EXHAUSTED}], so that a "
                 f"caller can tell a spent action from a broken provider, and it was "
                 f"[{kind}]: [{raised}]."
             )

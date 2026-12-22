@@ -14,9 +14,8 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import DeploymentRollbackUndo
+from core.models import ChangeRefusal, DeploymentRollbackUndo
 from deployment_platform import DeploymentPlatformError, PlatformRefused, PlatformUnreachable
-from mcp_transport import ToolRefusal
 from write_mcp_server.refusing import a_platform_refusal
 
 from write_mcp_server_test.framework.refusals import (
@@ -164,8 +163,8 @@ def test_a_refusal_is_said_in_its_own_words() -> None:
         .then(_it_says(SOME_REFUSAL))
 
 
-def _it_says(expected: str) -> Assertion[ToolRefusal]:
-    def assertion(refusal: ToolRefusal) -> bool:
+def _it_says(expected: str) -> Assertion[ChangeRefusal]:
+    def assertion(refusal: ChangeRefusal) -> bool:
         if expected not in refusal.words:
             raise AssertionError(
                 f"Expected the refusal to say [{expected}], and it said [{refusal.words}]."

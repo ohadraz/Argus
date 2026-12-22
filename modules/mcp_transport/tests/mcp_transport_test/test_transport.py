@@ -19,18 +19,22 @@ import uvicorn
 from argus_testkit.assertions import Assertion, the_answer_was
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
-from core.models import AcceleratorPinUndo, DeploymentRollbackUndo, UndoDescriptor
+from core.models import (
+    AcceleratorPinUndo,
+    ChangeRefusal,
+    DeploymentRollbackUndo,
+    UndoDescriptor,
+    a_refusal_saying_what_it_left,
+    an_unreachable_platform,
+)
 from core.telemetry import ARGUS_INCIDENT_ID
 from mcp.client import Client
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult, ListToolsResult, Tool
 from mcp_transport import (
     SESSION_IDLE_SECONDS,
-    ToolRefusal,
     TracedMCPServer,
-    a_refusal_saying_what_it_left,
     an_http_client_waiting,
-    an_unreachable_platform,
     every_tool_listed,
     serving_a_tool_call,
 )
@@ -391,10 +395,10 @@ def _it_waits_to_read_for(seconds: float) -> Assertion[httpx2.AsyncClient]:
     return assertion
 
 
-def _across_the_wire(refusal: ToolRefusal) -> ToolRefusal:
+def _across_the_wire(refusal: ChangeRefusal) -> ChangeRefusal:
     """`refusal` as the far side reads it: written as JSON, as a server answers
     with it, and read back from that."""
-    return ToolRefusal.model_validate_json(refusal.model_dump_json())
+    return ChangeRefusal.model_validate_json(refusal.model_dump_json())
 
 
 def _it_came_back_as(

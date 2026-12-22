@@ -75,10 +75,14 @@ from typing import Final
 from core.models import (
     CapacityRestored,
     ChangeFound,
+    ChangeRefused,
     Made,
     NotMade,
     Planned,
     ReplicaUndo,
+    a_change_made_since,
+    a_refusal_saying_what_it_left,
+    an_exhausted_action,
 )
 from deployment_platform import (
     Autoscaler,
@@ -87,12 +91,6 @@ from deployment_platform import (
     Mark,
     MarkedObject,
     MarkFound,
-)
-from mcp_transport import (
-    ToolRefused,
-    a_change_made_since,
-    a_refusal_saying_what_it_left,
-    an_exhausted_action,
 )
 
 from write_mcp_server.refusing import a_platform_refusal, no_claim_to_compare_with
@@ -121,7 +119,7 @@ logger = logging.getLogger(__name__)
 THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR: Final = 12
 
 
-class AlreadyAtItsLargest(ToolRefused):
+class AlreadyAtItsLargest(ChangeRefused):
     """The deployment is already as large as Argus may make it.
 
     Raised rather than answered with a no-op, and raised *before* anything is
@@ -137,7 +135,7 @@ class AlreadyAtItsLargest(ToolRefused):
     """
 
 
-class ScaleRefused(ToolRefused):
+class ScaleRefused(ChangeRefused):
     """The platform would not report the size, or would not change it."""
 
 

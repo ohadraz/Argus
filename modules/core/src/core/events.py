@@ -836,10 +836,10 @@ class PlatformUnavailable(_Event):
     platform, and repeated against each candidate it teaches a reader to skim
     exactly the sentence that explains the outcome.
 
-    Named for the platform rather than for the exception a tool raised.
-    `PlatformUnreachable` is that exception and lives in `mcp_transport`; this is
-    what the incident's record says happened, and one name for both is one a
-    reader will eventually take for the other.
+    Named for the platform rather than for the refusal a tool raised. That
+    refusal is `ChangeRefusalKind.PLATFORM_UNREACHABLE`, and this is what the
+    incident's record says happened; one name for both is one a reader will
+    eventually take for the other.
 
     `actions_unavailable` is carried rather than looked up from the mapping that
     holds it, though the two agree today. An event is read months later without

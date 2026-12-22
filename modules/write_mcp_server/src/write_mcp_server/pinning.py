@@ -56,9 +56,14 @@ from core.models import (
     AutoscalerUndo,
     AutoscalingRestored,
     ChangeFound,
+    ChangeRefused,
     Made,
     NotMade,
     Planned,
+    a_change_made_since,
+    a_refusal_saying_what_it_left,
+    an_exhausted_action,
+    with_what_it_left,
 )
 from deployment_platform import (
     Autoscaler,
@@ -68,13 +73,6 @@ from deployment_platform import (
     Mark,
     MarkedObject,
     MarkFound,
-)
-from mcp_transport import (
-    ToolRefused,
-    a_change_made_since,
-    a_refusal_saying_what_it_left,
-    an_exhausted_action,
-    with_what_it_left,
 )
 
 from write_mcp_server.refusing import a_platform_refusal, no_claim_to_compare_with
@@ -92,7 +90,7 @@ from write_mcp_server.sync_switch import (
 logger = logging.getLogger(__name__)
 
 
-class AlreadyHeldStill(ToolRefused):
+class AlreadyHeldStill(ChangeRefused):
     """There is no room left between the floor and the ceiling.
 
     Raised rather than answered with a no-op, and raised *before* anything is
@@ -109,7 +107,7 @@ class AlreadyHeldStill(ToolRefused):
     """
 
 
-class PinRefused(ToolRefused):
+class PinRefused(ChangeRefused):
     """The platform would not report the bounds, or would not change them."""
 
 

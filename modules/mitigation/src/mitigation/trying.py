@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import Any, Protocol, assert_never
+from typing import Any, Protocol, TypeIs, assert_never
 
 from core import said_in_its_words, sleep_on_the_clock, utc_now, was_lost
 from core.anomaly import AnomalyThresholds
@@ -24,21 +24,17 @@ from core.events import Publisher, nobody
 from core.models import (
     ActionType,
     AlertRuleStanding,
+    ChangeRefusalKind,
+    ChangeRefused,
     Made,
     MetricBucket,
     NotMade,
+    OutcomeUnknown,
     Planned,
     UndoDescriptor,
     changes_something_persistent,
 )
 from core.replay import Replay, receipted
-from mcp_transport import (
-    ActionExhausted,
-    ChangedSince,
-    LostAfterSending,
-    McpToolError,
-    PlatformUnreachable,
-)
 
 from mitigation.actions import (
     Action,
@@ -240,7 +236,7 @@ def take_action(admitted: Admitted[Action],
     holds is not a reason to wake somebody.
 
     A write sent and never answered, which the transport would not ask again
-    (`LostAfterSending`), is none of these: nothing can say whether the change
+    (`OutcomeUnknown`), is none of these: nothing can say whether the change
     was made, and every verdict says something about it. It is raised, before
     anything is told as made, for the walk to record that nobody can say.
 
@@ -345,24 +341,26 @@ def take_action(admitted: Admitted[Action],
 
     try:
         performed = kind.perform(action, plan, writes)
-    except ChangedSince as changed:
-        # Before the handler below, for the reason the exhausted action is
-        # caught first there: this is an `McpToolError` too.
-        #
-        # Told as made where this claim's own change had landed, and only
-        # there - the tier says so outright rather than leaving it to be read
-        # off what it carries, since a suspension alone is not the change.
-        if changed.performed:
-            change_made(changed.undo_descriptor)
-
-        return _changed_since(changed, kind.intent(action))
-    except LostAfterSending:
+    except OutcomeUnknown:
         # Before the broad case, which would read it as a write that failed and
         # so as nothing performed. Nothing can say whether the change was made,
         # and every verdict says something about it: the walk is told, and
         # records the claim as nobody can say.
         raise
     except Exception as error:
+        if _overtaken(error):
+            # Before the reading below, for the reason the exhausted action is
+            # asked after first there: this is a refusal too.
+            #
+            # Told as made where this claim's own change had landed, and only
+            # there - the tier says so outright rather than leaving it to be
+            # read off what it carries, since a suspension alone is not the
+            # change.
+            if error.performed:
+                change_made(error.undo_descriptor)
+
+            return _changed_since(error, kind.intent(action))
+
         return _not_performed(error, kind.intent(action), action.action_type,
                               could_have_written=True)
 
@@ -660,12 +658,13 @@ def whether_it_was_made(action: Action,
 
     try:
         return undoing_kinds(planned.descriptor).whether_it_was_made(action, planned, writes)
-    except ChangedSince as changed:
-        if changed.performed:
-            change_made(changed.undo_descriptor)
-
-        return _changed_since(changed, kind_of(action).intent(action))
     except Exception as error:
+        if _overtaken(error):
+            if error.performed:
+                change_made(error.undo_descriptor)
+
+            return _changed_since(error, kind_of(action).intent(action))
+
         # Every way the read can fail to answer means the same thing to the
         # walk: nobody can say. Narrowing this to the transport's own exception
         # would let a change in the client's vocabulary turn "could not ask" into
@@ -678,7 +677,7 @@ def whether_it_was_made(action: Action,
 
         return NobodyCanSay(
             because=said_in_its_words(error),
-            left_behind=error.undo_descriptor if isinstance(error, McpToolError) else None
+            left_behind=error.undo_descriptor if isinstance(error, ChangeRefused) else None
         )
 
 
@@ -701,7 +700,13 @@ def stopped_before_it_was_taken() -> Outcome:
     )
 
 
-def _changed_since(changed: ChangedSince, intent: str) -> Outcome:
+def _overtaken(error: Exception) -> TypeIs[ChangeRefused]:
+    """Whether a failure is the tier's refusal of a change somebody else made
+    since the plan."""
+    return isinstance(error, ChangeRefused) and error.kind is ChangeRefusalKind.CHANGED_SINCE
+
+
+def _changed_since(changed: ChangeRefused, intent: str) -> Outcome:
     """What an action refused because somebody else has changed the service since
     it was planned comes to: escalated, without a verdict.
 
@@ -769,11 +774,11 @@ def _not_performed(error: Exception,
 
     words = said_in_its_words(error)
 
-    if isinstance(error, ActionExhausted):
+    if isinstance(error, ChangeRefused) and error.kind is ChangeRefusalKind.EXHAUSTED:
         # Asked before the broader cases below, and the order is the whole of
-        # it: an exhausted action is an `McpToolError` like any other, so a
-        # broader case reached first would swallow it into an escalation and
-        # this branch would never run.
+        # it: an exhausted action is a refusal like any other, so a broader
+        # case reached first would swallow it into an escalation and this
+        # branch would never run.
         #
         # Not `ESCALATED`, because nothing is wrong: the tier was reached, it
         # answered, and its answer is that this action has nowhere left to go - a
@@ -798,9 +803,9 @@ def _not_performed(error: Exception,
             performed=False
         )
 
-    if isinstance(error, PlatformUnreachable):
+    if isinstance(error, ChangeRefused) and error.kind is ChangeRefusalKind.PLATFORM_UNREACHABLE:
         # Asked before the broad case for the reason the exhausted action is:
-        # this is an `McpToolError` too.
+        # this is a refusal too.
         #
         # Not `ESCALATED`, because Argus has not run out of moves - it has run
         # out of *this platform's* moves. Five of the seven generic mitigations
@@ -847,7 +852,7 @@ def _not_performed(error: Exception,
     # the row this outcome writes is the only record of it. Anything that is not
     # a tool's answer said nothing about the estate, so nothing about it is
     # known - unless nothing could have been written, which is what a plan is.
-    told = error if isinstance(error, McpToolError) and could_have_written else None
+    told = error if isinstance(error, ChangeRefused) and could_have_written else None
 
     return Outcome(
         verdict=Verdict.ESCALATED,
