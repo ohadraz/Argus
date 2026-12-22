@@ -49,6 +49,8 @@ Argus runs against a self-contained **Target Service and Target Environment** th
 | Useful documentation | Postmortem has timeline, root cause, actions taken, what the incident cost the business as a stated estimate, and what it cost in engineer minutes and tokens as measurements, for 100% of resolved incidents |
 | Know its limits | Escalates (rather than loops or guesses) on scenarios designed to be unsolvable |
 
+The benchmark (§21) is what measures these. This course project does not run it (§21), so each criterion is the target the design is built to, not a result.
+
 ## 4. Design Principles
 
 1. **State lives in structured data, not an LLM's context.** Incident state, hypotheses, and actions are DB rows, never a reconstructed chat log. The delegates read this state and propose changes; the Orchestrator is the sole writer (§7.1).
@@ -1510,13 +1512,13 @@ Built test-first, per unit of work:
 
 ### 18.3 AI coding agent test policy (Argus's own repo only)
 
-A policy about **building Argus itself**, unrelated to what Argus does at runtime. **The AI coding agent used to implement Argus (e.g. Claude Code) may never create, edit, or delete test code under `argus/modules/*` or root `argus/tests/*`, nor anything under `argus/test_support/*` - the testkit every assertion runs through and the doubles the adapters are judged against (§20.2).** Proposed tests are presented as text/diff for a human to copy in manually - never written directly. This exists because the project is test-first (§18.2), and that division only holds if enforced.
+A policy about **building Argus itself**, unrelated to what Argus does at runtime. **The AI coding agent used to implement Argus (e.g. Claude Code) may never create, edit, or delete test code under `argus/modules/*`, `argus/benchmark/*` or root `argus/tests/*`, nor anything under `argus/test_support/*` - the testkit every assertion runs through and the doubles the adapters are judged against (§20.2).** Proposed tests are presented as text/diff for a human to copy in manually - never written directly. This exists because the project is test-first (§18.2), and that division only holds if enforced.
 
 Enforced in layers:
 
 | Layer | Mechanism |
 |---|---|
-| Instruction file | A committed `AGENTS.md` at the repo root states the policy for any coding agent, over every module as well as the root. |
+| Instruction file | A committed `AGENTS.md` at the repo root states the policy for any coding agent, over the whole repo. A module adds an `AGENTS.md` of its own only when it has instructions of its own, and an agent reads the nearest one above whatever it is editing. |
 | Tool-level block (Claude Code) | `.claude/settings.json` + a `PreToolUse` hook hard-block Claude's `Write`/`Edit`/`NotebookEdit` from any `tests/` path (module-level and root) and from `test_support/` - the one real technical guarantee. Claude's `Bash`/`PowerShell` calls are **not** blocked, nor is any other AI tool or a human editing the repo directly - those rely on `AGENTS.md` and human vigilance only. |
 
 This policy doesn't apply to Argus's own runtime Code-Fix agent (§7.4), which writes tests freely in the Target Service repo - different agent, different repo, and the opposite intent: here a human's tests are the specification a coding agent must not weaken, there the agent's test is the evidence its patch actually works.
@@ -1785,17 +1787,22 @@ argus/
 │   ├── write_mcp_server/            # argus-write-mcp: flag toggle, git revert/PR
 │   ├── write_mcp_client/            # typed client for argus-write-mcp, imported by consuming agents
 │   └── backoffice/                  # admin UI only - no HTTP of its own, calls web_app's config API (not built in this course project, §7.8)
+└── benchmark/                       # scenario runner + evaluator harness, own pyproject.toml (not built in this course project, §21)
+    ├── scenarios/
+    └── tests/
 ```
 
 `argus-target-service` is a **separate repository entirely** - deliberately not part of this workspace (§15.1).
 
-Every module under `modules/*` follows the same shape (`src/<pkg>/`, `tests/`, `pyproject.toml`), which lets the CI gate in §18.4 be written once and applied uniformly via a matrix build.
+Every module under `modules/*` follows the same shape (`src/<pkg>/`, `tests/`, `pyproject.toml`, and an `AGENTS.md` only where it has instructions of its own, §18.3), which lets the CI gate in §18.4 be written once and applied uniformly via a matrix build.
 
-Root `tests/` holds what spans modules, in two concerns. `integration/`, `contract/` and `e2e/` are developer correctness tests, not covered by §18.4's per-module CI since they are cross-module. `eval/` is the evaluator (§21), scoring Argus's behaviour against seeded ground truth and recorded fixes against the Target Service's own tests - an evaluation concern rather than correctness testing, marked `eval` and run by sessions of its own.
+Root `tests/` and `benchmark/` are separate concerns. `tests/integration/`, `contract/` and `e2e/` are developer correctness tests spanning multiple modules, not covered by §18.4's per-module CI since they are cross-module. `benchmark/` is the scenario runner and evaluator (§21) grading Argus's behaviour against seeded ground truth across the whole scenario suite - an evaluation concern, not correctness testing; `benchmark/tests/` is the benchmark package's own unit tests, not to be confused with root `tests/`. This course project does not build `benchmark/`, since it does not run the benchmark (§21). `tests/eval/` holds the evals it does have - each agent's judgement sampled and pooled case by case, and recorded fixes graded against the Target Service's own tests - marked `eval` and run by sessions of their own.
 
 ## 21. Evaluation & Benchmark Design
 
 The hardest and most important part of the project - build it early, not last.
+
+The benchmark is how the design measures Argus: the scenarios below (§21.1), run through the harness (§21.4), are what every target in §3 and every metric in §21.2 is read from. This course project does not run it and will not: one sample is a whole investigation against the real model, and one pass is every scenario sampled ten times (§21.4), under each retrieval mode and with memory on and off (§21.2) - estimated at more than $500. So each of those targets and metrics is specified, with the harness that would produce it, and none is measured. What this course project runs is free: the fix grader on every push (§21.4), and replays of recorded answers, which prove the pipeline works and say nothing about whether the model was right (§18.5).
 
 ### 21.1 Benchmark suite
 
@@ -1878,7 +1885,7 @@ Tokens earn their place beside the minutes because they separate two things a si
 
 ### 21.4 Evaluation harness (implementation)
 
-A separate runner, not part of Argus, depending on:
+A separate runner, not part of Argus - the `benchmark/` package (§20.2), not built in this course project (§21) - depending on:
 
 1. **The scenario-control API on the Target Service** (§15.2) - seeds a root cause and holds ground truth, without Argus having access to it.
 2. **Full replay logs** - every LLM and MCP call Argus makes is persisted (prompt, response, timestamp) keyed by `incident_id` (Design Principle 6, §4), so a benchmark run can be re-scored offline without re-invoking the LLM, and metrics like "wasted actions" or "escalation precision/recall" computed purely from stored data. These live in Postgres, in a dedicated `REPLAY_LOG` table (§11.1) kept apart from the incident-domain tables beside it - an evaluation concern rather than incident state, and read by the harness rather than by any agent.
@@ -1919,7 +1926,7 @@ The postmortem has no eval. Its output is prose, so scoring it means a model jud
 | 7 | Long-term memory + retrieval | What earlier incidents were done about is retrievable, and orders the actions a new one tries |
 | 8 | Postmortem + executive summary generation | Full doc with timeline, root cause, what it cost |
 | 9 | Incident view | A live incident's walk + the history, served by the Web Application (§7.7, §7.9) |
-| 10 | Benchmark suite + evaluation run | All §21.1 scenarios scripted and run, metrics collected |
+| 10 | Benchmark suite + evaluation run | All §21.1 scenarios scripted and run, metrics collected - not run in this course project (§21) |
 | 11 | Dockerized deployment (Railway or similar) | One-command deploy, demo-ready |
 | 12 | Final report + demo | Report covering all of the above, live or recorded demo |
 
@@ -1957,7 +1964,7 @@ Suggest running milestones 3-4 in parallel with 2 once basic Target Environment 
 - LLM cost/latency of multiple agent hops per incident - consider caching and scenario replay for the benchmark suite (§21.4) so eval runs don't re-spend tokens, and load-test per-incident latency for the live demo path (webhook → resolution) specifically, not just the benchmark re-run path.
 - How much of the windowing strategy (§16) generalizes if a future adapter swaps Prometheus, Argo CD or the Target Service's log endpoint for something else (CloudWatch, Elasticsearch, S3) - the ports-and-adapters design (§12) is meant to allow this, and the `jsonb` adapter-config shape (§11.3) - in this course project, each adapter's own settings (§7.8) - is meant to make it schema-free, but no second adapter has been built to validate either claim.
 - Alert ingestion needs to accept any reasonable third-party format (Grafana, Datadog, PagerDuty, a team's own webhook, ...) without a hand-written parser per vendor, since Argus doesn't choose who sends it alerts. Each sender is an adapter behind `AlertSource` (§7.9, §12) on a route of its own, and the intended adapter for a sender whose shape is not known in advance is LLM-based structured extraction: a single, non-agentic LLM call that fills in the `Alert` domain model's schema from the raw payload, validated by the model itself - not a ReAct loop. Only Grafana's deterministic parser exists, proving the graph and database wiring without also taking on LLM-extraction-reliability risk; generic ingestion is real, tracked future work.
-- The investigation's three budgets (§9) and the round budget (§10) are testable, not fixed - expect to tune them against real benchmark results (§21). The token ceiling in particular is set from a measured worst case rather than derived, and how often it binds is itself a metric the eval suite reports.
+- The investigation's three budgets (§9) and the round budget (§10) are testable, not fixed - the benchmark (§21) is what tunes them, and in this course project, which does not run it, they hold the values they were set to. The token ceiling in particular is set from a measured worst case rather than derived, and how often it binds is itself a metric the eval suite reports.
 - Whether MCP (§12) vs. a simpler internal tool-calling layer was right for the course timeline - worth a retrospective once a few MCP servers are built; either satisfies the "Tools/MCP" requirement, but the tradeoff is easier to judge with real implementation experience.
 
 
