@@ -132,7 +132,7 @@ def plan_accelerator_pin(application: str,
         )
 
     try:
-        was_syncing_itself = platform.is_syncing_itself(application)
+        was_reconciling_itself = platform.is_syncing_itself(application)
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read whether [{application}] syncs itself: {error}", error,
@@ -144,7 +144,7 @@ def plan_accelerator_pin(application: str,
             application=application,
             was_pinned_to=was_pinned_to,
             pinned_to=accelerator,
-            was_syncing_itself=was_syncing_itself
+            was_reconciling_itself=was_reconciling_itself
         ),
         since=since
     )
@@ -194,13 +194,13 @@ def pin_to_accelerator(planned: Planned[AcceleratorPinUndo],
         answered_at = platform.set_accelerator_pin(application, accelerator, mark)
     except DeploymentPlatformError as error:
         logger.warning("accelerator pin refused", extra={
-            "application": application, "sync_suspended": descriptor.was_syncing_itself
+            "application": application, "sync_suspended": descriptor.was_reconciling_itself
         })
         raise _refusing(
             f"[{application}] could not be held to [{accelerator}]: {error}",
             error,
             asked_to_change=True,
-            left_behind=descriptor if descriptor.was_syncing_itself else None
+            left_behind=descriptor if descriptor.was_reconciling_itself else None
         ) from error
 
     logger.info("deployment pinned to accelerator", extra={
@@ -321,10 +321,10 @@ def _compared(descriptor: AcceleratorPinUndo, found: _Found, claim: Mark | str) 
     off as much as one somebody moved - is changed since."""
     pin_landed = is_this_claim_s(found.pin_marked_by, claim)
     left_behind = descriptor if pin_landed or this_claim_s_suspension_stands(
-        was_syncing_itself=descriptor.was_syncing_itself, syncing_now=found.syncing_now,
+        was_reconciling_itself=descriptor.was_reconciling_itself, syncing_now=found.syncing_now,
         marked_by=found.switch_marked_by, claim=claim
     ) else None
-    switch = the_switch(was_syncing_itself=descriptor.was_syncing_itself,
+    switch = the_switch(was_reconciling_itself=descriptor.was_reconciling_itself,
                         syncing_now=found.syncing_now,
                         marked_by=found.switch_marked_by, claim=claim)
     made = pin_landed and found.held_to == descriptor.pinned_to
@@ -441,19 +441,19 @@ def restore_accelerator_pin(descriptor: AcceleratorPinUndo,
             descriptor, platform
         )
 
-    if not descriptor.was_syncing_itself:
+    if not descriptor.was_reconciling_itself:
         # It was already off when Argus found it, so leaving it off *is* the
         # restore. Turning it on because that is the usual arrangement would be
         # Argus starting something it did not stop.
         return _said(
-            AcceleratorPinRestored(pin_put_back=pin, automated_sync_put_back=True),
+            AcceleratorPinRestored(pin_put_back=pin, reconciliation_put_back=True),
             application
         )
 
     return _said(
         AcceleratorPinRestored(
             pin_put_back=pin,
-            automated_sync_put_back=tried(
+            reconciliation_put_back=tried(
                 application, "automated sync",
                 lambda: platform.resume_sync(application, mark),
                 logger
@@ -479,7 +479,7 @@ def _left_as_somebody_set_it(because: str,
     application = descriptor.application
     still_suspended = suspension_still_stands(
         application, platform, logger,
-        was_syncing_itself=descriptor.was_syncing_itself)
+        was_reconciling_itself=descriptor.was_reconciling_itself)
 
     if still_suspended is None:
         return _said(_nothing_established(), application)
@@ -487,9 +487,9 @@ def _left_as_somebody_set_it(because: str,
     return _said(
         AcceleratorPinRestored(
             pin_put_back=False,
-            automated_sync_put_back=False,
+            reconciliation_put_back=False,
             left_because=because,
-            sync_still_suspended=still_suspended
+            reconciliation_still_suspended=still_suspended
         ),
         application
     )
@@ -498,7 +498,7 @@ def _left_as_somebody_set_it(because: str,
 def _nothing_established() -> AcceleratorPinRestored:
     """The answer where whose the pin is could not be found out: nothing
     written, neither half back, nothing found."""
-    return AcceleratorPinRestored(pin_put_back=False, automated_sync_put_back=False)
+    return AcceleratorPinRestored(pin_put_back=False, reconciliation_put_back=False)
 
 
 def _said(restored: AcceleratorPinRestored, application: str) -> AcceleratorPinRestored:
@@ -507,15 +507,15 @@ def _said(restored: AcceleratorPinRestored, application: str) -> AcceleratorPinR
         logger.warning("accelerator pin left as somebody set it", extra={
             "application": application,
             "found": restored.left_because,
-            "sync_still_suspended": restored.sync_still_suspended
+            "reconciliation_still_suspended": restored.reconciliation_still_suspended
         })
-    elif restored.pin_put_back and restored.automated_sync_put_back:
+    elif restored.pin_put_back and restored.reconciliation_put_back:
         logger.info("accelerator pin restored", extra={"application": application})
     else:
         logger.warning("accelerator pin not fully restored", extra={
             "application": application,
             "pin_put_back": restored.pin_put_back,
-            "automated_sync_put_back": restored.automated_sync_put_back
+            "reconciliation_put_back": restored.reconciliation_put_back
         })
 
     return restored

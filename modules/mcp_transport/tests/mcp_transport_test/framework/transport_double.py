@@ -144,7 +144,7 @@ _A_SUSPENSION = DeploymentRollbackUndo(
     application="some-application",
     was_on_history_id=41,
     was_on_revision="0f1e2d3",
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 

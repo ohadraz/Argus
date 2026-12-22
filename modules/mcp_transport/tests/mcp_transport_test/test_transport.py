@@ -86,7 +86,7 @@ WHAT_WAS_LEFT_BEHIND = DeploymentRollbackUndo(
     application="some-application",
     was_on_history_id=41,
     was_on_revision="0f1e2d3",
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 
@@ -141,7 +141,7 @@ def test_a_descriptor_recording_that_there_was_nothing_before_survives_the_cross
         application="some-application",
         was_pinned_to=None,
         pinned_to="some-card",
-        was_syncing_itself=True
+        was_reconciling_itself=True
     )
 
     Scenario() \

@@ -172,7 +172,7 @@ def plan_scale_out(application: str, platform: ArgoCdServer) -> Planned[ReplicaU
     _refuse_where_it_is_as_large_as_it_may_be(application, running)
 
     try:
-        was_syncing_itself = platform.is_syncing_itself(application)
+        was_reconciling_itself = platform.is_syncing_itself(application)
     except DeploymentPlatformError as error:
         raise _refusing(
             f"could not read whether [{application}] syncs itself: {error}", error,
@@ -184,7 +184,7 @@ def plan_scale_out(application: str, platform: ArgoCdServer) -> Planned[ReplicaU
             application=application,
             was_replicas=running,
             replicas_asked_for=_twice(running),
-            was_syncing_itself=was_syncing_itself
+            was_reconciling_itself=was_reconciling_itself
         ),
         since=since
     )
@@ -263,13 +263,13 @@ def scale_out(planned: Planned[ReplicaUndo],
         answered_at = platform.scale(application, to_replicas, mark)
     except DeploymentPlatformError as error:
         logger.warning("scale-out refused", extra={
-            "application": application, "sync_suspended": undo.was_syncing_itself
+            "application": application, "sync_suspended": undo.was_reconciling_itself
         })
         raise _refusing(
             f"[{application}] could not be scaled to [{to_replicas}] replicas: {error}",
             error,
             asked_to_change=True,
-            left_behind=undo if undo.was_syncing_itself else None
+            left_behind=undo if undo.was_reconciling_itself else None
         ) from error
 
     logger.info("deployment scaled out", extra={
@@ -421,10 +421,10 @@ def _compared(descriptor: ReplicaUndo,
     since."""
     count_landed = is_this_claim_s(found.count_marked_by, claim)
     left_behind = descriptor if count_landed or this_claim_s_suspension_stands(
-        was_syncing_itself=descriptor.was_syncing_itself, syncing_now=found.syncing_now,
+        was_reconciling_itself=descriptor.was_reconciling_itself, syncing_now=found.syncing_now,
         marked_by=found.switch_marked_by, claim=claim
     ) else None
-    switch = the_switch(was_syncing_itself=descriptor.was_syncing_itself,
+    switch = the_switch(was_reconciling_itself=descriptor.was_reconciling_itself,
                         syncing_now=found.syncing_now,
                         marked_by=found.switch_marked_by, claim=claim)
     under_an_autoscaler = found.autoscaler is not None
@@ -551,11 +551,11 @@ def restore_replica_count(descriptor: ReplicaUndo,
         logger.info("replica count left to its autoscaler", extra={
             "application": application, "autoscaler": autoscaler.name
         })
-        return _with_the_sync_put_back(descriptor, platform, mark, count=True,
+        return _with_reconciliation_put_back(descriptor, platform, mark, count=True,
                                        left_to_its_autoscaler=True)
 
     if running == asked_for:
-        return _with_the_sync_put_back(
+        return _with_reconciliation_put_back(
             descriptor, platform, mark,
             count=tried(
                 application, "count",
@@ -567,7 +567,7 @@ def restore_replica_count(descriptor: ReplicaUndo,
     if running == descriptor.was_replicas:
         # Already where Argus found it, whoever put it there: nothing is written
         # for the count, and it counts as put back.
-        return _with_the_sync_put_back(descriptor, platform, mark, count=True)
+        return _with_reconciliation_put_back(descriptor, platform, mark, count=True)
 
     return _left_as_somebody_set_it(
         f"[{application}] is asked to run [{running}] replicas, which is neither "
@@ -576,7 +576,7 @@ def restore_replica_count(descriptor: ReplicaUndo,
     )
 
 
-def _with_the_sync_put_back(descriptor: ReplicaUndo,
+def _with_reconciliation_put_back(descriptor: ReplicaUndo,
                             platform: ArgoCdServer,
                             mark: Mark, *,
                             count: bool,
@@ -585,12 +585,12 @@ def _with_the_sync_put_back(descriptor: ReplicaUndo,
     where Argus suspended it, carrying `mark`."""
     application = descriptor.application
 
-    if not descriptor.was_syncing_itself:
+    if not descriptor.was_reconciling_itself:
         # It was already off when Argus found it, so leaving it off *is* the
         # restore. Turning it on because that is the usual arrangement would be
         # Argus starting something it did not stop.
         return _said(
-            CapacityRestored(count_put_back=count, automated_sync_put_back=True,
+            CapacityRestored(count_put_back=count, reconciliation_put_back=True,
                              count_left_to_its_autoscaler=left_to_its_autoscaler),
             application
         )
@@ -598,7 +598,7 @@ def _with_the_sync_put_back(descriptor: ReplicaUndo,
     return _said(
         CapacityRestored(
             count_put_back=count,
-            automated_sync_put_back=tried(
+            reconciliation_put_back=tried(
                 application, "automated sync",
                 lambda: platform.resume_sync(application, mark),
                 logger
@@ -620,7 +620,7 @@ def _left_as_somebody_set_it(because: str,
     application = descriptor.application
     still_suspended = suspension_still_stands(
         application, platform, logger,
-        was_syncing_itself=descriptor.was_syncing_itself)
+        was_reconciling_itself=descriptor.was_reconciling_itself)
 
     if still_suspended is None:
         return _said(_nothing_established(), application)
@@ -628,9 +628,9 @@ def _left_as_somebody_set_it(because: str,
     return _said(
         CapacityRestored(
             count_put_back=False,
-            automated_sync_put_back=False,
+            reconciliation_put_back=False,
             left_because=because,
-            sync_still_suspended=still_suspended
+            reconciliation_still_suspended=still_suspended
         ),
         application
     )
@@ -639,7 +639,7 @@ def _left_as_somebody_set_it(because: str,
 def _nothing_established() -> CapacityRestored:
     """The answer where whose the count is could not be found out: nothing
     written, neither half back, nothing found."""
-    return CapacityRestored(count_put_back=False, automated_sync_put_back=False)
+    return CapacityRestored(count_put_back=False, reconciliation_put_back=False)
 
 
 def _said(restored: CapacityRestored, application: str) -> CapacityRestored:
@@ -648,15 +648,15 @@ def _said(restored: CapacityRestored, application: str) -> CapacityRestored:
         logger.warning("replica count left as somebody set it", extra={
             "application": application,
             "found": restored.left_because,
-            "sync_still_suspended": restored.sync_still_suspended
+            "reconciliation_still_suspended": restored.reconciliation_still_suspended
         })
-    elif restored.count_put_back and restored.automated_sync_put_back:
+    elif restored.count_put_back and restored.reconciliation_put_back:
         logger.info("replica count restored", extra={"application": application})
     else:
         logger.warning("replica count not fully restored", extra={
             "application": application,
             "count_put_back": restored.count_put_back,
-            "automated_sync_put_back": restored.automated_sync_put_back
+            "reconciliation_put_back": restored.reconciliation_put_back
         })
 
     return restored

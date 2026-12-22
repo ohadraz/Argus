@@ -34,7 +34,7 @@ A_SUSPENSION = DeploymentRollbackUndo(
     application="io-shop",
     was_on_history_id=2,
     was_on_revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72",
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 

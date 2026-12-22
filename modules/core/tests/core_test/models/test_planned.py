@@ -73,7 +73,7 @@ def _the_wire_shape_of_a_planned_rollback() -> dict[str, Any]:
         "was_on_revision": SOME_REVISION_IT_WAS_ON,
         "rolled_back_to_revision": SOME_REVISION_TO_ROLL_BACK_TO,
         "rolled_back_to_history_id": SOME_ENTRY_TO_ROLL_BACK_TO,
-        "was_syncing_itself": True,
+        "was_reconciling_itself": True,
         "written_at": None
     }
 
@@ -85,7 +85,7 @@ def _the_wire_shape_of_a_planned_scale_out() -> dict[str, Any]:
         "application": SOME_APPLICATION,
         "was_replicas": SOME_COUNT_IT_WAS_RUNNING,
         "replicas_asked_for": SOME_COUNT_TO_ASK_FOR,
-        "was_syncing_itself": True,
+        "was_reconciling_itself": True,
         "written_at": None
     }
 
@@ -97,7 +97,7 @@ def _the_wire_shape_of_a_planned_autoscaler_pin() -> dict[str, Any]:
         "application": SOME_APPLICATION,
         "was_min_replicas": SOME_FLOOR_IT_HAD,
         "min_replicas_asked_for": SOME_FLOOR_TO_ASK_FOR,
-        "was_syncing_itself": True,
+        "was_reconciling_itself": True,
         "written_at": None
     }
 
@@ -109,7 +109,7 @@ def _the_wire_shape_of_a_planned_accelerator_pin() -> dict[str, Any]:
         "application": SOME_APPLICATION,
         "was_pinned_to": None,
         "pinned_to": SOME_CARD,
-        "was_syncing_itself": True,
+        "was_reconciling_itself": True,
         "written_at": None
     }
 

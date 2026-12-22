@@ -213,7 +213,7 @@ A_ROLLBACK_THAT_SUSPENDED_SYNC = DeploymentRollbackUndo(
     was_on_history_id=2,
     was_on_revision="7c3ca00c7528df68d533f6e87acd4f23a55ab342",
     rolled_back_to_revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3",
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 # What the page says where a postmortem holds no summary, in its words.
@@ -2313,7 +2313,7 @@ def test_an_action_whose_answer_was_lost_after_a_suspension_says_both(
                     conn, incident_id, ROLL_BACK_DEPLOYMENT, Verdict.ESCALATED,
                     DeploymentRollbackUndo(application=SOME_FLAG, was_on_history_id=41,
                                            was_on_revision="0f1e2d3",
-                                           was_syncing_itself=True),
+                                           was_reconciling_itself=True),
                     performed=False, left_behind_known=False))
             ) \
             .when(
@@ -2389,7 +2389,7 @@ def test_an_action_never_performed_that_left_something_on_the_way_says_it_is_in_
                     conn, incident_id, ROLL_BACK_DEPLOYMENT, Verdict.PLATFORM_UNREACHABLE,
                     DeploymentRollbackUndo(application=SOME_FLAG, was_on_history_id=41,
                                            was_on_revision="0f1e2d3",
-                                           was_syncing_itself=True),
+                                           was_reconciling_itself=True),
                     performed=False))
             ) \
             .when(
@@ -2427,7 +2427,7 @@ def test_an_action_with_no_way_back_is_said_to_leave_nothing_to_put_back(
 
 
 @pytest.mark.component
-@pytest.mark.parametrize(("outcome", "was_syncing_itself", "undone", "paused"), [
+@pytest.mark.parametrize(("outcome", "was_reconciling_itself", "undone", "paused"), [
     pytest.param(Verdict.CONFIRMED, True, None, "io-shop", id="standing-with-sync-stopped"),
     pytest.param(Verdict.REFUTED, True, Undone.RESTORED, None, id="put-back"),
     pytest.param(Verdict.REFUTED, True, None, "io-shop", id="never-put-back"),
@@ -2435,7 +2435,7 @@ def test_an_action_with_no_way_back_is_said_to_leave_nothing_to_put_back(
 ])
 def test_an_action_standing_with_automatic_sync_stopped_says_whose(
     outcome: Verdict,
-    *, was_syncing_itself: bool,
+    *, was_reconciling_itself: bool,
     undone: Undone | None,
     paused: str | None,
     a_clean_database: None
@@ -2454,7 +2454,7 @@ def test_an_action_standing_with_automatic_sync_stopped_says_whose(
                         application="io-shop",
                         was_on_history_id=2,
                         was_on_revision="7c3ca00c7528df68d533f6e87acd4f23a55ab342",
-                        was_syncing_itself=was_syncing_itself),
+                        was_reconciling_itself=was_reconciling_itself),
                     undone=undone))
             ) \
             .when(
@@ -3755,7 +3755,7 @@ def _an_action_taken(conn: psycopg.Connection,
                      number: int = 1,
                      undone: Undone | None = None,
                      subject: str = SOME_FLAG,
-                     automated_sync_put_back: bool | None = None) -> None:
+                     reconciliation_put_back: bool | None = None) -> None:
     """One finished action, on a candidate of its own - performed, unless a
     case says the attempt ended before its write, and known to have left what
     its descriptor says, unless a case says nobody can tell. A case writing
@@ -3778,7 +3778,7 @@ def _an_action_taken(conn: psycopg.Connection,
                          performed=performed,
                          left_behind_known=left_behind_known,
                          undone=undone,
-                         automated_sync_put_back=automated_sync_put_back)
+                         reconciliation_put_back=reconciliation_put_back)
 
 
 def _a_pin_taken(conn: psycopg.Connection,
@@ -3803,7 +3803,7 @@ def _a_pin_taken(conn: psycopg.Connection,
                          undo_descriptor=AcceleratorPinUndo(application=application,
                                                             was_pinned_to=None,
                                                             pinned_to=card,
-                                                            was_syncing_itself=True),
+                                                            was_reconciling_itself=True),
                          at=DONT_CARE_TAKEN_AT,
                          left_behind_known=True)
     if announced:
@@ -5212,7 +5212,7 @@ def test_a_put_back_not_established_names_a_stopped_sync_only_where_it_did_not_c
                 calling(lambda: _an_action_taken(
                     conn, incident_id, ROLL_BACK_DEPLOYMENT, Verdict.ESCALATED,
                     A_ROLLBACK_THAT_SUSPENDED_SYNC, undone=Undone.NOT_ESTABLISHED,
-                    automated_sync_put_back=sync_put_back))
+                    reconciliation_put_back=sync_put_back))
             ) \
             .when(
                 lambda: [action.paused_sync_of

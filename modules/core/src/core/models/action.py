@@ -826,8 +826,8 @@ class DeploymentRestored(BaseModel):
     to read.
 
     Both fields are named for what they claim rather than for what they are
-    about. A `bool` called `automated_sync` beside a descriptor's
-    `was_syncing_itself` reads as a second opinion on the same state, and the
+    about. A `bool` called `reconciling` beside a descriptor's
+    `was_reconciling_itself` reads as a second opinion on the same state, and the
     two say different things: one is how Argus found the platform, and this is
     whether Argus managed to leave it that way.
 
@@ -835,15 +835,15 @@ class DeploymentRestored(BaseModel):
     newer entry somebody else made, or images the revision does not render - and
     is set only where nothing was written: the deployment was somebody else's
     since, so it was left as they set it. `None` where it was still Argus's, or
-    already back. `sync_still_suspended` says, in that case alone, whether the
-    reconciliation Argus suspended is still suspended: it was not resumed,
-    because resuming would re-apply git over whatever that person did.
+    already back. `reconciliation_still_suspended` says, in that case alone,
+    whether the reconciliation Argus suspended is still suspended: it was not
+    resumed, because resuming would re-apply git over whatever that person did.
     """
 
     revision_put_back: bool
-    automated_sync_put_back: bool
+    reconciliation_put_back: bool
     left_because: str | None = None
-    sync_still_suspended: bool = False
+    reconciliation_still_suspended: bool = False
 
 
 class CapacityRestored(BaseModel):
@@ -861,7 +861,7 @@ class CapacityRestored(BaseModel):
     same fact, and a reader of `revision_put_back` on a resize would be told
     something nobody established.
 
-    `left_because` and `sync_still_suspended` say what they say on the
+    `left_because` and `reconciliation_still_suspended` say what they say on the
     rollback's: the count was neither what Argus asked for nor what it was, so
     it was somebody else's since and left as they set it, with the
     reconciliation Argus suspended left suspended where it still was.
@@ -873,9 +873,9 @@ class CapacityRestored(BaseModel):
     """
 
     count_put_back: bool
-    automated_sync_put_back: bool
+    reconciliation_put_back: bool
     left_because: str | None = None
-    sync_still_suspended: bool = False
+    reconciliation_still_suspended: bool = False
     count_left_to_its_autoscaler: bool = False
 
 
@@ -888,16 +888,16 @@ class AcceleratorPinRestored(BaseModel):
     silently receiving nothing anybody ships to it while the reconciliation Argus
     suspended is still suspended.
 
-    `left_because` and `sync_still_suspended` say what they say on the
+    `left_because` and `reconciliation_still_suspended` say what they say on the
     rollback's: the selector held neither the card Argus pinned nor the one it
     found, so it was somebody else's since and left as they set it, with the
     reconciliation Argus suspended left suspended where it still was.
     """
 
     pin_put_back: bool
-    automated_sync_put_back: bool
+    reconciliation_put_back: bool
     left_because: str | None = None
-    sync_still_suspended: bool = False
+    reconciliation_still_suspended: bool = False
 
 
 class AutoscalingRestored(BaseModel):
@@ -914,7 +914,7 @@ class AutoscalingRestored(BaseModel):
     different claim - a replica count put back and an autoscaler's floor put back
     are not the same fact, for the reason their descriptors are two descriptors.
 
-    `left_because` and `sync_still_suspended` say what they say on the
+    `left_because` and `reconciliation_still_suspended` say what they say on the
     rollback's: the floor was neither what Argus asked for nor what it was - or
     the autoscaler it was set on is gone - so it was somebody else's since and
     left as they set it, with the reconciliation Argus suspended left suspended
@@ -922,9 +922,9 @@ class AutoscalingRestored(BaseModel):
     """
 
     floor_put_back: bool
-    automated_sync_put_back: bool
+    reconciliation_put_back: bool
     left_because: str | None = None
-    sync_still_suspended: bool = False
+    reconciliation_still_suspended: bool = False
 
 
 class ActionIdentity(BaseModel, frozen=True):
@@ -1152,9 +1152,9 @@ class Outcome(BaseModel):
     undone: Undone | None = None
     undone_detail: str | None = None
     # Whether that putting back left the reconciliation Argus suspended as Argus
-    # found it - true also where sync was off and left off. Kept on the row
-    # beside `undone`, because a put-back with two halves is not established
-    # where either fails and the outcome cannot say which half remains. `None`
-    # where no undo was attempted, for a kind with no sync, and for an undo that
-    # raised.
-    automated_sync_put_back: bool | None = None
+    # found it - true also where reconciliation was off and left off. Kept on
+    # the row beside `undone`, because a put-back with two halves is not
+    # established where either fails and the outcome cannot say which half
+    # remains. `None` where no undo was attempted, for a kind that suspends no
+    # reconciliation, and for an undo that raised.
+    reconciliation_put_back: bool | None = None

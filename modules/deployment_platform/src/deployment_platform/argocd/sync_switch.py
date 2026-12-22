@@ -45,17 +45,17 @@ class Switch(Enum):
 
 
 def the_switch(*,
-               was_syncing_itself: bool,
+               was_reconciling_itself: bool,
                syncing_now: bool,
                marked_by: MarkFound | None,
                claim: Mark | str) -> Switch:
-    """Where the switch stands, given what the plan found (`was_syncing_itself`),
+    """Where the switch stands, given what the plan found (`was_reconciling_itself`),
     what it reads now, and the mark the Application carries - compared with
     `claim`: the mark a write is made under, or the claim's id alone for a read
     that writes nothing."""
     this_claim_s = is_this_claim_s(marked_by, claim)
 
-    if not was_syncing_itself:
+    if not was_reconciling_itself:
         return Switch.CHANGED_SINCE if syncing_now else Switch.AS_NEEDED
 
     if syncing_now:
@@ -65,13 +65,13 @@ def the_switch(*,
 
 
 def this_claim_s_suspension_stands(*,
-                                   was_syncing_itself: bool,
+                                   was_reconciling_itself: bool,
                                    syncing_now: bool,
                                    marked_by: MarkFound | None,
                                    claim: Mark | str) -> bool:
     """Whether a suspension this claim wrote is in place now - which a refusal
     then carries, since only the plan says how to put it back."""
-    return was_syncing_itself and not syncing_now and is_this_claim_s(marked_by, claim)
+    return was_reconciling_itself and not syncing_now and is_this_claim_s(marked_by, claim)
 
 
 def is_this_claim_s(marked_by: MarkFound | None, claim: Mark | str) -> bool:
@@ -111,7 +111,7 @@ def suspension_still_stands(application: str,
                             platform: ArgoCdServer,
                             logger: logging.Logger,
                             *,
-                            was_syncing_itself: bool) -> bool | None:
+                            was_reconciling_itself: bool) -> bool | None:
     """Whether the reconciliation Argus suspended still stands, for a change
     somebody set since - read from the platform, `None` where the read fails.
 
@@ -128,7 +128,7 @@ def suspension_still_stands(application: str,
                      extra={"application": application, "read": "automated sync"})
         return None
 
-    return was_syncing_itself and not syncing_now
+    return was_reconciling_itself and not syncing_now
 
 
 def tried(application: str,

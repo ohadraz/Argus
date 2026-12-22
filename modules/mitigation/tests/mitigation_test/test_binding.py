@@ -45,14 +45,14 @@ A_ROLLBACK_TO_PUT_BACK = DeploymentRollbackUndo(
     application=SOME_APPLICATION,
     was_on_history_id=2,
     was_on_revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72",
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 A_PIN_TO_A_CARD_TO_PUT_BACK = AcceleratorPinUndo(
     application=SOME_APPLICATION,
     was_pinned_to=None,
     pinned_to="Tesla-V100-SXM2-16GB",
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 # What either caller passes when it puts a change back: the record of the change

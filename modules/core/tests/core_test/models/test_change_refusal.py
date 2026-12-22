@@ -33,7 +33,7 @@ SOME_SUSPENSION = DeploymentRollbackUndo(
     application="some-application",
     was_on_history_id=41,
     was_on_revision="0f1e2d3",
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 # Every kind but the one a platform is named on, the one a change is performed
 # on, and the two raised before anything was touched.

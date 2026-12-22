@@ -921,7 +921,7 @@ def _whether_it_left_a_way_back(taken_action: TakenAction) -> bool:
     """Whether there is anything of the action's to put back - what its kind
     leaves, for an action performed, and what it left on the way, for one that
     never was: a rollback the platform refused has nothing to put back, unless
-    it suspended the sync first."""
+    it suspended reconciliation first."""
     if taken_action.its_change_was_made() is False:
         return taken_action.undo_descriptor is not None
 
@@ -941,29 +941,30 @@ def _whether_what_it_left_is_known(taken_action: TakenAction) -> bool:
 
 
 def _whose_sync_it_left_stopped(taken_action: TakenAction) -> str | None:
-    """The application whose automatic sync the action stopped, where it is
-    still stopped: the change stands, and sync was on when Argus found it.
+    """The application whose reconciliation the action stopped, where it is
+    still stopped: the change stands, and reconciliation was on when Argus
+    found it.
 
-    A change put back puts sync back with it, and so does one left as found -
-    somebody else's since, with nothing of Argus's standing - and an application
-    nobody had syncing was not stopped by Argus: none of them owes anybody
-    anything. Read off what putting it back did, never off the verdict: a
-    refuted change whose put-back never ran - the incident was ended first -
-    still has sync stopped, and so does one left standing or whose put-back
-    could not be established - unless what put it back said the sync came back:
-    a put-back not established is either half failing, and where the change's
-    own half failed with its sync resumed, nothing of Argus's stops the sync.
-    Where nobody said, it is read as stopped, the reading that sends somebody to
-    look.
+    A change put back puts reconciliation back with it, and so does one left as
+    found - somebody else's since, with nothing of Argus's standing - and an
+    application nobody had reconciling was not stopped by Argus: none of them
+    owes anybody anything. Read off what putting it back did, never off the
+    verdict: a refuted change whose put-back never ran - the incident was ended
+    first - still has reconciliation stopped, and so does one left standing or
+    whose put-back could not be established - unless what put it back said the
+    reconciliation came back: a put-back not established is either half
+    failing, and where the change's own half failed with its reconciliation
+    resumed, nothing of Argus's stops it. Where nobody said, it is read as
+    stopped, the reading that sends somebody to look.
     """
     if (not taken_action.has_a_way_back
             or taken_action.undone in (Undone.RESTORED, Undone.LEFT_AS_FOUND)
-            or taken_action.automated_sync_put_back is True):
+            or taken_action.reconciliation_put_back is True):
         return None
 
     match taken_action.undo_descriptor:
         case (DeploymentRollbackUndo() | ReplicaUndo() | AutoscalerUndo()
-              | AcceleratorPinUndo()) as undo if undo.was_syncing_itself:
+              | AcceleratorPinUndo()) as undo if undo.was_reconciling_itself:
             return undo.application
         case _:
             return None

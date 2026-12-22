@@ -86,7 +86,7 @@ THE_ROLLBACK_PLANNED = DeploymentRollbackUndo(
     was_on_revision=THE_REVISION_RUNNING_NOW,
     rolled_back_to_revision=THE_REVISION_BEFORE_IT,
     rolled_back_to_history_id=THE_HISTORY_BEFORE_IT,
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 
@@ -95,7 +95,7 @@ THE_SCALE_OUT_PLANNED = ReplicaUndo(
     application=SOME_APPLICATION,
     was_replicas=THE_COUNT_RUNNING,
     replicas_asked_for=2 * THE_COUNT_RUNNING,
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 
@@ -104,7 +104,7 @@ THE_AUTOSCALER_PIN_PLANNED = AutoscalerUndo(
     application=SOME_APPLICATION,
     was_min_replicas=THE_AUTOSCALER_FLOOR,
     min_replicas_asked_for=THE_AUTOSCALER_CEILING,
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 
@@ -113,7 +113,7 @@ THE_ACCELERATOR_PIN_PLANNED = AcceleratorPinUndo(
     application=SOME_APPLICATION,
     was_pinned_to=None,
     pinned_to=SOME_CARD,
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 
@@ -463,7 +463,7 @@ def test_rolling_a_configuration_back_reaches_the_platform_through_the_real_writ
             the_descriptor_records_what_it_came_from(
                 history_id=THE_HISTORY_RUNNING_NOW,
                 revision=THE_REVISION_RUNNING_NOW,
-                was_syncing_itself=True
+                was_reconciling_itself=True
             ),
             _the_descriptor_records_it_went_to(THE_REVISION_BEFORE_IT)
         ))
@@ -1352,7 +1352,7 @@ def the_platform_was_rolled_back_to(
 
 
 def the_descriptor_records_what_it_came_from(
-    history_id: int, revision: str, *, was_syncing_itself: bool
+    history_id: int, revision: str, *, was_reconciling_itself: bool
 ) -> Assertion[DeploymentRollbackUndo]:
     """Both pieces of prior state, carried back through the round trip.
 
@@ -1374,11 +1374,11 @@ def the_descriptor_records_what_it_came_from(
                 f"and it records [{descriptor.was_on_revision}]."
             )
 
-        if descriptor.was_syncing_itself is not was_syncing_itself:
+        if descriptor.was_reconciling_itself is not was_reconciling_itself:
             raise AssertionError(
                 f"Expected the descriptor to record that the platform was "
-                f"syncing itself [{was_syncing_itself}], and it records "
-                f"[{descriptor.was_syncing_itself}] - so a withdrawal would "
+                f"syncing itself [{was_reconciling_itself}], and it records "
+                f"[{descriptor.was_reconciling_itself}] - so a withdrawal would "
                 f"leave reconciliation as Argus left it."
             )
 
@@ -1394,12 +1394,12 @@ def both_halves_were_put_back() -> Assertion[DeploymentRestored]:
     the quiet one, and a caller has to be able to say which is still changed.
     """
     def assertion(restored: DeploymentRestored) -> bool:
-        if not (restored.revision_put_back and restored.automated_sync_put_back):
+        if not (restored.revision_put_back and restored.reconciliation_put_back):
             raise AssertionError(
                 f"Expected both the revision and the sync policy to be put "
                 f"back, and the tier reported revision_put_back="
-                f"[{restored.revision_put_back}] automated_sync_put_back="
-                f"[{restored.automated_sync_put_back}]."
+                f"[{restored.revision_put_back}] reconciliation_put_back="
+                f"[{restored.reconciliation_put_back}]."
             )
 
         return True
@@ -1489,11 +1489,11 @@ def _the_autoscaler_s_floor_is(platform: HeldByArgoCd,
 
 def _both_halves_of_the_pin_were_put_back() -> Assertion[AcceleratorPinRestored]:
     def assertion(restored: AcceleratorPinRestored) -> bool:
-        if not (restored.pin_put_back and restored.automated_sync_put_back):
+        if not (restored.pin_put_back and restored.reconciliation_put_back):
             raise AssertionError(
                 f"Expected both the pin and the sync policy to be put back, and "
                 f"the tier reported pin_put_back=[{restored.pin_put_back}] "
-                f"automated_sync_put_back=[{restored.automated_sync_put_back}]."
+                f"reconciliation_put_back=[{restored.reconciliation_put_back}]."
             )
 
         return True
@@ -1536,7 +1536,7 @@ def _it_was_left_as_somebody_set_it(mentioning: str) -> Assertion[DeploymentRest
                 f"[{mentioning}], and the tier reported {restored!r}."
             )
 
-        if not restored.sync_still_suspended:
+        if not restored.reconciliation_still_suspended:
             raise AssertionError(
                 f"Expected the sync Argus suspended said to be still suspended, and "
                 f"the tier reported {restored!r}."

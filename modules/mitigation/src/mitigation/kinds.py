@@ -552,13 +552,13 @@ class RollBackDeploymentKind:
 
         if restored.left_because is not None:
             return _left_as_somebody_set_it(application, restored.left_because,
-                                            sync_still_suspended=restored.sync_still_suspended)
+                                            reconciliation_still_suspended=restored.reconciliation_still_suspended)
 
-        if restored.revision_put_back and restored.automated_sync_put_back:
+        if restored.revision_put_back and restored.reconciliation_put_back:
             return UndoAttempt(
                 subject=application,
                 outcome=Undone.RESTORED,
-                automated_sync_put_back=restored.automated_sync_put_back,
+                reconciliation_put_back=restored.reconciliation_put_back,
                 detail=(
                     f"was put back on the revision at history "
                     f"entry [{descriptor.was_on_history_id}], and its "
@@ -568,7 +568,7 @@ class RollBackDeploymentKind:
 
         return _only_partly_put_back(application, "the revision it was running",
                                      its_own_half_put_back=restored.revision_put_back,
-                                     automated_sync_put_back=restored.automated_sync_put_back)
+                                     reconciliation_put_back=restored.reconciliation_put_back)
 
     def put_back_as(self, descriptor: DeploymentRollbackUndo, /) -> str:
         return f"to revision [{descriptor.was_on_revision}]"
@@ -664,7 +664,7 @@ class ScaleOutKind:
         other figure is somebody's change, with nothing written - see
         `_left_as_somebody_set_it`. A deployment an autoscaler sizes has no count of
         Argus's to put back: the count is the controller's, so the tier writes none
-        and resumes the sync, and the change is restored with its count left to its
+        and resumes reconciliation, and the change is restored with its count left to its
         autoscaler rather than to a figure nobody wrote.
         """
         application = descriptor.application
@@ -691,14 +691,14 @@ class ScaleOutKind:
 
         if restored.left_because is not None:
             return _left_as_somebody_set_it(application, restored.left_because,
-                                            sync_still_suspended=restored.sync_still_suspended)
+                                            reconciliation_still_suspended=restored.reconciliation_still_suspended)
 
-        if (restored.count_put_back and restored.automated_sync_put_back
+        if (restored.count_put_back and restored.reconciliation_put_back
                 and restored.count_left_to_its_autoscaler):
             return UndoAttempt(
                 subject=application,
                 outcome=Undone.RESTORED,
-                automated_sync_put_back=restored.automated_sync_put_back,
+                reconciliation_put_back=restored.reconciliation_put_back,
                 detail=(
                     "had its count left to its autoscaler, and its automated sync "
                     "was restored"
@@ -709,11 +709,11 @@ class ScaleOutKind:
                 )
             )
 
-        if restored.count_put_back and restored.automated_sync_put_back:
+        if restored.count_put_back and restored.reconciliation_put_back:
             return UndoAttempt(
                 subject=application,
                 outcome=Undone.RESTORED,
-                automated_sync_put_back=restored.automated_sync_put_back,
+                reconciliation_put_back=restored.reconciliation_put_back,
                 detail=(
                     f"was put back to [{descriptor.was_replicas}] "
                     f"replica{'' if descriptor.was_replicas == 1 else 's'}, and its "
@@ -723,7 +723,7 @@ class ScaleOutKind:
 
         return _only_partly_put_back(application, "the number of replicas it was running",
                                      its_own_half_put_back=restored.count_put_back,
-                                     automated_sync_put_back=restored.automated_sync_put_back)
+                                     reconciliation_put_back=restored.reconciliation_put_back)
 
     def put_back_as(self, descriptor: ReplicaUndo, /) -> str:
         return (f"to [{descriptor.was_replicas}] "
@@ -829,13 +829,13 @@ class PinAutoscalerKind:
 
         if restored.left_because is not None:
             return _left_as_somebody_set_it(application, restored.left_because,
-                                            sync_still_suspended=restored.sync_still_suspended)
+                                            reconciliation_still_suspended=restored.reconciliation_still_suspended)
 
-        if restored.floor_put_back and restored.automated_sync_put_back:
+        if restored.floor_put_back and restored.reconciliation_put_back:
             return UndoAttempt(
                 subject=application,
                 outcome=Undone.RESTORED,
-                automated_sync_put_back=restored.automated_sync_put_back,
+                reconciliation_put_back=restored.reconciliation_put_back,
                 detail=(
                     f"had its autoscaler floor put back to "
                     f"[{descriptor.was_min_replicas}], and its automated sync "
@@ -845,7 +845,7 @@ class PinAutoscalerKind:
 
         return _only_partly_put_back(application, "the floor its autoscaler was holding",
                                      its_own_half_put_back=restored.floor_put_back,
-                                     automated_sync_put_back=restored.automated_sync_put_back)
+                                     reconciliation_put_back=restored.reconciliation_put_back)
 
     def put_back_as(self, descriptor: AutoscalerUndo, /) -> str:
         return (
@@ -982,13 +982,13 @@ class PinToAcceleratorKind:
 
         if restored.left_because is not None:
             return _left_as_somebody_set_it(application, restored.left_because,
-                                            sync_still_suspended=restored.sync_still_suspended)
+                                            reconciliation_still_suspended=restored.reconciliation_still_suspended)
 
-        if restored.pin_put_back and restored.automated_sync_put_back:
+        if restored.pin_put_back and restored.reconciliation_put_back:
             return UndoAttempt(
                 subject=application,
                 outcome=Undone.RESTORED,
-                automated_sync_put_back=restored.automated_sync_put_back,
+                reconciliation_put_back=restored.reconciliation_put_back,
                 detail=(
                     f"had its pods let off [{descriptor.pinned_to}], and its "
                     f"automated sync restored"
@@ -997,7 +997,7 @@ class PinToAcceleratorKind:
 
         return _only_partly_put_back(application, "the card its pods are held to",
                                      its_own_half_put_back=restored.pin_put_back,
-                                     automated_sync_put_back=restored.automated_sync_put_back)
+                                     reconciliation_put_back=restored.reconciliation_put_back)
 
     def put_back_as(self, descriptor: AcceleratorPinUndo, /) -> str:
         # Two endings, and a sentence saying "let go" for both would report
@@ -1210,10 +1210,10 @@ def arrival_of(action: Action,
 def _left_as_somebody_set_it(subject: str,
                              found: str,
                              *,
-                             sync_still_suspended: bool) -> UndoAttempt:
+                             reconciliation_still_suspended: bool) -> UndoAttempt:
     """A change to a deployment the write tier found somebody else's since, and
     so wrote nothing to - said in the tier's own words for what it found, and
-    carrying whether the sync is back as every put-back of these kinds does:
+    carrying whether reconciliation is back as every put-back of these kinds does:
     left standing, it is not; left as found, it is (`UndoAttempt`).
 
     Two answers, decided on what the tier read rather than on what Argus found
@@ -1221,11 +1221,11 @@ def _left_as_somebody_set_it(subject: str,
     resuming it would have the platform re-apply git over the person's change,
     so the tier left the suspension too: something of Argus's is still in place,
     and the change is left standing for a person to decide. Where nothing of
-    Argus's stands - sync was off before Argus came, or the person turned it
+    Argus's stands - reconciliation was off before Argus came, or the person turned it
     back on themselves - the change is left as found, as a flag somebody changed
     is.
     """
-    if sync_still_suspended:
+    if reconciliation_still_suspended:
         logger.warning("change left standing", extra={"subject": subject, "found": found})
 
         return UndoAttempt(
@@ -1236,7 +1236,7 @@ def _left_as_somebody_set_it(subject: str,
                 f"- and the reconciliation Argus suspended still stands, because "
                 f"resuming it would overwrite them"
             ),
-            automated_sync_put_back=False
+            reconciliation_put_back=False
         )
 
     logger.info("change left as found", extra={"subject": subject, "found": found})
@@ -1245,7 +1245,7 @@ def _left_as_somebody_set_it(subject: str,
         subject=subject,
         outcome=Undone.LEFT_AS_FOUND,
         detail=f"was left as found: {found}",
-        automated_sync_put_back=True
+        reconciliation_put_back=True
     )
 
 
@@ -1253,18 +1253,20 @@ def _only_partly_put_back(subject: str,
                           its_own_half: str,
                           *,
                           its_own_half_put_back: bool,
-                          automated_sync_put_back: bool) -> UndoAttempt:
+                          reconciliation_put_back: bool) -> UndoAttempt:
     """The answer for a change the write tier put back only half of, naming the
     half that remains as Argus left it: its own (`its_own_half`, said as what
-    remains) or its automated sync. All four kinds put back these two halves.
+    remains) or the reconciliation Argus suspended (said as its automated sync).
+    All four kinds put back these two halves.
 
-    Carries whether the sync is back, which the outcome cannot say: a change
-    whose own half failed with its sync resumed has no sync of Argus's stopped.
+    Carries whether reconciliation is back, which the outcome cannot say: a
+    change whose own half failed with its reconciliation resumed has nothing of
+    Argus's stopping it.
     """
     still_changed = ", ".join(
         what for what, put_back in (
             (its_own_half, its_own_half_put_back),
-            ("automated sync", automated_sync_put_back)
+            ("automated sync", reconciliation_put_back)
         ) if not put_back
     )
     logger.warning("change only partly put back",
@@ -1277,7 +1279,7 @@ def _only_partly_put_back(subject: str,
             f"was only partly put back - {still_changed} "
             f"remains as Argus left it"
         ),
-        automated_sync_put_back=automated_sync_put_back
+        reconciliation_put_back=reconciliation_put_back
     )
 
 

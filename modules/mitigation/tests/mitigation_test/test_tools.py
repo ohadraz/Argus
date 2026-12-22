@@ -99,7 +99,7 @@ A_ROLLBACK_TO_PUT_BACK = DeploymentRollbackUndo(
     application=SOME_APPLICATION,
     was_on_history_id=2,
     was_on_revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72",
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 A_ROLLBACK_PLAN = Planned(descriptor=A_ROLLBACK_TO_PUT_BACK, since=SOME_MOMENT_THE_PLAN_WAS_READ)
 
@@ -108,7 +108,7 @@ A_PIN_TO_PUT_BACK = AcceleratorPinUndo(
     application=SOME_APPLICATION,
     was_pinned_to=None,
     pinned_to=SOME_CARD,
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 A_PIN_PLAN = Planned(descriptor=A_PIN_TO_PUT_BACK, since=SOME_MOMENT_THE_PLAN_WAS_READ)
 
@@ -949,11 +949,11 @@ A_ROLLBACK_ARGUS_MADE = A_ROLLBACK_TO_PUT_BACK.model_copy(update={
 A_SCALE_OUT_ARGUS_MADE = ReplicaUndo(application=SOME_APPLICATION,
                                      was_replicas=SOME_COUNT_IT_WAS_RUNNING,
                                      replicas_asked_for=SOME_COUNT_ASKED_FOR,
-                                     was_syncing_itself=True)
+                                     was_reconciling_itself=True)
 A_PIN_ARGUS_MADE = AutoscalerUndo(application=SOME_APPLICATION,
                                   was_min_replicas=SOME_FLOOR_IT_HAD,
                                   min_replicas_asked_for=SOME_FLOOR_ASKED_FOR,
-                                  was_syncing_itself=True)
+                                  was_reconciling_itself=True)
 
 
 @pytest.mark.unit

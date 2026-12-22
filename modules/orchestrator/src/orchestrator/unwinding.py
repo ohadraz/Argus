@@ -54,13 +54,13 @@ type TakenActionsOf = Callable[[str], Sequence[TakenAction | UnreadableAction]]
 
 class RecordUndone(Protocol):
     """What the unwind did with one change, kept on the change's row (by its
-    id) and said, as one write - with whether the put-back left the sync Argus
-    suspended as Argus found it, kept on the row beside the line rather than in
-    it: the line's words already say which half remains. A seam for the reason
-    the reading is one."""
+    id) and said, as one write - with whether the put-back left the
+    reconciliation Argus suspended as Argus found it, kept on the row beside the
+    line rather than in it: the line's words already say which half remains. A
+    seam for the reason the reading is one."""
 
     def __call__(self, action_id: str, said: ChangeUndone, /, *,
-                 automated_sync_put_back: bool | None) -> None: ...
+                 reconciliation_put_back: bool | None) -> None: ...
 
 
 # Which action the changes made inside it are for, by its row's id, so the write
@@ -69,8 +69,8 @@ type ActingFor = Callable[[str], AbstractContextManager[None]]
 
 # What leaves a change needing nothing more from an unwind, whichever undo
 # wrote it - the walk's own after a refutation, or an earlier unwind: the change
-# restored, left as somebody else set it - with Argus's suspension of sync
-# still standing or not - or owing nothing back. Left standing is settled
+# restored, left as somebody else set it - with Argus's suspension of
+# reconciliation still standing or not - or owing nothing back. Left standing is settled
 # because a second pass would find the subject still theirs and decide the
 # same; what it leaves is a person's to decide, not another pass's. Not
 # `NOT_ESTABLISHED`, which is a change that may still be out there.
@@ -212,10 +212,10 @@ def undone_recorded_through(connections: Connections,
     def record_undone(action_id: str,
                       said: ChangeUndone,
                       *,
-                      automated_sync_put_back: bool | None) -> None:
+                      reconciliation_put_back: bool | None) -> None:
         with connections() as conn:
             the_walks_writes_on(conn).record_undone(
-                action_id, said.outcome, automated_sync_put_back=automated_sync_put_back
+                action_id, said.outcome, reconciliation_put_back=reconciliation_put_back
             )
             publish_beside(conn, said, publisher_for(conn))
 
@@ -234,8 +234,8 @@ def unwind_incident(incident_id: str,
     the put-back as that action's, as it marked the change.
 
     Except a change the walk already settled after judging it - put back, or
-    left as somebody else had since set it, with Argus's suspension of sync
-    still standing or not - which its verdict's own line has already said. Put
+    left as somebody else had since set it, with Argus's suspension of
+    reconciliation still standing or not - which its verdict's own line has already said. Put
     back a second time it was said a second time, the thread reading as the
     flag still changed until this ran. Every other row is put back whatever
     the walk made of it, and a change the walk's own undo
@@ -315,7 +315,7 @@ def unwind_incident(incident_id: str,
                 subject=unaccounted.subject,
                 outcome=unaccounted.outcome,
                 detail=unaccounted.detail
-            ), automated_sync_put_back=unaccounted.automated_sync_put_back)
+            ), reconciliation_put_back=unaccounted.reconciliation_put_back)
 
             continue
 
@@ -333,7 +333,7 @@ def unwind_incident(incident_id: str,
                         subject=unread.subject,
                         outcome=unread.outcome,
                         detail=unread.detail
-                    ), automated_sync_put_back=unread.automated_sync_put_back)
+                    ), reconciliation_put_back=unread.reconciliation_put_back)
 
             if _a_newer_argus_may_put_it_back(taken_action):
                 written_by_a_newer_argus.append(
@@ -355,7 +355,7 @@ def unwind_incident(incident_id: str,
                         "from records it never touched, so there was nothing "
                         "of Argus's to write back"
                     )
-                ), automated_sync_put_back=None)
+                ), reconciliation_put_back=None)
 
             continue
 
@@ -368,7 +368,7 @@ def unwind_incident(incident_id: str,
             subject=attempt.subject,
             outcome=attempt.outcome,
             detail=attempt.detail
-        ), automated_sync_put_back=attempt.automated_sync_put_back)
+        ), reconciliation_put_back=attempt.reconciliation_put_back)
 
     if written_by_a_newer_argus:
         raise NewerShape("changes a newer Argus recorded are still to be put back - "

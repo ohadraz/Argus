@@ -72,7 +72,7 @@ class DeploymentRollbackUndo(BaseModel):
     descriptor holding only the identifier would be a number nobody can
     interpret once the history has moved on.
 
-    `was_syncing_itself` is the setting as it was found, never a default.
+    `was_reconciling_itself` is the setting as it was found, never a default.
     An application somebody had already stopped reconciling must be left
     stopped - putting it back to "on" because that is the usual arrangement
     would be Argus turning on a thing it did not turn off.
@@ -95,7 +95,7 @@ class DeploymentRollbackUndo(BaseModel):
     application: str
     was_on_history_id: int
     was_on_revision: str
-    was_syncing_itself: bool
+    was_reconciling_itself: bool
     rolled_back_to_revision: str | None = None
     rolled_back_to_history_id: int | None = None
     written_at: datetime | None = None
@@ -106,7 +106,7 @@ class ReplicaUndo(BaseModel):
 
     Two pieces of prior state, as the rollback's descriptor has and for the same
     reason: a platform that reconciles the application itself sets the replica
-    count back to whatever the repository holds at its next sync, so the action
+    count back to whatever the repository holds at its next pass, so the action
     suspended that first and an undo restoring only the count would leave the
     deployment silently receiving nothing anybody ships to it.
 
@@ -115,7 +115,7 @@ class ReplicaUndo(BaseModel):
     somebody scales and different afterwards, and it is the running one a
     withdrawal has to put back.
 
-    `was_syncing_itself` is the setting as it was found, never a default - an
+    `was_reconciling_itself` is the setting as it was found, never a default - an
     application somebody had already stopped reconciling must be left stopped, for
     the reason the rollback's is left as found.
 
@@ -130,7 +130,7 @@ class ReplicaUndo(BaseModel):
     kind: Literal["replica-count"] = "replica-count"
     application: str
     was_replicas: int
-    was_syncing_itself: bool
+    was_reconciling_itself: bool
     replicas_asked_for: int | None = None
     written_at: datetime | None = None
 
@@ -140,7 +140,7 @@ class AutoscalerUndo(BaseModel):
 
     Two pieces of prior state, as the scale-out's descriptor and the rollback's
     have, and for their reason: a platform that reconciles the application itself
-    re-applies the autoscaler's manifest at its next sync, floor included, so the
+    re-applies the autoscaler's manifest at its next pass, floor included, so the
     action suspended that first and an undo restoring only the floor would leave
     the deployment silently receiving nothing anybody ships to it.
 
@@ -149,7 +149,7 @@ class AutoscalerUndo(BaseModel):
     until somebody pins and different afterwards, and it is the running one a
     withdrawal has to put back.
 
-    `was_syncing_itself` is the setting as it was found, never a default - an
+    `was_reconciling_itself` is the setting as it was found, never a default - an
     application somebody had already stopped reconciling must be left stopped, for
     the reason the other two leave it as found.
 
@@ -181,7 +181,7 @@ class AutoscalerUndo(BaseModel):
     application: str
     was_min_replicas: int
     min_replicas_asked_for: int
-    was_syncing_itself: bool
+    was_reconciling_itself: bool
     written_at: datetime | None = None
 
 
@@ -190,7 +190,7 @@ class AcceleratorPinUndo(BaseModel):
 
     Two pieces of prior state, as the autoscaler's pin has and for its reason: a
     platform reconciling the application re-applies the declared pod template at
-    its next sync, selector included, so the action suspended that first, and an
+    its next pass, selector included, so the action suspended that first, and an
     undo putting back only the selector would leave the deployment silently
     receiving nothing anybody ships to it.
 
@@ -209,7 +209,7 @@ class AcceleratorPinUndo(BaseModel):
     application: str
     was_pinned_to: str | None
     pinned_to: str
-    was_syncing_itself: bool
+    was_reconciling_itself: bool
     written_at: datetime | None = None
 
 

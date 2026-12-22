@@ -228,7 +228,7 @@ def test_a_rollback_descriptor_records_both_things_it_changed() -> None:
     # receiving nothing anybody ships to it.
     Scenario() \
         .given(
-            a_rollback := _the_wire_shape_of_a_rollback(was_syncing_itself=True)
+            a_rollback := _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
         ) \
         .when(
             lambda: parse_undo_descriptor(a_rollback)
@@ -245,7 +245,7 @@ def test_a_rollback_descriptor_records_the_revision_it_rolled_back_to() -> None:
     # still Argus's rollback to this revision, running what it renders.
     Scenario() \
         .given(
-            a_rollback := _the_wire_shape_of_a_rollback(was_syncing_itself=True)
+            a_rollback := _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
         ) \
         .when(
             lambda: parse_undo_descriptor(a_rollback)
@@ -262,7 +262,7 @@ def test_a_rollback_recorded_before_it_said_where_it_went_is_still_a_descriptor(
     # would put back a deployment somebody has since made their own. Absent is
     # the honest reading, and the undo answers that it could not establish
     # whether the change is still Argus's.
-    from_before = _the_wire_shape_of_a_rollback(was_syncing_itself=True)
+    from_before = _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
     del from_before["rolled_back_to_revision"]
 
     Scenario() \
@@ -285,7 +285,7 @@ def test_a_rollback_descriptor_records_the_entry_it_rolls_back_to() -> None:
     # never said.
     Scenario() \
         .given(
-            a_rollback := _the_wire_shape_of_a_rollback(was_syncing_itself=True)
+            a_rollback := _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
         ) \
         .when(
             lambda: parse_undo_descriptor(a_rollback)
@@ -300,7 +300,7 @@ def test_a_rollback_recorded_before_it_said_which_entry_it_went_to_is_still_a_de
     # A row stored before the plan chose the entry. Refused, every rollback on
     # file from before would stop reading back - the withdrawal that has to put
     # it back included. Absent is what it is.
-    from_before = _the_wire_shape_of_a_rollback(was_syncing_itself=True)
+    from_before = _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
     del from_before["rolled_back_to_history_id"]
 
     Scenario() \
@@ -322,7 +322,7 @@ def test_a_rollback_descriptor_keeps_sync_off_where_it_was_found_off() -> None:
     # would be Argus turning on a thing it did not turn off.
     Scenario() \
         .given(
-            a_rollback := _the_wire_shape_of_a_rollback(was_syncing_itself=False)
+            a_rollback := _the_wire_shape_of_a_rollback(was_reconciling_itself=False)
         ) \
         .when(
             lambda: parse_undo_descriptor(a_rollback)
@@ -336,8 +336,8 @@ def test_a_rollback_descriptor_keeps_sync_off_where_it_was_found_off() -> None:
 def test_a_rollback_descriptor_that_does_not_say_what_sync_was_is_rejected() -> None:
     # No default, for the reason `was_enabled` has none: both states are
     # equally real, and a guess would be recorded as a restore.
-    incomplete = _the_wire_shape_of_a_rollback(was_syncing_itself=True)
-    del incomplete["was_syncing_itself"]
+    incomplete = _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
+    del incomplete["was_reconciling_itself"]
 
     Scenario() \
         .given(
@@ -348,7 +348,7 @@ def test_a_rollback_descriptor_that_does_not_say_what_sync_was_is_rejected() -> 
         ) \
         .then(all_of(
             an_error_was_raised(ValidationError),
-            _it_complains_about("was_syncing_itself")
+            _it_complains_about("was_reconciling_itself")
         ))
 
 
@@ -359,7 +359,7 @@ def test_the_kind_is_what_chooses_between_the_two_sorts_of_change() -> None:
     # a third kind is stored.
     Scenario() \
         .given(
-            a_rollback := _the_wire_shape_of_a_rollback(was_syncing_itself=True)
+            a_rollback := _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
         ) \
         .when(
             lambda: parse_undo_descriptor(a_rollback)
@@ -371,7 +371,7 @@ def test_the_kind_is_what_chooses_between_the_two_sorts_of_change() -> None:
 
 @pytest.mark.unit
 def test_a_rollback_descriptor_goes_back_to_the_wire_as_it_came_off_it() -> None:
-    a_rollback = _the_wire_shape_of_a_rollback(was_syncing_itself=True)
+    a_rollback = _the_wire_shape_of_a_rollback(was_reconciling_itself=True)
 
     Scenario() \
         .given(
@@ -393,7 +393,7 @@ def test_a_scale_out_descriptor_records_both_things_it_changed() -> None:
     # the deployment silently receiving nothing anybody ships to it.
     Scenario() \
         .given(
-            a_scale_out := _the_wire_shape_of_a_scale_out(was_syncing_itself=True)
+            a_scale_out := _the_wire_shape_of_a_scale_out(was_reconciling_itself=True)
         ) \
         .when(
             lambda: parse_undo_descriptor(a_scale_out)
@@ -410,7 +410,7 @@ def test_a_scale_out_descriptor_records_the_count_it_asked_for() -> None:
     # scale-out is still Argus's to put back.
     Scenario() \
         .given(
-            a_scale_out := _the_wire_shape_of_a_scale_out(was_syncing_itself=True)
+            a_scale_out := _the_wire_shape_of_a_scale_out(was_reconciling_itself=True)
         ) \
         .when(
             lambda: parse_undo_descriptor(a_scale_out)
@@ -423,7 +423,7 @@ def test_a_scale_out_descriptor_records_the_count_it_asked_for() -> None:
 @pytest.mark.unit
 def test_a_scale_out_recorded_before_it_said_what_it_asked_for_is_still_a_descriptor() -> None:
     # The rollback's case for a resize: absent, and read as absent.
-    from_before = _the_wire_shape_of_a_scale_out(was_syncing_itself=True)
+    from_before = _the_wire_shape_of_a_scale_out(was_reconciling_itself=True)
     del from_before["replicas_asked_for"]
 
     Scenario() \
@@ -442,7 +442,7 @@ def test_a_scale_out_recorded_before_it_said_what_it_asked_for_is_still_a_descri
 def test_a_scale_out_descriptor_keeps_sync_off_where_it_was_found_off() -> None:
     Scenario() \
         .given(
-            a_scale_out := _the_wire_shape_of_a_scale_out(was_syncing_itself=False)
+            a_scale_out := _the_wire_shape_of_a_scale_out(was_reconciling_itself=False)
         ) \
         .when(
             lambda: parse_undo_descriptor(a_scale_out)
@@ -457,7 +457,7 @@ def test_a_scale_out_descriptor_that_does_not_say_the_count_is_rejected() -> Non
     # No default, for the reason the sync policy has none: a count guessed here
     # would be recorded as the size the deployment had, and a withdrawal would
     # leave the shop at a size nobody chose.
-    incomplete = _the_wire_shape_of_a_scale_out(was_syncing_itself=True)
+    incomplete = _the_wire_shape_of_a_scale_out(was_reconciling_itself=True)
     del incomplete["was_replicas"]
 
     Scenario() \
@@ -477,7 +477,7 @@ def test_a_scale_out_descriptor_that_does_not_say_the_count_is_rejected() -> Non
 def test_the_kind_chooses_a_resize_from_among_the_three() -> None:
     Scenario() \
         .given(
-            a_scale_out := _the_wire_shape_of_a_scale_out(was_syncing_itself=True)
+            a_scale_out := _the_wire_shape_of_a_scale_out(was_reconciling_itself=True)
         ) \
         .when(
             lambda: parse_undo_descriptor(a_scale_out)
@@ -489,7 +489,7 @@ def test_the_kind_chooses_a_resize_from_among_the_three() -> None:
 
 @pytest.mark.unit
 def test_a_scale_out_descriptor_goes_back_to_the_wire_as_it_came_off_it() -> None:
-    a_scale_out = _the_wire_shape_of_a_scale_out(was_syncing_itself=True)
+    a_scale_out = _the_wire_shape_of_a_scale_out(was_reconciling_itself=True)
 
     Scenario() \
         .given(
@@ -564,7 +564,7 @@ def _the_wire_shape_of_an_accelerator_pin(was_pinned_to: str | None) -> dict[str
         "application": SOME_APPLICATION,
         "was_pinned_to": was_pinned_to,
         "pinned_to": SOME_CARD,
-        "was_syncing_itself": True,
+        "was_reconciling_itself": True,
         "written_at": to_iso(THE_MOMENT_ARGUS_WROTE)
     }
 
@@ -588,7 +588,7 @@ def _it_puts_the_selector_back_to(card: str | None) -> Assertion[UndoDescriptor]
     return assertion
 
 
-def _the_wire_shape_of_a_rollback(*, was_syncing_itself: bool) -> dict[str, Any]:
+def _the_wire_shape_of_a_rollback(*, was_reconciling_itself: bool) -> dict[str, Any]:
     """One rollback as the write tier reports it, before anything has read it."""
     return {
         "kind": A_CONFIG_ROLLBACK,
@@ -597,19 +597,19 @@ def _the_wire_shape_of_a_rollback(*, was_syncing_itself: bool) -> dict[str, Any]
         "was_on_revision": THE_REVISION_IT_WAS_ON,
         "rolled_back_to_revision": THE_REVISION_IT_ROLLED_BACK_TO,
         "rolled_back_to_history_id": THE_ENTRY_IT_ROLLED_BACK_TO,
-        "was_syncing_itself": was_syncing_itself,
+        "was_reconciling_itself": was_reconciling_itself,
         "written_at": to_iso(THE_MOMENT_ARGUS_WROTE)
     }
 
 
-def _the_wire_shape_of_a_scale_out(*, was_syncing_itself: bool) -> dict[str, Any]:
+def _the_wire_shape_of_a_scale_out(*, was_reconciling_itself: bool) -> dict[str, Any]:
     """One scale-out as the write tier reports it, before anything has read it."""
     return {
         "kind": A_RESIZE,
         "application": SOME_APPLICATION,
         "was_replicas": THE_COUNT_IT_WAS_RUNNING,
         "replicas_asked_for": THE_COUNT_IT_ASKED_FOR,
-        "was_syncing_itself": was_syncing_itself,
+        "was_reconciling_itself": was_reconciling_itself,
         "written_at": to_iso(THE_MOMENT_ARGUS_WROTE)
     }
 
@@ -720,10 +720,10 @@ def _it_restores_automated_sync_to(*, syncing: bool) -> Assertion[UndoDescriptor
                 f"sync policy to put back."
             )
 
-        if descriptor.was_syncing_itself != syncing:
+        if descriptor.was_reconciling_itself != syncing:
             raise AssertionError(
                 f"Expected the deployment's automated sync to be restored to "
-                f"[{syncing}], and it was [{descriptor.was_syncing_itself}]."
+                f"[{syncing}], and it was [{descriptor.was_reconciling_itself}]."
             )
 
         return True

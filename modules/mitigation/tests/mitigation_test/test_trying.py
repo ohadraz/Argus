@@ -218,7 +218,7 @@ WHAT_THE_ROLLBACK_LEFT = DeploymentRollbackUndo(
     application=SOME_APPLICATION,
     was_on_history_id=41,
     was_on_revision="0f1e2d3",
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 # A count somebody set since the plan, in the words the write tier refuses it
@@ -933,7 +933,7 @@ def test_whether_a_refuted_change_s_sync_came_back_travels_on_the_outcome(
     # name a stopped sync that was resumed.
     Scenario() \
         .given(
-            undo := _an_undo_answering(undone, automated_sync_put_back=sync_put_back)
+            undo := _an_undo_answering(undone, reconciliation_put_back=sync_put_back)
         ) \
         .when(
             lambda: take_action(
@@ -1859,12 +1859,12 @@ def _an_undo_that_restores(flag: str) -> MagicMock:
 
 
 def _an_undo_answering(outcome: Undone,
-                       *, automated_sync_put_back: bool | None = None) -> MagicMock:
+                       *, reconciliation_put_back: bool | None = None) -> MagicMock:
     """An undo that found this, about a change whose subject nothing reads."""
     undo: MagicMock = create_autospec(UndoChange, instance=True)
     undo.return_value = UndoAttempt(
         subject=DONT_CARE_FLAG, outcome=outcome, detail="dont care what it found",
-        automated_sync_put_back=automated_sync_put_back
+        reconciliation_put_back=reconciliation_put_back
     )
 
     return undo
@@ -2168,10 +2168,10 @@ def _whether_its_sync_came_back_is_carried_as(*, expected: bool | None) -> Asser
     """What the undo said of the sync Argus suspended, carried for the action's
     row, which keeps which half of a put-back came back."""
     def assertion(outcome: Outcome) -> bool:
-        if outcome.automated_sync_put_back is not expected:
+        if outcome.reconciliation_put_back is not expected:
             raise AssertionError(
                 f"Expected the outcome to carry whether its sync was put back as "
-                f"[{expected}], got [{outcome.automated_sync_put_back}]."
+                f"[{expected}], got [{outcome.reconciliation_put_back}]."
             )
 
         return True
@@ -2243,12 +2243,12 @@ def _a_rollback_of(application: str) -> RollBackDeployment:
 
 
 def _a_rollback_descriptor_for(application: str,
-                               *, was_syncing_itself: bool = True) -> DeploymentRollbackUndo:
+                               *, was_reconciling_itself: bool = True) -> DeploymentRollbackUndo:
     return DeploymentRollbackUndo(
         application=application,
         was_on_history_id=2,
         was_on_revision=THE_REVISION_IT_WAS_ON,
-        was_syncing_itself=was_syncing_itself
+        was_reconciling_itself=was_reconciling_itself
     )
 
 
@@ -2311,7 +2311,7 @@ def _a_resize_descriptor_for(application: str) -> ReplicaUndo:
         application=application,
         was_replicas=3,
         replicas_asked_for=6,
-        was_syncing_itself=True
+        was_reconciling_itself=True
     )
 
 

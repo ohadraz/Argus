@@ -357,25 +357,25 @@ def test_a_flag_plan_is_read_holding_no_run_dated_by_the_provider_and_changes_no
                      lambda: _a_rollback(), DeploymentRollbackUndo, id="roll_back_deployment"),
         pytest.param("restore_deployment", "descriptor", lambda: _a_rollback(),
                      lambda: DeploymentRestored(revision_put_back=True,
-                                                automated_sync_put_back=True),
+                                                reconciliation_put_back=True),
                      DeploymentRestored, id="restore_deployment"),
         pytest.param("scale_out", "planned", lambda: _a_plan_of(_a_scale_out()),
                      lambda: _a_scale_out(), ReplicaUndo, id="scale_out"),
         pytest.param("restore_replica_count", "descriptor", lambda: _a_scale_out(),
                      lambda: CapacityRestored(count_put_back=True,
-                                              automated_sync_put_back=True),
+                                              reconciliation_put_back=True),
                      CapacityRestored, id="restore_replica_count"),
         pytest.param("pin_autoscaler", "planned", lambda: _a_plan_of(_an_autoscaler_pin()),
                      lambda: _an_autoscaler_pin(), AutoscalerUndo, id="pin_autoscaler"),
         pytest.param("restore_autoscaler_floor", "descriptor", lambda: _an_autoscaler_pin(),
                      lambda: AutoscalingRestored(floor_put_back=True,
-                                                 automated_sync_put_back=True),
+                                                 reconciliation_put_back=True),
                      AutoscalingRestored, id="restore_autoscaler_floor"),
         pytest.param("pin_to_accelerator", "planned", lambda: _a_plan_of(_an_accelerator_pin()),
                      lambda: _an_accelerator_pin(), AcceleratorPinUndo, id="pin_to_accelerator"),
         pytest.param("restore_accelerator_pin", "descriptor", lambda: _an_accelerator_pin(),
                      lambda: AcceleratorPinRestored(pin_put_back=True,
-                                                    automated_sync_put_back=True),
+                                                    reconciliation_put_back=True),
                      AcceleratorPinRestored, id="restore_accelerator_pin")
     ]
 )
@@ -562,7 +562,7 @@ def _a_rollback() -> DeploymentRollbackUndo:
         was_on_revision=THE_REVISION_IT_WAS_ON,
         rolled_back_to_history_id=THE_ENTRY_ROLLED_BACK_TO,
         rolled_back_to_revision=THE_REVISION_ROLLED_BACK_TO,
-        was_syncing_itself=True
+        was_reconciling_itself=True
     )
 
 
@@ -573,19 +573,19 @@ def _a_rollback_plan() -> Planned[DeploymentRollbackUndo]:
 def _a_scale_out() -> ReplicaUndo:
     """A scale-out of `SOME_COUNT` to one doubling of it, that suspended sync."""
     return ReplicaUndo(application=SOME_APPLICATION, was_replicas=SOME_COUNT,
-                       replicas_asked_for=2 * SOME_COUNT, was_syncing_itself=True)
+                       replicas_asked_for=2 * SOME_COUNT, was_reconciling_itself=True)
 
 
 def _an_autoscaler_pin() -> AutoscalerUndo:
     """A pin of `SOME_FLOOR` to `SOME_CEILING`, that suspended sync."""
     return AutoscalerUndo(application=SOME_APPLICATION, was_min_replicas=SOME_FLOOR,
-                          min_replicas_asked_for=SOME_CEILING, was_syncing_itself=True)
+                          min_replicas_asked_for=SOME_CEILING, was_reconciling_itself=True)
 
 
 def _an_accelerator_pin() -> AcceleratorPinUndo:
     """A pin to `SOME_CARD` of pods held to none, that suspended sync."""
     return AcceleratorPinUndo(application=SOME_APPLICATION, was_pinned_to=None,
-                              pinned_to=SOME_CARD, was_syncing_itself=True)
+                              pinned_to=SOME_CARD, was_reconciling_itself=True)
 
 
 def _a_server(flags: Mock | None = None,

@@ -83,7 +83,7 @@ class TheWalksWrites(Protocol):
     def complete(self, incident_id: str, /, hypothesis_id: str, outcome: Verdict,
                  undo_descriptor: UndoDescriptor | None, *, performed: bool = True,
                  left_behind_known: bool, undone: Undone | None = None,
-                 automated_sync_put_back: bool | None = None) -> None:
+                 reconciliation_put_back: bool | None = None) -> None:
         """Records what came of a claimed action."""
         ...
 
@@ -104,9 +104,9 @@ class TheWalksWrites(Protocol):
         ...
 
     def record_undone(self, action_id: str, undone: Undone, /, *,
-                      automated_sync_put_back: bool | None = None) -> None:
+                      reconciliation_put_back: bool | None = None) -> None:
         """Records what putting an action's change back did, and whether it
-        left the sync Argus suspended as Argus found it."""
+        left the reconciliation Argus suspended as Argus found it."""
         ...
 
     def claim_fix(self, incident_id: str, fix: ClaimedFix, /, *,
@@ -163,11 +163,11 @@ class _OnAConnection:
     def complete(self, incident_id: str, /, hypothesis_id: str, outcome: Verdict,
                  undo_descriptor: UndoDescriptor | None, *, performed: bool = True,
                  left_behind_known: bool, undone: Undone | None = None,
-                 automated_sync_put_back: bool | None = None) -> None:
+                 reconciliation_put_back: bool | None = None) -> None:
         taken_actions.complete(self._conn, incident_id, hypothesis_id=hypothesis_id,
                                outcome=outcome, undo_descriptor=undo_descriptor,
                                performed=performed, left_behind_known=left_behind_known,
-                               undone=undone, automated_sync_put_back=automated_sync_put_back)
+                               undone=undone, reconciliation_put_back=reconciliation_put_back)
 
     def advance(self, incident_id: str, /, hypothesis_id: str, to: ActionProgress,
                 undo_descriptor: UndoDescriptor | None, *,
@@ -185,9 +185,9 @@ class _OnAConnection:
                                      because=because)
 
     def record_undone(self, action_id: str, undone: Undone, /, *,
-                      automated_sync_put_back: bool | None = None) -> None:
+                      reconciliation_put_back: bool | None = None) -> None:
         taken_actions.record_undone(self._conn, action_id, undone,
-                                    automated_sync_put_back=automated_sync_put_back)
+                                    reconciliation_put_back=reconciliation_put_back)
 
     def claim_fix(self, incident_id: str, fix: ClaimedFix, /, *,
                   at: datetime) -> ClaimedFix:

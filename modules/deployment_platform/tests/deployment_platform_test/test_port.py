@@ -510,7 +510,7 @@ def test_a_rollback_put_back_runs_what_it_left_and_syncs_itself_again() -> None:
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application()))) \
         .when(rolled_back_and_put_back) \
         .then(the_answer_was(_PutBack(
-            answered=DeploymentRestored(revision_put_back=True, automated_sync_put_back=True),
+            answered=DeploymentRestored(revision_put_back=True, reconciliation_put_back=True),
             holds=SOME_REVISION,
             syncing_itself=True
         )))
@@ -560,7 +560,7 @@ def test_a_scale_out_put_back_asks_for_the_count_it_found_and_syncs_itself_again
         )))) \
         .when(scaled_out_and_put_back) \
         .then(the_answer_was(_PutBack(
-            answered=CapacityRestored(count_put_back=True, automated_sync_put_back=True),
+            answered=CapacityRestored(count_put_back=True, reconciliation_put_back=True),
             holds=THE_COUNT_RUNNING,
             syncing_itself=True
         )))
@@ -616,7 +616,7 @@ def test_an_autoscaler_pin_put_back_lowers_the_floor_it_found_and_syncs_itself_a
         )))) \
         .when(pinned_and_put_back) \
         .then(the_answer_was(_PutBack(
-            answered=AutoscalingRestored(floor_put_back=True, automated_sync_put_back=True),
+            answered=AutoscalingRestored(floor_put_back=True, reconciliation_put_back=True),
             holds=BOUNDS_WITH_ROOM_UNDER_THE_CAP,
             syncing_itself=True
         )))
@@ -664,7 +664,7 @@ def test_a_pin_to_a_card_put_back_holds_the_pods_to_none_and_syncs_itself_again(
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(accelerator_pin=None)))) \
         .when(pinned_and_put_back) \
         .then(the_answer_was(_PutBack(
-            answered=AcceleratorPinRestored(pin_put_back=True, automated_sync_put_back=True),
+            answered=AcceleratorPinRestored(pin_put_back=True, reconciliation_put_back=True),
             holds=None,
             syncing_itself=True
         )))

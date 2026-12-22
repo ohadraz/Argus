@@ -70,7 +70,7 @@ SOME_ROLLBACK_PLAN = DeploymentRollbackUndo(
     was_on_revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72",
     rolled_back_to_revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3",
     rolled_back_to_history_id=SOME_ENTRY_IT_WAS_ON - 1,
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 # The plan as the claim keeps it: the rollback, and when the platform said what
 # it was worked out from.
@@ -730,7 +730,7 @@ def test_a_completed_action_keeps_whether_its_own_putting_back_restored_its_sync
                     at=DONT_CARE_INSTANT,
                     left_behind_known=True,
                     undone=Undone.NOT_ESTABLISHED,
-                    automated_sync_put_back=sync_put_back
+                    reconciliation_put_back=sync_put_back
                 )
             ) \
             .then(
@@ -797,7 +797,7 @@ def test_whether_the_cleanup_restored_a_change_s_sync_is_kept_on_its_row(
             ) \
             .when(
                 lambda: taken_actions.record_undone(conn, action_id, Undone.NOT_ESTABLISHED,
-                                                    automated_sync_put_back=sync_put_back)
+                                                    reconciliation_put_back=sync_put_back)
             ) \
             .then(all_of(
                 _what_was_undone_is_read_back_as(conn, incident_id, Undone.NOT_ESTABLISHED),
@@ -840,12 +840,12 @@ def test_a_sync_s_return_once_known_is_kept_and_any_answer_is_kept_over_none(
             .given(
                 calling(lambda: taken_actions.record_undone(
                     conn, action_id, Undone.NOT_ESTABLISHED,
-                    automated_sync_put_back=earlier_answer
+                    reconciliation_put_back=earlier_answer
                 ))
             ) \
             .when(
                 lambda: taken_actions.record_undone(conn, action_id, Undone.NOT_ESTABLISHED,
-                                                    automated_sync_put_back=later_answer)
+                                                    reconciliation_put_back=later_answer)
             ) \
             .then(
                 _whether_its_sync_came_back_is_read_back_as(conn, incident_id, expected=kept)
@@ -1453,7 +1453,7 @@ def test_a_completed_action_leaves_no_column_of_its_row_empty() -> None:
                     undo_descriptor=THE_ROLLBACK_AS_MADE,
                     left_behind_known=True,
                     undone=Undone.RESTORED,
-                    automated_sync_put_back=True
+                    reconciliation_put_back=True
                 )
             ) \
             .then(
@@ -1888,7 +1888,7 @@ def _whether_its_sync_came_back_is_read_back_as(conn: psycopg.Connection,
                                                 incident_id: str,
                                                 *, expected: bool | None) -> Assertion[object]:
     def assertion(_result: object) -> bool:
-        read_back = [action.automated_sync_put_back
+        read_back = [action.reconciliation_put_back
                      for action in taken_actions.get_by_incident(conn, incident_id)]
 
         if read_back != [expected]:

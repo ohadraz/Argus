@@ -116,7 +116,7 @@ def test_a_row_claimed_with_a_plan_reads_back_the_change_it_planned() -> None:
         was_on_revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72",
         rolled_back_to_revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3",
         rolled_back_to_history_id=SOME_ENTRY_IT_WAS_ON - 1,
-        was_syncing_itself=True
+        was_reconciling_itself=True
     )
     a_row = {
         **_a_row_whose_outcome_is(None),
@@ -127,7 +127,7 @@ def test_a_row_claimed_with_a_plan_reads_back_the_change_it_planned() -> None:
             "was_on_revision": some_plan.was_on_revision,
             "rolled_back_to_revision": some_plan.rolled_back_to_revision,
             "rolled_back_to_history_id": some_plan.rolled_back_to_history_id,
-            "was_syncing_itself": some_plan.was_syncing_itself,
+            "was_reconciling_itself": some_plan.was_reconciling_itself,
             "written_at": None
         },
         "since": to_iso(SOME_MOMENT_THE_STATE_WAS_READ)

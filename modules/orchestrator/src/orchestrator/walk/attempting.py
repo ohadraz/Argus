@@ -207,7 +207,7 @@ def the_attempt_recorded(state: IncidentState,
         # And which half of it came back, which the outcome alone cannot say
         # where it is not established. On the row and not the line: the line's
         # words already say which half remains.
-        automated_sync_put_back=result.automated_sync_put_back,
+        reconciliation_put_back=result.reconciliation_put_back,
         narrating=VerdictReached(
             incident_id=state.incident_id,
             hypothesis_id=in_hand.hypothesis.id,

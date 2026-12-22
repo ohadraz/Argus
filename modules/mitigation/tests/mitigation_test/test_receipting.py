@@ -81,7 +81,7 @@ SOME_ANSWER = "what the tier answered"
 # Something a member is handed that is a model - a plan, a way back - so the
 # receipt is seen to hold its JSON rather than itself.
 DONT_CARE_DESCRIPTOR = ReplicaUndo(application=DONT_CARE_SERVICE, was_replicas=2,
-                                   was_syncing_itself=True)
+                                   was_reconciling_itself=True)
 DONT_CARE_PLAN = a_plan_of(DONT_CARE_DESCRIPTOR)
 A_PLAN_AS_JSON = DONT_CARE_PLAN.model_dump(mode="json")
 A_DESCRIPTOR_AS_JSON = DONT_CARE_DESCRIPTOR.model_dump(mode="json")

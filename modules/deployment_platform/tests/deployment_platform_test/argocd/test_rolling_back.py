@@ -177,7 +177,7 @@ THE_SUSPENSION = DeploymentRollbackUndo(
     was_on_revision=THE_REVISION_RUNNING,
     rolled_back_to_revision=THE_REVISION_BEFORE_IT,
     rolled_back_to_history_id=THE_ENTRY_BEFORE_IT,
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 # Where the change under test logs its records.
@@ -345,10 +345,10 @@ def _argus_s_rollback_since_the_plan() -> DeploymentRecord:
                          made_by_argus=True)
 
 
-def _a_plan(*, was_syncing_itself: bool) -> Planned[DeploymentRollbackUndo]:
+def _a_plan(*, was_reconciling_itself: bool) -> Planned[DeploymentRollbackUndo]:
     """The plan for rolling the two deployments back, read at the platform's
     `SOME_PLATFORM_TIME`."""
-    return Planned(descriptor=_a_descriptor(was_syncing_itself=was_syncing_itself),
+    return Planned(descriptor=_a_descriptor(was_reconciling_itself=was_reconciling_itself),
                    since=SOME_PLATFORM_TIME)
 
 
@@ -485,7 +485,7 @@ def test_a_plan_returns_to_the_entry_before_the_one_running() -> None:
             was_on_revision=THE_REVISION_RUNNING,
             rolled_back_to_revision=THE_REVISION_BEFORE_IT,
             rolled_back_to_history_id=THE_ENTRY_BEFORE_IT,
-            was_syncing_itself=True
+            was_reconciling_itself=True
         )))
 
 
@@ -544,7 +544,7 @@ def test_a_plan_does_not_return_to_a_re_sync_of_the_revision_running() -> None:
             was_on_revision=THE_REVISION_RUNNING,
             rolled_back_to_revision=THE_REVISION_BEFORE_IT,
             rolled_back_to_history_id=history[0].history_id,
-            was_syncing_itself=True
+            was_reconciling_itself=True
         )))
 
 
@@ -566,7 +566,7 @@ def test_a_plan_returns_to_the_last_entry_of_the_run_before_the_one_running() ->
             was_on_revision=THE_REVISION_RUNNING,
             rolled_back_to_revision=THE_REVISION_BEFORE_IT,
             rolled_back_to_history_id=the_last_entry_of_the_run_before.history_id,
-            was_syncing_itself=True
+            was_reconciling_itself=True
         )))
 
 
@@ -684,7 +684,7 @@ def test_a_history_the_platform_would_not_give_is_known_to_have_changed_nothing(
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    ("was_syncing_itself", "syncing_itself", "marked_by", "operations", "something_landed"),
+    ("was_reconciling_itself", "syncing_itself", "marked_by", "operations", "something_landed"),
     [
         pytest.param(True, True, None, NO_SYNC_ASKED_OR_RUN, False, id="nothing-landed"),
         pytest.param(True, False, THIS_CLAIM, NO_SYNC_ASKED_OR_RUN, True,
@@ -699,7 +699,7 @@ def test_a_history_the_platform_would_not_give_is_known_to_have_changed_nothing(
     ]
 )
 def test_a_history_saying_a_time_that_is_not_one_is_refused_carrying_what_landed(
-    *, was_syncing_itself: bool, syncing_itself: bool, marked_by: str | None,
+    *, was_reconciling_itself: bool, syncing_itself: bool, marked_by: str | None,
     operations: SyncOperations, something_landed: bool
 ) -> None:
     # A history whose times cannot be read says nothing of what happened since
@@ -716,7 +716,7 @@ def test_a_history_saying_a_time_that_is_not_one_is_refused_carrying_what_landed
     )
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=was_syncing_itself)) \
+        .given(planned := _a_plan(was_reconciling_itself=was_reconciling_itself)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -764,7 +764,7 @@ def test_a_rollback_goes_to_the_entry_its_plan_names() -> None:
     platform = a_platform(history=live, syncing_itself=True)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(_it_rolled_back_to(platform, THE_ENTRY_BEFORE_IT))
 
@@ -776,7 +776,7 @@ def test_reconciliation_is_suspended_before_the_rollback_is_asked_for() -> None:
     platform = a_platform(syncing_itself=True)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _it_was_asked_in_order(platform, "suspend_sync", "roll_back"),
@@ -791,7 +791,7 @@ def test_an_application_nobody_was_reconciling_is_left_alone() -> None:
     platform = a_platform(syncing_itself=False)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=False)) \
+        .given(planned := _a_plan(was_reconciling_itself=False)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _the_sync_policy_was_not_touched(platform),
@@ -810,7 +810,7 @@ def test_a_rollback_argus_made_since_the_plan_is_answered_as_made() -> None:
                           marked_by=THIS_CLAIM)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _no_write_was_asked(platform),
@@ -832,7 +832,7 @@ def test_a_rollback_argus_made_in_the_plan_s_own_second_is_answered_as_made() ->
                           marked_by=THIS_CLAIM)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _no_write_was_asked(platform),
@@ -857,7 +857,7 @@ def test_a_rollback_argus_asked_for_that_the_platform_has_not_run_is_answered_as
                           ))
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _no_write_was_asked(platform),
@@ -877,7 +877,7 @@ def test_a_rollback_argus_s_sync_started_since_the_plan_is_answered_as_made(
                           operations=_a_run(phase, started_at=AFTER_THE_PLAN))
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _no_write_was_asked(platform),
@@ -895,7 +895,7 @@ def test_a_rollback_argus_s_sync_could_not_make_is_made_again(phase: SyncPhase) 
                           operations=_a_run(phase, started_at=AFTER_THE_PLAN))
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _the_sync_policy_was_not_touched(platform),
@@ -919,7 +919,7 @@ def test_a_sync_another_account_asked_for_still_being_run_is_a_change_since() ->
                           ))
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -941,7 +941,7 @@ def test_a_rollback_is_not_asked_while_the_platform_runs_a_sync_of_its_own() -> 
     platform = a_platform(syncing_itself=True, operations=THE_PLATFORM_MID_SYNC)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -963,7 +963,7 @@ def test_a_rollback_re_asked_mid_sync_still_carries_the_suspension_it_made() -> 
                           operations=THE_PLATFORM_MID_SYNC)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -984,7 +984,7 @@ def test_a_rollback_whose_sync_somebody_is_terminating_is_a_change_since() -> No
     platform = _a_platform_terminating_this_rollback()
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1004,7 +1004,7 @@ def test_a_rollback_whose_sync_somebody_terminated_is_a_change_since() -> None:
     platform = _a_platform_where_somebody_terminated_this_rollback()
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1036,7 +1036,7 @@ def test_a_sync_another_account_started_since_the_plan_is_a_change_since(
                           ))
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1072,7 +1072,7 @@ def test_a_rollback_under_way_when_somebody_deployed_is_said_performed(
                           marked_by=THIS_CLAIM, operations=this_rollback_under_way)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1107,7 +1107,7 @@ def test_a_plan_the_module_s_own_rule_does_not_give_is_refused_by_the_write(
     # before the sync switch is touched.
     platform = a_platform(syncing_itself=True)
     off_the_rule = Planned[DeploymentRollbackUndo](
-        descriptor=_a_descriptor(was_syncing_itself=True).model_copy(
+        descriptor=_a_descriptor(was_reconciling_itself=True).model_copy(
             update=a_plan_the_rule_does_not_give
         ),
         since=SOME_PLATFORM_TIME
@@ -1135,7 +1135,7 @@ def test_a_rollback_with_no_account_to_look_for_is_made_where_nobody_named_deplo
     platform = a_platform(syncing_itself=True)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, NO_ACCOUNT)) \
         .then(all_of(
             _it_was_asked_in_order(platform, "suspend_sync", "roll_back"),
@@ -1155,7 +1155,7 @@ def test_a_rollback_with_no_account_to_look_for_is_unanswerable_once_somebody_na
     ], syncing_itself=False, marked_by=THIS_CLAIM)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, NO_ACCOUNT)
         )) \
@@ -1178,7 +1178,7 @@ def test_a_rollback_with_no_account_to_look_for_is_unanswerable_once_somebody_na
                                             made_by_argus=None))
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, NO_ACCOUNT)
         )) \
@@ -1205,7 +1205,7 @@ def test_a_rollback_with_no_account_to_look_for_is_made_past_a_named_sync_from_b
     ))
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, NO_ACCOUNT)) \
         .then(all_of(
             _it_was_asked_in_order(platform, "suspend_sync", "roll_back"),
@@ -1228,7 +1228,7 @@ def test_the_revision_rolled_back_to_reached_other_than_by_this_rollback_is_a_ch
                           marked_by=THIS_CLAIM)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1255,7 +1255,7 @@ def test_argus_s_rollback_since_undone_by_somebody_is_not_made_again() -> None:
                           marked_by=THIS_CLAIM)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1281,7 +1281,7 @@ def test_a_revision_somebody_deployed_under_this_action_s_suspension_leaves_the_
                           marked_by=THIS_CLAIM)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1304,7 +1304,7 @@ def test_a_re_sync_of_the_revision_the_plan_found_is_not_a_change_since() -> Non
     platform = a_platform(history=[*_two_deployments(), re_synced], syncing_itself=True)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _it_was_asked_in_order(platform, "suspend_sync", "roll_back"),
@@ -1323,7 +1323,7 @@ def test_a_revision_somebody_deployed_since_the_plan_is_not_rolled_back() -> Non
     platform = a_platform(history=[*_two_deployments(), somebody_s], syncing_itself=True)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1353,7 +1353,7 @@ def test_a_person_s_deploy_since_the_plan_is_a_change_since_even_back_at_the_rev
                           syncing_itself=True)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1367,10 +1367,10 @@ def test_a_person_s_deploy_since_the_plan_is_a_change_since_even_back_at_the_rev
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("was_syncing_itself", "syncing_now", "marked_by"),
+@pytest.mark.parametrize(("was_reconciling_itself", "syncing_now", "marked_by"),
                          EVERY_WAY_THE_SYNC_CHANGED_SINCE)
 def test_a_sync_switch_changed_since_the_plan_refuses_the_rollback(
-    *, was_syncing_itself: bool, syncing_now: bool, marked_by: str | None
+    *, was_reconciling_itself: bool, syncing_now: bool, marked_by: str | None
 ) -> None:
     # Somebody's switch, every way: suspending what they turned on - or turned
     # back on after this action suspended it - or rolling back under a
@@ -1380,7 +1380,7 @@ def test_a_sync_switch_changed_since_the_plan_refuses_the_rollback(
     platform = a_platform(syncing_itself=syncing_now, marked_by=marked_by)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=was_syncing_itself)) \
+        .given(planned := _a_plan(was_reconciling_itself=was_reconciling_itself)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1402,7 +1402,7 @@ def test_a_suspension_carrying_this_action_s_own_mark_is_rolled_back_under() -> 
     platform = a_platform(syncing_itself=False, marked_by=THIS_CLAIM)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _the_sync_policy_was_not_touched(platform),
@@ -1422,7 +1422,7 @@ def test_a_rollback_that_could_not_read_the_platform_writes_nothing(read: str) -
     )
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1440,7 +1440,7 @@ def test_a_platform_that_will_not_answer_is_not_reported_as_rolled_back() -> Non
     platform.roll_back.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1454,7 +1454,7 @@ def test_the_suspension_a_rollback_makes_carries_its_actions_mark() -> None:
     platform = a_platform(syncing_itself=True)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(every_write_carried(platform, "suspend_sync", SOME_MARK))
 
@@ -1466,7 +1466,7 @@ def test_turning_reconciliation_back_on_carries_the_restores_mark() -> None:
     platform = a_platform_as_the_rollback_left_it()
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(every_write_carried(platform, "resume_sync", SOME_MARK))
 
@@ -1476,7 +1476,7 @@ def test_restoring_puts_back_the_entry_that_was_running() -> None:
     platform = a_platform_as_the_rollback_left_it()
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _it_rolled_back_to(platform, THE_ENTRY_RUNNING),
@@ -1491,7 +1491,7 @@ def test_restoring_turns_reconciliation_back_on_after_the_revision() -> None:
     platform = a_platform_as_the_rollback_left_it()
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(_it_was_asked_in_order(platform, "roll_back", "resume_sync"))
 
@@ -1503,7 +1503,7 @@ def test_restoring_leaves_reconciliation_off_where_argus_found_it_off() -> None:
     platform = a_platform_as_the_rollback_left_it()
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=False)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=False)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _the_sync_policy_was_not_touched(platform),
@@ -1519,7 +1519,7 @@ def test_a_restore_that_only_managed_the_revision_says_so() -> None:
     platform.resume_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(_it_reports_restored(revision=True, automated_sync=False))
 
@@ -1531,7 +1531,7 @@ def test_a_restore_that_could_not_reach_the_platform_at_all_says_so() -> None:
     platform.resume_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(_it_reports_restored(revision=False, automated_sync=False))
 
@@ -1543,7 +1543,7 @@ def test_a_rollback_still_argus_s_is_put_back_and_said_to_be_nobody_else_s() -> 
     platform = a_platform_as_the_rollback_left_it()
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _it_rolled_back_to(platform, THE_ENTRY_RUNNING),
@@ -1560,7 +1560,7 @@ def test_the_images_running_are_compared_with_those_of_the_revision_rolled_back_
     platform = a_platform_as_the_rollback_left_it()
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(_the_images_were_read_at(platform, THE_REVISION_BEFORE_IT))
 
@@ -1576,7 +1576,7 @@ def test_a_deployment_already_back_on_its_revision_is_not_rolled_back_again() ->
     platform = a_platform_as_the_rollback_left_it(newest=already_back)
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _it_did_not_roll_back(platform),
@@ -1617,7 +1617,7 @@ def test_a_put_back_argus_already_asked_for_is_not_asked_again(
     platform = a_platform_as_the_rollback_left_it(operations=a_put_back_under_way)
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _it_did_not_roll_back(platform),
@@ -1638,7 +1638,7 @@ def test_a_put_back_somebody_terminated_is_left_as_they_set_it(phase: SyncPhase)
     ))
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1656,7 +1656,7 @@ def test_a_restore_while_somebody_is_terminating_argus_s_rollback_leaves_it_as_t
     platform = _a_platform_terminating_this_rollback()
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1673,7 +1673,7 @@ def test_a_restore_is_not_asked_while_the_platform_runs_a_sync_of_its_own() -> N
     platform = a_platform_as_the_rollback_left_it(operations=THE_PLATFORM_MID_SYNC)
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1699,7 +1699,7 @@ def test_a_restore_is_not_asked_while_argus_s_own_rollback_is_still_being_run() 
                           ))
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1720,7 +1720,7 @@ def test_a_sync_somebody_else_asked_for_still_being_run_is_left_to_them() -> Non
     ))
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1738,7 +1738,7 @@ def test_a_revision_somebody_deployed_since_is_left_as_they_set_it() -> None:
     platform = a_platform_as_the_rollback_left_it(newest=somebody_s)
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1755,7 +1755,7 @@ def test_the_revision_argus_rolled_back_to_deployed_again_by_somebody_else_is_th
     platform = a_platform_as_the_rollback_left_it(newest=somebody_s)
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1772,7 +1772,7 @@ def test_an_image_set_by_hand_since_is_left_as_it_was_set() -> None:
     )
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1794,7 +1794,7 @@ def test_a_deployment_back_on_its_revision_running_an_image_set_by_hand_is_left_
     )
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1808,7 +1808,7 @@ def test_a_rollback_recorded_without_the_revision_it_went_to_is_not_written_over
     # the newest entry is cannot be asked without it, so the restore answers as
     # a read that never came back does: nothing written, neither half back,
     # nothing found.
-    from_before = _a_descriptor(was_syncing_itself=True).model_copy(
+    from_before = _a_descriptor(was_reconciling_itself=True).model_copy(
         update={"rolled_back_to_revision": None}
     )
     platform = a_platform_as_the_rollback_left_it()
@@ -1832,7 +1832,7 @@ def test_a_rollback_put_back_with_no_account_to_look_for_is_not_written_over() -
     platform = a_platform_as_the_rollback_left_it(_as_told_with_no_account(_argus_s_rollback()))
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, NO_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1844,7 +1844,7 @@ def test_a_rollback_put_back_with_no_account_to_look_for_is_not_written_over() -
 @pytest.mark.unit
 @pytest.mark.parametrize("a_platform_somebody_changed", EVERY_WAY_A_ROLLBACK_BECOMES_SOMEBODY_S)
 @pytest.mark.parametrize(
-    ("was_syncing_itself", "syncing_now", "still_suspended"),
+    ("was_reconciling_itself", "syncing_now", "still_suspended"),
     [
         pytest.param(True, False, True, id="argus-suspended-it-and-it-is-still-off"),
         pytest.param(True, True, False, id="somebody-turned-it-back-on"),
@@ -1853,7 +1853,7 @@ def test_a_rollback_put_back_with_no_account_to_look_for_is_not_written_over() -
 )
 def test_a_rollback_left_as_somebody_set_it_says_whether_argus_s_suspension_still_stands(
     a_platform_somebody_changed: Callable[[bool], Any],
-    *, was_syncing_itself: bool, syncing_now: bool, still_suspended: bool
+    *, was_reconciling_itself: bool, syncing_now: bool, still_suspended: bool
 ) -> None:
     # Read from the platform, because only it knows: a person who reverted in
     # git and turned sync back on has ended Argus's suspension themselves, and
@@ -1861,7 +1861,7 @@ def test_a_rollback_left_as_somebody_set_it_says_whether_argus_s_suspension_stil
     platform = a_platform_somebody_changed(syncing_now)
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=was_syncing_itself)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1880,7 +1880,7 @@ def test_a_restore_that_could_not_read_whose_the_rollback_is_writes_nothing(read
     getattr(platform, read).side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1902,7 +1902,7 @@ def test_a_restore_that_could_not_read_whether_sync_is_back_on_writes_nothing(
     platform.is_syncing_itself.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -1920,7 +1920,7 @@ def test_a_platform_unavailable_when_sync_is_suspended_is_reported_as_unreachabl
                                                             known_not_applied=True)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1938,7 +1938,7 @@ def test_a_platform_that_died_before_a_rollback_that_changed_nothing_is_unreacha
     )
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=False)) \
+        .given(planned := _a_plan(was_reconciling_itself=False)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1963,7 +1963,7 @@ def test_a_rollback_that_left_sync_suspended_says_so_and_still_reports_the_platf
     )
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -1983,7 +1983,7 @@ def test_a_suspension_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
     )
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -2005,7 +2005,7 @@ def test_a_rollback_rejected_after_sync_was_suspended_says_the_suspension_is_lef
                                                      known_not_applied=True)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -2026,7 +2026,7 @@ def test_a_rollback_whose_answer_was_lost_carries_the_suspension_and_no_more() -
     )
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -2046,7 +2046,7 @@ def test_a_platform_that_answered_and_refused_is_not_reported_as_unreachable() -
     platform.roll_back.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=False)) \
+        .given(planned := _a_plan(was_reconciling_itself=False)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -2061,7 +2061,7 @@ def test_a_rollback_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     Scenario() \
         .given(
             calling(lambda: caplog.set_level(logging.INFO)),
-            planned := _a_plan(was_syncing_itself=True)
+            planned := _a_plan(was_reconciling_itself=True)
         ) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(
@@ -2083,7 +2083,7 @@ def test_a_rollback_refused_after_sync_was_suspended_is_logged_as_a_warning(
     platform.roll_back.side_effect = PlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(
             lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)
         )) \
@@ -2103,7 +2103,7 @@ def test_a_complete_restore_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     Scenario() \
         .given(
             calling(lambda: caplog.set_level(logging.INFO)),
-            descriptor := _a_descriptor(was_syncing_itself=True)
+            descriptor := _a_descriptor(was_reconciling_itself=True)
         ) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(
@@ -2123,14 +2123,14 @@ def test_a_restore_that_only_managed_the_revision_is_logged_as_a_warning(
     platform.resume_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "deployment not fully restored",
                                   values={"application": SOME_APPLICATION,
                                           "revision_put_back": True,
-                                          "automated_sync_put_back": False})
+                                          "reconciliation_put_back": False})
         )
 
 
@@ -2144,7 +2144,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
     platform.resume_sync.side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
-        .given(descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.ERROR,
@@ -2193,7 +2193,7 @@ def _it_is_not_reported_as_an_unreachable_platform() -> Assertion[Exception | No
     return assertion
 
 
-def _a_descriptor(*, was_syncing_itself: bool) -> DeploymentRollbackUndo:
+def _a_descriptor(*, was_reconciling_itself: bool) -> DeploymentRollbackUndo:
     """The plan for rolling the two deployments back: from the one running to
     the one before it - which is also the record a restore puts back from."""
     return DeploymentRollbackUndo(
@@ -2202,7 +2202,7 @@ def _a_descriptor(*, was_syncing_itself: bool) -> DeploymentRollbackUndo:
         was_on_revision=THE_REVISION_RUNNING,
         rolled_back_to_revision=THE_REVISION_BEFORE_IT,
         rolled_back_to_history_id=THE_ENTRY_BEFORE_IT,
-        was_syncing_itself=was_syncing_itself
+        was_reconciling_itself=was_reconciling_itself
     )
 
 
@@ -2255,10 +2255,10 @@ def _it_answered_with(expected: DeploymentRollbackUndo) -> Assertion[DeploymentR
 
 def _the_plan_records_sync_was(*, syncing: bool) -> Assertion[Planned[DeploymentRollbackUndo]]:
     def assertion(planned: Planned[DeploymentRollbackUndo]) -> bool:
-        if planned.descriptor.was_syncing_itself is not syncing:
+        if planned.descriptor.was_reconciling_itself is not syncing:
             raise AssertionError(
                 f"Expected the plan to record reconciliation as [{syncing}], and it "
-                f"recorded [{planned.descriptor.was_syncing_itself}]."
+                f"recorded [{planned.descriptor.was_reconciling_itself}]."
             )
 
         return True
@@ -2411,12 +2411,12 @@ def _it_reports_restored(*, revision: bool,
                          automated_sync: bool) -> Assertion[DeploymentRestored]:
     def assertion(restored: DeploymentRestored) -> bool:
         if (restored.revision_put_back,
-                restored.automated_sync_put_back) != (revision, automated_sync):
+                restored.reconciliation_put_back) != (revision, automated_sync):
             raise AssertionError(
                 f"Expected a restore reporting revision={revision} "
                 f"automated_sync={automated_sync}, and it reported "
                 f"revision={restored.revision_put_back} "
-                f"automated_sync={restored.automated_sync_put_back}."
+                f"automated_sync={restored.reconciliation_put_back}."
             )
 
         return True
@@ -2462,7 +2462,7 @@ def test_a_rollback_made_is_answered_dated_by_the_platform_s_answer_to_it() -> N
     platform.roll_back.return_value = THE_MOMENT_THE_PLATFORM_ANSWERED
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(
             _it_answered_with(_dated(planned.descriptor, THE_MOMENT_THE_PLATFORM_ANSWERED))
@@ -2477,7 +2477,7 @@ def test_a_rollback_whose_answer_said_no_moment_is_answered_undated() -> None:
     platform.roll_back.return_value = None
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(
             _it_answered_with(_dated(planned.descriptor, None))
@@ -2529,7 +2529,7 @@ def test_a_rollback_whose_newest_entry_is_argus_s_and_runs_its_images_stands_as_
     platform = a_platform_as_the_rollback_left_it()
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
         .then(_it_stands(RollbackStanding.STILL_ARGUS_S))
 
@@ -2542,7 +2542,7 @@ def test_a_deployment_back_on_the_revision_argus_found_stands_as_already_back() 
     )
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
         .then(_it_stands(RollbackStanding.ALREADY_BACK))
 
@@ -2552,7 +2552,7 @@ def test_the_platform_in_a_sync_of_its_own_stands_as_mid_sync() -> None:
     platform = a_platform_as_the_rollback_left_it(operations=THE_PLATFORM_MID_SYNC)
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
         .then(_it_stands(RollbackStanding.MID_SYNC))
 
@@ -2568,7 +2568,7 @@ def test_argus_s_own_rollback_not_yet_in_the_history_stands_as_under_way(
     platform = _a_platform_mid_way_through_argus_s_rollback(under_way)
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
         .then(_it_stands(RollbackStanding.UNDER_WAY))
 
@@ -2582,7 +2582,7 @@ def test_argus_s_own_rollback_somebody_is_terminating_is_said_as_what_was_found(
     platform = _a_platform_terminating_this_rollback()
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
         .then(_it_was_found_somebody_s(THE_REVISION_BEFORE_IT))
 
@@ -2595,7 +2595,7 @@ def test_argus_s_own_rollback_somebody_terminated_is_said_as_what_was_found() ->
     platform = _a_platform_where_somebody_terminated_this_rollback()
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
         .then(_it_was_found_somebody_s(THE_REVISION_BEFORE_IT))
 
@@ -2615,7 +2615,7 @@ def test_argus_s_rollback_asked_again_after_a_terminated_run_stands_as_under_way
     ))
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
         .then(_it_stands(RollbackStanding.UNDER_WAY))
 
@@ -2631,7 +2631,7 @@ def test_a_put_back_somebody_terminated_is_said_as_what_was_found(phase: SyncPha
     ))
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
         .then(_it_was_found_somebody_s(THE_REVISION_RUNNING))
 
@@ -2644,7 +2644,7 @@ def test_a_revision_somebody_deployed_since_is_said_as_what_was_found() -> None:
     )
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
         .then(_it_was_found_somebody_s(A_REVISION_SOMEBODY_ELSE_DEPLOYED, SOME_PERSON))
 
@@ -2658,7 +2658,7 @@ def test_images_set_by_hand_on_argus_s_entry_are_said_as_what_was_found() -> Non
     )
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
         .then(_it_was_found_somebody_s(AN_IMAGE_SET_BY_HAND))
 
@@ -2672,7 +2672,7 @@ def test_a_sync_somebody_else_asked_for_still_being_run_is_said_as_what_was_foun
     ))
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
         .then(_it_was_found_somebody_s(A_REVISION_SOMEBODY_ELSE_DEPLOYED, SOME_PERSON))
 
@@ -2686,7 +2686,7 @@ def test_the_check_raises_where_a_read_never_came_back(read: str) -> None:
     getattr(platform, read).side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(attempting(lambda: what_became_of_the_rollback(a_descriptor, platform))) \
         .then(an_error_was_raised(PlatformUnreachable))
 
@@ -2704,7 +2704,7 @@ def test_a_restore_while_argus_s_own_rollback_is_under_way_writes_nothing(
     platform = _a_platform_mid_way_through_argus_s_rollback(under_way)
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: restore_deployment(a_descriptor, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             _nothing_was_written(platform),
@@ -2714,15 +2714,15 @@ def test_a_restore_while_argus_s_own_rollback_is_under_way_writes_nothing(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("was_syncing_itself", [True, False],
+@pytest.mark.parametrize("was_reconciling_itself", [True, False],
                          ids=["argus-suspended-the-sync", "the-sync-was-already-off"])
-def test_a_rollback_as_argus_left_it_is_still_argus_s(*, was_syncing_itself: bool) -> None:
+def test_a_rollback_as_argus_left_it_is_still_argus_s(*, was_reconciling_itself: bool) -> None:
     # Argus's entry, running its images, and the platform not reconciling the
     # application - suspended by the rollback, or off as it was found.
     platform = a_platform_as_the_rollback_left_it()
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=was_syncing_itself)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(it_is_still_argus_s())
 
@@ -2738,17 +2738,17 @@ def test_whose_an_entry_is_is_the_platform_s_to_say_whatever_case_names_the_acco
     )
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(it_is_still_argus_s())
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("was_syncing_itself", [True, False],
+@pytest.mark.parametrize("was_reconciling_itself", [True, False],
                          ids=["somebody-resumed-what-argus-suspended",
                               "somebody-turned-on-a-sync-found-off"])
 def test_a_rollback_the_platform_reconciles_again_is_a_change_since(
-    *, was_syncing_itself: bool
+    *, was_reconciling_itself: bool
 ) -> None:
     # Argus's entry is still the newest, and the platform is reconciling the
     # application: it re-applies git at its next pass, so the rollback is not
@@ -2756,7 +2756,7 @@ def test_a_rollback_the_platform_reconciles_again_is_a_change_since(
     platform = a_platform_as_the_rollback_left_it(syncing_itself=True)
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=was_syncing_itself)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(it_was_changed_since())
 
@@ -2769,7 +2769,7 @@ def test_argus_s_own_rollback_somebody_is_terminating_is_a_change_since() -> Non
     platform = _a_platform_terminating_this_rollback()
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(it_was_changed_since())
 
@@ -2782,7 +2782,7 @@ def test_argus_s_own_rollback_somebody_terminated_is_somebody_s_change_since() -
     platform = _a_platform_where_somebody_terminated_this_rollback()
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             it_was_changed_since(f"[{THE_REVISION_BEFORE_IT}]"),
@@ -2802,7 +2802,7 @@ def test_a_rollback_whose_newest_entry_is_argus_s_at_another_revision_is_nobody_
     )
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(nobody_can_say(ARGUS_S_ACCOUNT_ELSEWHERE, f"[{AN_OLDER_REVISION}]"))
 
@@ -2818,7 +2818,7 @@ def test_argus_s_own_rollback_still_under_way_is_still_argus_s(
     platform = _a_platform_mid_way_through_argus_s_rollback(under_way)
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(it_is_still_argus_s())
 
@@ -2832,7 +2832,7 @@ def test_a_deployment_already_back_where_argus_found_it_is_a_change_since() -> N
     )
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(it_was_changed_since(f"[{THE_REVISION_RUNNING}]"))
 
@@ -2847,7 +2847,7 @@ def test_a_rollback_somebody_changed_since_is_a_change_since(
     platform = a_platform_somebody_changed(syncing_now)
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(it_was_changed_since())
 
@@ -2861,7 +2861,7 @@ def test_a_rollback_while_the_platform_runs_a_sync_of_its_own_is_a_change_since(
                                                   syncing_itself=True)
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(it_was_changed_since())
 
@@ -2874,7 +2874,7 @@ def test_a_rollback_whose_platform_could_not_be_read_is_nobody_s_to_say(read: st
     getattr(platform, read).side_effect = PlatformUnreachable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(nobody_can_say())
 
@@ -2886,7 +2886,7 @@ def test_a_rollback_recorded_without_the_revision_it_went_to_is_nobody_s_to_say(
     platform = a_platform_as_the_rollback_left_it()
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True).model_copy(
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True).model_copy(
             update={"rolled_back_to_revision": None})) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(nobody_can_say())
@@ -2899,7 +2899,7 @@ def test_a_rollback_with_no_account_to_look_for_is_nobody_s_to_say() -> None:
     platform = a_platform_as_the_rollback_left_it(_as_told_with_no_account(_argus_s_rollback()))
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, NO_ACCOUNT)) \
         .then(nobody_can_say())
 
@@ -2925,7 +2925,7 @@ def test_asking_whether_a_rollback_is_still_argus_s_writes_nothing(
     platform = a_platform_found()
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(_no_write_was_asked(platform))
 
@@ -2972,7 +2972,7 @@ def test_argus_s_sync_to_another_revision_stands_as_mid_sync() -> None:
     ))
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: what_became_of_the_rollback(a_descriptor, platform)) \
         .then(_it_stands(RollbackStanding.MID_SYNC))
 
@@ -2989,7 +2989,7 @@ def test_argus_s_sync_to_another_revision_is_nobody_s_to_say() -> None:
     ))
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(nobody_can_say())
 
@@ -3009,7 +3009,7 @@ def test_a_rollback_whose_run_failed_is_a_change_since_saying_so(phase: SyncPhas
     ))
 
     Scenario() \
-        .given(a_descriptor := _a_descriptor(was_syncing_itself=True)) \
+        .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(it_was_changed_since(THE_RUN_FAILED))
 
@@ -3032,7 +3032,7 @@ def test_a_rollback_argus_made_since_the_plan_is_found_made_and_dated_by_its_ent
                           syncing_itself=False, marked_by=THIS_CLAIM, operations=operations)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: whether_it_was_made(planned, platform, THIS_CLAIM, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             it_was_made(_dated(planned.descriptor, AFTER_THE_PLAN), made_at=AFTER_THE_PLAN),
@@ -3051,7 +3051,7 @@ def test_a_rollback_argus_s_run_started_since_the_plan_is_found_made_and_dated_b
                           operations=_a_run(phase, started_at=AFTER_THE_PLAN))
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: whether_it_was_made(planned, platform, THIS_CLAIM, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             it_was_made(_dated(planned.descriptor, AFTER_THE_PLAN), made_at=AFTER_THE_PLAN),
@@ -3074,7 +3074,7 @@ def test_a_rollback_argus_asked_for_that_has_not_started_is_found_made_with_no_m
                           ))
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: whether_it_was_made(planned, platform, THIS_CLAIM, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             it_was_made(planned.descriptor, made_at=no_moment),
@@ -3091,7 +3091,7 @@ def test_a_rollback_nothing_of_which_landed_has_nothing_landed_and_nothing_left(
     platform = a_platform(syncing_itself=True)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: whether_it_was_made(planned, platform, THIS_CLAIM, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             nothing_landed(left_behind=no_suspension),
@@ -3107,7 +3107,7 @@ def test_a_rollback_planned_with_sync_off_nothing_of_which_landed_leaves_nothing
     platform = a_platform(syncing_itself=False)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=False)) \
+        .given(planned := _a_plan(was_reconciling_itself=False)) \
         .when(lambda: whether_it_was_made(planned, platform, THIS_CLAIM, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             nothing_landed(left_behind=no_suspension),
@@ -3124,7 +3124,7 @@ def test_a_rollback_whose_suspension_alone_landed_has_nothing_landed_carrying_it
     platform = a_platform(syncing_itself=False, marked_by=THIS_CLAIM)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: whether_it_was_made(planned, platform, THIS_CLAIM, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             nothing_landed(left_behind=planned.descriptor),
@@ -3144,7 +3144,7 @@ def test_a_rollback_whose_run_failed_of_itself_has_nothing_landed_carrying_the_s
                           operations=_a_run(phase, started_at=AFTER_THE_PLAN))
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(lambda: whether_it_was_made(planned, platform, THIS_CLAIM, SOME_ARGUS_ACCOUNT)) \
         .then(all_of(
             nothing_landed(left_behind=planned.descriptor),
@@ -3186,7 +3186,7 @@ def test_a_rollback_changed_since_its_plan_is_refused_as_the_write_refuses_it(
     platform = a_platform_changed_since()
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(lambda: whether_it_was_made(planned, platform, THIS_CLAIM,
                                                      SOME_ARGUS_ACCOUNT))) \
         .then(all_of(
@@ -3210,7 +3210,7 @@ def test_a_rollback_whose_platform_could_not_be_read_is_refused_as_the_write_ref
     )
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(lambda: whether_it_was_made(planned, platform, THIS_CLAIM,
                                                      SOME_ARGUS_ACCOUNT))) \
         .then(all_of(
@@ -3241,7 +3241,7 @@ def test_a_rollback_nobody_can_answer_for_is_refused_as_the_write_refuses_it(
     platform = a_platform_nobody_can_answer_for()
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(lambda: whether_it_was_made(planned, platform, THIS_CLAIM,
                                                      SOME_ARGUS_ACCOUNT))) \
         .then(all_of(
@@ -3265,7 +3265,7 @@ def test_a_rollback_with_no_account_to_look_for_is_refused_as_the_write_refuses_
                           syncing_itself=False, marked_by=THIS_CLAIM)
 
     Scenario() \
-        .given(planned := _a_plan(was_syncing_itself=True)) \
+        .given(planned := _a_plan(was_reconciling_itself=True)) \
         .when(attempting(lambda: whether_it_was_made(planned, platform, THIS_CLAIM,
                                                      NO_ACCOUNT))) \
         .then(all_of(

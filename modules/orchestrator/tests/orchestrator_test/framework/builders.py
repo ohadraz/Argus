@@ -480,7 +480,7 @@ def the_action_came_back(take: MagicMock,
                          not_performed_because: str | None = None,
                          undone: Undone | None = None,
                          undone_detail: str | None = None,
-                         automated_sync_put_back: bool | None = None) -> None:
+                         reconciliation_put_back: bool | None = None) -> None:
     """The agent answers with `verdict` - telling of the change as it makes it,
     as the real one does, wherever the action was performed."""
     outcome = Outcome(verdict=verdict,
@@ -493,7 +493,7 @@ def the_action_came_back(take: MagicMock,
                       not_performed_because=not_performed_because,
                       undone=undone,
                       undone_detail=undone_detail,
-                      automated_sync_put_back=automated_sync_put_back)
+                      reconciliation_put_back=reconciliation_put_back)
 
     def taking(dont_care_admitted: Admitted[Action], /, **keywords: object) -> Outcome:
         change_made = cast(ChangeMade, keywords["change_made"])
@@ -632,17 +632,17 @@ def a_plan_of(action: Action) -> Planned[Any]:
             descriptor = DeploymentRollbackUndo(
                 application=action.application, was_on_history_id=7, was_on_revision="b2",
                 rolled_back_to_revision="a1", rolled_back_to_history_id=6,
-                was_syncing_itself=True)
+                was_reconciling_itself=True)
         case ScaleOut():
             descriptor = ReplicaUndo(application=action.application, was_replicas=3,
-                                     replicas_asked_for=6, was_syncing_itself=True)
+                                     replicas_asked_for=6, was_reconciling_itself=True)
         case PinAutoscaler():
             descriptor = AutoscalerUndo(application=action.application, was_min_replicas=2,
-                                        min_replicas_asked_for=8, was_syncing_itself=True)
+                                        min_replicas_asked_for=8, was_reconciling_itself=True)
         case PinToAccelerator():
             descriptor = AcceleratorPinUndo(application=action.application,
                                             was_pinned_to=None, pinned_to=action.accelerator,
-                                            was_syncing_itself=True)
+                                            was_reconciling_itself=True)
         case _:
             raise AssertionError(f"Expected an action that plans, got [{action}].")
 

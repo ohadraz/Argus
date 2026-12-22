@@ -205,7 +205,7 @@ class Records:
         performed: bool = True,
         left_behind_known: bool,
         undone: Undone | None = None,
-        automated_sync_put_back: bool | None = None
+        reconciliation_put_back: bool | None = None
     ) -> None:
         """Records what came of the action, and says so, in one write.
 
@@ -224,7 +224,7 @@ class Records:
                 performed=performed,
                 left_behind_known=left_behind_known,
                 undone=undone,
-                automated_sync_put_back=automated_sync_put_back
+                reconciliation_put_back=reconciliation_put_back
             )
             publish_beside(conn, narrating, self._publisher_for(conn))
 

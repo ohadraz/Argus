@@ -716,7 +716,7 @@ def test_the_action_row_keeps_whether_putting_it_back_restored_its_sync(
                                                  ),
                                                  undone=Undone.NOT_ESTABLISHED,
                                                  undone_detail=dont_care_what_it_said,
-                                                 automated_sync_put_back=sync_put_back)),
+                                                 reconciliation_put_back=sync_put_back)),
             an_action_taking_incident := a_mitigating_incident(
                 proposing=an_action_with_an_undo_descriptor(),
                 about=a_determined_hypothesis(a_random_id())
@@ -1846,7 +1846,7 @@ def _planning_answering(answer: Planned[Any] | Outcome | None,
 
 def _a_scale_out_of_three() -> ReplicaUndo:
     return ReplicaUndo(application=SOME_APPLICATION, was_replicas=3, replicas_asked_for=6,
-                       was_syncing_itself=True)
+                       was_reconciling_itself=True)
 
 
 def _the_claim_carries(planned: Planned[Any] | None,
@@ -1992,7 +1992,7 @@ def _whether_its_sync_came_back_was_kept_as(*, expected: bool | None,
                                             complete_action: MagicMock
                                             ) -> Assertion[StateDelta]:
     def assertion(dont_care_result: StateDelta) -> bool:
-        kept = the_completion(complete_action).get("automated_sync_put_back")
+        kept = the_completion(complete_action).get("reconciliation_put_back")
 
         if kept is not expected:
             raise AssertionError(

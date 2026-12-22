@@ -384,7 +384,7 @@ def test_a_verdict_keeps_whether_its_put_back_restored_the_sync(
                 undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
                 left_behind_known=True,
                 undone=Undone.NOT_ESTABLISHED,
-                automated_sync_put_back=True,
+                reconciliation_put_back=True,
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
@@ -1231,10 +1231,10 @@ def _the_action_keeps_its_sync_as(incident_id: str,
                 f"Expected an action for candidate [{hypothesis_id}], got none."
             )
 
-        if taken.automated_sync_put_back is not expected:
+        if taken.reconciliation_put_back is not expected:
             raise AssertionError(
                 f"Expected the action to keep its sync put back as [{expected}], got "
-                f"[{taken.automated_sync_put_back}]."
+                f"[{taken.reconciliation_put_back}]."
             )
 
         return True

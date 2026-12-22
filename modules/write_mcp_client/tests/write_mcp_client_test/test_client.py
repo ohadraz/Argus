@@ -52,7 +52,7 @@ THE_ROLLBACK_PLANNED = DeploymentRollbackUndo(
     was_on_revision=THE_REVISION_RUNNING_NOW,
     rolled_back_to_revision=THE_REVISION_BEFORE_IT,
     rolled_back_to_history_id=THE_HISTORY_BEFORE_IT,
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 
@@ -61,7 +61,7 @@ THE_SCALE_OUT_PLANNED = ReplicaUndo(
     application=SOME_APPLICATION,
     was_replicas=THE_COUNT_RUNNING,
     replicas_asked_for=2 * THE_COUNT_RUNNING,
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 
@@ -70,7 +70,7 @@ THE_AUTOSCALER_PIN_PLANNED = AutoscalerUndo(
     application=SOME_APPLICATION,
     was_min_replicas=THE_AUTOSCALER_FLOOR,
     min_replicas_asked_for=THE_AUTOSCALER_CEILING,
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 
@@ -79,7 +79,7 @@ THE_ACCELERATOR_PIN_PLANNED = AcceleratorPinUndo(
     application=SOME_APPLICATION,
     was_pinned_to=None,
     pinned_to=SOME_CARD,
-    was_syncing_itself=True
+    was_reconciling_itself=True
 )
 
 

@@ -23,7 +23,7 @@ class AnAnswerToAPutBack(Protocol):
     def left_because(self) -> str | None: ...
 
     @property
-    def sync_still_suspended(self) -> bool: ...
+    def reconciliation_still_suspended(self) -> bool: ...
 
 
 def it_was_not_left_alone() -> Assertion[AnAnswerToAPutBack]:
@@ -68,10 +68,10 @@ def the_suspension_is_said_to_stand(*, expected: bool) -> Assertion[AnAnswerToAP
     """Whether the restore said the reconciliation Argus suspended is still
     suspended - read off the platform where the change was left."""
     def assertion(restored: AnAnswerToAPutBack) -> bool:
-        if restored.sync_still_suspended is not expected:
+        if restored.reconciliation_still_suspended is not expected:
             raise AssertionError(
                 f"Expected the sync Argus suspended said to be still suspended "
-                f"[{expected}], got [{restored.sync_still_suspended}]."
+                f"[{expected}], got [{restored.reconciliation_still_suspended}]."
             )
 
         return True
