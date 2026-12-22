@@ -61,5 +61,6 @@
 - [x] 7.3 `CLAUDE.md`, `docs/workspace-map.md`: the compose files and images beside the nox sessions
 - [x] 7.4 `docs/spec-and-architecture.md` §19 and §20: which processes ship an image and how the demos come up, written as the design rather than as a change (`spec-doc-style`)
 - [x] 7.5 CI: a job that builds every image, report-only until it has gone green once
+  - Green on a02c16e0's run 2026-12-22, as was `guard_compose_demo`'s step: both enforce from then, the guard among the `guards` job's sessions.
 - [x] 7.6 `nox -s lint`, `typecheck`, `guard_layering`, then `test_all` (the noxfile and shared settings changed), with `e2e_replay` left to push CI
   - Ran 2026-12-22: lint, typecheck, guard_layering and guard_compose_demo green; `test_all` 43 of 43 after code_host's change to a comparison naming an unheld commit, and repository_index's suite again after its warning was reworded to match.

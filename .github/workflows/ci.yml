@@ -47,14 +47,7 @@ jobs:
         run: >-
           uv run python scripts/run_sessions_together.py
           guard_layering guard_e2e_boundary guard_module_docstrings
-          guard_exports guard_written_columns guard_recordings
-
-      # Report-only until it has gone green once on a runner, for every new
-      # check's reason: a guard that fails for a reason of its own turns CI red
-      # for something nobody changed. Joins the list above once it has.
-      - name: guard_compose_demo (report-only)
-        continue-on-error: true
-        run: uv run python -m nox -s guard_compose_demo
+          guard_exports guard_written_columns guard_recordings guard_compose_demo
 
   # Whether the fixes Code-Fix proposed actually work, decided by the Target
   # Service's own tests rather than by a model or a threshold: each recorded
@@ -107,12 +100,9 @@ jobs:
   # the Target Environment's compose file is included from there. An empty
   # `.env`, because each Argus service loads one and a runner has none - no
   # build reads it.
-  #
-  # Report-only until it has gone green once, for every new check's reason.
   demo-images:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    continue-on-error: true
 
     defaults:
       run:
