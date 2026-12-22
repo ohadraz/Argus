@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import FrameType
@@ -1536,7 +1536,7 @@ def _kept_from_outliving_this_process(pid: int) -> None:
 
 
 def _start_service(
-    module_args: list[str], env: dict[str, str] | None = None
+    module_args: list[str], env: Mapping[str, str | None] | None = None
 ) -> subprocess.Popen[bytes]:
     """Starts one local service as a child of this session, via the venv's Python.
 
@@ -1548,7 +1548,7 @@ def _start_service(
 
 def _start_process(
     command: list[str],
-    env: dict[str, str] | None = None,
+    env: Mapping[str, str | None] | None = None,
     output: IO[bytes] | None = None
 ) -> subprocess.Popen[bytes]:
     """Starts one command as a child of this session, stoppable by `_stop_service`.
@@ -1573,7 +1573,10 @@ def _start_process(
     uses it to aim `web_app` at the Anthropic double. It is merged into a
     copy of the session's own environment rather than replacing it: a child
     started with only the overrides would lose `PATH`, `SYSTEMROOT` and the
-    database URL, and would fail in ways that look nothing like the cause.
+    database URL, and would fail in ways that look nothing like the cause. A
+    setting given as `None` is taken away instead, as `session.run` takes it:
+    how one process reads `.env` for something the session's environment says
+    otherwise.
 
     Every service writes UTF-8 whatever the machine's codepage is. Argus
     narrates an incident in the model's own words, and a model writes arrows,
@@ -1604,10 +1607,12 @@ def _start_process(
         # rather than a console - which Python block-buffers at 8KB. A suite
         # that prints a few lines a minute then says nothing for twenty, and a
         # run killed before it flushed says nothing at all.
-        env={**os.environ,
-             "PYTHONIOENCODING": "utf-8",
-             "PYTHONUNBUFFERED": "1",
-             **(env or {})}
+        env={setting: value
+             for setting, value in {**os.environ,
+                                    "PYTHONIOENCODING": "utf-8",
+                                    "PYTHONUNBUFFERED": "1",
+                                    **(env or {})}.items()
+             if value is not None}
     )
     _kept_from_outliving_this_process(process.pid)
 
@@ -1823,7 +1828,9 @@ def _the_token_in(said: bytes) -> str | None:
     return token if isinstance(token, str) else None
 
 
-def _started_with_a_token(env: dict[str, str] | None = None) -> tuple[dict[str, str], str]:
+def _started_with_a_token(
+    env: Mapping[str, str | None] | None = None
+) -> tuple[dict[str, str | None], str]:
     """`env` with a token of this start's own added under the setting a double
     answers `/health` with, and the token - for `_wait_for_http` to wait for."""
     token = uuid.uuid4().hex
@@ -2287,6 +2294,16 @@ _GITHUB_AT_THE_DOUBLE = {
     "GITHUB_WEBHOOK_SECRET": "the-suite-signs-its-pushes-with-this"
 }
 
+# The same settings taken away, for the one process of a stack that writes to
+# the repository `.env` names while the rest read the double: `stack_replay`'s
+# write tier, so the pull request a replayed walk opens is one a person can
+# open. Taken away rather than given, so the write tier is configured exactly
+# as `stack` configures it, and no credential is spelled out here.
+_GITHUB_AS_CONFIGURED: Final[dict[str, str | None]] = dict.fromkeys(_GITHUB_AT_THE_DOUBLE)
+
+# The write tier's name among `_LOCAL_SERVICES`.
+_THE_WRITE_TIER: Final = "write_mcp"
+
 # Where both `web_app` and the worker find "PagerDuty" when a suite is
 # running. Not for the reason GitHub's double exists - Argus never writes to
 # PagerDuty - but because a suite has no account to read, and what an incident
@@ -2389,7 +2406,7 @@ _LOCAL_SERVICES: list[tuple[str, list[str], str | None]] = [
     # (spec §12.1, §13) is what makes "read-only" a property of a running
     # process rather than a convention, and a stack that started only one of
     # them would be testing the convention.
-    ("write_mcp", ["-m", "apps.write_mcp"], f"http://localhost:{_WRITE_MCP_PORT}/mcp"),
+    (_THE_WRITE_TIER, ["-m", "apps.write_mcp"], f"http://localhost:{_WRITE_MCP_PORT}/mcp"),
     _ANTHROPIC_DOUBLE,
     _INTENT_ANTHROPIC_DOUBLE,
     _GROUNDING_JUDGE_ANTHROPIC_DOUBLE,
@@ -2561,7 +2578,7 @@ _THE_WORKER_PID_VARIABLE: Final = "ARGUS_E2E_WORKER_PID"
 
 
 def _start_each_of(services: list[tuple[str, list[str], str | None]],
-                   service_env: dict[str, dict[str, str]],
+                   service_env: Mapping[str, Mapping[str, str | None]],
                    started: list[subprocess.Popen[bytes]]) -> None:
     """Starts these services, waits for the ones that listen, records them, and
     tells the suite which one is the worker.
@@ -2575,7 +2592,7 @@ def _start_each_of(services: list[tuple[str, list[str], str | None]],
     """
     stand_ins = {name for name, _, _ in _THE_STAND_INS}
     for name, module_args, ready_url in services:
-        env: dict[str, str] | None = service_env.get(name)
+        env: Mapping[str, str | None] | None = service_env.get(name)
         token: str | None = None
         if name in stand_ins:
             env, token = _started_with_a_token(env)
@@ -2601,10 +2618,11 @@ _THE_HOLD_VARIABLE: Final = "ARGUS_E2E_HOLD"
 def _run_against_the_stack(
     session: nox.Session,
     test_paths: list[str],
-    service_env: dict[str, dict[str, str]] | None = None,
+    service_env: Mapping[str, Mapping[str, str | None]] | None = None,
     command: list[str] | None = None,
     *, slack_stands_in: bool = True,
     github_stands_in: bool = True,
+    github_writes_stand_in: bool = True,
     pagerduty_stands_in: bool = True,
     model_stands_in: bool = False,
     shop_stands_in: bool = False,
@@ -2625,6 +2643,11 @@ def _run_against_the_stack(
 
     `shop_stands_in` serves the Target Service through its stand-in
     (`_THE_SHOP_AT_ITS_STAND_IN`).
+
+    `github_writes_stand_in`, cleared where `github_stands_in` holds, points the
+    write tier alone at the repository `.env` names (`_GITHUB_AS_CONFIGURED`):
+    every read is the double's, every pull request a real one, and teardown
+    puts the real repository back as it does for a run that reads it too.
 
     The stack's own places - its compose project, its database, its store and
     every port a process of it listens on - are stated rather than left to each
@@ -2656,6 +2679,15 @@ def _run_against_the_stack(
     volume nothing removes is a volume nothing ever collects.
     """
     service_env = service_env or {}
+    writes_to_the_real_repository = not github_stands_in or not github_writes_stand_in
+    # What a process reaching the real repository is started with, where the
+    # session's own environment points at the double.
+    the_real_repository = _GITHUB_AS_CONFIGURED if github_stands_in else {}
+    if writes_to_the_real_repository:
+        service_env = {
+            **service_env,
+            _THE_WRITE_TIER: {**service_env.get(_THE_WRITE_TIER, {}), **the_real_repository}
+        }
     # Before docker, before anything: a stack left running by a killed run does
     # not announce itself, and every symptom it causes points elsewhere.
     _refuse_a_stack_that_is_already_up()
@@ -2786,14 +2818,14 @@ def _run_against_the_stack(
         # over the network and not to anything in this stack - but after the
         # work, so a demo is cleaned up only once it is over.
         #
-        # Only where the repository is real, and that is now its own question
-        # rather than the Slack flag's: a paid suite and a recording run both
+        # Only where a proposal reached the real repository, and that is its own
+        # question rather than the Slack flag's: a paid suite and a recording run both
         # propose to the real repository while still posting at the Slack
         # double. A run that proposes to the GitHub double needs none of this -
         # that whole repository goes when its process does, and calling this
         # against it would be a request to a port that is about to close.
-        if not github_stands_in:
-            _put_the_repository_back(session)
+        if writes_to_the_real_repository:
+            _put_the_repository_back(session, the_real_repository)
         for process in reversed(started):
             _stop_service(process)
         _the_stack_was_torn_down(session)
@@ -2878,8 +2910,13 @@ def _the_engine_answers() -> None:
         time.sleep(_THE_ENGINE_POLL_SECONDS)
 
 
-def _put_the_repository_back(session: nox.Session) -> None:
+def _put_the_repository_back(session: nox.Session,
+                             env: Mapping[str, str | None]) -> None:
     """Closes the pull requests the run opened and deletes the branches under them.
+
+    `env` is what the cleanup is started with on top of the session's own: what
+    takes the double's settings away, for a run whose write tier alone reached
+    the real repository.
 
     The half of the reset that is not in the Target Environment: the shop puts
     its own scenario back, and what Argus left on somebody's repository is left
@@ -2893,7 +2930,7 @@ def _put_the_repository_back(session: nox.Session) -> None:
     with contextlib.suppress(Exception):
         session.run(
             "uv", "run", "python", "-m", "scripts.clean_the_repository",
-            external=True, success_codes=[0, 1]
+            env=env, external=True, success_codes=[0, 1]
         )
 
 
@@ -3356,9 +3393,11 @@ def stack_replay(session: nox.Session) -> None:
     `uv run python -m nox -s stack_replay`.
     Brings the same stack up as `e2e_replay` and holds it open, as `stack`
     does, for a scenario staged on the shop's console to be walked on the
-    model's recorded answers - free, keyless, and every party a double but the
-    shop's own world, which its stand-in draws as the recording saw it. Enter
-    brings it down, through the teardown the suites use.
+    model's recorded answers - free, no model key, and every party a double but the
+    shop's own world, which its stand-in draws as the recording saw it, and
+    Slack, PagerDuty and the repository's writes, which are as `.env`
+    configures them for `stack`'s reason: a walk reaches a person. Enter brings
+    it down, through the teardown the suites use.
 
     The console drives it and `scripts/replay_the_stack.py` answers: which
     scenarios it can replay, and how each is loaded before the walk asks its
@@ -3368,6 +3407,12 @@ def stack_replay(session: nox.Session) -> None:
 
     `both`, for `e2e_replay`'s reason: it is what a deployment runs and the only
     mode every recording is current in.
+
+    The write tier proposes to the repository `.env` names, while every read is
+    the double's: a walk's pull request is one a person can open, and the
+    script points the double's `main` at the real commit the fixture was taken
+    at, so the fix is committed onto a commit that repository holds. What the
+    stack proposed is closed and its branches deleted on the way down.
     """
     os.environ["CODE_SEARCH"] = _SEARCHING_BOTH_WAYS
 
@@ -3379,6 +3424,9 @@ def stack_replay(session: nox.Session) -> None:
         # root on the path for `tests.` to resolve.
         command=["uv", "run", "python", "-m", "scripts.replay_the_stack"],
         service_env=_THE_MODEL_AT_ITS_DOUBLES,
+        slack_stands_in=False,
+        github_writes_stand_in=False,
+        pagerduty_stands_in=False,
         model_stands_in=True,
         shop_stands_in=True,
         on_a_simulated_clock=True

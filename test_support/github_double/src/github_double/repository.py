@@ -279,6 +279,26 @@ class Repository:
 
         self._refs[branch] = at
 
+    def point_branch(self, branch: str, at: str) -> None:
+        """Points a branch at a commit, moving it if it exists and creating it
+        if it does not.
+
+        The one place a branch moves with no commit made on it, and it exists
+        for the one caller that needs a sha somebody else chose at the head of
+        `main`: a stack whose write tier is real GitHub. Code-Fix reads its base
+        commit off this double's read side and hands it to that write tier, and
+        GitHub refuses a sha this double derived. So the stack stages the commit
+        the fixture was snapshotted from and points `main` at it, here. Reached
+        over `/double-control/point-branch`; a reset puts the branch back.
+
+        Unlike `create_ref`, an existing branch is no refusal: moving one is the
+        point. A commit this repository does not hold still is, as at GitHub.
+        """
+        if at not in self._commits:
+            raise NoSuchObject(f"no commit [{at}] to point [{branch}] at")
+
+        self._refs[branch] = at
+
     def branches(self) -> list[str]:
         """Every branch the repository has, base included.
 

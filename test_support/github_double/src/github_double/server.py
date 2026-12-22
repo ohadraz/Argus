@@ -542,6 +542,26 @@ async def stage_a_branchs_history(request: Request) -> JSONResponse:
     return JSONResponse({"status": "staged", "branch": asked["branch"]})
 
 
+@app.post("/double-control/point-branch")
+async def point_a_branch(request: Request) -> JSONResponse:
+    """Points a branch at a commit the caller staged, moving it if it exists.
+
+    How a stack whose write tier is real GitHub has `main` name a commit GitHub
+    holds: it stages the commit the fixture was snapshotted from, by its real
+    sha, and points `main` at it. Without this the read side answers a sha this
+    double derived, and the write tier's first question to GitHub - the tree of
+    that commit - is a 404. A reset puts the branch back.
+    """
+    asked: dict[str, Any] = await request.json()
+
+    try:
+        repository.point_branch(asked["branch"], asked["sha"])
+    except NoSuchObject as absent:
+        return _not_found(absent)
+
+    return JSONResponse({"status": "pointed", "branch": asked["branch"], "sha": asked["sha"]})
+
+
 @app.get("/double-control/pulls")
 def what_was_proposed() -> dict[str, Any]:
     """Every proposal opened since the last reset, in order.

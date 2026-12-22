@@ -63,6 +63,14 @@ FIXTURE_DIR: Final = (
 # tools disagree about.
 NOT_CODE_HERE: Final = ".txt"
 
+# The commit the fixture was taken at, beside it. A stack whose write tier is
+# real GitHub points the double's `main` at this sha, because a fix is committed
+# onto the commit the read side names and GitHub refuses one it does not hold.
+# Written by the snapshot rather than looked up later, so it names the commit
+# these files came from however far the shop has moved on since. No `.txt`
+# suffix, so the double never serves it as a file of the repository.
+SNAPSHOT_COMMIT_FILE: Final = FIXTURE_DIR / "snapshot-commit"
+
 
 def what_the_shop_holds() -> dict[str, bytes]:
     """Every file of the shop, by the path it has in its own repository, as
@@ -97,6 +105,23 @@ def what_the_shop_holds() -> dict[str, bytes]:
     }
 
 
+def the_commit_snapshotted() -> str:
+    """The sha of the shop's checked-out commit, which `what_the_shop_holds`
+    reads from."""
+    return subprocess.run(
+        ["git", "-C", str(THE_SHOP), "rev-parse", "HEAD"],
+        check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def is_pushed(commit: str) -> bool:
+    """Whether a branch on the shop's remote holds this commit, so GitHub does."""
+    return bool(subprocess.run(
+        ["git", "-C", str(THE_SHOP), "branch", "-r", "--contains", commit],
+        check=True, capture_output=True, text=True
+    ).stdout.strip())
+
+
 def what_is_missing() -> list[str]:
     """The halves of the shop that are not where this expects them."""
     return [tree for tree in THE_SHOP_IS if not (THE_SHOP / tree).is_dir()]
@@ -116,6 +141,7 @@ def main() -> None:
         sys.exit(1)
 
     held = what_the_shop_holds()
+    commit = the_commit_snapshotted()
 
     # Cleared rather than written over. A file deleted from the shop would
     # otherwise stay in the fixture for ever, and Code-Fix would keep finding a
@@ -134,9 +160,22 @@ def main() -> None:
         into.parent.mkdir(parents=True, exist_ok=True)
         into.write_bytes(content)
 
-    print(f"{len(held)} files from [{THE_SHOP}] at its checked-out commit:")
+    SNAPSHOT_COMMIT_FILE.write_bytes(f"{commit}\n".encode())
+
+    print(f"{len(held)} files from [{THE_SHOP}] at its checked-out commit [{commit}]:")
     for path in held:
         print(f"  {path}")
+
+    # Warned rather than refused: the double serves an unpushed snapshot as
+    # well as any, and only a stack whose write tier is real GitHub needs the
+    # commit to be there.
+    if not is_pushed(commit):
+        print(
+            f"[{commit}] is on no branch of the shop's remote, so GitHub does not "
+            f"hold it: push it before running a stack whose write tier is real "
+            f"GitHub.",
+            file=sys.stderr
+        )
 
 
 if __name__ == "__main__":

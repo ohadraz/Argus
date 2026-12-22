@@ -2,11 +2,13 @@
 console stages.
 
 `stack` holds the stack open on the real model, so every incident staged costs
-an investigation. This is the same stack as `e2e_replay` instead - the model,
-the grounding judge, Slack, GitHub and PagerDuty all doubles - with the
-console driving it rather than a case: a scenario staged there is answered from
-the recording the e2e suite replays for it, so a person can watch a whole walk
-for nothing.
+an investigation. This is the stack `e2e_replay` runs instead - the model, the
+grounding judge and the repository's reads all doubles - with the console
+driving it rather than a case: a scenario staged there is answered from the
+recording the e2e suite replays for it, so a person can watch a whole walk for
+nothing. Slack, PagerDuty and the repository's writes are as `.env` configures
+them, as for `stack`: a walk reaches a person, and hands them a pull request
+they can open.
 
 The console fires its alert the moment it stages, so nothing can be loaded
 between the two. Everything that has to come first is therefore done before
@@ -28,6 +30,12 @@ was captured with nothing remembered, and a walk that recalled the last one
 would be asked what its recording never was. Argus's own record is otherwise
 left as it is, so the walks already watched stay on its page.
 
+Every read of the repository is the double's, but a walk's pull request is
+opened on the real repository `.env` names, so a person can open it. A fix is
+committed onto the commit the read side says `main` is, and GitHub refuses one
+it does not hold - so the double's `main` is pointed at the real commit its
+fixture was snapshotted from, at boot and each time the double is emptied.
+
 A scenario with no recording here is one whose case needs more than a click
 and a deployment - a person writing in the thread - or has none. Its walk is
 refused rather than answered from somebody else's.
@@ -43,11 +51,12 @@ from typing import Final
 import httpx2
 import psycopg
 from anthropic_double.server import DEFAULT_BASE_URL as ANTHROPIC_DOUBLE_BASE_URL
+from github_double.repository import DEFAULT_BASE_BRANCH, DEFAULT_FILES
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_record.repository import incidents, runs
-from slack_double.server import DEFAULT_BASE_URL as SLACK_DOUBLE_BASE_URL
 
 from scripts.hold_the_stack import ARGUS_PAGE, RELEASE, SHOP_CONSOLE, wait_until_told_to_stop
+from scripts.snapshot_the_shop import SNAPSHOT_COMMIT_FILE
 from tests.e2e.framework.argus import (
     DATABASE_URL,
     GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
@@ -94,7 +103,12 @@ from tests.e2e.framework.deployments import (
     the_deployment_was_staged,
 )
 from tests.e2e.framework.emptying import every_record_was_delivered, long_term_memory_was_forgotten
-from tests.e2e.framework.world import the_target_environment_was_put_back
+from tests.e2e.framework.flags import (
+    only_the_boot_flags_were_left_in_the_provider,
+    the_boot_flags_were_put_back,
+    the_flag_provider_forgot_every_change,
+)
+from tests.e2e.framework.world import the_shops_stand_in_was_put_back
 
 # Each scenario the console can stage, and the recording its e2e case replays -
 # only those whose case arranges nothing but the scenario, the model's answers
@@ -146,7 +160,6 @@ DEPLOYED_FOR: Final[dict[str, DeploymentPair]] = {
 _EMPTIED_BETWEEN_WALKS: Final = (
     GROUNDING_JUDGE_ANTHROPIC_DOUBLE_BASE_URL,
     INTENT_ANTHROPIC_DOUBLE_BASE_URL,
-    SLACK_DOUBLE_BASE_URL,
     GITHUB_DOUBLE_BASE_URL
 )
 
@@ -175,6 +188,7 @@ def main() -> None:
     print()
 
     every_scenario_draws_its_recorded_world()
+    the_repositorys_main_is_the_snapshotted_commit()
     the_model_is_held()()
     threading.Thread(target=replay_what_the_console_stages, daemon=True).start()
 
@@ -195,6 +209,25 @@ def every_scenario_draws_its_recorded_world() -> None:
             json={"anchor": anchor.read_text(encoding="utf-8"), "scenario": scenario},
             timeout=REQUEST_TIMEOUT_SECONDS
         ).raise_for_status()
+
+
+def the_repositorys_main_is_the_snapshotted_commit() -> None:
+    """Has the repository double's `main` name the real commit its fixture was
+    snapshotted from, holding the fixture.
+
+    The write tier is the real repository's, and it commits a fix onto the sha
+    the read side answered for `main`. The double's own is derived from the
+    fixture and names nothing GitHub holds, so the first question the write
+    tier asked about it was a 404 and no walk could propose.
+    """
+    sha = SNAPSHOT_COMMIT_FILE.read_text(encoding="utf-8").strip()
+
+    httpx2.post(f"{GITHUB_DOUBLE_BASE_URL}/double-control/stage-commit",
+                json={"sha": sha, "files": DEFAULT_FILES},
+                timeout=REQUEST_TIMEOUT_SECONDS).raise_for_status()
+    httpx2.post(f"{GITHUB_DOUBLE_BASE_URL}/double-control/point-branch",
+                json={"branch": DEFAULT_BASE_BRANCH, "sha": sha},
+                timeout=REQUEST_TIMEOUT_SECONDS).raise_for_status()
 
 
 def replay_what_the_console_stages() -> None:
@@ -226,8 +259,9 @@ def replay_what_the_console_stages() -> None:
         _every_walked_incident_was_resolved()
         every_record_was_delivered()
         long_term_memory_was_forgotten()
-        the_target_environment_was_put_back()
+        _the_target_environment_was_put_back()
         _every_double_was_emptied()
+        the_repositorys_main_is_the_snapshotted_commit()
         every_scenario_draws_its_recorded_world()
         the_model_is_held()()
         last_seeded_at = _the_shops_seed()[1]
@@ -292,6 +326,23 @@ def _every_walked_incident_was_resolved() -> None:
 
         if response.status_code != HTTPStatus.CONFLICT:
             response.raise_for_status()
+
+
+def _the_target_environment_was_put_back() -> None:
+    """The Target Environment the way the stack boots it: the e2e suite's
+    sequence, in its order, without its step for the on-call double.
+
+    That step empties a double this stack does not run - PagerDuty here is the
+    account `.env` names, where nothing stages an incident - and asked of a
+    port nothing listens on, it ended the replaying thread after the first
+    walk. Spelled out here rather than called whole for that one step, so the
+    order is the suite's: see `the_target_environment_was_put_back`.
+    """
+    httpx2.post(f"{TARGET_SERVICE_BASE_URL}/scenario/reset", timeout=REQUEST_TIMEOUT_SECONDS)
+    the_shops_stand_in_was_put_back()
+    the_boot_flags_were_put_back()
+    only_the_boot_flags_were_left_in_the_provider()
+    the_flag_provider_forgot_every_change()
 
 
 def _every_double_was_emptied() -> None:
