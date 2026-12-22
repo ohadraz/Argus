@@ -13,7 +13,10 @@ policy for the type its write accepts, and import-linter cannot allow the type
 and forbid `admit` beside it. No module but a vendor's adapter and the write
 tier's root may name that adapter's write side - the class that writes and the
 settings holding the credential that does - since the read side is written in
-the same module and import-linter sees modules, not names. No module outside a
+the same module and import-linter sees modules, not names. No port declares a
+type two or more of whose names its own adapter puts on its vendor's wire,
+unless the type is listed with why - a vendor's shape is no name at all, so the
+lexical rule cannot see it. No module outside a
 process's root may read the
 environment - the kernel's settings, a connection from them, `os.environ`, or
 any settings class built on `BaseSettings`, whatever it is handed - which is a
@@ -44,9 +47,11 @@ from scripts.guard_layering import (
     the_kernel_s_imports_past_the_telemetry_api,
     the_kernel_settings_an_adapter_declares_too,
     the_modules_installed_by,
+    the_port_types_shaped_like_their_vendor,
     the_processes_reaching_past_their_extra,
     the_roots_reading_the_clock_late,
     the_stale_allowances,
+    the_stale_justifications,
     the_stale_readers,
     the_vendors_named_outside_their_adapter,
     the_vendors_spoken_past_their_adapter,
@@ -1053,6 +1058,167 @@ def test_another_vendor_s_name_an_adapter_no_longer_says_is_stale() -> None:
         .when(lambda: the_stale_allowances(
             sources, NOBODY, {THE_ALERTING_ADAPTER: frozenset({"prometheus"})})) \
         .then(_these_allowances_are_stale([f"{THE_ALERTING_ADAPTER}: prometheus"]))
+
+
+# A port, and the adapter beside it that speaks its vendor's wire.
+THE_DEPLOYMENT_PORT = "deployment_platform.port"
+THE_DEPLOYMENT_ADAPTER = "deployment_platform.argocd.client"
+# A record whose fields are the vendor's own keys, said by its adapter.
+A_RECORD_OF_THE_VENDOR_S_KEYS = ("class DeploymentRecord:",
+                                 "    deployed_at: str",
+                                 "    initiated_by: str")
+AN_ADAPTER_SAYING_THEM = ("DEPLOYED_AT = 'deployedAt'",
+                          "INITIATED_BY = 'initiatedBy'")
+# No port type allowed its vendor's shape, for the cases about which are found.
+NOTHING_JUSTIFIED: dict[str, dict[str, str]] = {}
+
+
+@pytest.mark.unit
+def test_a_port_record_whose_fields_its_adapter_says_on_the_wire_is_reported() -> None:
+    # Two names of the vendor's in one type is the vendor's shape: swapping
+    # the adapter would leave the port describing the old vendor's API.
+    Scenario() \
+        .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+                           THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)}) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(sources, NOTHING_JUSTIFIED)) \
+        .then(_these_types_are_reported([(THE_DEPLOYMENT_PORT, "DeploymentRecord", "argocd")]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("member", [
+    pytest.param(("    AHEAD = 'ahead'", "    BEHIND = 'behind'"), id="by-value"),
+    pytest.param(("    AHEAD = auto()", "    BEHIND = auto()"), id="by-name")
+])
+def test_a_port_enum_whose_members_its_adapter_says_on_the_wire_is_reported(
+    member: tuple[str, str]
+) -> None:
+    # An enum with a member per value of the vendor's is the vendor's set,
+    # whichever of its name or its value repeats it.
+    Scenario() \
+        .given(sources := {
+            "code_host.port": _a_module_reading("class Relation(Enum):", *member),
+            "code_host.github": _a_module_reading("STATUSES = ('ahead', 'behind')")
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(sources, NOTHING_JUSTIFIED)) \
+        .then(_these_types_are_reported([("code_host.port", "Relation", "github")]))
+
+
+@pytest.mark.unit
+def test_one_name_in_common_with_the_vendor_s_wire_passes() -> None:
+    # A single word the vendor also says is shared vocabulary, not its shape.
+    Scenario() \
+        .given(sources := {
+            THE_DEPLOYMENT_PORT: _a_module_reading("class DeploymentRecord:",
+                                                   "    deployed_at: str",
+                                                   "    started_by: str"),
+            THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(sources, NOTHING_JUSTIFIED)) \
+        .then(_these_types_are_reported([]))
+
+
+@pytest.mark.unit
+def test_names_an_adapter_says_only_in_prose_pass() -> None:
+    # An adapter explaining its vendor's keys is not putting them on the wire.
+    Scenario() \
+        .given(sources := {
+            THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+            THE_DEPLOYMENT_ADAPTER: _a_module_reading(
+                '"""Each entry says deployedAt and initiatedBy."""')
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(sources, NOTHING_JUSTIFIED)) \
+        .then(_these_types_are_reported([]))
+
+
+@pytest.mark.unit
+def test_names_another_port_s_adapter_says_pass() -> None:
+    # A port is held to its own adapters' wire; another vendor saying the same
+    # words is about another port.
+    Scenario() \
+        .given(sources := {
+            THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+            "code_host.github": _a_module_reading(*AN_ADAPTER_SAYING_THEM)
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(sources, NOTHING_JUSTIFIED)) \
+        .then(_these_types_are_reported([]))
+
+
+@pytest.mark.unit
+def test_a_module_that_is_not_a_port_is_not_held_to_its_vendor_s_shape() -> None:
+    # Inside its package an adapter's own records may mirror its wire; only
+    # the port is what every other module reads.
+    Scenario() \
+        .given(sources := {
+            "deployment_platform.argocd.history": _a_module_reading(
+                *A_RECORD_OF_THE_VENDOR_S_KEYS),
+            THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(sources, NOTHING_JUSTIFIED)) \
+        .then(_these_types_are_reported([]))
+
+
+@pytest.mark.unit
+def test_a_port_type_listed_with_why_passes() -> None:
+    Scenario() \
+        .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+                           THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)}) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, {THE_DEPLOYMENT_PORT: {"DeploymentRecord": "what any platform records"}})) \
+        .then(_these_types_are_reported([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("adapter", [
+    pytest.param(("DEPLOYED_AT = 'deployedAt'",), id="no-longer-shaped-like-it"),
+    pytest.param((), id="no-adapter-says-anything")
+])
+def test_a_justification_for_a_type_no_longer_shaped_like_its_vendor_is_stale(
+    adapter: tuple[str, ...]
+) -> None:
+    # A reason outliving its type would let the vendor's shape back in with
+    # nobody having decided it should.
+    Scenario() \
+        .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+                           THE_DEPLOYMENT_ADAPTER: _a_module_reading(*adapter)}) \
+        .when(lambda: the_stale_justifications(
+            sources, {THE_DEPLOYMENT_PORT: {"DeploymentRecord": "what any platform records"}})) \
+        .then(_these_allowances_are_stale([f"{THE_DEPLOYMENT_PORT}.DeploymentRecord"]))
+
+
+@pytest.mark.unit
+def test_a_justification_for_a_type_that_is_not_there_is_stale() -> None:
+    Scenario() \
+        .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading("class Mark:", "    by: str"),
+                           THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)}) \
+        .when(lambda: the_stale_justifications(
+            sources, {THE_DEPLOYMENT_PORT: {"DeploymentRecord": "what any platform records"}})) \
+        .then(_these_allowances_are_stale([f"{THE_DEPLOYMENT_PORT}.DeploymentRecord"]))
+
+
+@pytest.mark.unit
+def test_a_justification_still_needed_is_not_stale() -> None:
+    Scenario() \
+        .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+                           THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)}) \
+        .when(lambda: the_stale_justifications(
+            sources, {THE_DEPLOYMENT_PORT: {"DeploymentRecord": "what any platform records"}})) \
+        .then(_these_allowances_are_stale([]))
+
+
+def _these_types_are_reported(
+    expected: list[tuple[str, str, str]]
+) -> Assertion[list[tuple[str, int, str, str]]]:
+    """Exactly these, as the port, the type and the vendor whose shape it has -
+    the line being whichever the source put it on."""
+    def assertion(reported: list[tuple[str, int, str, str]]) -> bool:
+        shaped = [(port, type_name, vendor) for port, _, type_name, vendor in reported]
+
+        if shaped != expected:
+            raise AssertionError(f"Expected {expected} reported, got {shaped}.")
+
+        return True
+
+    return assertion
 
 
 def _these_vendor_names_are_refused(

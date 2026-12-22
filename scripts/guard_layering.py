@@ -39,6 +39,12 @@ shipped names a vendor in code - an identifier or a string, prose aside - but
 the module named for it, each process's root (`apps`), and the debts listed
 with what clears each.
 
+And it holds every port to Argus's shape, which no vendor's name gives away: a
+type a port declares whose fields or enum members are two or more of the
+strings its own adapter puts on its vendor's wire is that vendor's API arriving
+under neutral names, and is said unless it is listed with why. Said and not
+refused until a run of CI has shown what it finds.
+
 And it holds who may make an admission, which import-linter cannot say either.
 The Mitigator imports the autonomy policy (`core.autonomy`) because its write
 accepts only an `Admitted`, and import-linter allows a module or forbids it -
@@ -344,6 +350,39 @@ ALLOWED_BESIDE_ITS_OWN: dict[str, frozenset[str]] = {
     | CONFIGURED_OUTSIDE.get(module, frozenset())
     for module in NOT_YET.keys() | SAID_ON_ITS_VENDOR_S_WIRE.keys() | CONFIGURED_OUTSIDE.keys()
 }
+
+# The last part of a port's dotted name - `deployment_platform.port` - which is
+# what every module outside its package reads, and so where a vendor's shape
+# would travel past the adapter without any vendor's name to give it away.
+PORT = "port"
+
+# What an enum is declared on, by the name its base is spelled with.
+ENUM_BASES = frozenset({"Enum", "StrEnum", "IntEnum", "Flag", "IntFlag"})
+
+# How many of a type's names its own adapter has to say on its vendor's wire for
+# the type to be the vendor's shape: one name in common is shared vocabulary.
+A_SHAPE = 2
+
+# Port types shaped like their vendor's wire that may be, by port and type, with
+# why each may be. Each is reported stale the day the type no longer is.
+SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, str]] = {
+    "code_host.port": {
+        "Relation": "how git says two commits stand: one ahead of, behind, diverged from or "
+                    "identical to the other",
+        "ChangedFile": "a unified diff's own words for a file in it: its path, its status and "
+                       "its patch",
+        "SourceDifference": "git's words for a comparison: a base, a head and the files between"
+    },
+    "push_source.port": {
+        "Pushed": "what git's own update hook is handed for a push: the repository, the ref "
+                  "and the commit it now points to"
+    }
+}
+
+# Whether a port type shaped like its vendor fails the build or is only said. Said
+# alone until a run of CI has shown what it finds, because a check that fails the
+# build on its first run fails it on whatever it misreads too.
+SHAPE_IS_ENFORCED = False
 
 
 def _the_modules_on_disk() -> set[str]:
@@ -1323,6 +1362,160 @@ def _every_vendor_is_named_by_its_adapter_alone() -> None:
         sys.exit(1)
 
 
+def _the_words_of(text: str) -> tuple[str, ...]:
+    """`text` as the words `VENDORS` reads, lower-cased: `deployedAt`,
+    `deployed_at` and `"deployed-at"` are each `deployed at`."""
+    return tuple(word.lower() for word in WORD.findall(text))
+
+
+def _what_goes_on_the_wire(source: str) -> set[tuple[str, ...]]:
+    """Every string `source` hands to code, as its words - prose left out, since
+    a docstring explaining the vendor's keys puts none of them on its wire."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return set()  # not this guard's complaint; ruff and mypy both say so first
+
+    prose = _the_prose_in(tree)
+
+    return {
+        words
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        and id(node) not in prose
+        and (words := _the_words_of(node.value))
+    }
+
+
+def _the_names_a_type_declares(declared: ast.ClassDef) -> list[tuple[str, ...]]:
+    """What a class declares at its top, as words: each field's name, and for an
+    enum each member's name and its value where the value is a string."""
+    is_an_enum = any(
+        (base.id if isinstance(base, ast.Name) else base.attr
+         if isinstance(base, ast.Attribute) else None) in ENUM_BASES
+        for base in declared.bases
+    )
+    names: list[tuple[str, ...]] = []
+
+    for statement in declared.body:
+        match statement:
+            case ast.AnnAssign(target=ast.Name(id=name)):
+                names.append(_the_words_of(name))
+            case ast.Assign(targets=[ast.Name(id=name)], value=value) if is_an_enum:
+                names.append(_the_words_of(name))
+
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    names.append(_the_words_of(value.value))
+
+    return names
+
+
+def _the_shaped_types_in(port: str, sources: Mapping[str, str]
+                         ) -> list[tuple[int, str, str]]:
+    """Each type `port` declares that is its own adapters' shape, as the line,
+    the type and the vendor: two or more of the type's names said by one adapter
+    of the port's package on its vendor's wire."""
+    try:
+        tree = ast.parse(sources[port])
+    except SyntaxError:
+        return []
+
+    package = port.rpartition(".")[0]
+    wires: dict[str, set[tuple[str, ...]]] = {}
+
+    for module, source in sources.items():
+        if _is_within(module, {package}) and module != port:
+            for vendor in _whose_adapter(module):
+                wires.setdefault(vendor, set()).update(_what_goes_on_the_wire(source))
+
+    return [
+        (declared.lineno, declared.name, vendor)
+        for declared in tree.body
+        if isinstance(declared, ast.ClassDef)
+        for vendor, wire in sorted(wires.items())
+        if len({name for name in _the_names_a_type_declares(declared) if name in wire}) >= A_SHAPE
+    ]
+
+
+def _the_ports_in(sources: Mapping[str, str]) -> list[str]:
+    """Every port among `sources`, by its dotted name."""
+    return sorted(module for module in sources if module.rpartition(".")[2] == PORT)
+
+
+def the_port_types_shaped_like_their_vendor(
+    sources: Mapping[str, str],
+    justified: Mapping[str, Mapping[str, str]] = SHAPED_LIKE_ITS_VENDOR
+) -> list[tuple[str, int, str, str]]:
+    """Every type a port declares in its own adapter's shape, as the port, the
+    line, the type and the vendor - unless `justified` lists it, with why.
+
+    A port is a module named `port`, and its adapters the modules of its package
+    named for a vendor. A type is in an adapter's shape where two or more of its
+    names - a field, or an enum member's name or value - are a string that
+    adapter hands to code: the vendor's keys and values, which is how its API
+    arrives in a port carrying no vendor's name at all. One name in common is
+    shared vocabulary, and passes.
+
+    Empty where no port carries its vendor's shape unexplained.
+    """
+    return [
+        (port, line, type_name, vendor)
+        for port in _the_ports_in(sources)
+        for line, type_name, vendor in _the_shaped_types_in(port, sources)
+        if type_name not in justified.get(port, {})
+    ]
+
+
+def the_stale_justifications(
+    sources: Mapping[str, str],
+    justified: Mapping[str, Mapping[str, str]] = SHAPED_LIKE_ITS_VENDOR
+) -> list[str]:
+    """Every type `justified` lists that is no longer in its vendor's shape, or
+    not there at all, as `port.Type` - a reason outliving its type, which would
+    let the shape back in with nobody deciding it should."""
+    return sorted(
+        f"{port}.{type_name}"
+        for port, types in justified.items()
+        for type_name in types
+        if port not in sources
+        or type_name not in {shaped for _, shaped, _ in _the_shaped_types_in(port, sources)}
+    )
+
+
+def _no_port_carries_its_vendor_s_shape() -> None:
+    """Says a port type shaped like its vendor's wire with no reason given, and a
+    reason nothing needs any more - refusing them once `SHAPE_IS_ENFORCED`."""
+    modules = _the_shipped_modules()
+    sources = {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
+    shaped = the_port_types_shaped_like_their_vendor(sources)
+    stale = the_stale_justifications(sources)
+
+    if shaped:
+        print(
+            "these port types are their vendor's shape:\n"
+            + "\n".join(
+                f"  {modules[port].relative_to(REPOSITORY).as_posix()}:{line} -> "
+                f"{type_name} is {vendor}'s"
+                for port, line, type_name, vendor in shaped
+            )
+            + "\nSay it in Argus's words, or list the type with why in "
+              "`SHAPED_LIKE_ITS_VENDOR` in scripts/guard_layering.py.",
+            file=sys.stderr
+        )
+
+    if stale:
+        print(
+            "these reasons outlive their type - no longer its vendor's shape, or not "
+            "there:\n"
+            + "\n".join(f"  {justification}" for justification in stale)
+            + "\nTake them out of `SHAPED_LIKE_ITS_VENDOR` in scripts/guard_layering.py.",
+            file=sys.stderr
+        )
+
+    if (shaped or stale) and SHAPE_IS_ENFORCED:
+        sys.exit(1)
+
+
 def the_workspace_packages_named_by(requirements: Iterable[str]) -> set[str]:
     """The workspace packages these requirements install, by import name.
 
@@ -1738,10 +1931,11 @@ def _every_root_reads_the_clock_first() -> None:
 def main() -> None:
     """Checks the graph is whole, the suites behave, no repository commits, every
     vendor's SDK is spoken by its adapter alone and its name named by it alone,
-    the kernel installs its own three third parties alone, the walk reaches no
-    unfenced store, only the walk admits, every root imports what its process
-    installs, only a root reads the environment and every root asks for the
-    clock first, then runs every contract.
+    no port carries its vendor's shape unexplained, the kernel installs its own
+    three third parties alone, the walk reaches no unfenced store, only the walk
+    admits, every root imports what its process installs, only a root reads the
+    environment and every root asks for the clock first, then runs every
+    contract.
 
     Those are checked before import-linter rather than after, because
     import-linter exits the process with its own status and anything after it
@@ -1762,6 +1956,7 @@ def main() -> None:
     whole = _the_whole_graph()
     _every_vendor_is_spoken_by_its_adapter_alone(whole)
     _every_vendor_is_named_by_its_adapter_alone()
+    _no_port_carries_its_vendor_s_shape()
     _the_kernel_installs_its_own_three_alone(whole)
     _the_walk_reaches_no_store_the_fence_cannot_reach(whole, _the_walk())
     _only_the_walk_admits()
