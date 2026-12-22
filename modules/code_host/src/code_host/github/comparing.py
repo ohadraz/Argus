@@ -19,6 +19,7 @@ as `None` rather than as an empty list nobody can tell from the first.
 
 from __future__ import annotations
 
+from http import HTTPStatus
 from typing import Any, Final
 
 import httpx2
@@ -90,15 +91,28 @@ def paths_changed_between(base: str,
     absence of evidence arriving as evidence of absence, which this codebase
     refuses everywhere else.
 
-    Raises `RepositoryUnreadable` when the comparison could not be made, for
-    the reason reading the source does: an empty answer would have a catch-up
-    pass record the index as current over passages nobody updated.
+    `None` too where the repository does not hold one of the commits - GitHub
+    answers that comparison 404. The commit an index was last built from can
+    be gone for good, dropped by a force-push or never pushed at all, and
+    raised as unreadable, every pass would fail the same way forever: the
+    index could never catch up again. What changed since a commit nobody holds
+    cannot be said, and reconsidering everything is the answer for that.
+
+    Raises `RepositoryUnreadable` when the comparison could not be made for any
+    other reason, for the reason reading the source does: an empty answer
+    would have a catch-up pass record the index as current over passages
+    nobody updated.
     """
     compared = _compared(base, head, settings, get)
+    if compared is None:
+        return None
     sides = [compared.get(FILES_FIELD, [])]
 
     if compared.get(RELATION_FIELD) in (BEHIND, DIVERGED):
-        sides.append(_compared(head, base, settings, get).get(FILES_FIELD, []))
+        reversed_comparison = _compared(head, base, settings, get)
+        if reversed_comparison is None:
+            return None
+        sides.append(reversed_comparison.get(FILES_FIELD, []))
 
     if any(len(files) >= MOST_FILES_A_COMPARISON_LISTS for files in sides):
         return None
@@ -115,8 +129,9 @@ def paths_changed_between(base: str,
 def _compared(base: str,
               head: str,
               settings: GitHubReadSettings,
-              get: HttpGet) -> dict[str, Any]:
-    """GitHub's comparison of the two commits, as it sent it."""
+              get: HttpGet) -> dict[str, Any] | None:
+    """GitHub's comparison of the two commits, as it sent it, or `None` where
+    the repository holds no such commit."""
     url = (
         f"{settings.github_api_url}/repos/{settings.github_repository}"
         f"/compare/{base}{BETWEEN}{head}"
@@ -129,6 +144,9 @@ def _compared(base: str,
         response.raise_for_status()
         compared: dict[str, Any] = response.json()
     except Exception as error:
+        if (isinstance(error, httpx2.HTTPStatusError)
+                and error.response.status_code == HTTPStatus.NOT_FOUND):
+            return None
         raise RepositoryUnreadable(
             f"could not compare [{base}] with [{head}] in "
             f"[{settings.github_repository}]: {error}"

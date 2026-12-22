@@ -16,6 +16,7 @@ three hundred files and leave the rest of a large push silently unindexed.
 
 from __future__ import annotations
 
+from http import HTTPStatus
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -180,6 +181,48 @@ def test_a_comparison_that_could_not_be_made_raises() -> None:
 
 
 @pytest.mark.unit
+def test_a_commit_the_repository_does_not_hold_says_it_cannot_say() -> None:
+    # GitHub answers a comparison naming a commit it does not hold with 404 -
+    # the commit the index was last brought to, once the history it sat on was
+    # rewritten and collected, or the repository made again. Raised, every
+    # pass after it fails the same way and the index never catches up; the
+    # whole repository reconsidered is the way back. A repository that cannot
+    # be read at all still fails, on the first file that pass reads.
+    unheld = a_refusal_of(HTTPStatus.NOT_FOUND)
+
+    Scenario() \
+        .when(
+            lambda: paths_changed_between(
+                DONT_CARE_BASE,
+                DONT_CARE_HEAD,
+                some_settings(),
+                get=unheld
+            )
+        ) \
+        .then(_nothing_can_be_said_about_what_changed())
+
+
+@pytest.mark.unit
+def test_a_comparison_refused_for_any_other_reason_raises() -> None:
+    # Only a commit not held is a question with no answer. A server failing is
+    # one with an answer nobody got, and the next pass asks again.
+    refused = a_refusal_of(HTTPStatus.INTERNAL_SERVER_ERROR)
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: paths_changed_between(
+                    DONT_CARE_BASE,
+                    DONT_CARE_HEAD,
+                    some_settings(),
+                    get=refused
+                )
+            )
+        ) \
+        .then(an_error_was_raised(RepositoryUnreadable))
+
+
+@pytest.mark.unit
 def test_the_comparison_asked_for_is_the_one_between_the_two_commits() -> None:
     # Ordered, and it matters: reversed, the comparison describes undoing the
     # push rather than making it.
@@ -314,6 +357,18 @@ def a_comparison_of(*files: dict[str, str]) -> Any:
     )
 
     return compared
+
+
+def a_refusal_of(status: HTTPStatus) -> Any:
+    """GitHub turning a comparison down with `status`, worded as it words it."""
+    refused = create_autospec(httpx2.get)
+    refused.return_value = httpx2.Response(
+        status_code=status,
+        json={"message": status.phrase},
+        request=httpx2.Request("GET", "http://github.invalid/")
+    )
+
+    return refused
 
 
 def two_comparisons(first: dict[str, Any], second: dict[str, Any]) -> Any:

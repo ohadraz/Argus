@@ -139,7 +139,8 @@ class CodeHostReads(Protocol):
 
     def paths_changed_between(self, base: str, head: str, /) -> list[str] | None:
         """Every path that differs between the two commits, or `None` for "I
-        cannot say" - a listing at the host's ceiling is not a complete one."""
+        cannot say" - a listing at the host's ceiling is not a complete one,
+        and a commit the host does not hold has no changes to list since it."""
         ...
 
     def head_of(self, branch: str, /) -> str:

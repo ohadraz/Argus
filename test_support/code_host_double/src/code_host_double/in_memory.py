@@ -131,8 +131,16 @@ class InMemoryCodeHost:
         )
 
     def paths_changed_between(self, base: str, head: str, /) -> list[str] | None:
-        """Every path either side changed since the two lines parted - never
-        `None`, since nothing here is ever cut short."""
+        """Every path either side changed since the two lines parted, or `None`
+        where either end is no branch or commit held here, as a host cannot say
+        what changed beside a commit it does not hold. Never cut short."""
+        self._reached()
+
+        ends = {self._branches.get(base, base), self._branches.get(head, head)}
+
+        if not ends <= self._trees.keys():
+            return None
+
         was, now, merge_base = self._compared(base, head)
         sides = [self._paths_changed(merge_base, now)]
 

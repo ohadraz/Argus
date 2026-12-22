@@ -184,7 +184,7 @@ def _what_to_consider(indexed: str | None,
     changed = changed_between(indexed, deployed)
 
     if changed is None:
-        logger.warning("comparison incomplete, considering everything",
+        logger.warning("what changed cannot be said, considering everything",
                        extra={"from_sha": indexed, "to_sha": deployed})
 
     return changed

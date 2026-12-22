@@ -273,9 +273,7 @@ def test_a_commit_contains_itself_and_every_commit_in_its_history(
     pytest.param(lambda reads: reads.file_at(A_FILE, NO_SUCH_COMMIT), id="a file at no commit"),
     pytest.param(lambda reads: reads.source_at(NO_SUCH_COMMIT), id="the source at no commit"),
     pytest.param(lambda reads: reads.difference_between(THE_FIRST_COMMIT, NO_SUCH_COMMIT),
-                 id="the difference from a commit to none"),
-    pytest.param(lambda reads: reads.paths_changed_between(THE_FIRST_COMMIT, NO_SUCH_COMMIT),
-                 id="the paths changed from a commit to none")
+                 id="the difference from a commit to none")
 ])
 def test_a_branch_or_commit_the_host_does_not_hold_is_refused(
     stand_up: _StandsUp, ask: Callable[[CodeHostReads], Any]
@@ -284,6 +282,26 @@ def test_a_branch_or_commit_the_host_does_not_hold_is_refused(
         .given(host := stand_up(THE_SEED)) \
         .when(attempting(lambda: ask(host.reads))) \
         .then(an_error_was_raised(RepositoryUnreadable))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+@pytest.mark.parametrize(("base", "head"), [
+    pytest.param(NO_SUCH_COMMIT, THE_FIRST_COMMIT, id="from no commit"),
+    pytest.param(THE_FIRST_COMMIT, NO_SUCH_COMMIT, id="to no commit")
+])
+def test_the_paths_changed_beside_a_commit_the_host_does_not_hold_cannot_be_said(
+    stand_up: _StandsUp, base: str, head: str
+) -> None:
+    # Not refused, as every other read naming such a commit is: the commit an
+    # index was last built from can be gone for good, and refused, every
+    # catch-up pass after would fail the same way. What changed since a commit
+    # nobody holds cannot be said - and the catch-up's answer to that is to
+    # reconsider everything.
+    Scenario() \
+        .given(host := stand_up(THE_SEED)) \
+        .when(lambda: host.reads.paths_changed_between(base, head)) \
+        .then(the_answer_was(None))
 
 
 # What each file of a difference is, read in the direction its list reads.

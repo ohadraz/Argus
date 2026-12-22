@@ -302,7 +302,7 @@ def test_a_comparison_that_cannot_say_is_logged_as_a_warning(
         ) \
         .then(
             one_record_was_logged(caplog, "repository_index.catching_up", logging.WARNING,
-                                  "comparison incomplete, considering everything",
+                                  "what changed cannot be said, considering everything",
                                   values={"from_sha": WHAT_IS_INDEXED,
                                           "to_sha": WHAT_IS_DEPLOYED})
         )
