@@ -22,9 +22,11 @@ question let go. In time, because the walk reads the repository only when its
 model asks to, and its model has not yet been answered. When the walk has
 stopped, its incident is resolved at the page's own door, the Target
 Environment and every double the suite empties between cases are put back the
-way the stack booted them, and the model held again for the next. Argus's own
-record is otherwise left as it is, so the walks already watched stay on its
-page.
+way the stack booted them, and the model held again for the next. Long-term
+memory is forgotten too, once the walk's record has reached it: a recording
+was captured with nothing remembered, and a walk that recalled the last one
+would be asked what its recording never was. Argus's own record is otherwise
+left as it is, so the walks already watched stay on its page.
 
 A scenario with no recording here is one whose case needs more than a click
 and a deployment - a person writing in the thread - or has none. Its walk is
@@ -91,6 +93,7 @@ from tests.e2e.framework.deployments import (
     DeploymentPair,
     the_deployment_was_staged,
 )
+from tests.e2e.framework.emptying import every_record_was_delivered, long_term_memory_was_forgotten
 from tests.e2e.framework.world import the_target_environment_was_put_back
 
 # Each scenario the console can stage, and the recording its e2e case replays -
@@ -221,6 +224,8 @@ def replay_what_the_console_stages() -> None:
         the_held_model_answers_from(recording)()
         unasked = _until_the_walk_has_stopped()
         _every_walked_incident_was_resolved()
+        every_record_was_delivered()
+        long_term_memory_was_forgotten()
         the_target_environment_was_put_back()
         _every_double_was_emptied()
         every_scenario_draws_its_recorded_world()
