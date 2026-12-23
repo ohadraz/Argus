@@ -536,7 +536,7 @@ def test_taking_a_step_back_takes_back_only_what_that_step_of_that_incident_said
 @pytest.mark.integration
 def test_a_step_that_said_nothing_takes_nothing_back() -> None:
     # The first attempt at every step, which is nearly every step: the answer
-    # is what says whether there was an interrupted attempt to speak of.
+    # is what says whether there was an interrupted step to speak of.
     some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
     nothing = 0
 

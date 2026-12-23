@@ -122,8 +122,8 @@ def codefix_node(state: IncidentState,
 
     `claimed_fix` and `claim_fix` are the incident's fix claim, bound to this
     incident for `still_wanted`'s reason, and the claim dated by `now`. The
-    agent claims a fix before writing any of it, and a step run again - its
-    interrupted attempt's lines taken back like any step's - pushes the claim
+    agent claims a fix before writing any of it, and a step run again - the
+    interrupted step's lines taken back like any step's - pushes the claim
     rather than asking the model for another patch.
 
     `last_try` is asked once the agent is stopped by what a later try may get

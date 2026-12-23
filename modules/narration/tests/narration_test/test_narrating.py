@@ -3063,7 +3063,7 @@ def test_a_memory_that_could_not_be_written_says_so_and_why() -> None:
 
 @pytest.mark.unit
 def test_a_step_run_again_says_which_step_and_that_what_follows_replaces_it() -> None:
-    # For whoever already heard the interrupted attempt: a channel carried its
+    # For whoever already heard the interrupted step: a channel carried its
     # lines, and the lines after this one tell the same step again. The step
     # as the walk names it, in words rather than as an identifier.
     # The facts a reader is given, rather than the prose around them: which

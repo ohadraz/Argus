@@ -19,8 +19,8 @@ from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Any
-from unittest.mock import MagicMock
+from typing import Any, cast
+from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, an_error_was_raised, attempting
@@ -55,14 +55,25 @@ from incident_events import IncidentEvent, Publisher, StepRunAgain, nobody
 from incident_record import EndedByAPerson, WaitForPeople, the_current_step
 from investigation_agent import Findings
 from langgraph.checkpoint.memory import MemorySaver
-from mitigation import Action, ChangeMade, Outcome, PutBackOwed, Verdict
+from mitigation import (
+    Action,
+    AttemptLedger,
+    Attempts,
+    ChangeMade,
+    Outcome,
+    PutBackOwed,
+    Resuming,
+    Verdict,
+)
 from mitigation.autonomy import Admitted, admit
+from mitigation.ports import TakeAction
 from mitigation_contract import (
     ActionProgress,
     AlreadyClaimed,
     Attempt,
     ChangeFound,
     Claimed,
+    ClaimedAction,
     FlagUndo,
     NotMade,
     RevertFeatureFlag,
@@ -145,17 +156,15 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
         record_outcome=lambda *dont_care_args, **dont_care_keywords: None,
         admit=admit,
         attempts_per_subject=EVERY_ATTEMPT_A_WALK_MAKES,
-        take=_an_action_that(Verdict.CONFIRMED),
-        plan_action=lambda dont_care_action, /, **dont_care_keywords: None,
-        record_action=lambda *dont_care_args, **dont_care_keywords: Claimed(
-            action_id=DONT_CARE_ACTION_ID
+        attempts=Attempts(
+            ledger=_a_ledger_claiming(DONT_CARE_ACTION_ID),
+            take=_an_action_that(Verdict.CONFIRMED),
+            plan=lambda dont_care_action, /, **dont_care_keywords: None,
+            estate=_a_resumption_nothing_reaches(),
+            acting_for=lambda dont_care_action_id: nullcontext(),
+            record_outcome=lambda *dont_care_args, **dont_care_keywords: None,
+            publisher=nobody
         ),
-        complete_action=lambda *dont_care_args, **dont_care_keywords: None,
-        already_taken=lambda incident_id, hypothesis_id: None,
-        acting_for=lambda dont_care_action_id: nullcontext(),
-        advance_action=lambda *dont_care_args, **dont_care_keywords: None,
-        owe_a_put_back=lambda *dont_care_args, **dont_care_keywords: None,
-        resuming=_a_resumption_nothing_reaches(),
         propose_fix=lambda dont_care_hypothesis, dont_care_incident_id, **dont_care_keywords: (
             ProposedFix(pull_request=None, explanation=None)),
         actions_taken=lambda dont_care_incident: [],
@@ -166,7 +175,7 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
         write_synopsis=lambda dont_care_incident: _a_synopsis(),
         record_synopsis=lambda dont_care_incident, dont_care_synopsis: None,
         transition_incident=transition_incident,
-        discard_the_interrupted_attempt=(
+        discard_the_interrupted_step=(
             lambda dont_care_incident_id, dont_care_step, dont_care_saying, /: False),
         publisher=nobody,
         recorder=records_nothing,
@@ -212,21 +221,17 @@ def test_the_change_the_agent_tells_of_is_put_on_the_claim_the_walk_holds(
     # The wiring, whole: the graph hands its mitigation node the collaborator
     # the deployment supplied, so the change reaches the row before the wait
     # rather than a stand-in nobody reads.
-    advanced: list[tuple[ActionProgress, UndoDescriptor | None]] = []
-
-    def advance_action(incident_id: str, hypothesis_id: str, to: ActionProgress,
-                       undo_descriptor: UndoDescriptor | None,
-                       performed_at: datetime | None = None) -> None:
-        advanced.append((to, undo_descriptor))
+    ledger = _a_ledger_claiming(DONT_CARE_ACTION_ID)
 
     Scenario() \
         .given(
-            a_walk_recording_its_claims := replace(collaborators,
-                                                   advance_action=advance_action)
+            a_walk_recording_its_claims := replace(
+                collaborators, attempts=_attempts_with(collaborators, ledger=ledger)
+            )
         ) \
         .when(lambda: _the_walk_of(_an_incident_just_alerted(), a_walk_recording_its_claims)) \
         .then(
-            _one_claim_was_moved_on_to_performed_carrying_a_way_back_for(advanced, SOME_FLAG)
+            _one_claim_was_moved_on_to_performed_carrying_a_way_back_for(ledger, SOME_FLAG)
         )
 
 
@@ -249,10 +254,9 @@ def test_the_action_is_taken_acting_for_the_row_its_claim_wrote(
         .given(
             a_walk_acting_for_its_claims := replace(
                 collaborators,
-                record_action=lambda *dont_care_args, **dont_care_keywords: Claimed(
-                    action_id=some_action_id
-                ),
-                acting_for=acting_for
+                attempts=_attempts_with(collaborators,
+                                        ledger=_a_ledger_claiming(some_action_id),
+                                        acting_for=acting_for)
             )
         ) \
         .when(lambda: _the_walk_of(_an_incident_just_alerted(), a_walk_acting_for_its_claims)) \
@@ -273,9 +277,11 @@ def test_what_the_action_files_reaches_the_walk_s_recorder_under_the_incident(
 
     Scenario() \
         .given(
-            a_walk_keeping_receipts := replace(collaborators,
-                                               take=_an_action_filing_a_receipt(),
-                                               recorder=receipts.take)
+            a_walk_keeping_receipts := replace(
+                collaborators,
+                attempts=_attempts_with(collaborators, take=_an_action_filing_a_receipt()),
+                recorder=receipts.take
+            )
         ) \
         .when(lambda: _the_walk_of(the_incident, a_walk_keeping_receipts)) \
         .then(
@@ -324,7 +330,8 @@ def test_a_refuted_action_is_followed_by_the_next_explanation(
                 ),
                 fetch_flag_changes=_a_provider_reporting(_an_enabling_of(SOME_FLAG),
                                                          _an_enabling_of(SOME_OTHER_FLAG)),
-                take=_actions_that(Verdict.REFUTED, Verdict.CONFIRMED)
+                attempts=_attempts_with(collaborators,
+                                        take=_actions_that(Verdict.REFUTED, Verdict.CONFIRMED))
             )
         ) \
         .when(lambda: _the_walk_of(_an_incident_just_alerted(),
@@ -384,7 +391,9 @@ def test_a_last_candidate_on_a_platform_that_does_not_answer_is_escalated_and_wr
     Scenario() \
         .given(
             a_platform_that_does_not_answer := replace(
-                collaborators, take=_an_action_that(Verdict.PLATFORM_UNREACHABLE)
+                collaborators,
+                attempts=_attempts_with(collaborators,
+                                        take=_an_action_that(Verdict.PLATFORM_UNREACHABLE))
             )
         ) \
         .when(lambda: _the_walk_of(_an_incident_just_alerted(),
@@ -413,7 +422,8 @@ def test_a_round_naming_only_what_was_refuted_ends_at_code_fix_and_a_human(
     Scenario() \
         .given(
             a_walk_given_the_same_answer_twice := replace(
-                collaborators, take=_an_action_that(Verdict.REFUTED)
+                collaborators,
+                attempts=_attempts_with(collaborators, take=_an_action_that(Verdict.REFUTED))
             )
         ) \
         .when(lambda: _the_walk_of(_an_incident_just_alerted(),
@@ -592,7 +602,7 @@ def test_code_fix_is_handed_what_argus_did(
 
 
 @pytest.mark.component
-def test_every_step_takes_back_its_interrupted_attempt_before_it_runs(
+def test_every_step_takes_back_what_it_wrote_interrupted_before_it_runs(
     collaborators: Collaborators
 ) -> None:
     # The map of which steps discard, read off a whole walk: the graph hands
@@ -606,7 +616,7 @@ def test_every_step_takes_back_its_interrupted_attempt_before_it_runs(
         .given(
             a_walk_noting_its_discards := replace(
                 collaborators,
-                discard_the_interrupted_attempt=_a_discard_noting(discarded)
+                discard_the_interrupted_step=_a_discard_noting(discarded)
             )
         ) \
         .when(lambda: _the_walk_of(_an_incident_just_alerted(), a_walk_noting_its_discards)) \
@@ -636,8 +646,8 @@ def test_a_step_run_again_from_its_checkpoint_takes_back_the_step_its_interrupti
 ) -> None:
     # The key, across a real resume: a step that raised left the checkpoint
     # from before it, so the walk resumed on its thread runs it again reading
-    # the step number its interrupted attempt read - which is what finds that
-    # attempt's rows - and the step after it reads the next one.
+    # the step number it read when it was interrupted - which is what finds
+    # the rows it wrote then - and the step after it reads the next one.
     asked_at: list[tuple[str, int]] = []
     written: list[bool] = []
 
@@ -646,7 +656,7 @@ def test_a_step_run_again_from_its_checkpoint_takes_back_the_step_its_interrupti
             a_walk_whose_write_up_fails_once := replace(
                 collaborators,
                 write_postmortem=_a_postmortem_failing_once(written),
-                discard_the_interrupted_attempt=_a_discard_noting_the_step(asked_at)
+                discard_the_interrupted_step=_a_discard_noting_the_step(asked_at)
             )
         ) \
         .when(lambda: _the_walk_resumed_after_it_stopped(_an_incident_just_alerted(),
@@ -656,7 +666,7 @@ def test_a_step_run_again_from_its_checkpoint_takes_back_the_step_its_interrupti
 
 
 @pytest.mark.component
-def test_a_code_fix_step_run_again_is_handed_the_fix_its_interrupted_attempt_claimed(
+def test_a_code_fix_step_run_again_is_handed_the_fix_it_claimed_when_interrupted(
     collaborators: Collaborators
 ) -> None:
     # The worker stopped inside Code-Fix once the fix was claimed - after its
@@ -721,11 +731,14 @@ def test_an_incident_whose_fix_a_newer_argus_claimed_is_still_written_up_on_its_
 def test_every_candidate_and_every_line_a_walk_writes_belongs_to_a_step(
     collaborators: Collaborators
 ) -> None:
-    # What a step run again finds its interrupted attempt's rows by. A row
+    # What a step run again finds the rows it wrote interrupted by. A row
     # written with no step bound is one no step ever takes back, and the
     # account would then tell that step twice.
     formed_in: list[int | None] = []
     said_in: list[int | None] = []
+
+    def noting_the_step(dont_care_event: IncidentEvent, /) -> None:
+        said_in.append(the_current_step())
 
     Scenario() \
         .given(
@@ -733,7 +746,8 @@ def test_every_candidate_and_every_line_a_walk_writes_belongs_to_a_step(
                 collaborators,
                 record_hypothesis=lambda dont_care_hypothesis, /: formed_in.append(
                     the_current_step()),
-                publisher=lambda dont_care_event, /: said_in.append(the_current_step())
+                publisher=noting_the_step,
+                attempts=_attempts_with(collaborators, publisher=noting_the_step)
             )
         ) \
         .when(lambda: _the_walk_of(_an_incident_just_alerted(), a_walk_noting_its_steps)) \
@@ -808,7 +822,9 @@ def test_an_incident_resolved_after_an_action_skips_code_fix_and_is_written_up(
         .given(
             a_walk_resolved_once_it_acted := replace(
                 collaborators,
-                take=_an_action_noting_it_landed(acted, Verdict.CONFIRMED),
+                attempts=_attempts_with(
+                    collaborators, take=_an_action_noting_it_landed(acted, Verdict.CONFIRMED)
+                ),
                 ended_by_a_person=_resolved_once_it_acted(acted),
                 record_postmortem=lambda incident_id, dont_care_document: recorded.append(
                     incident_id)
@@ -874,7 +890,9 @@ def test_a_person_answering_while_the_walk_waits_ends_it_before_code_fix(
         .given(
             a_walk_answered_while_waiting := replace(
                 collaborators,
-                take=_an_action_noting_it_landed(acted, Verdict.CONFIRMED),
+                attempts=_attempts_with(
+                    collaborators, take=_an_action_noting_it_landed(acted, Verdict.CONFIRMED)
+                ),
                 wait_for_people=_a_person_answering_once_it_acted(acted, answered),
                 ended_by_a_person=_resolved_once_it_acted(answered)
             )
@@ -1037,12 +1055,11 @@ def test_a_resumed_mitigation_nobody_can_account_for_leaves_the_incident_escalat
         .given(
             a_walk_resuming_a_claim_nobody_can_account_for := replace(
                 collaborators,
-                record_action=lambda *dont_care_args, **dont_care_keywords: AlreadyClaimed(),
-                already_taken=lambda incident_id, hypothesis_id: ports.ClaimedAction(
-                    action_id=DONT_CARE_ACTION_ID, outcome=None,
-                    claimed_at=SOME_MOMENT_AN_EARLIER_WORKER_CLAIMED_IT,
-                    progress=ActionProgress.UNKNOWN
-                )
+                attempts=_attempts_with(collaborators, ledger=_a_ledger_holding(
+                    ClaimedAction(action_id=DONT_CARE_ACTION_ID, outcome=None,
+                                  claimed_at=SOME_MOMENT_AN_EARLIER_WORKER_CLAIMED_IT,
+                                  progress=ActionProgress.UNKNOWN)
+                ))
             )
         ) \
         .when(lambda: _the_walk_of(_an_incident_just_alerted(),
@@ -1082,7 +1099,7 @@ def _the_row_was_moved_to(transition_incident: MagicMock,
     return assertion
 
 
-def _a_discard_noting(discarded: list[str]) -> ports.DiscardTheInterruptedAttempt:
+def _a_discard_noting(discarded: list[str]) -> ports.DiscardTheInterruptedStep:
     """A discard that notes which step asked, by the name its line carries,
     and found nothing to take back."""
     def discard(dont_care_incident_id: str, dont_care_step: int, saying: IncidentEvent,
@@ -1096,7 +1113,7 @@ def _a_discard_noting(discarded: list[str]) -> ports.DiscardTheInterruptedAttemp
 
 
 def _a_discard_noting_the_step(asked_at: list[tuple[str, int]]
-                               ) -> ports.DiscardTheInterruptedAttempt:
+                               ) -> ports.DiscardTheInterruptedStep:
     """A discard that notes which step asked, and at which number."""
     def discard(dont_care_incident_id: str, step: int, saying: IncidentEvent, /) -> bool:
         if isinstance(saying, StepRunAgain):
@@ -1107,7 +1124,7 @@ def _a_discard_noting_the_step(asked_at: list[tuple[str, int]]
     return discard
 
 
-# The fix Code-Fix's interrupted attempt claimed, told apart from any other by
+# The fix Code-Fix claimed when it was interrupted, told apart from any other by
 # being this one.
 SOME_CLAIMED_FIX = ClaimedFix(files={"src/io_shop/spend_summary.py": "def spend(): ...\n"},
                               base_branch="main",
@@ -1224,7 +1241,7 @@ def _the_steps_that_discarded_were(discarded: list[str],
     def assertion(dont_care_walked: Walked) -> bool:
         if discarded != expected:
             raise AssertionError(
-                f"Expected the steps {expected} to take back their interrupted attempts, "
+                f"Expected the steps {expected} to take back what they wrote interrupted, "
                 f"in that order, and {discarded} did."
             )
 
@@ -1396,11 +1413,11 @@ def _a_provider_reporting(*changes: FlagChange) -> ports.FetchFlagChanges:
     return fetch_flag_changes
 
 
-def _an_action_that(verdict: Verdict) -> ports.TakeAction:
+def _an_action_that(verdict: Verdict) -> TakeAction:
     return _actions_that(verdict)
 
 
-def _actions_that(*verdicts: Verdict) -> ports.TakeAction:
+def _actions_that(*verdicts: Verdict) -> TakeAction:
     """One verdict per attempt, in the order the walk makes them - which is how
     a walk whose first answer is refuted and whose second holds is stated."""
     answers = iter(verdicts)
@@ -1452,9 +1469,16 @@ def _it_acted_for(acted_for: list[str], expected: list[str]) -> Assertion[Walked
 
 
 def _one_claim_was_moved_on_to_performed_carrying_a_way_back_for(
-        advanced: list[tuple[ActionProgress, UndoDescriptor | None]],
+        ledger: MagicMock,
         flag: str) -> Assertion[Walked]:
     def assertion(_walked: Walked) -> bool:
+        advanced: list[tuple[ActionProgress, UndoDescriptor | None]] = [
+            (ActionProgress.PERFORMED, call.kwargs["undo_descriptor"])
+            for call in ledger.mark_performed.call_args_list
+        ] + [
+            (ActionProgress.UNKNOWN, call.kwargs["undo_descriptor"])
+            for call in ledger.mark_unaccounted.call_args_list
+        ]
         found = [(to, undo.flag if isinstance(undo, FlagUndo) else undo)
                  for to, undo in advanced]
         if found != [(ActionProgress.PERFORMED, flag)]:
@@ -1466,20 +1490,45 @@ def _one_claim_was_moved_on_to_performed_carrying_a_way_back_for(
     return assertion
 
 
-def _a_resumption_nothing_reaches() -> ports.Resuming:
-    """What a resumed walk reads and carries on with, for walks no case here
-    resumes: every claim is won, so none of it is asked - and were it asked,
-    nothing of a claim landed, a change told as made is still Argus's, and
-    nothing is on file."""
-    return ports.Resuming(
+def _attempts_with(collaborators: Collaborators, **instead: Any) -> Attempts:
+    """The attempts `collaborators` were built with, with what a case hands
+    instead."""
+    return replace(cast(Attempts, collaborators.attempts), **instead)
+
+
+def _a_ledger_claiming(action_id: str) -> MagicMock:
+    """Where an attempt writes its rows: every claim won, as `action_id`, and
+    nothing of an earlier attempt on file."""
+    ledger = cast(MagicMock, create_autospec(AttemptLedger, instance=True))
+    ledger.claim.return_value = Claimed(action_id=action_id)
+    ledger.claimed_action.return_value = None
+    ledger.action_announced.return_value = False
+
+    return ledger
+
+
+def _a_ledger_holding(claimed: ClaimedAction) -> MagicMock:
+    """Where an attempt writes its rows: every claim refused, the candidate's
+    being `claimed`, which an earlier worker wrote."""
+    ledger = _a_ledger_claiming(claimed.action_id)
+    ledger.claim.return_value = AlreadyClaimed()
+    ledger.claimed_action.return_value = claimed
+
+    return ledger
+
+
+def _a_resumption_nothing_reaches() -> Resuming:
+    """What a resumed attempt reads and carries on with, for walks no case
+    here resumes: every claim is won, so none of it is asked - and were it
+    asked, nothing of a claim landed and a change told as made is still
+    Argus's."""
+    return Resuming(
         whether_it_was_made=lambda dont_care_action, dont_care_plan, /, **dont_care: NotMade(
             left_behind=None),
         still_argus_s=lambda dont_care_plan, dont_care_descriptor, /, **dont_care: ChangeFound(
             still_argus_s=True),
         watch=_a_watch_that(Verdict.CONFIRMED),
         settle=_a_watch_that(Verdict.REFUTED),
-        announced=lambda dont_care_incident_id, dont_care_hypothesis_id: False,
-        plan_the_claim=lambda dont_care_incident_id, dont_care_hypothesis_id, dont_care_plan: None,
         metrics_window=timedelta(minutes=DONT_CARE_METRICS_WINDOW_IN_MINUTES)
     )
 
@@ -1724,7 +1773,7 @@ def _a_postmortem_noting(happened: list[str]) -> ports.WritePostmortem:
     return write
 
 
-def _an_action_filing_a_receipt() -> ports.TakeAction:
+def _an_action_filing_a_receipt() -> TakeAction:
     """A confirmed action that files one receipt through the receipts it is
     handed, as the real one files one for each call it makes."""
     take = _an_action_that(Verdict.CONFIRMED)
@@ -1767,7 +1816,7 @@ def _a_receipt_was_filed_under(receipts: Kept[ReplayEntry],
     return assertion
 
 
-def _an_action_noting_it_landed(acted: list[bool], verdict: Verdict) -> ports.TakeAction:
+def _an_action_noting_it_landed(acted: list[bool], verdict: Verdict) -> TakeAction:
     """`verdict`, and a note that the action was taken."""
     take = _an_action_that(verdict)
 

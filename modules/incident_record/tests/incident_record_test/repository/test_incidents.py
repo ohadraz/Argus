@@ -346,8 +346,8 @@ def test_an_incident_still_being_worked_records_no_end() -> None:
 
 @pytest.mark.integration
 def test_a_move_back_to_work_clears_the_end_an_earlier_move_stamped() -> None:
-    # A step run again from its checkpoint can take a different road than its
-    # interrupted attempt: the first found the alarm disproven, and the second,
+    # A step run again from its checkpoint can take a different road than it
+    # took when interrupted: the first found the alarm disproven, and the second,
     # asking the model again, goes on to mitigate. An incident still being
     # worked must not carry the end the first attempt wrote.
     some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")

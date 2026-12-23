@@ -23,33 +23,25 @@ from incident_events import Publisher
 from incident_record import EndedByAPerson, StillHeld, WaitForPeople
 
 from orchestrator.walk.ports import (
-    ActingFor,
-    ActionAlreadyTaken,
     ActionsTaken,
     Admit,
-    AdvanceAction,
     ClaimFixFor,
-    CompleteAction,
-    DiscardTheInterruptedAttempt,
+    DiscardTheInterruptedStep,
     FetchDependencies,
     FetchDeployments,
     FetchFlagChanges,
     FixClaimedIn,
     Investigate,
     LeadsOf,
-    OweAPutBack,
-    PlanAction,
+    MitigationAttempts,
     ProposeFix,
     RecallSimilar,
-    RecordAction,
     RecordHypothesis,
     RecordOutcome,
     RecordPostmortem,
     RecordSynopsis,
     RecordWeighing,
     RememberIncident,
-    Resuming,
-    TakeAction,
     TransitionIncident,
     WhatArgusDidIn,
     WritePostmortem,
@@ -82,22 +74,10 @@ class Collaborators:
     # subject. Configuration rather than a constant, because how many
     # restarts a deployment will tolerate is a deployment's judgement.
     attempts_per_subject: int
-    take: TakeAction
-    # The change an action will make, worked out by the write tier before the
-    # action is claimed, so the claim carries what the write compares with.
-    plan_action: PlanAction
-    record_action: RecordAction
-    complete_action: CompleteAction
-    already_taken: ActionAlreadyTaken
-    advance_action: AdvanceAction
-    # A refuted change recorded as owed back on its claim, before the put-back.
-    owe_a_put_back: OweAPutBack
-    # What a walk resumed inside the mitigation node reads of the estate and
-    # carries on with, picking an earlier worker's attempt up where it stopped.
-    resuming: Resuming
-    # Which action the changes made inside it are for, so the write tier marks
-    # each with it. The process's own `Holding`, which the write client reads.
-    acting_for: ActingFor
+    # The Mitigator's attempt at the action the gate admitted: planned, claimed,
+    # taken and recorded through the ledger it was built with, or an earlier
+    # worker's attempt picked up where its claim says it stopped.
+    attempts: MitigationAttempts
     propose_fix: ProposeFix
     # The incident's fix claim, read and written: what Code-Fix decided to
     # propose, recorded before any of it is written, so a step run again
@@ -116,9 +96,9 @@ class Collaborators:
     write_synopsis: WriteSynopsis
     record_synopsis: RecordSynopsis
     transition_incident: TransitionIncident
-    # What a step run again from its checkpoint takes back of its interrupted
-    # attempt before it runs, saying so where there was anything.
-    discard_the_interrupted_attempt: DiscardTheInterruptedAttempt
+    # What a step run again from its checkpoint takes back of what it wrote
+    # when it was interrupted, before it runs, saying so where there was anything.
+    discard_the_interrupted_step: DiscardTheInterruptedStep
     publisher: Publisher
     recorder: Recorder
     # Whether a person has ended the incident, and how. Asked before and after

@@ -41,7 +41,7 @@ STEP_SEEN = "step_seen"
 @pytest.mark.unit
 def test_a_node_runs_inside_the_step_the_walk_has_reached() -> None:
     # Numbered by the steps taken before it, which is what a step run again
-    # from its checkpoint reads as its interrupted attempt read it.
+    # from its checkpoint reads as it read it when it was interrupted.
     Scenario() \
         .given(a_walk_some_steps_in := _a_state_after(SOME_STEPS_TAKEN)) \
         .when(lambda: stepped(_a_node_reading_its_step)(a_walk_some_steps_in)) \

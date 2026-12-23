@@ -16,7 +16,7 @@ Two endings, and one node that answers to only one of them. A withdrawal stops
 every node; a resolution stops every node but the postmortem, which is what the
 person who reported the incident over is owed.
 
-And where a step run again takes back what its interrupted attempt wrote:
+And where a step run again takes back what it wrote when it was interrupted:
 here, once the ending is asked and just before the node. What a discard takes
 back is `discarding`'s; only where this calls it is asserted here.
 """
@@ -393,11 +393,11 @@ def test_the_walk_waits_for_people_once_a_step_is_done(
 
 
 @pytest.mark.unit
-def test_a_step_takes_back_its_interrupted_attempt_once_the_ending_is_asked_and_before_it_runs(
+def test_a_step_takes_back_what_it_wrote_interrupted_once_the_ending_is_asked_and_before_it_runs(
     transition_incident: MagicMock
 ) -> None:
     # After the ending, because a step the ending stops runs nothing and so
-    # keeps what its interrupted attempt wrote; before the node, because what
+    # keeps what it wrote when it was interrupted; before the node, because what
     # is taken back is what the node is about to write again. The ending is
     # asked once more after the node, as every step asks it.
     happened: list[str] = []

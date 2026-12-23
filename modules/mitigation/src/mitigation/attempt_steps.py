@@ -1,4 +1,4 @@
-"""The steps of a mitigation attempt that the live walk and a resumed one both
+"""The steps of a mitigation attempt that the live attempt and a resumed one both
 take: taking the action, saying the change was made and owed back, and
 recording what came of it on its claim and its candidate."""
 
@@ -8,12 +8,14 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from functools import partial
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from core import was_lost
-from core.models import AlarmClaim
+from core.models import AlarmClaim, Alert, Hypothesis
 from core.replay import Replay
+from core.still_wanted import StillWanted
 from incident_events import (
     ActionTaken,
     PlatformUnavailable,
@@ -21,38 +23,21 @@ from incident_events import (
     VerdictReached,
     publish,
 )
-from incident_record import IsStillWanted
-from mitigation import (
-    Outcome,
-    Verdict,
-)
-from mitigation.autonomy import Admitted
 from mitigation_contract import (
     Action,
     ActionProgress,
+    Outcome,
     Planned,
+    Platform,
     UndoDescriptor,
+    Verdict,
     the_actions_through,
     the_kind,
 )
 
-from orchestrator.walk.deltas import Narration, StateDelta
-from orchestrator.walk.ports import (
-    ActingFor,
-    AdvanceAction,
-    CompleteAction,
-    OweAPutBack,
-    RecordOutcome,
-    Resuming,
-    TakeAction,
-)
-from orchestrator.walk.state import (
-    Confirmed,
-    Ending,
-    Escalated,
-    IncidentState,
-    the_action_in_hand,
-)
+from mitigation.attempt_ledger import AttemptLedger
+from mitigation.autonomy import Admitted
+from mitigation.ports import ActingFor, RecordOutcome, Resuming, TakeAction
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +49,67 @@ _A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR: Final = (
 )
 
 
-def taken(state: IncidentState,
+@dataclass(frozen=True)
+class AttemptFor:
+    """What the walk knows of the attempt it hands over: the incident, the alert
+    that opened it, the candidate under test and the action proposed for it -
+    and the minute the investigation dated the incident from, where it dated
+    one, as it states minutes."""
+
+    incident_id: str
+    alert: Alert
+    hypothesis: Hypothesis
+    action: Action
+    incident_began: str | None
+
+
+class Course(StrEnum):
+    """Which course the attempt took to its answer, which the walk says it by.
+
+    `attempted` is an attempt that took the action, or tried to; `resumed` one
+    that picked up a claim an earlier worker left; `refused` one that was
+    refused before anything was claimed, or as it was."""
+
+    ATTEMPTED = "attempted"
+    RESUMED = "resumed"
+    REFUSED = "refused"
+
+
+@dataclass(frozen=True)
+class Reached:
+    """A verdict the attempt came to, or the one an earlier attempt filed.
+
+    `because` is how a verdict that did not help failed to - for the round that
+    reads this attempt, which is told that and nothing else about it - and
+    `acted_at` when the change was made, `None` where none was. Both are told
+    outright, `None` included: left unsaid, the walk would keep an earlier
+    round's and hand it on as this one's. `unreachable` is the platform this
+    attempt learnt does not answer, where it learnt one. `detail` is what a
+    person reading the incident is told of the attempt.
+    """
+
+    verdict: Verdict
+    because: str | None
+    acted_at: datetime | None
+    unreachable: Platform | None
+    course: Course
+    detail: str
+
+
+@dataclass(frozen=True)
+class HandedOver:
+    """An attempt that ends with the incident handed to a person, carrying no
+    verdict - nothing was measured, or nothing can be - and saying why in
+    `detail`."""
+
+    course: Course
+    detail: str
+
+
+type AttemptAnswer = Reached | HandedOver
+
+
+def taken(attempt: AttemptFor,
           collaborators: AttemptCollaborators,
           admitted: Admitted[Action],
           planned: Planned[Any] | None,
@@ -74,41 +119,41 @@ def taken(state: IncidentState,
     """Takes the admitted action on its plan, for whichever claim its caller
     acts for, and answers with what came of it - every call it makes keeping a
     receipt in the incident's `replay`."""
-    hypothesis = the_action_in_hand(state).hypothesis
+    hypothesis = attempt.hypothesis
 
     return collaborators.take(
         admitted,
-        # The plan the claim carries - this walk's, or on a resume the
+        # The plan the claim carries - this attempt's, or on a resume the
         # earlier claim's - and not one worked out again: the write
         # compares the estate with what the claim recorded.
         plan=planned,
         acted_from=acted_from,
         replay=collaborators.replay,
-        **what_the_wait_is_handed(state, collaborators.still_wanted,
+        **what_the_wait_is_handed(attempt, collaborators.still_wanted,
                                   collaborators.publisher),
         change_made=partial(
             the_change_was_made,
-            collaborators.advance_action,
+            collaborators.ledger,
             announced,
             collaborators.publisher,
             collaborators.now,
-            incident_id=state.incident_id,
+            incident_id=attempt.incident_id,
             hypothesis_id=hypothesis.id,
             candidate_number=hypothesis.number,
             action=admitted.action,
-            alerting_service=state.alert.service
+            alerting_service=attempt.alert.service
         ),
         put_back_owed=partial(
             the_put_back_is_owed,
-            collaborators.owe_a_put_back,
-            incident_id=state.incident_id,
+            collaborators.ledger,
+            incident_id=attempt.incident_id,
             hypothesis_id=hypothesis.id
         )
     )
 
 
-def what_the_wait_is_handed(state: IncidentState,
-                            still_wanted: IsStillWanted,
+def what_the_wait_is_handed(attempt: AttemptFor,
+                            still_wanted: StillWanted,
                             publisher: Publisher) -> dict[str, Any]:
     """What the verification wait is handed of the incident, whoever made the
     change it waits on.
@@ -118,40 +163,40 @@ def what_the_wait_is_handed(state: IncidentState,
     Mitigation, where the looking actually happens. So does the question of
     whether anybody still wants it: that wait is the one stretch long enough
     for somebody to give up on it, and the only place in the walk where a
-    withdrawal is noticed anywhere but a node boundary. The minute the alert
+    withdrawal is noticed anywhere but a step's boundary. The minute the alert
     dated the incident to travels with them, because the wait has one more
     question to answer than a level: whether any of this incident's own
     minutes were ever published. Read off the alert rather than derived here,
     since the alert is the only thing that ever states one.
     """
     return {
-        "still_wanted": partial(still_wanted, state.incident_id),
-        "incident_id": state.incident_id,
+        "still_wanted": still_wanted,
+        "incident_id": attempt.incident_id,
         "publisher": publisher,
-        "onset": state.alert.stated_onset,
+        "onset": attempt.alert.stated_onset,
         # The minute the investigation dated the incident from, so the
         # recovery is never dated before it.
-        "incident_began": state.history.onset.minute if state.history.onset is not None else None,
+        "incident_began": attempt.incident_began,
         # The rule that paged, where the alert is about a series - the action
         # is judged by whether it stops firing. A finding's check runs on its
         # own schedule, so it keeps the confirmation it has.
         "rule": (
-            state.alert.rule
-            if state.alert.claim is AlarmClaim.A_SERIES_CONDITION
+            attempt.alert.rule
+            if attempt.alert.claim is AlarmClaim.A_SERIES_CONDITION
             else None
         )
     }
 
 
-def nobody_can_say_whether_it_was_carried_out(state: IncidentState,
-                                              advance_action: AdvanceAction,
-                                              planned: Planned[Any] | None) -> StateDelta:
+def nobody_can_say_whether_it_was_carried_out(attempt: AttemptFor,
+                                              ledger: AttemptLedger,
+                                              planned: Planned[Any] | None) -> HandedOver:
     """The incident handed to a person, its claim kept as nobody can say, after
     the action was asked for and its answer never came back.
 
-    The claim's answer is the one a resumed walk gives a claim it cannot
-    account for, so a walk resumed after this one reads it and asks nothing
-    again. No verdict is written - there is no outcome, and a completed row
+    The claim's answer is the one a resumed attempt gives a claim it cannot
+    account for, so an attempt resumed after this one reads it and asks nothing
+    again. No verdict is written - there is no outcome, and a settled row
     would say the attempt ended in one - and nothing is announced, since
     nothing is known to have been done. A claim that cannot be moved on is
     logged and the incident handed over all the same (`the_claim_is_told`).
@@ -161,40 +206,36 @@ def nobody_can_say_whether_it_was_carried_out(state: IncidentState,
     the unwind's put-back reads the estate before it writes, so it puts back
     only what is Argus's. A restart or a discard has no plan, and keeps nothing.
     """
-    the_claim_is_told(state, advance_action, ActionProgress.UNKNOWN,
+    the_claim_is_told(attempt, ledger, ActionProgress.UNKNOWN,
                       undo_descriptor=planned.descriptor if planned is not None else None)
 
-    return StateDelta(
-        ending=Escalated(),
-        narration=Narration(action="mitigation attempted",
-                            detail=_A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR)
-    )
+    return HandedOver(course=Course.ATTEMPTED, detail=_A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR)
 
 
-def the_attempt_recorded(state: IncidentState,
+def the_attempt_recorded(attempt: AttemptFor,
                          result: Outcome,
                          acted_at: datetime | None,
-                         complete_action: CompleteAction,
+                         ledger: AttemptLedger,
                          record_outcome: RecordOutcome,
-                         publisher: Publisher) -> StateDelta:
+                         publisher: Publisher) -> Reached:
     """Records what came of the attempt on its claim and its candidate, and
-    answers with what the walk carries on with - whether the action was taken
-    or its plan refused."""
-    in_hand = the_action_in_hand(state)
+    answers with the verdict the walk carries on with - whether the action was
+    taken or its plan refused."""
+    hypothesis = attempt.hypothesis
 
     outcome = result.verdict
 
     # The verdict and the line reporting it, in that order and in one write.
     # Announced first, as it was, a walk that stopped in between left a verdict
     # every reader could see and no action recording it.
-    complete_action(
-        state.incident_id,
+    ledger.settle(
+        attempt.incident_id,
         # The candidate this attempt is about, named while it is still in hand.
         # Recovering it later means matching the flag the action and the
         # hypothesis happen to share, which the walk makes unambiguous only by
         # refusing to act on one subject twice - a rule about not retrying a
         # move, not about identity.
-        hypothesis_id=in_hand.hypothesis.id,
+        hypothesis_id=hypothesis.id,
         outcome=outcome,
         undo_descriptor=result.undo_descriptor,
         performed=result.performed,
@@ -209,14 +250,14 @@ def the_attempt_recorded(state: IncidentState,
         # words already say which half remains.
         reconciliation_put_back=result.reconciliation_put_back,
         narrating=VerdictReached(
-            incident_id=state.incident_id,
-            hypothesis_id=in_hand.hypothesis.id,
-            candidate_number=in_hand.hypothesis.number,
+            incident_id=attempt.incident_id,
+            hypothesis_id=hypothesis.id,
+            candidate_number=hypothesis.number,
             outcome=result.verdict,
             # What was reached for, and whether it was done: for an attempt
             # that ended before its write, this is the only line saying so.
-            action_type=in_hand.action.proposed_action.action_type,
-            subject=in_hand.action.proposed_action.subject,
+            action_type=attempt.action.action_type,
+            subject=attempt.action.subject,
             performed=result.performed,
             not_performed_because=result.not_performed_because,
             undone=result.undone,
@@ -245,33 +286,31 @@ def the_attempt_recorded(state: IncidentState,
     # never saw the service *and* for a refutation whose change could not be put
     # back, and the second of those judged it.
     if result.verdict is not Verdict.STOPPED and result.judged:
-        record_outcome(in_hand.hypothesis.id, tested=True, result=outcome)
+        record_outcome(hypothesis.id, tested=True, result=outcome)
     # Not performed, and a tier said why: the candidate was passed over untested,
     # and its row keeps the reason as the gate's refusals keep theirs - the one
     # thing a reader of the list has for why this explanation was never tried.
     # Untested, so nothing here reads as a verdict on it.
     elif not result.performed and result.not_performed_because is not None:
-        record_outcome(in_hand.hypothesis.id, tested=False,
-                       result=result.not_performed_because)
+        record_outcome(hypothesis.id, tested=False, result=result.not_performed_because)
+
+    unreachable: Platform | None = None
 
     if result.verdict is Verdict.PLATFORM_UNREACHABLE:
         # Recorded here because here is the only place that holds both halves:
         # the verdict, and the action it came back from. Which platform an
         # action acts through is a property of its kind, so the platform is
         # derived from the action rather than named - the same verdict off a
-        # flag revert means the flag provider is what did not answer, and a
-        # node that wrote the deployment platform either way would have the
+        # flag revert means the flag provider is what did not answer, and an
+        # attempt that named the deployment platform either way would have the
         # walk pass over three candidates that were never affected.
-        #
-        # Added to what the walk already carries rather than replacing it, so a
-        # second platform failing does not forget the first.
-        platform = the_kind(in_hand.action.proposed_action.action_type).platform
+        unreachable = the_kind(attempt.action.action_type).platform
         # Published here because here is where it was learnt, and before the
         # candidate that follows - the stream is read as a story in the order it
         # happened, and an event explaining why later candidates went untried is
         # only an explanation if it stands before them.
         #
-        # By the walk rather than by the tier whose call failed. The tier
+        # By the attempt rather than by the tier whose call failed. The tier
         # reported a failed call, which is not yet the fact that a platform is
         # unavailable to *this incident*, and a tier publishing against an
         # incident would be publishing about work it cannot see the shape of.
@@ -280,46 +319,23 @@ def the_attempt_recorded(state: IncidentState,
         # platform, and this is the only place it is learnt.
         publish(
             PlatformUnavailable(
-                incident_id=state.incident_id,
-                platform=platform,
-                actions_unavailable=the_actions_through(platform)
+                incident_id=attempt.incident_id,
+                platform=unreachable,
+                actions_unavailable=the_actions_through(unreachable)
             ),
             publisher
         )
 
-        return StateDelta(
-            ending=the_ending_reached(outcome),
-            action_because=result.because,
-            acted_at=acted_at,
-            unreachable_platforms=[*state.history.unreachable_platforms, platform],
-            narration=Narration(action="mitigation attempted", detail=result.detail)
-        )
-
-    return StateDelta(
-        ending=the_ending_reached(outcome),
+    return Reached(
+        verdict=outcome,
         # Carried for the round that reads this attempt, which is told how it
         # did not help and nothing else about it.
-        action_because=result.because,
+        because=result.because,
         acted_at=acted_at,
-        narration=Narration(action="mitigation attempted", detail=result.detail)
+        unreachable=unreachable,
+        course=Course.ATTEMPTED,
+        detail=result.detail
     )
-
-
-def the_ending_reached(verdict: Verdict) -> Ending | None:
-    """The ending a verdict brings the search for a mitigation to, where it
-    brings it to one.
-
-    Two of them do: a change the service recovered after, and one that settled
-    nothing Argus can go on from. Every other verdict leaves the walk to its next
-    candidate, or to a person who ended the incident.
-    """
-    if verdict is Verdict.CONFIRMED:
-        return Confirmed()
-
-    if verdict is Verdict.ESCALATED:
-        return Escalated()
-
-    return None
 
 
 def whose_dependency_was_acted_on(action: Action,
@@ -357,7 +373,7 @@ def whose_dependency_was_acted_on(action: Action,
     return alerting_service
 
 
-def the_change_was_made(advance_action: AdvanceAction,
+def the_change_was_made(ledger: AttemptLedger,
                         announced: list[ActionTaken],
                         publisher: Publisher,
                         now: Callable[[], datetime],
@@ -374,26 +390,26 @@ def the_change_was_made(advance_action: AdvanceAction,
     A write that fails is logged and the attempt goes on. The change is made
     by now, and the wait that follows is what judges it: abandoning it over a
     record would leave the world changed and unmeasured, where carrying on
-    loses only an early copy - the completion writes the same facts again once
+    loses only an early copy - the settlement writes the same facts again once
     the wait has a verdict. The early copy only ever mattered to a worker that
     dies during the wait, and this one is alive. All but a write refused for a
     lost run, which is no early copy: the walk no longer holds its run, and a
     wait from here would be nobody's walk watching production for minutes.
 
     Announced here and nowhere earlier: before the write, an attempt the
-    platform refused was told as done. Published from the walk rather than
-    from inside Mitigation, which is not incident-scoped: neither `take_action`
-    nor `Action` carries an incident, and threading one through an agent purely
-    so it can narrate would put a field in the domain for the account's benefit.
+    platform refused was told as done. Published from the attempt rather than
+    from inside the agent that takes the action, which is not incident-scoped:
+    neither `take_action` nor `Action` carries an incident, and threading one
+    through an agent purely so it can narrate would put a field in the domain
+    for the account's benefit.
     """
     try:
-        # The walk's own moment for the change, read for the row just before it
-        # is written - the clock the walk dates everything by, so a walk resumed
-        # after this one dies dates the action by it. The announcement keeps the
-        # reading it takes below, after the row.
-        advance_action(incident_id, hypothesis_id=hypothesis_id,
-                       to=ActionProgress.PERFORMED, undo_descriptor=undo_descriptor,
-                       performed_at=now())
+        # The attempt's own moment for the change, read for the row just before
+        # it is written - the clock the attempt dates everything by, so an
+        # attempt resumed after this one dies dates the action by it. The
+        # announcement keeps the reading it takes below, after the row.
+        ledger.mark_performed(incident_id, hypothesis_id=hypothesis_id,
+                              undo_descriptor=undo_descriptor, performed_at=now())
     except Exception as error:
         if was_lost(error):
             raise
@@ -417,7 +433,7 @@ def the_change_was_made(advance_action: AdvanceAction,
     announced.append(announcement)
 
 
-def the_put_back_is_owed(owe_a_put_back: OweAPutBack,
+def the_put_back_is_owed(ledger: AttemptLedger,
                          because: str,
                          *,
                          incident_id: str,
@@ -427,13 +443,13 @@ def the_put_back_is_owed(owe_a_put_back: OweAPutBack,
 
     A write that fails is logged and the attempt goes on, for
     `the_change_was_made`'s reason: the put-back is what the refutation is
-    owed, and the completion writes the verdict whatever the early copy did -
+    owed, and the settlement writes the verdict whatever the early copy did -
     abandoning the attempt over a record would leave a refuted change standing.
     All but a write refused for a lost run: the walk no longer holds its run,
     and a put-back from here would be nobody's walk changing production.
     """
     try:
-        owe_a_put_back(incident_id, hypothesis_id=hypothesis_id, because=because)
+        ledger.owe_a_put_back(incident_id, hypothesis_id=hypothesis_id, because=because)
     except Exception as error:
         if was_lost(error):
             raise
@@ -445,17 +461,16 @@ def the_put_back_is_owed(owe_a_put_back: OweAPutBack,
 
 @dataclass(frozen=True)
 class AttemptCollaborators:
-    """Every collaborator the node was handed that taking the action, or
-    picking an earlier attempt up, can reach - gathered once per walk, so the
-    live walk and a resumed one are handed the same."""
+    """Every collaborator an attempt was built with or handed that taking the
+    action, or picking an earlier attempt up, can reach - gathered once per
+    attempt, so the live attempt and a resumed one are handed the same."""
 
-    resuming: Resuming
+    estate: Resuming
+    ledger: AttemptLedger
     take: TakeAction
-    complete_action: CompleteAction
-    advance_action: AdvanceAction
-    owe_a_put_back: OweAPutBack
     record_outcome: RecordOutcome
-    still_wanted: IsStillWanted
+    # The walk's question, already bound to this incident.
+    still_wanted: StillWanted
     acting_for: ActingFor
     publisher: Publisher
     now: Callable[[], datetime]
@@ -465,34 +480,32 @@ class AttemptCollaborators:
     replay: Replay
 
 
-def the_claim_is_told(state: IncidentState,
-                      advance_action: AdvanceAction,
-                      to: ActionProgress,
+def the_claim_is_told(attempt: AttemptFor,
+                      ledger: AttemptLedger,
+                      to: Literal[ActionProgress.PERFORMED, ActionProgress.UNKNOWN],
                       *,
                       undo_descriptor: UndoDescriptor | None = None,
                       performed_at: datetime | None = None) -> None:
-    """Moves the claim on to what a resumed walk learnt of it, so the next walk
-    to find it reads the answer rather than asking again.
+    """Moves the claim on to what a resumed attempt learnt of it, so the next
+    walk to find it reads the answer rather than asking again.
 
     Made is told with when the estate says it was made, and told outright -
     `None` included - so a change the estate dates nowhere is never dated by
-    this walk's clock. A write that fails is logged and the walk goes on, for
-    `the_change_was_made`'s reason; all but a write refused for a lost run.
+    this attempt's clock. A write that fails is logged and the attempt goes on,
+    for `the_change_was_made`'s reason; all but a write refused for a lost run.
     """
-    hypothesis = the_action_in_hand(state).hypothesis
+    hypothesis = attempt.hypothesis
 
     try:
         if to is ActionProgress.PERFORMED:
-            advance_action(state.incident_id, hypothesis_id=hypothesis.id, to=to,
-                           undo_descriptor=undo_descriptor, performed_at=performed_at)
+            ledger.mark_performed(attempt.incident_id, hypothesis_id=hypothesis.id,
+                                  undo_descriptor=undo_descriptor, performed_at=performed_at)
         else:
-            advance_action(state.incident_id, hypothesis_id=hypothesis.id, to=to,
-                           undo_descriptor=undo_descriptor)
+            ledger.mark_unaccounted(attempt.incident_id, hypothesis_id=hypothesis.id,
+                                    undo_descriptor=undo_descriptor)
     except Exception as error:
         if was_lost(error):
             raise
 
         logger.warning("a resumed claim could not be moved on", exc_info=True,
-                       extra={"incident_id": state.incident_id, "to": to})
-
-
+                       extra={"incident_id": attempt.incident_id, "to": to})

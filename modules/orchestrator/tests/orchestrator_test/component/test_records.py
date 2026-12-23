@@ -10,8 +10,8 @@ principle 8 - publishing cannot fail the work it describes - which is why the
 narration is written inside a savepoint of its own: it commits with the
 transition, and it fails alone.
 
-The same holds for a step run again taking back what its interrupted attempt
-wrote: the rows go and the line saying so is written in one write.
+The same holds for a step run again taking back what it wrote when it was
+interrupted: the rows go and the line saying so is written in one write.
 """
 
 from __future__ import annotations
@@ -41,7 +41,6 @@ from core.models import (
     Weighing,
 )
 from incident_events import (
-    ActionTaken,
     ExecutiveSynopsisWithheld,
     ExecutiveSynopsisWritten,
     IncidentEvent,
@@ -50,7 +49,6 @@ from incident_events import (
     Publisher,
     StatusChanged,
     StepRunAgain,
-    VerdictReached,
 )
 from incident_memory.filing import UnreadableRecord, get_undelivered
 from incident_memory.records import RememberedIncident
@@ -67,21 +65,13 @@ from incident_record.repository import (
 from mitigation_contract import (
     REVERT_FEATURE_FLAG,
     ActionIdentity,
-    ActionProgress,
-    AlreadyClaimed,
-    ClaimAnswer,
-    Claimed,
     FlagUndo,
-    Planned,
-    SubjectOpen,
-    UndoDescriptor,
     Undone,
     Verdict,
     WhatArgusDid,
     WhatWasTried,
 )
 from orchestrator.records import Records
-from orchestrator.walk.ports import ClaimedAction
 from postgres import connect_from_env
 from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 from postmortem_writing import said_off_the_page
@@ -95,9 +85,6 @@ SOME_STATUS = IncidentStatus.MITIGATING
 
 DONT_CARE_ALERT = Alert(service="kuki-service", alert_name="HighErrorRate")
 DONT_CARE_FLAG = "dont-care-flag"
-# What the watch found that left a change owing its put-back, in its words.
-SOME_FINDING = "the rule that fired was still firing when the time it allows ran out"
-DONT_CARE_UNDO_DESCRIPTOR = FlagUndo(flag=DONT_CARE_FLAG, was_enabled=True)
 DONT_CARE_WORDS = "the kuki flag was flipped at noon"
 DONT_CARE_OTHER_WORDS = "it is the database again"
 
@@ -112,8 +99,8 @@ A_READER_THAT_PARKS_NOTHING = "the walk's suite"
 # here and every collection is still owed what the walk filed.
 SOME_EMBEDDING_MODEL = "some-embedding-model"
 
-# The step of the walk a case's interrupted attempt was, and one the walk took
-# before it - whose rows stand.
+# The step of the walk a case interrupted, and one the walk took before it -
+# whose rows stand.
 SOME_STEP = 5
 AN_EARLIER_STEP = SOME_STEP - 1
 # The step's name in the walk, which the line saying it was run again carries.
@@ -243,338 +230,6 @@ def test_a_withdrawn_incident_is_neither_moved_nor_said_to_have_moved(
             _the_incident_is(incident_id, IncidentStatus.WITHDRAWN),
             _the_stream_never_said(incident_id, SOME_STATUS)
         ))
-
-
-@pytest.mark.component
-def test_a_verdict_is_not_durable_before_the_line_that_narrates_it(
-    a_clean_database: None
-) -> None:
-    # The same rule where the fact is what the action settled rather than where
-    # the incident stands. An outcome recorded and not yet narrated is a verdict
-    # a reader would find with nothing beside it saying what reached it.
-    some_outcome = Verdict.CONFIRMED
-
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(
-            conn,
-            incident_id,
-            hypothesis_id=a_candidate.id,
-            action_type=DONT_CARE_ACTION,
-            subject=DONT_CARE_FLAG,
-            at=utc_now()
-        )
-
-    seen_mid_write: list[str | None] = []
-
-    records = Records(
-        connect_from_env,
-        publisher_for=lambda conn: _a_publisher_that_looks_at_the_action(
-            seen_mid_write, incident_id, a_candidate.id, events_into_connection(conn)
-        )
-    )
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.complete_action(
-                incident_id,
-                hypothesis_id=a_candidate.id,
-                outcome=some_outcome,
-                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
-                left_behind_known=True,
-                narrating=VerdictReached(
-                    incident_id=incident_id,
-                    hypothesis_id=a_candidate.id,
-                    outcome=some_outcome
-                )
-            )
-        ) \
-        .then(all_of(
-            _nothing_outside_saw_the_outcome(seen_mid_write, some_outcome),
-            _the_action_records_the_outcome(incident_id, a_candidate.id, some_outcome),
-            _the_narration_reports_the_verdict(incident_id, some_outcome)
-        ))
-
-
-@pytest.mark.component
-def test_a_verdict_survives_a_narration_that_could_not_be_written(
-    a_clean_database: None
-) -> None:
-    # The savepoint, from the side that costs something. The flag has already
-    # been put back or left as it was by the time this row is written, and the
-    # verdict is what says which - losing it to a sentence nobody could write
-    # would make the account load-bearing (spec §4 principle 8).
-    some_outcome = Verdict.REFUTED
-
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(
-            conn,
-            incident_id,
-            hypothesis_id=a_candidate.id,
-            action_type=DONT_CARE_ACTION,
-            subject=DONT_CARE_FLAG,
-            at=utc_now()
-        )
-
-    records = Records(connect_from_env, publisher_for=lambda dont_care_conn: _nobody_can_write)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.complete_action(
-                incident_id,
-                hypothesis_id=a_candidate.id,
-                outcome=some_outcome,
-                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
-                left_behind_known=True,
-                narrating=VerdictReached(
-                    incident_id=incident_id,
-                    hypothesis_id=a_candidate.id,
-                    outcome=some_outcome
-                )
-            )
-        ) \
-        .then(all_of(
-            _the_action_records_the_outcome(incident_id, a_candidate.id, some_outcome),
-            _nothing_was_narrated(incident_id)
-        ))
-
-
-@pytest.mark.component
-def test_a_verdict_keeps_whether_its_put_back_restored_the_reconciliation(
-    a_clean_database: None
-) -> None:
-    # A put-back not established may have left either half: the row keeps
-    # whether the sync came back, beside what putting it back did.
-    some_outcome = Verdict.ESCALATED
-
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(
-            conn,
-            incident_id,
-            hypothesis_id=a_candidate.id,
-            action_type=DONT_CARE_ACTION,
-            subject=DONT_CARE_FLAG,
-            at=utc_now()
-        )
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.complete_action(
-                incident_id,
-                hypothesis_id=a_candidate.id,
-                outcome=some_outcome,
-                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
-                left_behind_known=True,
-                undone=Undone.NOT_ESTABLISHED,
-                reconciliation_put_back=True,
-                narrating=VerdictReached(
-                    incident_id=incident_id,
-                    hypothesis_id=a_candidate.id,
-                    outcome=some_outcome
-                )
-            )
-        ) \
-        .then(
-            _the_action_keeps_its_reconciliation_as(incident_id, a_candidate.id, expected=True)
-        )
-
-
-@pytest.mark.component
-def test_a_change_made_is_on_the_claim_for_anybody_who_reads_it_next(
-    a_clean_database: None
-) -> None:
-    # Written before the wait so that a worker dying during it leaves the change
-    # on record - which is only so if it is committed by the time the wait
-    # begins, and so seen from another connection.
-    some_flag = "monthly-spend-feature"
-    some_way_back = FlagUndo(flag=some_flag, was_enabled=True)
-
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=some_flag,
-                            at=utc_now())
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.advance_action(incident_id, hypothesis_id=a_candidate.id,
-                                           to=ActionProgress.PERFORMED,
-                                           undo_descriptor=some_way_back)
-        ) \
-        .then(all_of(
-            _the_action_is_seen_as(incident_id, ActionProgress.PERFORMED, some_way_back),
-            _nothing_was_narrated(incident_id)
-        ))
-
-
-@pytest.mark.component
-def test_a_claim_found_by_a_resumed_walk_says_how_far_it_got(
-    a_clean_database: None
-) -> None:
-    # What the resumed walk decides on: a change already told as made needs
-    # nobody asked about it.
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
-        taken_actions.advance(conn, incident_id, hypothesis_id=a_candidate.id,
-                              to=ActionProgress.PERFORMED, undo_descriptor=None)
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.claimed_action(incident_id, hypothesis_id=a_candidate.id)
-        ) \
-        .then(
-            _it_got_as_far_as(ActionProgress.PERFORMED)
-        )
-
-
-@pytest.mark.component
-def test_a_claim_won_answers_with_the_row_it_wrote(a_clean_database: None) -> None:
-    # The id the walk marks the action's writes with, which is only worth
-    # anything if it is the row's own.
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.claim_action(incident_id, hypothesis_id=a_candidate.id,
-                                         action_type=DONT_CARE_ACTION,
-                                         subject=DONT_CARE_FLAG, at=utc_now())
-        ) \
-        .then(
-            _the_id_of_the_row_for(incident_id, a_candidate.id)
-        )
-
-
-@pytest.mark.component
-def test_a_claim_lost_to_an_earlier_attempt_answers_with_no_row(
-    a_clean_database: None
-) -> None:
-    # The row is the earlier attempt's: a walk handed its id would mark its
-    # writes as somebody else's action.
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.claim_action(incident_id, hypothesis_id=a_candidate.id,
-                                         action_type=DONT_CARE_ACTION,
-                                         subject=DONT_CARE_FLAG, at=utc_now())
-        ) \
-        .then(
-            _no_row_was_answered()
-        )
-
-
-@pytest.mark.component
-def test_a_claim_on_a_subject_another_incident_holds_open_answers_naming_it(
-    a_clean_database: None
-) -> None:
-    # The repository's answer reaches the walk as it was given: which incident
-    # holds the subject open is what the walk says to a person.
-    with connect_from_env() as conn:
-        holding_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        its_candidate = a_determined_hypothesis(holding_incident_id)
-        hypotheses.record(conn, its_candidate)
-        taken_actions.claim(conn, holding_incident_id, hypothesis_id=its_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.claim_action(incident_id, hypothesis_id=a_candidate.id,
-                                         action_type=DONT_CARE_ACTION,
-                                         subject=DONT_CARE_FLAG, at=utc_now())
-        ) \
-        .then(
-            the_answer_was(SubjectOpen(open_in=holding_incident_id))
-        )
-
-
-@pytest.mark.component
-def test_a_claim_found_by_a_resumed_walk_names_its_row(a_clean_database: None) -> None:
-    # A resumed walk that acts again acts for the earlier attempt's row, and
-    # marks its writes with it - so the row has to come back with the claim.
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.claimed_action(incident_id, hypothesis_id=a_candidate.id)
-        ) \
-        .then(
-            _it_names_the_row_for(incident_id, a_candidate.id)
-        )
 
 
 @pytest.mark.component
@@ -1156,199 +811,6 @@ def _a_publisher_that_looks_from_outside(seen: list[IncidentStatus],
     return publisher
 
 
-def _a_publisher_that_looks_at_the_action(seen: list[str | None],
-                                          incident_id: str,
-                                          hypothesis_id: str,
-                                          then_publishing: Publisher) -> Publisher:
-    """Reads the action back from a second connection while the first still
-    holds the outcome open, then lets the real subscriber write."""
-    def publisher(event: IncidentEvent) -> None:
-        with connect_from_env() as another_connection:
-            taken = taken_actions.get_action_for_hypothesis(
-                another_connection, incident_id, hypothesis_id
-            )
-
-            if taken is None:
-                raise AssertionError(
-                    f"No action found for candidate [{hypothesis_id}] to look at."
-                )
-
-            seen.append(taken.outcome)
-
-        then_publishing(event)
-
-    return publisher
-
-
-def _nothing_outside_saw_the_outcome(seen: list[str | None],
-                                     outcome: str) -> Assertion[None]:
-    def assertion(_result: None) -> bool:
-        if not seen:
-            raise AssertionError(
-                "Expected the narration to have been written at all - nothing "
-                "looked from outside, so nothing was asserted."
-            )
-
-        if outcome in seen:
-            raise AssertionError(
-                f"Expected a reader outside the transaction to see no [{outcome}] "
-                f"while it was still being written, got {seen}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_action_records_the_outcome(incident_id: str,
-                                    hypothesis_id: str,
-                                    outcome: str) -> Assertion[None]:
-    def assertion(_result: None) -> bool:
-        with connect_from_env() as conn:
-            taken = taken_actions.get_action_for_hypothesis(conn, incident_id, hypothesis_id)
-
-        if taken is None:
-            raise AssertionError(f"No action found for candidate [{hypothesis_id}].")
-
-        if taken.outcome != outcome:
-            raise AssertionError(
-                f"Expected the action to record [{outcome}], got [{taken.outcome}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_action_keeps_its_reconciliation_as(incident_id: str,
-                                  hypothesis_id: str,
-                                  *, expected: bool | None) -> Assertion[None]:
-    def assertion(_result: None) -> bool:
-        with connect_from_env() as conn:
-            taken = taken_actions.get_action_for_hypothesis(conn, incident_id, hypothesis_id)
-
-        if taken is None:
-            raise AssertionError(
-                f"Expected an action for candidate [{hypothesis_id}], got none."
-            )
-
-        if taken.reconciliation_put_back is not expected:
-            raise AssertionError(
-                f"Expected the action to keep its sync put back as [{expected}], got "
-                f"[{taken.reconciliation_put_back}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_action_is_seen_as(incident_id: str,
-                           progress: ActionProgress,
-                           undo_descriptor: UndoDescriptor) -> Assertion[None]:
-    """The incident's one action as a connection of its own reads it."""
-    def assertion(_result: None) -> bool:
-        with connect_from_env() as conn:
-            seen = [(taken.progress, taken.undo_descriptor)
-                    for taken in taken_actions.get_by_incident(conn, incident_id)]
-
-        if seen != [(progress, undo_descriptor)]:
-            raise AssertionError(f"Expected one action seen as [{progress}] carrying "
-                                 f"[{undo_descriptor}], got {seen}.")
-
-        return True
-
-    return assertion
-
-
-def _the_row_for(incident_id: str, hypothesis_id: str) -> str:
-    """The id of the one action row the candidate has, read off the table."""
-    with connect_from_env() as conn:
-        row = taken_actions.get_action_for_hypothesis(conn, incident_id, hypothesis_id)
-
-    if row is None:
-        raise AssertionError(
-            f"Expected an action row for candidate [{hypothesis_id}], got none."
-        )
-
-    return row.id
-
-
-def _the_id_of_the_row_for(incident_id: str, hypothesis_id: str) -> Assertion[ClaimAnswer]:
-    def assertion(answered: ClaimAnswer) -> bool:
-        expected = Claimed(action_id=_the_row_for(incident_id, hypothesis_id))
-
-        if answered != expected:
-            raise AssertionError(
-                f"Expected the claim answered [{expected}], got [{answered}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _no_row_was_answered() -> Assertion[ClaimAnswer]:
-    def assertion(answered: ClaimAnswer) -> bool:
-        if answered != AlreadyClaimed():
-            raise AssertionError(
-                f"Expected the claim answered as already claimed, got [{answered}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _it_names_the_row_for(incident_id: str,
-                          hypothesis_id: str) -> Assertion[ClaimedAction | None]:
-    def assertion(claimed: ClaimedAction | None) -> bool:
-        expected = _the_row_for(incident_id, hypothesis_id)
-        found = claimed.action_id if claimed is not None else None
-
-        if found != expected:
-            raise AssertionError(
-                f"Expected the claim read back naming its row [{expected}], got [{found}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _it_got_as_far_as(expected: ActionProgress) -> Assertion[ClaimedAction | None]:
-    def assertion(claimed: ClaimedAction | None) -> bool:
-        found = claimed.progress if claimed is not None else None
-        if found is not expected:
-            raise AssertionError(f"Expected the claim read back as [{expected}], "
-                                 f"got [{found}].")
-
-        return True
-
-    return assertion
-
-
-def _the_narration_reports_the_verdict(incident_id: str,
-                                       outcome: str) -> Assertion[None]:
-    def assertion(_result: None) -> bool:
-        with connect_from_env() as conn:
-            narrated = events.get_by_incident(conn, incident_id)
-
-        reached = [event.outcome
-                   for event in narrated
-                   if isinstance(event, VerdictReached)]
-
-        if outcome not in reached:
-            raise AssertionError(
-                f"Expected the stream to report the verdict [{outcome}], got "
-                f"{reached}."
-            )
-
-        return True
-
-    return assertion
-
-
 def _the_transition_reported(*, expected: bool) -> Assertion[bool]:
     def assertion(moved: object) -> bool:
         if moved != expected:
@@ -1438,343 +900,13 @@ def _the_leads_are(expected: list[ThreadMessage]) -> Assertion[list[ThreadMessag
 
 
 @pytest.mark.component
-def test_a_change_made_is_on_the_claim_with_the_moment_it_was_made(
-    a_clean_database: None
-) -> None:
-    # The walk's moment for the change, committed with it before the wait, so a
-    # walk resumed after a worker died there watches it afresh from then.
-    some_flag = "monthly-spend-feature"
-    some_way_back = FlagUndo(flag=some_flag, was_enabled=True)
-    some_moment_it_was_made = utc_now()
-
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=some_flag,
-                            at=utc_now())
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.advance_action(incident_id, hypothesis_id=a_candidate.id,
-                                           to=ActionProgress.PERFORMED,
-                                           undo_descriptor=some_way_back,
-                                           performed_at=some_moment_it_was_made)
-        ) \
-        .then(
-            _the_action_is_seen_made_at(incident_id, some_moment_it_was_made)
-        )
-
-
-@pytest.mark.component
-def test_a_change_owed_back_is_on_the_claim_for_anybody_who_reads_it_next(
-    a_clean_database: None
-) -> None:
-    # Written before the put-back so a worker dying during it leaves the change
-    # owed back on record - which is only so if it is committed by then, and so
-    # seen from another connection.
-    some_flag = "monthly-spend-feature"
-    some_way_back = FlagUndo(flag=some_flag, was_enabled=True)
-
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=some_flag,
-                            at=utc_now())
-        taken_actions.advance(conn, incident_id, hypothesis_id=a_candidate.id,
-                              to=ActionProgress.PERFORMED, undo_descriptor=some_way_back,
-                              performed_at=utc_now())
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.owe_a_put_back(incident_id, hypothesis_id=a_candidate.id,
-                                           because=SOME_FINDING)
-        ) \
-        .then(all_of(
-            _the_action_is_seen_as(incident_id, ActionProgress.PUTTING_BACK, some_way_back),
-            _nothing_was_narrated(incident_id)
-        ))
-
-
-# The plan a resumed walk takes its action on, read by the platform at its own
-# moment - and the plan a claim already carried, read earlier.
-THIS_WALK_S_PLAN: Planned[UndoDescriptor] = Planned(
-    descriptor=FlagUndo(flag=DONT_CARE_FLAG, was_enabled=True),
-    since=datetime(2026, 11, 18, 13, 4, tzinfo=UTC)
-)
-THE_PLAN_THE_CLAIM_CARRIES: Planned[UndoDescriptor] = Planned(
-    descriptor=FlagUndo(flag=DONT_CARE_FLAG, was_enabled=False),
-    since=THIS_WALK_S_PLAN.since - timedelta(minutes=1)
-)
-
-
-@pytest.mark.component
-def test_this_walk_s_plan_is_on_a_claim_written_with_none_for_anybody_who_reads_it_next(
-    a_clean_database: None
-) -> None:
-    # A claim whose plan was refused carries none, and the resumed walk plans
-    # for itself: that plan is committed onto the claim before the write, so
-    # the write compares with what the claim holds - and seen from another
-    # connection, with nothing said about it.
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.plan_the_claim(incident_id, hypothesis_id=a_candidate.id,
-                                           planned=THIS_WALK_S_PLAN)
-        ) \
-        .then(all_of(
-            _the_claim_is_planned_as(incident_id, THIS_WALK_S_PLAN),
-            _nothing_was_narrated(incident_id)
-        ))
-
-
-@pytest.mark.component
-@pytest.mark.parametrize(
-    ("a_plan_already_on_it", "moved_on"),
-    [
-        pytest.param(THE_PLAN_THE_CLAIM_CARRIES, False, id="a-claim-carrying-a-plan"),
-        pytest.param(None, True, id="a-row-moved-past-its-claim")
-    ]
-)
-def test_this_walk_s_plan_leaves_a_planned_or_moved_on_row_as_it_was(
-    a_plan_already_on_it: Planned[UndoDescriptor] | None,
-    *, moved_on: bool,
-    a_clean_database: None
-) -> None:
-    # A plan already on a claim is the one its write compares with, and a row
-    # past its claim says more than a plan: neither is written over.
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now(), planned=a_plan_already_on_it)
-        if moved_on:
-            taken_actions.advance(conn, incident_id, hypothesis_id=a_candidate.id,
-                                  to=ActionProgress.UNKNOWN, undo_descriptor=None)
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.plan_the_claim(incident_id, hypothesis_id=a_candidate.id,
-                                           planned=THIS_WALK_S_PLAN)
-        ) \
-        .then(
-            _the_claim_is_planned_as(incident_id, a_plan_already_on_it)
-        )
-
-
-def _the_claim_is_planned_as(incident_id: str,
-                             expected: Planned[UndoDescriptor] | None) -> Assertion[None]:
-    """The plan the incident's one claim carries, as a connection of its own
-    reads it."""
-    def assertion(_result: None) -> bool:
-        with connect_from_env() as conn:
-            seen = [taken.planned
-                    for taken in taken_actions.get_by_incident(conn, incident_id)]
-
-        if seen != [expected]:
-            raise AssertionError(f"Expected one claim carrying the plan [{expected}], "
-                                 f"got {seen}.")
-
-        return True
-
-    return assertion
-
-
-def _the_action_is_seen_made_at(incident_id: str, expected: datetime) -> Assertion[None]:
-    """When the incident's one action was made, as a connection of its own reads it."""
-    def assertion(_result: None) -> bool:
-        with connect_from_env() as conn:
-            seen = [taken.performed_at
-                    for taken in taken_actions.get_by_incident(conn, incident_id)]
-
-        if seen != [expected]:
-            raise AssertionError(f"Expected one action seen as made at [{expected}], "
-                                 f"got {seen}.")
-
-        return True
-
-    return assertion
-
-
-# ---------------------------------------------------------------------------
-# What a resumed walk reads off the claim and the account
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.component
-def test_a_claim_owed_back_comes_back_with_its_way_back_when_it_was_made_and_why(
-    a_clean_database: None
-) -> None:
-    # Putting-back (held): a resumed walk puts the change back from what the
-    # claim says - the way back, the watch's finding - and dates it by when it
-    # was made. Each has to come back with the claim, as the row holds it.
-    some_flag = "monthly-spend-feature"
-    some_way_back = FlagUndo(flag=some_flag, was_enabled=True)
-    some_moment_it_was_made = utc_now()
-
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=some_flag,
-                            at=utc_now())
-        taken_actions.advance(conn, incident_id, hypothesis_id=a_candidate.id,
-                              to=ActionProgress.PERFORMED, undo_descriptor=some_way_back,
-                              performed_at=some_moment_it_was_made)
-        taken_actions.owe_a_put_back(conn, incident_id, hypothesis_id=a_candidate.id,
-                                     because=SOME_FINDING)
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.claimed_action(incident_id, hypothesis_id=a_candidate.id)
-        ) \
-        .then(
-            _it_came_back_carrying(undo_descriptor=some_way_back,
-                                   performed_at=some_moment_it_was_made,
-                                   put_back_because=SOME_FINDING)
-        )
-
-
-@pytest.mark.component
-def test_a_claim_and_nothing_more_comes_back_carrying_nothing_of_a_change(
-    a_clean_database: None
-) -> None:
-    # The other half: a claim the walk never got past says nothing of a
-    # change, rather than carrying one somebody could read as made.
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
-                            action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now())
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.claimed_action(incident_id, hypothesis_id=a_candidate.id)
-        ) \
-        .then(
-            _it_came_back_carrying(undo_descriptor=None, performed_at=None,
-                                   put_back_because=None)
-        )
-
-
-@pytest.mark.component
-def test_an_action_announced_for_a_candidate_is_on_file_for_that_candidate_alone(
-    a_clean_database: None
-) -> None:
-    # A resumed walk announces a change only where
-    # none is on file for its claim - and a claim is one candidate's on one
-    # incident, so the account is asked by both and answers for nothing else.
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        another_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        hypotheses.record(conn, another_candidate)
-        events.record(conn, ActionTaken(incident_id=incident_id,
-                                        hypothesis_id=a_candidate.id,
-                                        candidate_number=a_candidate.number,
-                                        action_type=DONT_CARE_ACTION,
-                                        subject=DONT_CARE_FLAG))
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: (records.action_announced(incident_id, a_candidate.id),
-                     records.action_announced(incident_id, another_candidate.id))
-        ) \
-        .then(
-            _the_answers_were((True, False))
-        )
-
-
-@pytest.mark.component
-def test_no_action_is_on_file_for_an_incident_that_announced_none(
-    a_clean_database: None
-) -> None:
-    # Another incident's line naming the same candidate is no line of this
-    # one's.
-    with connect_from_env() as conn:
-        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        another_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        a_candidate = a_determined_hypothesis(incident_id)
-        hypotheses.record(conn, a_candidate)
-        events.record(conn, ActionTaken(incident_id=another_incident_id,
-                                        hypothesis_id=a_candidate.id,
-                                        candidate_number=a_candidate.number,
-                                        action_type=DONT_CARE_ACTION,
-                                        subject=DONT_CARE_FLAG))
-
-    records = Records(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: records.action_announced(incident_id, a_candidate.id)
-        ) \
-        .then(
-            _the_answers_were(expected=False)
-        )
-
-
-@pytest.mark.component
-def test_a_step_run_again_takes_back_what_its_interrupted_attempt_wrote_and_says_so(
+def test_a_step_run_again_takes_back_what_it_wrote_when_interrupted_and_says_so(
     a_clean_database: None
 ) -> None:
     # The lines it said and the candidates it formed, at that step of that
     # incident alone: an earlier step's stand, and so does another incident's
     # at the same number. Said by the line the step is run again under, which
-    # is all that is left of the interrupted attempt.
+    # is all that is left of what it wrote when it was interrupted.
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         another_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
@@ -1795,8 +927,8 @@ def test_a_step_run_again_takes_back_what_its_interrupted_attempt_wrote_and_says
             a_step_run_again := StepRunAgain(incident_id=incident_id, step=SOME_NODE)
         ) \
         .when(
-            lambda: records.discard_the_interrupted_attempt(incident_id, SOME_STEP,
-                                                            a_step_run_again)
+            lambda: records.discard_the_interrupted_step(incident_id, SOME_STEP,
+                                                         a_step_run_again)
         ) \
         .then(all_of(
             the_answer_was(expected=True),
@@ -1808,7 +940,7 @@ def test_a_step_run_again_takes_back_what_its_interrupted_attempt_wrote_and_says
 
 
 @pytest.mark.component
-def test_a_step_whose_interrupted_attempt_wrote_nothing_is_run_again_without_a_word(
+def test_an_interrupted_step_that_wrote_nothing_is_run_again_without_a_word(
     a_clean_database: None
 ) -> None:
     # A step that never got as far as its first line has nothing to say twice,
@@ -1826,8 +958,8 @@ def test_a_step_whose_interrupted_attempt_wrote_nothing_is_run_again_without_a_w
             a_step_run_again := StepRunAgain(incident_id=incident_id, step=SOME_NODE)
         ) \
         .when(
-            lambda: records.discard_the_interrupted_attempt(incident_id, SOME_STEP,
-                                                            a_step_run_again)
+            lambda: records.discard_the_interrupted_step(incident_id, SOME_STEP,
+                                                         a_step_run_again)
         ) \
         .then(all_of(
             the_answer_was(expected=False),
@@ -1863,8 +995,8 @@ def test_what_a_step_takes_back_is_not_gone_before_the_line_saying_so_is_written
             a_step_run_again := StepRunAgain(incident_id=incident_id, step=SOME_NODE)
         ) \
         .when(
-            lambda: records.discard_the_interrupted_attempt(incident_id, SOME_STEP,
-                                                            a_step_run_again)
+            lambda: records.discard_the_interrupted_step(incident_id, SOME_STEP,
+                                                         a_step_run_again)
         ) \
         .then(all_of(
             _outside_still_saw(seen_mid_write, [an_interrupted_candidate.id]),
@@ -1877,7 +1009,8 @@ def test_a_candidate_formed_outside_any_step_is_refused_and_not_written(
     a_clean_database: None
 ) -> None:
     # A row with no step is one a step run again never takes back, so the
-    # interrupted attempt's candidates would stand beside the second's.
+    # candidates an interrupted step formed would stand beside those it forms
+    # when run again.
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
 
@@ -1986,40 +1119,6 @@ def _the_lines_are(incident_id: str, expected: list[str]) -> Assertion[object]:
                 f"Expected incident [{incident_id}] to tell the lines {expected}, in that "
                 f"order, it tells {told}."
             )
-
-        return True
-
-    return assertion
-
-
-def _it_came_back_carrying(*,
-                           undo_descriptor: UndoDescriptor | None,
-                           performed_at: datetime | None,
-                           put_back_because: str | None
-                           ) -> Assertion[ClaimedAction | None]:
-    def assertion(claimed: ClaimedAction | None) -> bool:
-        wanted = {"undo_descriptor": undo_descriptor, "performed_at": performed_at,
-                  "put_back_because": put_back_because}
-        if claimed is None:
-            raise AssertionError(f"Expected the claim read back carrying {wanted}, got none.")
-
-        wrong = {name: (expected, getattr(claimed, name))
-                 for name, expected in wanted.items() if getattr(claimed, name) != expected}
-        if wrong:
-            raise AssertionError(
-                f"Expected the claim read back carrying {wanted}, and {wrong} differed "
-                f"(expected, got)."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_answers_were(expected: object) -> Assertion[object]:
-    def assertion(answered: object) -> bool:
-        if answered != expected:
-            raise AssertionError(f"Expected [{expected}], got [{answered}].")
 
         return True
 

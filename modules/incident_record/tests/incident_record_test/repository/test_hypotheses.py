@@ -478,8 +478,8 @@ def test_a_candidate_that_cannot_be_read_is_said_to_be_one(
 
 @pytest.mark.integration
 def test_a_candidate_formed_within_a_step_carries_that_step() -> None:
-    # What a step run again from its checkpoint finds the candidates its
-    # interrupted attempt formed by, before it forms them again under ids of
+    # What a step run again from its checkpoint finds the candidates by that it
+    # formed when it was interrupted, before it forms them again under ids of
     # their own.
     with connect_from_env() as conn:
         incident_id = an_incident_created_for(conn, _an_alert())

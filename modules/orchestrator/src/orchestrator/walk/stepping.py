@@ -4,11 +4,11 @@ Every node the graph runs passes through here, for the reason every node
 passes through `traced`: a property all of them must have is one none of them
 can be trusted to remember. Here the property is that every row a node writes
 says which step wrote it, so a step run again from its checkpoint can take back
-what its interrupted attempt wrote (`discarding`).
+what it wrote when it was interrupted (`discarding`).
 
 A step is numbered by how many the walk took before it (`IncidentState.steps`),
 and the number travels in the checkpoint: a step run again reads the number
-its interrupted attempt read, and the step after it reads one more. The thread
+it read when it was interrupted, and the step after it reads one more. The thread
 a walk is checkpointed on is its incident's, and no checkpoint is ever
 deleted, so the number only rises - one incident's steps never share one.
 

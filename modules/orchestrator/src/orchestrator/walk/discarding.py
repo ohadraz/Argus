@@ -1,4 +1,4 @@
-"""Where a step about to run discards what its interrupted attempt wrote.
+"""Where a step about to run discards what it wrote when it was interrupted.
 
 A step's writes stand or fall with its checkpoint. LangGraph checkpoints a step
 once it has returned, so a worker that dies inside one - or a step that lets an
@@ -6,12 +6,12 @@ unavailable model, or a row a newer Argus wrote, requeue the run - leaves a
 checkpoint from before it, and the step runs again from its start. Everything
 it wrote the first time it writes again: the agent invoked, every line of its
 findings, a second set of candidates under the same numbers. So the step takes
-the first attempt's back before it starts, found by the step every one of those
+the first telling's back before it starts, found by the step every one of those
 rows carries.
 
 Just before the node runs, and only where it is about to: a step stopped by a
-person's ending runs nothing, so it keeps its interrupted attempt's account -
-the change the attempt made, or the postmortem's line beside its row. For a
+person's ending runs nothing, so it keeps the interrupted step's account -
+the change it made, or the postmortem's line beside its row. For a
 node wrapped in `with_status`, that is inside it, after the ending is asked;
 for the two that are not, it is around the node itself (`discarding_first`).
 
@@ -19,7 +19,7 @@ Inside the step's binding (`incident_record.within_step`), which is where the
 key is read from. Reading it there rather than being handed it is what makes
 a discard outside a step - one wrapped in the wrong order - fail where it is
 made, instead of writing the line it publishes with no step on it, which a
-second attempt would then never take back.
+second telling would then never take back.
 """
 
 from __future__ import annotations
@@ -30,21 +30,21 @@ from typing import Protocol
 from incident_events import StepRunAgain
 from incident_record import the_current_step
 
-from orchestrator.walk.ports import DiscardTheInterruptedAttempt
+from orchestrator.walk.ports import DiscardTheInterruptedStep
 from orchestrator.walk.state import IncidentState
 
 
 class Discard(Protocol):
-    """What a node is handed to run just before it: the discard of its own
-    interrupted attempt, or the decision not to make one."""
+    """What a node is handed to run just before it: the discard of what it
+    wrote when it was interrupted, or the decision not to make one."""
 
     def __call__(self, state: IncidentState, /) -> None: ...
 
 
-def discarding_the_interrupted_attempt(step: str,
-                                       discard: DiscardTheInterruptedAttempt) -> Discard:
-    """The discard for the node registered as `step`, taking back what its
-    interrupted attempt wrote and saying so where it wrote anything.
+def discarding_the_interrupted_step(step: str,
+                                    discard: DiscardTheInterruptedStep) -> Discard:
+    """The discard for the node registered as `step`, taking back what the
+    interrupted step wrote and saying so where it wrote anything.
 
     Refuses outside a step of the walk: there is no step to discard, and the
     line saying the step was run again would be written as nobody's.
@@ -54,8 +54,8 @@ def discarding_the_interrupted_attempt(step: str,
 
         if at_step is None:
             raise RuntimeError(
-                f"the {step} step of incident {state.incident_id} discarded its "
-                f"interrupted attempt outside any step of the walk"
+                f"the {step} step of incident {state.incident_id} discarded what it "
+                f"wrote when it was interrupted outside any step of the walk"
             )
 
         discard(state.incident_id, at_step,

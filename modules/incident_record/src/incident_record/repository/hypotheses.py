@@ -30,7 +30,7 @@ def record(conn: psycopg.Connection, hypothesis: Hypothesis) -> None:
     written in the shape this release writes it in.
 
     Stamped with the walk's step it was formed in (`the_current_step`), so a
-    step run again finds the candidates its interrupted attempt formed
+    step run again finds the candidates it formed when it was interrupted
     (`delete_by_step`). Refusing a row with no step is the walk's writer's,
     not this function's: a candidate written outside a walk is a fixture's,
     and belongs to no step.
@@ -74,7 +74,7 @@ def delete_by_step(conn: psycopg.Connection, incident_id: str, step: int) -> int
     answers how many there were.
 
     For a step run again from its checkpoint, which forms its candidates again
-    under ids of their own: kept, the interrupted attempt's would be a second
+    under ids of their own: kept, the interrupted step's would be a second
     set of the same numbers, and every reader of the incident's candidates
     would list both. Nothing can name one yet - an action is claimed for a
     candidate by a later step, and a later step never ran.

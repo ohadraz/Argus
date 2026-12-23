@@ -129,10 +129,10 @@ def with_status(
     where that ending sends it. No transition is written for it: the row
     already says it, and whoever ended the incident recorded that.
 
-    `discard` takes back what an interrupted attempt at this step wrote, and
+    `discard` takes back what this step wrote when it was interrupted, and
     runs once the ending has been asked and just before the node: a step a
-    person's ending stops runs nothing, so it keeps what its interrupted
-    attempt wrote - a change it made, or a write-up stored beside its line.
+    person's ending stops runs nothing, so it keeps what the interrupted
+    step wrote - a change it made, or a write-up stored beside its line.
     Required rather than defaulted, unlike the wait: a discard is the node's
     own, so it cannot come from what the graph hands every node alike, and a
     default would let a node registered without one keep its duplicates with

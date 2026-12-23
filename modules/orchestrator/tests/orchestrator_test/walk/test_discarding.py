@@ -1,4 +1,4 @@
-"""A step about to run takes back what its interrupted attempt wrote.
+"""A step about to run takes back what it wrote when it was interrupted.
 
 Keyed by the step the walk binds around the node, and refused outside one: a
 discard wrapped in the wrong order would publish the line saying the step was
@@ -28,9 +28,9 @@ from incident_record import within_step
 from orchestrator.walk.discarding import (
     Discard,
     discarding_first,
-    discarding_the_interrupted_attempt,
+    discarding_the_interrupted_step,
 )
-from orchestrator.walk.ports import DiscardTheInterruptedAttempt
+from orchestrator.walk.ports import DiscardTheInterruptedStep
 from orchestrator.walk.state import IncidentState
 
 from orchestrator_test.framework.builders import an_incident_state
@@ -48,15 +48,15 @@ RAN = "ran"
 
 
 @pytest.mark.unit
-def test_a_step_takes_back_its_own_interrupted_attempt_and_names_itself() -> None:
+def test_a_step_takes_back_what_it_wrote_when_interrupted_and_names_itself() -> None:
     # The incident's own, at the step bound around it, saying which step it
     # is in words the line can carry.
     asked: list[Asked] = []
 
     Scenario() \
         .given(
-            the_discard := discarding_the_interrupted_attempt(SOME_NODE,
-                                                              _a_port_noting(asked))
+            the_discard := discarding_the_interrupted_step(SOME_NODE,
+                                                           _a_port_noting(asked))
         ) \
         .when(lambda: _inside_step(SOME_STEP, lambda: the_discard(_a_state()))) \
         .then(_the_port_was_asked(asked, SOME_INCIDENT_ID, SOME_STEP,
@@ -69,8 +69,8 @@ def test_a_discard_outside_any_step_is_refused_and_takes_nothing_back() -> None:
 
     Scenario() \
         .given(
-            the_discard := discarding_the_interrupted_attempt(SOME_NODE,
-                                                              _a_port_noting(asked))
+            the_discard := discarding_the_interrupted_step(SOME_NODE,
+                                                           _a_port_noting(asked))
         ) \
         .when(attempting(lambda: the_discard(_a_state()))) \
         .then(all_of(
@@ -115,7 +115,7 @@ def _inside_step(step: int, call: Any) -> Any:
         return call()
 
 
-def _a_port_noting(asked: list[Asked]) -> DiscardTheInterruptedAttempt:
+def _a_port_noting(asked: list[Asked]) -> DiscardTheInterruptedStep:
     def discard(incident_id: str, step: int, saying: IncidentEvent, /) -> bool:
         asked.append((incident_id, step, saying))
 

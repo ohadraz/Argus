@@ -24,7 +24,7 @@ import logging
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import create_autospec
 
 import psycopg
@@ -57,6 +57,7 @@ from core.models import ModelPolicy, Reasoning
 from incident_memory.records import RememberedIncident
 from incident_memory.settings import IncidentMemorySettings
 from llm_anthropic import AnthropicProvider, context_window_of
+from mitigation import Attempts
 from orchestrator.walk.collaborators import Collaborators
 from postgres import Connections
 from postmortem_writing import judge_policy, postmortem_policy
@@ -527,8 +528,14 @@ def _the_action_held_while(collaborators: Collaborators,
                            action_id: str,
                            holding: Holding) -> str | None:
     """Which action the process holds while the walk acts for `action_id`."""
-    with collaborators.acting_for(action_id):
+    with _the_attempts_of(collaborators).acting_for(action_id):
         return holding.current_action()
+
+
+def _the_attempts_of(collaborators: Collaborators) -> Attempts:
+    """The Mitigator's attempts the walk was assembled with, as the root built
+    them - the walk names only the port."""
+    return cast(Attempts, collaborators.attempts)
 
 
 def _what_is_held_inside(held: AbstractContextManager[Any]) -> Any:
@@ -662,7 +669,8 @@ def _every_collaborator_was_supplied() -> Assertion[Collaborators]:
 
 def _taking_an_action_needs_only(supplied: frozenset[str]) -> Assertion[Collaborators]:
     def assertion(collaborators: Collaborators) -> bool:
-        _nothing_beyond(supplied, _still_required_of(collaborators.take), "take an action")
+        _nothing_beyond(supplied, _still_required_of(_the_attempts_of(collaborators).take),
+                        "take an action")
 
         return True
 
@@ -678,7 +686,7 @@ def _putting_a_change_back_needs_only(supplied: frozenset[str]) -> Assertion[Col
     watches.
     """
     def assertion(collaborators: Collaborators) -> bool:
-        undo = getattr(collaborators.take, "keywords", {}).get("undo")
+        undo = getattr(_the_attempts_of(collaborators).take, "keywords", {}).get("undo")
 
         if undo is None:
             raise AssertionError(
@@ -702,7 +710,8 @@ def _reading_the_rule_needs_only(supplied: frozenset[str]) -> Assertion[Collabor
     `TypeError`, and so the quieter of the two.
     """
     def assertion(collaborators: Collaborators) -> bool:
-        read_rule = getattr(collaborators.take, "keywords", {}).get("read_rule")
+        read_rule = getattr(_the_attempts_of(collaborators).take, "keywords", {}).get(
+            "read_rule")
 
         if read_rule is None:
             raise AssertionError(

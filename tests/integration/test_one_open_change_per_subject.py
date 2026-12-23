@@ -8,11 +8,12 @@ refuses the second claim, and the walk escalates, naming the incident whose
 change it is.
 
 Every part of that is pinned somewhere smaller: the refusal against a real row in
-the actions repository's suite, the answer through `Records` in its own, the
-escalation over a stand-in claim in the mitigating node's. What only this case
-can say is that they are wired together: that the node, handed the claim the
-graph is assembled with, escalates on a refusal the real index makes - and that
-the subject is free again once the first change is put back.
+the actions repository's suite, the answer through the attempt ledger in its
+own, the escalation over a stand-in claim in the attempt's. What only this case
+can say is that they are wired together: that the node, handed the attempts the
+graph is assembled with over the real ledger, escalates on a refusal the real
+index makes - and that the subject is free again once the first change is put
+back.
 """
 
 from __future__ import annotations
@@ -26,12 +27,12 @@ from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
 from core.models import Alert, FailureMode, Hypothesis, IncidentStatus
 from incident_events import ActionRefused, IncidentEvent, Publisher
-from incident_record import IsStillWanted
+from incident_record import AttemptsOnRecord, IsStillWanted
 from incident_record.publishing import events_into_connection
 from incident_record.repository import hypotheses, incidents, taken_actions
+from mitigation import Attempts, Resuming, ports
 from mitigation_contract import (
     Action,
-    ActionProgress,
     ClaimAnswer,
     Claimed,
     FlagUndo,
@@ -41,7 +42,6 @@ from mitigation_contract import (
     why_it_was_refused,
 )
 from orchestrator.records import Records
-from orchestrator.walk import ports
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.mitigating import mitigation_node
 from orchestrator.walk.state import (
@@ -68,9 +68,9 @@ DONT_CARE_CONFIDENCE: Final = 0.9
 
 @pytest.mark.component
 def test_a_change_to_a_flag_another_incident_s_change_holds_escalates_naming_it() -> None:
-    records = Records(connect_from_env, publisher_for=events_into_connection)
+    ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
     first_incident_id = _an_incident()
-    _a_change_made_to_the_flag_in(first_incident_id, records)
+    _a_change_made_to_the_flag_in(first_incident_id, ledger)
     the_second_candidate = _a_candidate_blaming_the_flag(_an_incident())
     second = _an_incident_reverting_the_flag(the_second_candidate)
     take = cast(MagicMock, create_autospec(ports.TakeAction, instance=True))
@@ -81,7 +81,7 @@ def test_a_change_to_a_flag_another_incident_s_change_holds_escalates_naming_it(
             second
         ) \
         .when(
-            lambda: _mitigating(second, records, take, published.append)
+            lambda: _mitigating(second, ledger, take, published.append)
         ) \
         .then(all_of(
             _it_escalated_because(_held_by_the_incident(first_incident_id)),
@@ -93,11 +93,11 @@ def test_a_change_to_a_flag_another_incident_s_change_holds_escalates_naming_it(
 
 @pytest.mark.integration
 def test_a_subject_whose_change_was_put_back_is_claimed_by_a_third_incident() -> None:
-    records = Records(connect_from_env, publisher_for=events_into_connection)
+    ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
     first_incident_id = _an_incident()
-    the_first_change = _a_change_made_to_the_flag_in(first_incident_id, records)
+    the_first_change = _a_change_made_to_the_flag_in(first_incident_id, ledger)
     second = _an_incident_reverting_the_flag(_a_candidate_blaming_the_flag(_an_incident()))
-    _mitigating(second, records, _nothing_is_taken(), _nobody_is_listening)
+    _mitigating(second, ledger, _nothing_is_taken(), _nobody_is_listening)
     third = _a_candidate_blaming_the_flag(_an_incident())
 
     Scenario() \
@@ -105,11 +105,11 @@ def test_a_subject_whose_change_was_put_back_is_claimed_by_a_third_incident() ->
             calling(lambda: _put_back(the_first_change))
         ) \
         .when(
-            lambda: records.claim_action(third.incident_id,
-                                         hypothesis_id=third.id,
-                                         action_type=_the_revert().action_type,
-                                         subject=THE_CONTESTED_FLAG,
-                                         at=utc_now())
+            lambda: ledger.claim(third.incident_id,
+                                 hypothesis_id=third.id,
+                                 action_type=_the_revert().action_type,
+                                 subject=THE_CONTESTED_FLAG,
+                                 at=utc_now())
         ) \
         .then(
             _it_was_claimed()
@@ -146,18 +146,17 @@ def _the_revert() -> RevertFeatureFlag:
                              undo_descriptor=THE_WAY_BACK)
 
 
-def _a_change_made_to_the_flag_in(incident_id: str, records: Records) -> str:
+def _a_change_made_to_the_flag_in(incident_id: str, ledger: AttemptsOnRecord) -> str:
     """The flag switched off for the incident's candidate, and standing - the
-    claim the first incident's walk writes, and the step it writes once the
+    claim the first incident's attempt writes, and the step it writes once the
     agent says the change was made. Answers the change's own id."""
     candidate = _a_candidate_blaming_the_flag(incident_id)
-    answer = records.claim_action(incident_id, hypothesis_id=candidate.id,
-                                  action_type=_the_revert().action_type,
-                                  subject=THE_CONTESTED_FLAG, at=utc_now())
+    answer = ledger.claim(incident_id, hypothesis_id=candidate.id,
+                          action_type=_the_revert().action_type,
+                          subject=THE_CONTESTED_FLAG, at=utc_now())
     assert isinstance(answer, Claimed)
-    records.advance_action(incident_id, hypothesis_id=candidate.id,
-                           to=ActionProgress.PERFORMED, undo_descriptor=THE_WAY_BACK,
-                           performed_at=utc_now())
+    ledger.mark_performed(incident_id, hypothesis_id=candidate.id,
+                          undo_descriptor=THE_WAY_BACK, performed_at=utc_now())
 
     return answer.action_id
 
@@ -176,28 +175,27 @@ def _an_incident_reverting_the_flag(candidate: Hypothesis) -> IncidentState:
 
 
 def _mitigating(state: IncidentState,
-                records: Records,
+                ledger: AttemptsOnRecord,
                 take: ports.TakeAction,
                 publisher: Publisher) -> StateDelta:
-    """The node, writing through the `Records` the graph is assembled with, and
-    with stand-ins for everything the claim decides is never reached."""
+    """The node, handed attempts over the ledger and the `Records` the graph is
+    assembled with, and with stand-ins for everything the claim decides is
+    never reached."""
     still_wanted = cast(MagicMock, create_autospec(IsStillWanted, instance=True))
     still_wanted.return_value = True
+    records = Records(connect_from_env, publisher_for=events_into_connection)
 
     return mitigation_node(state,
-                           record_action=records.claim_action,
-                           complete_action=records.complete_action,
-                           already_taken=records.claimed_action,
-                           advance_action=records.advance_action,
-                           owe_a_put_back=records.owe_a_put_back,
-                           record_outcome=records.outcome,
-                           still_wanted=still_wanted,
-                           take=take,
-                           plan_action=_no_plan,
-                           resuming=cast(ports.Resuming,
-                                         create_autospec(ports.Resuming, instance=True)),
-                           acting_for=_acting_for_whichever,
-                           publisher=publisher)
+                           attempts=Attempts(ledger=ledger,
+                                             take=take,
+                                             plan=_no_plan,
+                                             estate=cast(Resuming,
+                                                         create_autospec(Resuming,
+                                                                         instance=True)),
+                                             acting_for=_acting_for_whichever,
+                                             record_outcome=records.outcome,
+                                             publisher=publisher),
+                           still_wanted=still_wanted)
 
 
 def _put_back(action_id: str) -> None:

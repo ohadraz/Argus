@@ -502,8 +502,8 @@ def test_an_answer_to_a_question_is_said_where_the_person_asked_it() -> None:
 
 
 @pytest.mark.unit
-def test_a_step_run_again_is_said_where_its_interrupted_attempt_was_heard() -> None:
-    # The thread heard the interrupted attempt's lines and is about to hear the
+def test_a_step_run_again_is_said_where_the_interrupted_step_was_heard() -> None:
+    # The thread heard the interrupted step's lines and is about to hear the
     # step told again. The page drops the first telling and needs no such line;
     # the thread cannot unsay it, and unsaid - the policy's default - it would
     # hear one step twice with nothing saying why.

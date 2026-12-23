@@ -137,7 +137,7 @@ def transition(
     status written without its time would leave an incident that has ended
     looking like one still running. A transition into any other status clears
     it, for the same reason the other way round: a walk's step run again from
-    its checkpoint can take a different road than its interrupted attempt -
+    its checkpoint can take a different road than it took when interrupted -
     on from `disproven` to `mitigating` - and an incident still being worked
     must not carry the end the first attempt wrote.
 

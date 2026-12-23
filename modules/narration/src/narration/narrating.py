@@ -1121,7 +1121,7 @@ def _said_of_remembering_failed(event: RememberingFailed) -> _Said:
 
 def _said_of_step_run_again(event: StepRunAgain) -> _Said:
     who = _ARGUS
-    # Said for whoever already heard the interrupted attempt: a channel
+    # Said for whoever already heard the interrupted step: a channel
     # carried its lines, and the lines after this one tell the same
     # step again. The step as the walk names it, in words rather than
     # as an identifier.

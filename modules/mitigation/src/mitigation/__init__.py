@@ -18,6 +18,15 @@ at all. Both hold from outside the code they constrain, and the declared set is
 pinned by its own test, so nothing changed here can widen what Argus does on its
 own authority without failing the build.
 
+An attempt is the Mitigator's too: `attempting.py` plans the action the gate
+admitted, claims it, takes it and records what came of it, and
+`resuming.py` picks up the attempt of a worker that died inside it, at the step
+its claim records - the steps the two share in `attempt_steps.py`. Each writes
+its rows only through the ledger it is built with (`AttemptLedger`), a port the
+incident record implements over the worker's fenced connections, and asks the
+world through the ports in `ports.py`. The walk calls one thing, `Attempts`, and
+reads what it answers.
+
 `accelerators.py` and `binding.py` are what those five work with - which card
 a pin holds a deployment to, and where those capabilities are bound to the tier
 they run over. How Argus tells its own changes from everybody else's is not
@@ -51,8 +60,12 @@ from mitigation.actions import (
     Verdict,
     propose_action,
 )
+from mitigation.attempt_ledger import AttemptLedger
+from mitigation.attempt_steps import AttemptAnswer, AttemptFor, Course, HandedOver, Reached
+from mitigation.attempting import Attempts
 from mitigation.binding import an_undo_over
 from mitigation.kinds import Performed, arrival_of, performed_as_recorded, still_argus_s
+from mitigation.ports import Resuming
 from mitigation.strategies import (
     MitigationStrategy,
     PinToAcceleratorStrategy,
@@ -82,7 +95,6 @@ from mitigation.trying import (
     UndoChange,
     plan_action,
     settle_the_refutation,
-    stopped_before_it_was_taken,
     take_action,
     watch_what_was_performed,
     whether_it_was_made,
@@ -92,9 +104,15 @@ __all__ = [
     "REVERT_FEATURE_FLAG",
     "VERIFICATION_TIMEOUT_SECONDS",
     "Action",
+    "AttemptAnswer",
+    "AttemptFor",
+    "AttemptLedger",
+    "Attempts",
     "ChangeMade",
+    "Course",
     "DeploymentsBetween",
     "FlagChangesSince",
+    "HandedOver",
     "MitigationSettings",
     "MitigationStrategy",
     "NobodyCanSay",
@@ -103,9 +121,11 @@ __all__ = [
     "PerformingWrites",
     "PinToAcceleratorStrategy",
     "PutBackOwed",
+    "Reached",
     "Reasons",
     "RestartDependencyStrategy",
     "RestartServiceStrategy",
+    "Resuming",
     "RevertFeatureFlag",
     "ScaleOutStrategy",
     "ServiceRestarter",
@@ -125,7 +145,6 @@ __all__ = [
     "propose_action",
     "settle_the_refutation",
     "still_argus_s",
-    "stopped_before_it_was_taken",
     "take_action",
     "watch_what_was_performed",
     "whether_it_was_made",

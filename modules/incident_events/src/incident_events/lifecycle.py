@@ -67,13 +67,13 @@ class StepRunAgain(Event):
     """A step of the walk was interrupted, and is being run again from its
     start.
 
-    The record keeps one account of a step: what the interrupted attempt wrote
+    The record keeps one account of a step: what the interrupted step wrote
     is discarded as the step runs again, and this opens the account the second
     attempt writes. The page reads the second attempt alone. A channel does
     not: it already carried the first attempt's lines, and without this it
     would carry a second account of the same step with nothing saying why.
 
-    Published only where the interrupted attempt had written something - a
+    Published only where the interrupted step had written something - a
     step that never got as far as its first line has nothing to say twice.
 
     `step` is the step's name in the walk, as its trace names it.

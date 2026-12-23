@@ -22,7 +22,7 @@ from orchestrator.walk.collaborators import Collaborators
 from orchestrator.walk.discarding import (
     Discard,
     discarding_first,
-    discarding_the_interrupted_attempt,
+    discarding_the_interrupted_step,
 )
 from orchestrator.walk.ending import stopping_when_a_person_ended_it
 from orchestrator.walk.fixing import codefix_node, route_after_codefix
@@ -128,7 +128,7 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
     numbered step of the walk as well (`stepped`), inside the span, so every
     row the node writes says which step wrote it.
 
-    And every node takes back what an interrupted attempt at its step wrote
+    And every node takes back what its step wrote when it was interrupted
     before it runs (`discarding`): inside `with_status`, after the ending is
     asked, for the nodes it wraps, and around the node for the two it does
     not. Code-Fix included: the fix it claimed before writing anything is no
@@ -139,8 +139,8 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
 
     def discarding(name: str) -> Discard:
         """The discard of the node registered as `name`."""
-        return discarding_the_interrupted_attempt(
-            name, collaborators.discard_the_interrupted_attempt)
+        return discarding_the_interrupted_step(
+            name, collaborators.discard_the_interrupted_step)
 
     deciding_status = partial(
         with_status,
@@ -203,18 +203,8 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
         MITIGATION_NODE, Actor.MITIGATION,
         deciding_status(
             partial(mitigation_node,
-                    take=collaborators.take,
-                    plan_action=collaborators.plan_action,
-                    record_action=collaborators.record_action,
-                    complete_action=collaborators.complete_action,
-                    already_taken=collaborators.already_taken,
-                    advance_action=collaborators.advance_action,
-                    owe_a_put_back=collaborators.owe_a_put_back,
-                    resuming=collaborators.resuming,
-                    acting_for=collaborators.acting_for,
-                    record_outcome=collaborators.record_outcome,
+                    attempts=collaborators.attempts,
                     still_wanted=still_wanted,
-                    publisher=collaborators.publisher,
                     recorder=collaborators.recorder),
             discard=discarding(MITIGATION_NODE)
         )

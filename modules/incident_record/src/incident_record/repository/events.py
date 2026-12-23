@@ -41,8 +41,8 @@ def record(conn: psycopg.Connection, event: IncidentEvent) -> None:
     those impossible.
 
     Stamped with the walk's step it was published in (`the_current_step`), or
-    none outside one - so a step run again finds the lines its interrupted
-    attempt said (`delete_by_step`).
+    none outside one - so a step run again finds the lines it said
+    when it was interrupted (`delete_by_step`).
     """
     with conn.cursor() as cursor:
         cursor.execute(
@@ -67,7 +67,7 @@ def delete_by_step(conn: psycopg.Connection, incident_id: str, step: int) -> int
 
     The one exception to an account that is only ever appended to, and it is
     not an amendment: a step run again from its checkpoint tells itself again,
-    and the attempt that was interrupted is not a second telling of the step
+    and what it said when it was interrupted is not a second telling of the step
     but the first, unfinished. Kept, it would leave the account saying one
     step twice - two agents invoked, two sets of findings - where the walk took
     it once.

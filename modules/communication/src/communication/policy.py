@@ -207,8 +207,8 @@ def how_it_is_said(event: IncidentEvent) -> Register:
             # rather than announced - nobody else was asking.
             return Register.FOLLOWED
         case StepRunAgain():
-            # Followed, where the interrupted attempt's lines went: the thread
-            # heard that attempt, and is about to hear the step told again. The
+            # Followed, where the interrupted step's lines went: the thread
+            # heard that telling, and is about to hear the step told again. The
             # page drops the first telling and needs no such line; the thread
             # cannot unsay it, and without this would hear one step twice with
             # nothing saying why.

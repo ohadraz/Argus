@@ -20,14 +20,12 @@ import pytest
 from incident_record import IsStillWanted
 from orchestrator.walk import ports
 
-from orchestrator_test.framework.builders import Acting, resuming_nobody_checks
-
 
 @pytest.fixture
 def record_outcome() -> MagicMock:
     """A stand-in for the port that writes down what an action did.
 
-    A fixture rather than a builder, and here rather than in the two files that
+    A fixture rather than a builder, and here rather than in the files that
     ask for it, because pytest is what hands a fresh one to each test - which
     is the whole reason it is not simply called: a double shared between two
     tests carries the first one's calls into the second.
@@ -42,21 +40,6 @@ def transition_incident() -> MagicMock:
 
 
 @pytest.fixture
-def acting_for() -> Acting:
-    return Acting()
-
-
-@pytest.fixture
-def complete_action() -> MagicMock:
-    return cast(MagicMock, create_autospec(ports.CompleteAction, instance=True))
-
-
-@pytest.fixture
-def take() -> MagicMock:
-    return cast(MagicMock, create_autospec(ports.TakeAction, instance=True))
-
-
-@pytest.fixture
 def still_wanted() -> MagicMock:
     wanted = cast(MagicMock, create_autospec(IsStillWanted, instance=True))
     wanted.return_value = True
@@ -65,21 +48,10 @@ def still_wanted() -> MagicMock:
 
 
 @pytest.fixture
-def resuming() -> ports.Resuming:
-    """What a resumed walk reads and carries on with, each answering as a claim
-    that nothing landed and a change still Argus's would - until a case says
-    otherwise."""
-    return resuming_nobody_checks()
-
-
-@pytest.fixture
-def advance_action() -> MagicMock:
-    return cast(MagicMock, create_autospec(ports.AdvanceAction, instance=True))
-
-
-@pytest.fixture
-def owe_a_put_back() -> MagicMock:
-    return cast(MagicMock, create_autospec(ports.OweAPutBack, instance=True))
+def attempts() -> MagicMock:
+    """A stand-in for the Mitigator's attempts, which the mitigation node hands
+    the action the gate admitted."""
+    return cast(MagicMock, create_autospec(ports.MitigationAttempts, instance=True))
 
 
 @pytest.fixture(scope="session")

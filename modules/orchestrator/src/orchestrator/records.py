@@ -7,7 +7,10 @@ happens inside a node, and each says at its own site why it reads what it does.
 Two more siblings reach roles that are not the incident's story at all: the run
 queue and the exchange-rate cache. One write here is not the incident record
 either - what the incident tried, filed for long-term memory - and it is here
-because a node makes it.
+because a node makes it. And one write a node causes is not here: the rows of
+the action the mitigation step hands over, which the Mitigator's attempt writes
+through the ledger it is built with (`incident_record.AttemptsOnRecord`), over
+the same connections and the same fence.
 
 So the line this draws is the one a graph cares about. A node is handed its
 collaborators and has to be assertable with no database behind it; the process
@@ -17,11 +20,9 @@ around the graph is where a database is a fact of life.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
 
 from core.models import ClaimedFix, Hypothesis, IncidentStatus, ThreadMessage
 from incident_events import (
-    ActionTaken,
     ExecutiveSynopsisWithheld,
     ExecutiveSynopsisWritten,
     IncidentEvent,
@@ -39,13 +40,7 @@ from incident_record import (
     the_walks_writes_on,
 )
 from mitigation_contract import (
-    ActionProgress,
-    ActionType,
-    ClaimAnswer,
-    Planned,
     TakenAction,
-    UndoDescriptor,
-    Undone,
     Verdict,
     WhatArgusDid,
     the_identity_recorded,
@@ -55,7 +50,6 @@ from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 from postmortem_writing import said_off_the_page
 
 from orchestrator.gathering import what_became_of
-from orchestrator.walk.ports import ClaimedAction
 
 
 class Records:
@@ -89,7 +83,7 @@ class Records:
         outside a step of the walk.
 
         A node's candidate always belongs to a step, and a row carrying none is
-        one a step run again would never discard: the interrupted attempt's
+        one a step run again would never discard: the interrupted step's
         candidates would stand beside the second attempt's, under the same
         numbers. Refused here, by the walk's one writer of candidates, rather
         than by the table, which rows written outside a walk reach too.
@@ -103,12 +97,12 @@ class Records:
         with unit_of_work(self._connections) as work:
             the_walks_writes_on(work).hypothesis(hypothesis)
 
-    def discard_the_interrupted_attempt(self,
-                                        incident_id: str,
-                                        step: int,
-                                        saying: IncidentEvent, /) -> bool:
-        """Takes back what an interrupted attempt at one step of the walk wrote,
-        says so where it wrote anything, and answers whether it had.
+    def discard_the_interrupted_step(self,
+                                     incident_id: str,
+                                     step: int,
+                                     saying: IncidentEvent, /) -> bool:
+        """Takes back what an interrupted step of the walk wrote, says so
+        where it wrote anything, and answers whether it had.
 
         The lines it said and the candidates it formed - the rows a step run
         again writes again. Nothing else: an action claimed is a change in the
@@ -116,7 +110,7 @@ class Records:
         and a lead's weighing are written over by the second attempt anyway.
 
         `saying` is published in the same write, and only where something was
-        taken back: a channel already carried the interrupted attempt's lines,
+        taken back: a channel already carried the interrupted step's lines,
         and the line is what tells it why the step is told again. Published
         after the discard, separately, a worker stopping between the two would
         leave the next attempt with nothing to discard - and so nothing to say.
@@ -170,152 +164,6 @@ class Records:
 
         return moved
 
-    def claim_action(
-        self,
-        incident_id: str,
-        hypothesis_id: str,
-        action_type: ActionType,
-        subject: str | None,
-        at: datetime,
-        *,
-        planned: Planned[Any] | None = None
-    ) -> ClaimAnswer:
-        with unit_of_work(self._connections) as work:
-            return the_walks_writes_on(work).claim(
-                incident_id,
-                hypothesis_id=hypothesis_id,
-                action_type=action_type,
-                subject=subject,
-                at=at,
-                planned=planned
-            )
-
-    def complete_action(
-        self,
-        incident_id: str,
-        hypothesis_id: str,
-        outcome: Verdict,
-        undo_descriptor: UndoDescriptor | None,
-        narrating: IncidentEvent,
-        *,
-        performed: bool = True,
-        left_behind_known: bool,
-        undone: Undone | None = None,
-        reconciliation_put_back: bool | None = None
-    ) -> None:
-        """Records what came of the action, and says so, in one write.
-
-        The same pairing a transition gets, for the same reason and in the same
-        order: the verdict is written first and the sentence about it second,
-        inside a savepoint. Published separately - and it used to be published
-        *first* - a walk that stopped in between announced a verdict that was
-        never recorded against the action it was about.
-        """
-        with unit_of_work(self._connections) as work:
-            the_walks_writes_on(work).complete(
-                incident_id,
-                hypothesis_id=hypothesis_id,
-                outcome=outcome,
-                undo_descriptor=undo_descriptor,
-                performed=performed,
-                left_behind_known=left_behind_known,
-                undone=undone,
-                reconciliation_put_back=reconciliation_put_back
-            )
-            publish_beside(work, narrating, self._publisher_for(work))
-
-    def advance_action(
-        self,
-        incident_id: str,
-        hypothesis_id: str,
-        to: ActionProgress,
-        undo_descriptor: UndoDescriptor | None,
-        performed_at: datetime | None = None
-    ) -> None:
-        """Moves a claimed action on, and says nothing about it.
-
-        Nothing said, unlike a completion: the change being made is announced
-        before it is taken, and a resumed walk's answer is narrated by the walk
-        that reached it. This is the row catching up.
-
-        `performed_at` is the walk's moment for the change, on its own clock -
-        `None` for a resumed walk's answer, which was not there when it was made.
-        """
-        with unit_of_work(self._connections) as work:
-            the_walks_writes_on(work).advance(
-                incident_id,
-                hypothesis_id=hypothesis_id,
-                to=to,
-                undo_descriptor=undo_descriptor,
-                performed_at=performed_at
-            )
-
-    def plan_the_claim(self,
-                       incident_id: str,
-                       hypothesis_id: str,
-                       planned: Planned[Any]) -> None:
-        """Writes the plan a resumed walk takes its action on onto a claim
-        written with none, and says nothing about it.
-
-        Committed on its own, before the write, so the plan the write compares
-        with lives on the claim - the next walk to find it asks after the
-        change on it. Nothing said, as `advance_action` says nothing.
-        """
-        with unit_of_work(self._connections) as work:
-            the_walks_writes_on(work).plan_the_claim(
-                incident_id,
-                hypothesis_id=hypothesis_id,
-                planned=planned
-            )
-
-    def owe_a_put_back(self, incident_id: str, hypothesis_id: str, because: str) -> None:
-        """Records a refuted change as owed back, with what the wait found, and
-        says nothing about it.
-
-        Committed on its own, before the put-back is attempted, so a worker that
-        dies during the put-back leaves the change owed back on record. Nothing
-        said, as `advance_action` says nothing: the verdict is narrated once,
-        when the attempt completes.
-        """
-        with unit_of_work(self._connections) as work:
-            the_walks_writes_on(work).owe_a_put_back(
-                incident_id,
-                hypothesis_id=hypothesis_id,
-                because=because
-            )
-
-    def claimed_action(self,
-                       incident_id: str,
-                       hypothesis_id: str) -> ClaimedAction | None:
-        """What an earlier attempt on this candidate staked, and what came of it.
-
-        One read, because it is one row. Asked for the verdict and the moment
-        separately it was fetched twice to take one column each - and the two
-        answers could come from either side of a write that landed between them.
-
-        The outcome is passed on as it was read. It arrives as a value already
-        - the row is parsed where the column is read, which is the one place
-        that decides what an outcome Argus cannot spell is - so converting it
-        again here would be this adapter holding an opinion about a policy it
-        does not own, and the two conversions this replaced disagreed about
-        exactly that.
-        """
-        taken_action = self._reads.action_for(incident_id, hypothesis_id)
-
-        if taken_action is None:
-            return None
-
-        return ClaimedAction(
-            action_id=taken_action.id,
-            outcome=taken_action.outcome,
-            claimed_at=taken_action.taken_at,
-            progress=taken_action.progress,
-            planned=taken_action.planned,
-            undo_descriptor=taken_action.undo_descriptor,
-            performed_at=taken_action.performed_at,
-            put_back_because=taken_action.put_back_because
-        )
-
     def claim_fix(self, incident_id: str, fix: ClaimedFix, /, *,
                   at: datetime) -> ClaimedFix:
         """Claims the fix Code-Fix is about to write, and answers the claim that
@@ -326,21 +174,6 @@ class Records:
     def claimed_fix(self, incident_id: str, /) -> ClaimedFix | None:
         """The fix an earlier attempt at Code-Fix claimed, where one did."""
         return self._reads.claimed_fix(incident_id)
-
-    def action_announced(self, incident_id: str, hypothesis_id: str, /) -> bool:
-        """Whether the account already holds the line saying an action was taken
-        for this candidate of this incident.
-
-        A resumed walk announces a change only where none is on file for its
-        claim: the dead worker announced it whether or not its own advance
-        landed, and two lines would read as Argus acting twice. Keyed as the
-        claim is - one candidate's on one incident - so a line of another
-        candidate's, or of another incident's, is no line of this claim's.
-        """
-        told = self._reads.account(incident_id)
-
-        return any(isinstance(event, ActionTaken) and event.hypothesis_id == hypothesis_id
-                   for event in told)
 
     def postmortem(self, incident_id: str, document: PostmortemDocument, /) -> None:
         """Stores the write-up, and says that there is one, in one write.
@@ -435,11 +268,10 @@ class Records:
     def actions_taken(self, incident_id: str, /) -> list[TakenAction]:
         """Every action stored against this incident, with what each reached.
 
-        A read among writes, as `leads` is. It belongs beside them
-        because it is the same table the claim and the completion above wrote
-        to, read back once the incident is over - and a second object holding
-        one query against one of these tables would be a second place that
-        knows where an action lives.
+        A read among writes, as `leads` is. It belongs beside them because
+        what it reads back once the incident is over are the rows the walk's
+        attempts wrote - and a second object holding one query against them
+        would be a second place that knows where an action lives.
         """
         return self._reads.actions(incident_id)
 

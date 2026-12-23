@@ -121,10 +121,10 @@ CREATE TABLE IF NOT EXISTS hypothesis (
     -- the order they were formed - the number every telling says it by.
     -- Defaulted as the rank is: a row that does not say otherwise is first.
     number INTEGER NOT NULL DEFAULT 1,
-    -- The step of the walk that formed it (`IncidentState.steps`), which is
-    -- what a step run again from its checkpoint discards its interrupted
-    -- attempt's candidates by. The walk's writer refuses a candidate with
-    -- none; NULL here is a row written outside a walk.
+    -- The step of the walk that formed it (`IncidentState.steps`): a step run
+    -- again from its checkpoint discards by it the candidates the interrupted
+    -- step formed. The walk's writer refuses a candidate with none; NULL here
+    -- is a row written outside a walk.
     walk_step INTEGER,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -325,8 +325,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS action_open_once_per_subject_idx
 -- they are what the table is queried by.
 --
 -- One exception to append-only, and it is not an amendment: a step of the
--- walk run again from its checkpoint discards what its interrupted attempt
--- said, by `walk_step`, before it says it again.
+-- walk run again from its checkpoint discards what it said when it was
+-- interrupted, by `walk_step`, before it says it again.
 CREATE TABLE IF NOT EXISTS incident_event (
     seq BIGSERIAL PRIMARY KEY,
     id UUID NOT NULL UNIQUE,

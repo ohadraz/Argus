@@ -1,9 +1,10 @@
 """Every write the walk makes to the incident record.
 
-Moving the incident, the candidates it forms and what came of each, the action
-claimed for one and how far it got, the fix Code-Fix claimed, what an
-interrupted step wrote taken back, the write-ups, what the Investigator made of
-a lead, and what putting a change back did.
+Moving the incident, the candidates it forms and what came of each, the fix
+Code-Fix claimed, what an interrupted step wrote taken back, the write-ups, what
+the Investigator made of a lead, and what putting a change back did. The action
+claimed for a candidate, and how far it got, is the attempt's to write
+(`attempt_ledger`).
 
 On a unit of work its caller holds and commits, and nothing else: each of these
 is written in it with the line that accounts for it, published beside it in
@@ -15,18 +16,10 @@ its account.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Protocol
 
 from core.models import ClaimedFix, Hypothesis, IncidentStatus, Reference, Weighing
-from mitigation_contract import (
-    ActionProgress,
-    ActionType,
-    ClaimAnswer,
-    Planned,
-    UndoDescriptor,
-    Undone,
-    Verdict,
-)
+from mitigation_contract import Undone
 from postgres import UnitOfWork
 from postgres.driver import driver_of
 from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
@@ -68,35 +61,6 @@ class TheWalksWrites(Protocol):
     def take_back_step(self, incident_id: str, step: int, /) -> int:
         """Takes back every line one step of the walk said and every candidate
         it formed, and answers how many rows there were."""
-        ...
-
-    def claim(self, incident_id: str, /, hypothesis_id: str, action_type: ActionType,
-              subject: str | None, at: datetime, *,
-              planned: Planned[Any] | None = None) -> ClaimAnswer:
-        """Claims the right to act for one candidate, or says whose it is."""
-        ...
-
-    def complete(self, incident_id: str, /, hypothesis_id: str, outcome: Verdict,
-                 undo_descriptor: UndoDescriptor | None, *, performed: bool = True,
-                 left_behind_known: bool, undone: Undone | None = None,
-                 reconciliation_put_back: bool | None = None) -> None:
-        """Records what came of a claimed action."""
-        ...
-
-    def advance(self, incident_id: str, /, hypothesis_id: str, to: ActionProgress,
-                undo_descriptor: UndoDescriptor | None, *,
-                performed_at: datetime | None = None) -> None:
-        """Moves a claimed action on."""
-        ...
-
-    def plan_the_claim(self, incident_id: str, /, hypothesis_id: str,
-                       planned: Planned[Any]) -> None:
-        """Writes the plan a resumed walk takes its action on onto a claim
-        written with none."""
-        ...
-
-    def owe_a_put_back(self, incident_id: str, /, hypothesis_id: str, because: str) -> None:
-        """Records a refuted change as owed back, with what the wait found."""
         ...
 
     def record_undone(self, action_id: str, undone: Undone, /, *,
@@ -148,37 +112,6 @@ class _OnAConnection:
     def take_back_step(self, incident_id: str, step: int, /) -> int:
         return (events.delete_by_step(self._conn, incident_id, step)
                 + hypotheses.delete_by_step(self._conn, incident_id, step))
-
-    def claim(self, incident_id: str, /, hypothesis_id: str, action_type: ActionType,
-              subject: str | None, at: datetime, *,
-              planned: Planned[Any] | None = None) -> ClaimAnswer:
-        return taken_actions.claim(self._conn, incident_id, hypothesis_id=hypothesis_id,
-                                   action_type=action_type, subject=subject, at=at,
-                                   planned=planned)
-
-    def complete(self, incident_id: str, /, hypothesis_id: str, outcome: Verdict,
-                 undo_descriptor: UndoDescriptor | None, *, performed: bool = True,
-                 left_behind_known: bool, undone: Undone | None = None,
-                 reconciliation_put_back: bool | None = None) -> None:
-        taken_actions.complete(self._conn, incident_id, hypothesis_id=hypothesis_id,
-                               outcome=outcome, undo_descriptor=undo_descriptor,
-                               performed=performed, left_behind_known=left_behind_known,
-                               undone=undone, reconciliation_put_back=reconciliation_put_back)
-
-    def advance(self, incident_id: str, /, hypothesis_id: str, to: ActionProgress,
-                undo_descriptor: UndoDescriptor | None, *,
-                performed_at: datetime | None = None) -> None:
-        taken_actions.advance(self._conn, incident_id, hypothesis_id=hypothesis_id, to=to,
-                              undo_descriptor=undo_descriptor, performed_at=performed_at)
-
-    def plan_the_claim(self, incident_id: str, /, hypothesis_id: str,
-                       planned: Planned[Any]) -> None:
-        taken_actions.plan_the_claim(self._conn, incident_id, hypothesis_id=hypothesis_id,
-                                     planned=planned)
-
-    def owe_a_put_back(self, incident_id: str, /, hypothesis_id: str, because: str) -> None:
-        taken_actions.owe_a_put_back(self._conn, incident_id, hypothesis_id=hypothesis_id,
-                                     because=because)
 
     def record_undone(self, action_id: str, undone: Undone, /, *,
                       reconciliation_put_back: bool | None = None) -> None:

@@ -26,7 +26,9 @@ What the record holds is reached by role, never by table. A reader of one
 incident holds `IncidentReads`, the pages choosing which incidents to show hold
 `IncidentsOnShow`, whatever hears from another tool holds `IncidentNames`, the
 reader of people's messages holds `IncidentConversation`, the walk holds
-`TheWalksWrites`, the processes that walk runs and change the world for them
+`TheWalksWrites`, the Mitigator's attempt writes its action's rows through
+`AttemptsOnRecord` - the ledger its port asks for, built over the walk's own
+fenced connections - the processes that walk runs and change the world for them
 hold `RunQueue`, and the source of exchange rates holds `RatesCache`. Each
 answers in domain values, and each is built on a unit of work its caller holds
 (`<role>_on`), so a writer's rows commit with the line it publishes beside them
@@ -52,6 +54,7 @@ from incident_record.a_persons_word import (
     Refused,
     at_a_persons_word_over,
 )
+from incident_record.attempt_ledger import AttemptsOnRecord
 from incident_record.chat_threads import (
     Accepted,
     NotAccepted,
@@ -119,6 +122,7 @@ from incident_record.withdrawal import withdraw_incident
 __all__ = [
     "CHAT_RELAY",
     "Accepted",
+    "AttemptsOnRecord",
     "AtAPersonsWord",
     "Backlog",
     "ChangeInFlight",

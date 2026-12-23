@@ -331,9 +331,9 @@ class IncidentState(BaseModel):
     fix_found: bool | None = None
     # How many steps the walk has taken, counted by the wrapper every node runs
     # in (`stepping.stepped`) rather than by any node. What a step's rows are
-    # stamped with, and so what a step run again from its checkpoint finds its
-    # interrupted attempt's rows by: the checkpoint carries the count from
-    # before the step, so both attempts read the same one.
+    # stamped with, and so what a step run again from its checkpoint finds the
+    # interrupted step's rows by: the checkpoint carries the count from
+    # before the step, so both tellings read the same one.
     steps: int = 0
 
 

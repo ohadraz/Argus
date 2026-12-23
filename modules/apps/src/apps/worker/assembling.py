@@ -38,6 +38,7 @@ from incident_memory.records import RememberedIncident
 from incident_memory.settings import IncidentMemorySettings
 from incident_record import (
     CHAT_RELAY,
+    AttemptsOnRecord,
     calls_into,
     ended_by_a_person_via,
     events_into,
@@ -50,7 +51,9 @@ from investigation_agent import InvestigationSettings, changes_from, read_tier_t
 from investigation_agent import investigate as _investigate
 from llm_anthropic import AnthropicSettings, a_provider_at, context_window_of
 from mitigation import (
+    Attempts,
     MitigationSettings,
+    Resuming,
     an_undo_over,
     arrival_of,
     fetch_recent_deployments,
@@ -72,7 +75,7 @@ from orchestrator.gathering import write_postmortem_for, write_synopsis_for
 from orchestrator.records import Records
 from orchestrator.sources import CostSettings, the_real_sources
 from orchestrator.walk.collaborators import Collaborators
-from orchestrator.walk.ports import RecallSimilar, Resuming
+from orchestrator.walk.ports import RecallSimilar
 from pay_band_source.bamboohr_adapter import pay_bands
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from postgres import Connections
@@ -419,62 +422,71 @@ def against(connections: Connections,
         # test can replace with a refusal.
         admit=admit,
         attempts_per_subject=mitigation.mitigation_attempts_per_subject,
-        take=partial(
-            take_action,
-            settings=mitigation,
-            thresholds=thresholds,
-            # Which arrival to wait for is chosen per action, so this binds the
-            # choosing rather than a choice: until the change is in force the
-            # minutes describe the code it was meant to replace, and a verdict read
-            # off them is a verdict about the wrong deployment. Over the read tier,
-            # since it is a read.
-            arrivals=partial(arrival_of, rollouts=read.get_rollout_progress),
-            # Every write that performs a mitigation, assembled once over the
-            # one tier they all use. Separately was a value taken apart for
-            # the journey and put back together by the callee, and it grew by a
-            # parameter every time Argus learned a new thing to do.
-            writes=writes,
-            fetch_metrics=read.get_metrics_summary,
-            # Where the alert rule that paged stands, which is what an action on
-            # a series alert is judged by. Over the read tier, since it is a read.
-            read_rule=read.get_alert_rule,
-            # The agent's own binding rather than one assembled here, because
-            # the worker wants the same one for a withdrawal - and two copies
-            # of it is how one came to be missing a collaborator the other had.
-            undo=undo
-        ),
-        # Over the same writes the action is then taken through, because a plan
-        # is asked of the tier that writes from it: it is what that write
-        # compares the estate with.
-        plan_action=partial(plan_action, writes=writes),
-        record_action=records.claim_action,
-        complete_action=records.complete_action,
-        already_taken=records.claimed_action,
-        advance_action=records.advance_action,
-        owe_a_put_back=records.owe_a_put_back,
-        resuming=Resuming(
-            # The write's own rule on the claim's plan, and whether a change
-            # made still stands, both read over the writes the action is taken
-            # through - the tier that compares is the tier that is asked.
-            whether_it_was_made=partial(whether_it_was_made, writes=writes),
-            still_argus_s=partial(still_argus_s, writes=writes),
-            # The wait and the put-back from where an earlier worker stopped,
-            # bound to what the live walk's own taking is bound to.
-            watch=partial(
-                watch_what_was_performed,
+        # The Mitigator's attempt, built once for the process: the ledger it
+        # writes the action's rows through, over the same fenced connections
+        # every write of the walk is made on, and the agent's own take, plan,
+        # watch and put-back, bound to the tiers they run over.
+        attempts=Attempts(
+            ledger=AttemptsOnRecord(connections, events_into_connection),
+            take=partial(
+                take_action,
                 settings=mitigation,
                 thresholds=thresholds,
-                fetch_metrics=read.get_metrics_summary,
+                # Which arrival to wait for is chosen per action, so this binds
+                # the choosing rather than a choice: until the change is in force
+                # the minutes describe the code it was meant to replace, and a
+                # verdict read off them is a verdict about the wrong deployment.
+                # Over the read tier, since it is a read.
                 arrivals=partial(arrival_of, rollouts=read.get_rollout_progress),
+                # Every write that performs a mitigation, assembled once over
+                # the one tier they all use. Separately was a value taken apart
+                # for the journey and put back together by the callee, and it
+                # grew by a parameter every time Argus learned a new thing to do.
+                writes=writes,
+                fetch_metrics=read.get_metrics_summary,
+                # Where the alert rule that paged stands, which is what an
+                # action on a series alert is judged by. Over the read tier,
+                # since it is a read.
                 read_rule=read.get_alert_rule,
+                # The agent's own binding rather than one assembled here,
+                # because the worker wants the same one for a withdrawal - and
+                # two copies of it is how one came to be missing a collaborator
+                # the other had.
                 undo=undo
             ),
-            settle=partial(settle_the_refutation, undo=undo),
-            announced=records.action_announced,
-            plan_the_claim=records.plan_the_claim,
-            metrics_window=timedelta(minutes=settings.kernel.metrics_window_minutes)
+            # Over the same writes the action is then taken through, because a
+            # plan is asked of the tier that writes from it: it is what that
+            # write compares the estate with.
+            plan=partial(plan_action, writes=writes),
+            estate=Resuming(
+                # The write's own rule on the claim's plan, and whether a change
+                # made still stands, both read over the writes the action is
+                # taken through - the tier that compares is the tier that is
+                # asked.
+                whether_it_was_made=partial(whether_it_was_made, writes=writes),
+                still_argus_s=partial(still_argus_s, writes=writes),
+                # The wait and the put-back from where an earlier worker
+                # stopped, bound to what the live attempt's own taking is bound
+                # to.
+                watch=partial(
+                    watch_what_was_performed,
+                    settings=mitigation,
+                    thresholds=thresholds,
+                    fetch_metrics=read.get_metrics_summary,
+                    arrivals=partial(arrival_of, rollouts=read.get_rollout_progress),
+                    read_rule=read.get_alert_rule,
+                    undo=undo
+                ),
+                settle=partial(settle_the_refutation, undo=undo),
+                metrics_window=timedelta(minutes=settings.kernel.metrics_window_minutes)
+            ),
+            # Which action the changes made inside it are for, so the write
+            # tier marks each with it. The process's own `Holding`, which the
+            # write client reads.
+            acting_for=holding.acting_for,
+            record_outcome=records.outcome,
+            publisher=events_into(connections)
         ),
-        acting_for=holding.acting_for,
         # Both tiers, because proposing a fix is the one act that spans them:
         # the repository is read from the process that cannot write, and the
         # branch and the draft pull request come from the one that can (§13).
@@ -543,7 +555,7 @@ def against(connections: Connections,
             last_try=holding.on_its_last_try),
         record_synopsis=records.synopsis,
         transition_incident=records.transition,
-        discard_the_interrupted_attempt=records.discard_the_interrupted_attempt,
+        discard_the_interrupted_step=records.discard_the_interrupted_step,
         publisher=events_into(connections),
         recorder=recorder,
         ended_by_a_person=ended_by_a_person_via(connections),
