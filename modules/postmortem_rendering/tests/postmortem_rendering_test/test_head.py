@@ -14,17 +14,15 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
-from core.models import (
+from core.models import ChangeKind, OpenedPullRequest, Refusal
+from postmortem_contract import (
     ActionItem,
     ActionItemStatus,
     ActionItemType,
-    ChangeKind,
     Detection,
     FirstTold,
     Impact,
     ImpactExtent,
-    OpenedPullRequest,
-    Refusal,
     ResolutionStep,
     ReviewCriterion,
     TimelineMarker,

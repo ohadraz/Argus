@@ -22,7 +22,8 @@ from collections.abc import Sequence
 from typing import Final, Protocol
 
 from agent_runtime import FlaggedClaim, LLMClient
-from core.models import (
+from core.models import labelled
+from postmortem_contract import (
     ActionItem,
     ActionItemStatus,
     ActionItemType,
@@ -33,7 +34,6 @@ from core.models import (
     PostmortemLead,
     ReviewCriterion,
     RuledOut,
-    labelled,
 )
 
 from postmortem_writing.answer import SubmittedPostmortem

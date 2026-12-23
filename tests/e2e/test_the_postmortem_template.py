@@ -19,8 +19,8 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from argus_testkit.assertions import eventually
-from core.models import ActionItemStatus, Postmortem, TimelineMarker
 from incident_record.repository import postmortems
+from postmortem_contract import ActionItemStatus, Postmortem, TimelineMarker
 from postmortem_writing import (
     ANALYSIS_COMPLETE,
     IMPACT_ASSESSED,

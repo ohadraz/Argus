@@ -41,7 +41,8 @@ from typing import TypedDict, Unpack
 import pytest
 from agent_runtime import ToolCall, Turn
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import ActionItemType, CodeUse, Lessons
+from core.models import CodeUse
+from postmortem_contract import ActionItemType, Lessons
 from postmortem_writing.answer import (
     ACTION_ITEMS_FIELD,
     ANSWERS_FIELD,

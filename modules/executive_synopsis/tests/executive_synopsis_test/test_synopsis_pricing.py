@@ -12,7 +12,6 @@ from decimal import Decimal
 
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of
-from core.models import PricedResponse, TitleCost, TitleMinutes
 from executive_synopsis.synopsis_pricing import the_response_priced
 from incident_cost import (
     PAY_BAND_ASSUMPTION_LABEL,
@@ -21,6 +20,7 @@ from incident_cost import (
     PayBand,
     Rates,
 )
+from postmortem_contract import PricedResponse, TitleCost, TitleMinutes
 
 from executive_synopsis_test.framework.builders import (
     SOME_CURRENCY,

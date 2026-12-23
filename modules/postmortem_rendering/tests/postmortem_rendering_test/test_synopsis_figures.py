@@ -17,7 +17,8 @@ from decimal import Decimal
 
 import pytest
 from argus_testkit import Assertion, Scenario
-from core.models import (
+from narration import said_as_money
+from postmortem_contract import (
     ErrorRateLevels,
     Impact,
     ImpactExtent,
@@ -27,7 +28,6 @@ from core.models import (
     TimelineMarker,
     TitleCost,
 )
-from narration import said_as_money
 from postmortem_rendering.impact import the_impact
 from postmortem_rendering.synopsis_figures import (
     the_synopsis_figures,

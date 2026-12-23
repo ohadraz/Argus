@@ -502,7 +502,7 @@ CREATE TABLE IF NOT EXISTS postmortem (
     -- Never null, for the reason `responder_titles` is not: an incident nobody
     -- wrote about is a question answered with none.
     leads JSONB NOT NULL DEFAULT '[]'::jsonb,
-    -- The template's sections (`core.models.postmortem_sections`). JSONB
+    -- The template's sections (`postmortem_contract.sections`). JSONB
     -- rather than tables of their own: each is read whole, by a renderer that
     -- shows it, and nothing queries across incidents by a chain step or a
     -- lesson. Null where a section is one value nothing wrote; an empty list

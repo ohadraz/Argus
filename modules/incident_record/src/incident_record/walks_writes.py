@@ -22,11 +22,9 @@ from core.models import (
     ActionType,
     ClaimAnswer,
     ClaimedFix,
-    ExecutiveSynopsisDocument,
     Hypothesis,
     IncidentStatus,
     Planned,
-    PostmortemDocument,
     Reference,
     UndoDescriptor,
     Undone,
@@ -35,6 +33,7 @@ from core.models import (
 )
 from postgres import UnitOfWork
 from postgres.driver import driver_of
+from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 
 from incident_record.repository import (
     conversation,

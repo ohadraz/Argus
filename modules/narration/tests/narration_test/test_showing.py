@@ -28,14 +28,7 @@ from datetime import UTC, datetime
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import new_id
-from core.models import (
-    ChangeEvent,
-    ChangeKind,
-    CitedChange,
-    FixOutcome,
-    OpenedPullRequest,
-    RevisionSource,
-)
+from core.models import ChangeEvent, ChangeKind, FixOutcome, OpenedPullRequest, RevisionSource
 from incident_events import ChangesRetrieved, FixAttempted
 from narration import CandidateLine, Finding, NarrationLine
 from narration.showing import (
@@ -47,6 +40,7 @@ from narration.showing import (
     the_revisions,
     the_short_forms,
 )
+from postmortem_contract import CitedChange
 
 DONT_CARE_MOMENT = datetime(2026, 10, 11, 12, 18, tzinfo=UTC)
 # Whether a line may support a rule-out: read by none of these cases.

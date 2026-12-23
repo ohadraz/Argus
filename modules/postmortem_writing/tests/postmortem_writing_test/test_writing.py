@@ -37,29 +37,31 @@ from agent_runtime import FlaggedClaim, LLMClient
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from core import to_iso
 from core.models import (
+    ChangeEvent,
+    ChangeKind,
+    ChannelReading,
+    CodeUse,
+    FailureMode,
+    FileAsItRan,
+    OpenedPullRequest,
+    Standing,
+    Verdict,
+    Weighing,
+)
+from postmortem_contract import (
     ActionItem,
     ActionItemStatus,
     ActionItemType,
     ChainStep,
-    ChangeEvent,
-    ChangeKind,
-    ChannelReading,
     CitedEvidence,
-    CodeUse,
     ContributingFactor,
-    FailureMode,
-    FileAsItRan,
     LatencyHarm,
     Lessons,
-    OpenedPullRequest,
     PostmortemDocument,
     PostmortemLead,
     ReviewCriterion,
     RuledOut,
-    Standing,
     TitleMinutes,
-    Verdict,
-    Weighing,
 )
 from postmortem_writing import DeploymentChangesRecord, EngagedResponder, write_postmortem
 from postmortem_writing.answer import (

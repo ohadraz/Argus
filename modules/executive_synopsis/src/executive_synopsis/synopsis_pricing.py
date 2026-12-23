@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from core.models import PricedResponse, TitleCost, TitleMinutes
 from incident_cost import (
     MoneySources,
     PricedMinutes,
@@ -21,6 +20,7 @@ from incident_cost import (
     responder_cost,
     response_cost_basis,
 )
+from postmortem_contract import PricedResponse, TitleCost, TitleMinutes
 
 
 def the_response_priced(held: Sequence[TitleMinutes], money: MoneySources) -> PricedResponse:

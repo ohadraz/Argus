@@ -9,7 +9,7 @@ every site that says it matches on the answer.
 
 from __future__ import annotations
 
-from core.models import ImpactExtent
+from postmortem_contract import ImpactExtent
 
 from postmortem_writing.measuring import Measurements
 

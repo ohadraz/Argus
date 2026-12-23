@@ -26,7 +26,6 @@ from core.models import (
     ClaimedFix,
     ClaimFix,
     EstablishedOnset,
-    ExecutiveSynopsisDocument,
     Findings,
     FixClaimed,
     FlagHistory,
@@ -36,7 +35,6 @@ from core.models import (
     Made,
     NotMade,
     Planned,
-    PostmortemDocument,
     ProposedFix,
     Reading,
     Refusal,
@@ -66,6 +64,7 @@ from mitigation import (
     PutBackOwed,
     Verdict,
 )
+from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 from pydantic import BaseModel
 
 

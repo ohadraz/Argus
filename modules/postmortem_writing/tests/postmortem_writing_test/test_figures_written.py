@@ -14,12 +14,8 @@ from datetime import date
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import (
-    ActionItemType,
-    CitedEvidence,
-    Lessons,
-    Unit,
-)
+from core.models import Unit
+from postmortem_contract import ActionItemType, CitedEvidence, Lessons
 from postmortem_writing.answer import (
     SubmittedFactor,
     SubmittedItem,

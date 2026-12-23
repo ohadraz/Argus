@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from core.models import ActionItemStatus, PostmortemDocument
+from postmortem_contract import ActionItemStatus, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
 
 from postmortem_rendering.lines import Line, Role, Run

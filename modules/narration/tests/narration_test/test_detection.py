@@ -8,8 +8,8 @@ from datetime import timedelta
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import DetectionLesson, DetectionMeasuredFrom
 from narration import shorter_than_the_rules_wait, the_detection_lesson_said
+from postmortem_contract import DetectionLesson, DetectionMeasuredFrom
 
 
 @pytest.mark.parametrize(("lesson", "said"), [

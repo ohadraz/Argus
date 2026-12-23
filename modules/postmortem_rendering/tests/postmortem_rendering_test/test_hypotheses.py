@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import CandidateConsidered, HypothesisConsidered
+from postmortem_contract import CandidateConsidered, HypothesisConsidered
 from postmortem_rendering.hypotheses import HypothesisRow, the_hypotheses
 from postmortem_rendering.lines import Line, Role, Run
 

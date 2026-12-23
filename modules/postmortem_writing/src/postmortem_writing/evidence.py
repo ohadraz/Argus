@@ -23,14 +23,13 @@ from core.models import (
     DeploymentComparison,
     FileAsItRan,
     FileRead,
-    FirstTold,
     OpenedPullRequest,
     Refusal,
     ServiceDependency,
     ThreadMessage,
-    TimelineEntry,
     Verdict,
 )
+from postmortem_contract import FirstTold, TimelineEntry
 from pydantic import BaseModel
 
 

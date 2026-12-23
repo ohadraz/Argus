@@ -13,17 +13,15 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Final
 
-from core.models import (
+from core.models import Alert, ChangeKind, OpenedPullRequest
+from narration import THE_CLAIM_WAS_NOT_IN_THE_WINDOW, said_as_a_time
+from postmortem_contract import (
     ActionItemStatus,
-    Alert,
-    ChangeKind,
     ImpactExtent,
-    OpenedPullRequest,
     Postmortem,
     PostmortemDocument,
     TimelineMarker,
 )
-from narration import THE_CLAIM_WAS_NOT_IN_THE_WINDOW, said_as_a_time
 from pydantic import BaseModel, ConfigDict
 
 from postmortem_rendering.formatting import as_revision, on_the_day_and_clock

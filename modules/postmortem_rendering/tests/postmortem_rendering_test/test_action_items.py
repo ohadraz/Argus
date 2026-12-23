@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import ActionItem, ActionItemStatus, ActionItemType, OpenedPullRequest
+from core.models import OpenedPullRequest
+from postmortem_contract import ActionItem, ActionItemStatus, ActionItemType
 from postmortem_rendering.action_items import ItemRow, the_action_items
 from postmortem_rendering.lines import Line, Role, Run
 

@@ -10,16 +10,8 @@ from __future__ import annotations
 
 from typing import Final, assert_never
 
-from core.models import (
-    Alert,
-    ChangeKind,
-    ChannelReading,
-    CitedChange,
-    NoTrigger,
-    PostmortemDocument,
-    Trigger,
-    WhyNoTrigger,
-)
+from core.models import Alert, ChangeKind, ChannelReading
+from postmortem_contract import CitedChange, NoTrigger, PostmortemDocument, Trigger, WhyNoTrigger
 from pydantic import BaseModel, ConfigDict
 
 from postmortem_rendering.formatting import as_revision

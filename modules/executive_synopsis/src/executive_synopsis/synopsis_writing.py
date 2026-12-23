@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 from typing import Protocol
 
 from agent_runtime import LLMClient
-from core.models import ExecutiveSynopsisDocument, PostmortemDocument, PricedResponse
+from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument, PricedResponse
 from postmortem_writing import SHARED_PAGE_ASSUMPTION_LABEL, the_pull_request_named
 
 from executive_synopsis.synopsis_conversation import Overview, the_overview

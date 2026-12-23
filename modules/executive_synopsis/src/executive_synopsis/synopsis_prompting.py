@@ -19,7 +19,8 @@ from enum import StrEnum
 from typing import Final
 
 from agent_runtime import Ask, ToolDefinition, Transcript
-from core.models import ModelPolicy, Reasoning, SynopsisFigure
+from core.models import ModelPolicy, Reasoning
+from postmortem_contract import SynopsisFigure
 
 OVERVIEW_TOOL_NAME: Final = "submit_executive_overview"
 OVERVIEW_FIELD: Final = "overview"

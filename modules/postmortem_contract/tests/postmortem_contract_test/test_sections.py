@@ -13,7 +13,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import Scenario, an_error_was_raised, attempting, the_answer_was
-from core.models import (
+from core.models import Unit, Verdict
+from postmortem_contract import (
     CandidateConsidered,
     ChainStep,
     Detection,
@@ -23,12 +24,10 @@ from core.models import (
     NoVerdict,
     RuleSeriesHarm,
     TimelineEntry,
-    Unit,
-    Verdict,
     WhatBecame,
+    WhatBecameBroken,
     within_what_was_accounted_for,
 )
-from core.models.postmortem_sections import WhatBecameBroken
 from pydantic import ValidationError
 
 DONT_CARE_MOMENT = datetime(2026, 10, 19, 0, 12, tzinfo=UTC)

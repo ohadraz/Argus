@@ -15,19 +15,31 @@ import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import parse_iso, to_iso
 from core.models import (
-    ActionItem,
-    ActionItemStatus,
-    ActionItemType,
     ActionProgress,
-    CandidateConsidered,
     ChangeEvent,
     ChangeKind,
     ChannelReading,
-    CitedEvidence,
     DeploymentChanges,
+    FileRead,
+    OpenedPullRequest,
+    Ownership,
+    Refusal,
+    ServiceDependency,
+    Side,
+    Unit,
+    Verdict,
+    why_it_was_refused,
+)
+from incident_events import CandidateSelected
+from narration import A_PERSON
+from postmortem_contract import (
+    ActionItem,
+    ActionItemStatus,
+    ActionItemType,
+    CandidateConsidered,
+    CitedEvidence,
     Detection,
     ErrorRateLevels,
-    FileRead,
     FirstTold,
     ForCandidate,
     HypothesisConsidered,
@@ -37,25 +49,15 @@ from core.models import (
     LogsInTheGap,
     NoTrigger,
     NoVerdict,
-    OpenedPullRequest,
-    Ownership,
-    Refusal,
     ResolutionStep,
     RuleSeriesBeforeTheAlert,
     RuleSeriesHarm,
-    ServiceDependency,
-    Side,
     TimelineEntry,
     TimelineMarker,
     Trigger,
-    Unit,
-    Verdict,
     WhatBecame,
     WhyNoTrigger,
-    why_it_was_refused,
 )
-from incident_events import CandidateSelected
-from narration import A_PERSON
 from postmortem_writing import (
     ActionRecord,
     CandidateRecord,

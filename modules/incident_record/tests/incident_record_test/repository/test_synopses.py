@@ -16,10 +16,11 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import utc_now
-from core.models import Alert, ExecutiveSynopsis, ExecutiveSynopsisDocument, TitleCost
+from core.models import Alert
 from core.stored import EXECUTIVE_SYNOPSIS, RowUnreadable, Shapes, Stored
 from incident_record.repository import synopses
 from postgres import connect_from_env
+from postmortem_contract import ExecutiveSynopsis, ExecutiveSynopsisDocument, TitleCost
 
 from incident_record_test.framework import no_column_is_empty, written_and_rolled_back
 from incident_record_test.framework.assertions import each_field_of

@@ -4,8 +4,8 @@ from datetime import datetime
 from typing import Any, Final
 
 import psycopg
-from core.models import Postmortem, PostmortemDocument
 from core.stored import POSTMORTEM, SHIPPED, Shapes, up_to_date
+from postmortem_contract import Postmortem, PostmortemDocument
 from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb

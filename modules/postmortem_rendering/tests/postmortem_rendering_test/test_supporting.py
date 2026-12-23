@@ -12,7 +12,8 @@ from operator import attrgetter
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import ChannelReading, CitedChange, CitedEvidence, OpenedPullRequest
+from core.models import ChannelReading, OpenedPullRequest
+from postmortem_contract import CitedChange, CitedEvidence
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.supporting import EvidenceRow, the_supporting_information
 

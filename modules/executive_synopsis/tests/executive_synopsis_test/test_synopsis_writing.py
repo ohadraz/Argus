@@ -15,16 +15,16 @@ from typing import Any
 import pytest
 from agent_runtime import LLMClient
 from argus_testkit import Assertion, Kept, Scenario
-from core.models import (
+from core.models import OpenedPullRequest
+from executive_synopsis.synopsis_conversation import Overview
+from executive_synopsis.synopsis_prompting import Paging
+from executive_synopsis.synopsis_writing import Overviewing, write_executive_synopsis
+from postmortem_contract import (
     ExecutiveSynopsisDocument,
-    OpenedPullRequest,
     PostmortemDocument,
     PricedResponse,
     TitleCost,
 )
-from executive_synopsis.synopsis_conversation import Overview
-from executive_synopsis.synopsis_prompting import Paging
-from executive_synopsis.synopsis_writing import Overviewing, write_executive_synopsis
 from postmortem_writing import SHARED_PAGE_ASSUMPTION_LABEL
 
 from executive_synopsis_test.framework.builders import a_model_answering_in_turn

@@ -54,11 +54,9 @@ from core.models import (
     Alert,
     ChangeEvent,
     ChangeKind,
-    ExecutiveSynopsisDocument,
     FixOutcome,
     IncidentStatus,
     OpenedPullRequest,
-    PostmortemDocument,
     Reference,
     Report,
     ReportChannel,
@@ -88,6 +86,7 @@ from incident_events import (
 from incident_record.repository import events, incidents, postmortems, references, synopses
 from narration import NarrationLine, a_narration_line
 from postgres import connect_from_env
+from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 from slack_sdk import WebClient
 
 from communication_test.framework.slack import messages_posted_to

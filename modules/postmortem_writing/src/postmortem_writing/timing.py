@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from core.models import TimelineEntry
+from postmortem_contract import TimelineEntry
 
 from postmortem_writing.answer import SubmittedPostmortem
 from postmortem_writing.figures import Figure, an_instant_of

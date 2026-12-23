@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import parse_iso
-from core.models import Lessons, TimelineEntry
+from postmortem_contract import Lessons, TimelineEntry
 from postmortem_writing.answer import SubmittedPostmortem
 from postmortem_writing.figures import ALERT_RAISED_FIGURE, Figure
 from postmortem_writing.timing import with_each_moment_timed

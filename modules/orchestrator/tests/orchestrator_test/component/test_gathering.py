@@ -64,21 +64,17 @@ from core.models import (
     DeploymentComparison,
     DeploymentRef,
     DeploymentRollbackUndo,
-    ExecutiveSynopsisDocument,
     FailureMode,
     FileAsItRan,
     FileRead,
-    FirstTold,
     FixOutcome,
     FlagChange,
     FlagUndo,
-    ForCandidate,
     Hypothesis,
     IncidentStatus,
     Meaning,
     OpenedPullRequest,
     Ownership,
-    PostmortemDocument,
     RecalledIncident,
     Reference,
     Refusal,
@@ -151,6 +147,12 @@ from orchestrator.gathering import (
 )
 from orchestrator.walk.investigating import ASKING_THE_FLAG_PROVIDER
 from postgres import Connections, UnitOfWork, connect_from_env
+from postmortem_contract import (
+    ExecutiveSynopsisDocument,
+    FirstTold,
+    ForCandidate,
+    PostmortemDocument,
+)
 from postmortem_writing import CandidateRecord, DeploymentChangesRecord, IncidentEvidence, Sources
 
 # The chat platform's name, as its adapter gives it - what a reader is

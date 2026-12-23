@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import (
+from core.models import AlarmClaim
+from postmortem_contract import (
     ActionItem,
     ActionItemStatus,
     ActionItemType,
-    AlarmClaim,
     ChainStep,
     CitedEvidence,
     Detection,

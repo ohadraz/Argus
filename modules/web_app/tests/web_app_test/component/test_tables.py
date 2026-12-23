@@ -16,23 +16,7 @@ from xml.etree.ElementTree import Element
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import to_iso, utc_now
-from core.models import (
-    ActionItem,
-    ActionItemStatus,
-    ActionItemType,
-    Alert,
-    ChangeEvent,
-    ChangeKind,
-    CitedChange,
-    CitedEvidence,
-    Detection,
-    FlagChange,
-    HypothesisConsidered,
-    MetricBucket,
-    PostmortemDocument,
-    ResolutionStep,
-    TimelineEntry,
-)
+from core.models import Alert, ChangeEvent, ChangeKind, FlagChange, MetricBucket
 from incident_events import (
     ChangesRetrieved,
     FlagChangesRetrieved,
@@ -41,6 +25,18 @@ from incident_events import (
 )
 from incident_record.repository import events, incidents, postmortems
 from postgres import connect_from_env
+from postmortem_contract import (
+    ActionItem,
+    ActionItemStatus,
+    ActionItemType,
+    CitedChange,
+    CitedEvidence,
+    Detection,
+    HypothesisConsidered,
+    PostmortemDocument,
+    ResolutionStep,
+    TimelineEntry,
+)
 
 from web_app_test.framework.reading import as_a_browser_builds, page_at, words_of
 

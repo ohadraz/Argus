@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import ReviewCriterion
+from postmortem_contract import ReviewCriterion
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.review import ReviewRow, the_review
 

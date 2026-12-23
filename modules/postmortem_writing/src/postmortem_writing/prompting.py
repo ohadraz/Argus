@@ -30,17 +30,10 @@ from anomaly import the_end_of_the_onset
 from core import parse_iso, to_iso
 from core.models import (
     NOTHING_RECORDED_AFTER_IT_WAS_OPENED,
-    ActionItemType,
     ChangeEvent,
     ChannelReading,
-    CitedChange,
-    CitedEvidence,
     DeploymentComparison,
-    DetectionLesson,
     FailureMode,
-    FirstTold,
-    ImpactExtent,
-    LogsInTheGap,
     OpenedPullRequest,
     SeriesQuery,
     ThreadMessage,
@@ -57,6 +50,15 @@ from narration import (
     the_detection_lesson_said,
     the_revision_named,
     what_narrowed_reads_leave_out,
+)
+from postmortem_contract import (
+    ActionItemType,
+    CitedChange,
+    CitedEvidence,
+    DetectionLesson,
+    FirstTold,
+    ImpactExtent,
+    LogsInTheGap,
 )
 
 from postmortem_writing.answer import (

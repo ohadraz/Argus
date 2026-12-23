@@ -13,26 +13,24 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import new_id
-from core.models import (
+from core.models import AlarmClaim, Alert, IncidentStatus
+from incident_events import StatusChanged
+from postmortem_contract import (
     ActionItem,
     ActionItemStatus,
     ActionItemType,
-    AlarmClaim,
-    Alert,
     ChainStep,
     CitedEvidence,
     Detection,
     HypothesisConsidered,
     Impact,
     ImpactExtent,
-    IncidentStatus,
     LogsInTheGap,
     PostmortemLead,
     ResolutionStep,
     TimelineEntry,
     TimelineMarker,
 )
-from incident_events import StatusChanged
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.rendering import RenderedPostmortem, render
 from postmortem_rendering.section_keys import SectionKey

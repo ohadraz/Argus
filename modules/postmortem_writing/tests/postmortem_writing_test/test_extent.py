@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario
-from core.models import ImpactExtent
+from postmortem_contract import ImpactExtent
 from postmortem_writing.extent import the_extent
 
 from postmortem_writing_test.framework.builders import ONSET, RECOVERED_AT, a_measured_incident

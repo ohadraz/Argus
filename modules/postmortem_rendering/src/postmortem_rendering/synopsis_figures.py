@@ -17,8 +17,9 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Final
 
-from core.models import Alert, ImpactExtent, PostmortemDocument, PricedResponse, SynopsisFigure
+from core.models import Alert
 from narration import said_as_a_span, said_as_money
+from postmortem_contract import ImpactExtent, PostmortemDocument, PricedResponse, SynopsisFigure
 
 from postmortem_rendering.impact import the_impact
 

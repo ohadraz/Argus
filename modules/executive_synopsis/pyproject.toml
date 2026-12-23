@@ -9,6 +9,7 @@ dependencies = [
     # write-up's are.
     "argus-agent_runtime",
     "argus-core",
+    "argus-postmortem_contract",
     "argus-postmortem_writing",
     # The bands the response is priced at, and the pricing.
     "argus-incident_cost",
@@ -27,6 +28,7 @@ dev = [
 [tool.uv.sources]
 argus-agent_runtime = { workspace = true }
 argus-core = { workspace = true }
+argus-postmortem_contract = { workspace = true }
 argus-postmortem_writing = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-incident_cost = { workspace = true }

@@ -13,15 +13,25 @@ from typing import TypedDict, Unpack
 
 from core import new_id
 from core.models import (
-    ActionItem,
-    ActionItemStatus,
-    ActionItemType,
     AlarmClaim,
     Alert,
-    ChainStep,
     ChangeEvent,
     ChangeKind,
     ChannelReading,
+    IncidentStatus,
+    OpenedPullRequest,
+    Report,
+    ReportChannel,
+    RevisionSource,
+    Standing,
+    Weighing,
+)
+from incident_events import StatusChanged
+from postmortem_contract import (
+    ActionItem,
+    ActionItemStatus,
+    ActionItemType,
+    ChainStep,
     CitedChange,
     CitedEvidence,
     ContributingFactor,
@@ -30,26 +40,18 @@ from core.models import (
     HypothesisConsidered,
     Impact,
     ImpactExtent,
-    IncidentStatus,
     Lessons,
     LogsInTheGap,
     NoTrigger,
-    OpenedPullRequest,
     Postmortem,
     PostmortemLead,
-    Report,
-    ReportChannel,
     ResolutionStep,
     ReviewCriterion,
-    RevisionSource,
     RuledOut,
-    Standing,
     TimelineEntry,
     TimelineMarker,
     Trigger,
-    Weighing,
 )
-from incident_events import StatusChanged
 from postmortem_rendering.pdf_sheet import Sheet, a_sheet
 
 DONT_CARE_MOMENT = datetime(2026, 10, 11, 14, 30, tzinfo=UTC)

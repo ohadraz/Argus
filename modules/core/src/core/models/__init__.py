@@ -1,9 +1,8 @@
 """The types two modules both name.
 
-A contract lives here rather than inside one of the parties to it: the agent
-that produces a `PostmortemDocument`, the repository that persists one and the
-page that renders one all have to agree about its shape, and a shape kept inside
-the producer is one the others install an agent to read.
+A contract lives here rather than inside one of the parties to it: the producer
+of a value and every module reading it have to agree about its shape, and a
+shape kept inside the producer is one the others install an agent to read.
 
 Nothing here reaches a database, a model or a network. These are values - what
 Argus says about an incident, said once, so that every module saying it is
@@ -126,45 +125,6 @@ from core.models.model_policy import DEFAULT_MAX_OUTPUT_TOKENS, ModelPolicy, Rea
 from core.models.onset import EstablishedOnset, HowTheMinuteIsKnown
 from core.models.placement import PodPlacement, RecordedPlacement
 from core.models.planned import ChangeFound, FlagState, Made, NotMade, Planned
-from core.models.postmortem import Postmortem, PostmortemDocument, PostmortemLead, TitleMinutes
-from core.models.postmortem_sections import (
-    NOT_JUDGED,
-    ActionItem,
-    ActionItemStatus,
-    ActionItemType,
-    CandidateConsidered,
-    ChainStep,
-    CitedChange,
-    CitedEvidence,
-    ContributingFactor,
-    Detection,
-    DetectionLesson,
-    DetectionMeasuredFrom,
-    DetectionPart,
-    ErrorRateLevels,
-    FirstTold,
-    ForCandidate,
-    HypothesisConsidered,
-    Impact,
-    ImpactExtent,
-    LatencyHarm,
-    Lessons,
-    LogsInTheGap,
-    NoTrigger,
-    NoVerdict,
-    ResolutionStep,
-    ReviewCriterion,
-    RuledOut,
-    RuleSeriesBeforeTheAlert,
-    RuleSeriesHarm,
-    TimelineEntry,
-    TimelineMarker,
-    Trigger,
-    WhatBecame,
-    WhyNoTrigger,
-    accounted_for,
-    within_what_was_accounted_for,
-)
 from core.models.pull_request import NOTHING_RECORDED_AFTER_IT_WAS_OPENED, OpenedPullRequest
 from core.models.rates import PublishedRates, RatesUnavailable
 from core.models.reading import (
@@ -201,13 +161,6 @@ from core.models.report import Report, ReportChannel
 from core.models.rollout import RolloutAccount, RolloutProgress
 from core.models.run_state import RunState
 from core.models.service_dependency import Ownership, ServiceDependency
-from core.models.synopsis import (
-    ExecutiveSynopsis,
-    ExecutiveSynopsisDocument,
-    PricedResponse,
-    SynopsisFigure,
-    TitleCost,
-)
 from core.models.taken_action import (
     ActionProgress,
     AlreadyClaimed,
@@ -307,8 +260,6 @@ __all__ = [
     "Disproof",
     "EstablishedOnset",
     "Evidence",
-    "ExecutiveSynopsis",
-    "ExecutiveSynopsisDocument",
     "FileAsItRan",
     "Findings",
     "FixOutcome",
@@ -343,48 +294,8 @@ __all__ = [
     "OfferedEnding",
     "OpenedPullRequest",
     "NOTHING_RECORDED_AFTER_IT_WAS_OPENED",
-    "NOT_JUDGED",
     "Outcome",
     "Ownership",
-    "ActionItem",
-    "ActionItemStatus",
-    "ActionItemType",
-    "CandidateConsidered",
-    "ChainStep",
-    "CitedChange",
-    "CitedEvidence",
-    "ContributingFactor",
-    "Detection",
-    "DetectionLesson",
-    "DetectionMeasuredFrom",
-    "DetectionPart",
-    "ErrorRateLevels",
-    "FirstTold",
-    "ForCandidate",
-    "HypothesisConsidered",
-    "Impact",
-    "ImpactExtent",
-    "LatencyHarm",
-    "Lessons",
-    "LogsInTheGap",
-    "NoTrigger",
-    "NoVerdict",
-    "ResolutionStep",
-    "ReviewCriterion",
-    "RuledOut",
-    "RuleSeriesBeforeTheAlert",
-    "RuleSeriesHarm",
-    "TimelineEntry",
-    "TimelineMarker",
-    "Trigger",
-    "WhatBecame",
-    "WhyNoTrigger",
-    "accounted_for",
-    "within_what_was_accounted_for",
-    "Postmortem",
-    "PostmortemDocument",
-    "PostmortemLead",
-    "PricedResponse",
     "ProposedFix",
     "PublishedRates",
     "Quantile",
@@ -452,11 +363,8 @@ __all__ = [
     "nothing_claimed",
     "AlreadyClaimed",
     "SubjectOpen",
-    "SynopsisFigure",
     "ClaimAnswer",
     "ThreadMessage",
-    "TitleCost",
-    "TitleMinutes",
     "UndoDescriptor",
     "Undone",
     "Unit",

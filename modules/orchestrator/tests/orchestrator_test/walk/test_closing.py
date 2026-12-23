@@ -18,13 +18,7 @@ from decimal import Decimal
 
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of
-from core.models import (
-    Alert,
-    ExecutiveSynopsisDocument,
-    IncidentStatus,
-    PostmortemDocument,
-    ReviewCriterion,
-)
+from core.models import Alert, IncidentStatus
 from orchestrator.walk.closing import postmortem_node, synopsis_node
 from orchestrator.walk.ports import (
     RecordPostmortem,
@@ -33,6 +27,7 @@ from orchestrator.walk.ports import (
     WriteSynopsis,
 )
 from orchestrator.walk.state import IncidentState
+from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument, ReviewCriterion
 
 from orchestrator_test.framework.builders import an_incident_state
 

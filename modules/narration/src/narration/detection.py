@@ -7,7 +7,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from typing import Final
 
-from core.models import (
+from postmortem_contract import (
     DetectionLesson,
     DetectionMeasuredFrom,
     DetectionPart,

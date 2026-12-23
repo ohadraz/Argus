@@ -22,10 +22,11 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
+from core import UuidStr
+from core.models import ChannelReading, OpenedPullRequest, Weighing
 from pydantic import BaseModel
 
-from core.ids import UuidStr
-from core.models.postmortem_sections import (
+from postmortem_contract.sections import (
     ActionItem,
     ChainStep,
     CitedChange,
@@ -44,9 +45,6 @@ from core.models.postmortem_sections import (
     TimelineMarker,
     Trigger,
 )
-from core.models.pull_request import OpenedPullRequest
-from core.models.reading import ChannelReading
-from core.models.thread_message import Weighing
 
 
 class PostmortemLead(BaseModel):

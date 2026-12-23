@@ -11,15 +11,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from core.models import (
-    AlarmClaim,
-    Alert,
-    Impact,
-    ImpactExtent,
-    LogsInTheGap,
-    PostmortemDocument,
-    Unit,
-)
+from core.models import AlarmClaim, Alert, Unit
 from narration import (
     NOT_TOLD_APART,
     level_said_in,
@@ -28,6 +20,7 @@ from narration import (
     said_as_money,
     what_narrowed_reads_leave_out,
 )
+from postmortem_contract import Impact, ImpactExtent, LogsInTheGap, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
 
 from postmortem_rendering.formatting import as_span

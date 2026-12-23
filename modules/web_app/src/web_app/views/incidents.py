@@ -23,7 +23,6 @@ from core.models import (
     Hypothesis,
     Incident,
     IncidentStatus,
-    NoVerdict,
     TakenAction,
     Undone,
     Verdict,
@@ -39,6 +38,7 @@ from narration import (
     said_plainly,
     the_links_in,
 )
+from postmortem_contract import NoVerdict
 from pydantic import BaseModel, Field
 
 # A walk shown with no revision the incident read to say short.

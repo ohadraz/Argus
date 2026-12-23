@@ -42,8 +42,6 @@ from core.models import (
     CodeUse,
     DeploymentComparison,
     FileAsItRan,
-    FirstTold,
-    LogsInTheGap,
     OpenedPullRequest,
     Ownership,
     SeriesQuery,
@@ -53,6 +51,7 @@ from core.models import (
     Verdict,
     Weighing,
 )
+from postmortem_contract import FirstTold, LogsInTheGap
 from postmortem_writing import (
     DeploymentChangesRecord,
     EngagementAnswer,

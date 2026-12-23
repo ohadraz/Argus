@@ -24,7 +24,7 @@ from decimal import Decimal
 
 from agent_runtime import LLMClient
 from argus_testkit import Assertion
-from core.models import PostmortemDocument, TitleMinutes
+from postmortem_contract import PostmortemDocument, TitleMinutes
 from postmortem_writing.reviewing import ANALYSIS_COMPLETE
 
 from postmortem_writing_test.framework.builders import AGrounding

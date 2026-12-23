@@ -18,15 +18,7 @@ from enum import Enum, auto
 from typing import Final
 
 from core import parse_iso, to_iso
-from core.models import (
-    ChangeEvent,
-    CitedChange,
-    CitedEvidence,
-    DeploymentComparison,
-    FailureMode,
-    TimelineEntry,
-    Verdict,
-)
+from core.models import ChangeEvent, DeploymentComparison, FailureMode, Verdict
 from narration import (
     for_the_candidate,
     level_said_in,
@@ -34,6 +26,7 @@ from narration import (
     short_form,
     whether_it_can_be_put_back,
 )
+from postmortem_contract import CitedChange, CitedEvidence, TimelineEntry
 
 from postmortem_writing.evidence import ActionRecord, DeploymentChangesRecord, IncidentEvidence
 from postmortem_writing.figures import (

@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from typing import Any, Final
 
-from core.models import ActionItemType, Lessons
+from postmortem_contract import ActionItemType, Lessons
 from pydantic import BaseModel, field_validator, model_validator
 
 from postmortem_writing.labels import is_a_code_reading

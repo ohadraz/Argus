@@ -18,12 +18,12 @@ from typing import TypedDict, Unpack
 import pytest
 from agent_runtime import FlaggedClaim
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core.models import (
+from core.models import ChannelReading, OpenedPullRequest, Refusal, Verdict, why_it_was_refused
+from postmortem_contract import (
     ActionItem,
     ActionItemStatus,
     ActionItemType,
     ChainStep,
-    ChannelReading,
     CitedChange,
     CitedEvidence,
     ContributingFactor,
@@ -33,19 +33,15 @@ from core.models import (
     ImpactExtent,
     Lessons,
     NoVerdict,
-    OpenedPullRequest,
     PostmortemDocument,
     PostmortemLead,
-    Refusal,
     ResolutionStep,
     ReviewCriterion,
     RuledOut,
     TimelineEntry,
     TimelineMarker,
     Trigger,
-    Verdict,
     WhatBecame,
-    why_it_was_refused,
 )
 from postmortem_writing.answer import CAUSAL_CHAIN_FIELD, ROOT_CAUSE_FIELD, WENT_WRONG_FIELD
 from postmortem_writing.conversation import AskingStopped

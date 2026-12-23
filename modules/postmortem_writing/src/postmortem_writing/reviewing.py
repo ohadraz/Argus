@@ -16,15 +16,13 @@ from collections.abc import Sequence
 from typing import Final
 
 from agent_runtime import FlaggedClaim
-from core.models import (
+from core.models import Refusal, Verdict, why_it_was_refused
+from postmortem_contract import (
     HypothesisConsidered,
     ImpactExtent,
     PostmortemDocument,
-    Refusal,
     ReviewCriterion,
-    Verdict,
     WhatBecame,
-    why_it_was_refused,
 )
 
 from postmortem_writing.answer import WENT_WRONG_FIELD

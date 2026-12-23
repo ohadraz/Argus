@@ -9,9 +9,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import (
-    AlarmClaim,
-    Alert,
+from core.models import AlarmClaim, Alert
+from postmortem_contract import (
     CitedEvidence,
     Detection,
     DetectionLesson,

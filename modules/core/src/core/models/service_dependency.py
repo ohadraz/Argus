@@ -1,9 +1,8 @@
 """What a service calls, as the organisation's registry records it.
 
-A contract rather than one module's value class, and in the kernel for the
-reason `PostmortemDocument` is: the read tier produces these and Mitigation
-weighs them, so a type kept inside either party is one the other installs an
-agent to read.
+A contract rather than one module's value class: the read tier produces these
+and Mitigation weighs them, so a type kept inside either party is one the other
+installs an agent to read.
 
 The fact that makes it worth retrieving at all is `ownership`. Everything else
 here a caller could work out from its own source and its own failures - what it

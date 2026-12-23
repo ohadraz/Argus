@@ -8,7 +8,7 @@ responder and their title beside it, that person's band.
 
 from __future__ import annotations
 
-from core.models import PostmortemDocument
+from postmortem_contract import PostmortemDocument
 
 from postmortem_rendering.impact import Card
 

@@ -17,12 +17,10 @@ from core.models import (
     ChangeEvent,
     ChangeKind,
     ChannelReading,
-    CitedChange,
-    CitedEvidence,
-    PostmortemDocument,
     RevisionSource,
 )
 from narration import A_REVISION, changes_not_listed, no_logs_listed, said_short, the_short_forms
+from postmortem_contract import CitedChange, CitedEvidence, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
 
 from postmortem_rendering.lines import Line, Role, Run

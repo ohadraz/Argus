@@ -30,11 +30,9 @@ from core.models import (
     Meaning,
     MetricBucket,
     OpenedPullRequest,
-    PostmortemDocument,
     RuleReading,
     SeriesQuery,
     ThreadMessage,
-    TimelineEntry,
     Unit,
     Verdict,
     Weighing,
@@ -49,6 +47,7 @@ from incident_cost import (
     RateTable,
     Revenue,
 )
+from postmortem_contract import PostmortemDocument, TimelineEntry
 from postmortem_writing import (
     ActionRecord,
     CandidateRecord,

@@ -30,16 +30,7 @@ from enum import StrEnum
 from typing import Final
 
 from core import parse_iso, to_iso
-from core.models import (
-    HUNK_HEADER,
-    PATCH_LINE_INDENT,
-    CitedEvidence,
-    DetectionLesson,
-    DetectionPart,
-    FirstTold,
-    Quantile,
-    Unit,
-)
+from core.models import HUNK_HEADER, PATCH_LINE_INDENT, Quantile, Unit
 from narration import (
     A_DAY_SAID,
     level_given_in,
@@ -52,6 +43,7 @@ from narration import (
     the_day_said,
     the_detection_lesson_said,
 )
+from postmortem_contract import CitedEvidence, DetectionLesson, DetectionPart, FirstTold
 from pydantic import BaseModel
 
 from postmortem_writing.detection_lesson import no_start_from_the_line, the_detection_lesson

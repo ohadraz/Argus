@@ -14,9 +14,10 @@ from datetime import date
 from string import digits
 from typing import Any, Final
 
-from core.models import Alert, Postmortem
+from core.models import Alert
 from incident_events import IncidentEvent
 from narration import as_shown, said_short, the_short_forms
+from postmortem_contract import Postmortem
 from pydantic import BaseModel, ConfigDict
 
 from postmortem_rendering.action_items import ActionItemsSection, the_action_items

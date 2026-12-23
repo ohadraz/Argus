@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core.models import ActionItemType, Lessons
+from postmortem_contract import ActionItemType, Lessons
 from postmortem_writing.answer import (
     ACTION_ITEMS_FIELD,
     ADDRESSED_BY_FIELD,

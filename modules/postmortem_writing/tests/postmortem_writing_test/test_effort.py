@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import TitleMinutes
+from postmortem_contract import TitleMinutes
 from postmortem_writing.effort import minutes_by_title
 from postmortem_writing.sources import EngagedResponder
 

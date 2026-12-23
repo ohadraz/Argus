@@ -218,6 +218,7 @@ root_packages = [
     "orchestrator",
     "pay_band_source",
     "postgres",
+    "postmortem_contract",
     "postmortem_rendering",
     "postmortem_writing",
     "push_source",
@@ -288,7 +289,24 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "incident_record knows only the kernel, the events and the database"
+name = "postmortem_contract is what a postmortem says and knows only the kernel"
+type = "forbidden"
+source_modules = ["postmortem_contract"]
+forbidden_modules = ["*"]
+# The writer that produces a postmortem installs this, and so does every reader
+# of one - the record, the walk, the renderers, the page - so whatever it
+# imports all of them install. The kernel, for the values a section names, and
+# nothing else: the writer here would be an agent the page installed to show a
+# document. Which of the kernel's modules it may reach is the front-door
+# contract's to say.
+ignore_imports = [
+    "postmortem_contract.** -> core",
+    "postmortem_contract.** -> core.**",
+]
+unmatched_ignore_imports_alerting = "warn"
+
+[[tool.importlinter.contracts]]
+name = "incident_record knows only the kernel, the events, the postmortem and the database"
 type = "forbidden"
 source_modules = ["incident_record"]
 forbidden_modules = ["*"]
@@ -297,6 +315,9 @@ ignore_imports = [
     "incident_record.** -> core.**",
     # What Argus said about its work, which the record keeps and reads back.
     "incident_record.** -> incident_events",
+    # The postmortem and its synopsis as written, which the record keeps and
+    # reads back - the shape, never the writer.
+    "incident_record.** -> postmortem_contract",
     "incident_record.** -> postgres",
     # The driver beneath a unit of work, which the record makes its statements
     # on. Its own line because the front door does not hand it out.
@@ -512,8 +533,9 @@ name = "postmortem_rendering says what a postmortem says from values it is hande
 type = "forbidden"
 source_modules = ["postmortem_rendering"]
 forbidden_modules = ["*"]
-# The kernel, the events and the narration, and nothing else - the events for
-# the timeline and whether Argus handed the incident over. The page and the
+# The kernel, the events, the postmortem and the narration, and nothing else -
+# the events for the timeline and whether Argus handed the incident over, the
+# postmortem for the document and synopsis it renders. The page and the
 # Communicator both read this, so whatever it imports both install: an agent
 # here is one the web process may not have and the Communicator may not name,
 # and the incident record here is a second module opening a connection to rows
@@ -522,6 +544,7 @@ ignore_imports = [
     "postmortem_rendering.** -> core",
     "postmortem_rendering.** -> core.**",
     "postmortem_rendering.** -> incident_events",
+    "postmortem_rendering.** -> postmortem_contract",
     "postmortem_rendering.** -> narration",
 ]
 unmatched_ignore_imports_alerting = "warn"
@@ -541,6 +564,9 @@ ignore_imports = [
     "web_app.** -> core.**",
     # The incident's events, which the page tells its story from.
     "web_app.** -> incident_events",
+    # The postmortem's words for a candidate that was never tried, which the
+    # page says it in too.
+    "web_app.** -> postmortem_contract",
     "web_app.** -> postgres",
     "web_app.** -> incident_record",
     "web_app.** -> narration",

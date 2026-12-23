@@ -10,8 +10,8 @@ from datetime import datetime
 from typing import Any, Final
 
 import psycopg
-from core.models import ExecutiveSynopsis, ExecutiveSynopsisDocument
 from core.stored import EXECUTIVE_SYNOPSIS, SHIPPED, Shapes, up_to_date
+from postmortem_contract import ExecutiveSynopsis, ExecutiveSynopsisDocument
 from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb

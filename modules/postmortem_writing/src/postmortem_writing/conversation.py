@@ -28,8 +28,9 @@ from agent_runtime import (
     Turn,
     the_call,
 )
-from core.models import ChangeKind, CitedChange, OpenedPullRequest, ThreadMessage, TimelineEntry
+from core.models import ChangeKind, OpenedPullRequest, ThreadMessage
 from narration import A_REVISION, the_short_forms
+from postmortem_contract import CitedChange, TimelineEntry
 
 from postmortem_writing.answer import (
     CAUSAL_CHAIN_FIELD,

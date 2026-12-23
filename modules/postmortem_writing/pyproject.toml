@@ -10,6 +10,7 @@ dependencies = [
     "argus-anomaly",
     "argus-core",
     "argus-incident_events",
+    "argus-postmortem_contract",
     # What the incident cost: the money's ports and the arithmetic on them.
     "argus-incident_cost",
     "argus-narration",
@@ -29,6 +30,7 @@ argus-agent_runtime = { workspace = true }
 argus-anomaly = { workspace = true }
 argus-core = { workspace = true }
 argus-incident_events = { workspace = true }
+argus-postmortem_contract = { workspace = true }
 argus-incident_cost = { workspace = true }
 argus-narration = { workspace = true }
 argus-argus_testkit = { workspace = true }

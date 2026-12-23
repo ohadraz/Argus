@@ -37,7 +37,6 @@ from core.models import (
     ClaimFix,
     EstablishedOnset,
     Evidence,
-    ExecutiveSynopsisDocument,
     FailureMode,
     FixClaimed,
     FlagChange,
@@ -47,7 +46,6 @@ from core.models import (
     IncidentStatus,
     Leads,
     NotMade,
-    PostmortemDocument,
     ProposedFix,
     Reading,
     RevertFeatureFlag,
@@ -86,6 +84,7 @@ from orchestrator.walk.graph import (
     recursion_limit,
 )
 from orchestrator.walk.state import IncidentState, Recommended, WhatWasLearnt
+from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 
 from orchestrator_test.framework.builders import (
     a_corruption_blamed_on,

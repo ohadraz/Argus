@@ -39,13 +39,11 @@ from core.models import (
     AlreadyClaimed,
     ClaimAnswer,
     Claimed,
-    ExecutiveSynopsisDocument,
     FlagUndo,
     Hypothesis,
     IncidentStatus,
     Meaning,
     Planned,
-    PostmortemDocument,
     Standing,
     SubjectOpen,
     ThreadMessage,
@@ -83,6 +81,7 @@ from incident_record.repository import (
 from orchestrator.records import Records
 from orchestrator.walk.ports import ClaimedAction
 from postgres import connect_from_env
+from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 from postmortem_writing import said_off_the_page
 from psycopg import Connection
 

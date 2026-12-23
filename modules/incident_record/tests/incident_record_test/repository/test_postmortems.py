@@ -17,20 +17,18 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import utc_now
-from core.models import (
-    Alert,
-    ChannelReading,
+from core.models import Alert, ChannelReading, Standing
+from core.stored import FIRST_SHAPE, POSTMORTEM, SHIPPED, RowUnreadable, Shapes, Stored
+from incident_record.repository import postmortems
+from postgres import connect_from_env
+from postmortem_contract import (
     Impact,
     ImpactExtent,
     LogsInTheGap,
     Postmortem,
     PostmortemDocument,
     PostmortemLead,
-    Standing,
 )
-from core.stored import FIRST_SHAPE, POSTMORTEM, SHIPPED, RowUnreadable, Shapes, Stored
-from incident_record.repository import postmortems
-from postgres import connect_from_env
 
 from incident_record_test.framework import no_column_is_empty, written_and_rolled_back
 from incident_record_test.framework.assertions import each_field_of

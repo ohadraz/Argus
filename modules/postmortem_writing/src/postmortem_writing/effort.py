@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from core.models import TitleMinutes
+from postmortem_contract import TitleMinutes
 
 from postmortem_writing.sources import EngagedResponder
 

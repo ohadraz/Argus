@@ -27,9 +27,9 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from argus_testkit.assertions import eventually
 from core import get_settings, utc_now
-from core.models import ExecutiveSynopsis, Postmortem
 from incident_cost import PAY_BAND_ASSUMPTION_LABEL, WORKING_YEAR_ASSUMPTION_LABEL
 from incident_record.repository import postmortems, synopses
+from postmortem_contract import ExecutiveSynopsis, Postmortem
 
 from tests.e2e.framework.argus import (
     DATABASE_URL,

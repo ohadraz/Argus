@@ -17,7 +17,8 @@ from typing import Any
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id
-from core.models import (
+from narration import said_as_money
+from postmortem_contract import (
     ExecutiveSynopsis,
     Impact,
     ImpactExtent,
@@ -25,7 +26,6 @@ from core.models import (
     TimelineMarker,
     TitleCost,
 )
-from narration import said_as_money
 from postmortem_rendering.head import a_head
 from postmortem_rendering.impact import the_impact
 from postmortem_rendering.resolution import ReportedResolution

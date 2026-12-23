@@ -32,8 +32,9 @@ import httpx2
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
-from core.models import PostmortemLead, ThreadMessage
+from core.models import ThreadMessage
 from incident_record.repository import conversation, postmortems
+from postmortem_contract import PostmortemLead
 
 from tests.e2e.framework.argus import (
     DATABASE_URL,

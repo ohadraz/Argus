@@ -60,6 +60,7 @@ members = [
     "argus-pay-band-source-double",
     "argus-postgres",
     "argus-postgres-testkit",
+    "argus-postmortem-contract",
     "argus-postmortem-rendering",
     "argus-postmortem-writing",
     "argus-push-source",
@@ -665,6 +666,7 @@ dependencies = [
 dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-postgres-testkit" },
+    { name = "argus-postmortem-contract" },
     { name = "argus-slack-double" },
     { name = "httpx2" },
     { name = "uvicorn", extra = ["standard"] },
@@ -684,6 +686,7 @@ requires-dist = [
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
+    { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "argus-slack-double", editable = "test_support/slack_double" },
     { name = "httpx2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
@@ -827,6 +830,7 @@ dependencies = [
     { name = "argus-agent-runtime" },
     { name = "argus-core" },
     { name = "argus-incident-cost" },
+    { name = "argus-postmortem-contract" },
     { name = "argus-postmortem-writing" },
     { name = "pydantic" },
 ]
@@ -841,6 +845,7 @@ requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
+    { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "argus-postmortem-writing", editable = "modules/postmortem_writing" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
@@ -1017,6 +1022,7 @@ dependencies = [
     { name = "argus-core" },
     { name = "argus-incident-events" },
     { name = "argus-postgres" },
+    { name = "argus-postmortem-contract" },
     { name = "opentelemetry-api" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
@@ -1034,6 +1040,7 @@ requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
     { name = "argus-postgres", editable = "modules/postgres" },
+    { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "opentelemetry-api", specifier = ">=1.45" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.1" },
     { name = "pydantic", specifier = ">=2.0" },
@@ -1307,6 +1314,7 @@ source = { editable = "modules/narration" }
 dependencies = [
     { name = "argus-core" },
     { name = "argus-incident-events" },
+    { name = "argus-postmortem-contract" },
     { name = "pydantic" },
 ]
 
@@ -1320,6 +1328,7 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
+    { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
 
@@ -1401,6 +1410,7 @@ dependencies = [
     { name = "argus-oncall-source" },
     { name = "argus-pay-band-source" },
     { name = "argus-postgres" },
+    { name = "argus-postmortem-contract" },
     { name = "argus-postmortem-rendering" },
     { name = "argus-postmortem-writing" },
     { name = "argus-read-mcp-client" },
@@ -1437,6 +1447,7 @@ requires-dist = [
     { name = "argus-oncall-source", editable = "modules/oncall_source" },
     { name = "argus-pay-band-source", editable = "modules/pay_band_source" },
     { name = "argus-postgres", editable = "modules/postgres" },
+    { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "argus-postmortem-rendering", editable = "modules/postmortem_rendering" },
     { name = "argus-postmortem-writing", editable = "modules/postmortem_writing" },
     { name = "argus-read-mcp-client", editable = "modules/read_mcp_client" },
@@ -1569,6 +1580,29 @@ requires-dist = [
 ]
 
 [[package]]
+name = "argus-postmortem-contract"
+version = "0.1.0"
+source = { editable = "modules/postmortem_contract" }
+dependencies = [
+    { name = "argus-core" },
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-core", editable = "modules/core" },
+    { name = "pydantic", specifier = ">=2.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+
+[[package]]
 name = "argus-postmortem-rendering"
 version = "0.1.0"
 source = { editable = "modules/postmortem_rendering" }
@@ -1576,6 +1610,7 @@ dependencies = [
     { name = "argus-core" },
     { name = "argus-incident-events" },
     { name = "argus-narration" },
+    { name = "argus-postmortem-contract" },
     { name = "fpdf2" },
     { name = "pydantic" },
 ]
@@ -1591,6 +1626,7 @@ requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
     { name = "argus-narration", editable = "modules/narration" },
+    { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "fpdf2", specifier = ">=2.8" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
@@ -1612,6 +1648,7 @@ dependencies = [
     { name = "argus-incident-cost" },
     { name = "argus-incident-events" },
     { name = "argus-narration" },
+    { name = "argus-postmortem-contract" },
 ]
 
 [package.dev-dependencies]
@@ -1627,6 +1664,7 @@ requires-dist = [
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
     { name = "argus-narration", editable = "modules/narration" },
+    { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
 ]
 
 [package.metadata.requires-dev]
@@ -1998,6 +2036,7 @@ dependencies = [
     { name = "argus-narration" },
     { name = "argus-oncall-source" },
     { name = "argus-postgres" },
+    { name = "argus-postmortem-contract" },
     { name = "argus-postmortem-rendering" },
     { name = "argus-push-source" },
     { name = "argus-repository-index" },
@@ -2030,6 +2069,7 @@ requires-dist = [
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-oncall-source", editable = "modules/oncall_source" },
     { name = "argus-postgres", editable = "modules/postgres" },
+    { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "argus-postmortem-rendering", editable = "modules/postmortem_rendering" },
     { name = "argus-push-source", editable = "modules/push_source" },
     { name = "argus-repository-index", editable = "modules/repository_index" },

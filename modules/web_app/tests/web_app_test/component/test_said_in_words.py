@@ -13,16 +13,11 @@ from typing import Final
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import to_iso, utc_now
-from core.models import (
-    Alert,
-    Detection,
-    MetricBucket,
-    PostmortemDocument,
-    ReviewCriterion,
-)
+from core.models import Alert, MetricBucket
 from incident_events import IncidentEvent, LogsRetrieved, MetricsRetrieved
 from incident_record.repository import events, incidents, postmortems
 from postgres import connect_from_env
+from postmortem_contract import Detection, PostmortemDocument, ReviewCriterion
 
 from web_app_test.framework.reading import as_a_browser_builds, page_at, words_of
 

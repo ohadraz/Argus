@@ -21,7 +21,6 @@ from collections.abc import Callable
 from datetime import date
 from typing import Final
 
-from core.models import HypothesisConsidered, PostmortemDocument
 from narration import (
     as_shown,
     said_as_a_confidence,
@@ -29,6 +28,7 @@ from narration import (
     the_instants_in,
     the_short_forms,
 )
+from postmortem_contract import HypothesisConsidered, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
 
 from postmortem_rendering.lines import Line, Role, Run

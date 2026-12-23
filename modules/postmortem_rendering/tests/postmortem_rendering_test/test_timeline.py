@@ -10,12 +10,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import (
-    HypothesisConsidered,
-    OpenedPullRequest,
-    TimelineEntry,
-    TimelineMarker,
-)
+from core.models import OpenedPullRequest
+from postmortem_contract import HypothesisConsidered, TimelineEntry, TimelineMarker
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.timeline import TimelineRow, the_timeline
 

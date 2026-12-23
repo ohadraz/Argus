@@ -24,11 +24,9 @@ from core.models import (
     ActionType,
     ClaimAnswer,
     ClaimedFix,
-    ExecutiveSynopsisDocument,
     Hypothesis,
     IncidentStatus,
     Planned,
-    PostmortemDocument,
     TakenAction,
     ThreadMessage,
     UndoDescriptor,
@@ -56,6 +54,7 @@ from incident_record import (
     the_walks_writes_on,
 )
 from postgres import Connections, unit_of_work
+from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 from postmortem_writing import said_off_the_page
 
 from orchestrator.gathering import what_became_of

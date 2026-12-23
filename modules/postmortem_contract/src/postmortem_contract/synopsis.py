@@ -16,10 +16,10 @@ from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
+from core import UuidStr
 from pydantic import BaseModel
 
-from core.ids import UuidStr
-from core.models.postmortem import TitleMinutes
+from postmortem_contract.document import TitleMinutes
 
 
 class SynopsisFigure(StrEnum):

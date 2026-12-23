@@ -5,6 +5,7 @@ requires-python = ">=3.14"
 dependencies = [
     "argus-core",
     "argus-incident_events",
+    "argus-postmortem_contract",
     "argus-postgres",
     "argus-incident_record",
     "argus-narration",
@@ -63,6 +64,7 @@ dev = [
 argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
 argus-incident_events = { workspace = true }
+argus-postmortem_contract = { workspace = true }
 argus-postgres = { workspace = true }
 argus-incident_record = { workspace = true }
 argus-narration = { workspace = true }

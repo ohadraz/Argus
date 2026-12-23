@@ -21,11 +21,9 @@ from typing import Protocol
 
 from core.models import (
     ClaimedFix,
-    ExecutiveSynopsis,
     Hypothesis,
     Incident,
     IncidentStanding,
-    Postmortem,
     RunState,
     TakenAction,
     ThreadMessage,
@@ -34,6 +32,7 @@ from core.models import (
 from incident_events import IncidentEvent
 from postgres import Connections, UnitOfWork
 from postgres.driver import driver_of
+from postmortem_contract import ExecutiveSynopsis, Postmortem
 
 from incident_record.repository import (
     conversation,

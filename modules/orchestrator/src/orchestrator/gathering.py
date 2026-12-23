@@ -34,23 +34,18 @@ from core.models import (
     ChangeIdentity,
     ChannelReading,
     DeploymentRollbackUndo,
-    ExecutiveSynopsisDocument,
-    FirstTold,
     FixOutcome,
     FlagUndo,
-    ForCandidate,
     Hypothesis,
     IncidentStatus,
     Meaning,
     OpenedPullRequest,
-    PostmortemDocument,
     RecordedReference,
     Reference,
     ReplicaUndo,
     RetrievalChannel,
     ServiceDependency,
     TakenAction,
-    TimelineEntry,
     Undone,
     Verdict,
     as_a_change,
@@ -103,6 +98,13 @@ from narration import (
     whether_it_can_be_put_back,
 )
 from postgres import Connections, UnitOfWork, at_one_moment
+from postmortem_contract import (
+    ExecutiveSynopsisDocument,
+    FirstTold,
+    ForCandidate,
+    PostmortemDocument,
+    TimelineEntry,
+)
 from postmortem_rendering import (
     as_text,
     render,

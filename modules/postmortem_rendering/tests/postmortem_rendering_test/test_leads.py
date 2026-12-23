@@ -11,7 +11,8 @@ from datetime import UTC, datetime
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import PostmortemLead, Standing, Weighing
+from core.models import Standing, Weighing
+from postmortem_contract import PostmortemLead
 from postmortem_rendering.leads import LeadItem, the_leads
 from postmortem_rendering.lines import Line, Role, Run
 

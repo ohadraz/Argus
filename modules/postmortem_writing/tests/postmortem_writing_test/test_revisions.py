@@ -16,7 +16,8 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import ActionItemType, ChangeEvent, ChangeKind, Lessons
+from core.models import ChangeEvent, ChangeKind
+from postmortem_contract import ActionItemType, Lessons
 from postmortem_writing.answer import (
     SubmittedFactor,
     SubmittedItem,

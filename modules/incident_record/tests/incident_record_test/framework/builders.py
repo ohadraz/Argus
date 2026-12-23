@@ -12,14 +12,28 @@ import psycopg
 from core import utc_now
 from core.models import (
     NOTIFICATION_KEY,
-    ActionItem,
-    ActionItemStatus,
-    ActionItemType,
     Alert,
-    ChainStep,
     ChangeEvent,
     ChangeKind,
     ChannelReading,
+    Meaning,
+    OpenedPullRequest,
+    Reference,
+    RevisionSource,
+    Standing,
+    ThreadMessage,
+    Weighing,
+    a_chat_message,
+)
+from incident_events import MessageUnderstood
+from incident_record import ingest_a_message
+from incident_record.repository import incidents
+from postgres import connect_from_env
+from postmortem_contract import (
+    ActionItem,
+    ActionItemStatus,
+    ActionItemType,
+    ChainStep,
     CitedChange,
     CitedEvidence,
     ContributingFactor,
@@ -30,29 +44,17 @@ from core.models import (
     Impact,
     ImpactExtent,
     Lessons,
-    Meaning,
     NoTrigger,
-    OpenedPullRequest,
     PostmortemDocument,
     PostmortemLead,
-    Reference,
     ResolutionStep,
     ReviewCriterion,
-    RevisionSource,
-    Standing,
-    ThreadMessage,
     TimelineEntry,
     TimelineMarker,
     TitleMinutes,
     Trigger,
-    Weighing,
     WhyNoTrigger,
-    a_chat_message,
 )
-from incident_events import MessageUnderstood
-from incident_record import ingest_a_message
-from incident_record.repository import incidents
-from postgres import connect_from_env
 
 DONT_CARE_MOMENT = datetime(2026, 10, 11, 14, 3, tzinfo=UTC)
 

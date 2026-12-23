@@ -18,14 +18,17 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Final
 
+from core.models import (
+    ChangeEvent,
+    ChangeKind,
+    Quantile,
+    Refusal,
+    RetrievalChannel,
+    Unit,
+    Verdict,
+    WorseWhen,
+)
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-from core.models.action import Verdict
-from core.models.change_event import ChangeEvent, ChangeKind
-from core.models.metrics import Quantile, WorseWhen
-from core.models.reading import RetrievalChannel
-from core.models.refusal import Refusal
-from core.models.unit import Unit
 
 
 class CitedEvidence(BaseModel):

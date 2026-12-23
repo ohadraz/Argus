@@ -15,12 +15,13 @@ from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import (
+from core.models import ChannelReading, OpenedPullRequest
+from narration import said_as_a_day, said_as_a_time
+from postmortem_contract import (
     ActionItem,
     ActionItemStatus,
     ActionItemType,
     ChainStep,
-    ChannelReading,
     CitedEvidence,
     ContributingFactor,
     Detection,
@@ -30,7 +31,6 @@ from core.models import (
     ImpactExtent,
     Lessons,
     NoTrigger,
-    OpenedPullRequest,
     Postmortem,
     PostmortemLead,
     ResolutionStep,
@@ -40,7 +40,6 @@ from core.models import (
     TimelineMarker,
     WhyNoTrigger,
 )
-from narration import said_as_a_day, said_as_a_time
 from postmortem_rendering.pdf import as_pdf
 from postmortem_rendering.rendering import RenderedPostmortem, render
 from postmortem_rendering.section_keys import SectionKey

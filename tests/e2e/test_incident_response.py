@@ -25,8 +25,8 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from argus_testkit.assertions import eventually
 from core import utc_now
-from core.models import Postmortem
 from incident_record.repository import postmortems
+from postmortem_contract import Postmortem
 
 from tests.e2e.framework.argus import (
     DATABASE_URL,

@@ -19,8 +19,8 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from typing import Final
 
-from core.models import ImpactExtent, ResolutionStep
 from narration import what_narrowed_reads_leave_out, whether_it_can_be_put_back
+from postmortem_contract import ImpactExtent, ResolutionStep
 
 from postmortem_writing.estimate import LatencyLevels
 from postmortem_writing.evidence import ActionRecord, IncidentEvidence

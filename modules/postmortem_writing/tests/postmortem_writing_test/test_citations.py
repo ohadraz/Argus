@@ -17,13 +17,12 @@ from core import to_iso
 from core.models import (
     ChangeEvent,
     ChangeKind,
-    CitedChange,
-    CitedEvidence,
     CodeUse,
     DeploymentComparison,
     FileAsItRan,
     RevisionSource,
 )
+from postmortem_contract import CitedChange, CitedEvidence
 from postmortem_writing import DeploymentChangesRecord
 from postmortem_writing.citations import (
     the_cause_measured_labelled,
