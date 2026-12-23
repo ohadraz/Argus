@@ -41,7 +41,7 @@ from mcp_transport import ReadMcpEndpoint, TracedMCPServer
 from metrics_source import MetricsSource, MetricsUnavailable, SeriesClassifier
 from postgres import Connections
 from pydantic import Field
-from repository_index.building import IndexSettings
+from repository_index import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
 from target_repository import RepositorySettings
 

@@ -25,7 +25,9 @@ its claim records - the steps the two share in `attempt_steps.py`. Each writes
 its rows only through the ledger it is built with (`AttemptLedger`), a port the
 incident record implements over the worker's fenced connections, and asks the
 world through the ports in `ports.py`. The walk calls one thing, `Attempts`, and
-reads what it answers.
+reads what it answers. Of the ports an attempt is built with, those a caller
+outside names are offered here: `TakeAction`, `WhetherItWasMade`, `StillArgusS`,
+`WatchWhatWasPerformed` and `SettleTheRefutation`.
 
 `accelerators.py` and `binding.py` are what those five work with - which card
 a pin holds a deployment to, and where those capabilities are bound to the tier
@@ -65,7 +67,14 @@ from mitigation.attempt_steps import AttemptAnswer, AttemptFor, Course, HandedOv
 from mitigation.attempting import Attempts
 from mitigation.binding import an_undo_over
 from mitigation.kinds import Performed, arrival_of, performed_as_recorded, still_argus_s
-from mitigation.ports import Resuming
+from mitigation.ports import (
+    Resuming,
+    SettleTheRefutation,
+    StillArgusS,
+    TakeAction,
+    WatchWhatWasPerformed,
+    WhetherItWasMade,
+)
 from mitigation.strategies import (
     MitigationStrategy,
     PinToAcceleratorStrategy,
@@ -129,12 +138,17 @@ __all__ = [
     "RevertFeatureFlag",
     "ScaleOutStrategy",
     "ServiceRestarter",
+    "SettleTheRefutation",
+    "StillArgusS",
     "StillWanted",
     "Strategies",
+    "TakeAction",
     "UndoAttempt",
     "UndoChange",
     "Undone",
     "Verdict",
+    "WatchWhatWasPerformed",
+    "WhetherItWasMade",
     "an_undo_over",
     "arrival_of",
     "fetch_recent_deployments",

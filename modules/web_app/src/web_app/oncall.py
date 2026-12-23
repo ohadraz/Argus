@@ -21,7 +21,7 @@ from typing import Protocol
 from conversation_contract import Report, ReportChannel
 from core.models import ON_CALL_INCIDENT, Lifespan, Reference
 from incident_record import PersonsEnding, ReadPagesLife
-from oncall_source.platform import (
+from oncall_source import (
     Merged,
     OnCallPlatform,
     Reopened,

@@ -16,9 +16,7 @@ from agent_runtime import ModelPolicy, build_llm_client
 from chat_platform.slack import SlackSettings, slack_from
 from core import TelemetrySettings, the_clock
 from llm_anthropic import AnthropicProvider, AnthropicSettings, a_provider_at
-from message_intent.answering import answering_policy
-from message_intent.settings import IntentSettings
-from message_intent.watching import ModelFor, watch
+from message_intent import IntentSettings, ModelFor, answering_policy, watch
 from postgres import Connections, DatabaseSettings, open_pool
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse

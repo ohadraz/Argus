@@ -8,12 +8,18 @@ how a commit is built from a tree, and that a pull request is opened as a draft.
 Everything above the port asks for what it wants and gets Argus's own values
 back.
 
-Built only where a process is wired - each server's `server.py` and the index's
-`catching_up` - and handed on typed as a port.
+Built only where a process is wired - the roots of the index and of the two MCP
+servers, in `apps` - and handed on typed as a port.
+
+Offered here are the two adapters, the reading one and the one that writes, and
+the settings each is built from. And how a request holding the write credential is
+headed (`write_headers_for`), for the script that deletes the branches a run left
+behind, which no port offers.
 """
 
 from __future__ import annotations
 
+from code_host.github.headers import write_headers_for
 from code_host.github.hosting import GitHub, GitHubReads
 from code_host.github.settings import (
     GitHubReadSettings,
@@ -26,5 +32,6 @@ __all__ = [
     "GitHubReadSettings",
     "GitHubReads",
     "GitHubRepositorySettings",
-    "GitHubSettings"
+    "GitHubSettings",
+    "write_headers_for"
 ]

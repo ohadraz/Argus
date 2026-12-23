@@ -30,8 +30,7 @@ from push_source.github import GitHubPushes, GitHubPushSettings
 from target_repository import RepositorySettings
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
-from web_app.app import an_app
-from web_app.pushes import WatchedRepository
+from web_app import WatchedRepository, an_app
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.

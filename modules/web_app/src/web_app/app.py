@@ -40,11 +40,11 @@ from incident_record import (
 )
 from jinja2 import StrictUndefined
 from narration import said_as_a_confidence, said_as_a_share, said_as_a_time
-from oncall_source import OnCallUnavailable
-from oncall_source.platform import (
+from oncall_source import (
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
     OnCallPlatform,
+    OnCallUnavailable,
 )
 from opentelemetry import propagate, trace
 from opentelemetry.trace import SpanKind, Tracer
@@ -678,9 +678,9 @@ def _the_watermark_kept_by(connections: Connections) -> Watermark:
     """Where a verified push is written down.
 
     The only line in this process that names the index at all, and it names
-    the row rather than the store: `repository_index.records` is Postgres and
-    nothing else, which is what lets the web process record a push without
-    installing a vector store or an embedding model to do it.
+    the row rather than the passages: `repository_index.records` is all of the
+    index this process may reach, and a contract holds it to that. It records
+    that the repository moved, and neither searches the index nor builds it.
     """
     def record(repository: str, sha: str, /) -> None:
         with connections() as work:

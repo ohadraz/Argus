@@ -27,8 +27,7 @@ from evidence_contract import AlertRuleStanding, MetricBucket
 from exchange_rate_source import PublishedRatesRead
 from incident_cost import MoneySources, PayBand, RateTable
 from incident_record import incident_names_on, incident_reads_on, rates_cache_on
-from oncall_source import OnCallUnavailable, engagement_with
-from oncall_source.platform import OnCallPlatform
+from oncall_source import OnCallPlatform, OnCallUnavailable, engagement_with
 from pay_band_source import PayBandsRead, PayBandsUnavailable
 from postgres import Connections
 from postmortem_writing import EngagedResponder, EngagementAnswer, NotPaged, Sources

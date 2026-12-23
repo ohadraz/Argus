@@ -11,12 +11,12 @@ import logging
 from typing import Final
 
 from chat_platform.slack import SlackSettings, slack_from
-from communication.saying import (
+from communication import (
     a_briefing,
     a_chat_destination,
     a_destination_per_register,
+    watch_forever,
 )
-from communication.watching import watch_forever
 from core import TelemetrySettings, the_clock
 from incident_record import CHAT_RELAY, events_since, place_for
 from narration import ArgusAddressSettings

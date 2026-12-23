@@ -58,9 +58,7 @@ from core.models import a_chat_message
 from incident_events import PersonWrote
 from incident_record.repository import events
 from llm_anthropic import TOOL_USE_TYPE, AnthropicProvider, AnthropicSettings
-from message_intent.answering import answer, answering_policy
-from message_intent.classifying import classify
-from message_intent.settings import IntentSettings
+from message_intent import IntentSettings, answer, answering_policy, classify
 from narration import NarrationLine, build_narration
 from postgres import DatabaseSettings, open_pool
 

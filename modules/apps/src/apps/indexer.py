@@ -18,14 +18,13 @@ from code_host.github import GitHubReads, GitHubReadSettings
 from core import TelemetrySettings, the_clock
 from embedding_fastembed import a_fit_check, an_embedder
 from postgres import DatabaseSettings, open_pool
-from repository_index.building import IndexSettings, index_repository
-from repository_index.catching_up import catch_up, catch_up_forever
+from repository_index import IndexSettings, catch_up, catch_up_forever, index_repository
 from repository_index.records import get
 from target_repository import RepositorySettings
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
+from vector_store_qdrant import QdrantSettings
 from vector_store_qdrant.indexing import the_index_at
-from vector_store_qdrant.settings import QdrantSettings
 
 logger = logging.getLogger(__name__)
 

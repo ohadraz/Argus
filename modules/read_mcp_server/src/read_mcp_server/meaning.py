@@ -29,16 +29,14 @@ import logging
 import re
 from typing import Final, Protocol
 
+from core.embedding import Embedder
 from core.vector_store import (
     VectorSearch,
     VectorStoreUnavailable,
     VectorStoreUnreachable,
 )
 from postgres import Connections
-from repository_index import records
-from repository_index.freshness import Freshness
-from repository_index.indexing import Embedder
-from repository_index.store import Found, nearest
+from repository_index import Found, Freshness, nearest, records
 from target_repository import RepositorySettings
 
 logger = logging.getLogger(__name__)

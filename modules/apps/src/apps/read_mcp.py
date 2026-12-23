@@ -25,14 +25,13 @@ from metrics_source import MetricsSource
 from metrics_source.prometheus_adapter import buckets_between, what_the_series_is
 from metrics_source.prometheus_settings import PrometheusSettings
 from postgres import DatabaseSettings, open_pool
-from read_mcp_server.server import build_server
-from repository_index.building import IndexSettings
+from read_mcp_server import build_server
+from repository_index import IndexSettings
 from service_register.target_service import TargetServiceRegister, TargetServiceRegisterSettings
 from target_repository import RepositorySettings
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
-from vector_store_qdrant import SearchOpenedOnFirstUse
-from vector_store_qdrant.settings import QdrantSettings
+from vector_store_qdrant import QdrantSettings, SearchOpenedOnFirstUse
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.

@@ -47,8 +47,7 @@ from typing import Any
 
 import httpx
 import psycopg
-from incident_memory.composing import VERDICTS_THAT_JUDGE_AN_ACTION
-from incident_memory.describing import what_it_looked_like
+from incident_memory import VERDICTS_THAT_JUDGE_AN_ACTION, what_it_looked_like
 from incident_record.repository import hypotheses, incidents
 from postgres import DatabaseSettings
 

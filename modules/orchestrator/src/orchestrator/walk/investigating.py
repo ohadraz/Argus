@@ -40,8 +40,7 @@ from incident_events import (
     nobody,
     publish,
 )
-from incident_memory.describing import what_it_looked_like
-from incident_memory.ordering import demoting_what_was_refuted
+from incident_memory import demoting_what_was_refuted, what_it_looked_like
 from incident_record import IsStillWanted
 from investigation_contract import Disproof, Hypothesis
 

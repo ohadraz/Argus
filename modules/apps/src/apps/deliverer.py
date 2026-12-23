@@ -13,14 +13,14 @@ from typing import Final
 from core import TelemetrySettings, new_id, the_clock
 from core.embedding import collection_for
 from embedding_fastembed import an_embedder
+from incident_memory import IncidentMemorySettings
 from incident_memory.delivering import deliver_forever, deliver_on
 from incident_memory.keeping import kept_in
-from incident_memory.settings import IncidentMemorySettings
 from postgres import DatabaseSettings, open_pool
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
+from vector_store_qdrant import QdrantSettings
 from vector_store_qdrant.indexing import the_index_at
-from vector_store_qdrant.settings import QdrantSettings
 
 logger = logging.getLogger(__name__)
 

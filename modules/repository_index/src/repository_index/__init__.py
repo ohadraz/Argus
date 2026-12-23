@@ -10,8 +10,33 @@ What keeps it honest is a watermark rather than a promise: the index records the
 commit its chunks describe, and the difference between that and the commit the
 repository is at is the whole mechanism - the work list, the retry, and what a
 reader is told when what it searched is not what is deployed.
+
+Offered here are both sides. Writing: `index_repository` builds the index at a
+commit, and `catch_up` and `catch_up_forever` keep it at the deployed one.
+Reading: `nearest` answers with the passages it `Found`, each a `Chunk`, and
+`Freshness` says whether they describe what is deployed. And the settings both
+are built from.
+
+The watermark is named by its own module, `repository_index.records`, because it
+is all of the index the web process may name, and a contract can say so only of a
+module.
 """
 
 from __future__ import annotations
 
-__all__: list[str] = []
+from repository_index.building import IndexSettings, index_repository
+from repository_index.catching_up import catch_up, catch_up_forever
+from repository_index.chunking import Chunk
+from repository_index.freshness import Freshness
+from repository_index.store import Found, nearest
+
+__all__ = [
+    "Chunk",
+    "Found",
+    "Freshness",
+    "IndexSettings",
+    "catch_up",
+    "catch_up_forever",
+    "index_repository",
+    "nearest"
+]

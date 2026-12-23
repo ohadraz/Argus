@@ -96,14 +96,17 @@ from incident_events import (
 )
 from incident_record.repository import runs, synopses
 from incident_record.repository.runs import RunState
-from investigation_agent import InvestigationSettings
-from investigation_agent.tools.answer import ANSWER_TOOL
+from investigation_agent import ANSWER_TOOL, InvestigationSettings
 from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
 from mitigation import MitigationSettings
 from mitigation_contract import ROLL_BACK_DEPLOYMENT, Verdict
 from postgres import DatabaseSettings
-from postmortem_writing import WRITE_UP_TOOLS
-from postmortem_writing.answer import LESSONS_FIELD, SUBMIT_TOOL_NAME, WENT_WELL_FIELD
+from postmortem_writing import (
+    LESSONS_FIELD,
+    SUBMIT_TOOL_NAME,
+    WENT_WELL_FIELD,
+    WRITE_UP_TOOLS,
+)
 from pydantic import BaseModel
 
 import tests.e2e.framework.argus as the_e2e_suites_names

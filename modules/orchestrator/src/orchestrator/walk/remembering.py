@@ -25,8 +25,7 @@ import logging
 
 from core import said_in_its_words, was_lost
 from incident_events import IncidentRemembered, Publisher, RememberingFailed, nobody, publish
-from incident_memory.composing import a_memory_of
-from incident_memory.describing import what_it_looked_like
+from incident_memory import a_memory_of, what_it_looked_like
 
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.ports import ActionsTaken, RememberIncident

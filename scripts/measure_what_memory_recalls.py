@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from embedding_fastembed import an_embedder
-from incident_memory.settings import IncidentMemorySettings
+from incident_memory import IncidentMemorySettings
 
 from tests.framework.measuring import the_measurement_of
 

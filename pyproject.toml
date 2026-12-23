@@ -710,18 +710,16 @@ ignore_imports = [
     "web_app.** -> incident_record",
     "web_app.** -> narration",
     "web_app.** -> postmortem_rendering",
-    # The watermark, and nothing else of the index. `repository_index.records` is
-    # Postgres alone - one row saying where the repository is - where
-    # `repository_index.store` writes passages to a vector store. Named by module
-    # rather than as a package so that the day somebody reaches for the other
-    # half, the contract says so instead of this process quietly growing a
-    # store to serve a page.
+    # The watermark, and nothing else of the index: `repository_index.records` is
+    # one row saying where the repository is. The package's own door offers what
+    # builds the index and what searches it, and this process may reach neither.
+    # Named by module so that the day somebody reaches for them, the contract
+    # says so.
     "web_app.** -> repository_index.records",
     # The ports a person's resolution, a person's words in an incident's thread
     # and their press of an offer, an alert and a push arrive through. Their
     # adapters are the web process's root's to build (`apps.web`).
     "web_app.** -> oncall_source",
-    "web_app.** -> oncall_source.platform",
     "web_app.** -> chat_platform",
     "web_app.** -> alert_source",
     "web_app.** -> push_source",

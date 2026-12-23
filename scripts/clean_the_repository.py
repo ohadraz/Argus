@@ -35,8 +35,7 @@ import sys
 from typing import Any, Final
 
 import httpx2
-from code_host.github import GitHubSettings
-from code_host.github.headers import write_headers_for
+from code_host.github import GitHubSettings, write_headers_for
 
 # What Argus names a branch it cuts, and the only thing this deletes. Kept in
 # step with `codefix_agent` by being the prefix that module writes rather than a

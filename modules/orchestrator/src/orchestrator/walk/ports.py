@@ -24,7 +24,7 @@ from core.still_wanted import StillWanted
 from evidence_contract import ChangeEvent, FlagHistory, ServiceDependency
 from fix_contract import ClaimedFix, ClaimFix, FixClaimed, ProposedFix
 from incident_events import IncidentEvent, Publisher, nobody
-from incident_memory.records import RememberedIncident
+from incident_memory import RememberedIncident
 from investigation_contract import EstablishedOnset, Findings, Hypothesis, Reading
 from mitigation import Action, AttemptAnswer, AttemptFor
 from mitigation.autonomy import Admitted

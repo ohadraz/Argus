@@ -28,21 +28,19 @@ import json
 import re
 from pathlib import Path
 
+from core.embedding import Embedder
 from embedding_fastembed import an_embedder
 from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
 from qdrant_client import QdrantClient
-from read_mcp_server.meaning import (
+from read_mcp_server import (
     MOST_PASSAGES_WORTH_ANSWERING,
     NEAR_ENOUGH_TO_ANSWER,
     NearestPassages,
     passages_in,
 )
-from repository_index.building import IndexSettings
-from repository_index.indexing import Embedder
-from repository_index.store import Found
+from repository_index import Found, IndexSettings
 from target_repository import RepositorySettings
-from vector_store_qdrant import SearchOpenedOnFirstUse
-from vector_store_qdrant.settings import QdrantSettings
+from vector_store_qdrant import QdrantSettings, SearchOpenedOnFirstUse
 
 from tests.framework.measuring import the_measurement_of
 

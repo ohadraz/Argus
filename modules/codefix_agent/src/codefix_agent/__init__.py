@@ -22,13 +22,24 @@ tag form only under a name the offered tool declares, so a recorded answer is
 read the way the agent is handed it only with the offer it was answering.
 `explanation_judge_over` and `explanation_judge_policy` are doors for the
 worker's root, which binds the explanation judge over the agents' provider.
+
+What the model is offered is a door as well: `tools_for`, the read tier's tools it
+holds under each way of searching (`READ_TIER_HELD`), and the names of those tools
+and of their arguments. The suites hold the offer to what the read tier really
+serves, and read a recorded answer by its field (`FILES_FIELD`), by these names
+rather than by copies of them.
 """
 
 from __future__ import annotations
 
 from codefix_agent.budget import FixSettings
 from codefix_agent.judging import explanation_judge_over, explanation_judge_policy
-from codefix_agent.prompting import SUBMIT_FIX, SubmittedFix, changes_only_configuration
+from codefix_agent.prompting import (
+    FILES_FIELD,
+    SUBMIT_FIX,
+    SubmittedFix,
+    changes_only_configuration,
+)
 from codefix_agent.proposing import (
     FixDeclined,
     FixNotAnswered,
@@ -37,8 +48,28 @@ from codefix_agent.proposing import (
     fixes_over,
     propose_fix,
 )
+from codefix_agent.tools import (
+    DESCRIPTION_ARGUMENT,
+    LIST_FILES_TOOL,
+    PATH_ARGUMENT,
+    QUERY_ARGUMENT,
+    READ_FILE_TOOL,
+    READ_TIER_HELD,
+    SEARCH_BY_MEANING_TOOL,
+    SEARCH_TOOL,
+    tools_for,
+)
 
 __all__ = [
+    "DESCRIPTION_ARGUMENT",
+    "FILES_FIELD",
+    "LIST_FILES_TOOL",
+    "PATH_ARGUMENT",
+    "QUERY_ARGUMENT",
+    "READ_FILE_TOOL",
+    "READ_TIER_HELD",
+    "SEARCH_BY_MEANING_TOOL",
+    "SEARCH_TOOL",
     "SUBMIT_FIX",
     "FixDeclined",
     "FixNotAnswered",
@@ -50,5 +81,6 @@ __all__ = [
     "explanation_judge_over",
     "explanation_judge_policy",
     "fixes_over",
-    "propose_fix"
+    "propose_fix",
+    "tools_for"
 ]

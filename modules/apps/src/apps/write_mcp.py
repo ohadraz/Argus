@@ -19,8 +19,7 @@ from mcp_transport import WriteMcpEndpoint
 from postgres import DatabaseSettings
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
-from write_mcp_server.fencing import OpensHolds, holds_in_the_database
-from write_mcp_server.server import build_server
+from write_mcp_server import OpensHolds, build_server, holds_in_the_database
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.

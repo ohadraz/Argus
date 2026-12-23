@@ -27,31 +27,63 @@ ran. `ONE_TURN_LEFT` and `WEIGH_IN_THE_LAST_TURN` are doors for the same
 reason: the notice's cases measure where those words go, so a rewording is a
 new pool. Nothing may read these to reproduce what the loop sends;
 `investigate` is still the only way to run one.
+
+The names of the tools are doors for whoever reads or stages a call: a recorded
+turn is found by the tool it called (`ANSWER_TOOL`, `LOGS_TOOL` and the rest), and
+`READ_TIER_HELD`, `REVISION_ARG` and `weigh_lead_tool` are what the suites hold the
+offer to the read tier by. `LogFetcher` and `MetricsFetcher` are the channels an
+eval scripts, and `a_budget_for` is the budget an investigation is given.
 """
 
 from __future__ import annotations
 
 from investigation_contract import Findings, Reading
 
-from investigation_agent.budget import InvestigationSettings
+from investigation_agent.budget import InvestigationSettings, a_budget_for
 from investigation_agent.investigation import (
     BRIEF,
     ONE_TURN_LEFT,
     WEIGH_IN_THE_LAST_TURN,
     investigate,
 )
-from investigation_agent.retrieval import changes_from
-from investigation_agent.tools import investigator_tools, read_tier_tools_over
+from investigation_agent.retrieval import LogFetcher, MetricsFetcher, changes_from
+from investigation_agent.tools import (
+    ANSWER_TOOL,
+    CHANGES_TOOL,
+    DEPENDENCIES_TOOL,
+    DEPLOYMENT_DIFF_TOOL,
+    LOGS_TOOL,
+    METRICS_TOOL,
+    READ_TIER_HELD,
+    ROLLOUT_TOOL,
+    investigator_tools,
+    read_tier_tools_over,
+)
+from investigation_agent.tools.deployments import REVISION_ARG
+from investigation_agent.tools.weighing import weigh_lead_tool
 
 __all__ = [
+    "ANSWER_TOOL",
     "BRIEF",
+    "CHANGES_TOOL",
+    "DEPENDENCIES_TOOL",
+    "DEPLOYMENT_DIFF_TOOL",
+    "LOGS_TOOL",
+    "METRICS_TOOL",
     "ONE_TURN_LEFT",
+    "READ_TIER_HELD",
+    "REVISION_ARG",
+    "ROLLOUT_TOOL",
     "WEIGH_IN_THE_LAST_TURN",
     "Findings",
     "InvestigationSettings",
+    "LogFetcher",
+    "MetricsFetcher",
     "Reading",
+    "a_budget_for",
     "changes_from",
     "investigate",
     "investigator_tools",
-    "read_tier_tools_over"
+    "read_tier_tools_over",
+    "weigh_lead_tool"
 ]

@@ -41,8 +41,7 @@ from evidence_contract import EvidenceWindows
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
 from executive_synopsis import synopsis_policy, write_synopsis_for
 from incident_events import Publisher
-from incident_memory.records import RememberedIncident
-from incident_memory.settings import IncidentMemorySettings
+from incident_memory import IncidentMemorySettings, RememberedIncident, recalling_from
 from incident_record import (
     CHAT_RELAY,
     AttemptsOnRecord,
@@ -78,18 +77,19 @@ from mitigation.autonomy import admit
 from narration import ArgusAddressSettings
 from oncall_source.pagerduty_adapter import pagerduty_from
 from oncall_source.pagerduty_settings import PagerDutySettings
-from orchestrator.first_told import waiting_to_have_told
-from orchestrator.records import Records
-from orchestrator.sources import CostSettings, the_real_sources
-from orchestrator.walk.collaborators import (
+from orchestrator import (
     ClosingPorts,
     Collaborators,
+    CostSettings,
     FixPorts,
     InvestigationPorts,
     MitigationPorts,
+    RecallSimilar,
+    Records,
     WalkPorts,
+    the_real_sources,
+    waiting_to_have_told,
 )
-from orchestrator.walk.ports import RecallSimilar
 from pay_band_source.bamboohr_adapter import pay_bands
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from postgres import Connections
@@ -251,8 +251,7 @@ def the_store_for(settings: IncidentMemorySettings) -> Generator[VectorSearch | 
 
         return
 
-    from vector_store_qdrant.searching import the_search_at
-    from vector_store_qdrant.settings import QdrantSettings
+    from vector_store_qdrant import QdrantSettings, the_search_at
 
     # The collection the model recall embeds its question with builds, so a
     # question is only ever compared with that model's vectors.
@@ -740,8 +739,6 @@ def _recalling(settings: IncidentMemorySettings,
     """
     if store is None:
         return lambda dont_care_description, dont_care_service: []
-
-    from incident_memory.recalling import recalling_from
 
     recall = recalling_from(
         store,
