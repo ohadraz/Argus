@@ -12,6 +12,7 @@ Usage: python scripts/run_sessions_together.py <session> [<session> ...]
 
 from __future__ import annotations
 
+import io
 import subprocess
 import sys
 import time
@@ -43,14 +44,21 @@ def _run(session: str) -> Finished:
 
 def main(sessions: list[str]) -> int:
     """Every session at once; the exit status says whether all of them passed."""
+    # A Windows console's code page cannot encode everything a session prints
+    # (import-linter's box lines), and printing it would crash the run rather
+    # than report it: what cannot be encoded is shown replaced instead.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="replace")
     with ThreadPoolExecutor(max_workers=len(sessions)) as pool:
         finished = list(pool.map(_run, sessions))
 
+    # Every session's output, a passing one's too: a report-only guard says
+    # what it finds and passes, and a run that kept only failures would show
+    # nobody what it found. The commit hook still hides a passing hook's lines.
     for each in finished:
         verdict = "passed" if each.passed else "FAILED"
         print(f"=== {each.session}: {verdict} in {each.seconds:.0f}s ===")
-        if not each.passed:
-            print(each.output)
+        print(each.output)
 
     failed = [each.session for each in finished if not each.passed]
     if failed:

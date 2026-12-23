@@ -14,11 +14,13 @@ and forbid `admit` beside it. No module but a vendor's adapter and the write
 tier's root may name that adapter's write side - the class that writes and the
 settings holding the credential that does - since the read side is written in
 the same module and import-linter sees modules, not names. No port declares a
-type two or more of whose names its own adapter puts on its vendor's wire,
-unless the type is listed with why - a vendor's shape is no name at all, so the
-lexical rule cannot see it. No module outside a
-process's root may read the
-environment - the kernel's settings, a connection from them, `os.environ`, or
+type, nor does an adapter import one from outside the adapters, two or more of
+whose names - its fields, its enum members, the strings of its `Literal`s - an
+adapter of that vendor puts on its wire, unless a reason lists those names - a
+vendor's shape is no name at all, so the lexical rule cannot see it. What an
+adapter says only to its log, and the words listed as Argus's, are not its
+wire; an f-string is one string. No module outside a process's root may read
+the environment - the kernel's settings, a connection from them, `os.environ`, or
 any settings class built on `BaseSettings`, whatever it is handed - which is a
 name, not an import. And no process's root may import a workspace
 package its process does not install, which is an extra of `apps` - something
@@ -52,6 +54,7 @@ from scripts.guard_layering import (
     the_roots_reading_the_clock_late,
     the_stale_allowances,
     the_stale_justifications,
+    the_stale_own_words,
     the_stale_readers,
     the_vendors_named_outside_their_adapter,
     the_vendors_spoken_past_their_adapter,
@@ -1069,19 +1072,48 @@ A_RECORD_OF_THE_VENDOR_S_KEYS = ("class DeploymentRecord:",
                                  "    initiated_by: str")
 AN_ADAPTER_SAYING_THEM = ("DEPLOYED_AT = 'deployedAt'",
                           "INITIATED_BY = 'initiatedBy'")
+# The names of the record its adapter says, as the record spells them.
+THE_VENDOR_S_KEYS = ["deployed_at", "initiated_by"]
 # No port type allowed its vendor's shape, for the cases about which are found.
-NOTHING_JUSTIFIED: dict[str, dict[str, str]] = {}
+NOTHING_JUSTIFIED: dict[str, dict[str, tuple[frozenset[str], str]]] = {}
+# Why a reason or an allowance is given, which no case reads.
+DONT_CARE_WHY = "a reason the rule never reads"
+# No word of an adapter's taken as Argus's own, for the same cases.
+NOTHING_ARGUS_S: dict[str, tuple[frozenset[str], str]] = {}
+# A reason covering the record's two names.
+BOTH_NAMES_JUSTIFIED = {THE_DEPLOYMENT_PORT: {
+    "DeploymentRecord": (frozenset(THE_VENDOR_S_KEYS), DONT_CARE_WHY)}}
+# The kernel's front door, the kernel module behind it, and an adapter of
+# another package that imports a type through the door.
+THE_KERNEL_S_DOOR = "core.models.__init__"
+THE_KERNEL_S_METRICS = "core.models.metrics"
+THE_METRICS_ADAPTER = "metrics_source.prometheus_adapter"
+# A kernel record whose fields that adapter keys its own tables by.
+A_KERNEL_RECORD = ("class MetricBucket:",
+                   "    error_rate: float",
+                   "    p95_ms: float")
+AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM = ("from core.models import MetricBucket",
+                                        "QUERIES = {'error_rate': 'rate(x[1m])',",
+                                        "           'p95_ms': 'quantile(y)'}")
+THE_KERNEL_RECORD_S_FIELDS = ["error_rate", "p95_ms"]
+# Argo CD's operation phases, as a `Literal` carries them.
+THE_VENDOR_S_PHASES = "Literal['Running', 'Succeeded']"
+AN_ADAPTER_SAYING_THE_PHASES = ("RUNNING = 'Running'",
+                                "SUCCEEDED = 'Succeeded'")
 
 
 @pytest.mark.unit
 def test_a_port_record_whose_fields_its_adapter_says_on_the_wire_is_reported() -> None:
     # Two names of the vendor's in one type is the vendor's shape: swapping
-    # the adapter would leave the port describing the old vendor's API.
+    # the adapter would leave the port describing the old vendor's API. The
+    # report names them, so a reader sees what matched.
     Scenario() \
         .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
                            THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)}) \
-        .when(lambda: the_port_types_shaped_like_their_vendor(sources, NOTHING_JUSTIFIED)) \
-        .then(_these_types_are_reported([(THE_DEPLOYMENT_PORT, "DeploymentRecord", "argocd")]))
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported(
+            [(THE_DEPLOYMENT_PORT, "DeploymentRecord", "argocd", THE_VENDOR_S_KEYS)]))
 
 
 @pytest.mark.unit
@@ -1099,8 +1131,330 @@ def test_a_port_enum_whose_members_its_adapter_says_on_the_wire_is_reported(
             "code_host.port": _a_module_reading("class Relation(Enum):", *member),
             "code_host.github": _a_module_reading("STATUSES = ('ahead', 'behind')")
         }) \
-        .when(lambda: the_port_types_shaped_like_their_vendor(sources, NOTHING_JUSTIFIED)) \
-        .then(_these_types_are_reported([("code_host.port", "Relation", "github")]))
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported(
+            [("code_host.port", "Relation", "github", ["AHEAD", "BEHIND"])]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("annotation", [
+    pytest.param(THE_VENDOR_S_PHASES, id="bare"),
+    pytest.param(f"{THE_VENDOR_S_PHASES} | None", id="or-none"),
+    pytest.param(f"Optional[{THE_VENDOR_S_PHASES}]", id="optional"),
+    pytest.param(f"Annotated[{THE_VENDOR_S_PHASES}, Field(min_length=1)]", id="annotated")
+])
+def test_a_port_field_typed_as_the_vendor_s_literal_values_is_reported(annotation: str) -> None:
+    # A `Literal` is a set of the vendor's values as much as an enum is,
+    # wherever in the annotation it stands.
+    Scenario() \
+        .given(sources := {
+            THE_DEPLOYMENT_PORT: _a_module_reading("class Operation:", f"    state: {annotation}"),
+            THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THE_PHASES)
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported(
+            [(THE_DEPLOYMENT_PORT, "Operation", "argocd", ["Running", "Succeeded"])]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("alias", [
+    pytest.param(f"type Phase = {THE_VENDOR_S_PHASES}", id="type-statement"),
+    pytest.param(f"Phase: TypeAlias = {THE_VENDOR_S_PHASES}", id="annotated-type-alias"),
+    pytest.param(f"Phase = {THE_VENDOR_S_PHASES}", id="bare-assignment")
+])
+def test_a_port_alias_of_the_vendor_s_literal_values_is_reported(alias: str) -> None:
+    # An alias is a type of its own, its names the values it stands for.
+    Scenario() \
+        .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(alias),
+                           THE_DEPLOYMENT_ADAPTER: _a_module_reading(
+                               *AN_ADAPTER_SAYING_THE_PHASES)}) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported(
+            [(THE_DEPLOYMENT_PORT, "Phase", "argocd", ["Running", "Succeeded"])]))
+
+
+@pytest.mark.unit
+def test_a_module_level_constant_that_is_no_literal_is_no_type() -> None:
+    # A tuple of the vendor's strings in a port is a value, not a type
+    # declared to carry them.
+    Scenario() \
+        .given(sources := {
+            THE_DEPLOYMENT_PORT: _a_module_reading("PHASES = ('Running', 'Succeeded')"),
+            THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THE_PHASES)
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("door", "re_export", "the_adapter_s_import"), [
+    pytest.param(THE_KERNEL_S_DOOR,
+                 ("from core.models.metrics import MetricBucket as MetricBucket",),
+                 ("from core.models import MetricBucket",),
+                 id="the-kernel-s-front-door"),
+    pytest.param(THE_KERNEL_S_DOOR,
+                 ("from .metrics import MetricBucket as MetricBucket",),
+                 ("from core.models import MetricBucket",),
+                 id="a-front-door-importing-relatively"),
+    pytest.param(THE_KERNEL_S_DOOR,
+                 ("from core.models.metrics import MetricBucket as MetricBucket",),
+                 ("def read() -> None:", "    from core.models import MetricBucket"),
+                 id="an-import-inside-a-function"),
+    pytest.param("metrics_source.prometheus_units",
+                 ("from core.models.metrics import MetricBucket as MetricBucket",),
+                 ("from metrics_source.prometheus_units import MetricBucket",),
+                 id="a-sibling-adapter-s-module")
+])
+def test_a_type_an_adapter_imports_through_a_re_export_is_held_where_it_is_declared(
+    door: str, re_export: tuple[str, ...], the_adapter_s_import: tuple[str, ...]
+) -> None:
+    # What an adapter builds its vendor's answers into crosses out of it,
+    # whichever module declares it, whichever it is imported through, and
+    # wherever in the adapter: the re-export is followed to the declaration.
+    Scenario() \
+        .given(sources := {
+            door: _a_module_reading(*re_export),
+            THE_KERNEL_S_METRICS: _a_module_reading(*A_KERNEL_RECORD),
+            THE_METRICS_ADAPTER: _a_module_reading(*the_adapter_s_import,
+                                                   *AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM[1:])
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported(
+            [(THE_KERNEL_S_METRICS, "MetricBucket", "prometheus", THE_KERNEL_RECORD_S_FIELDS)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("saying_them", "reported"), [
+    pytest.param("metrics_source.prometheus_units",
+                 [(THE_KERNEL_S_METRICS, "MetricBucket", "prometheus", THE_KERNEL_RECORD_S_FIELDS)],
+                 id="a-sibling-of-the-vendor-s-in-its-package"),
+    pytest.param("alerting_platform.prometheus_rules", [],
+                 id="a-module-of-the-vendor-s-in-another-package")
+])
+def test_a_type_an_adapter_imports_is_held_to_its_vendor_s_wire_across_its_package(
+    saying_them: str, reported: list[tuple[str, str, str, list[str]]]
+) -> None:
+    # The module that builds the record is seldom the one that says the keys:
+    # the vendor's wire is everything its modules in the package say, and no
+    # more.
+    Scenario() \
+        .given(sources := {
+            THE_KERNEL_S_METRICS: _a_module_reading(*A_KERNEL_RECORD),
+            THE_METRICS_ADAPTER: _a_module_reading("from core.models.metrics import MetricBucket"),
+            saying_them: _a_module_reading(*AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM[1:])
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported(reported))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("imported_from", [
+    pytest.param("deployment_platform.argocd.history", id="from-the-adapter-itself"),
+    pytest.param("deployment_platform", id="through-a-front-door")
+])
+def test_a_type_an_adapter_declares_is_not_held(imported_from: str) -> None:
+    # Inside its vendor's modules an adapter's own records may mirror its wire,
+    # whichever door another of them imports one through.
+    Scenario() \
+        .given(sources := {
+            "deployment_platform.__init__": _a_module_reading(
+                "from deployment_platform.argocd.history import DeploymentRecord"),
+            "deployment_platform.argocd.history": _a_module_reading(
+                *A_RECORD_OF_THE_VENDOR_S_KEYS),
+            THE_DEPLOYMENT_ADAPTER: _a_module_reading(
+                f"from {imported_from} import DeploymentRecord",
+                *AN_ADAPTER_SAYING_THEM)
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported([]))
+
+
+@pytest.mark.unit
+def test_a_type_no_adapter_imports_outside_a_port_is_not_held() -> None:
+    # The kernel's record that no adapter reads nor builds carries no
+    # vendor's answers, whatever its words.
+    Scenario() \
+        .given(sources := {
+            THE_KERNEL_S_METRICS: _a_module_reading(*A_KERNEL_RECORD),
+            THE_METRICS_ADAPTER: _a_module_reading(*AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM[1:])
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported([]))
+
+
+@pytest.mark.unit
+def test_words_an_adapter_lists_as_argus_s_own_pass() -> None:
+    # The adapter's own tables keyed by the record's fields send no key to
+    # the vendor; listed, they are not its wire.
+    Scenario() \
+        .given(sources := {
+            THE_KERNEL_S_METRICS: _a_module_reading(*A_KERNEL_RECORD),
+            THE_METRICS_ADAPTER: _a_module_reading(
+                "from core.models.metrics import MetricBucket",
+                *AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM[1:])
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED,
+            {THE_METRICS_ADAPTER: (frozenset(THE_KERNEL_RECORD_S_FIELDS), DONT_CARE_WHY)})) \
+        .then(_these_types_are_reported([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("adapter", [
+    pytest.param(("logger = logging.getLogger(__name__)",
+                  "logger.info('deployedAt', extra={'initiatedBy': 1})"), id="a-logging-call"),
+    pytest.param(("_logger: Logger = getLogger(__name__)",
+                  "_logger.warning('x', extra={'deployedAt': 1, 'initiatedBy': 2})"),
+                 id="an-annotated-logger"),
+    pytest.param(("def tell(log: logging.Logger) -> None:",
+                  "    log.error('deployedAt', extra={'initiatedBy': 1})"),
+                 id="a-logger-handed-in"),
+    pytest.param(("logger = logging.getLogger(__name__)",
+                  "def tell() -> None:",
+                  "    logger.info('deployedAt', extra={'initiatedBy': 1})"),
+                 id="the-module-s-logger-in-a-function"),
+    pytest.param(("def tell(log: Logger) -> None:",
+                  "    def inner() -> None:",
+                  "        log.info('deployedAt', extra={'initiatedBy': 1})"),
+                 id="a-logger-handed-in-seen-by-a-function-inside")
+])
+def test_names_an_adapter_says_only_to_its_log_pass(adapter: tuple[str, ...]) -> None:
+    # A logging call's message and the keys of its `extra` reach no vendor.
+    Scenario() \
+        .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+                           THE_DEPLOYMENT_ADAPTER: _a_module_reading(*adapter)}) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("adapter", [
+    pytest.param(("logger = logging.getLogger(__name__)",
+                  "logger.info('%s', 'deployedAt', extra={'x': 'initiatedBy'})"),
+                 id="its-other-arguments-and-extra-s-values"),
+    pytest.param(("logger = logging.getLogger(__name__)",
+                  "logger.info('x', extra={'y': answer['deployedAt'],",
+                  "                        'z': answer['initiatedBy']})"),
+                 id="the-vendor-s-answer-read-as-it-is-logged")
+])
+def test_what_a_logging_call_hands_over_as_code_is_on_the_wire(adapter: tuple[str, ...]) -> None:
+    # Past its message and the keys of its `extra`, a logging call is handed
+    # code - which may read the vendor's answer on the way in.
+    Scenario() \
+        .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+                           THE_DEPLOYMENT_ADAPTER: _a_module_reading(*adapter)}) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported(
+            [(THE_DEPLOYMENT_PORT, "DeploymentRecord", "argocd", THE_VENDOR_S_KEYS)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("adapter", [
+    pytest.param(("def tell(log: Logger) -> None:",
+                  "    log.info('x')",
+                  "def read(log: Answer) -> None:",
+                  "    log.get('deployedAt'), log.get('initiatedBy')"),
+                 id="another-function-s-parameter-of-the-name"),
+    pytest.param(("logger = logging.getLogger(__name__)",
+                  "def read(answer: Answer) -> None:",
+                  "    logger = answer",
+                  "    logger.get('deployedAt'), logger.get('initiatedBy')"),
+                 id="the-module-s-logger-rebound-in-a-function"),
+    pytest.param(("class Reader:",
+                  "    log = logging.getLogger(__name__)",
+                  "    def read(self) -> None:",
+                  "        log.get('deployedAt'), log.get('initiatedBy')"),
+                 id="a-class-s-logger-unseen-by-its-methods")
+])
+def test_a_call_on_a_name_that_is_no_logger_where_it_is_called_is_on_the_wire(
+    adapter: tuple[str, ...]
+) -> None:
+    # A name is a logger where Python binds it to one, scope by scope - not
+    # wherever it is spelled the same.
+    Scenario() \
+        .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+                           THE_DEPLOYMENT_ADAPTER: _a_module_reading(*adapter)}) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported(
+            [(THE_DEPLOYMENT_PORT, "DeploymentRecord", "argocd", THE_VENDOR_S_KEYS)]))
+
+
+@pytest.mark.unit
+def test_the_fields_a_model_s_copy_updates_are_on_the_wire() -> None:
+    # The keys of a copy's update are the copied model's own fields - the
+    # vendor's, where the model is its SDK's: nothing tells the two apart.
+    Scenario() \
+        .given(sources := {
+            THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+            THE_DEPLOYMENT_ADAPTER: _a_module_reading(
+                "entry = entry.model_copy(update={'deployedAt': 1, 'initiatedBy': 2})")
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported(
+            [(THE_DEPLOYMENT_PORT, "DeploymentRecord", "argocd", THE_VENDOR_S_KEYS)]))
+
+
+@pytest.mark.unit
+def test_an_f_string_s_literal_parts_are_read_as_one_string() -> None:
+    # A sentence handed to an exception is one string; a part of it that
+    # happens to read as a key is not the vendor's key.
+    Scenario() \
+        .given(sources := {
+            THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+            THE_DEPLOYMENT_ADAPTER: _a_module_reading(
+                "raise ValueError(f'deployedAt [{when}] initiatedBy [{who}]')")
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("adapter", [
+    pytest.param(("KEYS = (f'{PREFIX}deployedAt', f'{PREFIX}initiatedBy')",),
+                 id="an-f-string-that-is-the-key"),
+    pytest.param(("said = f\"{answer['deployedAt']} by {answer['initiatedBy']}\"",),
+                 id="a-key-read-inside-a-placeholder")
+])
+def test_the_vendor_s_keys_an_f_string_says_are_on_the_wire(adapter: tuple[str, ...]) -> None:
+    # Joined, an f-string is still the key where that is all it says - and
+    # the code inside its placeholders is read as any code is.
+    Scenario() \
+        .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+                           THE_DEPLOYMENT_ADAPTER: _a_module_reading(*adapter)}) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported(
+            [(THE_DEPLOYMENT_PORT, "DeploymentRecord", "argocd", THE_VENDOR_S_KEYS)]))
+
+
+@pytest.mark.unit
+def test_a_call_on_a_name_that_is_no_logger_is_on_the_wire() -> None:
+    # A request is a call too: only the module's loggers keep what they are
+    # handed.
+    Scenario() \
+        .given(sources := {
+            THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+            THE_DEPLOYMENT_ADAPTER: _a_module_reading(
+                "client = httpx.Client()",
+                "client.post('/x', json={'deployedAt': 1, 'initiatedBy': 2})")
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported(
+            [(THE_DEPLOYMENT_PORT, "DeploymentRecord", "argocd", THE_VENDOR_S_KEYS)]))
 
 
 @pytest.mark.unit
@@ -1113,7 +1467,8 @@ def test_one_name_in_common_with_the_vendor_s_wire_passes() -> None:
                                                    "    started_by: str"),
             THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)
         }) \
-        .when(lambda: the_port_types_shaped_like_their_vendor(sources, NOTHING_JUSTIFIED)) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
         .then(_these_types_are_reported([]))
 
 
@@ -1126,7 +1481,8 @@ def test_names_an_adapter_says_only_in_prose_pass() -> None:
             THE_DEPLOYMENT_ADAPTER: _a_module_reading(
                 '"""Each entry says deployedAt and initiatedBy."""')
         }) \
-        .when(lambda: the_port_types_shaped_like_their_vendor(sources, NOTHING_JUSTIFIED)) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
         .then(_these_types_are_reported([]))
 
 
@@ -1139,7 +1495,8 @@ def test_names_another_port_s_adapter_says_pass() -> None:
             THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
             "code_host.github": _a_module_reading(*AN_ADAPTER_SAYING_THEM)
         }) \
-        .when(lambda: the_port_types_shaped_like_their_vendor(sources, NOTHING_JUSTIFIED)) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
         .then(_these_types_are_reported([]))
 
 
@@ -1153,36 +1510,70 @@ def test_a_module_that_is_not_a_port_is_not_held_to_its_vendor_s_shape() -> None
                 *A_RECORD_OF_THE_VENDOR_S_KEYS),
             THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)
         }) \
-        .when(lambda: the_port_types_shaped_like_their_vendor(sources, NOTHING_JUSTIFIED)) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
         .then(_these_types_are_reported([]))
 
 
 @pytest.mark.unit
-def test_a_port_type_listed_with_why_passes() -> None:
+def test_a_port_type_whose_every_matched_name_is_covered_passes() -> None:
     Scenario() \
         .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
                            THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)}) \
         .when(lambda: the_port_types_shaped_like_their_vendor(
-            sources, {THE_DEPLOYMENT_PORT: {"DeploymentRecord": "what any platform records"}})) \
+            sources, BOTH_NAMES_JUSTIFIED, NOTHING_ARGUS_S)) \
         .then(_these_types_are_reported([]))
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("adapter", [
-    pytest.param(("DEPLOYED_AT = 'deployedAt'",), id="no-longer-shaped-like-it"),
-    pytest.param((), id="no-adapter-says-anything")
+def test_a_matched_name_the_reason_does_not_cover_is_reported() -> None:
+    # A reason written for two names says nothing of a third: the vendor's
+    # sync policy arriving beside them is reported, and only it.
+    Scenario() \
+        .given(sources := {
+            THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS,
+                                                   "    sync_policy: str"),
+            THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM,
+                                                      "SYNC_POLICY = 'syncPolicy'")
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, BOTH_NAMES_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_types_are_reported(
+            [(THE_DEPLOYMENT_PORT, "DeploymentRecord", "argocd", ["sync_policy"])]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("adapter", "stale"), [
+    pytest.param(("DEPLOYED_AT = 'deployedAt'",), THE_VENDOR_S_KEYS,
+                 id="no-longer-shaped-like-it"),
+    pytest.param((), THE_VENDOR_S_KEYS, id="no-adapter-says-anything")
 ])
 def test_a_justification_for_a_type_no_longer_shaped_like_its_vendor_is_stale(
-    adapter: tuple[str, ...]
+    adapter: tuple[str, ...], stale: list[str]
 ) -> None:
     # A reason outliving its type would let the vendor's shape back in with
     # nobody having decided it should.
     Scenario() \
         .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
                            THE_DEPLOYMENT_ADAPTER: _a_module_reading(*adapter)}) \
+        .when(lambda: the_stale_justifications(sources, BOTH_NAMES_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_allowances_are_stale(
+            [f"{THE_DEPLOYMENT_PORT}.DeploymentRecord: {name}" for name in stale]))
+
+
+@pytest.mark.unit
+def test_a_covered_name_that_no_longer_matches_is_stale() -> None:
+    # The type still the vendor's shape, by two other names: the reason's
+    # third name would let that field back in unseen.
+    Scenario() \
+        .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+                           THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)}) \
         .when(lambda: the_stale_justifications(
-            sources, {THE_DEPLOYMENT_PORT: {"DeploymentRecord": "what any platform records"}})) \
-        .then(_these_allowances_are_stale([f"{THE_DEPLOYMENT_PORT}.DeploymentRecord"]))
+            sources,
+            {THE_DEPLOYMENT_PORT: {"DeploymentRecord": (
+                frozenset({*THE_VENDOR_S_KEYS, "repo_url"}), DONT_CARE_WHY)}},
+            NOTHING_ARGUS_S)) \
+        .then(_these_allowances_are_stale([f"{THE_DEPLOYMENT_PORT}.DeploymentRecord: repo_url"]))
 
 
 @pytest.mark.unit
@@ -1190,9 +1581,9 @@ def test_a_justification_for_a_type_that_is_not_there_is_stale() -> None:
     Scenario() \
         .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading("class Mark:", "    by: str"),
                            THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)}) \
-        .when(lambda: the_stale_justifications(
-            sources, {THE_DEPLOYMENT_PORT: {"DeploymentRecord": "what any platform records"}})) \
-        .then(_these_allowances_are_stale([f"{THE_DEPLOYMENT_PORT}.DeploymentRecord"]))
+        .when(lambda: the_stale_justifications(sources, BOTH_NAMES_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_allowances_are_stale(
+            [f"{THE_DEPLOYMENT_PORT}.DeploymentRecord: {name}" for name in THE_VENDOR_S_KEYS]))
 
 
 @pytest.mark.unit
@@ -1200,18 +1591,92 @@ def test_a_justification_still_needed_is_not_stale() -> None:
     Scenario() \
         .given(sources := {THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
                            THE_DEPLOYMENT_ADAPTER: _a_module_reading(*AN_ADAPTER_SAYING_THEM)}) \
-        .when(lambda: the_stale_justifications(
-            sources, {THE_DEPLOYMENT_PORT: {"DeploymentRecord": "what any platform records"}})) \
+        .when(lambda: the_stale_justifications(sources, BOTH_NAMES_JUSTIFIED, NOTHING_ARGUS_S)) \
+        .then(_these_allowances_are_stale([]))
+
+
+@pytest.mark.unit
+def test_words_listed_as_argus_s_for_an_adapter_s_package_pass_in_each_of_its_modules() -> None:
+    Scenario() \
+        .given(sources := {
+            THE_DEPLOYMENT_PORT: _a_module_reading(*A_RECORD_OF_THE_VENDOR_S_KEYS),
+            THE_DEPLOYMENT_ADAPTER: _a_module_reading(AN_ADAPTER_SAYING_THEM[0]),
+            "deployment_platform.argocd.history": _a_module_reading(AN_ADAPTER_SAYING_THEM[1])
+        }) \
+        .when(lambda: the_port_types_shaped_like_their_vendor(
+            sources, NOTHING_JUSTIFIED,
+            {"deployment_platform.argocd": (frozenset(THE_VENDOR_S_KEYS), DONT_CARE_WHY)})) \
+        .then(_these_types_are_reported([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("adapter", "stale"), [
+    pytest.param(AN_ADAPTER_SAYING_THEM[:1], ["initiated_by"], id="said-by-none-of-its-modules"),
+    pytest.param(AN_ADAPTER_SAYING_THEM, [], id="said-by-one-of-them")
+])
+def test_a_word_listed_for_an_adapter_s_package_is_stale_once_none_of_its_modules_says_it(
+    adapter: tuple[str, ...], stale: list[str]
+) -> None:
+    Scenario() \
+        .given(sources := {"deployment_platform.argocd.history": _a_module_reading("X = 1"),
+                           THE_DEPLOYMENT_ADAPTER: _a_module_reading(*adapter)}) \
+        .when(lambda: the_stale_own_words(
+            sources,
+            {"deployment_platform.argocd": (frozenset(THE_VENDOR_S_KEYS), DONT_CARE_WHY)})) \
+        .then(_these_allowances_are_stale(
+            [f"deployment_platform.argocd: {word}" for word in stale]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("adapter", [
+    pytest.param(AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM[:1], id="no-longer-said"),
+    pytest.param(("logger = logging.getLogger(__name__)",
+                  "logger.info('x', extra={'error_rate': 1, 'p95_ms': 2})"),
+                 id="said-only-in-a-log")
+])
+def test_a_word_listed_as_argus_s_that_its_adapter_no_longer_hands_to_code_is_stale(
+    adapter: tuple[str, ...]
+) -> None:
+    # An allowance outliving its word would let the vendor's own word back in
+    # with nobody having decided it should.
+    Scenario() \
+        .given(sources := {THE_METRICS_ADAPTER: _a_module_reading(*adapter)}) \
+        .when(lambda: the_stale_own_words(
+            sources,
+            {THE_METRICS_ADAPTER: (frozenset(THE_KERNEL_RECORD_S_FIELDS), DONT_CARE_WHY)})) \
+        .then(_these_allowances_are_stale(
+            [f"{THE_METRICS_ADAPTER}: {word}" for word in THE_KERNEL_RECORD_S_FIELDS]))
+
+
+@pytest.mark.unit
+def test_a_word_listed_as_argus_s_for_an_adapter_that_is_not_there_is_stale() -> None:
+    Scenario() \
+        .given(sources := {THE_KERNEL_S_METRICS: _a_module_reading(*A_KERNEL_RECORD)}) \
+        .when(lambda: the_stale_own_words(
+            sources, {THE_METRICS_ADAPTER: (frozenset({"error_rate"}), DONT_CARE_WHY)})) \
+        .then(_these_allowances_are_stale([f"{THE_METRICS_ADAPTER}: error_rate"]))
+
+
+@pytest.mark.unit
+def test_a_word_listed_as_argus_s_its_adapter_still_says_is_not_stale() -> None:
+    Scenario() \
+        .given(sources := {THE_METRICS_ADAPTER: _a_module_reading(
+            *AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM)}) \
+        .when(lambda: the_stale_own_words(
+            sources,
+            {THE_METRICS_ADAPTER: (frozenset(THE_KERNEL_RECORD_S_FIELDS), DONT_CARE_WHY)})) \
         .then(_these_allowances_are_stale([]))
 
 
 def _these_types_are_reported(
-    expected: list[tuple[str, str, str]]
-) -> Assertion[list[tuple[str, int, str, str]]]:
-    """Exactly these, as the port, the type and the vendor whose shape it has -
-    the line being whichever the source put it on."""
-    def assertion(reported: list[tuple[str, int, str, str]]) -> bool:
-        shaped = [(port, type_name, vendor) for port, _, type_name, vendor in reported]
+    expected: list[tuple[str, str, str, list[str]]]
+) -> Assertion[list[tuple[str, int, str, str, list[str]]]]:
+    """Exactly these, as the module declaring the type, the type, the vendor
+    whose shape it has and the names that matched past any reason - the line
+    being whichever the source put it on."""
+    def assertion(reported: list[tuple[str, int, str, str, list[str]]]) -> bool:
+        shaped = [(module, type_name, vendor, names)
+                  for module, _, type_name, vendor, names in reported]
 
         if shaped != expected:
             raise AssertionError(f"Expected {expected} reported, got {shaped}.")
