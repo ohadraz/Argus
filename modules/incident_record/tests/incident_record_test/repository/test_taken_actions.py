@@ -1367,6 +1367,54 @@ def test_the_actions_of_an_incident_come_back_in_the_order_they_were_taken() -> 
 
 
 @pytest.mark.integration
+def test_actions_come_back_in_the_order_they_were_taken_whatever_order_they_were_written_in(
+) -> None:
+    # The order is the moments' and not the rows': with the later action's row
+    # written first, reading the rows as they lie would tell the incident
+    # backwards.
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+    some_flag, some_other_flag = "kuki-flag", "buki-flag"
+    the_earlier_moment = SOME_INSTANT
+    the_later_moment = the_earlier_moment + timedelta(minutes=4)
+
+    with connect_from_env() as conn:
+        a_hypothesis_recorded_for = partial(_a_hypothesis_recorded_for, conn)
+        the_actions_read_back_are = partial(_the_actions_read_back_are, conn)
+
+        incident_id = an_incident_created_for(conn, some_alert)
+        tried_first = a_hypothesis_recorded_for(incident_id, subject=some_flag, rank=1)
+        tried_second = a_hypothesis_recorded_for(incident_id, subject=some_other_flag, rank=2)
+
+        # On a flag each, since the later change still stands when the earlier
+        # one's row is written.
+        def the_later_action_is_written_first() -> None:
+            for candidate, flag, outcome, undone, at in (
+                    (tried_second, some_other_flag, Verdict.CONFIRMED, None, the_later_moment),
+                    (tried_first, some_flag, Verdict.REFUTED, Undone.RESTORED,
+                     the_earlier_moment)):
+                taken_actions.record(
+                    conn,
+                    incident_id,
+                    hypothesis_id=candidate,
+                    action_type=REVERT_FEATURE_FLAG,
+                    subject=flag,
+                    outcome=outcome,
+                    undo_descriptor=FlagUndo(flag=flag, was_enabled=True),
+                    at=at,
+                    left_behind_known=True,
+                    undone=undone
+                )
+
+        Scenario() \
+            .when(
+                the_later_action_is_written_first
+            ) \
+            .then(
+                the_actions_read_back_are(incident_id, [Verdict.REFUTED, Verdict.CONFIRMED])
+            )
+
+
+@pytest.mark.integration
 def test_an_outcome_no_verdict_spells_comes_back_unread_rather_than_absent() -> None:
     # The read every other reader comes through, asked about the row none of
     # them can spell. Absence is the state it must not collapse into: a claim

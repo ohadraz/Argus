@@ -93,12 +93,11 @@ def test_a_body_that_is_not_a_list_of_lines_is_unavailable_not_lines(some_body: 
 
 
 @pytest.mark.unit
-def test_the_service_is_configured_by_the_variable_it_always_was(
+def test_the_service_is_configured_by_the_variable_a_deployment_sets(
     tmp_path: Path
 ) -> None:
-    # The name a deployment already sets, unchanged by the move out of the
-    # kernel's `Settings` - a renamed variable is a deployment that silently
-    # falls back to its default.
+    # The name a deployment sets it by: renamed, that deployment silently
+    # falls back to the default.
     some_url = "http://kuki.invalid:8181"
     an_env_file = tmp_path / ".env"
     an_env_file.write_text(f"TARGET_SERVICE_URL={some_url}\n", encoding="utf-8")
@@ -111,10 +110,10 @@ def test_the_service_is_configured_by_the_variable_it_always_was(
 
 @pytest.mark.unit
 def test_an_unconfigured_service_is_the_demos() -> None:
-    # The default the kernel's `Settings` declared before the setting moved,
-    # spelled out because there is nothing left to derive it from. Read off
-    # the declared default rather than off a `TargetServiceLogSettings()`,
-    # which would read the developer's own environment.
+    # Spelled out, because a default derived from the declaration would agree
+    # with it whatever it said. Read off the declared default rather than off
+    # a `TargetServiceLogSettings()`, which would read the developer's own
+    # environment.
     the_demos_service = "http://localhost:8080"
 
     Scenario() \

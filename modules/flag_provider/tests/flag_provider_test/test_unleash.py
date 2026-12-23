@@ -1557,10 +1557,9 @@ def test_a_history_that_could_not_be_read_for_whether_anybody_else_changed_a_fla
 
 
 @pytest.mark.unit
-def test_the_provider_is_configured_by_the_variables_it_always_was(tmp_path: Path) -> None:
-    # The names a deployment already sets, unchanged by the move out of the
-    # kernel's `Settings` - a renamed variable is a deployment that silently
-    # falls back to its defaults.
+def test_the_provider_is_configured_by_the_variables_a_deployment_sets(tmp_path: Path) -> None:
+    # The names a deployment sets them by: one renamed, that deployment
+    # silently falls back to its default.
     some_base_url = "http://kuki.invalid:4242"
     some_frontend_token = "default:staging.kuki-frontend-token"
     some_admin_token = "*:*.kuki-admin-token"
@@ -1593,12 +1592,12 @@ def test_the_provider_is_configured_by_the_variables_it_always_was(tmp_path: Pat
 
 @pytest.mark.unit
 def test_an_unconfigured_provider_is_the_demos() -> None:
-    # The defaults the kernel's `Settings` declared before the settings moved,
-    # spelled out because there is nothing left to derive them from. Read off
-    # the declared defaults rather than off a `UnleashSettings()`, which would
-    # read the developer's own environment. The admin token is empty so a
-    # misconfigured write server fails loudly rather than authenticating as
-    # nobody; the actor is the name the Target Environment seeds.
+    # Spelled out, because defaults derived from the declarations would agree
+    # with them whatever they said. Read off the declared defaults rather than
+    # off a `UnleashSettings()`, which would read the developer's own
+    # environment. The admin token is empty so a misconfigured write server
+    # fails loudly rather than authenticating as nobody; the actor is the name
+    # the Target Environment seeds.
     the_demos_provider = "http://localhost:4242"
     the_demos_evaluation_token = "default:production.argus-demo-frontend-token"
 

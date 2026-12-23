@@ -13,7 +13,8 @@ of Argus did the thing a line accounts for is `Actor`.
 
 The events are kept per context - lifecycle, investigation, mitigation, fix,
 write-up, memory, conversation - none knowing another, and assembled into one
-union in `stream`. A caller names this package and nothing under it.
+union in `stream`. When an action was taken, as every reader of them says it, is
+`dating`. A caller names this package and nothing under it.
 """
 
 from incident_events.actor import Actor
@@ -27,8 +28,10 @@ from incident_events.conversation import (
     ResolutionOffered,
     WithdrawalOffered,
 )
+from incident_events.dating import when_it_was_taken
 from incident_events.fix import FixAttempted
 from incident_events.investigation import (
+    ASKING_THE_FLAG_PROVIDER,
     AlarmDisproven,
     AnchoredOnTheAlarm,
     ChangesRetrieved,
@@ -85,6 +88,7 @@ from incident_events.write_up import (
 )
 
 __all__ = [
+    "ASKING_THE_FLAG_PROVIDER",
     "KINDS_A_STEP_RUN_AGAIN_KEEPS",
     "KIND_KEPT_WHERE_IT_NAMES_A_MINUTE",
     "ActionRecommended",
@@ -145,5 +149,6 @@ __all__ = [
     "parse_event",
     "parse_stored_event",
     "publish",
-    "the_escalations"
+    "the_escalations",
+    "when_it_was_taken"
 ]

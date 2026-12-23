@@ -142,6 +142,35 @@ def test_events_come_back_in_the_order_they_were_published() -> None:
 
 
 @pytest.mark.integration
+def test_events_come_back_as_published_whatever_their_moments_and_wherever_their_rows_lie(
+) -> None:
+    # Publishing is what puts a line in its place. An event's own moment is only
+    # what the line says: two can share one, and a clock can be set back between
+    # them. And where its row lies is the database's business. The first line's is
+    # written anew here under a later step, so that it lies after the others in the
+    # table and in the index an incident's lines are found by - and read in either
+    # order, the account would begin at its second line.
+    some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+    some_moment = utc_now()
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, some_alert, at=some_moment)
+        dated_backwards = [
+            event.model_copy(update={"at": some_moment - timedelta(minutes=minutes_back)})
+            for minutes_back, event in enumerate(_an_investigation_in_three_steps(incident_id))
+        ]
+
+        Scenario() \
+            .given(
+                calling(lambda: _said_within(conn, SOME_STEP, *dated_backwards)),
+                calling(lambda: _rewritten(conn, dated_backwards[0],
+                                           f"walk_step = {THE_STEP_AFTER}"))
+            ) \
+            .when(lambda: events.get_by_incident(conn, incident_id)) \
+            .then(the_answer_was(dated_backwards))
+
+
+@pytest.mark.integration
 def test_a_payload_comes_back_whole() -> None:
     # The reason the payload is stored at all: the page shows what Argus read,
     # and a line dropped on the way in is a line nobody can ever show.

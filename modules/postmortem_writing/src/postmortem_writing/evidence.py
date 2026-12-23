@@ -1,14 +1,15 @@
 """Everything an incident left behind, handed over in one piece.
 
-The Postmortem Writer holds no database connection. What it needs is scattered across four
-tables the Orchestrator already owns - the incident's own row, its published
-events, the candidates it ranked, the actions it took - and gathering them is
-that module's business, not this one's. What arrives here is the result of
-that gathering, in Argus's terms rather than in rows.
+What the document is written from, worked out of the incident as its record
+holds it - its own row, its published events, the candidates it ranked, the
+actions it took. The record owns those and hands them over whole through the
+writer's port (`history`); what each of them means to a write-up is the
+writer's own to say (`gathering`), and this is what it says, in Argus's terms
+rather than in rows.
 
 What the incident spent in tokens is not here: the count is of every call the
 incident made, the write-up's own among them, so it can only be read once the
-document is written - by whoever holds the replay log.
+document is written (`history.IncidentHistory.tokens_spent`).
 """
 
 from __future__ import annotations

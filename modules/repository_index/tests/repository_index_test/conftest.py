@@ -62,9 +62,10 @@ THE_COLLECTION: Final = "repository_index_test"
 def _the_stores_url() -> str:
     """Where the store is, as the compose file published it.
 
-    Read from the environment rather than through `Settings`, because this is
-    the suite's own business: a component test reading production configuration
-    fails differently depending on what a developer happens to have in `.env`.
+    Read from the environment rather than through `QdrantSettings`, because
+    this is the suite's own business: a component test reading production
+    configuration fails differently depending on what a developer happens to
+    have in `.env`.
     """
     port = os.environ.get("ARGUS_QDRANT_PORT", "6333")
 

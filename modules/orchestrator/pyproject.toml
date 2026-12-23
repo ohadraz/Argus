@@ -17,7 +17,6 @@ dependencies = [
     "argus-incident_events",
     "argus-postmortem_contract",
     "argus-postgres",
-    "argus-mcp_transport",
     "argus-incident_record",
     # The money a postmortem is costed from, which the walk's sources build.
     "argus-incident_cost",
@@ -26,7 +25,6 @@ dependencies = [
     # files, and searching for one is recall's, which the worker's root builds
     # over the store and hands the walk as `RecallSimilar`.
     "argus-incident_memory",
-    "argus-investigation_agent",
     "argus-mitigation",
     "argus-codefix_agent",
     "argus-postmortem_writing",
@@ -56,6 +54,11 @@ dev = [
     "argus-postgres_testkit",
     "argus-postgres[migrations]",
     "argus-argus_testkit",
+    # What the suite builds its answers and refusals from: the Investigator's
+    # findings, and the wire's errors under the read tier's client. The walk is
+    # handed both parties as ports and names neither package.
+    "argus-investigation_agent",
+    "argus-mcp_transport",
     # What the walk's spans and measurements are asserted through: an SDK's
     # in-memory exporter and reader. Never a runtime dependency.
     "opentelemetry-sdk>=1.45",

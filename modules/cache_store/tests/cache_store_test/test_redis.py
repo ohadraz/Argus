@@ -224,10 +224,9 @@ def test_the_settings_carry_the_endpoint_and_no_credential() -> None:
 
 
 @pytest.mark.unit
-def test_the_store_is_configured_by_the_variable_it_always_was(tmp_path: Path) -> None:
-    # The name a deployment already sets, unchanged by the move out of the
-    # kernel's `Settings` - a renamed variable is a deployment that silently
-    # falls back to its default.
+def test_the_store_is_configured_by_the_variable_a_deployment_sets(tmp_path: Path) -> None:
+    # The name a deployment sets it by: renamed, that deployment silently
+    # falls back to the default.
     some_cache_url = "redis://kuki.invalid:6380"
     an_env_file = tmp_path / ".env"
     an_env_file.write_text(f"CACHE_URL={some_cache_url}\n", encoding="utf-8")
@@ -240,11 +239,11 @@ def test_the_store_is_configured_by_the_variable_it_always_was(tmp_path: Path) -
 
 @pytest.mark.unit
 def test_an_unconfigured_store_is_the_demos() -> None:
-    # The default the kernel's `Settings` declared before the setting moved,
-    # spelled out because there is nothing left to derive it from. Read off
-    # the declared default rather than off a `RedisSettings()`, which would
-    # read the developer's own environment. The port the demo's cache is
-    # published on, which is not the address the shop dials it at.
+    # Spelled out, because a default derived from the declaration would agree
+    # with it whatever it said. Read off the declared default rather than off
+    # a `RedisSettings()`, which would read the developer's own environment.
+    # The port the demo's cache is published on, which is not the address the
+    # shop dials it at.
     the_demos_cache = "redis://localhost:6379"
 
     Scenario() \

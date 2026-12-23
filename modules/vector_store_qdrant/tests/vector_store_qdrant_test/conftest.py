@@ -47,7 +47,7 @@ _THIS_SUITES_SESSION: Final = "test_module(module='vector_store_qdrant')"
 
 def _the_stores_url() -> str:
     """Where the store is, as the compose file published it - read from the
-    environment rather than through `Settings`, which is production's."""
+    environment rather than through `QdrantSettings`, which is production's."""
     port = os.environ.get("ARGUS_QDRANT_PORT", "6333")
 
     return os.environ.get("ARGUS_QDRANT_URL", f"http://localhost:{port}")

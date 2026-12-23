@@ -6,14 +6,6 @@ each - the payment provider, the rate provider, the HR source, the on-call
 platform - is the worker's root's to choose (`apps.worker`), and each arrives
 here already built; this module names none of them.
 
-These reads used to sit *inside* the functions that gather a postmortem, each
-with a note explaining that a unit test of the gathering should not have to
-have a payment SDK installed. The note was right about the symptom and wrong
-about the cause: the gathering already had a port record to fill, and filling
-it with hard-wired adapters hidden behind an import statement made an
-untestable function look testable. `gathering.py` names no vendor at all and
-takes what it needs as an argument, and so does this.
-
 Each source answers `None` where it could not be read, never zero. A provider
 that is down must not become a postmortem reporting that an incident cost
 nothing - the document is built to tell the two apart, and can only do so if
@@ -170,7 +162,7 @@ def _todays_rates(connections: Connections,
                   published: PublishedRatesRead) -> RateTable | None:
     """The day's rates, fetched once and held against the day nobody answers.
 
-    Takes its own connection rather than borrowing the one the gathering holds.
+    On a connection of its own, held no longer than the reads need it.
     Which rates to use is a decision, and reaching the table that holds them is
     a detail of where they are kept - so the connection is opened around the
     reads and closed again, and the decision happens with none held.

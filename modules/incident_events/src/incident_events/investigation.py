@@ -7,7 +7,7 @@ package names.
 
 from __future__ import annotations
 
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Final, Literal
 
 from conversation_contract import Standing
 from core import UuidStr
@@ -25,6 +25,12 @@ from investigation_contract import Evidence, FailureMode, RetrievalChannel
 from pydantic import model_validator
 
 from incident_events.event import Event
+
+# What the walk says it asked for when the flag provider would not answer. Named
+# here because no request is published before the flags are read, so this is how
+# whoever reads the account tells a history asked for and never answered from
+# one nobody asked for.
+ASKING_THE_FLAG_PROVIDER: Final = "what the flag provider recorded changing"
 
 
 class RetrievalRequested(Event):

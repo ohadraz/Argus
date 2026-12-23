@@ -1,7 +1,9 @@
 """The Postmortem Writer (spec §7.6): the last thing said about an incident.
 
-What the incident cost, who it took, what happened and why - assembled in
-`writing`, out of figures measured in `estimate`, sections written from the
+One incident is written up in `writing_up`: read whole through the writer's port
+on its record (`history`), made into evidence in `gathering`, and handed to
+`writing`. What the incident cost, who it took, what happened and why - assembled
+in `writing`, out of figures measured in `estimate`, sections written from the
 record in `sections`, disclosures listed in `assumptions`, and the review in
 `reviewing`. The model is asked once, in `conversation`, and for nothing but
 words - under the standing brief in `briefing`, which travels in the policy its
@@ -37,6 +39,7 @@ from postmortem_writing.evidence import (
 from postmortem_writing.figure_rules import figure_faults
 from postmortem_writing.figures import Figure
 from postmortem_writing.figures_written import names_in, written_in
+from postmortem_writing.gathering import what_became_of
 from postmortem_writing.grounding import (
     Flagging,
     Grounding,
@@ -44,6 +47,7 @@ from postmortem_writing.grounding import (
     faults_of,
     judge_policy,
 )
+from postmortem_writing.history import IncidentHistory
 from postmortem_writing.pull_requests import the_pull_request_named
 from postmortem_writing.reviewing import (
     ANALYSIS_COMPLETE,
@@ -62,6 +66,7 @@ from postmortem_writing.sources import (
 )
 from postmortem_writing.summary import said_off_the_page
 from postmortem_writing.writing import write_postmortem
+from postmortem_writing.writing_up import write_postmortem_for
 
 __all__ = [
     "ANALYSIS_COMPLETE",
@@ -90,6 +95,7 @@ __all__ = [
     "Grounding",
     "GroundingFor",
     "IncidentEvidence",
+    "IncidentHistory",
     "NotPaged",
     "PostmortemSettings",
     "RefusalRecord",
@@ -102,6 +108,8 @@ __all__ = [
     "postmortem_policy",
     "said_off_the_page",
     "the_pull_request_named",
+    "what_became_of",
     "write_postmortem",
+    "write_postmortem_for",
     "written_in"
 ]

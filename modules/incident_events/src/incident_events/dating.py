@@ -1,9 +1,12 @@
 """When an action was taken, as every reader of an incident says it.
 
-In this package because two readers say it - the postmortem and the incident's
-pages - and `web_app` may import nothing that walks a graph. Said by each in
-its own way, the page dated an action by its row and the postmortem by its
-announcement, and the one action stood in two different seconds.
+Beside the lines it is read off, because two readers say it - the postmortem
+and the incident's pages - and what both install is the events. Said by each
+in its own way, the page dates an action by its row and the postmortem by its
+announcement, and the one action stands in two different seconds.
+
+Internal to `incident_events`, which re-exports what a caller outside the
+package names.
 """
 
 from __future__ import annotations
@@ -11,8 +14,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 
-from incident_events import ActionTaken, IncidentEvent, VerdictReached
 from mitigation_contract import TakenAction
+
+from incident_events.mitigation import ActionTaken, VerdictReached
+from incident_events.stream import IncidentEvent
 
 
 def when_it_was_taken(taken_action: TakenAction, account: Sequence[IncidentEvent]) -> datetime:
@@ -22,9 +27,7 @@ def when_it_was_taken(taken_action: TakenAction, account: Sequence[IncidentEvent
     The announcement rather than the row, because the row is a claim written
     before anything happens - before even the agent taking the action is called
     in - and dated by it the action comes before the agent that took it. The
-    last announcement, because a walk resumed after announcing an action and
-    before taking it announces it again, and the second is the one it was taken
-    by.
+    last announcement, where an account holds more than one.
 
     An attempt that ended before its write is announced by nothing - the
     announcement is made only once a change is - so its verdict saying it was

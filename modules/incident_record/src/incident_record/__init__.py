@@ -12,8 +12,8 @@ a write-up asks before it reads the record, `waiting` is how
 a walk holds off its next step while a person is asked to confirm - and which
 ending a message asked for the incident still accepts, which whoever offers it
 asks too -
-`tracing` is how any later work on an incident continues the trace its alert
-arrived in, and `dating` is when an action was taken, as every reader says it.
+and `tracing` is how any later work on an incident continues the trace its alert
+arrived in.
 
 A person ending an incident is one path whichever door they said it through:
 `AtAPersonsWord` resolves or withdraws it inside its own trace, and answers
@@ -38,7 +38,9 @@ and where it stands `IncidentStanding` - and each is built on a unit of work its
 and a reader's several questions can be one moment - they are, inside
 `postgres.at_one_moment` - or, where a caller holds only where connections come
 from, over those (`<role>_over`), each call on a connection of its own. A reader
-of the whole incident at once takes `the_snapshot_of` it, every part read once.
+of the whole incident at once takes `the_snapshot_of` it, every part read once,
+and `HistoryOnRecord` answers the Postmortem Writer's port with that and with
+what the incident spent.
 
 `repository` is this package's own: the tables, one module each, which the
 roles read and write. Nothing that ships outside the package imports it - a
@@ -65,7 +67,6 @@ from incident_record.chat_threads import (
     accept_offer,
     the_incident_of_thread,
 )
-from incident_record.dating import when_it_was_taken
 from incident_record.ending import (
     EndedByAPerson,
     IsStillWanted,
@@ -82,6 +83,7 @@ from incident_record.following import (
     has_passed,
     place_for,
 )
+from incident_record.history import HistoryOnRecord
 from incident_record.incident import Incident, IncidentStanding
 from incident_record.incident_conversation import (
     IncidentConversation,
@@ -116,7 +118,7 @@ from incident_record.repository.runs import ChangeInFlight, Run
 from incident_record.repository.taken_actions import NoLongerOpen
 from incident_record.resolution import resolve_incident
 from incident_record.run_queue import RunQueue, run_queue_on
-from incident_record.snapshot import IncidentSnapshot, the_snapshot_of
+from incident_record.snapshot import the_snapshot_of
 from incident_record.tracing import inside_the_incidents_trace
 from incident_record.waiting import (
     WaitForPeople,
@@ -137,11 +139,11 @@ __all__ = [
     "CurrentIncidentUnreadable",
     "EndedAsSaid",
     "EndedByAPerson",
+    "HistoryOnRecord",
     "Incident",
     "IncidentConversation",
     "IncidentNames",
     "IncidentReads",
-    "IncidentSnapshot",
     "IncidentStanding",
     "IncidentsOnShow",
     "IsStillWanted",
@@ -194,7 +196,6 @@ __all__ = [
     "the_walks_writes_on",
     "waiting_for_people_via",
     "wanted_until_a_person_ends_it",
-    "when_it_was_taken",
     "withdraw_incident",
     "within_step"
 ]

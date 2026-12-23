@@ -50,9 +50,7 @@ from mitigation_contract import (
 )
 from postgres import Connections, unit_of_work
 from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
-from postmortem_writing import said_off_the_page
-
-from orchestrator.gathering import what_became_of
+from postmortem_writing import said_off_the_page, what_became_of
 
 
 class Records:
@@ -67,8 +65,9 @@ class Records:
     a pool while Argus is running, a single connection in a script.
 
     A connection per method, which is what lets a node ask one question without
-    holding anything open between them - and also why `gather_evidence` is not
-    here. Its reads of one incident are one answer, taken on one connection
+    holding anything open between them - and also why the read a postmortem is
+    written from is not here (`incident_record.HistoryOnRecord`). Its reads of
+    one incident are one answer, taken on one connection
     held at one moment (`postgres.at_one_moment`) so that they describe the
     same incident; through this object they would be a connection and a moment
     each, which is a worse account of an incident for the sake of one idiom.

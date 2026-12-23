@@ -10,11 +10,14 @@ requires-python = ">=3.14"
 # contracts whose values a section carries: the evidence's, the
 # investigation's, the mitigation's, the fix's and the conversation's - a shape
 # kept inside the writer would be one every reader installs an agent to read.
+# And the events, which the incident a postmortem is written from holds the
+# account in.
 dependencies = [
     "argus-core",
     "argus-conversation_contract",
     "argus-evidence_contract",
     "argus-fix_contract",
+    "argus-incident_events",
     "argus-investigation_contract",
     "argus-mitigation_contract",
     "pydantic>=2.0",
@@ -34,6 +37,7 @@ argus-core = { workspace = true }
 argus-conversation_contract = { workspace = true }
 argus-evidence_contract = { workspace = true }
 argus-fix_contract = { workspace = true }
+argus-incident_events = { workspace = true }
 argus-investigation_contract = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 argus-argus_testkit = { workspace = true }

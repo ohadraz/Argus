@@ -3,9 +3,11 @@
 The writer that produces a `PostmortemDocument`, the record that keeps one, the
 walk that carries it and the renderers that show it all have to agree about its
 shape, and a shape kept inside the writer is one the others install an agent to
-read. So it lives here, knowing only the kernel and `mitigation_contract`: the
-document, its sections, and the executive synopsis, whose minutes by title are
-the document's. A caller names this package and nothing under it.
+read. So it lives here, knowing only the kernel, the events and the contracts its
+parts carry values of: the document, its sections, and the executive synopsis,
+whose minutes by title are the document's. And what one is written from, for the
+same reason: the incident read whole (`IncidentSnapshot`), which the record builds
+and the writer reads. A caller names this package and nothing under it.
 """
 
 from postmortem_contract.document import (
@@ -53,6 +55,7 @@ from postmortem_contract.sections import (
     accounted_for,
     within_what_was_accounted_for,
 )
+from postmortem_contract.snapshot import IncidentSnapshot
 from postmortem_contract.synopsis import (
     ExecutiveSynopsis,
     ExecutiveSynopsisDocument,
@@ -83,6 +86,7 @@ __all__ = [
     "HypothesisConsidered",
     "Impact",
     "ImpactExtent",
+    "IncidentSnapshot",
     "LatencyHarm",
     "Lessons",
     "LogsInTheGap",

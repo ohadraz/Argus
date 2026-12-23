@@ -26,6 +26,7 @@ from core.replay import Recorder, Replay, receipted
 from core.replay import nobody as records_nothing
 from evidence_contract import ChangeEvent, FlagChange, ServiceDependency
 from incident_events import (
+    ASKING_THE_FLAG_PROVIDER,
     Actor,
     AgentInvoked,
     AlarmDisproven,
@@ -65,12 +66,6 @@ from orchestrator.walk.routes import ESCALATED_ROUTE, FIXING_ROUTE, MITIGATING_R
 from orchestrator.walk.state import Disproven, IncidentState, NothingWorthTrying
 
 _logger = logging.getLogger(__name__)
-
-# What the walk says it asked for when the flag provider would not answer. Public
-# because no request is published before the flags are read, so this is how
-# whoever reads the account tells a history asked for and never answered from
-# one nobody asked for.
-ASKING_THE_FLAG_PROVIDER: Final = "what the flag provider recorded changing"
 
 # The read tier's name for the register, and the name it asks the service by -
 # what the round's own read of it is filed under (spec §4 principle 6).

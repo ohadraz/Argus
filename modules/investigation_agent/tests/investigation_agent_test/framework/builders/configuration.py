@@ -24,7 +24,7 @@ A_LOG_CEILING_IN_MINUTES = 180
 A_LOG_CEILING_IN_CHARACTERS = 60_000
 A_CHANGE_LOOKBACK_IN_MINUTES = 1440
 # The span metrics are summarised over: wider than the log ceiling, as the
-# kernel's settings insist, and otherwise nothing an investigation reads.
+# evidence windows insist, and otherwise nothing an investigation reads.
 A_METRICS_WINDOW_IN_MINUTES = 360
 
 # How often the metrics are read again while the alert's own minute is missing,

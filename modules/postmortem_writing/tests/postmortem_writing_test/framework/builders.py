@@ -23,7 +23,7 @@ from agent_runtime import FlaggedClaim, LLMClient, ToolCall, ToolDefinition, Tra
 from anomaly import AnomalyThresholds
 from argus_testkit import Kept
 from conversation_contract import Meaning, ThreadMessage, Weighing
-from core.models import a_chat_message
+from core.models import Alert, IncidentStatus, RecordedReference, a_chat_message
 from evidence_contract import (
     AlertRuleStanding,
     ChangeEvent,
@@ -42,9 +42,10 @@ from incident_cost import (
     RateTable,
     Revenue,
 )
-from investigation_contract import ChannelReading
-from mitigation_contract import ActionProgress, Verdict
-from postmortem_contract import PostmortemDocument, TimelineEntry
+from incident_events import AlertAcknowledged, IncidentEvent, StatusChanged
+from investigation_contract import ChannelReading, Hypothesis
+from mitigation_contract import ActionProgress, TakenAction, Verdict
+from postmortem_contract import IncidentSnapshot, PostmortemDocument, TimelineEntry
 from postmortem_writing import (
     ActionRecord,
     CandidateRecord,
@@ -171,6 +172,91 @@ DONT_CARE_TABLE = RateTable(base=SOME_CURRENCY, on=DONT_CARE_RATE_DATE, per_unit
 # that - which a `None`-means-default cannot express, and which is the one
 # distinction these tests are about.
 NOBODY_RESPONDED = EngagementAnswer(minutes=0, responders=0)
+
+# How long after a moment is written on the incident's record the account says
+# it. The two are written one after the other, so they never share an instant -
+# and a case reading the one where it should read the other can be told.
+UNTIL_ITS_LINE_IS_SAID = timedelta(milliseconds=5)
+
+
+def an_alert(service: str = "io-shop",
+             alert_name: str = "HighErrorRate",
+             rule: str | None = None,
+             summary: str | None = None,
+             started_at: datetime | None = None,
+             stated_onset: datetime | None = None) -> Alert:
+    """The alert an incident was opened on - naming no rule, saying nothing it
+    found and dating nothing, unless a test says so."""
+    return Alert(service=service,
+                 alert_name=alert_name,
+                 rule=rule,
+                 summary=summary,
+                 started_at=started_at,
+                 stated_onset=stated_onset)
+
+
+def an_incident_snapshot(alert: Alert | None = None,
+                         status: IncidentStatus = IncidentStatus.ACKNOWLEDGED,
+                         created_at: datetime = STARTED_AT,
+                         ended_at: datetime | None = None,
+                         account: list[IncidentEvent] | None = None,
+                         candidates: list[Hypothesis] | None = None,
+                         actions: list[TakenAction] | None = None,
+                         leads: list[ThreadMessage] | None = None,
+                         chat_thread: RecordedReference | None = None) -> IncidentSnapshot:
+    """One incident as its record is read, still being worked - just opened,
+    with nothing on the record but its own row, unless a test says what else is."""
+    return IncidentSnapshot(
+        alert=alert if alert is not None else an_alert(),
+        status=status,
+        created_at=created_at,
+        ended_at=ended_at,
+        account=account if account is not None else [],
+        candidates=candidates if candidates is not None else [],
+        actions=actions if actions is not None else [],
+        leads=leads if leads is not None else [],
+        chat_thread=chat_thread
+    )
+
+
+def an_ended_incident(alert: Alert | None = None,
+                      status: IncidentStatus = IncidentStatus.RESOLVED,
+                      created_at: datetime = STARTED_AT,
+                      ended_at: datetime = ENDED_AT,
+                      account: list[IncidentEvent] | None = None,
+                      candidates: list[Hypothesis] | None = None,
+                      actions: list[TakenAction] | None = None,
+                      leads: list[ThreadMessage] | None = None,
+                      chat_thread: RecordedReference | None = None,
+                      *, followed_by: Sequence[IncidentEvent] = ()) -> IncidentSnapshot:
+    """One incident as its record is read, ended as `status` - resolved, unless
+    a test says otherwise.
+
+    Its account opens on the alert and closes on the move that ended it, unless
+    a test gives the whole of it: the document is written from the account, and
+    an incident whose story says nothing is one it has nothing to read.
+    `followed_by` is what the account says after that, for a test that is about
+    one event and not about where it fell among the others.
+    """
+    opened_on = alert if alert is not None else an_alert()
+    told = account if account is not None else [
+        AlertAcknowledged(incident_id=DONT_CARE_INCIDENT_ID,
+                          alert=opened_on,
+                          at=created_at + UNTIL_ITS_LINE_IS_SAID),
+        StatusChanged(incident_id=DONT_CARE_INCIDENT_ID,
+                      to_status=status,
+                      at=ended_at + UNTIL_ITS_LINE_IS_SAID)
+    ]
+
+    return an_incident_snapshot(alert=opened_on,
+                                status=status,
+                                created_at=created_at,
+                                ended_at=ended_at,
+                                account=[*told, *followed_by],
+                                candidates=candidates,
+                                actions=actions,
+                                leads=leads,
+                                chat_thread=chat_thread)
 
 
 def an_evidence_bundle(started_at: datetime = STARTED_AT,

@@ -13,15 +13,11 @@ import pytest
 from argus_testkit import Assertion, Scenario, calling, the_answer_was
 from core.models import CHAT_THREAD, Alert, Reference
 from incident_events import Actor, AgentInvoked
-from incident_record import (
-    IncidentSnapshot,
-    incident_names_on,
-    incident_reads_on,
-    the_snapshot_of,
-)
+from incident_record import incident_names_on, incident_reads_on, the_snapshot_of
 from incident_record.repository import events, hypotheses
 from investigation_contract import FailureMode, Hypothesis
 from postgres import connect_from_env
+from postmortem_contract import IncidentSnapshot
 
 from incident_record_test.framework.builders import an_incident_created_for
 
@@ -101,7 +97,10 @@ def _each_part_is_as_read_on(conn: psycopg.Connection,
         incident = reads.incident(incident_id)
         thread = incident_names_on(conn).first_of_kind(incident_id, CHAT_THREAD)
         expected = None if incident is None else IncidentSnapshot(
-            incident=incident,
+            alert=incident.alert,
+            status=incident.status,
+            created_at=incident.created_at,
+            ended_at=incident.ended_at,
             account=reads.account(incident_id),
             candidates=reads.candidates(incident_id),
             actions=reads.actions(incident_id),

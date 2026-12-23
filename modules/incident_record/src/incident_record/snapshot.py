@@ -2,44 +2,21 @@
 
 A reader that composes one answer of the whole incident - the postmortem's
 evidence - reads its row, its account, its candidates, its actions, its leads and
-its thread together. Read part by part as each is wanted, the account alone was
-read ten times for one postmortem, and two reads of it could disagree.
+its thread together. Read part by part as each is wanted, two reads of the
+account could disagree.
 
-Here, in the context that owns it, rather than in `core.models`, which holds only
-the types every context names - and since it holds the account's events, and
-`incident_events` imports `core.models`, a snapshot there would close a cycle. Its
-readers depend on this package already.
+What is read is `postmortem_contract.IncidentSnapshot`, the shape its reader
+installs; reading it is here, in the context that owns the rows.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from conversation_contract import ThreadMessage
-from core.models import CHAT_THREAD, RecordedReference
-from incident_events import IncidentEvent
-from investigation_contract import Hypothesis
-from mitigation_contract import TakenAction
+from core.models import CHAT_THREAD
 from postgres import UnitOfWork
+from postmortem_contract import IncidentSnapshot
 
-from incident_record.incident import Incident
 from incident_record.incident_names import incident_names_on
 from incident_record.incident_reads import incident_reads_on
-
-
-@dataclass(frozen=True)
-class IncidentSnapshot:
-    """Everything one incident left behind, each part read once.
-
-    `chat_thread` is the first thread a chat platform accepted a post of Argus's
-    about the incident in, and when - `None` where none was.
-    """
-    incident: Incident
-    account: list[IncidentEvent]
-    candidates: list[Hypothesis]
-    actions: list[TakenAction]
-    leads: list[ThreadMessage]
-    chat_thread: RecordedReference | None
 
 
 def the_snapshot_of(work: UnitOfWork, incident_id: str) -> IncidentSnapshot | None:
@@ -55,7 +32,10 @@ def the_snapshot_of(work: UnitOfWork, incident_id: str) -> IncidentSnapshot | No
         return None
 
     return IncidentSnapshot(
-        incident=incident,
+        alert=incident.alert,
+        status=incident.status,
+        created_at=incident.created_at,
+        ended_at=incident.ended_at,
         account=reads.account(incident_id),
         candidates=reads.candidates(incident_id),
         actions=reads.actions(incident_id),

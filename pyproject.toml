@@ -350,21 +350,24 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "postmortem_contract is what a postmortem says and knows only the kernel and the contracts its sections carry"
+name = "postmortem_contract is what a postmortem says and is written from, and knows only the kernel, the events and the contracts its sections carry"
 type = "forbidden"
 source_modules = ["postmortem_contract"]
 forbidden_modules = ["*"]
 # The writer that produces a postmortem installs this, and so does every reader
 # of one - the record, the walk, the renderers, the page - so whatever it
-# imports all of them install. The kernel by its own name and the contracts, for
-# the values a section names - a verdict, a change, a lead's weighing - and
-# nothing else: the writer here would be an agent the page installed to show a
+# imports all of them install. The kernel and its models, and the contracts, for
+# the values a section names - a verdict, a change, a lead's weighing - the
+# events, for the account the incident it is written from holds, and nothing
+# else: the writer here would be an agent the page installed to show a
 # document.
 ignore_imports = [
     "postmortem_contract.** -> core",
+    "postmortem_contract.** -> core.models",
     "postmortem_contract.** -> conversation_contract",
     "postmortem_contract.** -> evidence_contract",
     "postmortem_contract.** -> fix_contract",
+    "postmortem_contract.** -> incident_events",
     "postmortem_contract.** -> investigation_contract",
     "postmortem_contract.** -> mitigation_contract",
 ]

@@ -13,8 +13,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import new_id
-from incident_events import ActionTaken, IncidentEvent, VerdictReached
-from incident_record import when_it_was_taken
+from incident_events import ActionTaken, IncidentEvent, VerdictReached, when_it_was_taken
 from mitigation_contract import ActionProgress, FlagUndo, TakenAction, Verdict
 
 SOME_CLAIM = datetime(2026, 10, 26, 18, 4, 48, 597000, tzinfo=UTC)
@@ -43,20 +42,19 @@ def test_an_announced_action_is_dated_by_its_announcement() -> None:
 
 @pytest.mark.unit
 def test_an_action_announced_twice_is_dated_by_the_last_announcement() -> None:
-    # A walk resumed after announcing an action and before taking it announces
-    # it again, and the second is the one it was taken by.
-    the_resumed_announcement = SOME_CLAIM + timedelta(minutes=3)
+    # Where an account holds more than one, the last is the one read.
+    the_last_announcement = SOME_CLAIM + timedelta(minutes=3)
 
     Scenario() \
         .given(
             two_announcements := [_announced(SOME_CANDIDATE, SOME_CLAIM + timedelta(seconds=1)),
-                                  _announced(SOME_CANDIDATE, the_resumed_announcement)]
+                                  _announced(SOME_CANDIDATE, the_last_announcement)]
         ) \
         .when(
             lambda: when_it_was_taken(_claimed(SOME_CANDIDATE), two_announcements)
         ) \
         .then(
-            the_answer_was(the_resumed_announcement)
+            the_answer_was(the_last_announcement)
         )
 
 

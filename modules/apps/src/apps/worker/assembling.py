@@ -44,6 +44,7 @@ from incident_memory.settings import IncidentMemorySettings
 from incident_record import (
     CHAT_RELAY,
     AttemptsOnRecord,
+    HistoryOnRecord,
     calls_into,
     ended_by_a_person_via,
     events_into,
@@ -76,7 +77,7 @@ from narration import ArgusAddressSettings
 from oncall_source.pagerduty_adapter import pagerduty_from
 from oncall_source.pagerduty_settings import PagerDutySettings
 from orchestrator.first_told import waiting_to_have_told
-from orchestrator.gathering import write_postmortem_for, write_synopsis_for
+from orchestrator.gathering import write_synopsis_for
 from orchestrator.records import Records
 from orchestrator.sources import CostSettings, the_real_sources
 from orchestrator.walk.collaborators import Collaborators
@@ -84,7 +85,13 @@ from orchestrator.walk.ports import RecallSimilar
 from pay_band_source.bamboohr_adapter import pay_bands
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from postgres import Connections
-from postmortem_writing import PostmortemSettings, Sources, judge_policy, postmortem_policy
+from postmortem_writing import (
+    PostmortemSettings,
+    Sources,
+    judge_policy,
+    postmortem_policy,
+    write_postmortem_for,
+)
 from read_mcp_client import ReadTier
 from revenue_source.stripe_adapter import charges_between
 from revenue_source.stripe_settings import StripeSettings
@@ -516,7 +523,7 @@ def against(connections: Connections,
         remember_incident=records.memory,
         write_postmortem=partial(
             write_postmortem_for,
-            connections=connections,
+            history=HistoryOnRecord(connections),
             sources=sources,
             # The postmortem's own model and effort, bound here because
             # this is where an agent is assembled. It is the cheapest of
