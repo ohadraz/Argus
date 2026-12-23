@@ -36,8 +36,8 @@ from argus_testkit import (
     calling,
     the_answer_was,
 )
-from core import DatabaseSettings, get_settings
 from postgres import (
+    DatabaseSettings,
     SchemaNotApplied,
     SchemaPresent,
     apply_schema,
@@ -212,7 +212,7 @@ def _the_place_kept_for(reader: str, is_still: int) -> Assertion[object]:
 
 
 def _asked_on_a_connection_handing_out_rows_by_name() -> bool:
-    with connect(DatabaseSettings.of(get_settings()),
+    with connect(DatabaseSettings(),
                  connection={"row_factory": dict_row}) as conn:
         return schema_is_present(conn)
 

@@ -270,6 +270,7 @@ def _indexed(store: QdrantIndex,
     index_repository(
         sha,
         settings=some_build_settings(),
+        service_source_paths=SOME_DIRECTORY,
         work=records,
         store=store,
         embed=embed or _an_embedder(),
@@ -383,7 +384,7 @@ def _the_recorded_commit_is(records: psycopg.Connection,
     """The commit on record for the recipe the pass was built with - the only
     mark a later pass with the same settings reads."""
     def the_recorded_commit_is(_: object) -> bool:
-        found = get(records, SOME_REPOSITORY, some_build_settings().recipe)
+        found = get(records, SOME_REPOSITORY, some_build_settings().recipe(SOME_DIRECTORY))
         indexed = found.indexed_sha if found else None
 
         if indexed != expected:

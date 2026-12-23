@@ -20,12 +20,12 @@ import httpx2
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
-from core import get_settings
 from core.embedding import collection_for
 from core.models import IncidentStatus
 from embedding_fastembed import an_embedder
 from incident_events import SimilarIncidentsRecalled
 from incident_memory.recalling import recalled
+from incident_memory.settings import IncidentMemorySettings
 from incident_record.repository import events
 from mitigation_contract import Verdict
 from vector_store_qdrant import the_search_at
@@ -132,7 +132,7 @@ def _it_was_remembered_as_having_tried(
     """
     def assertion(response: httpx2.Response) -> bool:
         incident_id = incident_id_from(response)
-        settings = get_settings()
+        settings = IncidentMemorySettings()
 
         with the_search_at(QdrantSettings().qdrant_url,
                            collection_for(settings.incident_memory_collection,

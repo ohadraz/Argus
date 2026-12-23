@@ -31,7 +31,7 @@ import psycopg
 import pytest
 from agent_runtime import ModelProvider
 from apps.worker.assembling import (
-    IncidentMemorySettings,
+    Configuration,
     Models,
     Vendors,
     against,
@@ -50,10 +50,12 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from codefix_agent import explanation_judge_policy
-from core import Holding, Settings, get_settings
+from codefix_agent import FixSettings, explanation_judge_policy
+from core import DeclaredSettings, Holding
 from core.models import ModelPolicy, Reasoning
 from incident_memory.records import RememberedIncident
+from incident_memory.settings import IncidentMemorySettings
+from investigation_agent import InvestigationSettings
 from llm_anthropic import AnthropicProvider, AnthropicSettings, context_window_of
 from orchestrator.walk.collaborators import Collaborators
 from postgres import Connections
@@ -119,7 +121,7 @@ def test_assembling_the_collaborators_opens_no_connection() -> None:
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=get_settings(),
+                              settings=Configuration.read(),
                               vendors=Vendors.read(),
                               models=_models_that_must_not_be_asked())) \
         .then(_every_collaborator_was_supplied())
@@ -140,7 +142,7 @@ def test_taking_an_action_is_bound_with_every_tool_it_needs() -> None:
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=get_settings(),
+                              settings=Configuration.read(),
                               vendors=Vendors.read(),
                               models=_models_that_must_not_be_asked())) \
         .then(all_of(
@@ -163,7 +165,7 @@ def test_the_deploy_history_is_bound_with_everything_but_the_question() -> None:
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=get_settings(),
+                              settings=Configuration.read(),
                               vendors=Vendors.read(),
                               models=_models_that_must_not_be_asked())) \
         .then(
@@ -184,7 +186,7 @@ def test_the_investigation_is_bound_with_every_channel_it_reads() -> None:
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=get_settings(),
+                              settings=Configuration.read(),
                               vendors=Vendors.read(),
                               models=_models_that_must_not_be_asked())) \
         .then(
@@ -207,7 +209,7 @@ def test_the_investigators_change_channel_asks_each_tier_for_the_history_it_keep
         .when(
             lambda: _the_changes_read_through(
                 against(_connections_that_must_not_be_opened(), read, write,
-                        None, Holding(), settings=get_settings(), vendors=Vendors.read(),
+                        None, Holding(), settings=Configuration.read(), vendors=Vendors.read(),
                         models=_models_that_must_not_be_asked())
             )
         ) \
@@ -224,7 +226,7 @@ def test_the_postmortem_is_written_by_a_model_given_its_brief() -> None:
     # would write every postmortem from the incident alone. The write-up would
     # still arrive in the right shape and read well, which is why nothing
     # downstream of here would notice.
-    settings = get_settings()
+    settings = Configuration.read()
     vendors = Vendors.read()
 
     Scenario() \
@@ -240,7 +242,7 @@ def test_the_postmortem_is_written_by_a_model_given_its_brief() -> None:
         .then(
             _the_postmortem_is_asked_under(
                 postmortem_policy(vendors.model_settings.postmortem_model,
-                                  settings.postmortem_effort))
+                                  settings.postmortem.postmortem_effort))
         )
 
 
@@ -271,7 +273,8 @@ def test_both_writers_are_read_by_the_grounding_judge_under_the_judges_model_and
         .then(
             _read_by_the_grounding_judge_under(
                 writer,
-                judge_policy(vendors.model_settings.judge_model, settings.judge_effort),
+                judge_policy(vendors.model_settings.judge_model,
+                             settings.postmortem.judge_effort),
                 models.grounding_judge)
         )
 
@@ -303,7 +306,7 @@ def test_code_fix_s_explanation_is_judged_through_the_agents_provider_under_its_
         .then(
             _the_explanation_judged_under(
                 explanation_judge_policy(vendors.model_settings.judge_model,
-                                         settings.judge_effort),
+                                         settings.postmortem.judge_effort),
                 models.agents)
         )
 
@@ -326,7 +329,7 @@ def test_every_agent_is_answered_by_the_provider_the_process_chose(agent: str) -
                               _a_write_tier_that_must_not_be_reached(),
                               None,
                               Holding(),
-                              settings=get_settings(),
+                              settings=Configuration.read(),
                               vendors=Vendors.read(),
                               models=models)) \
         .then(
@@ -364,7 +367,7 @@ def test_a_process_that_searches_no_memory_still_files_what_was_tried() -> None:
                                      _a_write_tier_that_must_not_be_reached(),
                                      None,
                                      Holding(),
-                                     settings=get_settings(),
+                                     settings=Configuration.read(),
                                      vendors=Vendors.read(),
                                      models=_models_that_must_not_be_asked())
         ) \
@@ -386,7 +389,7 @@ def test_the_action_a_walk_acts_for_is_held_by_the_process_holding_its_run() -> 
                                      _a_write_tier_that_must_not_be_reached(),
                                      None,
                                      holding,
-                                     settings=get_settings(),
+                                     settings=Configuration.read(),
                                      vendors=Vendors.read(),
                                      models=_models_that_must_not_be_asked())
         ) \
@@ -404,9 +407,7 @@ def test_a_process_that_keeps_no_memory_says_so_when_it_starts(
     Scenario() \
         .given(
             calling(lambda: caplog.set_level(logging.INFO)),
-            settings_keeping_no_memory := IncidentMemorySettings.of(
-                get_settings().model_copy(update={"incident_memory_enabled": False})
-            )
+            settings_keeping_no_memory := IncidentMemorySettings(incident_memory_enabled=False)
         ) \
         .when(lambda: _what_is_held_inside(the_store_for(settings_keeping_no_memory))) \
         .then(
@@ -416,12 +417,13 @@ def test_a_process_that_keeps_no_memory_says_so_when_it_starts(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("bound", "model"), [
-    pytest.param("investigation_max_tokens", "investigation_model", id="investigation"),
-    pytest.param("codefix_max_tokens", "codefix_model", id="codefix")
+@pytest.mark.parametrize(("declared_by", "bound", "model"), [
+    pytest.param("investigation", "investigation_max_tokens", "investigation_model",
+                 id="investigation"),
+    pytest.param("fixes", "codefix_max_tokens", "codefix_model", id="codefix")
 ])
 def test_a_token_bound_reaching_past_its_models_window_is_refused_as_the_process_starts(
-    bound: str, model: str
+    declared_by: str, bound: str, model: str
 ) -> None:
     # The bound keeps each request inside the model's window only while it fits
     # there with the answer's room on top - so a bound of the whole window leaves
@@ -429,10 +431,16 @@ def test_a_token_bound_reaching_past_its_models_window_is_refused_as_the_process
     # place a deployment would learn it is a request refused mid-incident.
     models = Vendors.read().model_settings
     the_model = getattr(models, model)
-    settings = get_settings().model_copy(update={bound: context_window_of(the_model)})
+    as_read = Configuration.read()
+    settings = replace(as_read, **{
+        declared_by: getattr(as_read, declared_by).model_copy(
+            update={bound: context_window_of(the_model)})
+    })
 
     Scenario() \
-        .when(attempting(lambda: bounds_within_their_windows(settings, models))) \
+        .when(attempting(lambda: bounds_within_their_windows(settings.investigation,
+                                                             settings.fixes,
+                                                             models))) \
         .then(
             all_of(
                 an_error_was_raised(ValueError),
@@ -447,18 +455,16 @@ def test_the_token_bounds_a_deployment_is_given_by_default_fit_their_models_wind
     # ships with would stop every worker from starting, for nothing anybody set.
     # The declared defaults, not the settings as read, which this machine's
     # environment may set.
-    settings_by_default = get_settings().model_copy(update={
-        field: Settings.model_fields[field].default
-        for field in ("investigation_max_tokens", "codefix_max_tokens",
-                      "codefix_max_output_tokens")
-    })
+    investigation_by_default = InvestigationSettings.model_construct()
+    fixes_by_default = FixSettings.model_construct()
     models_by_default = Vendors.read().model_settings.model_copy(update={
         field: AnthropicSettings.model_fields[field].default
         for field in ("investigation_model", "codefix_model")
     })
 
     Scenario() \
-        .when(attempting(lambda: bounds_within_their_windows(settings_by_default,
+        .when(attempting(lambda: bounds_within_their_windows(investigation_by_default,
+                                                             fixes_by_default,
                                                              models_by_default))) \
         .then(_nothing_was_refused())
 
@@ -488,14 +494,23 @@ def _vendors_reaching_two_addresses() -> Vendors:
     }))
 
 
-def _settings_with_the_judges_effort_alone() -> Settings:
+def _settings_with_the_judges_effort_alone() -> Configuration:
     """The process's settings, with the judges asked at an effort no other
-    agent is asked at."""
-    settings = get_settings()
+    agent is asked at - whichever module declares each effort."""
+    settings = Configuration.read()
 
-    return settings.model_copy(update={
+    return replace(settings, **{
+        part.name: _with_the_judges_effort_alone(getattr(settings, part.name))
+        for part in dataclasses.fields(settings)
+    })
+
+
+def _with_the_judges_effort_alone[S: DeclaredSettings](declared: S) -> S:
+    """One module's settings, with the judges' effort at the judges' alone and
+    every other effort it declares at another."""
+    return declared.model_copy(update={
         field: THE_JUDGES_EFFORT if field == "judge_effort" else EVERY_OTHER_EFFORT
-        for field in Settings.model_fields if field.endswith("_effort")
+        for field in type(declared).model_fields if field.endswith("_effort")
     })
 
 

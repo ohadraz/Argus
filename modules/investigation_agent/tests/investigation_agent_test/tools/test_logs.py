@@ -20,7 +20,7 @@ from unittest.mock import Mock, call, create_autospec
 import pytest
 from agent_runtime import RETRIEVED_TAG, ToolCall, ToolDefinition, ToolResult
 from argus_testkit import Assertion, Scenario, all_of, calling
-from core import get_settings, parse_iso, to_iso
+from core import parse_iso, to_iso
 from incident_events import IncidentEvent, LogsRetrieved, Narrator, RetrievalRequested
 from investigation_agent.retrieval import LogFetcher
 from investigation_agent.tools import LOGS_TOOL
@@ -30,6 +30,9 @@ from investigation_agent.tools.results import Served
 from investigation_agent_test.framework.assertions.tool_results import the_result_failed
 from investigation_agent_test.framework.builders.configuration import (
     A_LOG_CEILING_IN_MINUTES,
+    A_LOOKAHEAD_IN_MINUTES,
+    A_LOOKBACK_IN_MINUTES,
+    some_evidence_windows,
     some_investigation_settings,
 )
 from investigation_agent_test.framework.builders.dispatcher import (
@@ -109,7 +112,7 @@ def test_a_log_call_naming_no_window_reads_from_before_the_onset_to_the_alert() 
     some_fetch_logs = create_autospec(LogFetcher, instance=True, return_value=[])
     the_default_start = to_iso(
         parse_iso(AN_ONSET)
-        - timedelta(minutes=get_settings().log_initial_lookback_minutes)
+        - timedelta(minutes=A_LOOKBACK_IN_MINUTES)
     )
 
     Scenario() \
@@ -133,11 +136,11 @@ def test_a_log_call_reads_past_the_onset_when_the_alert_says_no_time() -> None:
     some_fetch_logs = create_autospec(LogFetcher, instance=True, return_value=[])
     the_default_start = to_iso(
         parse_iso(AN_ONSET)
-        - timedelta(minutes=get_settings().log_initial_lookback_minutes)
+        - timedelta(minutes=A_LOOKBACK_IN_MINUTES)
     )
     the_default_end = to_iso(
         parse_iso(AN_ONSET)
-        + timedelta(minutes=get_settings().log_initial_lookahead_minutes)
+        + timedelta(minutes=A_LOOKAHEAD_IN_MINUTES)
     )
 
     Scenario() \
@@ -190,11 +193,11 @@ def test_a_window_wider_than_the_maximum_is_clamped_and_said_to_be() -> None:
     a_window_end = AN_ALERT_TIME
     a_window_start_beyond_the_maximum = to_iso(
         parse_iso(a_window_end)
-        - timedelta(minutes=get_settings().log_max_window_minutes * 2)
+        - timedelta(minutes=A_LOG_CEILING_IN_MINUTES * 2)
     )
     the_earliest_affordable_start = to_iso(
         parse_iso(a_window_end)
-        - timedelta(minutes=get_settings().log_max_window_minutes)
+        - timedelta(minutes=A_LOG_CEILING_IN_MINUTES)
     )
 
     Scenario() \
@@ -244,7 +247,8 @@ def test_a_window_longer_than_one_read_shows_its_last_lines_and_says_how_many_we
                 Narrator(SOME_INCIDENT, published.append),
                 some_investigation_settings(
                     log_ceiling_characters=a_ceiling_holding_the_last_few
-                )
+                ),
+                some_evidence_windows()
             )
         ) \
         .then(all_of(
@@ -277,7 +281,8 @@ def test_argus_lines_about_a_read_come_before_the_fence_and_only_the_service_s_i
                 Narrator(SOME_INCIDENT),
                 some_investigation_settings(
                     log_ceiling_characters=a_ceiling_holding_the_last_few
-                )
+                ),
+                some_evidence_windows()
             )
         ) \
         .then(all_of(
@@ -302,7 +307,8 @@ def test_a_window_the_service_logged_nothing_in_is_said_in_argus_words_alone() -
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT),
-                some_investigation_settings()
+                some_investigation_settings(),
+                some_evidence_windows()
             )
         ) \
         .then(
@@ -325,7 +331,8 @@ def test_a_window_of_exactly_one_read_is_shown_whole_with_nothing_said_left_out(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
-                some_investigation_settings(log_ceiling_characters=a_ceiling_holding_all_of_them)
+                some_investigation_settings(log_ceiling_characters=a_ceiling_holding_all_of_them),
+                some_evidence_windows()
             )
         ) \
         .then(all_of(
@@ -353,7 +360,8 @@ def test_a_last_line_longer_than_one_read_is_shown_cut_and_said_to_be() -> None:
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
-                some_investigation_settings(log_ceiling_characters=a_ceiling_one_short_of_it)
+                some_investigation_settings(log_ceiling_characters=a_ceiling_one_short_of_it),
+                some_evidence_windows()
             )
         ) \
         .then(all_of(
@@ -383,7 +391,8 @@ def test_a_window_both_clamped_and_cut_says_the_clamp_first_and_the_cut_next() -
                           window_end=AN_ALERT_TIME),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT),
-                some_investigation_settings(log_ceiling_characters=a_ceiling_holding_one)
+                some_investigation_settings(log_ceiling_characters=a_ceiling_holding_one),
+                some_evidence_windows()
             )
         ) \
         .then(
@@ -454,7 +463,8 @@ def test_a_narrowed_read_says_what_it_was_narrowed_to_before_its_lines() -> None
                           containing=SOME_TEXT_TO_NARROW_BY),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT),
-                some_investigation_settings()
+                some_investigation_settings(),
+                some_evidence_windows()
             )
         ) \
         .then(
@@ -484,7 +494,8 @@ def test_a_narrowed_read_that_matched_no_line_says_no_line_contained_the_text() 
                           containing=SOME_TEXT_TO_NARROW_BY),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT),
-                some_investigation_settings()
+                some_investigation_settings(),
+                some_evidence_windows()
             )
         ) \
         .then(
@@ -510,7 +521,8 @@ def test_a_blank_text_to_narrow_by_is_refused_with_nothing_read_or_said(blank_te
                 a_call_to(LOGS_TOOL, containing=blank_text),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
-                some_investigation_settings()
+                some_investigation_settings(),
+                some_evidence_windows()
             )
         ) \
         .then(
@@ -541,7 +553,8 @@ def test_a_text_to_narrow_by_that_is_not_text_is_refused_with_nothing_read_or_sa
                          arguments={CONTAINING_ARG: not_text}),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
-                some_investigation_settings()
+                some_investigation_settings(),
+                some_evidence_windows()
             )
         ) \
         .then(
@@ -637,7 +650,8 @@ def test_a_narrowed_read_is_published_as_narrowed_when_asked_and_when_read() -> 
                           containing=SOME_TEXT_TO_NARROW_BY),
                 AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
-                some_investigation_settings()
+                some_investigation_settings(),
+                some_evidence_windows()
             )
         ) \
         .then(
@@ -670,7 +684,8 @@ def test_a_narrowed_window_longer_than_one_read_shows_its_last_lines_and_says_ho
                 Narrator(SOME_INCIDENT, published.append),
                 some_investigation_settings(
                     log_ceiling_characters=a_ceiling_holding_the_last_few
-                )
+                ),
+                some_evidence_windows()
             )
         ) \
         .then(all_of(

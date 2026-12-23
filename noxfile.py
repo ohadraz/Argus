@@ -2008,9 +2008,9 @@ def _a_database_of_its_own(project: str, port: str) -> dict[str, str]:
     stops the database an `e2e_replay` is halfway through using.
 
     Both halves of the port, said once. Compose reads `ARGUS_POSTGRES_PORT` for
-    the host side of its mapping and `core.config` reads `DATABASE_PORT`
-    for where to connect, and a session where those two disagree comes up
-    healthy and connects to nothing.
+    the host side of its mapping and `postgres.DatabaseSettings` reads
+    `DATABASE_PORT` for where to connect, and a session where those two
+    disagree comes up healthy and connects to nothing.
     """
     return {
         "COMPOSE_PROJECT_NAME": project,

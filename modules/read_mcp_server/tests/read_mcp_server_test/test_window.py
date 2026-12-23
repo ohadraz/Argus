@@ -17,9 +17,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario
+from core import Settings
 from read_mcp_server.window import (
     ResolvedWindow,
-    RetrievalSettings,
     resolve_log_window,
     resolve_metrics_window,
 )
@@ -41,7 +41,7 @@ SOME_ALERT_TIME = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
 # environment. Every expectation below is arithmetic on these four numbers,
 # and a test that took them from the same configuration the resolver reads
 # would agree with itself whatever either said.
-CONFIGURED_WINDOWS = RetrievalSettings(
+CONFIGURED_WINDOWS = Settings(
     log_initial_lookback_minutes=30,
     log_initial_lookahead_minutes=10,
     log_max_window_minutes=180,

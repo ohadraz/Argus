@@ -24,7 +24,7 @@ they run over. How Argus tells its own changes from everybody else's is not
 here: each change says, as the adapter that read it was able to tell.
 
 `tools.py` is behind the same door rather than a module of its own to import.
-What a caller running the Mitigator has to supply - the settings slice it behaves
+What a caller running the Mitigator has to supply - the settings it behaves
 by, the flag history it reads, whether the walk is still wanted - is named here;
 how those reach the provider is not, and stays inside.
 
@@ -65,6 +65,7 @@ from mitigation.strategies import (
     why_nothing_was_proposed,
 )
 from mitigation.tools import (
+    VERIFICATION_TIMEOUT_SECONDS,
     DeploymentsBetween,
     FlagChangesSince,
     MitigationSettings,
@@ -89,6 +90,7 @@ from mitigation.trying import (
 
 __all__ = [
     "REVERT_FEATURE_FLAG",
+    "VERIFICATION_TIMEOUT_SECONDS",
     "Action",
     "ChangeMade",
     "DeploymentsBetween",

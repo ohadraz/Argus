@@ -29,7 +29,7 @@ from decimal import Decimal
 from functools import partial
 
 from anomaly import AnomalyThresholds
-from core import Settings, to_iso
+from core import DeclaredSettings, to_iso
 from core.models import (
     NOTIFICATION_KEY,
     ON_CALL_INCIDENT,
@@ -45,6 +45,7 @@ from oncall_source.platform import OnCallPlatform
 from pay_band_source import PayBandsRead, PayBandsUnavailable
 from postgres import Connections
 from postmortem_writing import EngagedResponder, EngagementAnswer, NotPaged, Sources
+from pydantic import Field, field_validator
 from read_mcp_client import ReadTier
 from revenue_source import Charges, taken_between
 
@@ -53,11 +54,49 @@ from orchestrator.rates import todays_rates
 logger = logging.getLogger(__name__)
 
 
-def the_real_sources(settings: Settings,
+class CostSettings(DeclaredSettings):
+    """What a postmortem's estimate of the loss is stated in, and the working
+    year a salary is quoted against.
+
+    Declared here because these sources are the one reader - each is handed on
+    inside the money a postmortem is measured with - and the worker, the one
+    process that writes a postmortem, installs this package.
+    """
+
+    # The currency a postmortem states its loss estimate in, and the base every
+    # rate is quoted against. A shop paid in several currencies has no total
+    # until one of them is chosen, and choosing is a business decision rather
+    # than an arithmetic one - so it is configured, and the document discloses
+    # what it converted at to get there. Held lower case, as every currency
+    # Argus compares is spelled (`_a_currency_as_argus_spells_one`).
+    reporting_currency: str = Field(default="usd")
+
+    # How many hours of work a year a salary is quoted against, which is what
+    # turns an annual band into what a minute of it costs. 2080 is the standard
+    # full-time year - 40 hours a week, 52 weeks - and it is configuration
+    # because it is a fact about an organisation's working norms rather than
+    # about this code. Whatever it is set to is stated on the document, since a
+    # figure derived from a divisor is only reproducible with the divisor.
+    working_hours_a_year: float = Field(default=2080.0, gt=0.0)
+
+    @field_validator("reporting_currency")
+    @classmethod
+    def _a_currency_as_argus_spells_one(cls, currency: str) -> str:
+        """The reporting currency lower case, as the revenue source's keys,
+        the rate table and the pay bands spell theirs. Read as written, a
+        deployment that configured "USD" would match none of them: on a day
+        the rates could not be read, its own currency's takings would be
+        stated as nothing."""
+        return currency.lower()
+
+
+def the_real_sources(settings: CostSettings,
                      connections: Connections,
                      read: ReadTier,
                      thresholds: AnomalyThresholds,
                      *,
+                     metrics_window_minutes: int,
+                     metrics_reporting_lag_minutes: int,
                      oncall: OnCallPlatform | None,
                      charges: Charges,
                      published: PublishedRatesRead,
@@ -68,8 +107,11 @@ def the_real_sources(settings: Settings,
     - `charges` the payment provider's listing, `published` the
     rate provider's latest table, `bands` the HR source's - by the process's
     root, which is the one place that names a vendor. What is read off
-    `settings` here is Argus's own: the currency it reports in, the window the
-    read tier serves, the working year.
+    `settings` here is Argus's own: the currency it reports in and the working
+    year. `metrics_window_minutes` is the window the read tier serves, and
+    `metrics_reporting_lag_minutes` how long after a minute ends the metrics
+    source reports it - each declared elsewhere (`core.Settings`,
+    `mitigation.MitigationSettings`) and handed in by the root.
 
     The read tier arrives as the tier somebody already holds, not as an address
     to dial: a postmortem's metrics are one more question asked over the session
@@ -106,9 +148,9 @@ def the_real_sources(settings: Settings,
         ),
         engagement=partial(_who_responded, platform=oncall, connections=connections),
         metrics=partial(_metrics_between, read=read,
-                        served=timedelta(minutes=settings.metrics_window_minutes)),
+                        served=timedelta(minutes=metrics_window_minutes)),
         alert_rule=partial(_the_alert_rule, read=read),
-        metrics_reporting_lag_minutes=settings.metrics_reporting_lag_minutes
+        metrics_reporting_lag_minutes=metrics_reporting_lag_minutes
     )
 
 

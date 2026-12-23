@@ -1961,7 +1961,7 @@ def test_the_leak_whether_thinking_is_sent_back(*, sent_back: bool) -> None:
 # on the channel the configured model takes and filed under it, so its samples
 # pool with that channel's measured ones.
 THE_CHANNEL_THE_NOTICE_GOES_ON = a_notice_channel_for(
-    InvestigationSettings.of(get_settings(), AnthropicSettings()).investigation_model)
+    AnthropicSettings().investigation_model)
 
 
 @pytest.mark.eval
@@ -3732,7 +3732,9 @@ def _the_real_model_investigates_repeatedly(incident: Incident,
             # lead written later is written once per investigation, not once for
             # whichever run asked first.
             leads=_the_thread_of(incident),
-            settings=InvestigationSettings.of(get_settings(), AnthropicSettings()),
+            settings=InvestigationSettings(),
+            windows=get_settings(),
+            model=AnthropicSettings().investigation_model,
             thresholds=the_configured_thresholds(),
             read_tier_tools=what_the_read_tier_offers_the_investigator,
             conversations=tallied,
@@ -3805,7 +3807,9 @@ def _the_real_model_answers_its_last_call(incident: Incident) -> list[LastCalled
             fetch_rollout=_the_rollout_of(incident),
             fetch_placements=_the_placement_of(incident),
             leads=_the_thread_of(incident),
-            settings=InvestigationSettings.of(get_settings(), AnthropicSettings()),
+            settings=InvestigationSettings(),
+            windows=get_settings(),
+            model=AnthropicSettings().investigation_model,
             thresholds=the_configured_thresholds(),
             read_tier_tools=what_the_read_tier_offers_the_investigator,
             conversations=scripted_then_live,
@@ -4010,17 +4014,18 @@ def the_setup_under_test() -> Setup:
     abandons a pool that cost real money. A pool spanning two prompts is worth
     less than no pool, because it reads as evidence.
     """
-    settings = InvestigationSettings.of(get_settings(), AnthropicSettings())
+    settings = InvestigationSettings()
+    windows = get_settings()
     thresholds = the_configured_thresholds()
 
     return Setup(
-        model=settings.investigation_model,
+        model=AnthropicSettings().investigation_model,
         effort=settings.investigation_effort,
         values={
-            "log_initial_lookback_minutes": settings.log_initial_lookback_minutes,
-            "log_initial_lookahead_minutes": settings.log_initial_lookahead_minutes,
-            "log_max_window_minutes": settings.log_max_window_minutes,
-            "change_lookback_minutes": settings.change_lookback_minutes,
+            "log_initial_lookback_minutes": windows.log_initial_lookback_minutes,
+            "log_initial_lookahead_minutes": windows.log_initial_lookahead_minutes,
+            "log_max_window_minutes": windows.log_max_window_minutes,
+            "change_lookback_minutes": windows.change_lookback_minutes,
             "deviations_from_baseline": thresholds.deviations_from_baseline,
             "persistence_minutes": thresholds.persistence_minutes,
             "recovery_fraction_of_the_rise": thresholds.recovery_fraction_of_the_rise
@@ -4056,7 +4061,7 @@ def _the_walk_s_cap() -> int:
     """How many of an answer's candidates the walk tries, read from the setting
     the investigation reads it from (`investigation_max_candidates`) rather than
     restated: a copy here would go on scoring four after the walk tried three."""
-    return get_settings().investigation_max_candidates
+    return InvestigationSettings().investigation_max_candidates
 
 
 def _the_candidates_the_walk_would_try(run: Run) -> list[Hypothesis]:

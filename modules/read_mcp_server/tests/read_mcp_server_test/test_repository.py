@@ -16,10 +16,10 @@ import pytest
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
 from argus_testkit.scenario import Scenario, attempting
 from code_host import CodeHostReads, RepositoryUnreadable
+from core import Settings
 from core.models import CodeOutsideThePatch, CodeUse
 from read_mcp_server.outside_the_patch import code_outside_the_patch
 from read_mcp_server.repository import (
-    RepositoryReadSettings,
     list_repository_files,
     read_code_outside_the_patch,
     search_repository,
@@ -342,14 +342,14 @@ def _the_files_listed_are(paths: list[str]) -> Assertion[Any]:
     return assertion
 
 
-def some_settings(source_paths: str = "") -> RepositoryReadSettings:
-    """The slice this tier scopes source under.
+def some_settings(source_paths: str = "") -> Settings:
+    """The settings this tier scopes source under.
 
     `source_paths` says which directories hold the service itself. Empty is the
     whole repository, which is right whenever the repository is nothing but the
     service.
     """
-    return RepositoryReadSettings(service_source_paths=source_paths)
+    return Settings(service_source_paths=source_paths)
 
 
 def a_code_host_listing(*paths: str) -> Any:

@@ -53,8 +53,9 @@ import httpx2
 import pytest
 from anomaly import find_onset, has_recovered_since
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
-from core import get_settings, utc_now
+from core import utc_now
 from core.models import FailureMode, IncidentStatus, MetricBucket
+from mitigation import MitigationSettings
 
 from tests.e2e.framework.argus import (
     RECORDED_HALF_FINISHED_ROLLOUT,
@@ -124,7 +125,7 @@ ENOUGH_MINUTES_SECONDS = 180
 # bound Mitigation itself waits, because what is under test is whether the rule
 # Argus actually applies refuses it, not a generous reading of that rule.
 AS_LONG_AS_MITIGATION_WOULD_WAIT_SECONDS = int(
-    get_settings().mitigation_verification_timeout_seconds
+    MitigationSettings().mitigation_verification_timeout_seconds
 )
 
 

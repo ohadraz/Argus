@@ -2498,9 +2498,10 @@ def _some_mitigation_settings(reporting_lag_minutes: int = 0) -> MitigationSetti
     """How Mitigation behaves, as this suite sets it.
 
     The lookback is named because the window tests turn on it; the wait is
-    named because the expiry tests do. The cap is named only
-    because the slice requires one - how many attempts a subject is allowed is
-    the gate's question, and nothing taken here ever asks it twice. The
+    named because the expiry tests do. The cap is named only so that it is not
+    read from the environment the suite runs in - how many attempts a subject
+    is allowed is the gate's question, and nothing taken here ever asks it
+    twice. The
     reporting lag is 0 unless a test names it: a source that reports the minute
     in progress, which is what every other case here reads.
     """

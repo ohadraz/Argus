@@ -21,9 +21,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Final, Protocol
 
-from core import SettingsSlice
+from core import Settings
 from core.models import CodeSearch
 from push_source import PushSource
 
@@ -36,28 +37,29 @@ logger = logging.getLogger(__name__)
 BRANCH_REF_PREFIX: Final = "refs/heads/"
 
 
-class PushSettings(SettingsSlice):
-    """What this endpoint is allowed to know: what it watches.
+@dataclass(frozen=True)
+class WatchedRepository:
+    """What this endpoint watches: the repository, `owner/name`, as the push
+    source's settings name it, and the target repository's settings - the branch
+    that is deployed, and whether this deployment keeps an index for a push to
+    be news to.
 
-    No credential that reads or writes a repository, and not even the secret a
-    delivery is verified under - that is the push source's, which is handed a
-    delivery first. Nothing here fetches anything - it is handed what happened
-    and writes one string - and a slice naming a token would be giving the web
-    process a capability it has no use for.
+    Neither is this endpoint's to declare, so both are handed over as their
+    owners declared them, by the web process's root. No credential that reads
+    or writes a repository, and not even the secret a delivery is verified
+    under - that is the push source's, which is handed a delivery first.
+    Nothing here fetches anything - it is handed what happened and writes one
+    string.
 
-    Built by the web process's root from the kernel's settings and the push
-    source's: the repository, `owner/name`, is the one the push source's
-    settings name.
+    Where this deployment keeps no index, nothing ever reads what is written
+    here - the read tier registers no tool to search an index and the catch-up
+    pass exits before it opens a store - and a mechanism switched off
+    everywhere but its bookkeeping is one that leaves rows nobody can account
+    for.
     """
 
     repository: str
-    deployed_branch: str
-    # Whether this deployment keeps an index for the row to be about. Where it
-    # does not, nothing ever reads what is written here - the read tier
-    # registers no tool to search an index and the catch-up pass exits before
-    # it opens a store - and a mechanism switched off everywhere but its
-    # bookkeeping is one that leaves rows nobody can account for.
-    code_search: CodeSearch
+    target: Settings
 
 
 class Watermark(Protocol):
@@ -74,7 +76,7 @@ class Watermark(Protocol):
 def receive_push(body: bytes,
                  headers: Mapping[str, str],
                  *,
-                 settings: PushSettings,
+                 watched: WatchedRepository,
                  source: PushSource,
                  record_pushed: Watermark) -> str | None:
     """Records the commit a verified push moved the deployed branch to.
@@ -94,40 +96,40 @@ def receive_push(body: bytes,
     """
     push = source.parse_delivery(body, headers)
 
-    if push is None or settings.code_search is CodeSearch.GREP:
+    if push is None or watched.target.code_search is CodeSearch.GREP:
         return None
 
-    if not _is_the_deployed_branch(push.ref, settings):
+    if not _is_the_deployed_branch(push.ref, watched):
         return None
 
-    if not _is_the_indexed_repository(push.repository, settings):
+    if not _is_the_indexed_repository(push.repository, watched):
         return None
 
-    record_pushed(settings.repository, push.after)
+    record_pushed(watched.repository, push.after)
 
     logger.info("push recorded", extra={"repository": push.repository, "sha": push.after})
 
     return push.after
 
 
-def _is_the_deployed_branch(ref: str, settings: PushSettings) -> bool:
+def _is_the_deployed_branch(ref: str, watched: WatchedRepository) -> bool:
     """Whether this push moved the branch that is actually running.
 
     A push to anything else changes nothing about what is deployed, and
     recorded it would have the index chase a commit running nowhere while
     reporting itself current.
     """
-    return ref == f"{BRANCH_REF_PREFIX}{settings.deployed_branch}"
+    return ref == f"{BRANCH_REF_PREFIX}{watched.target.deployed_branch}"
 
 
-def _is_the_indexed_repository(repository: str, settings: PushSettings) -> bool:
+def _is_the_indexed_repository(repository: str, watched: WatchedRepository) -> bool:
     """Whether this push is about the repository this deployment indexes.
 
     A webhook pointed at the wrong deployment is answered as received and
     recorded nowhere, so it is said: it would otherwise look exactly like one
     that works.
     """
-    if repository != settings.repository:
+    if repository != watched.repository:
         logger.warning("push for another repository", extra={"repository": repository})
         return False
 

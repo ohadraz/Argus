@@ -473,7 +473,8 @@ class AnthropicSettings(AdapterSettings):
     provider's reach; the models are names in its catalogue, which no other
     provider would answer to - so a deployment answered by another provider
     configures that provider's names in that provider's settings, while how hard
-    each agent is asked to think stays Argus's (`Settings`).
+    each agent is asked to think stays Argus's, declared by each agent's package
+    (`InvestigationSettings`, `FixSettings` and the rest).
     """
 
     anthropic_api_key: str = Field(default="")
@@ -492,8 +493,8 @@ class AnthropicSettings(AdapterSettings):
     grounding_judge_anthropic_base_url: str = Field(default="")
 
     # Which model answers each agent. Per agent rather than once, because the
-    # agents are not the same shape of work (`Settings` says how hard each is
-    # asked to think, and why).
+    # agents are not the same shape of work (each agent's own settings say how
+    # hard it is asked to think, and why).
     #
     # The investigator's model is unmeasured. Every eval arm meant to compare
     # its models and efforts - Sonnet against Opus, medium against high - asked

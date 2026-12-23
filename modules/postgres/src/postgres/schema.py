@@ -34,7 +34,7 @@ def _upgrade_to_head() -> None:
 
     Takes no connection and opens its own. Alembic wants a SQLAlchemy connection
     where every caller here holds a psycopg one, and the wrapping that would
-    bridge them buys nothing: `env.py` reads the same `Settings` those
+    bridge them buys nothing: `env.py` reads the same `DatabaseSettings` those
     connections are opened from, so the two cannot be different databases.
 
     The configuration is built here rather than read from `alembic.ini`, so that
@@ -121,7 +121,7 @@ def apply_schema(work: UnitOfWork) -> None:
 
     `work` is the database being applied to, asked nothing: the chain opens a
     connection of its own (`_upgrade_to_head`), to the database the same
-    `Settings` name. Taken all the same, so the two ways in are called alike
+    `DatabaseSettings` name. Taken all the same, so the two ways in are called alike
     and a caller cannot tell from the signature which one destroys.
     """
     _upgrade_to_head()

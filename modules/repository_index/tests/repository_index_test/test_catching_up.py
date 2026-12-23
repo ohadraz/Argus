@@ -31,7 +31,6 @@ from argus_testkit.doubles import a_sleep_that_ends_the_loop, dont_care_sleep
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting, calling
 from code_host import RepositoryUnreadable
-from repository_index.building import IndexSettings
 from repository_index.catching_up import (
     BranchHead,
     ChangedPaths,
@@ -51,14 +50,6 @@ WHAT_IS_DEPLOYED = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"
 
 SOME_FILE_THAT_CHANGED = "src/io_shop/spend_summary.py"
 
-# This suite never cuts a file - the indexer is a double - so the bounds only
-# have to be a pair a `Settings` would accept.
-DONT_CARE_MAX_LINES = 60
-DONT_CARE_OVERLAP = 10
-# Nothing in this suite embeds or opens a store, so any model and any
-# collection will do.
-DONT_CARE_EMBEDDING_MODEL = "dont-care-model"
-DONT_CARE_COLLECTION = "dont-care-collection"
 DONT_CARE_INTERVAL_SECONDS = 300.0
 
 
@@ -73,7 +64,7 @@ def test_an_index_that_has_never_been_built_is_built_whole() -> None:
     Scenario() \
         .when(
             lambda: catch_up(
-                settings=some_settings(),
+                deployed_branch=THE_DEPLOYED_BRANCH,
                 recorded=nothing_recorded(),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -100,7 +91,7 @@ def test_an_index_that_has_fallen_behind_considers_only_what_changed() -> None:
     Scenario() \
         .when(
             lambda: catch_up(
-                settings=some_settings(),
+                deployed_branch=THE_DEPLOYED_BRANCH,
                 recorded=an_index_at(WHAT_IS_INDEXED, pushed=WHAT_IS_DEPLOYED),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -125,7 +116,7 @@ def test_an_index_already_describing_what_is_deployed_is_left_alone() -> None:
     Scenario() \
         .when(
             lambda: catch_up(
-                settings=some_settings(),
+                deployed_branch=THE_DEPLOYED_BRANCH,
                 recorded=an_index_at(WHAT_IS_DEPLOYED, pushed=WHAT_IS_DEPLOYED),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -152,7 +143,7 @@ def test_a_repository_nothing_has_reported_a_push_for_is_asked_where_it_is() -> 
     Scenario() \
         .when(
             lambda: catch_up(
-                settings=some_settings(),
+                deployed_branch=THE_DEPLOYED_BRANCH,
                 recorded=an_index_at(WHAT_IS_INDEXED, pushed=None),
                 head_of=branch,
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -177,7 +168,7 @@ def test_a_push_that_was_reported_is_not_asked_about_again() -> None:
     Scenario() \
         .when(
             lambda: catch_up(
-                settings=some_settings(),
+                deployed_branch=THE_DEPLOYED_BRANCH,
                 recorded=an_index_at(WHAT_IS_INDEXED, pushed=WHAT_IS_DEPLOYED),
                 head_of=branch,
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -198,7 +189,7 @@ def test_a_comparison_that_cannot_say_has_the_whole_repository_considered() -> N
     Scenario() \
         .when(
             lambda: catch_up(
-                settings=some_settings(),
+                deployed_branch=THE_DEPLOYED_BRANCH,
                 recorded=an_index_at(WHAT_IS_INDEXED, pushed=WHAT_IS_DEPLOYED),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_that_cannot_say(),
@@ -221,7 +212,7 @@ def test_a_pass_that_failed_leaves_the_work_where_it_was() -> None:
         .when(
             attempting(
                 lambda: catch_up(
-                    settings=some_settings(),
+                    deployed_branch=THE_DEPLOYED_BRANCH,
                     recorded=an_index_at(WHAT_IS_INDEXED, pushed=WHAT_IS_DEPLOYED),
                     head_of=a_branch_at(WHAT_IS_DEPLOYED),
                     changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -243,7 +234,7 @@ def test_an_index_brought_up_to_date_is_logged(caplog: pytest.LogCaptureFixture)
         ) \
         .when(
             lambda: catch_up(
-                settings=some_settings(),
+                deployed_branch=THE_DEPLOYED_BRANCH,
                 recorded=an_index_at(WHAT_IS_INDEXED, pushed=WHAT_IS_DEPLOYED),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -270,7 +261,7 @@ def test_an_index_built_whole_is_logged_before_it_starts(
         ) \
         .when(
             lambda: catch_up(
-                settings=some_settings(),
+                deployed_branch=THE_DEPLOYED_BRANCH,
                 recorded=nothing_recorded(),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_naming(SOME_FILE_THAT_CHANGED),
@@ -293,7 +284,7 @@ def test_a_comparison_that_cannot_say_is_logged_as_a_warning(
     Scenario() \
         .when(
             lambda: catch_up(
-                settings=some_settings(),
+                deployed_branch=THE_DEPLOYED_BRANCH,
                 recorded=an_index_at(WHAT_IS_INDEXED, pushed=WHAT_IS_DEPLOYED),
                 head_of=a_branch_at(WHAT_IS_DEPLOYED),
                 changed_between=a_comparison_that_cannot_say(),
@@ -451,15 +442,3 @@ def an_indexer() -> Any:
 
 def a_pass_that_fails_with(error: Exception) -> Any:
     return create_autospec(Pass, instance=True, side_effect=error)
-
-
-def some_settings(base_branch: str = THE_DEPLOYED_BRANCH) -> IndexSettings:
-    """What a pass is aimed at - the branch that is running."""
-    return IndexSettings(
-        service_source_paths="",
-        deployed_branch=base_branch,
-        repository_index_collection=DONT_CARE_COLLECTION,
-        repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
-        repository_index_max_lines=DONT_CARE_MAX_LINES,
-        repository_index_chunk_overlap=DONT_CARE_OVERLAP
-    )

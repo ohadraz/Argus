@@ -14,6 +14,7 @@ from collections.abc import Callable, Collection, Sequence
 from typing import NamedTuple
 
 from agent_runtime import ToolCall, ToolResult, served_by_name
+from core import Settings
 from core.models import DeploymentChanges, Reading, RetrievalChannel
 from core.replay import CallType, Replay
 from incident_events import Narrator, ResultWithheld, RetrievalUnanswered, nobody
@@ -100,6 +101,7 @@ class Dispatcher:
                  # Defaulted to the covered case so that every construction which
                  # does not say otherwise keeps the window it had.
                  *,
+                 windows: Settings,
                  readings_cover_the_incident: bool = True,
                  # The rule that paged, whose series a metrics read carries
                  # beside the five. `None` for an alert naming no rule, which is
@@ -111,6 +113,7 @@ class Dispatcher:
         self._service = service
         self._onset = onset
         self._settings = settings
+        self._windows = windows
         self._alert_time = alert_time
         self._rule = rule
         self._readings_cover_the_incident = readings_cover_the_incident
@@ -277,13 +280,13 @@ class Dispatcher:
             ),
             LOGS_TOOL: lambda call: read_logs(
                 call, self._onset, self._alert_time, self._fetch_logs,
-                self._readings, narrator, self._settings
+                self._readings, narrator, self._settings, self._windows
             ),
             CHANGES_TOOL: lambda call: read_changes(
                 call, self._service, self._onset, self._alert_time,
                 readings_cover_the_incident=self._readings_cover_the_incident,
                 fetch_change_events=self._fetch_change_events,
-                already_read=self._readings, narrator=narrator, settings=self._settings
+                already_read=self._readings, narrator=narrator, windows=self._windows
             ),
             DEPENDENCIES_TOOL: lambda call: read_dependencies(
                 call, self._service, self._fetch_dependencies, narrator

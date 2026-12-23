@@ -49,6 +49,7 @@ from incident_record.repository import (
     synopses,
 )
 from incident_record.repository.runs import RunState
+from investigation_agent import InvestigationSettings
 from investigation_agent.tools.answer import ANSWER_TOOL
 from investigation_agent.tools.changes import CHANGES_TOOL
 from investigation_agent.tools.logs import LOGS_TOOL
@@ -63,9 +64,12 @@ from llm_anthropic import (
     TOOLS_KEY,
     TYPE_FIELD,
 )
+from mitigation import MitigationSettings
 from mitigation_contract import ROLL_BACK_DEPLOYMENT
+from postgres import DatabaseSettings
 from postmortem_writing.answer import SUBMIT_TOOL_NAME
 from pydantic import JsonValue
+from repository_index.building import IndexSettings
 
 from tests.e2e.framework.builders import a_link_to_the_rule
 from tests.framework.assertions import (
@@ -75,7 +79,7 @@ from tests.framework.assertions import (
 
 ARGUS_WEB_BASE_URL = "http://localhost:8000"
 TARGET_SERVICE_BASE_URL = "http://localhost:8080"
-DATABASE_URL = get_settings().database_url
+DATABASE_URL = DatabaseSettings().database_url
 
 # Set to `1` by the sessions that serve the shop through its stand-in.
 THE_SHOP_STANDS_IN: Final = "TARGET_SERVICE_DOUBLE"
@@ -118,11 +122,11 @@ _GROUNDING_JUDGED: Final = "grounding-judge-"
 # looks like, not the expected duration.
 GENEROUS_MODEL_CALL_SECONDS = 90
 INVESTIGATION_TIMEOUT_SECONDS = int(
-    get_settings().investigation_max_seconds + GENEROUS_MODEL_CALL_SECONDS
+    InvestigationSettings().investigation_max_seconds + GENEROUS_MODEL_CALL_SECONDS
 )
 MITIGATION_TIMEOUT_SECONDS = (
     INVESTIGATION_TIMEOUT_SECONDS
-    + get_settings().mitigation_verification_timeout_seconds
+    + MitigationSettings().mitigation_verification_timeout_seconds
 )
 
 # A walk tries its candidates one at a time, and each one waits out the
@@ -136,8 +140,8 @@ MITIGATION_TIMEOUT_SECONDS = (
 # not a safety net.
 WALK_TIMEOUT_SECONDS = int(
     INVESTIGATION_TIMEOUT_SECONDS
-    + get_settings().investigation_max_candidates
-    * get_settings().mitigation_verification_timeout_seconds
+    + InvestigationSettings().investigation_max_candidates
+    * MitigationSettings().mitigation_verification_timeout_seconds
 )
 
 # How long the catch-up loop is given to notice a gap in the index and close it.
@@ -145,7 +149,7 @@ WALK_TIMEOUT_SECONDS = int(
 # sleep the moment the gap opens - a push arriving, or the row emptied between
 # cases - so one interval is the wait before it even looks.
 THE_INDEX_CATCHES_UP_SECONDS: Final = int(
-    get_settings().repository_index_interval_seconds * 3 + 60
+    IndexSettings().repository_index_interval_seconds * 3 + 60
 )
 
 # The recordings that answer for the model, by the case each one is of. What is

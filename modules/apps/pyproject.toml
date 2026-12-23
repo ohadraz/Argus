@@ -19,9 +19,9 @@ dependencies = [
 [project.optional-dependencies]
 worker = [
     # The model provider's adapter (`llm_anthropic`) and the embedder recall
-    # searches with (`embedding_fastembed`) are built here; the tiers'
-    # transport arrives with their clients. The clients a conversation runs on
-    # are built from the provider here too (`agent_runtime`).
+    # searches with (`embedding_fastembed`) are built here. The clients a
+    # conversation runs on are built from the provider here too
+    # (`agent_runtime`).
     "argus-agent_runtime",
     "argus-llm_anthropic",
     "argus-embedding_fastembed",
@@ -41,6 +41,10 @@ worker = [
     "argus-exchange_rate_source",
     "argus-read_mcp_client",
     "argus-write_mcp_client",
+    # Where each tier is reached, and where Argus's pages are linked from
+    # outside: each read here, and declared by the package that owns it.
+    "argus-mcp_transport",
+    "argus-narration",
     # The thresholds every judge of a window shares are built here, from
     # the settings.
     "argus-anomaly",
@@ -51,11 +55,16 @@ web = [
     "argus-web_app",
     "argus-alert_source",
     "argus-push_source",
+    # Which repository a push must be news of, read from the code host's
+    # settings - the declaration that names it and no credential.
+    "argus-code_host",
     "argus-oncall_source",
     "argus-chat_platform",
     "uvicorn[standard]>=0.30",
 ]
 read_mcp = [
+    "argus-mcp_transport",
+    "argus-repository_index",
     "argus-read_mcp_server",
     "argus-alerting_platform",
     "argus-code_host",
@@ -68,6 +77,7 @@ read_mcp = [
     "argus-vector_store_qdrant",
 ]
 write_mcp = [
+    "argus-mcp_transport",
     "argus-write_mcp_server",
     "argus-cache_store",
     "argus-code_host",
@@ -86,6 +96,7 @@ indexer = [
     "argus-vector_store_qdrant",
 ]
 relay = [
+    "argus-narration",
     "argus-communication",
     "argus-chat_platform",
     "argus-incident_record",
@@ -153,6 +164,8 @@ argus-write_mcp_server = { workspace = true }
 argus-repository_index = { workspace = true }
 argus-communication = { workspace = true }
 argus-message_intent = { workspace = true }
+argus-mcp_transport = { workspace = true }
+argus-narration = { workspace = true }
 argus-argus_testkit = { workspace = true }
 
 

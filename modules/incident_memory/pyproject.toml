@@ -6,7 +6,11 @@ requires-python = ">=3.14"
 dependencies = [
     "argus-core",
     "argus-mitigation_contract",
-    # The row a walk files its record in, which `filing` writes and reads.
+    # The database's front door, which the row a walk files its record in is
+    # written and read through - a unit of work handed in, and the driver
+    # beneath it for `filing` - and the driver's own JSON type, which `filing`
+    # writes the record as.
+    "argus-postgres",
     "psycopg[binary]>=3.1",
 ]
 
@@ -22,8 +26,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "argus-postgres_testkit",
-    # The connection the component and integration tests file records through.
-    "argus-postgres",
     "argus-argus_testkit",
     # The store's adapter the integration tests write through, which no module
     # here imports: the deliverer's root builds it and hands `keeping` the port.

@@ -34,8 +34,8 @@ import pytest
 from agent_runtime import JUDGE_CLAIMS, FlaggedClaim, build_llm_client, is_quoted_in
 from argus_testkit.assertions import Assertion, at_least
 from argus_testkit.scenario import Scenario
-from core import get_settings
 from llm_anthropic import AnthropicSettings, to_tool
+from postmortem_writing import PostmortemSettings
 from postmortem_writing.grounding import DID_NOT_ANSWER, JUDGE_BRIEF, flags_on, judge_policy
 
 from tests.framework.models import the_configured_models
@@ -246,7 +246,7 @@ def _the_real_judge_reads_repeatedly(asked: Asked) -> list[Judged]:
     its own thread, so what it cost and whether it answered are its own and
     not whatever the judgements beside it did.
     """
-    settings = get_settings()
+    settings = PostmortemSettings()
     client = build_llm_client(the_configured_models(),
                               None,
                               policy=judge_policy(AnthropicSettings().judge_model,
@@ -310,7 +310,7 @@ def the_setup_under_test() -> Setup:
     brief and the tool are kept whole, because they are what these rates are
     about.
     """
-    settings = get_settings()
+    settings = PostmortemSettings()
 
     return Setup(
         model=AnthropicSettings().judge_model,

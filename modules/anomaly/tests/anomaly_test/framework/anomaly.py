@@ -13,16 +13,20 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from anomaly import AnomalyThresholds
-from core import Settings, to_iso_minute
+from anomaly import AnomalySettings, AnomalyThresholds
+from core import to_iso_minute
 from core.models import MetricBucket, RuleLine, RuleReading, WorseWhen
 
 # Where these suites draw the algorithm's lines: the numbers the environment
 # carries by default. Every expectation in these suites is arithmetic on them.
 DEFAULT_THRESHOLDS = AnomalyThresholds(
-    deviations_from_baseline=Settings.model_fields["anomaly_deviations_from_baseline"].default,
-    persistence_minutes=Settings.model_fields["anomaly_persistence_minutes"].default,
-    recovery_fraction_of_the_rise=Settings.model_fields["recovery_fraction_of_the_rise"].default
+    deviations_from_baseline=(
+        AnomalySettings.model_fields["anomaly_deviations_from_baseline"].default
+    ),
+    persistence_minutes=AnomalySettings.model_fields["anomaly_persistence_minutes"].default,
+    recovery_fraction_of_the_rise=(
+        AnomalySettings.model_fields["recovery_fraction_of_the_rise"].default
+    )
 )
 
 CALM_MINUTES = 6

@@ -10,7 +10,6 @@ from uuid import UUID
 
 from alert_source import AlertSource, AlertUnreadable, OnlyResolved
 from chat_platform import ChatDeliveryUnreadable, ChatDeliveryUnverified, ChatPlatformReads
-from core import DatabaseSettings
 from core.models import IncidentStatus, ReadPagesLife, Reference, Report, ReportChannel
 from core.stored import NewerShape, RowUnreadable
 from core.telemetry import ARGUS_INCIDENT_ID
@@ -47,7 +46,7 @@ from oncall_source.platform import (
 )
 from opentelemetry import propagate, trace
 from opentelemetry.trace import SpanKind, Tracer
-from postgres import Connections, UnitOfWork, at_one_moment, open_pool
+from postgres import Connections, DatabaseSettings, UnitOfWork, at_one_moment, open_pool
 from postmortem_rendering import (
     a_title,
     as_pdf,
@@ -65,7 +64,7 @@ from web_app.assets_served import FreshAssets
 from web_app.chat import receive_chat_delivery
 from web_app.formatting import from_markdown, marked_up, with_references
 from web_app.oncall import receive_delivery
-from web_app.pushes import PushSettings, Watermark, receive_push
+from web_app.pushes import WatchedRepository, Watermark, receive_push
 from web_app.views import IncidentDetail, LiveIncident, Story, a_version_of, the_rows_held
 
 logger = logging.getLogger(__name__)
@@ -91,7 +90,7 @@ router = APIRouter()
 
 def an_app(*,
            database: DatabaseSettings,
-           push_settings: PushSettings,
+           watched: WatchedRepository,
            alert_sources: Mapping[str, AlertSource],
            the_unnamed_senders_name: str,
            push_source: PushSource,
@@ -110,7 +109,7 @@ def an_app(*,
     on-call and the chat platform are `None` where the deployment has none,
     which is how each one's webhook comes to answer as though it did not exist.
 
-    `database` is where the pool opens, and `push_settings` what the push
+    `database` is where the pool opens, and `watched` what the push
     webhook watches - both read from the environment by the root, as everything
     this process is configured with is.
 
@@ -136,7 +135,7 @@ def an_app(*,
         """What this process holds for as long as it is up."""
         with open_pool(database) as pool:
             app.state.connections = pool.connection
-            app.state.push_settings = push_settings
+            app.state.watched = watched
 
             yield
 
@@ -212,23 +211,23 @@ def a_moment_of(connections: Annotated[Connections, Depends(connections_of)]) ->
     return lambda: at_one_moment(connections)
 
 
-def push_settings_of(request: Request) -> PushSettings:
+def watched_of(request: Request) -> WatchedRepository:
     """What the push webhook watches, read once at startup.
 
     A dependency for the reason the connections are one: the route says in its
     signature that it is configured, and a test can hand it a different
     deployment without an environment anywhere near it.
     """
-    settings: PushSettings = request.app.state.push_settings
+    watched: WatchedRepository = request.app.state.watched
 
-    return settings
+    return watched
 
 
 def alert_sources_of(request: Request) -> Mapping[str, AlertSource]:
     """The senders of alerts this deployment hears, by the name each one's
     route carries.
 
-    A dependency for the reason the push settings are one: the route says in
+    A dependency for the reason what the push webhook watches is one: the route says in
     its signature what it reads from, and a test stands a sender in without
     anybody's payload.
     """
@@ -273,7 +272,7 @@ async def body_of(request: Request) -> bytes:
 def oncall_platform_of(request: Request) -> OnCallPlatform | None:
     """The on-call platform deliveries come from, or `None` where there is none.
 
-    A dependency for the reason the push settings are one: the route says in
+    A dependency for the reason what the push webhook watches is one: the route says in
     its signature what it reads from, and a test stands a platform in without
     anybody's API.
     """
@@ -330,7 +329,7 @@ def the_incident_asked_for(incident_id: str) -> str:
 type TheIncidentAskedFor = Annotated[str, Depends(the_incident_asked_for)]
 type UsingConnections = Annotated[Connections, Depends(connections_of)]
 type ReadingAtOneMoment = Annotated[Connections, Depends(a_moment_of)]
-type UsingPushSettings = Annotated[PushSettings, Depends(push_settings_of)]
+type Watching = Annotated[WatchedRepository, Depends(watched_of)]
 type UsingAlertSources = Annotated[Mapping[str, AlertSource], Depends(alert_sources_of)]
 type UsingTheUnnamedSender = Annotated[AlertSource, Depends(the_unnamed_sender_of)]
 type UsingPushSource = Annotated[PushSource, Depends(push_source_of)]
@@ -440,7 +439,7 @@ def _an_alert(body: bytes,
 def receive_a_push(request: Request,
                    body: TheBody,
                    connections: UsingConnections,
-                   settings: UsingPushSettings,
+                   watched: Watching,
                    source: UsingPushSource) -> dict[str, str | None]:
     """Records that the Target Service's repository has moved (spec §11).
 
@@ -465,7 +464,7 @@ def receive_a_push(request: Request,
         recorded = receive_push(
             body,
             request.headers,
-            settings=settings,
+            watched=watched,
             source=source,
             record_pushed=_the_watermark_kept_by(connections)
         )

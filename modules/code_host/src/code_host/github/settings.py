@@ -9,11 +9,8 @@ write settings with no field for the first keep the write tier to the one
 credential its writes need.
 
 Both read the repository from the one variable, `GITHUB_REPOSITORY`, declared
-once, on the base they share. The push source's settings (`push_source.github`)
-read the same variable and declare it again, since that adapter knows only the
-kernel: the repository's name is also what the index's record is kept under and
-what a push delivery is checked against. Each defaults to empty, which names no
-repository - so a deployment names one repository for all of them, or none.
+once, on the base they share - which names it alone, with no credential, so
+the web process reads which repository a push must be news of from it too.
 """
 
 from __future__ import annotations

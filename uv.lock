@@ -338,8 +338,10 @@ read-mcp = [
     { name = "argus-embedding-fastembed" },
     { name = "argus-flag-provider" },
     { name = "argus-log-source" },
+    { name = "argus-mcp-transport" },
     { name = "argus-metrics-source" },
     { name = "argus-read-mcp-server" },
+    { name = "argus-repository-index" },
     { name = "argus-service-register" },
     { name = "argus-vector-store-qdrant" },
 ]
@@ -347,6 +349,7 @@ relay = [
     { name = "argus-chat-platform" },
     { name = "argus-communication" },
     { name = "argus-incident-record" },
+    { name = "argus-narration" },
 ]
 schema = [
     { name = "argus-postgres", extra = ["migrations"] },
@@ -354,6 +357,7 @@ schema = [
 web = [
     { name = "argus-alert-source" },
     { name = "argus-chat-platform" },
+    { name = "argus-code-host" },
     { name = "argus-oncall-source" },
     { name = "argus-push-source" },
     { name = "argus-web-app" },
@@ -371,7 +375,9 @@ worker = [
     { name = "argus-incident-record" },
     { name = "argus-investigation-agent" },
     { name = "argus-llm-anthropic" },
+    { name = "argus-mcp-transport" },
     { name = "argus-mitigation" },
+    { name = "argus-narration" },
     { name = "argus-oncall-source" },
     { name = "argus-orchestrator" },
     { name = "argus-pay-band-source" },
@@ -387,6 +393,7 @@ write-mcp = [
     { name = "argus-code-host" },
     { name = "argus-deployment-platform" },
     { name = "argus-flag-provider" },
+    { name = "argus-mcp-transport" },
     { name = "argus-write-mcp-server" },
 ]
 
@@ -409,6 +416,7 @@ requires-dist = [
     { name = "argus-chat-platform", marker = "extra == 'web'", editable = "modules/chat_platform" },
     { name = "argus-code-host", marker = "extra == 'indexer'", editable = "modules/code_host" },
     { name = "argus-code-host", marker = "extra == 'read-mcp'", editable = "modules/code_host" },
+    { name = "argus-code-host", marker = "extra == 'web'", editable = "modules/code_host" },
     { name = "argus-code-host", marker = "extra == 'write-mcp'", editable = "modules/code_host" },
     { name = "argus-codefix-agent", marker = "extra == 'worker'", editable = "modules/codefix_agent" },
     { name = "argus-communication", marker = "extra == 'relay'", editable = "modules/communication" },
@@ -432,9 +440,14 @@ requires-dist = [
     { name = "argus-llm-anthropic", marker = "extra == 'intent-reader'", editable = "modules/llm_anthropic" },
     { name = "argus-llm-anthropic", marker = "extra == 'worker'", editable = "modules/llm_anthropic" },
     { name = "argus-log-source", marker = "extra == 'read-mcp'", editable = "modules/log_source" },
+    { name = "argus-mcp-transport", marker = "extra == 'read-mcp'", editable = "modules/mcp_transport" },
+    { name = "argus-mcp-transport", marker = "extra == 'worker'", editable = "modules/mcp_transport" },
+    { name = "argus-mcp-transport", marker = "extra == 'write-mcp'", editable = "modules/mcp_transport" },
     { name = "argus-message-intent", marker = "extra == 'intent-reader'", editable = "modules/message_intent" },
     { name = "argus-metrics-source", marker = "extra == 'read-mcp'", editable = "modules/metrics_source" },
     { name = "argus-mitigation", marker = "extra == 'worker'", editable = "modules/mitigation" },
+    { name = "argus-narration", marker = "extra == 'relay'", editable = "modules/narration" },
+    { name = "argus-narration", marker = "extra == 'worker'", editable = "modules/narration" },
     { name = "argus-oncall-source", marker = "extra == 'web'", editable = "modules/oncall_source" },
     { name = "argus-oncall-source", marker = "extra == 'worker'", editable = "modules/oncall_source" },
     { name = "argus-orchestrator", marker = "extra == 'worker'", editable = "modules/orchestrator" },
@@ -446,6 +459,7 @@ requires-dist = [
     { name = "argus-read-mcp-client", marker = "extra == 'worker'", editable = "modules/read_mcp_client" },
     { name = "argus-read-mcp-server", marker = "extra == 'read-mcp'", editable = "modules/read_mcp_server" },
     { name = "argus-repository-index", marker = "extra == 'indexer'", editable = "modules/repository_index" },
+    { name = "argus-repository-index", marker = "extra == 'read-mcp'", editable = "modules/repository_index" },
     { name = "argus-revenue-source", marker = "extra == 'worker'", editable = "modules/revenue_source" },
     { name = "argus-service-register", marker = "extra == 'read-mcp'", editable = "modules/service_register" },
     { name = "argus-telemetry", editable = "modules/telemetry" },
@@ -773,6 +787,8 @@ dependencies = [
 dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-embedder-double" },
+    { name = "argus-incident-memory" },
+    { name = "argus-repository-index" },
 ]
 
 [package.metadata]
@@ -785,6 +801,8 @@ requires-dist = [
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-embedder-double", editable = "test_support/embedder_double" },
+    { name = "argus-incident-memory", editable = "modules/incident_memory" },
+    { name = "argus-repository-index", editable = "modules/repository_index" },
 ]
 
 [[package]]
@@ -1001,13 +1019,13 @@ source = { editable = "modules/incident_memory" }
 dependencies = [
     { name = "argus-core" },
     { name = "argus-mitigation-contract" },
+    { name = "argus-postgres" },
     { name = "psycopg", extra = ["binary"] },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
-    { name = "argus-postgres" },
     { name = "argus-postgres-testkit" },
     { name = "argus-vector-store-qdrant" },
     { name = "httpx2" },
@@ -1017,13 +1035,13 @@ dev = [
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
+    { name = "argus-postgres", editable = "modules/postgres" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.1" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
-    { name = "argus-postgres", editable = "modules/postgres" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "argus-vector-store-qdrant", editable = "modules/vector_store_qdrant" },
     { name = "httpx2" },

@@ -9,11 +9,11 @@ import pytest
 from agent_runtime import build_llm_client
 from argus_testkit.assertions import Assertion, at_least
 from argus_testkit.scenario import Scenario
-from core import get_settings
 from core.models import Meaning, ModelPolicy
 from llm_anthropic import AnthropicSettings, to_tool
 from message_intent.classifying import classify
 from message_intent.prompting import SUBMIT_MEANING, opening_ask
+from message_intent.settings import IntentSettings
 
 from tests.framework.models import the_configured_models
 from tests.framework.pooling import Outcome, Setup, the_samples_taken
@@ -147,7 +147,7 @@ def _the_real_model_reads_repeatedly(words: str) -> list[Reading]:
     a run that also filed receipts would be measuring the same model through
     more code.
     """
-    settings = get_settings()
+    settings = IntentSettings()
     llm = build_llm_client(
         the_configured_models(),
         None,
@@ -195,7 +195,7 @@ def the_setup_under_test() -> Setup:
     prompt is kept whole, because it is what these rates are about: the tool as
     the model is offered it, and the ask with a stand-in where the message goes.
     """
-    settings = get_settings()
+    settings = IntentSettings()
 
     return Setup(
         model=AnthropicSettings().classifying_model,

@@ -22,16 +22,17 @@ from collections.abc import Callable
 
 import pytest
 from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, calling
-from core import get_settings
 from core.embedding import Embedder
 from embedder_double import EmbedderState, HeldVector, InMemoryEmbedder
 from embedding_fastembed import an_embedder
+from incident_memory.settings import IncidentMemorySettings
+from repository_index.building import IndexSettings
 
 # Each distinct model a deployment configures: the repository index's and
 # long-term memory's. One row where the two name the same model, since a row
 # per setting would ask one model the same questions twice.
-THE_CONFIGURED_MODELS = sorted({get_settings().repository_index_embedding_model,
-                                get_settings().incident_memory_embedding_model})
+THE_CONFIGURED_MODELS = sorted({IndexSettings().repository_index_embedding_model,
+                                IncidentMemorySettings().incident_memory_embedding_model})
 
 SOME_TEXT = "def summary() -> None:\n    return None\n"
 SOME_SHORT_TEXT = "a"

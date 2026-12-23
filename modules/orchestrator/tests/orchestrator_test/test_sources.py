@@ -5,11 +5,18 @@ connection somebody already holds, so its question can be watched on the way
 to the read tier without anything being reached. The HR source is asked only
 what is logged when it cannot be read; which vendor answers it, and how that
 vendor refuses, is the adapter's suite's.
+
+What the money is stated in is declared beside the sources, and how a
+configured currency is held is asked here too, with the working year's bound
+from both sides: a year of no hours is refused, and the shortest year above it
+kept as it was given. Settings are read from what a case hands over alone,
+never from the environment the suite runs in or a developer's `.env`.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -19,16 +26,27 @@ from unittest.mock import Mock, create_autospec
 import psycopg
 import pytest
 from anomaly import AnomalyThresholds
-from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged, the_answer_was
-from core import get_settings, to_iso
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    one_record_was_logged,
+    the_answer_was,
+    the_error_mentioned,
+)
+from core import to_iso
 from core.models import AlertRuleStanding, MetricBucket, SeriesQuery
 from mcp.shared.exceptions import MCPError
 from mcp.types import REQUEST_TIMEOUT
 from mcp_transport import McpClient, McpToolError, McpUnreachable
-from orchestrator.sources import the_real_sources
+from orchestrator.sources import CostSettings, the_real_sources
 from pay_band_source import PayBandsByTitle, PayBandsUnavailable
 from postgres import Connections
 from postmortem_writing import Sources
+from pydantic import ValidationError
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 from read_mcp_client import ReadTier
 
 DONT_CARE_START = datetime(2026, 9, 2, 11, 0, tzinfo=UTC)
@@ -37,12 +55,24 @@ DONT_CARE_RULE = "dont-care-rule"
 # What a read that failed says, which nothing here reads.
 SOME_FAILURE = "some failure"
 
+# The span the read tier serves one window of - stated rather than read from
+# the environment, so the windows a long incident is asked in are arithmetic
+# on a number the test can see.
+SOME_SERVED_WINDOW_IN_MINUTES = 360
+# How long after a minute ends the metrics source reports it. Carried on
+# `Sources`, and read by nothing here.
+DONT_CARE_REPORTING_LAG_IN_MINUTES = 2
+
 # Unread by the metrics port, but `Sources` carries them and has no default.
 DONT_CARE_THRESHOLDS = AnomalyThresholds(
     deviations_from_baseline=3.0,
     persistence_minutes=2,
     recovery_fraction_of_the_rise=0.8
 )
+
+# The working year's bound as `CostSettings` declares it, mirrored rather than
+# read off the field: where the line is drawn is the claim.
+THE_WORKING_YEAR_FLOOR = 0.0  # working_hours_a_year: gt
 
 
 @pytest.mark.unit
@@ -72,7 +102,7 @@ def test_an_incident_longer_than_the_read_tier_serves_is_read_whole_in_turns() -
     # postmortem is code, not a model, and a week-long incident read as its
     # first six hours is one whose recovery, and most of whose failing, was
     # never seen. So it asks in consecutive windows the tier will serve whole.
-    span = timedelta(minutes=get_settings().metrics_window_minutes)
+    span = timedelta(minutes=SOME_SERVED_WINDOW_IN_MINUTES)
     some_start = DONT_CARE_START
     some_end = some_start + 2 * span + timedelta(minutes=30)
 
@@ -95,7 +125,7 @@ def test_the_minute_two_windows_share_is_read_once() -> None:
     # A range read answers for both its ends, so the minute where one window
     # stops and the next starts comes back from each. Read twice, it would
     # weigh double in every level the document reports.
-    span = timedelta(minutes=get_settings().metrics_window_minutes)
+    span = timedelta(minutes=SOME_SERVED_WINDOW_IN_MINUTES)
     the_shared_minute = DONT_CARE_START + span
     the_last_minute = DONT_CARE_START + 2 * span
 
@@ -148,7 +178,7 @@ def test_metrics_one_window_of_which_cannot_be_read_are_none_read() -> None:
     # Never the windows that answered alone. A read whose rows stop where the
     # failed window begins is what a metrics outage looks like, and the document
     # would say the service's metrics stopped where only the read did.
-    span = timedelta(minutes=get_settings().metrics_window_minutes)
+    span = timedelta(minutes=SOME_SERVED_WINDOW_IN_MINUTES)
     some_end = DONT_CARE_START + 2 * span
 
     Scenario() \
@@ -233,12 +263,93 @@ def test_a_rule_the_read_tier_cannot_read_is_answered_as_unread(
         )
 
 
+@pytest.mark.unit
+def test_a_reporting_currency_is_held_as_argus_spells_a_currency() -> None:
+    # Configured "USD", it would be compared with the revenue source's and the
+    # rate table's "usd" and match neither: on a day the rates could not be
+    # read, the takings in it would be stated as nothing.
+    some_currency = "usd"
+
+    Scenario() \
+        .given(
+            some_currency_configured_upper_case := some_currency.upper()
+        ) \
+        .when(
+            lambda: _CostSettingsAsHanded(
+                reporting_currency=some_currency_configured_upper_case
+            ).reporting_currency
+        ) \
+        .then(
+            the_answer_was(some_currency)
+        )
+
+
+@pytest.mark.unit
+def test_a_working_year_of_no_hours_is_refused() -> None:
+    # A salary quoted against no hours costs every minute of it without end,
+    # and a divisor of nothing states no figure at all.
+    Scenario() \
+        .given(
+            a_year_of_no_hours := THE_WORKING_YEAR_FLOOR
+        ) \
+        .when(
+            attempting(
+                lambda: _CostSettingsAsHanded(working_hours_a_year=a_year_of_no_hours)
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(ValidationError),
+                the_error_mentioned("working_hours_a_year")
+            )
+        )
+
+
+@pytest.mark.unit
+def test_the_shortest_working_year_above_none_is_kept() -> None:
+    # The boundary the refusal above is drawn at, from the side a deployment
+    # may choose: the nearest value above it. What is pinned is that the value
+    # survived the validator rather than being quietly adjusted into range.
+    Scenario() \
+        .given(
+            the_shortest_year := math.nextafter(THE_WORKING_YEAR_FLOOR, math.inf)
+        ) \
+        .when(
+            lambda: _CostSettingsAsHanded(working_hours_a_year=the_shortest_year
+                                          ).working_hours_a_year
+        ) \
+        .then(
+            the_answer_was(the_shortest_year)
+        )
+
+
+class _CostSettingsAsHanded(CostSettings):
+    """`CostSettings`, reading what a case hands over and nothing else - never
+    the environment the suite runs in or a developer's `.env`, either of which
+    could hold a value for a field the case does not name."""
+
+    @classmethod
+    def settings_customise_sources(cls,
+                                   settings_cls: type[BaseSettings],
+                                   init_settings: PydanticBaseSettingsSource,
+                                   env_settings: PydanticBaseSettingsSource,
+                                   dotenv_settings: PydanticBaseSettingsSource,
+                                   file_secret_settings: PydanticBaseSettingsSource
+                                   ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """What is handed over, and never the process's environment or a
+        `.env`: every field a case does not name is its declared default."""
+        return (init_settings,)
+
+
 def _the_sources_over(session: McpClient) -> Sources:
     """Every source, the read tier among them over `session`, and every vendor
     read one that must not be made."""
     return the_real_sources(
-        get_settings(), _connections_that_must_not_be_opened(), ReadTier(session),
-        DONT_CARE_THRESHOLDS, oncall=None,
+        _CostSettingsAsHanded(), _connections_that_must_not_be_opened(), ReadTier(session),
+        DONT_CARE_THRESHOLDS,
+        metrics_window_minutes=SOME_SERVED_WINDOW_IN_MINUTES,
+        metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG_IN_MINUTES,
+        oncall=None,
         charges=_never_read("the payment provider"),
         published=_never_read("the rate provider"),
         bands=_never_read("the HR source")
@@ -251,10 +362,12 @@ def _the_sources_whose_bands_cannot_be_read() -> Sources:
         raise PayBandsUnavailable(SOME_FAILURE)
 
     return the_real_sources(
-        get_settings(),
+        _CostSettingsAsHanded(),
         _connections_that_must_not_be_opened(),
         ReadTier(_a_session_that_remembers_what_it_was_asked()),
         DONT_CARE_THRESHOLDS,
+        metrics_window_minutes=SOME_SERVED_WINDOW_IN_MINUTES,
+        metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG_IN_MINUTES,
         oncall=None,
         charges=_never_read("the payment provider"),
         published=_never_read("the rate provider"),

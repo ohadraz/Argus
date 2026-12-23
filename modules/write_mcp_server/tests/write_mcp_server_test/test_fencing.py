@@ -33,7 +33,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_same_error_reached_the_caller,
 )
-from core import DatabaseSettings, Fence
+from core import Fence
 from incident_record.repository import runs
 from mcp.client import Client
 from mcp.server.mcpserver import Context
@@ -45,13 +45,14 @@ from mitigation_contract import (
     ChangeRefused,
     an_unreachable_platform,
 )
+from postgres import DatabaseSettings
 from pydantic import TypeAdapter
 from write_mcp_server.fencing import FencedMCPServer, HoldForAChange, holds_in_the_database
 
 from write_mcp_server_test.framework.marks import marked_are
 
 SOME_FENCE = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000001", epoch=3)
-SOME_DATABASE = DatabaseSettings(database_url="postgresql://some-database.invalid/argus")
+SOME_DATABASE = DatabaseSettings(database_host="some-database.invalid")
 SOME_ACTION_ID = "6f1c1d2e-0000-4000-8000-0000000000a1"
 WHAT_THE_CHANGE_ANSWERS = ["changed"]
 DONT_CARE_WHY = "another change for the run is still being made"

@@ -27,7 +27,7 @@ from collections.abc import Callable
 from typing import Final
 
 from code_host import CodeHostReads
-from core import SettingsSlice
+from core import Settings
 from core.models import CodeOutsideThePatch
 from core.source_scope import belongs_to_the_service
 
@@ -41,28 +41,8 @@ from read_mcp_server.outside_the_patch import code_outside_the_patch
 MOST_HITS_WORTH_ANSWERING: Final = 100
 
 
-class RepositoryReadSettings(SettingsSlice):
-    """What this tier may know about the repository it reads, beyond where it is.
-
-    Where it is and the credential that reads it are the code host's adapter's,
-    built in `server`; what is left is which of it is the service.
-    """
-
-    # Which directories of that repository hold the service itself, as a
-    # comma-separated list of path prefixes. Empty means the whole repository,
-    # which is right whenever the repository is nothing but the service.
-    #
-    # A repository often holds more than the thing being fixed - the rig that
-    # stages faults against it, generated fixtures, deployment scaffolding - and
-    # an agent reading those is reading about its own incidents rather than
-    # about the code that caused one. Configuration rather than a rule, because
-    # where a service's source lives is a fact about a deployment and not
-    # something this module could know.
-    service_source_paths: str = ""
-
-
 def list_repository_files(ref: str,
-                          settings: RepositoryReadSettings,
+                          settings: Settings,
                           *,
                           code: CodeHostReads) -> list[str]:
     """Every file of the service in the repository at `ref`, as paths from its
@@ -77,7 +57,7 @@ def list_repository_files(ref: str,
 
 def search_repository(query: str,
                       ref: str,
-                      settings: RepositoryReadSettings,
+                      settings: Settings,
                       *,
                       code: CodeHostReads) -> list[str]:
     """Every line in the repository at `ref` containing `query`.
@@ -136,7 +116,7 @@ def search_repository(query: str,
 def read_code_outside_the_patch(
     patch: dict[str, str],
     ref: str,
-    settings: RepositoryReadSettings,
+    settings: Settings,
     *,
     code: CodeHostReads,
     analyse: Callable[[dict[str, str], dict[str, str]], CodeOutsideThePatch] = (
@@ -163,13 +143,13 @@ def read_code_outside_the_patch(
     )
 
 
-def _is_the_service_s_own(path: str, settings: RepositoryReadSettings) -> bool:
+def _is_the_service_s_own(path: str, settings: Settings) -> bool:
     """Whether this path is part of the service, as the deployment says.
 
     The rule itself is the kernel's, because the index asks it too and the two
     must agree: a file this channel will not match against and a file the index
     will not embed have to be the same file, or what a model can find depends on
-    which tool it reached for. What stays here is only the reading of this
-    module's own settings slice.
+    which tool it reached for. What stays here is only the reading of the
+    deployment's settings for the repository.
     """
     return belongs_to_the_service(path, settings.service_source_paths)

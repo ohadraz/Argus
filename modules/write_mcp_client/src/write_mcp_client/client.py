@@ -5,9 +5,15 @@ from datetime import datetime
 from types import TracebackType
 from typing import Any, Final, Self
 
-from core import Holding, WriteMcpEndpoint, to_iso
+from core import Holding, to_iso
 from core.models import FlagChange, OpenedPullRequest
-from mcp_transport import Asking, LostAfterSending, McpClient, McpToolError
+from mcp_transport import (
+    Asking,
+    LostAfterSending,
+    McpClient,
+    McpToolError,
+    WriteMcpEndpoint,
+)
 from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,

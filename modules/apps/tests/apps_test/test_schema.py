@@ -21,7 +21,7 @@ from unittest.mock import MagicMock, call, create_autospec
 
 import psycopg
 import pytest
-from apps.schema import DatabaseLogins, DestructionRefused, the_schema_applied
+from apps.schema import DatabaseLogins, DestructionRefused, SchemaSettings, the_schema_applied
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -31,7 +31,6 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from core import Settings, get_settings
 from postgres import ProcessRole, apply_schema, reset_schema, set_logins
 from pydantic import SecretStr
 
@@ -214,8 +213,8 @@ def _the_order_of(*, applying: MagicMock, resetting: MagicMock,
     return order
 
 
-def _settings_where(*, may_be_destroyed: bool) -> Settings:
-    return get_settings().model_copy(update={"schema_may_be_destroyed": may_be_destroyed})
+def _settings_where(*, may_be_destroyed: bool) -> SchemaSettings:
+    return SchemaSettings(schema_may_be_destroyed=may_be_destroyed)
 
 
 def _it_was_done_once_to(done: MagicMock,

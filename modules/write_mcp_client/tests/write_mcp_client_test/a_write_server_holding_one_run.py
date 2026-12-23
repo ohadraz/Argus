@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from functools import partial
 
 from apps.write_mcp import main
-from core import DatabaseSettings, Fence
+from core import Fence
 from write_mcp_server.fencing import HoldForAChange
 
 THE_RUN_HELD = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000001", epoch=3)
@@ -34,8 +34,12 @@ def holding_only(held: Fence) -> HoldForAChange:
 
 
 @contextmanager
-def holds_for(held: Fence, dont_care_settings: DatabaseSettings) -> Generator[HoldForAChange]:
-    """What the server's `main` is handed in place of the database's holds."""
+def holds_for(held: Fence, dont_care_settings: object) -> Generator[HoldForAChange]:
+    """What the server's `main` is handed in place of the database's holds.
+
+    Handed the database's settings, as the real holds are, and reads nothing
+    of them - so any value will do, which is all `object` says.
+    """
     yield holding_only(held)
 
 

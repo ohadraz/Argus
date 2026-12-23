@@ -5,7 +5,6 @@ from types import TracebackType
 from typing import Final, Self
 
 from agent_runtime import ToolDefinition
-from core import ReadMcpEndpoint
 from core.models import (
     AlertRuleStanding,
     ChangeEvent,
@@ -17,7 +16,7 @@ from core.models import (
     RolloutProgress,
     ServiceDependency,
 )
-from mcp_transport import Asking, McpClient
+from mcp_transport import Asking, McpClient, ReadMcpEndpoint
 from pydantic import TypeAdapter
 
 from read_mcp_client.offering import offered

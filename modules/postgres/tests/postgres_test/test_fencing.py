@@ -15,9 +15,9 @@ from typing import Any
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, calling
-from core import Fence, get_settings, was_lost
+from core import Fence, was_lost
 from core.stored import ALERT, SHIPPED
-from postgres import connect_from_env, fence
+from postgres import DatabaseSettings, connect_from_env, fence
 
 # What a worker's connections are called, and so what the database refuses a
 # write from when it names no run. Stated here rather than imported: it is the
@@ -212,7 +212,7 @@ def test_every_table_a_walk_can_write_is_fenced(postgres: None) -> None:
 
 
 def _a_connection_named(application: str) -> psycopg.Connection:
-    return psycopg.connect(get_settings().database_url, application_name=application)
+    return psycopg.connect(DatabaseSettings().database_url, application_name=application)
 
 
 def _a_run_held_at(epoch: int) -> Fence:

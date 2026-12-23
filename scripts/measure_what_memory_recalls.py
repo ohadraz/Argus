@@ -39,8 +39,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from core import get_settings
 from embedding_fastembed import an_embedder
+from incident_memory.settings import IncidentMemorySettings
 
 from tests.framework.measuring import the_measurement_of
 
@@ -122,7 +122,7 @@ def main() -> None:
     for seen in unlabelled:
         print(f"  unlabelled: {seen['incident_id']} [{seen['scenario']}]")
 
-    embed = an_embedder(get_settings().incident_memory_embedding_model)
+    embed = an_embedder(IncidentMemorySettings().incident_memory_embedding_model)
     rows: list[dict[str, object]] = []
 
     for variant, prefixed in (("as shipped", True), ("without the alert", False)):
@@ -204,7 +204,7 @@ def _said(variant: str, pairs: list[Pair]) -> list[dict[str, object]]:
         rows.append({
             "variant": variant,
             "floor": f"{floor:.2f}",
-            "in_use": floor == get_settings().incident_memory_similarity_floor,
+            "in_use": floor == IncidentMemorySettings().incident_memory_similarity_floor,
             "same_cause_kept": kept,
             "same_cause_pairs": len(same),
             "different_cause_admitted": admitted,

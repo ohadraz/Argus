@@ -25,7 +25,7 @@ from datetime import timedelta
 from os import getpid
 from typing import Final
 
-from core import Fence, Holding, SettingsSlice, said_with_its_type, utc_now, was_lost
+from core import DeclaredSettings, Fence, Holding, said_with_its_type, utc_now, was_lost
 from core.models import IncidentStatus
 from core.telemetry import ARGUS_RUN_ID
 from incident_events import StatusChanged, publish
@@ -39,10 +39,11 @@ from incident_record import (
     inside_the_incidents_trace,
     run_queue_on,
 )
+from mitigation import VERIFICATION_TIMEOUT_SECONDS
 from opentelemetry import baggage, context
 from opentelemetry.trace import Tracer
 from postgres import Connections, StoreError, StoreUnavailable, UnitOfWork, atomic, fence
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from orchestrator.later_tries import A_LATER_TRY_MAY_PASS
 from orchestrator.renewing import between_renewals, keep_renewing
@@ -62,11 +63,17 @@ type Unwind = Callable[[str], None]
 # What the span one claimed run is worked inside is called.
 RUN_SPAN: Final = "run"
 
+# How many of Mitigation's longest waits with nothing measured a claim survives
+# before another worker may take the run back. More than one, because a walk can
+# verify more than one action; small enough that a worker killed mid-walk does
+# not leave its incident sitting for an hour.
+_LEASES_PER_LONGEST_WAIT: Final = 4
+
 # How much longer each wait before trying again is than the one before.
 _EACH_WAIT_OVER_THE_LAST: Final = 5
 
 
-class RunSettings(SettingsSlice):
+class RunSettings(DeclaredSettings):
     """How a worker takes runs: how long a claim holds, how long it waits on an
     empty queue, and how a run a later try may finish is tried again.
 
@@ -74,10 +81,36 @@ class RunSettings(SettingsSlice):
     reader.
     """
 
-    run_lease_seconds: float
-    run_poll_interval_seconds: float
-    run_attempts: int
-    run_first_retry_wait_seconds: float
+    # How long a claim holds a run before another worker may take it back. A
+    # worker renews this while it walks, so it bounds how long a *stopped*
+    # worker's run sits unwalked - not how long a run may take.
+    #
+    # A multiple of the longest wait a walk takes with nothing measured
+    # (`mitigation.VERIFICATION_TIMEOUT_SECONDS`), so a claim is not lost to one
+    # of them while the renewal thread happens to be between renewals. The
+    # renewal is what covers a *long* wait, and it has to be: how long a
+    # verification watches is measured off the incident, so a service that will
+    # not hold still is watched for as many clear minutes as its own rhythm
+    # demands and no figure here bounds it.
+    run_lease_seconds: float = Field(
+        default=VERIFICATION_TIMEOUT_SECONDS * _LEASES_PER_LONGEST_WAIT, gt=0.0
+    )
+
+    # How long a worker waits before asking the queue again, having found it
+    # empty. The wait a real alert pays before anything starts on it, so it is
+    # short - and it is only paid when there is nothing to do, since a worker
+    # that found work looks again immediately.
+    run_poll_interval_seconds: float = Field(default=2.0, gt=0.0)
+
+    # How many times a run is tried where its walk could not get an answer from
+    # the model for now, or met a row a newer Argus wrote, and how long it waits
+    # before the second try. Each wait after that is five times the one before.
+    # Nothing else is tried again, since nothing else would be answered
+    # differently a minute later. A try that asks the model is paid for, which
+    # is why the count is small: three tries, each of which the model client
+    # retries twice itself, is nine requests at most.
+    run_attempts: int = Field(default=3, gt=0)
+    run_first_retry_wait_seconds: float = Field(default=60.0, gt=0.0)
 
 
 class TryingAgain(BaseModel):

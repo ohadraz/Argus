@@ -38,7 +38,7 @@ from argocd_double import (
 )
 from argus_testkit.assertions import Assertion, all_of, the_answer_was
 from argus_testkit.scenario import Scenario, calling
-from core import ReadMcpEndpoint, get_settings, parse_iso
+from core import get_settings, parse_iso
 from core.models import (
     ChangeEvent,
     CodeOutsideThePatch,
@@ -48,6 +48,7 @@ from core.models import (
     RuleLine,
     RuleReading,
 )
+from mcp_transport import ReadMcpEndpoint
 from read_mcp_client import ReadTier, read_mcp
 
 from read_mcp_client_test.conftest import ARGUS_S_ACCOUNT, FakeTargetServiceHandler

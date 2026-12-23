@@ -21,10 +21,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from code_host import CodeHostReads
-from core import SettingsSlice
+from core import DeclaredSettings
 from core.embedding import Fits, collection_for
 from core.vector_store import VectorIndex
 from postgres import UnitOfWork
+from pydantic import Field
 
 from repository_index.indexing import Candidate, Embedder, candidates_for, points_of
 from repository_index.recipe import built_with
@@ -32,53 +33,94 @@ from repository_index.records import record_indexed
 from repository_index.store import forget, ids_held_for, paths_held, store_points
 
 
-class IndexSettings(SettingsSlice):
-    """What a pass is aimed at.
+class IndexSettings(DeclaredSettings):
+    """Where the repository's passages are kept, what they are embedded by, how
+    a file is cut, and how often the catch-up loop looks.
 
-    Which directories of the repository are the service, which branch is
-    deployed, where the passages are kept and what they are embedded by. Where
-    the repository is and the credential that reads it are the code host's
-    adapter's - a read credential alone, since building an index changes a
-    repository in no way.
+    Declared here because both processes that read them install this package:
+    the catch-up loop that builds a collection, and the read tier that searches
+    it - and the two arrive at the same collection and the same mark only by
+    reading the same declaration. Which directories of the repository are the
+    service is part of the recipe too, and is the target repository's
+    (`core.Settings`): handed to `recipe` and `collection` by
+    whoever asks. Where the repository is and the credential that reads it are
+    the code host's adapter's - a read credential alone, since building an index
+    changes a repository in no way.
     """
 
-    service_source_paths: str
-    # The branch that is actually deployed, and so the one the index is meant
-    # to describe. A pass aimed at anything else builds an index of code
-    # nobody is running, which every later search answers from without ever
-    # saying so.
-    deployed_branch: str
-    # The corpus the passages are kept as. The collection itself is named for
-    # it and for the recipe, so each recipe is kept apart.
-    repository_index_collection: str
-    repository_index_embedding_model: str
-    # How a file this cannot parse is cut into passages, and how many lines
-    # each window repeats wherever windows are cut. Here rather than left to
-    # the chunker's own defaults because a pass has to cut the way every other
-    # pass over the same collection cut - which the recipe holds it to, since
-    # the bounds are part of what a collection is named for.
-    repository_index_max_lines: int
-    repository_index_chunk_overlap: int
+    # Where that repository's source is kept as something searchable by
+    # meaning: under what name, in the vector store whose address is its
+    # adapter's. A store of its own rather than a table: what it answers is
+    # "which passages are nearest this one", and no amount of SQL makes that a
+    # cheap question.
+    #
+    # The corpus the index is kept as, named for what it holds rather than for
+    # the repository: the index describes the Target Service's source, and a
+    # deployment pointed at a different repository is a different index. The
+    # collection itself is named for this and for the recipe the index is built
+    # with - the embedding model, the bounds below and `service_source_paths`
+    # (`core.embedding.collection_for`) - so changing any of them builds a
+    # collection of its own beside the old one, which stays until somebody
+    # drops it. Whoever drops one deletes that recipe's row in
+    # `repository_index_build` with it: a collection gone with its mark left
+    # reads as built, so going back to that recipe rebuilds nothing and every
+    # search answers empty, with no notice saying why.
+    repository_index_collection: str = Field(default="target_service_source")
+    # How often the catch-up loop looks. A bound on how long the index may
+    # describe yesterday's code while nobody is telling it otherwise, rather
+    # than a performance knob: where a push delivery arrives the gap closes on
+    # the next pass anyway, and where none ever arrives - no tunnel, a webhook
+    # nobody configured - this interval is the whole of what keeps the index
+    # honest.
+    repository_index_interval_seconds: float = Field(default=60.0, gt=0.0)
+    # Which model turns a passage of code - and a question about it - into the
+    # vector whose closeness is the whole of what "found by meaning" means.
+    # Configured rather than fixed because it is the one hypothesis the §21
+    # benchmark cannot test any other way: if retrieval by meaning
+    # underperforms, "the model is small" is answered by naming a different one
+    # here and indexing again.
+    #
+    # Changing it builds the index again, in a collection of its own. The width
+    # of the collection and the meaning of every stored vector both follow from
+    # the model, so points embedded by the old one answer nothing sensible to a
+    # query embedded by the new - which is why the model is part of the
+    # collection's name (`repository_index_collection` above).
+    repository_index_embedding_model: str = Field(default="BAAI/bge-small-en-v1.5")
+    # How a file whose structure nothing here understands is cut into passages,
+    # in lines, and how many lines of each window the next one repeats - at
+    # most half of it, whatever is set, so no pair of these stalls the cutting.
+    # The overlap is what keeps a fault straddling a cut whole inside one
+    # passage.
+    #
+    # The line bound governs the fallback only. Python is cut at its own
+    # definitions - a class into its methods - and is cut further only where
+    # the embedder would stop reading a passage, which its own tokeniser says;
+    # the overlap applies there too. Both are part of the recipe the collection
+    # is named for, so changing either builds the index again - all of it,
+    # Python included, since a collection is never cut two ways.
+    repository_index_max_lines: int = Field(default=60, gt=0)
+    repository_index_chunk_overlap: int = Field(default=10, ge=0)
 
-    @property
-    def recipe(self) -> str:
-        """What a pass builds with (`recipe.built_with`)."""
+    def recipe(self, service_source_paths: str) -> str:
+        """What an index of the directories `service_source_paths` names is
+        built with (`recipe.built_with`)."""
         return built_with(
             embedding_model=self.repository_index_embedding_model,
-            service_source_paths=self.service_source_paths,
+            service_source_paths=service_source_paths,
             max_lines=self.repository_index_max_lines,
             overlap=self.repository_index_chunk_overlap
         )
 
-    @property
-    def collection(self) -> str:
-        """The collection this recipe's passages are kept in."""
-        return collection_for(self.repository_index_collection, self.recipe)
+    def collection(self, service_source_paths: str) -> str:
+        """The collection that recipe's passages are kept in."""
+        return collection_for(self.repository_index_collection,
+                              self.recipe(service_source_paths))
 
 
 def index_repository(sha: str,
                      *,
                      settings: IndexSettings,
+                     service_source_paths: str,
                      work: UnitOfWork,
                      store: VectorIndex,
                      embed: Embedder,
@@ -87,7 +129,8 @@ def index_repository(sha: str,
                      paths: list[str] | None = None) -> None:
     """Brings the index up to `sha`, for the whole repository or named paths,
     and records it under the repository the code host reads and the recipe
-    `settings` build with. `store` is that recipe's collection; `embed` and
+    `settings` build with over the directories `service_source_paths` names as
+    the service's. `store` is that recipe's collection; `embed` and
     `fits` are the one model it names, its vectors and the window it reads.
 
     Raises whatever the code host raised. A repository that could not be
@@ -98,9 +141,10 @@ def index_repository(sha: str,
     source = code.source_at(sha)
 
     for path in paths if paths is not None else _every_path_in(source, store):
-        _bring_one_file_up_to_date(path, source, settings, store, embed, fits)
+        _bring_one_file_up_to_date(path, source, settings, service_source_paths, store,
+                                   embed, fits)
 
-    record_indexed(work, code.repository, sha, settings.recipe)
+    record_indexed(work, code.repository, sha, settings.recipe(service_source_paths))
 
 
 def _every_path_in(source: Mapping[str, str], store: VectorIndex) -> list[str]:
@@ -120,6 +164,7 @@ def _every_path_in(source: Mapping[str, str], store: VectorIndex) -> list[str]:
 def _bring_one_file_up_to_date(path: str,
                                source: Mapping[str, str],
                                settings: IndexSettings,
+                               service_source_paths: str,
                                store: VectorIndex,
                                embed: Embedder,
                                fits: Fits) -> None:
@@ -131,7 +176,7 @@ def _bring_one_file_up_to_date(path: str,
     file is gone, so no later source names it.
     """
     held = ids_held_for(store, path)
-    wanted = _the_passages_of(path, source, settings, fits)
+    wanted = _the_passages_of(path, source, settings, service_source_paths, fits)
 
     _put_in_what_is_missing(wanted, held, settings, store, embed)
     forget(store, [one for one in held if one not in {candidate.id for candidate in wanted}])
@@ -140,6 +185,7 @@ def _bring_one_file_up_to_date(path: str,
 def _the_passages_of(path: str,
                      source: Mapping[str, str],
                      settings: IndexSettings,
+                     service_source_paths: str,
                      fits: Fits) -> list[Candidate]:
     """What this file cuts into now, named and not yet embedded.
 
@@ -154,7 +200,7 @@ def _the_passages_of(path: str,
 
     return candidates_for(
         {path: said},
-        settings.service_source_paths,
+        service_source_paths,
         max_lines=settings.repository_index_max_lines,
         overlap=settings.repository_index_chunk_overlap,
         fits=fits

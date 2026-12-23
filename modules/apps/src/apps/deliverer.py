@@ -10,19 +10,13 @@ from __future__ import annotations
 import logging
 from typing import Final
 
-from core import (
-    DatabaseSettings,
-    SettingsSlice,
-    TelemetrySettings,
-    get_settings,
-    new_id,
-    the_clock,
-)
+from core import TelemetrySettings, new_id, the_clock
 from core.embedding import collection_for
 from embedding_fastembed import an_embedder
 from incident_memory.delivering import deliver_forever, deliver_on
 from incident_memory.keeping import kept_in
-from postgres import open_pool
+from incident_memory.settings import IncidentMemorySettings
+from postgres import DatabaseSettings, open_pool
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
 from vector_store_qdrant.indexing import the_index_at
@@ -33,20 +27,6 @@ logger = logging.getLogger(__name__)
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
 _SERVICE: Final = "argus-memory"
-
-
-class DeliverySettings(SettingsSlice):
-    """Whether memory is kept at all, in which collection, and how often to look.
-
-    The interval bounds how long a finished incident's record may be filed and
-    unsearchable. Short, because nothing waits on it but the next incident like
-    this one - and a pass that finds nothing waiting is one query.
-    """
-
-    incident_memory_enabled: bool
-    incident_memory_collection: str
-    incident_memory_embedding_model: str
-    incident_memory_delivery_interval_seconds: float
 
 
 def main() -> None:
@@ -71,10 +51,9 @@ def main() -> None:
     """
 
     the_clock()
-    settings = get_settings()
-    delivery = DeliverySettings.of(settings)
+    delivery = IncidentMemorySettings()
 
-    with start_telemetry(TelemetrySettings.of(settings), _SERVICE,
+    with start_telemetry(TelemetrySettings(), _SERVICE,
                          also=to_langfuse(LangfuseSettings())):
         if not delivery.incident_memory_enabled:
             logger.info("incident memory disabled")
@@ -82,7 +61,7 @@ def main() -> None:
             return
 
         with (
-            open_pool(DatabaseSettings.of(settings)) as pool,
+            open_pool(DatabaseSettings()) as pool,
             # The adapter is built here and nowhere else in this process, and
             # handed on as the port: what `keeping` writes through is a
             # `VectorIndex`, and the vendor is this line's alone.

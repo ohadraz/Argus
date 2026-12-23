@@ -11,7 +11,9 @@ once, rather than three descriptions of one incident that drift apart.
 
 Nothing in here reaches a database or renders markup. It takes events and
 values, and returns values; what puts tags around them belongs to whoever is
-doing the showing.
+doing the showing. The one setting it declares, `ArgusAddressSettings`, is where
+Argus's pages are reached from outside - what every destination links back to,
+handed to each by its process's root.
 """
 
 from narration.actions import (
@@ -23,6 +25,7 @@ from narration.actions import (
     what_was_tried,
     whether_it_can_be_put_back,
 )
+from narration.addresses import ArgusAddressSettings
 from narration.clock import a_minute, a_moment, a_window, is_a_moment
 from narration.days import A_DAY_SAID, said_as_a_day, said_as_a_time, the_day_said
 from narration.detection import shorter_than_the_rules_wait, the_detection_lesson_said
@@ -79,6 +82,7 @@ __all__ = [
     "A_DAY_SAID",
     "A_PERSON",
     "A_REVISION",
+    "ArgusAddressSettings",
     "BucketRow",
     "CandidateLine",
     "CandidateNamed",

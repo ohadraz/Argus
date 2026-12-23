@@ -21,8 +21,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from agent_runtime import ToolDefinition
-from anomaly import AnomalyThresholds
-from core import get_settings
+from anomaly import AnomalySettings, AnomalyThresholds
 from core.models import (
     ChangeEvent,
     DeploymentChanges,
@@ -167,7 +166,7 @@ def the_configured_thresholds() -> AnomalyThresholds:
     Narrowed from the same configuration the worker would, rather than stated:
     what is under test here is the run, not the arithmetic.
     """
-    settings = get_settings()
+    settings = AnomalySettings()
 
     return AnomalyThresholds(
         deviations_from_baseline=settings.anomaly_deviations_from_baseline,

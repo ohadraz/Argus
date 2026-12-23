@@ -26,9 +26,10 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from argus_testkit.assertions import eventually
-from core import get_settings, utc_now
+from core import utc_now
 from incident_cost import PAY_BAND_ASSUMPTION_LABEL, WORKING_YEAR_ASSUMPTION_LABEL
 from incident_record.repository import postmortems, synopses
+from orchestrator.sources import CostSettings
 from postmortem_contract import ExecutiveSynopsis, Postmortem
 
 from tests.e2e.framework.argus import (
@@ -232,7 +233,7 @@ def _what_those_minutes_can_cost(minutes: int) -> tuple[Decimal, Decimal]:
     configuration, and a test hardcoding it would disagree with a deployment
     that changed it.
     """
-    a_year = Decimal(str(get_settings().working_hours_a_year)) * MINUTES_AN_HOUR
+    a_year = Decimal(str(CostSettings().working_hours_a_year)) * MINUTES_AN_HOUR
 
     return (THE_CHEAPEST_MIDPOINT * minutes / a_year,
             THE_DEAREST_MIDPOINT * minutes / a_year)

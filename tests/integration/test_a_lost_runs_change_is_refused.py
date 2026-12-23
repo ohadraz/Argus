@@ -20,9 +20,10 @@ from typing import Any, Final
 import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
-from core import Fence, Holding, RunLost, WriteMcpEndpoint, get_settings, utc_now
+from core import Fence, Holding, RunLost, utc_now
 from core.models import Alert
 from incident_record.repository import incidents, runs
+from mcp_transport import WriteMcpEndpoint
 from postgres import connect_from_env
 from write_mcp_client import WriteTier, write_mcp
 
@@ -41,10 +42,9 @@ DONT_CARE_BASE_COMMIT: Final = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
 def test_a_change_for_a_claim_the_run_moved_past_is_refused_as_a_lost_run(
     github_double: httpx2.Client
 ) -> None:
-    settings = get_settings()
     holding = Holding()
 
-    with write_mcp(WriteMcpEndpoint.of(settings), holding=holding) as write:
+    with write_mcp(WriteMcpEndpoint(), holding=holding) as write:
         Scenario() \
             .given(
                 stale := _a_claim_the_run_was_taken_back_from()

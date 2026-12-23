@@ -21,9 +21,10 @@ from typing import Any, Final
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core import Fence, Holding, WriteMcpEndpoint, get_settings, utc_now
+from core import Fence, Holding, utc_now
 from core.models import Alert
 from incident_record.repository import incidents, runs
+from mcp_transport import WriteMcpEndpoint
 from mitigation_contract import ChangeRefusalKind, ChangeRefused, FlagUndo, Made, NotMade, Planned
 from postgres import connect_from_env
 from write_mcp_client import WriteTier, write_mcp
@@ -70,7 +71,7 @@ def write_tier(claimed_run: runs.Run) -> Iterator[WriteTier]:
     holding = Holding()
 
     with (
-        write_mcp(WriteMcpEndpoint.of(get_settings()), holding=holding) as tier,
+        write_mcp(WriteMcpEndpoint(), holding=holding) as tier,
         holding.of(Fence(run_id=claimed_run.id, epoch=claimed_run.epoch))
     ):
         yield tier

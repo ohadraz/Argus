@@ -12,9 +12,11 @@ from typing import Final
 
 from cache_store.redis import RedisSettings, RedisStore
 from code_host.github import GitHub, GitHubSettings
-from core import DatabaseSettings, TelemetrySettings, WriteMcpEndpoint, get_settings, the_clock
+from core import TelemetrySettings, the_clock
 from deployment_platform.argocd import ArgoCd, ArgoCdSettings
 from flag_provider.unleash import Unleash, UnleashSettings
+from mcp_transport import WriteMcpEndpoint
+from postgres import DatabaseSettings
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
 from write_mcp_server.fencing import OpensHolds, holds_in_the_database
@@ -28,7 +30,7 @@ _SERVICE: Final = "argus-write-mcp"
 def main(holds: OpensHolds = holds_in_the_database) -> None:
     """The process: the environment read where it starts, then serve until killed.
 
-    The only place in this tier that reads the environment - the kernel's
+    The only place in this tier that reads the environment - every module's
     settings and each vendor's, every adapter's from its own - and the one that
     starts its telemetry - closed on the way out, so what it collected last is
     on disk. So are the holds a change is made under, which are the database's
@@ -37,15 +39,14 @@ def main(holds: OpensHolds = holds_in_the_database) -> None:
     """
 
     the_clock()
-    settings = get_settings()
 
     with (
-        start_telemetry(TelemetrySettings.of(settings), _SERVICE,
+        start_telemetry(TelemetrySettings(), _SERVICE,
                         also=to_langfuse(LangfuseSettings())),
-        holds(DatabaseSettings.of(settings)) as hold_for_a_change
+        holds(DatabaseSettings()) as hold_for_a_change
     ):
         build_server(
-            WriteMcpEndpoint.of(settings),
+            WriteMcpEndpoint(),
             # The flag provider's adapter, built here and nowhere else in this
             # tier and handed on as the writes port, for the platform's reason.
             Unleash(UnleashSettings()),

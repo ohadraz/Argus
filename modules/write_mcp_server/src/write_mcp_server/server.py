@@ -27,11 +27,12 @@ from typing import Any
 
 from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
-from core import WriteMcpEndpoint, parse_iso
+from core import parse_iso
 from core.models import FlagChange, OpenedPullRequest
 from deployment_platform import DeploymentPlatformWrites, Mark
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites
 from mcp.server.mcpserver import Context
+from mcp_transport import WriteMcpEndpoint
 from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
@@ -78,13 +79,12 @@ def build_server(endpoint: WriteMcpEndpoint,
     copies in, the code tools to the code host, the flag tools to the flag
     provider, and the restart, the rollback, the scale-out, the autoscaler pin
     and the pin to a card all to the deployment platform - and each is handed
-    its port rather than a slice:
-    where each is, under what credential and by which routes is its adapter's,
-    built once by the process's root (`apps.write_mcp`). Every credential named
-    belongs to this tier, and none of them belongs in another's calls. What
-    keeps the *tiers* apart is what each server is handed - the read server gets
-    each reads port, and no slice with a field any of these could arrive in -
-    not a check made here.
+    its port rather than its settings: where each is, under what credential and
+    by which routes is its adapter's, built once by the process's root
+    (`apps.write_mcp`). Every credential named belongs to this tier, and none of
+    them belongs in another's calls. What keeps the *tiers* apart is what each
+    server is handed - the read server gets its reads ports, and no settings
+    with a field any of these could arrive in - not a check made here.
 
     The tool bodies stay registration only. The behaviour of every change to the
     deployment platform that leaves something to put back lives behind its port,

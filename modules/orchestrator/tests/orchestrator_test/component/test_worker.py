@@ -23,7 +23,7 @@ from argus_testkit import (
     one_record_was_logged,
     these_were_collected,
 )
-from core import Fence, Holding, RunLost, get_settings, utc_now
+from core import Fence, Holding, RunLost, utc_now
 from core.models import Alert, IncidentStatus
 from core.stored import ALERT, SHIPPED, NewerShape
 from core.telemetry import ARGUS_INCIDENT_ID, ARGUS_RUN_ID
@@ -42,7 +42,14 @@ from mitigation_contract import (
 )
 from opentelemetry import baggage
 from orchestrator import worker
-from postgres import Connections, StoreUnavailable, connect_from_env, fence, translating
+from postgres import (
+    Connections,
+    DatabaseSettings,
+    StoreUnavailable,
+    connect_from_env,
+    fence,
+    translating,
+)
 from psycopg.pq import TransactionStatus
 
 from orchestrator_test.framework.builders import a_determined_hypothesis
@@ -2322,7 +2329,7 @@ def test_a_walk_whose_write_was_refused_for_a_lost_run_is_neither_put_back_nor_s
 
 
 def _a_connection_named(application: str) -> psycopg.Connection:
-    return psycopg.connect(get_settings().database_url, application_name=application)
+    return psycopg.connect(DatabaseSettings().database_url, application_name=application)
 
 
 def _a_write_on(conn: psycopg.Connection, incident_id: str) -> None:

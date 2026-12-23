@@ -17,9 +17,10 @@ from communication.saying import (
     a_destination_per_register,
 )
 from communication.watching import watch_forever
-from core import DatabaseSettings, TelemetrySettings, get_settings, the_clock
+from core import TelemetrySettings, the_clock
 from incident_record import CHAT_RELAY, events_since, place_for
-from postgres import Connections, open_pool
+from narration import ArgusAddressSettings
+from postgres import Connections, DatabaseSettings, open_pool
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
 
@@ -47,10 +48,10 @@ def main() -> None:
     """
 
     the_clock()
-    settings = get_settings()
+    argus_at = ArgusAddressSettings().argus_base_url
     slack = SlackSettings()
 
-    with start_telemetry(TelemetrySettings.of(settings), _SERVICE,
+    with start_telemetry(TelemetrySettings(), _SERVICE,
                          also=to_langfuse(LangfuseSettings())):
         if not slack.slack_war_room_channel:
             logger.warning("no war-room channel configured")
@@ -65,7 +66,7 @@ def main() -> None:
             logger.warning("no chat platform configured")
             return
 
-        with open_pool(DatabaseSettings.of(settings)) as pool:
+        with open_pool(DatabaseSettings()) as pool:
             connections: Connections = pool.connection
 
             logger.info("relay started", extra={"channel": slack.slack_war_room_channel})
@@ -87,8 +88,8 @@ def main() -> None:
                     a_briefing(connections,
                                sent_to=slack.executive_synopsis_slack_to,
                                chat=chat,
-                               argus_at=settings.argus_base_url),
-                    argus_at=settings.argus_base_url,
+                               argus_at=argus_at),
+                    argus_at=argus_at,
                     # Named only where it is somewhere else. Where the two are
                     # the same channel the write-up is simply the next message,
                     # and a line saying where to find it would point at itself.

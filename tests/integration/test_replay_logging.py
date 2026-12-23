@@ -32,7 +32,7 @@ from incident_record.publishing import calls_into
 from incident_record.repository import incidents, replay
 from investigation_agent import InvestigationSettings, investigate
 from llm_anthropic import AnthropicSettings
-from postgres import connect_from_env
+from postgres import DatabaseSettings, connect_from_env
 
 from tests.framework.investigating import (
     logs_that_say_little,
@@ -48,7 +48,7 @@ from tests.framework.investigating import (
 from tests.framework.models import the_configured_models
 from tests.framework.recordings import RECORDED_TOOL_USE_TURN, the_double_is_answering
 
-DATABASE_URL = get_settings().database_url
+DATABASE_URL = DatabaseSettings().database_url
 
 
 @pytest.fixture
@@ -90,7 +90,9 @@ def test_an_investigations_calls_reach_the_replay_log(
                     fetch_what_a_deployment_changed=no_deployment_was_read,
                     fetch_rollout=no_rollout_was_read,
                     fetch_placements=pods_that_never_moved,
-                    settings=InvestigationSettings.of(get_settings(), AnthropicSettings()),
+                    settings=InvestigationSettings(),
+                    windows=get_settings(),
+                    model=AnthropicSettings().investigation_model,
                     thresholds=the_configured_thresholds(),
                     read_tier_tools=what_the_read_tier_offers_the_investigator,
                     conversations=conversations_through(the_configured_models()),
@@ -131,7 +133,9 @@ def test_an_investigation_that_records_nowhere_still_investigates(
                     fetch_what_a_deployment_changed=no_deployment_was_read,
                     fetch_rollout=no_rollout_was_read,
                     fetch_placements=pods_that_never_moved,
-                    settings=InvestigationSettings.of(get_settings(), AnthropicSettings()),
+                    settings=InvestigationSettings(),
+                    windows=get_settings(),
+                    model=AnthropicSettings().investigation_model,
                     thresholds=the_configured_thresholds(),
                     read_tier_tools=what_the_read_tier_offers_the_investigator,
                     conversations=conversations_through(the_configured_models())

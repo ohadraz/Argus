@@ -52,15 +52,16 @@ from agent_runtime import build_llm_client
 from anthropic_double.recordings import RECORDINGS_DIR
 from anthropic_double.server import app as the_double
 from chat_platform.slack_deliveries import SLACK
-from core import DatabaseSettings, Settings, get_settings, utc_now
+from core import utc_now
 from core.models import Meaning, ModelPolicy, a_chat_message
 from incident_events import PersonWrote
 from incident_record.repository import events
 from llm_anthropic import TOOL_USE_TYPE, AnthropicProvider, AnthropicSettings
 from message_intent.answering import answer, answering_policy
 from message_intent.classifying import classify
+from message_intent.settings import IntentSettings
 from narration import NarrationLine, build_narration
-from postgres import open_pool
+from postgres import DatabaseSettings, open_pool
 
 # A port of its own, so this can run while a stack is up: the walk's double and
 # the intent reader's are that stack's while it runs.
@@ -84,7 +85,7 @@ def main() -> None:
     # Before anything reads a setting: the adapter is built from them, and this
     # is the one that points it at the double rather than at the API itself.
     os.environ["ANTHROPIC_BASE_URL"] = _BASE_URL
-    settings = get_settings()
+    settings = IntentSettings()
     model_settings = AnthropicSettings()
 
     if not model_settings.anthropic_api_key:
@@ -92,7 +93,7 @@ def main() -> None:
 
     # Read before anything is recorded, so an incident the record does not hold
     # costs nothing and leaves nothing behind.
-    story = (_the_timeline_of(asked.incident, asked.message, settings)
+    story = (_the_timeline_of(asked.incident, asked.message)
              if asked.incident is not None else None)
 
     server = uvicorn.Server(uvicorn.Config(the_double, host="localhost", port=_PORT,
@@ -155,10 +156,10 @@ def _the_arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _the_timeline_of(incident_id: str, message: str, settings: Settings) -> list[NarrationLine]:
+def _the_timeline_of(incident_id: str, message: str) -> list[NarrationLine]:
     """The incident's timeline, read as the intent reader reads it when it
     answers: the record's events, then the message as it would be filed."""
-    with open_pool(DatabaseSettings.of(settings)) as pool, pool.connection() as conn:
+    with open_pool(DatabaseSettings()) as pool, pool.connection() as conn:
         recorded = events.get_by_incident(conn, incident_id)
 
     if not recorded:

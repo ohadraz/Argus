@@ -53,7 +53,7 @@ from agent_runtime import (
     told_next,
     within_room,
 )
-from core import said_in_its_words, was_lost
+from core import Settings, said_in_its_words, was_lost
 from core.models import (
     ClaimedFix,
     ClaimFix,
@@ -316,6 +316,8 @@ def fixes_over(read: ReadTier,
                conversations: Conversations,
                recorder: Recorder = records_nothing,
                *,
+               repository: Settings,
+               model: str,
                judge: ExplanationJudgeFor) -> Fixer:
     """The fix channel, over each tier it needs.
 
@@ -327,7 +329,10 @@ def fixes_over(read: ReadTier,
     to the read tier is a type error rather than a refusal mid-fix.
 
     `conversations` is how the model is reached, built over whichever provider
-    the process chose; nothing here has a default for it. Nor for `judge`,
+    the process chose, and `model` the one it asks, named in that provider's
+    catalogue; nothing here has a default for either. `repository` is the
+    branch a fix is read from and proposed onto, and the ways its code is
+    searched. Nor for `judge`,
     the explanation judge: `propose_fix` judges nothing by default, so a
     binding that dropped it would send every fix out unjudged and nothing
     would notice.
@@ -338,10 +343,12 @@ def fixes_over(read: ReadTier,
     return partial(
         propose_fix,
         settings=settings,
+        repository=repository,
+        model=model,
         conversations=conversations,
         # The repository tools this deployment's way of finding source holds,
         # as the read tier declares them.
-        read_tier_tools=partial(read.offered, READ_TIER_HELD[settings.code_search]),
+        read_tier_tools=partial(read.offered, READ_TIER_HELD[repository.code_search]),
         search=read.search_repository,
         search_by_meaning=read.search_repository_by_meaning,
         index_notice=read.get_repository_index_freshness,
@@ -361,6 +368,8 @@ def propose_fix(hypothesis: Hypothesis | None,
                 incident_id: str,
                 *,
                 settings: FixSettings,
+                repository: Settings,
+                model: str,
                 read_tier_tools: ReadTierTools,
                 search: SourceSearcher,
                 search_by_meaning: MeaningSearcher,
@@ -411,7 +420,10 @@ def propose_fix(hypothesis: Hypothesis | None,
     provider answers is the composition root's to choose. A factory rather
     than a conversation, because one that files its receipts has to be built
     from this incident, this recorder and this agent's policy, and none is
-    known until here; a test hands over one that returns its script.
+    known until here; a test hands over one that returns its script. `model`
+    is the one it asks, named in the provider's catalogue, and `repository`
+    the branch the fix is read from and proposed onto, and the ways its code
+    is searched - each the configuration of somebody other than Code-Fix.
 
     `recorder` changes nothing about the answer and everything about what can be
     said afterwards. Code-Fix spends more than any other agent here and is the
@@ -505,11 +517,12 @@ def propose_fix(hypothesis: Hypothesis | None,
     branch_head = receipted(replay, BRANCH_HEAD_TOOL, branch_head, BRANCH_ARGUMENT)
 
     # The one commit every read is made at, and the fix is cut from.
-    read_at = branch_head(settings.deployed_branch)
+    read_at = branch_head(repository.deployed_branch)
     holds_what_ran = whether_it_holds_what_ran(read_at, deployed, contains)
     submitted, uses_outside = _what_the_model_submitted(
         hypothesis,
         settings=settings,
+        repository=repository,
         read_tier_tools=read_tier_tools,
         search=search,
         search_by_meaning=search_by_meaning,
@@ -524,7 +537,7 @@ def propose_fix(hypothesis: Hypothesis | None,
             incident_id,
             recorder,
             policy=ModelPolicy(
-                model=settings.codefix_model,
+                model=model,
                 effort=settings.codefix_effort,
                 max_output_tokens=settings.codefix_max_output_tokens,
                 brief=STANDING_BRIEF
@@ -558,7 +571,7 @@ def propose_fix(hypothesis: Hypothesis | None,
                            explanation=submitted.explanation,
                            needs_code_outside=True,
                            holds_what_ran=holds_what_ran,
-                           branch_read=settings.deployed_branch,
+                           branch_read=repository.deployed_branch,
                            as_it_ran=as_it_ran,
                            uses_outside=uses_outside)
 
@@ -567,7 +580,7 @@ def propose_fix(hypothesis: Hypothesis | None,
     if not patch:
         return ProposedFix(pull_request=None, explanation=submitted.explanation,
                            holds_what_ran=holds_what_ran,
-                           branch_read=settings.deployed_branch,
+                           branch_read=repository.deployed_branch,
                            as_it_ran=as_it_ran)
 
     # The branch and the pull request are changes to the world, and the turn
@@ -579,14 +592,14 @@ def propose_fix(hypothesis: Hypothesis | None,
     reading = ProposedFix(pull_request=None,
                           explanation=submitted.explanation,
                           holds_what_ran=holds_what_ran,
-                          branch_read=settings.deployed_branch,
+                          branch_read=repository.deployed_branch,
                           as_it_ran=as_it_ran,
                           uses_outside=uses_outside)
 
     try:
         standing = claim(ClaimedFix(
             files=patch,
-            base_branch=settings.deployed_branch,
+            base_branch=repository.deployed_branch,
             base_commit=read_at,
             title=submitted.summary or f"fix for incident {incident_id}",
             body=_the_case_for(submitted, hypothesis, incident_id, uses_outside),
@@ -656,6 +669,7 @@ def _the_claim_proposed(fix: ClaimedFix,
 def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               *,
                               settings: FixSettings,
+                              repository: Settings,
                               read_tier_tools: ReadTierTools,
                               search: SourceSearcher,
                               search_by_meaning: MeaningSearcher,
@@ -715,7 +729,7 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     # Every lead the model has been shown, in the order it was shown them.
     shown = leads()
     opening = the_opening_message(
-        hypothesis, settings, index_notice, list_files, shown, done,
+        hypothesis, repository, index_notice, list_files, shown, done,
         read_at=read_at, deployed=deployed, holds_what_ran=holds_what_ran
     )
     transcript: list[Exchange] = [Ask(text=opening)]
@@ -726,7 +740,7 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
                  search_by_meaning=search_by_meaning, list_files=list_files,
                  read_file=read_file,
                  notice=how_files_changed_since(
-                     read_at=read_at, deployed=deployed, branch=settings.deployed_branch,
+                     read_at=read_at, deployed=deployed, branch=repository.deployed_branch,
                      holds_what_ran=holds_what_ran, list_files=list_files,
                      read_file=read_file
                  ),

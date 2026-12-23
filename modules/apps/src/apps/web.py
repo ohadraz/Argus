@@ -20,15 +20,17 @@ from typing import Final
 import uvicorn
 from alert_source.grafana import GrafanaAlerts
 from chat_platform.slack import SlackSettings, slack_from
-from core import DatabaseSettings, Settings, TelemetrySettings, get_settings, the_clock
+from code_host.github import GitHubRepositorySettings
+from core import Settings, TelemetrySettings, get_settings, the_clock
 from fastapi import FastAPI
 from oncall_source.pagerduty_adapter import pagerduty_from
 from oncall_source.pagerduty_settings import PagerDutyDeliverySettings
+from postgres import DatabaseSettings
 from push_source.github import GitHubPushes, GitHubPushSettings
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
 from web_app.app import an_app
-from web_app.pushes import PushSettings
+from web_app.pushes import WatchedRepository
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -43,6 +45,8 @@ GRAFANA_ALERTS: Final = "grafana"
 
 def the_app_for(settings: Settings,
                 *,
+                database: DatabaseSettings,
+                repository: GitHubRepositorySettings,
                 pushes: GitHubPushSettings,
                 oncall: PagerDutyDeliverySettings,
                 chat: SlackSettings) -> FastAPI:
@@ -51,15 +55,16 @@ def the_app_for(settings: Settings,
     Each sender's and platform's adapter is built here and nowhere else, from
     its own settings, and handed to the application as its port. The push
     source holds the secret the deployment was given for it, and nothing that
-    reads a repository. The on-call and the chat platform are `None` where the
-    deployment has none. Building any of them reaches nothing: each asks its
-    vendor only when a delivery arrives.
+    reads a repository; which repository a push must be news of is the code
+    host's to name, and read from its settings without a credential. The
+    on-call and the chat platform are `None` where the deployment has none.
+    Building any of them reaches nothing: each asks its vendor only when a
+    delivery arrives.
     """
     return an_app(
-        database=DatabaseSettings.of(settings),
-        push_settings=PushSettings(repository=pushes.github_repository,
-                                   deployed_branch=settings.deployed_branch,
-                                   code_search=settings.code_search),
+        database=database,
+        watched=WatchedRepository(repository=repository.github_repository,
+                                  target=settings),
         alert_sources={GRAFANA_ALERTS: GrafanaAlerts()},
         the_unnamed_senders_name=GRAFANA_ALERTS,
         push_source=GitHubPushes(pushes.github_webhook_secret),
@@ -87,9 +92,11 @@ def main(argv: list[str] | None = None) -> None:
     listening = parser.parse_args(argv)
     settings = get_settings()
 
-    with start_telemetry(TelemetrySettings.of(settings), _SERVICE,
+    with start_telemetry(TelemetrySettings(), _SERVICE,
                          also=to_langfuse(LangfuseSettings())):
         app = the_app_for(settings,
+                          database=DatabaseSettings(),
+                          repository=GitHubRepositorySettings(),
                           pushes=GitHubPushSettings(),
                           oncall=PagerDutyDeliverySettings(),
                           chat=SlackSettings())

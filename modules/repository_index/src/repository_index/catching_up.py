@@ -37,7 +37,6 @@ import time
 from collections.abc import Callable
 from typing import Protocol
 
-from repository_index.building import IndexSettings
 from repository_index.records import RepositoryIndex
 
 logger = logging.getLogger(__name__)
@@ -94,7 +93,7 @@ class Indexer(Protocol):
 
 
 def catch_up(*,
-             settings: IndexSettings,
+             deployed_branch: str,
              recorded: IndexRecord,
              head_of: BranchHead,
              changed_between: ChangedPaths,
@@ -111,7 +110,7 @@ def catch_up(*,
     """
     on_record = recorded()
     indexed = on_record.indexed_sha if on_record is not None else None
-    deployed = _where_the_repository_is(on_record, settings, head_of)
+    deployed = _where_the_repository_is(on_record, deployed_branch, head_of)
 
     if indexed == deployed:
         return None
@@ -151,7 +150,7 @@ def catch_up_forever(interval_seconds: float,
 
 
 def _where_the_repository_is(on_record: RepositoryIndex | None,
-                             settings: IndexSettings,
+                             deployed_branch: str,
                              head_of: BranchHead) -> str:
     """The commit the index is meant to describe.
 
@@ -163,7 +162,7 @@ def _where_the_repository_is(on_record: RepositoryIndex | None,
     if on_record is not None and on_record.pending_sha is not None:
         return on_record.pending_sha
 
-    return head_of(settings.deployed_branch)
+    return head_of(deployed_branch)
 
 
 def _what_to_consider(indexed: str | None,

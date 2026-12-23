@@ -3,7 +3,7 @@
 Run by Alembic rather than imported by anything, which is why it is a script
 with its work at the bottom instead of a module with an entry point.
 
-The URL comes from `Settings` and not from `alembic.ini`, so that the job, the
+The URL comes from `DatabaseSettings` and not from `alembic.ini`, so that the job, the
 suites and a person typing `alembic upgrade head` all reach the same database
 the application reaches - a connection string kept in two places is a job that
 migrates something nothing else is looking at.
@@ -16,20 +16,20 @@ here is written, not generated.
 from __future__ import annotations
 
 from alembic import context
-from core import get_settings
+from postgres.settings import DatabaseSettings
 from sqlalchemy import create_engine, pool
 
 # SQLAlchemy picks a driver from the URL's scheme and `postgresql` alone means
 # psycopg2, which this workspace does not install. The application's own URL is
 # the plain scheme because psycopg reads it directly, so the driver is named
-# here rather than carried in `Settings` for one consumer's benefit.
+# here rather than carried in `DatabaseSettings` for one consumer's benefit.
 _PLAIN_SCHEME = "postgresql://"
 _WITH_THE_DRIVER = "postgresql+psycopg://"
 
 
 def _the_database_url() -> str:
     """The application's database, said the way SQLAlchemy needs it said."""
-    return get_settings().database_url.replace(_PLAIN_SCHEME, _WITH_THE_DRIVER, 1)
+    return DatabaseSettings().database_url.replace(_PLAIN_SCHEME, _WITH_THE_DRIVER, 1)
 
 
 def run_migrations_offline() -> None:

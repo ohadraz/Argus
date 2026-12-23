@@ -19,11 +19,11 @@ from typing import Any, Final
 import psycopg
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, calling
-from core import DatabaseSettings, Fence, get_settings, utc_now
+from core import Fence, utc_now
 from core.models import Actor, Alert
 from incident_events import AgentInvoked
 from incident_record.repository import events, incidents, runs
-from postgres import connect_from_env
+from postgres import DatabaseSettings, connect_from_env
 from write_mcp_server.fencing import HoldForAChange, holds_in_the_database
 
 # The first claim's lease is over before it begins, which is what lets the next
@@ -63,7 +63,7 @@ def test_an_event_published_while_the_tier_holds_a_run_for_a_change_is_delivered
     # transaction in flight would stop all of them at once.
     with (
         connect_from_env() as conn,
-        holds_in_the_database(DatabaseSettings.of(get_settings())) as hold_for_a_change,
+        holds_in_the_database(DatabaseSettings()) as hold_for_a_change,
         ExitStack() as the_change
     ):
         Scenario() \
@@ -93,7 +93,7 @@ def test_a_run_the_tier_holds_for_a_change_is_not_taken_back_until_the_change_is
     # claim would walk on while a change made for the last one is still landing.
     with (
         connect_from_env() as conn,
-        holds_in_the_database(DatabaseSettings.of(get_settings())) as hold_for_a_change,
+        holds_in_the_database(DatabaseSettings()) as hold_for_a_change,
         ExitStack() as the_change
     ):
         Scenario() \
@@ -121,7 +121,7 @@ def test_a_second_change_for_a_run_the_tier_holds_is_refused_once_the_tiers_wait
     with (
         connect_from_env() as conn,
         holds_in_the_database(
-            DatabaseSettings.of(get_settings()),
+            DatabaseSettings(),
             wait=_said_as_postgres_says_it(A_MOMENT_FOR_A_CHANGE_TO_WAIT)
         ) as hold_for_a_change,
         ExitStack() as the_change
@@ -153,7 +153,7 @@ def test_a_run_held_on_a_connection_gone_idle_past_the_tiers_bound_is_let_go() -
     with (
         connect_from_env() as conn,
         holds_in_the_database(
-            DatabaseSettings.of(get_settings()),
+            DatabaseSettings(),
             idle=_said_as_postgres_says_it(A_MOMENT_TO_SIT_IDLE)
         ) as hold_for_a_change,
         ExitStack() as the_change

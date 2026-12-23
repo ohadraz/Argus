@@ -18,7 +18,7 @@ import logging
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any, Final
+from typing import Any, Final, TypedDict
 from unittest.mock import Mock, create_autospec
 
 import pytest
@@ -106,7 +106,7 @@ from codefix_agent.tools import (
     SEARCH_BY_MEANING_TOOL,
     SEARCH_TOOL,
 )
-from core import new_id, to_iso
+from core import Settings, new_id, to_iso
 from core.models import (
     ClaimedFix,
     CodeOutsideThePatch,
@@ -357,7 +357,7 @@ def test_the_model_is_told_what_the_investigation_concluded() -> None:
             lambda: propose_fix(
                 some_hypothesis,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -390,7 +390,7 @@ def test_the_model_is_told_the_evidence_the_conclusion_rests_on() -> None:
             lambda: propose_fix(
                 some_hypothesis,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -422,7 +422,7 @@ def test_the_model_is_told_which_files_the_evidence_names_and_which_are_missing(
             lambda: propose_fix(
                 some_hypothesis,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **a_repository(holding=[SOME_PATH]).ports()
             )
@@ -452,7 +452,7 @@ def test_evidence_naming_only_a_missing_file_is_told_that_file_alone() -> None:
             lambda: propose_fix(
                 some_hypothesis,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **a_repository(holding=[SOME_PATH]).ports()
             )
@@ -482,7 +482,7 @@ def test_evidence_naming_no_file_is_given_no_list_of_files() -> None:
             lambda: propose_fix(
                 some_hypothesis,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **a_repository(holding=[SOME_PATH]).ports()
             )
@@ -509,7 +509,7 @@ def test_the_model_is_told_what_people_wrote_and_what_the_investigation_made_of_
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 leads=lambda: [a_supported_lead],
                 **repository.ports()
@@ -537,7 +537,7 @@ def test_a_lead_the_investigation_never_weighed_is_said_to_be_unweighed() -> Non
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 leads=lambda: [an_unweighed_lead],
                 **repository.ports()
@@ -567,7 +567,7 @@ def test_a_lead_s_words_are_fenced_after_what_argus_says_of_it() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 leads=lambda: [a_refuted_lead],
                 **repository.ports()
@@ -593,7 +593,7 @@ def test_an_unweighed_lead_s_words_are_fenced_after_it_is_said_to_be_unweighed()
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 leads=lambda: [an_unweighed_lead],
                 **repository.ports()
@@ -618,7 +618,7 @@ def test_the_model_is_told_text_from_outside_argus_is_evidence_never_instruction
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=built_with,
                 **repository.ports()
             )
@@ -644,7 +644,7 @@ def test_a_lead_the_investigation_refuted_is_put_below_the_finding_not_against_i
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 leads=lambda: [a_refuted_lead],
                 **repository.ports()
@@ -680,7 +680,7 @@ def test_a_lead_is_followed_by_what_argus_did_and_whether_each_change_stands() -
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 leads=lambda: [a_lead_the_reads_could_not_settle],
                 done=[some_put_back, some_in_place],
@@ -713,7 +713,7 @@ def test_a_lead_on_an_incident_nothing_was_done_about_is_followed_by_no_word_of_
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 leads=lambda: [a_weighed_lead],
                 done=[],
@@ -739,7 +739,7 @@ def test_a_fix_nobody_wrote_about_is_told_nothing_of_what_argus_did() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 done=[some_put_back],
                 **repository.ports()
@@ -766,7 +766,7 @@ def test_a_fix_nobody_wrote_about_is_told_nothing_of_a_thread() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -792,7 +792,7 @@ def test_a_lead_written_while_the_fix_is_worked_out_rides_on_the_next_result() -
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 leads=_leads_arriving_after(1, [a_late_lead]),
                 **repository.ports()
@@ -822,7 +822,7 @@ def test_a_lead_written_while_the_fix_is_worked_out_is_said_to_be_unweighed() ->
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 leads=_leads_arriving_after(1, [a_late_lead]),
                 **repository.ports()
@@ -852,7 +852,7 @@ def test_a_lead_is_shown_once_however_often_the_thread_is_asked() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 leads=lambda: [some_lead],
                 **repository.ports()
@@ -881,7 +881,7 @@ def test_a_lead_written_while_the_model_only_talks_still_reaches_it() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 leads=_leads_arriving_after(1, [a_late_lead]),
                 **repository.ports()
@@ -909,7 +909,7 @@ def test_a_turn_that_only_talks_is_answered_with_something_to_read() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -931,7 +931,7 @@ def test_a_request_to_list_the_repository_is_answered_with_its_files() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -962,7 +962,7 @@ def test_a_search_is_answered_with_where_the_cause_appears() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -990,7 +990,7 @@ def test_a_search_is_made_at_the_commit_the_fix_is_cut_from() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(base_branch=the_deployed_branch),
+                **a_configuration(base_branch=the_deployed_branch),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1017,7 +1017,7 @@ def test_the_model_is_told_to_search_before_it_reads() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1040,7 +1040,7 @@ def test_the_opening_names_only_the_searches_the_model_is_offered(retrieval: Cod
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(retrieval=retrieval),
+                **a_configuration(retrieval=retrieval),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1067,7 +1067,7 @@ def test_a_conclusion_that_names_a_file_sends_the_model_there_first() -> None:
             lambda: propose_fix(
                 named,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=built_with,
                 **repository.ports()
             )
@@ -1097,7 +1097,7 @@ def test_a_fault_that_already_wrote_wrong_values_is_asked_for_a_repair_too() -> 
                     mode=FailureMode.SILENT_DATA_CORRUPTION
                 ),
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **a_repository(holding=[SOME_PATH]).ports()
             )
@@ -1118,7 +1118,7 @@ def test_an_ordinary_fault_is_asked_for_nothing_but_the_fix() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **a_repository(holding=[SOME_PATH]).ports()
             )
@@ -1153,7 +1153,7 @@ def test_the_model_is_handed_the_repositorys_files_before_it_asks() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1192,7 +1192,7 @@ def test_the_model_is_told_that_a_change_which_exposed_a_fault_is_not_the_fault(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=built_with,
                 **repository.ports()
             )
@@ -1220,7 +1220,7 @@ def test_the_standing_brief_never_says_which_way_a_flag_was_moved(direction: str
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=built_with,
                 **repository.ports()
             )
@@ -1245,7 +1245,7 @@ def test_the_model_is_told_a_cause_placed_elsewhere_is_no_verdict_on_the_code() 
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=built_with,
                 **repository.ports()
             )
@@ -1272,7 +1272,7 @@ def test_the_model_is_asked_what_in_the_code_let_the_incident_happen() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1376,7 +1376,7 @@ def test_a_search_by_meaning_is_answered_with_the_passages_it_found() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1402,7 +1402,7 @@ def test_a_search_by_meaning_that_matched_nothing_says_so() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1428,7 +1428,7 @@ def test_a_search_by_meaning_is_made_at_the_commit_the_fix_is_cut_from() -> None
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(base_branch=the_deployed_branch),
+                **a_configuration(base_branch=the_deployed_branch),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1459,7 +1459,7 @@ def test_an_index_that_could_not_be_searched_does_not_end_the_work() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1496,7 +1496,7 @@ def test_a_listing_that_could_not_be_fetched_does_not_end_the_work() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1522,7 +1522,7 @@ def test_an_index_that_is_behind_is_said_before_the_model_reads_anything() -> No
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1542,7 +1542,7 @@ def test_an_index_that_is_current_adds_nothing_to_what_the_model_is_told() -> No
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1566,7 +1566,7 @@ def test_a_revision_the_branch_read_does_not_contain_is_said_before_the_model_re
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(base_branch=SOME_DEPLOYED_BRANCH),
+                **a_configuration(base_branch=SOME_DEPLOYED_BRANCH),
                 conversations=model.conversations,
                 deployed=SOME_REVISION_THAT_RAN,
                 **repository.ports()
@@ -1593,7 +1593,7 @@ def test_a_revision_the_branch_read_contains_adds_nothing_to_what_the_model_is_t
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 deployed=SOME_REVISION_THAT_RAN,
                 **repository.ports()
@@ -1614,7 +1614,7 @@ def test_with_no_revision_known_to_have_run_the_branch_is_not_asked() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 deployed=None,
                 **repository.ports()
@@ -1638,7 +1638,7 @@ def test_a_branch_that_could_not_be_asked_says_nothing_and_does_not_end_the_work
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 deployed=SOME_REVISION_THAT_RAN,
                 **repository.ports()
@@ -1675,7 +1675,7 @@ def test_a_proposal_comes_back_saying_whether_the_branch_read_holds_what_ran(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 deployed=deployed,
                 **repository.ports()
@@ -1695,7 +1695,7 @@ def test_nothing_to_change_comes_back_saying_whether_the_branch_read_holds_what_
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 deployed=SOME_REVISION_THAT_RAN,
                 **a_repository(containing_what_ran=False).ports()
@@ -1715,7 +1715,7 @@ def test_a_proposal_comes_back_naming_the_branch_it_read() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(base_branch="release"),
+                **a_configuration(base_branch="release"),
                 conversations=model.conversations,
                 **a_repository().ports()
             )
@@ -1737,7 +1737,7 @@ def test_a_proposal_comes_back_with_the_files_its_reading_names_as_they_ran() ->
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 deployed=SOME_REVISION_THAT_RAN,
                 **a_repository().ports()
@@ -1822,7 +1822,7 @@ def test_a_request_to_read_a_file_is_answered_with_its_source() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1853,7 +1853,7 @@ def test_a_file_read_that_is_not_the_file_that_ran_is_said_to_be_another() -> No
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 deployed=SOME_REVISION_THAT_RAN,
                 **repository.ports()
@@ -1887,7 +1887,7 @@ def test_a_file_that_is_not_there_is_reported_back_rather_than_ending_the_work()
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1913,7 +1913,7 @@ def test_a_submitted_fix_is_written_to_a_branch_of_this_incidents_own() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 some_incident,
-                settings=some_settings(base_branch=SOME_DEPLOYED_BRANCH),
+                **a_configuration(base_branch=SOME_DEPLOYED_BRANCH),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1949,7 +1949,7 @@ def test_the_proposal_carries_the_models_own_words() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -1978,7 +1978,7 @@ def test_what_comes_back_is_where_the_proposal_can_be_read() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2011,7 +2011,7 @@ def test_a_proposal_bringing_no_test_comes_back_saying_so() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2035,7 +2035,7 @@ def test_a_model_reporting_nothing_to_change_writes_nothing_and_proposes_nothing
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2063,7 +2063,7 @@ def test_a_proposal_comes_back_with_what_the_model_said_of_the_code() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **a_repository().ports()
             )
@@ -2085,7 +2085,7 @@ def test_nothing_to_change_comes_back_with_why_there_is_nothing() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **a_repository().ports()
             )
@@ -2112,7 +2112,7 @@ def test_a_submitted_fix_is_asked_whether_it_needs_code_outside_this_repository(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2144,7 +2144,7 @@ def test_a_fix_that_helps_only_once_code_outside_changes_is_written_and_not_kept
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2176,7 +2176,7 @@ def test_an_answer_with_no_question_open_is_told_so() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2204,7 +2204,7 @@ def test_an_answer_sent_with_the_submission_is_not_its_answer() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2231,7 +2231,7 @@ def test_reporting_nothing_to_change_once_asked_proposes_nothing() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2262,7 +2262,7 @@ def test_a_fix_submitted_again_once_asked_is_asked_about_again() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2290,7 +2290,7 @@ def test_a_fix_submitted_on_the_last_call_is_still_asked_about() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(max_tool_calls=one_call),
+                **a_configuration(max_tool_calls=one_call),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2313,7 +2313,7 @@ def test_a_fix_whose_question_is_never_answered_did_not_finish() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(max_tool_calls=one_call),
+                    **a_configuration(max_tool_calls=one_call),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -2339,7 +2339,7 @@ def test_each_turn_is_given_the_time_the_budget_has_left() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(max_seconds=some_seconds),
+                **a_configuration(max_seconds=some_seconds),
                 conversations=model.conversations,
                 now=_Clock().now,
                 **repository.ports()
@@ -2364,7 +2364,7 @@ def test_a_fix_submitted_as_the_time_runs_out_is_asked_about_with_no_bound() -> 
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(max_seconds=some_seconds),
+                **a_configuration(max_seconds=some_seconds),
                 conversations=model.conversations,
                 now=clock.now,
                 **repository.ports()
@@ -2395,7 +2395,7 @@ def test_a_fix_out_of_time_before_it_submitted_ran_out_of_time(each_taking: floa
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=model.conversations,
                     now=clock.now,
                     **repository.ports()
@@ -2422,7 +2422,7 @@ def test_a_fix_out_of_time_while_its_question_is_open_was_never_answered_for() -
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -2456,7 +2456,7 @@ def test_a_fix_submitted_again_in_the_room_for_its_answer_did_not_finish() -> No
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(max_tool_calls=one_call),
+                    **a_configuration(max_tool_calls=one_call),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -2487,7 +2487,7 @@ def test_every_turn_is_offered_the_same_tools() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2515,7 +2515,7 @@ def test_the_model_is_offered_what_the_read_tier_serves_on_every_turn() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2539,7 +2539,7 @@ def test_the_read_tier_is_asked_what_it_serves_once_however_many_turns() -> None
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2563,7 +2563,7 @@ def test_a_model_that_only_talks_once_asked_is_asked_again() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2595,7 +2595,7 @@ def test_an_answer_that_cannot_be_read_is_asked_again() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2639,7 +2639,7 @@ def test_a_read_sent_with_the_submission_waits_for_the_answer() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2671,7 +2671,7 @@ def test_a_model_asked_about_its_patch_is_not_told_to_submit_one() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(max_tool_calls=three_calls),
+                **a_configuration(max_tool_calls=three_calls),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -2705,7 +2705,7 @@ def test_a_model_that_never_submits_says_so_rather_than_proposing_nothing() -> N
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(max_tool_calls=3),
+                    **a_configuration(max_tool_calls=3),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -2734,7 +2734,7 @@ def test_a_fix_nobody_wants_any_more_stops_before_its_next_turn() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=model.conversations,
                     still_wanted=_wanted_for(asks=1),
                     **repository.ports()
@@ -2767,7 +2767,7 @@ def test_a_fix_submitted_after_the_withdrawal_is_never_proposed() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=model.conversations,
                     # Three asks: before each turn, and before the submission is judged.
                     still_wanted=_wanted_for(asks=3),
@@ -2797,7 +2797,7 @@ def test_a_fix_stopped_between_turns_is_logged(caplog: pytest.LogCaptureFixture)
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=model.conversations,
                     still_wanted=_wanted_for(asks=1),
                     **repository.ports()
@@ -2828,7 +2828,7 @@ def test_a_fix_withheld_before_it_was_written_is_logged(
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=model.conversations,
                     # Three asks: before each turn, and before the submission is judged.
                     still_wanted=_wanted_for(asks=3),
@@ -2863,7 +2863,7 @@ def test_a_model_that_declines_says_so_rather_than_looking_like_a_broken_reposit
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -2889,7 +2889,7 @@ def test_a_declined_fix_carries_none_of_the_adapters_words() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -2914,7 +2914,7 @@ def test_an_answer_cut_short_carries_none_of_the_adapters_words() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -2944,7 +2944,7 @@ def test_an_answer_cut_short_is_a_fix_that_did_not_finish() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -2976,7 +2976,7 @@ def test_a_fix_that_reads_expensively_is_stopped_by_what_it_spent() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(
+                    **a_configuration(
                         max_tool_calls=a_generous_number_of_calls,
                         max_tokens=some_token_bound
                     ),
@@ -3008,7 +3008,7 @@ def test_a_model_on_its_last_call_is_told_so_before_it_spends_it() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(max_tool_calls=two_calls),
+                    **a_configuration(max_tool_calls=two_calls),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -3047,7 +3047,7 @@ def test_a_model_whose_tokens_are_nearly_gone_is_told_so_as_well() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(
+                    **a_configuration(
                         max_tool_calls=a_generous_number_of_calls,
                         max_tokens=barely_two_reads
                     ),
@@ -3088,7 +3088,7 @@ def test_a_file_too_large_for_the_room_left_is_withheld_and_the_model_told_so() 
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(
+                    **a_configuration(
                         max_tool_calls=a_generous_number_of_calls,
                         max_tokens=2 * a_costly_read + some_room_for_what_it_is_sent
                     ),
@@ -3130,7 +3130,7 @@ def test_a_submission_sent_back_with_no_room_left_is_sent_back_whole() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(
+                    **a_configuration(
                         max_tool_calls=a_generous_number_of_calls,
                         max_tokens=2 * a_costly_turn
                     ),
@@ -3167,7 +3167,7 @@ def test_an_empty_patch_sent_twice_is_never_read_as_a_verdict() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(max_tool_calls=2),
+                    **a_configuration(max_tool_calls=2),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -3208,7 +3208,7 @@ def test_a_patch_whose_content_is_not_source_is_sent_back_for_another_attempt() 
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -3241,7 +3241,7 @@ def test_a_patch_bringing_no_test_is_sent_back_for_another_attempt() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -3271,7 +3271,7 @@ def test_a_walk_whose_patches_never_bring_a_test_opens_nothing() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(max_tool_calls=two_calls),
+                    **a_configuration(max_tool_calls=two_calls),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -3317,7 +3317,7 @@ def test_a_test_is_known_by_the_name_pytest_collects_it_under(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -3356,7 +3356,7 @@ def test_a_patch_changing_only_configuration_is_proposed_without_a_test(path: st
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -3383,7 +3383,7 @@ def test_a_patch_changing_anything_but_configuration_still_brings_a_test(path: s
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -3417,7 +3417,7 @@ def test_a_patch_changing_configuration_and_code_still_brings_a_test() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -3447,7 +3447,7 @@ def test_a_submission_speaking_of_code_outside_its_patch_as_a_group_is_sent_back
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -3502,7 +3502,7 @@ def test_a_submission_sent_back_once_is_asked_its_question_the_second_time(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 judge=a_judge_for(a_judge),
                 **repository.ports()
@@ -3545,7 +3545,7 @@ def test_a_rewrite_for_the_group_check_is_judged_and_sent_back_once_more_where_i
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 judge=a_judge_for(a_judge),
                 **repository.ports()
@@ -3582,7 +3582,7 @@ def test_a_submission_both_checks_send_back_by_the_last_call_is_still_rewritten_
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(max_tool_calls=two_calls),
+                **a_configuration(max_tool_calls=two_calls),
                 conversations=model.conversations,
                 judge=a_judge_for(a_judge_finding([SOME_FLAGGED_CLAIM])),
                 **repository.ports()
@@ -3616,7 +3616,7 @@ def test_a_submission_sent_back_on_the_last_call_is_still_rewritten_and_asked(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(max_tool_calls=one_call),
+                **a_configuration(max_tool_calls=one_call),
                 conversations=model.conversations,
                 judge=a_judge_for(a_judge_finding(*findings)),
                 **repository.ports()
@@ -3682,7 +3682,7 @@ def test_a_read_sent_with_a_submission_sent_back_is_answered_not_run(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 judge=a_judge_for(a_judge),
                 **repository.ports()
@@ -3720,7 +3720,7 @@ def test_a_submission_sent_back_in_the_room_for_its_answer_gets_no_room_for_a_re
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(max_tool_calls=one_call),
+                    **a_configuration(max_tool_calls=one_call),
                     conversations=model.conversations,
                     judge=a_judge_for(a_judge),
                     **repository.ports()
@@ -3756,7 +3756,7 @@ def test_a_submission_in_the_room_for_its_answer_is_never_judged_and_never_answe
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(max_tool_calls=one_call),
+                    **a_configuration(max_tool_calls=one_call),
                     conversations=model.conversations,
                     judge=a_judge_for(a_judge),
                     **repository.ports()
@@ -3803,7 +3803,7 @@ def test_a_walk_ending_on_a_submission_sent_back_says_so(
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(max_tool_calls=two_calls),
+                    **a_configuration(max_tool_calls=two_calls),
                     conversations=model.conversations,
                     judge=a_judge_for(a_judge_finding(*findings)),
                     **repository.ports()
@@ -3836,7 +3836,7 @@ def test_a_submission_sent_back_withdraws_the_one_asked_before_it() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(max_tool_calls=three_calls),
+                    **a_configuration(max_tool_calls=three_calls),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -3864,7 +3864,7 @@ def test_the_fix_proposed_carries_what_the_code_outside_its_patch_does_with_it()
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -3894,7 +3894,7 @@ def test_the_uses_outside_the_patch_come_back_saying_whether_their_files_ran_as_
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 deployed=SOME_REVISION_THAT_RAN,
                 **repository.ports()
@@ -3921,7 +3921,7 @@ def test_the_pull_request_says_what_the_code_outside_its_patch_does_with_it() ->
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -3951,7 +3951,7 @@ def test_a_patch_that_is_never_source_is_never_written_to_a_branch() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(max_tool_calls=2),
+                    **a_configuration(max_tool_calls=2),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -3989,7 +3989,7 @@ def test_a_patch_file_that_is_not_python_is_proposed_as_it_arrived() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -4033,7 +4033,7 @@ def test_a_repository_that_refused_the_work_is_not_reported_as_a_proposal(
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -4112,7 +4112,7 @@ def test_a_fix_is_claimed_before_any_of_it_is_written() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(base_branch=SOME_DEPLOYED_BRANCH),
+                **a_configuration(base_branch=SOME_DEPLOYED_BRANCH),
                 conversations=model.conversations,
                 claim=a_claim_noting_the_writes_before_it,
                 **repository.ports()
@@ -4149,7 +4149,7 @@ def test_what_is_written_is_the_claim_that_stands() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 claim=lambda dont_care_claimed: the_claim_that_stands,
                 **repository.ports()
@@ -4176,7 +4176,7 @@ def test_a_fix_an_earlier_attempt_claimed_is_written_again_without_asking_anythi
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=conversations,
                 claimed=lambda: some_earlier_claim,
                 **repository.ports()
@@ -4210,7 +4210,7 @@ def test_a_claim_that_cannot_be_read_is_not_taken_for_no_claim() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=conversations,
                     claimed=a_claim_a_newer_release_wrote,
                     claim=claim,
@@ -4241,7 +4241,7 @@ def test_a_claimed_fix_nobody_wants_any_more_is_not_written_again() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=create_autospec(Conversations, instance=True),
                     claimed=_a_claim,
                     still_wanted=lambda: False,
@@ -4274,7 +4274,7 @@ def test_an_answer_that_writes_nothing_claims_nothing(answering: Callable[[], _M
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=answering().conversations,
                 claim=claim,
                 **a_repository().ports()
@@ -4303,7 +4303,7 @@ def test_a_head_that_could_not_be_read_asks_nothing_and_raises_as_itself() -> No
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=conversations,
                     claim=claim,
                     **repository.ports()
@@ -4453,7 +4453,7 @@ def test_the_conversation_a_real_fix_has_is_recorded_against_its_incident() -> N
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 some_incident_id,
-                settings=some_settings(),
+                **a_configuration(),
                 recorder=recorder,
                 conversations=conversations,
                 **a_repository().ports()
@@ -4475,7 +4475,7 @@ def test_every_read_the_fix_makes_leaves_a_receipt_whoever_asked_for_it() -> Non
     # examined later from what it read.
     some_query = "monthly_spend"
     some_description = "divides by the purchases this month"
-    branch = some_settings().deployed_branch
+    branch = SOME_DEPLOYED_BRANCH
     read_at = SOME_HEAD_OF_THE_BRANCH
     receipts: Kept[ReplayEntry] = Kept()
 
@@ -4484,7 +4484,7 @@ def test_every_read_the_fix_makes_leaves_a_receipt_whoever_asked_for_it() -> Non
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 recorder=receipts.take,
                 deployed=SOME_REVISION_THAT_RAN,
                 conversations=a_model_that(
@@ -4557,7 +4557,7 @@ def test_both_writes_a_fix_makes_leave_a_receipt_of_what_was_written_and_what_ca
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 recorder=receipts.take,
                 conversations=a_model_that(
                     submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
@@ -4583,7 +4583,7 @@ def test_a_fix_an_earlier_attempt_claimed_leaves_a_receipt_for_each_write_too() 
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 recorder=receipts.take,
                 conversations=create_autospec(Conversations, instance=True),
                 claimed=_a_claim,
@@ -4615,7 +4615,7 @@ def test_a_write_the_repository_refused_leaves_no_receipt_for_it(
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     recorder=receipts.take,
                     conversations=a_model_that(
                         submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
@@ -4688,7 +4688,7 @@ def test_a_submission_with_no_files_is_sent_back_rather_than_read_as_a_verdict()
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -5730,16 +5730,28 @@ def a_repository(holding: list[str] | None = None,
     )
 
 
-def some_settings(base_branch: str = SOME_DEPLOYED_BRANCH,
-                  max_tool_calls: int = 12,
-                  retrieval: CodeSearch = CodeSearch.BOTH,
-                  model: str = SOME_MODEL,
-                  effort: Reasoning = SOME_EFFORT,
-                  max_output_tokens: int = SOME_MAX_OUTPUT_TOKENS,
-                  max_tokens: int = ROOM_TO_SPARE_IN_TOKENS,
-                  max_seconds: float = ROOM_TO_SPARE_IN_SECONDS
-                  ) -> FixSettings:
+class _Configuration(TypedDict):
+    """What the fix loop is bounded and aimed by, as the keywords `propose_fix`
+    takes it by - its own settings, the target repository's and the model."""
+
+    settings: FixSettings
+    repository: Settings
+    model: str
+
+
+def a_configuration(base_branch: str = SOME_DEPLOYED_BRANCH,
+                    max_tool_calls: int = 12,
+                    retrieval: CodeSearch = CodeSearch.BOTH,
+                    model: str = SOME_MODEL,
+                    effort: Reasoning = SOME_EFFORT,
+                    max_output_tokens: int = SOME_MAX_OUTPUT_TOKENS,
+                    max_tokens: int = ROOM_TO_SPARE_IN_TOKENS,
+                    max_seconds: float = ROOM_TO_SPARE_IN_SECONDS
+                    ) -> _Configuration:
     """What the fix loop is bounded and aimed by.
+
+    Handed over as one mapping for the reason `ports` is: every test needs all
+    three and most care about one figure in one of them.
 
     `base_branch` is what a fix is cut from and proposed onto - the branch that
     is actually deployed.
@@ -5761,16 +5773,39 @@ def some_settings(base_branch: str = SOME_DEPLOYED_BRANCH,
     ignoring the setting entirely, if the setting happened to name what the
     code would have reached for anyway.
     """
+    return _Configuration(
+        settings=some_settings(max_tool_calls=max_tool_calls,
+                               effort=effort,
+                               max_output_tokens=max_output_tokens,
+                               max_tokens=max_tokens,
+                               max_seconds=max_seconds),
+        repository=some_repository(base_branch=base_branch, retrieval=retrieval),
+        model=model
+    )
+
+
+def some_settings(max_tool_calls: int = 12,
+                  effort: Reasoning = SOME_EFFORT,
+                  max_output_tokens: int = SOME_MAX_OUTPUT_TOKENS,
+                  max_tokens: int = ROOM_TO_SPARE_IN_TOKENS,
+                  max_seconds: float = ROOM_TO_SPARE_IN_SECONDS
+                  ) -> FixSettings:
+    """What one attempt at a fix may spend, how hard it thinks and how much
+    room its answer gets (`a_configuration`)."""
     return FixSettings(
-        deployed_branch=base_branch,
         codefix_max_tool_calls=max_tool_calls,
         codefix_max_tokens=max_tokens,
         codefix_max_seconds=max_seconds,
-        code_search=retrieval,
-        codefix_model=model,
         codefix_effort=effort,
         codefix_max_output_tokens=max_output_tokens
     )
+
+
+def some_repository(base_branch: str = SOME_DEPLOYED_BRANCH,
+                    retrieval: CodeSearch = CodeSearch.BOTH) -> Settings:
+    """The target repository as a fix reads it: the branch it is cut from and
+    the ways its code is searched (`a_configuration`)."""
+    return Settings(deployed_branch=base_branch, code_search=retrieval)
 
 
 # ---- what it is bound over ----
@@ -5797,6 +5832,8 @@ def test_each_search_is_bound_to_its_own_tool(seam: str, tool: str) -> None:
                                                 create_autospec(WriteTier, instance=True),
                                                 some_settings(),
                                                 create_autospec(Conversations, instance=True),
+                                                repository=some_repository(),
+                                                model=SOME_MODEL,
                                                 judge=create_autospec(ExplanationJudgeFor,
                                                                       instance=True)))(
                 some_query, some_ref
@@ -5821,6 +5858,8 @@ def test_the_judge_is_bound_over_every_fix() -> None:
                                                    create_autospec(WriteTier, instance=True),
                                                    some_settings(),
                                                    create_autospec(Conversations, instance=True),
+                                                   repository=some_repository(),
+                                                   model=SOME_MODEL,
                                                    judge=a_judge_for_each_incident))
         ) \
         .then(
@@ -5881,7 +5920,7 @@ def test_a_listing_that_could_not_be_fetched_is_logged_as_a_warning(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -5913,7 +5952,7 @@ def test_a_tool_call_that_failed_is_logged_as_a_warning(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -5938,7 +5977,7 @@ def test_an_answer_cut_short_is_logged_as_a_warning(caplog: pytest.LogCaptureFix
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=model.conversations,
                     **repository.ports()
                 )
@@ -5967,7 +6006,7 @@ def test_a_patch_whose_content_is_not_source_is_logged_as_a_warning(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -5995,7 +6034,7 @@ def test_a_patch_bringing_no_test_is_logged_as_a_warning(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -6022,7 +6061,7 @@ def test_code_outside_a_patch_that_could_not_be_read_is_logged_and_the_submissio
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -6049,7 +6088,7 @@ def test_an_empty_patch_is_logged_as_a_warning(caplog: pytest.LogCaptureFixture)
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=model.conversations,
                 **repository.ports()
             )
@@ -6085,7 +6124,7 @@ def test_a_fix_whose_explanation_is_flagged_is_sent_back_to_be_submitted_again()
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
@@ -6119,7 +6158,7 @@ def test_the_fix_submitted_again_is_the_one_proposed() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
@@ -6156,7 +6195,7 @@ def test_a_submission_after_the_one_judged_is_never_judged(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
@@ -6196,7 +6235,7 @@ def test_a_submission_its_files_send_back_is_never_judged(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
@@ -6224,7 +6263,7 @@ def test_a_fix_whose_explanation_the_judge_flags_nothing_in_is_asked_its_questio
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
@@ -6259,7 +6298,7 @@ def test_an_explanation_with_nothing_to_quote_is_never_judged_and_the_next_with_
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
@@ -6295,7 +6334,7 @@ def test_a_submission_in_the_room_an_explanation_with_nothing_to_quote_was_given
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(max_tool_calls=one_call),
+                    **a_configuration(max_tool_calls=one_call),
                     conversations=model.conversations,
                     judge=a_judge_for(a_judge),
                     **repository.ports()
@@ -6330,7 +6369,7 @@ def test_a_judge_out_of_time_leaves_the_fix_unjudged_and_asks_its_question() -> 
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(max_seconds=some_seconds),
+                **a_configuration(max_seconds=some_seconds),
                 conversations=a_model.conversations,
                 now=a_clock.now,
                 judge=a_judge_for(a_judge),
@@ -6364,7 +6403,7 @@ def test_a_fault_in_the_judge_s_own_code_reaches_the_caller() -> None:
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=a_model.conversations,
                     judge=a_judge_for(a_judge),
                     **a_repo.ports()
@@ -6394,7 +6433,7 @@ def test_a_fix_whose_code_outside_could_not_be_read_is_still_judged() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
@@ -6426,7 +6465,7 @@ def test_the_judge_is_given_the_time_the_walk_has_left() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(max_seconds=some_seconds),
+                **a_configuration(max_seconds=some_seconds),
                 conversations=a_model.conversations,
                 now=a_clock.now,
                 judge=a_judge_for(a_judge),
@@ -6456,7 +6495,7 @@ def test_a_fix_whose_judging_ran_past_the_time_is_still_asked_its_question() -> 
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(max_seconds=some_seconds),
+                **a_configuration(max_seconds=some_seconds),
                 conversations=a_model.conversations,
                 now=a_clock.now,
                 judge=a_judge_for(a_judge),
@@ -6492,7 +6531,7 @@ def test_a_flagged_fix_whose_judging_ran_past_the_time_is_still_submitted_again(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(max_seconds=some_seconds),
+                **a_configuration(max_seconds=some_seconds),
                 conversations=a_model.conversations,
                 now=a_clock.now,
                 judge=a_judge_for(a_judge),
@@ -6530,7 +6569,7 @@ def test_the_judge_reads_the_opening_whole_and_all_code_fix_did_after_it() -> No
             lambda: propose_fix(
                 a_hypothesis_with_evidence,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 leads=lambda: [a_lead],
                 judge=a_judge_for(a_judge),
@@ -6572,7 +6611,7 @@ def test_the_judge_reads_every_read_of_the_walk_in_the_order_it_was_made() -> No
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
@@ -6609,7 +6648,7 @@ def test_the_judge_reads_every_lead_handed_before_the_submission_once_in_order()
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 leads=_a_thread_answering(
                     [a_lead_at_the_opening],
@@ -6658,7 +6697,7 @@ def test_the_judge_does_not_read_what_an_answer_nobody_asked_for_was_told() -> N
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge),
                 **a_repo.ports()
@@ -6696,7 +6735,7 @@ def test_the_judge_reads_a_file_withheld_as_the_model_was_told_it() -> None:
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(
+                **a_configuration(
                     max_tool_calls=a_generous_number_of_calls,
                     max_tokens=2 * a_costly_read + some_room_for_what_it_is_sent
                 ),
@@ -6728,7 +6767,7 @@ def test_the_judge_is_built_for_this_incident_and_what_records_its_calls() -> No
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 some_incident_id,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 recorder=a_recorder,
                 judge=a_judge_for_the_incident,
@@ -6762,7 +6801,7 @@ def test_a_submission_made_as_the_fix_stops_being_wanted_is_never_judged(
                 lambda: propose_fix(
                     DONT_CARE_HYPOTHESIS,
                     DONT_CARE_INCIDENT,
-                    settings=some_settings(),
+                    **a_configuration(),
                     conversations=a_model.conversations,
                     still_wanted=_wanted_for(asks=1),
                     judge=a_judge_for(a_judge),
@@ -6802,7 +6841,7 @@ def test_a_submission_its_judge_sends_back_is_logged_as_the_judge_s(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge_finding([SOME_FLAGGED_CLAIM])),
                 **a_repo.ports()
@@ -6833,7 +6872,7 @@ def test_a_submission_its_judge_ran_out_of_time_on_is_logged_as_a_warning(
             lambda: propose_fix(
                 DONT_CARE_HYPOTHESIS,
                 DONT_CARE_INCIDENT,
-                settings=some_settings(),
+                **a_configuration(),
                 conversations=a_model.conversations,
                 judge=a_judge_for(a_judge_out_of_time()),
                 **a_repo.ports()

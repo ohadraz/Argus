@@ -34,7 +34,7 @@ from incident_record.repository import incidents, replay
 from investigation_agent import investigate
 from investigation_agent.budget import InvestigationSettings, a_budget_for
 from llm_anthropic import AnthropicSettings
-from postgres import connect_from_env
+from postgres import DatabaseSettings, connect_from_env
 
 from tests.framework.investigating import (
     logs_that_say_little,
@@ -50,7 +50,7 @@ from tests.framework.investigating import (
 from tests.framework.models import the_configured_models
 from tests.framework.recordings import RECORDED_TOOL_USE_TURN, the_double_is_answering
 
-DATABASE_URL = get_settings().database_url
+DATABASE_URL = DatabaseSettings().database_url
 
 
 @pytest.fixture
@@ -76,7 +76,7 @@ def test_the_budget_charged_what_the_incident_is_shown_to_have_spent(
     with psycopg.connect(DATABASE_URL) as conn:
         incident_id = incidents.create(conn, _an_alert(), at=utc_now())
         conn.commit()  # the recorder writes on a connection of its own
-        the_budget = a_budget_for(InvestigationSettings.of(get_settings(), AnthropicSettings()))
+        the_budget = a_budget_for(InvestigationSettings())
 
         Scenario() \
             .given(
@@ -93,7 +93,9 @@ def test_the_budget_charged_what_the_incident_is_shown_to_have_spent(
                     fetch_what_a_deployment_changed=no_deployment_was_read,
                     fetch_rollout=no_rollout_was_read,
                     fetch_placements=pods_that_never_moved,
-                    settings=InvestigationSettings.of(get_settings(), AnthropicSettings()),
+                    settings=InvestigationSettings(),
+                    windows=get_settings(),
+                    model=AnthropicSettings().investigation_model,
                     thresholds=the_configured_thresholds(),
                     read_tier_tools=what_the_read_tier_offers_the_investigator,
                     conversations=conversations_through(the_configured_models()),

@@ -111,7 +111,9 @@ from investigation_agent_test.framework.builders.budget import (
     a_clock_that_runs_out_after_one_look,
 )
 from investigation_agent_test.framework.builders.configuration import (
+    SOME_MODEL,
     SOME_RECHECK_INTERVAL_IN_SECONDS,
+    some_evidence_windows,
     some_investigation_settings,
     some_thresholds,
 )
@@ -1103,9 +1105,8 @@ def test_the_investigation_is_held_with_the_model_its_deployment_named() -> None
         ) \
         .when(
             lambda: investigation.investigate(
-                settings=some_investigation_settings(
-                    model=some_policy.model, effort=some_policy.effort
-                ),
+                settings=some_investigation_settings(effort=some_policy.effort),
+                model=some_policy.model,
                 conversations=conversations
             )
         ) \
@@ -4994,6 +4995,8 @@ def _an_investigation_recording_to(recorded: Kept[ReplayEntry],
             PlacementFetcher, instance=True, return_value=placed or []
         ),
         settings=some_investigation_settings(),
+        windows=some_evidence_windows(),
+        model=SOME_MODEL,
         thresholds=some_thresholds(),
         read_tier_tools=create_autospec(ReadTierTools, instance=True, return_value=[]),
         conversations=a_factory_handing_over(

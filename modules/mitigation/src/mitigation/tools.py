@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Final, Protocol
 
 from anomaly import the_end_of_the_onset
-from core import SettingsSlice, parse_iso, to_iso, utc_now
+from core import DeclaredSettings, parse_iso, to_iso, utc_now
 from core.models import (
     AlertRuleStanding,
     ChangeEvent,
@@ -36,6 +36,7 @@ from mitigation_contract import (
     RestartedService,
     UndoDescriptor,
 )
+from pydantic import Field
 from write_mcp_client import WriteTier
 
 # The tiers' names for the two histories a round reads its window from: the
@@ -569,6 +570,13 @@ class PuttingBack:
     changed_from_outside: ChangedFromOutside
 
 
+# The longest Mitigation stands by with nothing measured: a change still
+# arriving, a read tier not answering. Named because two settings are stated in
+# terms of it - the wait itself, and the lease a stopped worker's run sits
+# unwalked for (`orchestrator.worker.RunSettings`).
+VERIFICATION_TIMEOUT_SECONDS: Final = 180.0
+
+
 Clock = Callable[[], datetime]
 Sleeper = Callable[[float], None]
 # Whether somebody other than Argus changed a flag since a given moment, or
@@ -579,24 +587,62 @@ Sleeper = Callable[[float], None]
 ChangedFromOutside = Callable[[str, datetime], bool | None]
 
 
-class MitigationSettings(SettingsSlice):
+class MitigationSettings(DeclaredSettings):
     """How Mitigation behaves against the provider and the service.
 
-    How far back a window of recent changes reaches, and how long it waits while
-    nothing has been measured. Not how long the service is watched for: that is
-    measured off the window the service answers with - plus
-    `metrics_reporting_lag_minutes`, how long after a minute ends the metrics
-    source reports it, without which the wait ends before the minute that
-    decides it can be read.
+    How far back a window of recent changes reaches, how long it waits while
+    nothing has been measured, and how often it may act on one subject. Not how
+    long the service is watched for: that is measured off the window the service
+    answers with - plus `metrics_reporting_lag_minutes`, how long after a minute
+    ends the metrics source reports it, without which the wait ends before the
+    minute that decides it can be read.
+
+    Declared here because Mitigation is the reader the lag matters most to, and
+    the worker - the one process that reads any of these - installs this
+    package. The postmortem dates a recovery by the same lag, and is handed it
+    by the worker's root rather than declaring it again.
 
     Not whose a change was. The platform's and the provider's adapters say so on
     each change, since only they know the name Argus goes by there.
     """
 
-    mitigation_change_lookback_minutes: int
-    mitigation_verification_timeout_seconds: float
-    mitigation_attempts_per_subject: int
-    metrics_reporting_lag_minutes: int
+    # How far back Mitigation looks for the flag change or the deployment an
+    # incident is about - one span for both histories, so that which change is
+    # undone never depends on which of them reached further. Far shorter than
+    # `change_lookback_minutes`, and deliberately so: that one asks "how far back
+    # may a cause plausibly lie" for an investigation, where this asks "what did
+    # someone just change" about an incident happening now. Widening it makes an
+    # ambiguous environment - two flags changed, so no action - the common case
+    # rather than the exception.
+    mitigation_change_lookback_minutes: int = Field(default=60, gt=0)
+
+    # How long Mitigation waits while nothing has been measured - a change still
+    # arriving, a read tier that will not answer. It is not how long the service
+    # is watched for: that is measured off the window the service answers with
+    # (§16), because how many clear minutes a recovery has to show is a fact
+    # about the incident and a flapping service needs more of them than any
+    # figure anybody would pick. What is left here is the stretch with no window
+    # to measure anything from, where a configured bound is the only bound there
+    # is. Long enough to cover a rolling update reaching every replica.
+    mitigation_verification_timeout_seconds: float = Field(
+        default=VERIFICATION_TIMEOUT_SECONDS, gt=0.0
+    )
+
+    # How often one incident may apply one kind of mitigation to one subject.
+    # The control a repeatable mitigation needs: a restart can be taken again
+    # and again, each one buying a few minutes, and a restart loop is the
+    # failure mode operators actually guard against. One by default, and low on
+    # purpose - a second attempt on a subject the first did not fix is a
+    # hypothesis the evidence has already answered, and the walk has other
+    # candidates to spend its time on.
+    mitigation_attempts_per_subject: int = Field(default=1, gt=0)
+
+    # How many minutes after a minute ends the metrics source reports it. One for
+    # a real Prometheus, which answers a minute once it is over; mitigation's
+    # recovery wait is extended by it, or the wait ends before the minute that
+    # decides it can be read. Zero where the source also reports the minute in
+    # progress, as the Target Environment's stand-in does by default.
+    metrics_reporting_lag_minutes: int = Field(default=1, ge=0)
 
 
 class ArrivalFor(Protocol):

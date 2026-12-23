@@ -23,10 +23,11 @@ import pytest
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting, calling
+from core import Settings
 from core.models import CodeSearch
 from push_source import Pushed, PushSource, PushUnverified
 from web_app.pushes import (
-    PushSettings,
+    WatchedRepository,
     Watermark,
     receive_push,
 )
@@ -51,7 +52,7 @@ def test_a_verified_push_records_the_commit_it_names_as_the_one_to_catch_up_to()
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                settings=some_settings(),
+                watched=a_watched_repository(),
                 source=a_source_saying(a_push(after=THE_COMMIT_PUSHED)),
                 record_pushed=watermark
             )
@@ -75,7 +76,7 @@ def test_the_source_is_handed_the_bytes_that_arrived_and_their_headers() -> None
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                settings=some_settings(),
+                watched=a_watched_repository(),
                 source=source,
                 record_pushed=a_watermark()
             )
@@ -97,7 +98,7 @@ def test_a_delivery_the_source_cannot_vouch_for_is_refused_and_records_nothing()
                 lambda: receive_push(
                     SOME_BODY,
                     SOME_HEADERS,
-                    settings=some_settings(),
+                    watched=a_watched_repository(),
                     source=a_source_refusing(),
                     record_pushed=watermark
                 )
@@ -122,7 +123,7 @@ def test_a_delivery_that_is_no_push_records_nothing() -> None:
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                settings=some_settings(),
+                watched=a_watched_repository(),
                 source=a_source_saying(None),
                 record_pushed=watermark
             )
@@ -147,7 +148,7 @@ def test_a_push_to_a_branch_nobody_deploys_records_nothing() -> None:
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                settings=some_settings(),
+                watched=a_watched_repository(),
                 source=a_source_saying(a_push(ref="refs/heads/a-feature-branch")),
                 record_pushed=watermark
             )
@@ -171,7 +172,7 @@ def test_a_tag_or_anything_that_is_not_a_branch_records_nothing() -> None:
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                settings=some_settings(),
+                watched=a_watched_repository(),
                 source=a_source_saying(a_push(ref=f"refs/tags/{THE_DEPLOYED_BRANCH}")),
                 record_pushed=watermark
             )
@@ -192,7 +193,7 @@ def test_a_push_to_a_repository_argus_does_not_index_records_nothing() -> None:
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                settings=some_settings(),
+                watched=a_watched_repository(),
                 source=a_source_saying(a_push(repository="someone-else/their-service")),
                 record_pushed=watermark
             )
@@ -214,7 +215,7 @@ def test_a_deployment_that_keeps_no_index_records_nothing() -> None:
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                settings=some_settings(code_search=CodeSearch.GREP),
+                watched=a_watched_repository(code_search=CodeSearch.GREP),
                 source=a_source_saying(a_push()),
                 record_pushed=watermark
             )
@@ -237,7 +238,7 @@ def test_a_deployment_that_keeps_no_index_still_refuses_a_delivery_it_cannot_tru
                 lambda: receive_push(
                     SOME_BODY,
                     SOME_HEADERS,
-                    settings=some_settings(code_search=CodeSearch.GREP),
+                    watched=a_watched_repository(code_search=CodeSearch.GREP),
                     source=a_source_refusing(),
                     record_pushed=a_watermark()
                 )
@@ -258,7 +259,7 @@ def test_a_push_recorded_is_logged(caplog: pytest.LogCaptureFixture) -> None:
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                settings=some_settings(),
+                watched=a_watched_repository(),
                 source=a_source_saying(a_push(after=THE_COMMIT_PUSHED)),
                 record_pushed=a_watermark()
             )
@@ -284,7 +285,7 @@ def test_a_push_to_a_repository_argus_does_not_index_is_logged_as_a_warning(
             lambda: receive_push(
                 SOME_BODY,
                 SOME_HEADERS,
-                settings=some_settings(),
+                watched=a_watched_repository(),
                 source=a_source_saying(a_push(repository=some_other_repository)),
                 record_pushed=a_watermark()
             )
@@ -373,17 +374,16 @@ def a_source_refusing() -> PushSource:
     return cast(PushSource, source)
 
 
-def some_settings(repository: str = THE_REPOSITORY,
-                  base_branch: str = THE_DEPLOYED_BRANCH,
-                  code_search: CodeSearch = CodeSearch.BOTH) -> PushSettings:
+def a_watched_repository(repository: str = THE_REPOSITORY,
+                         base_branch: str = THE_DEPLOYED_BRANCH,
+                         code_search: CodeSearch = CodeSearch.BOTH) -> WatchedRepository:
     """What the webhook is allowed to know: what it watches.
 
     `code_search` is whether this deployment keeps an index at all. Both by
     default, because the tests that care say so and the rest are about which
     pushes are worth recording in the first place.
     """
-    return PushSettings(
+    return WatchedRepository(
         repository=repository,
-        deployed_branch=base_branch,
-        code_search=code_search
+        target=Settings(deployed_branch=base_branch, code_search=code_search)
     )

@@ -27,8 +27,7 @@ from argus_testkit import (
     calling,
     the_answer_was,
 )
-from core import DatabaseSettings, get_settings
-from postgres import ProcessRole, connect, connect_from_env, set_logins
+from postgres import DatabaseSettings, ProcessRole, connect, connect_from_env, set_logins
 from psycopg import sql
 
 # A statement each process's code never makes, refused before a row is read: a
@@ -185,10 +184,9 @@ def _logins_set(logins: dict[ProcessRole, str | None]) -> None:
 
 def _logged_in_as(role: ProcessRole, password: str) -> str:
     """Who the database says it is talking to, on a login as `role`."""
-    settings = get_settings().model_copy(update={"database_user": role.value,
-                                                 "database_password": password})
+    settings = DatabaseSettings(database_user=role.value, database_password=password)
 
-    with connect(DatabaseSettings.of(settings)) as conn:
+    with connect(settings) as conn:
         row = conn.execute("SELECT current_user").fetchone()
 
     return str(row[0]) if row is not None else ""

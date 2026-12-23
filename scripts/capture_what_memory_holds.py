@@ -47,10 +47,10 @@ from typing import Any
 
 import httpx
 import psycopg
-from core import get_settings
 from incident_memory.composing import VERDICTS_THAT_JUDGE_AN_ACTION
 from incident_memory.describing import what_it_looked_like
 from incident_record.repository import hypotheses, incidents
+from postgres import DatabaseSettings
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 THE_SAMPLE = REPO_ROOT / ".e2e-reports" / "memory-sample.json"
@@ -100,7 +100,7 @@ def main() -> None:
     # None until the stack first answers: it is waited for as long as it takes
     # to come up, and counted as gone only once it has been here.
     last_reached: float | None = None
-    database = get_settings().database_url
+    database = DatabaseSettings().database_url
 
     try:
         while last_reached is None or time.monotonic() - last_reached < arguments.gone_for:

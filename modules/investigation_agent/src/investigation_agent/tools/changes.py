@@ -22,11 +22,10 @@ from typing import Final
 
 from agent_runtime import ToolCall, ToolDefinition
 from anomaly import the_end_of_the_onset
-from core import parse_iso, to_iso
+from core import Settings, parse_iso, to_iso
 from core.models import Reading, RetrievalChannel
 from incident_events import ChangesRetrieved, Narrator, RetrievalRequested
 
-from investigation_agent.budget import InvestigationSettings
 from investigation_agent.retrieval import ChangeFetcher
 from investigation_agent.tools.results import (
     Served,
@@ -68,7 +67,7 @@ def read_changes(call: ToolCall,
                  fetch_change_events: ChangeFetcher,
                  already_read: Sequence[Reading],
                  narrator: Narrator,
-                 settings: InvestigationSettings) -> Served:
+                 windows: Settings) -> Served:
     """The changes on the service over the window the model named, or the
     default one.
 
@@ -111,7 +110,7 @@ def read_changes(call: ToolCall,
     )
     window = window_of(
         call,
-        default_start=onset_at - timedelta(minutes=settings.change_lookback_minutes),
+        default_start=onset_at - timedelta(minutes=windows.change_lookback_minutes),
         default_end=the_incident_could_have_begun_until
     )
 

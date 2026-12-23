@@ -375,10 +375,12 @@ source_modules = ["anomaly"]
 forbidden_modules = ["*"]
 # The investigator, the Mitigator, the walk and the write-up all judge minutes
 # by this, so whatever it imports each of them installs. The kernel, for the
-# minute buckets and the rule's readings it is handed and how a timestamp is
-# read - and nothing else: an agent here would be an agent every other one
-# installed to tell when an incident began. Which of the kernel's modules it
-# may reach is the front-door contract's to say, not this one's.
+# minute buckets and the rule's readings it is handed, how a timestamp is read,
+# and the base its own settings (`AnomalySettings`) are declared on
+# (`core.DeclaredSettings`) - and nothing else: an agent here would be an agent
+# every other one installed to tell when an incident began. Which of the
+# kernel's modules it may reach is the front-door contract's to say, not this
+# one's.
 ignore_imports = [
     "anomaly.** -> core",
     "anomaly.** -> core.**",
@@ -406,10 +408,10 @@ type = "forbidden"
 source_modules = ["telemetry"]
 forbidden_modules = ["*"]
 # Every process's root reaches this, the web process's included, so whatever
-# it imports every process installs. The kernel, for the settings slice it is
-# handed, the base Langfuse's settings are declared on (`AdapterSettings`) and
-# the names telemetry is spelled in - the keys a log record is stamped with are
-# the ones the spans carry - and nothing else.
+# it imports every process installs. The kernel, for the settings it is handed
+# (`TelemetrySettings`), the base Langfuse's settings are declared on
+# (`AdapterSettings`) and the names telemetry is spelled in - the keys a log
+# record is stamped with are the ones the spans carry - and nothing else.
 ignore_imports = [
     "telemetry.** -> core",
     "telemetry.** -> core.telemetry",
@@ -499,13 +501,15 @@ forbidden_modules = ["*"]
 # table, written and read here.
 #
 # By module path: every side of it reaches the kernel through doors -
-# `core.models`, `core.embedding` - and never names it bare. The deliverer's
-# process, which does, is its root's (`apps.deliverer`).
+# `core.models`, `core.embedding` - and never names it bare, but for its
+# settings, which are declared on the kernel's base (`core.DeclaredSettings`)
+# like every module's. The deliverer's process is its root's (`apps.deliverer`).
 #
 # And the database's front door, which is how those rows are reached: a unit
 # of work handed in, and the driver beneath it for `filing` alone.
 ignore_imports = [
     "incident_memory.** -> core.**",
+    "incident_memory.settings -> core",
     "incident_memory.** -> mitigation_contract",
     "incident_memory.** -> postgres",
     "incident_memory.filing -> postgres.driver",

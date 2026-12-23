@@ -7,9 +7,8 @@ import psycopg.sql
 import pytest
 from argus_testkit.assertions import Assertion
 from argus_testkit.scenario import Scenario, calling
-from core import get_settings
 from langgraph.checkpoint.postgres import PostgresSaver
-from postgres import connect_from_env, reset_schema
+from postgres import DatabaseSettings, connect_from_env, reset_schema
 from psycopg.rows import DictRow, dict_row
 
 # Where the schema job puts every table, LangGraph's among them.
@@ -46,13 +45,13 @@ def test_the_schema_holds_the_checkpointers_tables_as_its_own_setup_would_leave_
 def _the_checkpoint_tables_as_its_own_setup_leaves_them() -> dict[str, list[Any]]:
     """LangGraph's own setup, run in a schema of its own and described, and the
     schema dropped after."""
-    with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
+    with psycopg.connect(DatabaseSettings().database_url, autocommit=True) as conn:
         conn.execute(f"DROP SCHEMA IF EXISTS {A_SCRATCH_SCHEMA} CASCADE")
         conn.execute(f"CREATE SCHEMA {A_SCRATCH_SCHEMA}")
 
         try:
             with psycopg.Connection[DictRow].connect(
-                get_settings().database_url, autocommit=True, prepare_threshold=0,
+                DatabaseSettings().database_url, autocommit=True, prepare_threshold=0,
                 row_factory=dict_row, options=f"-c search_path={A_SCRATCH_SCHEMA}"
             ) as its_own:
                 PostgresSaver(its_own).setup()

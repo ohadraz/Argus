@@ -216,7 +216,7 @@ def _what_the_index_records() -> RepositoryIndex | None:
     loop builds with - worked out from the same settings it reads."""
     with psycopg.connect(DATABASE_URL) as conn:
         return the_index_recorded_for(conn, GitHubReadSettings().github_repository,
-                                      IndexSettings.of(get_settings()).recipe)
+                                      IndexSettings().recipe(get_settings().service_source_paths))
 
 
 def _a_signed_push_of(sha: str) -> Callable[[], httpx2.Response]:

@@ -3,7 +3,8 @@ ended, and the signals both are judged on (spec §16).
 
 `departing` says which minutes departed - the series judged, the bar each has
 to clear, and how long a run of them has to last to be a state; `onset` dates
-the start, and `recovery` the end. A caller names this package and nothing under it.
+the start, and `recovery` the end; `AnomalySettings` is where a deployment draws the lines. A
+caller names this package and nothing under it.
 """
 
 from anomaly.departing import (
@@ -25,9 +26,11 @@ from anomaly.recovery import (
     has_recovered_since,
     minutes_a_recovery_must_hold,
 )
+from anomaly.settings import AnomalySettings
 
 __all__ = [
     "THE_JUDGED_SIGNALS",
+    "AnomalySettings",
     "AnomalyThresholds",
     "earliest_bucket_is_anomalous",
     "find_back_to_normal",

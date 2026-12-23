@@ -21,7 +21,7 @@ from unittest.mock import create_autospec
 from agent_runtime import ToolDefinition
 from alerting_platform import AlertingPlatform
 from code_host import CodeHostReads
-from core import ReadMcpEndpoint
+from core import Settings
 from core.embedding import Embedder
 from core.models import CodeSearch
 from core.vector_store import VectorSearch
@@ -29,13 +29,12 @@ from deployment_platform import DeploymentPlatformReads
 from flag_provider import FlagProviderReads
 from log_source import LogSource
 from mcp.server.mcpserver import MCPServer
+from mcp_transport import ReadMcpEndpoint
 from metrics_source import MetricsSource, SeriesClassifier
 from postgres import Connections
 from read_mcp_client import offered
-from read_mcp_server.meaning import IndexReadSettings
-from read_mcp_server.repository import RepositoryReadSettings
 from read_mcp_server.server import build_server
-from read_mcp_server.window import RetrievalSettings
+from repository_index.building import IndexSettings
 from service_register import ServiceRegister
 
 SEARCHING_BY_GREP_ALONE = CodeSearch.GREP
@@ -69,27 +68,30 @@ def every_tool_the_read_tier_lists(mode: CodeSearch = SEARCHING_BY_GREP_ALONE) -
 
 def _a_read_tier(mode: CodeSearch) -> MCPServer:
     """One deployment's read tier, reaching nothing."""
+    # Windows that agree with each other, as the settings refuse any that do
+    # not: the metrics span wider than the log ceiling.
+    target = Settings(log_initial_lookback_minutes=5,
+                      log_initial_lookahead_minutes=5,
+                      log_max_window_minutes=60,
+                      metrics_window_minutes=120,
+                      service_source_paths=DONT_CARE_SCOPE,
+                      code_search=mode)
+
     return build_server(
         ReadMcpEndpoint(read_mcp_host="127.0.0.1",
-                        read_mcp_port=8090,
-                        read_mcp_url="http://127.0.0.1:8090/mcp"),
-        RetrievalSettings(log_initial_lookback_minutes=5,
-                          log_initial_lookahead_minutes=5,
-                          log_max_window_minutes=60,
-                          metrics_window_minutes=60),
+                        read_mcp_port=8090),
+        target,
         create_autospec(LogSource, instance=True),
         create_autospec(MetricsSource, instance=True),
         create_autospec(FlagProviderReads, instance=True),
         create_autospec(DeploymentPlatformReads, instance=True),
         create_autospec(CodeHostReads, instance=True),
         create_autospec(ServiceRegister, instance=True),
-        RepositoryReadSettings(service_source_paths="src"),
-        IndexReadSettings(repository_index_collection=DONT_CARE_COLLECTION,
-                          repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
-                          repository_index_max_lines=DONT_CARE_MAX_LINES,
-                          repository_index_chunk_overlap=DONT_CARE_OVERLAP,
-                          service_source_paths=DONT_CARE_SCOPE,
-                          code_search=mode),
+        target,
+        IndexSettings(repository_index_collection=DONT_CARE_COLLECTION,
+                      repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
+                      repository_index_max_lines=DONT_CARE_MAX_LINES,
+                      repository_index_chunk_overlap=DONT_CARE_OVERLAP),
         create_autospec(VectorSearch, instance=True),
         create_autospec(Embedder, instance=True),
         create_autospec(AlertingPlatform, instance=True),

@@ -6,10 +6,10 @@ at import would have bound its windows and its credential before anything could
 say which deployment it was in. The process that serves it - its telemetry, its
 pool, its adapters - is `apps.read_mcp`.
 
-What the tools close over is the whole of what this tier may know - a handful of
-narrow slices, none of which has a field that could hold a credential capable of
-changing anything. That is the read tier stated as a type rather than promised
-in a comment.
+What the tools close over is the whole of what this tier may know - the windows
+it serves, the repository it reads and the index it searches, none of which has
+a field that could hold a credential capable of changing anything. That is the
+read tier stated as a type rather than promised in a comment.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from typing import Annotated
 
 from alerting_platform import AlertingPlatform, AlertRuleUnreadable
 from code_host import CodeHostReads, RepositoryUnreadable
-from core import ReadMcpEndpoint
+from core import Settings
 from core.embedding import Embedder
 from core.models import (
     AlertRuleStanding,
@@ -37,10 +37,11 @@ from core.vector_store import VectorSearch
 from deployment_platform import DeploymentPlatformReads
 from flag_provider import FlagProviderReads, FlagProviderUnavailable
 from log_source import LogSource, LogsUnavailable
-from mcp_transport import TracedMCPServer
+from mcp_transport import ReadMcpEndpoint, TracedMCPServer
 from metrics_source import MetricsSource, MetricsUnavailable, SeriesClassifier
 from postgres import Connections
 from pydantic import Field
+from repository_index.building import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
 
 from read_mcp_server import (
@@ -55,11 +56,9 @@ from read_mcp_server import (
 )
 from read_mcp_server.change_source import ChangeSource, ChangeSourceUnavailable
 from read_mcp_server.deploy_history import fetch_deploys
-from read_mcp_server.meaning import IndexReadSettings, IndexUnreachable
+from read_mcp_server.meaning import IndexUnreachable
 from read_mcp_server.placements import PlacementUnreadable
-from read_mcp_server.repository import RepositoryReadSettings
 from read_mcp_server.rollouts import RolloutUnreadable
-from read_mcp_server.window import RetrievalSettings
 
 logger = logging.getLogger(__name__)
 
@@ -82,15 +81,15 @@ _ANTICIPATED: tuple[type[Exception], ...] = (
 
 
 def build_server(endpoint: ReadMcpEndpoint,
-                 retrieval_settings: RetrievalSettings,
+                 retrieval_settings: Settings,
                  logs: LogSource,
                  metrics: MetricsSource,
                  flags: FlagProviderReads,
                  platform: DeploymentPlatformReads,
                  code: CodeHostReads,
                  register: ServiceRegister,
-                 repository_settings: RepositoryReadSettings,
-                 index_settings: IndexReadSettings,
+                 repository_settings: Settings,
+                 index_settings: IndexSettings,
                  passages: VectorSearch,
                  embed: Embedder,
                  rules: AlertingPlatform,
@@ -99,7 +98,7 @@ def build_server(endpoint: ReadMcpEndpoint,
     """Registers every read tool against one deployment's configuration.
 
     A function rather than module-level code, so that importing this module -
-    which the tests do - binds no address and builds no server. The slices
+    which the tests do - binds no address and builds no server. The settings
     arrive here and are closed over by the registrations below; nothing beneath
     this module reads configuration for itself. Every vendor this tier reads -
     the service's logs, the metrics source, the service register, the store
@@ -130,9 +129,9 @@ def build_server(endpoint: ReadMcpEndpoint,
     # will be called, and one backed by an index nobody builds answers nothing
     # for every description - which a model reads as a fact about the code.
     # Skipping the registration also skips the store client and the model.
-    if not index_settings.searches_by_meaning:
+    if not repository_settings.searches_by_meaning:
         logger.info("search by meaning not offered",
-                    extra={"code_search": index_settings.code_search})
+                    extra={"code_search": repository_settings.code_search})
 
         return mcp
 
@@ -143,7 +142,7 @@ def build_server(endpoint: ReadMcpEndpoint,
 
 
 def _register_telemetry(mcp: TracedMCPServer,
-                        retrieval_settings: RetrievalSettings,
+                        retrieval_settings: Settings,
                         logs: LogSource,
                         metrics: MetricsSource,
                         flags: FlagProviderReads,
@@ -286,7 +285,7 @@ def _register_telemetry(mcp: TracedMCPServer,
 
 
 def _register_repository(mcp: TracedMCPServer,
-                         repository_settings: RepositoryReadSettings,
+                         repository_settings: Settings,
                          platform: DeploymentPlatformReads,
                          code: CodeHostReads) -> None:
     """Registers the tools that read the service's source: searched, listed,
@@ -366,7 +365,7 @@ def _register_repository(mcp: TracedMCPServer,
 def _register_rollouts_and_code(mcp: TracedMCPServer,
                                 platform: DeploymentPlatformReads,
                                 code: CodeHostReads,
-                                repository_settings: RepositoryReadSettings,
+                                repository_settings: Settings,
                                 rules: AlertingPlatform,
                                 classify: SeriesClassifier,
                                 register: ServiceRegister) -> None:
@@ -522,8 +521,8 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
 
 
 def _register_meaning(mcp: TracedMCPServer,
-                      index_settings: IndexReadSettings,
-                      repository_settings: RepositoryReadSettings,
+                      index_settings: IndexSettings,
+                      repository_settings: Settings,
                       passages: VectorSearch,
                       embed: Embedder,
                       code: CodeHostReads,
@@ -535,8 +534,10 @@ def _register_meaning(mcp: TracedMCPServer,
     # started and never asked to search by meaning loads no model and reaches
     # no store. Both arrive as ports: the store's can only search.
     find_passages = meaning.passages_in(passages)
-    indexed_sha = meaning.the_commit_indexed_for(code.repository, index_settings.recipe,
-                                                 connections)
+    indexed_sha = meaning.the_commit_indexed_for(
+        code.repository, index_settings.recipe(repository_settings.service_source_paths),
+        connections
+    )
     head_of = code.head_of
 
     @mcp.tool()

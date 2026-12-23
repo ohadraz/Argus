@@ -15,11 +15,16 @@ Built only where a process is wired - each server's `server.py` and the index's
 from __future__ import annotations
 
 from code_host.github.hosting import GitHub, GitHubReads
-from code_host.github.settings import GitHubReadSettings, GitHubSettings
+from code_host.github.settings import (
+    GitHubReadSettings,
+    GitHubRepositorySettings,
+    GitHubSettings,
+)
 
 __all__ = [
     "GitHub",
     "GitHubReadSettings",
     "GitHubReads",
+    "GitHubRepositorySettings",
     "GitHubSettings"
 ]

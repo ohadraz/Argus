@@ -26,13 +26,14 @@ from contextlib import AbstractContextManager, contextmanager
 from typing import Any, Final, cast
 
 import psycopg
-from core import DatabaseSettings, Holding, get_settings
+from core import Holding
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 
 from postgres.driver import driver_of
 from postgres.fencing import FencedPool
 from postgres.schema import require_schema
+from postgres.settings import DatabaseSettings
 from postgres.store import TranslatingPool, UnitOfWork, translated
 
 # How anything gets a connection: ask, use it for a block, and let go. The
@@ -218,8 +219,8 @@ def connect_from_env() -> psycopg.Connection:
     """One connection, to whichever database the environment names.
 
     The ambient read, spelled out. A script, a suite or a one-shot command has
-    no composition root to be handed a slice by, and pretending otherwise would
+    no composition root to be handed its settings by, and pretending otherwise would
     only hide the read inside `connect` where nothing could find it. Named so
     that grepping for who reads the environment finds every one of them.
     """
-    return connect(DatabaseSettings.of(get_settings()))
+    return connect(DatabaseSettings())

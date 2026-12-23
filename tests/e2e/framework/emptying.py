@@ -21,6 +21,8 @@ from core import get_settings
 from core.embedding import collection_for
 from core.models import CodeSearch
 from incident_memory.filing import UnreadableRecord, get_undelivered
+from incident_memory.settings import IncidentMemorySettings
+from mitigation import MitigationSettings
 from postgres import connect_from_env
 from psycopg import sql
 from psycopg.errors import DeadlockDetected, LockNotAvailable
@@ -45,7 +47,7 @@ from tests.e2e.framework.argus import INVESTIGATION_TIMEOUT_SECONDS, THE_INDEX_C
 # under a second, and reaching this bound is what a wedged stack looks like.
 SETTLING_TIMEOUT_SECONDS = max(
     INVESTIGATION_TIMEOUT_SECONDS,
-    get_settings().mitigation_verification_timeout_seconds
+    MitigationSettings().mitigation_verification_timeout_seconds
 )
 SETTLING_POLL_SECONDS = 0.5
 
@@ -119,7 +121,7 @@ def every_record_was_delivered() -> None:
     A record is marked delivered only once the store holds it, so nothing left
     waiting means nothing left in flight.
     """
-    model = get_settings().incident_memory_embedding_model
+    model = IncidentMemorySettings().incident_memory_embedding_model
     deadline = time.monotonic() + SETTLING_TIMEOUT_SECONDS
 
     while True:
@@ -212,7 +214,7 @@ def long_term_memory_was_forgotten() -> None:
     go with the tables, emptied just before it - so no mark outlives the
     collection it says something about.
     """
-    settings = get_settings()
+    settings = IncidentMemorySettings()
 
     store = QdrantClient(url=QdrantSettings().qdrant_url)
 
@@ -247,7 +249,7 @@ def the_index_describes_what_is_deployed() -> None:
 
     repository = GitHubReads(GitHubReadSettings())
     deployed = repository.head_of(settings.deployed_branch)
-    recipe = IndexSettings.of(settings).recipe
+    recipe = IndexSettings().recipe(settings.service_source_paths)
     deadline = time.monotonic() + THE_INDEX_CATCHES_UP_SECONDS
 
     while True:

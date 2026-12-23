@@ -20,12 +20,11 @@ from collections.abc import Sequence
 from typing import Final
 
 from agent_runtime import fenced
-from core import to_iso
+from core import Settings, to_iso
 from core.models import CodeSearch, FailureMode, Hypothesis, ThreadMessage
 from mitigation_contract import WhatArgusDid
 from narration import what_was_done
 
-from codefix_agent.budget import FixSettings
 from codefix_agent.naming import files_named_in
 from codefix_agent.prompting import SUBMIT_TOOL_NAME
 from codefix_agent.retrieval import BranchMembership, FileLister, IndexNotice
@@ -77,7 +76,7 @@ def what_it_concluded(hypothesis: Hypothesis | None) -> str:
 
 
 def the_opening_message(hypothesis: Hypothesis | None,
-                        settings: FixSettings,
+                        repository: Settings,
                         index_notice: IndexNotice,
                         list_files: FileLister,
                         leads: Sequence[ThreadMessage] = (),
@@ -97,7 +96,7 @@ def the_opening_message(hypothesis: Hypothesis | None,
     The repository is listed once, at `read_at` - the commit every read of the
     fix is made at - for the two paragraphs that read it: the files the
     evidence names are checked against the same listing the model is handed.
-    The branch is named by `settings`, and the commit is never said: what the
+    The branch is named by `repository`, and the commit is never said: what the
     model is told reads the same whichever commit of the branch it reads.
     """
     listing = _the_listing(read_at, list_files)
@@ -113,10 +112,10 @@ def the_opening_message(hypothesis: Hypothesis | None,
         *_and_what_it_already_wrote(hypothesis),
         *_and_what_people_wrote(leads, done),
         *_what_the_repository_holds(listing),
-        *_whether_it_contains_what_ran(settings, deployed, holds_what_ran=holds_what_ran),
-        *_what_is_known_about_the_index(settings, read_at, index_notice),
+        *_whether_it_contains_what_ran(repository, deployed, holds_what_ran=holds_what_ran),
+        *_what_is_known_about_the_index(repository, read_at, index_notice),
         "",
-        f"{_how_to_start_looking(settings)} Then call {SUBMIT_TOOL_NAME} with "
+        f"{_how_to_start_looking(repository)} Then call {SUBMIT_TOOL_NAME} with "
         f"every file you are changing, in full."
     ])
 
@@ -262,7 +261,7 @@ def _and_what_it_rests_on(hypothesis: Hypothesis | None) -> list[str]:
     ]
 
 
-def _how_to_start_looking(settings: FixSettings) -> str:
+def _how_to_start_looking(repository: Settings) -> str:
     """Which search to reach for when the conclusion names no file to open.
 
     A fallback rather than an opening move. It said "start by searching" once,
@@ -276,14 +275,14 @@ def _how_to_start_looking(settings: FixSettings) -> str:
     pointing a model at a search it was not given is the one way to make an
     opening message worse than none.
     """
-    if settings.code_search is CodeSearch.MEANING:
+    if repository.code_search is CodeSearch.MEANING:
         return (
             f"If the conclusion names no file, describe the broken behaviour and "
             f"{SEARCH_BY_MEANING_TOOL} for it - the answer is the passages "
             f"nearest that description."
         )
 
-    if settings.code_search is CodeSearch.GREP:
+    if repository.code_search is CodeSearch.GREP:
         return (
             f"If the conclusion names no file, take what it does name - the flag, the "
             f"function, the message - and {SEARCH_TOOL} for it."
@@ -409,7 +408,7 @@ def whether_it_holds_what_ran(read_at: str,
         return None
 
 
-def _whether_it_contains_what_ran(settings: FixSettings,
+def _whether_it_contains_what_ran(repository: Settings,
                                   deployed: str | None,
                                   *,
                                   holds_what_ran: bool | None) -> list[str]:
@@ -429,7 +428,7 @@ def _whether_it_contains_what_ran(settings: FixSettings,
     if deployed is None or holds_what_ran is not False:
         return []
 
-    branch = settings.deployed_branch
+    branch = repository.deployed_branch
 
     return [
         "",
@@ -440,7 +439,7 @@ def _whether_it_contains_what_ran(settings: FixSettings,
     ]
 
 
-def _what_is_known_about_the_index(settings: FixSettings,
+def _what_is_known_about_the_index(repository: Settings,
                                    read_at: str,
                                    index_notice: IndexNotice) -> list[str]:
     """What the model has to know about searching by meaning before it does.
@@ -453,7 +452,7 @@ def _what_is_known_about_the_index(settings: FixSettings,
     about a tool the model does not have, which is a paragraph spent teaching
     it to distrust something it cannot use.
     """
-    if settings.code_search is CodeSearch.GREP:
+    if repository.code_search is CodeSearch.GREP:
         return []
 
     notice = index_notice(read_at)

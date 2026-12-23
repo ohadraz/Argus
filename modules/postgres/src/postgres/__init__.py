@@ -30,11 +30,13 @@ from postgres.schema import (
     require_schema,
     reset_schema,
 )
+from postgres.settings import DatabaseSettings
 from postgres.store import StoreError, StoreUnavailable, UnitOfWork
 
 __all__ = [
     "Atomic",
     "Connections",
+    "DatabaseSettings",
     "ProcessRole",
     "SchemaNotApplied",
     "SchemaPresent",

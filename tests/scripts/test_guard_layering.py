@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Ten rules. No package that walks an incident may reach a store the fence cannot
+Eleven rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -23,10 +23,12 @@ adapter of that vendor puts on its wire, unless a reason lists those names - a
 vendor's shape is no name at all, so the lexical rule cannot see it. What an
 adapter says only to its log, and the words listed as Argus's, are not its wire;
 an f-string is one string. No module outside a process's root may read the
-environment - the kernel's settings, a connection from them, `os.environ`, or
+environment - a connection to the database the environment names, `os.environ`, or
 any settings class built on `BaseSettings`, whatever it is handed - which is a
 name, not an import. No suite may import the autonomy policy unless its module
-may: import-linter never sees a suite, which is not in `root_packages`. And no
+may: import-linter never sees a suite, which is not in `root_packages`. No
+environment variable may be declared by two settings classes - reported, not
+yet refused - since which one a deployment sets is then a guess. And no
 process's root may import a workspace package its process does not install,
 which is an extra of `apps` - something import-linter cannot read at all. Their
 failure is silent, like every guard's: a rule that stopped matching passes every
@@ -63,6 +65,8 @@ from scripts.guard_layering import (
     the_stale_own_words,
     the_stale_readers,
     the_suites_reaching_past,
+    the_variable_names_not_worked_out,
+    the_variables_declared_twice,
     the_vendors_named_outside_their_adapter,
     the_vendors_spoken_past_their_adapter,
     the_workspace_packages_named_by,
@@ -802,7 +806,8 @@ SLACK_S_SETTINGS = (
 
 # The kernel's base itself, declared on `BaseSettings`.
 THE_KERNEL_S_BASE = ("from pydantic_settings import BaseSettings",
-                     "class AdapterSettings(BaseSettings): ...")
+                     "class DeclaredSettings(BaseSettings): ...",
+                     "class AdapterSettings(DeclaredSettings): ...")
 
 
 @pytest.mark.unit
@@ -929,18 +934,19 @@ def test_a_settings_class_named_to_say_what_something_is_passes() -> None:
 
 
 @pytest.mark.unit
-def test_a_library_handed_a_slice_built_from_values_passes() -> None:
-    # A slice is not read from anywhere: the values came from whoever called,
-    # and the root is where they were read.
+def test_a_library_building_a_value_from_settings_it_was_handed_passes() -> None:
+    # A value that is not a settings class is read from nowhere: what it holds
+    # came from whoever called, and the root is where that was read.
     Scenario() \
         .given(sources := {
+            "core.config": _a_module_reading(*THE_KERNEL_S_BASE),
             "web_app.pushes": _a_module_reading(
-                "from core import SettingsSlice",
-                "class PushSettings(SettingsSlice): ..."),
+                "from dataclasses import dataclass",
+                "@dataclass(frozen=True)",
+                "class WatchedRepository: ..."),
             A_LIBRARY: _a_module_reading(
-                "from web_app.pushes import PushSettings",
-                "settings = PushSettings(repository=repository, deployed_branch=branch,"
-                " code_search=code_search)")
+                "from web_app.pushes import WatchedRepository",
+                "watched = WatchedRepository(repository=repository, target=target)")
         }) \
         .when(lambda: the_environment_read_outside_a_root(sources)) \
         .then(_the_reads_refused_are_on_lines([]))
@@ -1024,22 +1030,314 @@ THE_KERNEL_S_SETTINGS = ("from pydantic_settings import BaseSettings",
                   "class AnthropicSettings(AdapterSettings):",
                   "    investigation_model: str = 'some-model'"), [],
                  id="a-field-of-its-own"),
-    pytest.param(("from core import SettingsSlice",
-                  "class InvestigationSettings(SettingsSlice):",
-                  "    investigation_max_rounds: int"), [],
-                 id="a-slice-repeating-the-kernel-s")
+    pytest.param(("from core import DeclaredSettings",
+                  "class InvestigationSettings(DeclaredSettings):",
+                  "    investigation_max_rounds: int = 3"), [],
+                 id="a-module-s-own-settings-repeating-the-kernel-s")
 ])
 def test_a_vendor_s_setting_the_kernel_declares_too_is_refused(
     declaring: tuple[str, ...], refused: list[tuple[str, int, str]]
 ) -> None:
     # A field in both is a second place to configure the vendor, one every
-    # slice of the kernel's could reach - a model's name as much as a token,
-    # whatever its name says. A slice repeats the kernel's names by design.
+    # reader of the kernel's could reach - a model's name as much as a token,
+    # whatever its name says. A module's own settings repeating the kernel's is
+    # not a vendor's, and is the report on variables declared twice to say.
     Scenario() \
         .given(sources := {"core.config": _a_module_reading(*THE_KERNEL_S_SETTINGS),
                            "llm_anthropic.adapter": _a_module_reading(*declaring)}) \
         .when(lambda: the_kernel_settings_an_adapter_declares_too(sources)) \
         .then(the_answer_was(refused))
+
+
+# The kernel's bases, as every module's settings and every adapter's are declared
+# on them, and its front door, which they are imported through.
+THE_KERNEL_S_BASES = ("from pydantic_settings import BaseSettings",
+                      "class DeclaredSettings(BaseSettings): ...",
+                      "class AdapterSettings(DeclaredSettings): ...")
+THE_KERNEL_S_FRONT_DOOR = "from core.config import AdapterSettings, DeclaredSettings"
+
+# A module's own settings, declaring one variable of Argus's own.
+A_MODULE_S_SETTINGS = "orchestrator.worker"
+RUN_SETTINGS = ("from core import DeclaredSettings",
+                "class RunSettings(DeclaredSettings):",
+                "    run_attempts: int = 3")
+
+# The module the second declaration is in, for the cases where there is one.
+ANOTHER_MODULE = "mitigation.tools"
+
+# The variable both declare, and the first declaration of it.
+RUN_ATTEMPTS = "RUN_ATTEMPTS"
+THE_RUN_S_DECLARATION = (A_MODULE_S_SETTINGS, 3, "RunSettings.run_attempts")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("declaring", "declared_on", "field"), [
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    run_attempts: int = 3"), 3, "RetrySettings.run_attempts",
+                 id="the-same-field"),
+    pytest.param(("from core import AdapterSettings",
+                  "class QueueSettings(AdapterSettings):",
+                  "    model_config = SettingsConfigDict(env_prefix='RUN_')",
+                  "    attempts: int = 3"), 4, "QueueSettings.attempts",
+                 id="behind-its-class-s-prefix"),
+    pytest.param(("from core import AdapterSettings",
+                  "PREFIX: Final = 'RUN_'",
+                  "class QueueSettings(AdapterSettings):",
+                  "    model_config = SettingsConfigDict(env_prefix=PREFIX)",
+                  "    attempts: int = 3"), 5, "QueueSettings.attempts",
+                 id="behind-a-prefix-its-module-names"),
+    pytest.param(("from core import AdapterSettings",
+                  "class QueueSettings(AdapterSettings):",
+                  "    model_config = {'env_prefix': 'RUN_'}",
+                  "    attempts: int = 3"), 4, "QueueSettings.attempts",
+                 id="behind-a-prefix-in-a-dict"),
+    pytest.param(("from core import AdapterSettings",
+                  "class QueueSettings(AdapterSettings, env_prefix='RUN_'):",
+                  "    attempts: int = 3"), 3, "QueueSettings.attempts",
+                 id="behind-a-prefix-as-a-class-keyword"),
+    pytest.param(("from core import AdapterSettings",
+                  "class QueueSettings(AdapterSettings):",
+                  "    model_config = SettingsConfigDict(env_prefix='RUN_')",
+                  "class QueueWriteSettings(QueueSettings):",
+                  "    attempts: int = 3"), 5, "QueueWriteSettings.attempts",
+                 id="behind-a-base-s-prefix"),
+    # pydantic merges its bases' configurations in order, the later over the
+    # earlier, and a base saying no prefix says `BaseSettings`' own.
+    pytest.param(("from core import AdapterSettings",
+                  "class QueueSettings(AdapterSettings):",
+                  "    model_config = SettingsConfigDict(env_prefix='RUN_')",
+                  "class RetrySettings(AdapterSettings): ...",
+                  "class RetryQueueSettings(RetrySettings, QueueSettings):",
+                  "    attempts: int = 3"), 6, "RetryQueueSettings.attempts",
+                 id="behind-the-later-base-s-prefix"),
+    pytest.param(("from core import AdapterSettings",
+                  "class QueueSettings(AdapterSettings):",
+                  "    attempts: int = 3",
+                  "class RunQueueSettings(QueueSettings):",
+                  "    model_config = SettingsConfigDict(env_prefix='RUN_')"),
+                 3, "RunQueueSettings.attempts",
+                 id="inherited-behind-a-prefix-of-its-own"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    tries: int = Field(default=3, validation_alias='RUN_ATTEMPTS')"),
+                 3, "RetrySettings.tries",
+                 id="by-a-name-of-its-own"),
+    pytest.param(("from core import DeclaredSettings",
+                  "ATTEMPTS: Final = 'run_attempts'",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    tries: int = Field(default=3, alias=ATTEMPTS)"), 4, "RetrySettings.tries",
+                 id="by-a-name-its-module-names-in-another-case"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    tries: int = Field(default=3, alias='RETRY_TRIES',"
+                  " validation_alias='RUN_ATTEMPTS')"), 3, "RetrySettings.tries",
+                 id="by-its-validation-alias-over-its-alias"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    tries: int = Field(default=3,"
+                  " validation_alias=AliasChoices('RETRY_TRIES', 'RUN_ATTEMPTS'))"),
+                 3, "RetrySettings.tries",
+                 id="by-any-of-its-alias-choices"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    tries: int = Field(default=3,"
+                  " validation_alias=AliasChoices('RETRY_TRIES', AliasPath('RUN_ATTEMPTS', 0)))"),
+                 3, "RetrySettings.tries",
+                 id="by-the-first-step-of-an-alias-path-among-its-choices"),
+    # A lone path is read by each of its strings, not by its first alone.
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    tries: int = Field(default=3,"
+                  " validation_alias=AliasPath('RETRY', 'RUN_ATTEMPTS', 0))"),
+                 3, "RetrySettings.tries",
+                 id="by-any-step-of-a-lone-alias-path"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    tries: Annotated[int, Field(alias='RUN_ATTEMPTS')] = 3"),
+                 3, "RetrySettings.tries",
+                 id="by-an-alias-in-its-annotation"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    model_config = SettingsConfigDict(env_prefix='RETRY_')",
+                  "    tries: int = Field(default=3, alias='RUN_ATTEMPTS')"),
+                 4, "RetrySettings.tries",
+                 id="by-an-alias-read-bare-behind-a-prefix"),
+    pytest.param(("from core import DeclaredSettings",
+                  "from mitigation.names import PREFIX",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    model_config = SettingsConfigDict(env_prefix=PREFIX)",
+                  "    tries: int = Field(default=3, alias='RUN_ATTEMPTS')"),
+                 5, "RetrySettings.tries",
+                 id="by-an-alias-whatever-a-prefix-it-cannot-read"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    model_config = SettingsConfigDict(env_prefix='RUN_',"
+                  " env_prefix_target='all')",
+                  "    tries: int = Field(default=3, alias='ATTEMPTS')"),
+                 4, "RetrySettings.tries",
+                 id="by-an-alias-behind-the-prefix-its-target-puts-there"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    model_config = SettingsConfigDict(populate_by_name=True)",
+                  "    run_attempts: int = Field(default=3, alias='RETRY_TRIES')"),
+                 4, "RetrySettings.run_attempts",
+                 id="by-its-field-s-name-too-where-populated-by-name")
+])
+def test_a_variable_two_settings_classes_declare_is_reported(
+    declaring: tuple[str, ...], declared_on: int, field: str
+) -> None:
+    # One variable, two declarations: two places to default it, constrain it
+    # and describe it, and nothing saying which one a process read. Compared
+    # by the name pydantic-settings reads, whatever its case.
+    Scenario() \
+        .given(sources := _a_workspace_declaring(*declaring)) \
+        .when(lambda: the_variables_declared_twice(sources)) \
+        .then(the_answer_was({RUN_ATTEMPTS: [(ANOTHER_MODULE, declared_on, field),
+                                             THE_RUN_S_DECLARATION]}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("declaring", [
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    model_config = SettingsConfigDict(env_prefix='MITIGATION_')",
+                  "    run_attempts: int = 3"),
+                 id="the-same-field-behind-another-prefix"),
+    pytest.param(("from core import AdapterSettings",
+                  "class QueueSettings(AdapterSettings):",
+                  "    model_config = SettingsConfigDict(env_prefix='RUN_')",
+                  "class RetrySettings(AdapterSettings): ...",
+                  "class QueueRetrySettings(QueueSettings, RetrySettings):",
+                  "    attempts: int = 3"),
+                 id="not-behind-an-earlier-base-s-prefix"),
+    pytest.param(("from orchestrator.worker import RunSettings",
+                  "class RetrySettings(RunSettings):",
+                  "    tries: int = 3"),
+                 id="a-field-it-inherits"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    run_attempts: int = Field(default=3, alias='RETRY_TRIES')"),
+                 id="not-by-its-field-s-name-once-it-names-its-own"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    tries: int = Field(default=3, alias='RUN_ATTEMPTS',"
+                  " validation_alias='RETRY_TRIES')"),
+                 id="not-by-an-alias-its-validation-alias-overrides"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    _run_attempts: int = 3",
+                  "    run_attempts_seen: ClassVar[int] = 3",
+                  "    model_config = SettingsConfigDict(env_file='.env')"),
+                 id="nothing-that-is-a-field"),
+    pytest.param(("from pydantic import BaseModel",
+                  "class Retry(BaseModel):",
+                  "    run_attempts: int = 3"),
+                 id="a-class-read-from-nowhere")
+])
+def test_a_variable_declared_once_is_not_reported(declaring: tuple[str, ...]) -> None:
+    # A field inherited by its base's name is the base's one declaration, and
+    # a name pydantic-settings does not read is no variable.
+    Scenario() \
+        .given(sources := _a_workspace_declaring(*declaring)) \
+        .when(lambda: the_variables_declared_twice(sources)) \
+        .then(the_answer_was({}))
+
+
+@pytest.mark.unit
+def test_settings_classes_of_one_name_are_told_apart_by_their_module() -> None:
+    # A class named like another in another module is another class: its
+    # prefix is not the other's, whichever module is read last.
+    Scenario() \
+        .given(sources := {
+            **_a_workspace_declaring("from core import DeclaredSettings",
+                                     "class RetrySettings(DeclaredSettings): ...",
+                                     "class SlackRetrySettings(RetrySettings):",
+                                     "    run_attempts: int = 3"),
+            "web_app.retrying": _a_module_reading(
+                "from core import DeclaredSettings",
+                "class RetrySettings(DeclaredSettings):",
+                "    model_config = SettingsConfigDict(env_prefix='WEB_')")
+        }) \
+        .when(lambda: the_variables_declared_twice(sources)) \
+        .then(the_answer_was({RUN_ATTEMPTS: [(ANOTHER_MODULE, 4, "SlackRetrySettings.run_attempts"),
+                                             THE_RUN_S_DECLARATION]}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("declaring", "unread"), [
+    pytest.param(("from core import DeclaredSettings",
+                  "from mitigation.names import ATTEMPTS",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    run_attempts: int = Field(default=3, validation_alias=ATTEMPTS)"),
+                 (4, "RetrySettings.run_attempts: validation_alias=ATTEMPTS"),
+                 id="an-alias-another-module-names"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    run_attempts: int = Field(default=3, alias='RETRY_' + 'TRIES')"),
+                 (3, "RetrySettings.run_attempts: alias='RETRY_' + 'TRIES'"),
+                 id="an-alias-worked-out"),
+    pytest.param(("from core import DeclaredSettings",
+                  "from mitigation.names import ATTEMPTS",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    run_attempts: int = Field(default=3,"
+                  " validation_alias=AliasChoices('RETRY_TRIES', ATTEMPTS))"),
+                 (4, "RetrySettings.run_attempts:"
+                     " validation_alias=AliasChoices('RETRY_TRIES', ATTEMPTS)"),
+                 id="an-alias-choice-another-module-names"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    run_attempts: int = Field(default=3, **ALIASED)"),
+                 (3, "RetrySettings.run_attempts: **ALIASED"),
+                 id="a-field-spreading-what-it-is-told"),
+    pytest.param(("from core import DeclaredSettings",
+                  "from mitigation.names import PREFIX",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    model_config = SettingsConfigDict(env_prefix=PREFIX)",
+                  "    run_attempts: int = 3"),
+                 (4, "RetrySettings.model_config: SettingsConfigDict(env_prefix=PREFIX)"),
+                 id="a-prefix-another-module-names"),
+    pytest.param(("from core import DeclaredSettings",
+                  "from mitigation.names import PREFIX",
+                  "class RetrySettings(DeclaredSettings, env_prefix=PREFIX):",
+                  "    run_attempts: int = 3"),
+                 (3, "RetrySettings(env_prefix=PREFIX)"),
+                 id="a-prefix-as-a-class-keyword-another-module-names"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    model_config = RETRY_CONFIGURATION",
+                  "    run_attempts: int = 3"),
+                 (3, "RetrySettings.model_config: RETRY_CONFIGURATION"),
+                 id="a-configuration-held-elsewhere"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    model_config = {**RETRY_CONFIGURATION}",
+                  "    run_attempts: int = 3"),
+                 (3, "RetrySettings.model_config: {**RETRY_CONFIGURATION}"),
+                 id="a-configuration-spreading-another"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(DeclaredSettings):",
+                  "    model_config = SettingsConfigDict(alias_generator=str.upper)",
+                  "    run_attempts: int = 3"),
+                 (3, "RetrySettings.model_config: SettingsConfigDict(alias_generator=str.upper)"),
+                 id="an-alias-generator"),
+    pytest.param(("from core import DeclaredSettings",
+                  "class RetrySettings(RunSettings):",
+                  "    run_attempts: int = 3"),
+                 (2, "RetrySettings(RunSettings)"),
+                 id="a-base-it-never-imported")
+])
+def test_a_name_that_cannot_be_worked_out_is_reported_and_never_guessed(
+    declaring: tuple[str, ...], unread: tuple[int, str]
+) -> None:
+    # Each field is the run's: guessed by its field's name and no prefix, it
+    # would be reported as declared twice, and with any other guess it could as
+    # surely be missed.
+    Scenario() \
+        .given(sources := _a_workspace_declaring(*declaring)) \
+        .when(lambda: (the_variables_declared_twice(sources),
+                       the_variable_names_not_worked_out(sources))) \
+        .then(the_answer_was(({}, [(ANOTHER_MODULE, *unread)])))
 
 
 # A module allowed to read the environment, as the database's connection is.
@@ -2078,6 +2376,13 @@ def _the_reads_refused_are_on_lines(expected: list[int]
 
 def _a_module_reading(*lines: str) -> str:
     return "\n".join(lines) + "\n"
+
+
+def _a_workspace_declaring(*declaring: str) -> dict[str, str]:
+    return {"core.config": _a_module_reading(*THE_KERNEL_S_BASES),
+            "core.__init__": _a_module_reading(THE_KERNEL_S_FRONT_DOOR),
+            A_MODULE_S_SETTINGS: _a_module_reading(*RUN_SETTINGS),
+            ANOTHER_MODULE: _a_module_reading(*declaring)}
 
 
 def _these_write_sides_are_refused(expected: list[tuple[str, int]]

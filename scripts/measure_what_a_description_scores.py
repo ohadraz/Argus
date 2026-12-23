@@ -35,10 +35,10 @@ from qdrant_client import QdrantClient
 from read_mcp_server.meaning import (
     MOST_PASSAGES_WORTH_ANSWERING,
     NEAR_ENOUGH_TO_ANSWER,
-    IndexReadSettings,
     NearestPassages,
     passages_in,
 )
+from repository_index.building import IndexSettings
 from repository_index.indexing import Embedder
 from repository_index.store import Found
 from vector_store_qdrant import SearchOpenedOnFirstUse
@@ -221,11 +221,12 @@ def _swept(answered: list[float], unanswered: list[float], passages: int) -> Non
 
 def main() -> None:
     """Scores what the shop answers and what nothing answers, and compares them."""
-    settings = IndexReadSettings.of(get_settings())
+    settings = IndexSettings()
+    collection = settings.collection(get_settings().service_source_paths)
     store_at = QdrantSettings().qdrant_url
     embed = an_embedder(settings.repository_index_embedding_model)
     find = passages_in(
-        SearchOpenedOnFirstUse(store_at, settings.collection)
+        SearchOpenedOnFirstUse(store_at, collection)
     )
     answered = the_descriptions_code_fix_searched_with()
 
@@ -243,7 +244,7 @@ def main() -> None:
     # separates anything is a question about this corpus, and the figure that
     # moves when somebody indexes a second repository is this one.
     passages = QdrantClient(url=store_at).count(
-        settings.collection
+        collection
     ).count
 
     _swept(

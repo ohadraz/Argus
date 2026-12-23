@@ -53,8 +53,7 @@ from html import unescape
 from pathlib import Path
 from statistics import median, median_high, median_low
 
-from anomaly import AnomalyThresholds, find_back_to_normal, find_onset
-from core import Settings
+from anomaly import AnomalySettings, AnomalyThresholds, find_back_to_normal, find_onset
 from core.models import MetricBucket
 
 A_MINUTE = timedelta(minutes=1)
@@ -92,9 +91,9 @@ def percent(value: float) -> str:
 
 
 def the_thresholds() -> AnomalyThresholds:
-    """The stack's lines: Settings' own defaults, which no compose file or
-    .env.example overrides."""
-    fields = Settings.model_fields
+    """The stack's lines: `AnomalySettings`' own defaults, which no compose file
+    or .env.example overrides."""
+    fields = AnomalySettings.model_fields
     return AnomalyThresholds(
         deviations_from_baseline=fields["anomaly_deviations_from_baseline"].default,
         persistence_minutes=fields["anomaly_persistence_minutes"].default,

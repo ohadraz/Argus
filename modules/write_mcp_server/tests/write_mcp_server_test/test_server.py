@@ -47,13 +47,13 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
-from core import Fence, WriteMcpEndpoint, to_iso
+from core import Fence, to_iso
 from core.models import FlagChange, OpenedPullRequest
 from deployment_platform import DeploymentPlatformWrites
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites
 from mcp.client import Client
 from mcp.types import CallToolResult, RequestParamsMeta, TextContent
-from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY
+from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY, WriteMcpEndpoint
 from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
@@ -592,8 +592,7 @@ def _a_server(flags: Mock | None = None,
               hold: HoldForAChange | None = None,
               code: Mock | None = None) -> FencedMCPServer:
     return build_server(
-        WriteMcpEndpoint(write_mcp_host="127.0.0.1", write_mcp_port=8199,
-                         write_mcp_url="http://127.0.0.1:8199"),
+        WriteMcpEndpoint(write_mcp_host="127.0.0.1", write_mcp_port=8199),
         flags if flags is not None else _a_provider(),
         code if code is not None else create_autospec(CodeHostWrites, instance=True),
         platform if platform is not None else _a_platform(),

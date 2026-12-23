@@ -36,7 +36,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from code_host import CodeHostReads, RepositoryUnreadable
-from core import ReadMcpEndpoint
+from core import Settings
 from core.embedding import Embedder
 from core.models import CodeSearch
 from core.vector_store import VectorSearch, VectorStoreUnreachable
@@ -46,15 +46,15 @@ from log_source import LogSource, LogsUnavailable
 from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent, Tool
+from mcp_transport import ReadMcpEndpoint
 from metrics_source import MetricsSource, MetricsUnavailable, SeriesClassifier
 from postgres import Connections
 from read_mcp_server.change_source import ChangeSourceUnavailable
-from read_mcp_server.meaning import IndexReadSettings, IndexUnreachable
+from read_mcp_server.meaning import IndexUnreachable
 from read_mcp_server.placements import PlacementUnreadable
-from read_mcp_server.repository import RepositoryReadSettings
 from read_mcp_server.rollouts import RolloutUnreadable
 from read_mcp_server.server import build_server
-from read_mcp_server.window import RetrievalSettings
+from repository_index.building import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
 
 SEARCHING_BY_GREP_ALONE = CodeSearch.GREP
@@ -66,7 +66,6 @@ DONT_CARE_COLLECTION = "dont-care-collection"
 DONT_CARE_EMBEDDING_MODEL = "dont-care-model"
 DONT_CARE_MAX_LINES = 60
 DONT_CARE_OVERLAP = 10
-DONT_CARE_SCOPE = "src"
 
 # How the SDK's client is told to open a session by the `initialize` handshake,
 # as the tier's own client opens one - its default speaks to a server in the
@@ -625,12 +624,11 @@ def _a_read_tier(mode: CodeSearch,
     none."""
     return build_server(
         ReadMcpEndpoint(read_mcp_host="127.0.0.1",
-                        read_mcp_port=8090,
-                        read_mcp_url="http://127.0.0.1:8090/mcp"),
-        RetrievalSettings(log_initial_lookback_minutes=5,
-                          log_initial_lookahead_minutes=5,
-                          log_max_window_minutes=60,
-                          metrics_window_minutes=60),
+                        read_mcp_port=8090),
+        Settings(log_initial_lookback_minutes=5,
+                 log_initial_lookahead_minutes=5,
+                 log_max_window_minutes=60,
+                 metrics_window_minutes=120),
         logs if logs is not None else create_autospec(LogSource, instance=True),
         metrics if metrics is not None else create_autospec(MetricsSource, instance=True),
         flags if flags is not None else _a_flag_provider(),
@@ -639,13 +637,11 @@ def _a_read_tier(mode: CodeSearch,
         code if code is not None else _a_code_host(),
         register if register is not None else create_autospec(ServiceRegister,
                                                               instance=True),
-        RepositoryReadSettings(service_source_paths="src"),
-        IndexReadSettings(repository_index_collection=DONT_CARE_COLLECTION,
-                          repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
-                          repository_index_max_lines=DONT_CARE_MAX_LINES,
-                          repository_index_chunk_overlap=DONT_CARE_OVERLAP,
-                          service_source_paths=DONT_CARE_SCOPE,
-                          code_search=mode),
+        Settings(service_source_paths="src", code_search=mode),
+        IndexSettings(repository_index_collection=DONT_CARE_COLLECTION,
+                      repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
+                      repository_index_max_lines=DONT_CARE_MAX_LINES,
+                      repository_index_chunk_overlap=DONT_CARE_OVERLAP),
         passages if passages is not None else create_autospec(VectorSearch, instance=True),
         embed if embed is not None else create_autospec(Embedder, instance=True),
         rules if rules is not None else create_autospec(AlertingPlatform, instance=True),

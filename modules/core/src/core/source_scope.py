@@ -13,9 +13,9 @@ the same file rather than embedding it; the two answering differently would make
 what a model can find depend on which tool it happened to reach for.
 
 It takes the setting as the string it is written as, rather than a settings
-object. Both callers read the same field, and neither one's slice belongs in a
-signature here - a kernel that named a consumer's view of the configuration
-would be a kernel that knows who its consumers are.
+object. Both callers read the same field, and neither one's settings belong in
+a signature here - a kernel that named a consumer's settings would be a kernel
+that knows who its consumers are.
 """
 
 from __future__ import annotations

@@ -18,6 +18,10 @@ dependencies = [
 dev = [
     "argus-argus_testkit",
     "argus-embedder_double",
+    # The two packages that declare an embedding model Argus runs, which the
+    # suite loads to prove each one is a model this adapter can serve.
+    "argus-incident_memory",
+    "argus-repository_index",
 ]
 
 
@@ -25,6 +29,8 @@ dev = [
 argus-core = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-embedder_double = { workspace = true }
+argus-incident_memory = { workspace = true }
+argus-repository_index = { workspace = true }
 
 
 [build-system]

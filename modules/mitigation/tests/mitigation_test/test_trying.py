@@ -232,8 +232,9 @@ SOMEBODY_SCALED_IT = (
 THE_FLAG_IS_ALREADY_AS_ASKED = f"flag [{DONT_CARE_FLAG}] is already ON"
 SOME_CACHE_KEY = "io-shop:summary:shopper-3"
 
-# How long the verification waits. Required by the settings and read by
-# nothing here: no case runs the real watch, the one thing that waits.
+# How long the verification waits. Stated so that the settings read nothing
+# from the environment, and read by nothing here: no case runs the real watch,
+# the one thing that waits.
 A_SHORT_WAIT_IN_SECONDS = 180.0
 
 # The rule that paged, for an alert about a series. What an action on one is
@@ -2218,11 +2219,12 @@ def _the_detail_does_not_mention(forbidden: str) -> Assertion[Outcome]:
 def _some_mitigation_settings() -> MitigationSettings:
     """How Mitigation behaves, as this suite sets it.
 
-    Every field is one the settings require and nothing here reads: no case
-    runs the real watch or asks for recent changes, so the lookback, the wait
-    and the reporting lag are never reached, and nothing taken here asks the
-    gate for a second attempt.
-    The watch a case stands in is handed them, which is all they are for.
+    Every field is stated, so that nothing is read from the environment the
+    suite runs in, and nothing here reads one: no case runs the real watch or
+    asks for recent changes, so the lookback, the wait and the reporting lag
+    are never reached, and nothing taken here asks the gate for a second
+    attempt. The watch a case stands in is handed them, which is all they are
+    for.
     """
     return MitigationSettings(
         mitigation_change_lookback_minutes=60,

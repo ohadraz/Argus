@@ -1,5 +1,6 @@
-"""What GitHub's settings refuse to start on: the name the service's source
-paths went by before they said whose paths they are.
+"""What GitHub's settings refuse to start on - the name the service's source
+paths went by before they said whose paths they are - and the repository every
+one of them reads from its one variable.
 
 Spelled in GitHub's namespace, so GitHub's settings refuse it - and every
 process that reads the paths under their new name reads a repository through
@@ -20,8 +21,7 @@ from argus_testkit import (
     attempting,
     the_error_mentioned,
 )
-from code_host.github import GitHubReadSettings, GitHubSettings
-from code_host.github.settings import GitHubRepositorySettings
+from code_host.github import GitHubReadSettings, GitHubRepositorySettings, GitHubSettings
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
@@ -57,14 +57,25 @@ def test_an_environment_still_naming_the_retired_source_paths_is_refused(
 
 
 @pytest.mark.unit
-def test_an_environment_not_naming_it_starts(tmp_path: Path) -> None:
+@pytest.mark.parametrize("reading", [
+    # The declaration alone, with no credential: what the web process reads
+    # the repository a push must be news of from.
+    pytest.param(GitHubRepositorySettings, id="repository"),
+    pytest.param(GitHubReadSettings, id="read"),
+    pytest.param(GitHubSettings, id="write")
+])
+def test_an_environment_not_naming_it_starts_on_the_repository_it_names(
+    tmp_path: Path, reading: type[GitHubRepositorySettings]
+) -> None:
+    # One variable, declared once, read by every one of them - so a deployment
+    # names one repository for the tiers, the index and the pushes alike.
     some_repository = "some-owner/some-repository"
     an_env_file = tmp_path / ".env"
     an_env_file.write_text(f"GITHUB_REPOSITORY={some_repository}\n", encoding="utf-8")
 
     Scenario() \
         .given(an_env_file) \
-        .when(lambda: _settings_read_from(GitHubReadSettings, an_env_file)) \
+        .when(lambda: _settings_read_from(reading, an_env_file)) \
         .then(_it_reads(some_repository))
 
 

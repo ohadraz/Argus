@@ -119,9 +119,10 @@ class CalmStretch(NamedTuple):
 class AnomalyThresholds(NamedTuple):
     """Where the algorithm draws its three lines.
 
-    A domain value, not a slice of `Settings`: this package decides what counts
-    as an incident starting and what counts as recovery, and a rule of that
-    kind has no business knowing how Argus is configured. The caller already
+    A domain value, not settings: this package decides what counts as an
+    incident starting and what counts as recovery, and a rule of that kind has
+    no business knowing how Argus is configured - the root reads
+    `AnomalySettings` and builds this from them. The caller already
     holds the numbers - the same arrangement `status_after(state, max_rounds)`
     has, and for the same reason.
 

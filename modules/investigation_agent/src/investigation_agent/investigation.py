@@ -48,7 +48,7 @@ from anomaly import (
     earliest_bucket_is_anomalous,
     has_a_reading_since,
 )
-from core import parse_iso, said_in_its_words, to_iso
+from core import Settings, parse_iso, said_in_its_words, to_iso
 from core.models import (
     Alert,
     EstablishedOnset,
@@ -284,6 +284,8 @@ def investigate(
     fetch_placements: PlacementFetcher,
     *,
     settings: InvestigationSettings,
+    windows: Settings,
+    model: str,
     thresholds: AnomalyThresholds,
     read_tier_tools: ReadTierTools,
     conversations: Conversations,
@@ -342,7 +344,13 @@ def investigate(
     was a vendor every caller got without choosing one. It is a factory rather
     than a conversation because the conversation has to be built from this
     incident, this recorder and this agent's policy, which are not known until
-    here; a test hands over one that returns its script.
+    here; a test hands over one that returns its script. `model` is the one it
+    asks, named in that provider's catalogue - the provider's to configure,
+    and so handed in rather than read off `settings`, which are this agent's.
+
+    `windows` is how wide a channel's default window is and how wide any may
+    be: the read tier serves the same windows, and both read them from the one
+    declaration (`core.Settings`).
 
     `still_wanted` is asked before every turn, which is the one place a
     withdrawn incident can be noticed without discarding an answer already paid
@@ -378,7 +386,7 @@ def investigate(
         incident_id,
         recorder,
         policy=ModelPolicy(
-            model=settings.investigation_model,
+            model=model,
             effort=settings.investigation_effort,
             brief=BRIEF
         )
@@ -433,6 +441,7 @@ def investigate(
         # alarm fired on.
         rule=alert.rule,
         settings=settings,
+        windows=windows,
         # The same measurement the findings carry, handed here because it decides
         # a window as well as a gate: where no reading covers the incident's
         # minutes the onset is the last one before the evidence stopped, and what

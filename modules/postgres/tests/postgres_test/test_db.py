@@ -42,10 +42,11 @@ from argus_testkit import (
     eventually,
     the_same_error_reached_the_caller,
 )
-from core import DatabaseSettings, Fence, Holding, get_settings
+from core import Fence, Holding
 from core.stored import ALERT, SHIPPED
 from postgres import (
     Connections,
+    DatabaseSettings,
     SchemaNotApplied,
     StoreError,
     StoreUnavailable,
@@ -102,7 +103,7 @@ def test_a_connection_is_fenced_with_the_run_held_as_it_is_handed_out(
     # pool: a checkpointer is free to take one with `getconn`.
     holding = Holding()
 
-    with open_pool(DatabaseSettings.of(get_settings()), holding=holding) as pool:
+    with open_pool(DatabaseSettings(), holding=holding) as pool:
         Scenario() \
             .given(
                 the_first_claim := _a_run_held_at(epoch=3)
@@ -124,7 +125,7 @@ def test_a_connection_handed_out_while_no_run_is_held_is_refused_a_write(
     # whatever writes through this connection writes for no run, and is told so.
     holding = Holding()
 
-    with open_pool(DatabaseSettings.of(get_settings()), holding=holding) as pool:
+    with open_pool(DatabaseSettings(), holding=holding) as pool:
         Scenario() \
             .given(
                 some_run := _a_run_held_at(epoch=3),
@@ -145,7 +146,7 @@ def test_a_pool_that_fences_its_connections_names_them_as_a_workers(
     # The name is what the database refuses an unfenced write by, so a pool
     # that fences and did not name its connections would let through the very
     # write the fence is for.
-    with open_pool(DatabaseSettings.of(get_settings()), holding=Holding()) as pool:
+    with open_pool(DatabaseSettings(), holding=Holding()) as pool:
         Scenario() \
             .when(
                 lambda: _the_application_named_by(pool)
@@ -161,7 +162,7 @@ def test_a_pool_opened_for_a_caller_with_wants_of_its_own_meets_them(
 ) -> None:
     # The checkpointer writes without transactions of its own, and asks for
     # connections that commit as they go.
-    with open_pool(DatabaseSettings.of(get_settings()),
+    with open_pool(DatabaseSettings(),
                    holding=Holding(),
                    connection={"autocommit": True}) as pool:
         Scenario() \
@@ -179,7 +180,7 @@ def test_a_checkpointers_pool_hands_out_connections_as_the_checkpointer_asks(
 ) -> None:
     # Committing as they go, never preparing a statement, and handing out rows
     # by column name - what the checkpointer's own way of connecting asks for.
-    with open_checkpoint_pool(DatabaseSettings.of(get_settings())) as pool:
+    with open_checkpoint_pool(DatabaseSettings()) as pool:
         Scenario() \
             .when(
                 lambda: _a_connection_from(pool)
@@ -199,7 +200,7 @@ def test_a_pool_is_not_opened_on_a_database_with_no_schema(
     # first - which reports the cause to whoever happened to be using it.
     Scenario() \
         .when(
-            attempting(lambda: open_pool(DatabaseSettings.of(get_settings())))
+            attempting(lambda: open_pool(DatabaseSettings()))
         ) \
         .then(
             an_error_was_raised(SchemaNotApplied)
@@ -213,7 +214,7 @@ def test_a_pool_not_opened_leaves_no_connection_behind(a_database_with_no_schema
     # A fenced pool's, because its connections carry a name to look for.
     Scenario() \
         .when(
-            attempting(lambda: open_pool(DatabaseSettings.of(get_settings()), holding=Holding()))
+            attempting(lambda: open_pool(DatabaseSettings(), holding=Holding()))
         ) \
         .then(all_of(
             an_error_was_raised(SchemaNotApplied),
@@ -244,7 +245,7 @@ def test_a_database_with_no_schema_is_refused_on_a_connection_of_its_own(
     # missing schema at its first write.
     Scenario() \
         .when(
-            attempting(lambda: require_schema_at(DatabaseSettings.of(get_settings())))
+            attempting(lambda: require_schema_at(DatabaseSettings()))
         ) \
         .then(
             an_error_was_raised(SchemaNotApplied)
@@ -257,7 +258,7 @@ def test_a_prepared_database_is_accepted_on_a_connection_of_its_own(postgres: No
     # would pass the test above and stop the tier.
     Scenario() \
         .when(
-            attempting(lambda: require_schema_at(DatabaseSettings.of(get_settings())))
+            attempting(lambda: require_schema_at(DatabaseSettings()))
         ) \
         .then(
             _nothing_was_raised()
@@ -415,7 +416,7 @@ def test_a_connection_the_database_dropped_is_said_as_the_store_unavailable(
 
 @contextmanager
 def _a_pools_connection() -> Iterator[UnitOfWork]:
-    with (open_pool(DatabaseSettings.of(get_settings())) as pool,
+    with (open_pool(DatabaseSettings()) as pool,
           pool.connection() as work):
         yield work
 
@@ -472,7 +473,7 @@ def a_database_with_no_schema(postgres: None) -> Iterator[None]:
 def _opened_and_closed(connection: dict[str, Any]) -> None:
     """A pool opened on the suite's database, its connections made as
     `connection` says, and closed again."""
-    with open_pool(DatabaseSettings.of(get_settings()), connection=connection):
+    with open_pool(DatabaseSettings(), connection=connection):
         pass
 
 
@@ -692,7 +693,7 @@ class _NextTransaction(NamedTuple):
 
 def _connections(*, autocommit: bool) -> Connections:
     """Connections to the suite's database, committing as they go or not."""
-    settings = DatabaseSettings.of(get_settings())
+    settings = DatabaseSettings()
 
     return lambda: connect(settings, connection={"autocommit": autocommit})
 

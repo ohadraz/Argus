@@ -15,7 +15,7 @@ from unittest.mock import Mock, create_autospec
 
 from agent_runtime import Conversation, Conversations, ToolDefinition
 from argus_testkit import dont_care_sleep, raising, returning
-from core import new_id
+from core import Settings, new_id
 from core.models import (
     Alert,
     ChangeEvent,
@@ -47,6 +47,8 @@ from mitigation_contract import Attempt
 
 from investigation_agent_test.framework.builders.budget import a_budget
 from investigation_agent_test.framework.builders.configuration import (
+    SOME_MODEL,
+    some_evidence_windows,
     some_investigation_settings,
     some_thresholds,
 )
@@ -74,6 +76,8 @@ class Investigation(NamedTuple):
                     already_read: list[Reading] | None = None,
                     publisher: Publisher = nobody,
                     settings: InvestigationSettings | None = None,
+                    windows: Settings | None = None,
+                    model: str = SOME_MODEL,
                     conversations: Conversations | None = None,
                     still_wanted: StillWanted = wanted_throughout,
                     leads: Leads = no_leads,
@@ -105,6 +109,8 @@ class Investigation(NamedTuple):
             fetch_rollout=self.rollout_fetcher,
             fetch_placements=self.placement_fetcher,
             settings=settings or some_investigation_settings(),
+            windows=windows or some_evidence_windows(),
+            model=model,
             thresholds=some_thresholds(),
             read_tier_tools=self.read_tier_tools,
             conversations=conversations or a_factory_handing_over(self.model),

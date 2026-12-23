@@ -13,6 +13,7 @@ for a reason the failure does not name.
 from __future__ import annotations
 
 from anomaly import AnomalyThresholds
+from core import Settings
 from core.models import Reasoning
 from investigation_agent.budget import InvestigationSettings
 
@@ -21,6 +22,9 @@ A_LOOKAHEAD_IN_MINUTES = 10
 A_LOG_CEILING_IN_MINUTES = 180
 A_LOG_CEILING_IN_CHARACTERS = 60_000
 A_CHANGE_LOOKBACK_IN_MINUTES = 1440
+# The span metrics are summarised over: wider than the log ceiling, as the
+# kernel's settings insist, and otherwise nothing an investigation reads.
+A_METRICS_WINDOW_IN_MINUTES = 360
 
 # How often the metrics are read again while the alert's own minute is missing,
 # and for how long before giving up: four more reads at most.
@@ -52,37 +56,48 @@ def some_investigation_settings(
     tool_calls: int = ROOM_TO_SPARE_IN_TOOL_CALLS,
     tokens: int = ROOM_TO_SPARE_IN_TOKENS,
     seconds: float = ROOM_TO_SPARE_IN_SECONDS,
-    model: str = SOME_MODEL,
     effort: Reasoning = SOME_EFFORT,
-    lookback_minutes: int = A_LOOKBACK_IN_MINUTES,
-    lookahead_minutes: int = A_LOOKAHEAD_IN_MINUTES,
-    log_ceiling_minutes: int = A_LOG_CEILING_IN_MINUTES,
     log_ceiling_characters: int = A_LOG_CEILING_IN_CHARACTERS,
-    change_lookback_minutes: int = A_CHANGE_LOOKBACK_IN_MINUTES,
     recheck_interval_seconds: float = SOME_RECHECK_INTERVAL_IN_SECONDS,
     recheck_max_wait_seconds: float = SOME_RECHECK_MAX_WAIT_IN_SECONDS,
     most_candidates: int = ROOM_TO_SPARE_IN_CANDIDATES
 ) -> InvestigationSettings:
-    """What one investigation may spend, and how wide it may look.
+    """What one investigation may spend, and how hard its model thinks.
 
-    Not `some_windows` - `model.py` already has one of those, and it is a list
-    of window arguments a scripted model asks with. Two different things, and
-    one suite imports both.
+    The windows it looks through are `some_evidence_windows`, and the model it
+    asks is `SOME_MODEL`: neither is the investigation's to declare.
     """
     return InvestigationSettings(
         investigation_max_tool_calls=tool_calls,
         investigation_max_tokens=tokens,
         investigation_max_seconds=seconds,
-        investigation_model=model,
         investigation_effort=effort,
-        log_initial_lookback_minutes=lookback_minutes,
-        log_initial_lookahead_minutes=lookahead_minutes,
-        log_max_window_minutes=log_ceiling_minutes,
         log_most_characters=log_ceiling_characters,
-        change_lookback_minutes=change_lookback_minutes,
         metrics_recheck_interval_seconds=recheck_interval_seconds,
         metrics_recheck_max_wait_seconds=recheck_max_wait_seconds,
         investigation_max_candidates=most_candidates
+    )
+
+
+def some_evidence_windows(
+    lookback_minutes: int = A_LOOKBACK_IN_MINUTES,
+    lookahead_minutes: int = A_LOOKAHEAD_IN_MINUTES,
+    log_ceiling_minutes: int = A_LOG_CEILING_IN_MINUTES,
+    metrics_window_minutes: int = A_METRICS_WINDOW_IN_MINUTES,
+    change_lookback_minutes: int = A_CHANGE_LOOKBACK_IN_MINUTES
+) -> Settings:
+    """How wide an investigation may look, by default and at most.
+
+    Not `some_windows` - `model.py` already has one of those, and it is a list
+    of window arguments a scripted model asks with. Two different things, and
+    one suite imports both.
+    """
+    return Settings(
+        log_initial_lookback_minutes=lookback_minutes,
+        log_initial_lookahead_minutes=lookahead_minutes,
+        log_max_window_minutes=log_ceiling_minutes,
+        metrics_window_minutes=metrics_window_minutes,
+        change_lookback_minutes=change_lookback_minutes
     )
 
 

@@ -24,9 +24,9 @@ from datetime import timedelta
 from functools import partial
 
 from agent_runtime import ModelProvider, build_llm_client, conversations_through
-from anomaly import AnomalyThresholds
+from anomaly import AnomalySettings, AnomalyThresholds
 from codefix_agent import FixSettings, explanation_judge_over, fixes_over
-from core import Holding, Settings, SettingsSlice
+from core import Holding, Settings, get_settings
 from core.embedding import collection_for
 from core.models import DEFAULT_MAX_OUTPUT_TOKENS
 from core.vector_store import VectorSearch
@@ -34,6 +34,7 @@ from embedding_fastembed import an_embedder
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
 from executive_synopsis import synopsis_policy
 from incident_memory.records import RememberedIncident
+from incident_memory.settings import IncidentMemorySettings
 from incident_record import (
     CHAT_RELAY,
     calls_into,
@@ -62,18 +63,19 @@ from mitigation import (
     whether_it_was_made,
 )
 from mitigation.autonomy import admit
+from narration import ArgusAddressSettings
 from oncall_source.pagerduty_adapter import pagerduty_from
 from oncall_source.pagerduty_settings import PagerDutySettings
 from orchestrator.first_told import waiting_to_have_told
 from orchestrator.gathering import write_postmortem_for, write_synopsis_for
 from orchestrator.records import Records
-from orchestrator.sources import the_real_sources
+from orchestrator.sources import CostSettings, the_real_sources
 from orchestrator.walk.collaborators import Collaborators
 from orchestrator.walk.ports import RecallSimilar, Resuming
 from pay_band_source.bamboohr_adapter import pay_bands
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from postgres import Connections
-from postmortem_writing import Sources, judge_policy, postmortem_policy
+from postmortem_writing import PostmortemSettings, Sources, judge_policy, postmortem_policy
 from read_mcp_client import ReadTier
 from revenue_source.stripe_adapter import charges_between
 from revenue_source.stripe_settings import StripeSettings
@@ -110,7 +112,47 @@ class Vendors:
                    pay_bands=BambooHrSettings())
 
 
-def bounds_within_their_windows(settings: Settings, models: AnthropicSettings) -> None:
+@dataclass(frozen=True)
+class Configuration:
+    """Every module's settings a walk is built from, each as the package that
+    owns it declares it: the kernel's - the target repository and the evidence
+    windows - and the investigation's, Mitigation's, Code-Fix's, long-term
+    memory's, the anomaly rules', the postmortem's, its sources' and where
+    Argus's pages are reached.
+
+    Read once, where the process starts (`read`), and handed to `against` -
+    so a test hands over the ones it means, and nothing below reads the
+    environment. Each part reaches only what reads it: a value one package owns
+    and another uses is handed to the user as a parameter, here.
+    """
+
+    kernel: Settings
+    investigation: InvestigationSettings
+    mitigation: MitigationSettings
+    fixes: FixSettings
+    memory: IncidentMemorySettings
+    anomaly: AnomalySettings
+    postmortem: PostmortemSettings
+    costs: CostSettings
+    address: ArgusAddressSettings
+
+    @classmethod
+    def read(cls) -> Configuration:
+        """Each module's settings, as this process's environment says them."""
+        return cls(kernel=get_settings(),
+                   investigation=InvestigationSettings(),
+                   mitigation=MitigationSettings(),
+                   fixes=FixSettings(),
+                   memory=IncidentMemorySettings(),
+                   anomaly=AnomalySettings(),
+                   postmortem=PostmortemSettings(),
+                   costs=CostSettings(),
+                   address=ArgusAddressSettings())
+
+
+def bounds_within_their_windows(investigation: InvestigationSettings,
+                                fixes: FixSettings,
+                                models: AnthropicSettings) -> None:
     """Refuses to start where an agent's token bound and its room for an answer
     reach past its model's context window.
 
@@ -122,10 +164,10 @@ def bounds_within_their_windows(settings: Settings, models: AnthropicSettings) -
     an incident rather than from a request refused in the middle of one.
     """
     for agent, model, bound, room in (
-        ("the investigation", models.investigation_model, settings.investigation_max_tokens,
+        ("the investigation", models.investigation_model, investigation.investigation_max_tokens,
          DEFAULT_MAX_OUTPUT_TOKENS),
-        ("Code-Fix", models.codefix_model, settings.codefix_max_tokens,
-         settings.codefix_max_output_tokens)
+        ("Code-Fix", models.codefix_model, fixes.codefix_max_tokens,
+         fixes.codefix_max_output_tokens)
     ):
         window = context_window_of(model)
 
@@ -134,30 +176,6 @@ def bounds_within_their_windows(settings: Settings, models: AnthropicSettings) -
                 f"{agent} may spend {bound} tokens with {room} more for an answer, past "
                 f"the {window} tokens {model} reads in one request - lower its token bound"
             )
-
-
-class IncidentMemorySettings(SettingsSlice):
-    """Whether earlier incidents are searched, in what, and how forgivingly.
-
-    Seven fields rather than the whole of `Settings`, for the reason every other
-    slice is narrow: what it takes to ask whether an incident like this one has
-    been seen before is a collection and a model, and nothing that reads only
-    those should be able to name a credential. Which store holds the collection
-    is the store's adapter's.
-
-    Declared here rather than in `incident_memory`, whose walk-side modules
-    read no configuration at all - they are handed a store and an embedder,
-    and deciding what those are for a walk is this module's job. The deliverer
-    reads a slice of its own (`apps.deliverer`), being a process of its own.
-    """
-
-    incident_memory_enabled: bool
-    incident_memory_collection: str
-    incident_memory_embedding_model: str
-    incident_memory_recall_limit: int
-    incident_memory_similarity_floor: float
-    incident_memory_recall_attempts: int
-    incident_memory_recall_retry_seconds: float
 
 
 @contextmanager
@@ -243,7 +261,7 @@ def against(connections: Connections,
             store: VectorSearch | None,
             holding: Holding,
             *,
-            settings: Settings,
+            settings: Configuration,
             vendors: Vendors,
             models: Models) -> Collaborators:
     """The real ones, for a process that has a database, a model and two tiers.
@@ -269,7 +287,7 @@ def against(connections: Connections,
     `holding` is the run the process is walking, which is all a walk asking
     whether its run is still its own needs to be answered.
 
-    `settings` is the deployment's configuration and `vendors` each vendor's,
+    `settings` is each module's configuration and `vendors` each vendor's,
     handed in by whoever started the process rather than read here. `models` is
     whoever answers the agents and the grounding judge, opened by the process
     and handed here rather than built per binding, as the tiers and the store
@@ -285,8 +303,8 @@ def against(connections: Connections,
     history to admin credentials alone (spec §12.1). A method looked up on the
     wrong tier is not there, which the type checker says before anything runs.
     """
-    mitigation = MitigationSettings.of(settings)
-    memory = IncidentMemorySettings.of(settings)
+    mitigation = settings.mitigation
+    memory = settings.memory
     # One register, read by the model during the investigation and by the walk
     # on the gate's behalf. Bound once rather than at each of the two, because
     # two bindings are two registers as far as an incident is concerned - and
@@ -295,12 +313,12 @@ def against(connections: Connections,
     register = read.get_service_dependencies
     # Where the algorithm draws its lines, read from the deployment and
     # handed to both agents that measure against them. A domain value
-    # rather than a slice: `anomaly` decides what counts as an
+    # rather than the settings: `anomaly` decides what counts as an
     # incident starting, and that rule has no business reading config.
     thresholds = AnomalyThresholds(
-        deviations_from_baseline=settings.anomaly_deviations_from_baseline,
-        persistence_minutes=settings.anomaly_persistence_minutes,
-        recovery_fraction_of_the_rise=settings.recovery_fraction_of_the_rise
+        deviations_from_baseline=settings.anomaly.anomaly_deviations_from_baseline,
+        persistence_minutes=settings.anomaly.anomaly_persistence_minutes,
+        recovery_fraction_of_the_rise=settings.anomaly.recovery_fraction_of_the_rise
     )
     records = Records(connections, events_into_connection)
     recorder = calls_into(connections)
@@ -321,7 +339,7 @@ def against(connections: Connections,
     judging = partial(build_llm_client,
                       models.grounding_judge,
                       policy=judge_policy(vendors.model_settings.judge_model,
-                                          settings.judge_effort))
+                                          settings.postmortem.judge_effort))
 
     return Collaborators(
         # Bound here because this is where a deployment's configuration meets
@@ -330,7 +348,11 @@ def against(connections: Connections,
         # everything but name.
         investigate=partial(
             _investigate,
-            settings=InvestigationSettings.of(settings, vendors.model_settings),
+            settings=settings.investigation,
+            # The windows the read tier serves, and the model the provider
+            # answers the investigation with: neither is the agent's to declare.
+            windows=settings.kernel,
+            model=vendors.model_settings.investigation_model,
             thresholds=thresholds,
             # The six channels, each over the tier that answers it. The change
             # channel takes both, because a deploy and a flag flip are recorded
@@ -431,7 +453,7 @@ def against(connections: Connections,
             settle=partial(settle_the_refutation, undo=undo),
             announced=records.action_announced,
             plan_the_claim=records.plan_the_claim,
-            metrics_window=timedelta(minutes=settings.metrics_window_minutes)
+            metrics_window=timedelta(minutes=settings.kernel.metrics_window_minutes)
         ),
         acting_for=holding.acting_for,
         # Both tiers, because proposing a fix is the one act that spans them:
@@ -441,12 +463,14 @@ def against(connections: Connections,
         # Code-Fix's explanation is judged through the agents' provider, so its
         # judge's answers sit in the incident's own series, in order, at the
         # judges' model and effort.
-        propose_fix=fixes_over(read, write, FixSettings.of(settings, vendors.model_settings),
+        propose_fix=fixes_over(read, write, settings.fixes,
                                conversations_through(models.agents), recorder,
+                               repository=settings.kernel,
+                               model=vendors.model_settings.codefix_model,
                                judge=explanation_judge_over(
                                    conversations_through(models.agents),
                                    model=vendors.model_settings.judge_model,
-                                   effort=settings.judge_effort)),
+                                   effort=settings.postmortem.judge_effort)),
         actions_taken=records.actions_taken,
         recall_similar=_recalling(memory, store),
         # Filed whether or not this deployment searches memory: the store is a
@@ -466,7 +490,7 @@ def against(connections: Connections,
                 build_llm_client,
                 models.agents,
                 policy=postmortem_policy(vendors.model_settings.postmortem_model,
-                                         settings.postmortem_effort)
+                                         settings.postmortem.postmortem_effort)
             ),
             judge_for=judging,
             recorder=recorder,
@@ -478,7 +502,7 @@ def against(connections: Connections,
             # seconds is read before it says the first line, unless this waits.
             told_first=waiting_to_have_told(
                 partial(has_passed, connections, CHAT_RELAY),
-                settings.postmortem_waits_for_the_relay_seconds
+                settings.postmortem.postmortem_waits_for_the_relay_seconds
             )),
         record_postmortem=records.postmortem,
         # The postmortem's model and effort - one short paragraph, every figure
@@ -491,10 +515,10 @@ def against(connections: Connections,
                 build_llm_client,
                 models.agents,
                 policy=synopsis_policy(vendors.model_settings.postmortem_model,
-                                       settings.postmortem_effort)
+                                       settings.postmortem.postmortem_effort)
             ),
             judge_for=judging,
-            address_of=partial(_the_page_of, settings.argus_base_url),
+            address_of=partial(_the_page_of, settings.address.argus_base_url),
             recorder=recorder,
             # As the postmortem's: on a run's last try only.
             last_try=holding.on_its_last_try),
@@ -512,11 +536,11 @@ def against(connections: Connections,
         claimed_fix=records.claimed_fix,
         claim_fix=records.claim_fix,
         last_try=holding.on_its_last_try,
-        max_rounds=settings.investigation_max_rounds
+        max_rounds=settings.investigation.investigation_max_rounds
     )
 
 
-def the_sources_for(settings: Settings,
+def the_sources_for(settings: Configuration,
                     vendors: Vendors,
                     connections: Connections,
                     read: ReadTier,
@@ -533,7 +557,11 @@ def the_sources_for(settings: Settings,
     when a postmortem does.
     """
     return the_real_sources(
-        settings, connections, read, thresholds,
+        settings.costs, connections, read, thresholds,
+        # The window the read tier serves, and how late the metrics source
+        # reports a minute - the kernel's and Mitigation's, handed on.
+        metrics_window_minutes=settings.kernel.metrics_window_minutes,
+        metrics_reporting_lag_minutes=settings.mitigation.metrics_reporting_lag_minutes,
         # The worker reads the platform and never hears from it, so it holds
         # no webhook secret - an empty one refuses every delivery, and none
         # ever reaches this process to refuse.

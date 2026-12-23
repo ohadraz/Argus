@@ -6,10 +6,17 @@ Which tier a seam is bound over is the type checker's to hold: the two tiers are
 two classes, and a write bound to the read tier is not there to bind. What a
 bundle can still get wrong is which of the tier's tools a member asks, and that
 is what these say.
+
+What a deployment may set Mitigation's settings to is here too, since they are
+declared in the module under test. Each bound is asked from both sides: a value
+beyond it is refused, and the value at its edge - the bound itself where the
+bound admits it, the nearest value inside it where it does not - is kept as it
+was given.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -21,11 +28,13 @@ from argus_testkit import (
     Kept,
     Scenario,
     all_of,
+    an_error_was_raised,
     attempting,
     calling,
     nothing_was_collected,
     raising,
     the_answer_was,
+    the_error_mentioned,
     the_same_error_reached_the_caller,
 )
 from core import to_iso
@@ -52,7 +61,8 @@ from mitigation_contract import (
     Planned,
     ReplicaUndo,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 from write_mcp_client import WriteTier
 
 from mitigation_test.framework.builders import a_deployment
@@ -1051,3 +1061,113 @@ def test_whether_each_claim_s_change_was_made_is_asked_of_the_write_tier(
             _the_write_tier_was_asked_for(tool),
             _the_write_tier_was_handed(write, {"planned": planned})
         ))
+
+
+# Each bound as `MitigationSettings` declares it, mirrored rather than read off
+# the field: where the line is drawn is the claim.
+THE_LOOKBACK_FLOOR = 0  # mitigation_change_lookback_minutes: gt
+THE_VERIFICATION_TIMEOUT_FLOOR = 0.0  # mitigation_verification_timeout_seconds: gt
+THE_ATTEMPTS_FLOOR = 0  # mitigation_attempts_per_subject: gt
+THE_REPORTING_LAG_FLOOR = 0  # metrics_reporting_lag_minutes: ge
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("field", "beyond_its_bound"), [
+    # A lookback of no minutes holds no change, so no change is ever undone.
+    pytest.param("mitigation_change_lookback_minutes", THE_LOOKBACK_FLOOR,
+                 id="a-lookback-of-no-minutes"),
+    # A wait of nothing calls every action unverified the moment it is taken.
+    pytest.param("mitigation_verification_timeout_seconds", THE_VERIFICATION_TIMEOUT_FLOOR,
+                 id="a-wait-of-nothing"),
+    # No attempt allowed on any subject is no mitigation at all.
+    pytest.param("mitigation_attempts_per_subject", THE_ATTEMPTS_FLOOR,
+                 id="no-attempts-per-subject"),
+    # A source reporting a minute before it ends reports one that has not
+    # happened.
+    pytest.param("metrics_reporting_lag_minutes", THE_REPORTING_LAG_FLOOR - 1,
+                 id="a-lag-below-nothing")
+])
+def test_a_setting_beyond_its_bound_is_refused(field: str, beyond_its_bound: float) -> None:
+    Scenario() \
+        .given(
+            beyond_its_bound
+        ) \
+        .when(
+            attempting(
+                lambda: _MitigationSettingsAsHanded.model_validate({field: beyond_its_bound})
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(ValidationError),
+                the_error_mentioned(field)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("field", "at_its_edge"), [
+    pytest.param("mitigation_change_lookback_minutes", THE_LOOKBACK_FLOOR + 1,
+                 id="a-lookback-of-one-minute"),
+    pytest.param("mitigation_verification_timeout_seconds",
+                 math.nextafter(THE_VERIFICATION_TIMEOUT_FLOOR, math.inf),
+                 id="the-shortest-wait"),
+    pytest.param("mitigation_attempts_per_subject", THE_ATTEMPTS_FLOOR + 1,
+                 id="one-attempt-per-subject"),
+    # No lag: a source that reports the minute in progress, as the Target
+    # Environment's stand-in does.
+    pytest.param("metrics_reporting_lag_minutes", THE_REPORTING_LAG_FLOOR,
+                 id="no-lag")
+])
+def test_a_setting_at_the_edge_of_its_bound_is_kept(field: str, at_its_edge: float) -> None:
+    # The boundary each refusal above is drawn at, from the side a deployment
+    # may choose: the bound where it is admitted, the nearest value inside it
+    # where it is not.
+    Scenario() \
+        .given(
+            at_its_edge
+        ) \
+        .when(
+            lambda: _MitigationSettingsAsHanded.model_validate({field: at_its_edge})
+        ) \
+        .then(
+            _it_kept(field, at_its_edge)
+        )
+
+
+class _MitigationSettingsAsHanded(MitigationSettings):
+    """`MitigationSettings`, reading what a case hands over and nothing else -
+    never the environment the suite runs in or a developer's `.env`, either of
+    which could hold a value for a field the case does not name."""
+
+    @classmethod
+    def settings_customise_sources(cls,
+                                   settings_cls: type[BaseSettings],
+                                   init_settings: PydanticBaseSettingsSource,
+                                   env_settings: PydanticBaseSettingsSource,
+                                   dotenv_settings: PydanticBaseSettingsSource,
+                                   file_secret_settings: PydanticBaseSettingsSource
+                                   ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """What is handed over, and never the process's environment or a
+        `.env`: every field a case does not name is its declared default."""
+        return (init_settings,)
+
+
+def _it_kept(field: str, expected: float) -> Assertion[MitigationSettings]:
+    """That a setting came back as it was given.
+
+    What an acceptance test asserts. "It did not raise" is already what `when`
+    returning at all says; what is worth pinning is that the value survived the
+    validator rather than being quietly adjusted into range.
+    """
+    def kept(settings: MitigationSettings) -> bool:
+        actual = getattr(settings, field)
+        if actual != expected:
+            raise AssertionError(
+                f"Expected [{field}] to have been kept as [{expected}], "
+                f"and it came back [{actual}]."
+            )
+
+        return True
+
+    return kept

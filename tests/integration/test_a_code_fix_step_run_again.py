@@ -28,11 +28,12 @@ import pytest
 from agent_runtime import ToolDefinition, conversations_through
 from argus_testkit import Assertion, Scenario, all_of, calling
 from codefix_agent import FixSettings, propose_fix
-from core import Fence, Holding, WriteMcpEndpoint, get_settings, utc_now
+from core import Fence, Holding, get_settings, utc_now
 from core.models import Alert, CodeOutsideThePatch, FailureMode, Hypothesis, ProposedFix
 from incident_record.publishing import events_into_connection
 from incident_record.repository import incidents, runs
 from llm_anthropic import AnthropicSettings
+from mcp_transport import WriteMcpEndpoint
 from orchestrator.records import Records
 from postgres import connect_from_env
 from write_mcp_client import WriteTier, write_mcp
@@ -59,7 +60,6 @@ BRANCHES_FIELD: Final = "branches"
 def test_a_code_fix_step_run_again_proposes_the_fix_its_first_attempt_claimed(
     anthropic_double: httpx2.Client, github_double: httpx2.Client
 ) -> None:
-    settings = get_settings()
     holding = Holding()
     records = Records(connect_from_env, publisher_for=events_into_connection)
     # Walked by a worker holding its run, as every fix is proposed: the write
@@ -68,7 +68,7 @@ def test_a_code_fix_step_run_again_proposes_the_fix_its_first_attempt_claimed(
     first: list[ProposedFix] = []
 
     with (
-        write_mcp(WriteMcpEndpoint.of(settings), holding=holding) as write,
+        write_mcp(WriteMcpEndpoint(), holding=holding) as write,
         holding.of(Fence(run_id=the_run.id, epoch=the_run.epoch))
     ):
         def an_attempt() -> ProposedFix:
@@ -95,12 +95,12 @@ def test_a_code_fix_step_run_again_proposes_the_fix_its_first_attempt_claimed(
 def _code_fix_for(incident_id: str, records: Records, write: WriteTier) -> ProposedFix:
     """Code-Fix for the incident, its claim the record's and its writes the
     write tier's - each attempt as the walk would bind it."""
-    settings = get_settings()
-
     return propose_fix(
         _a_hypothesis_about(incident_id),
         incident_id,
-        settings=FixSettings.of(settings, AnthropicSettings()),
+        settings=FixSettings(),
+        repository=get_settings(),
+        model=AnthropicSettings().codefix_model,
         read_tier_tools=_nothing_served,
         search=_nothing_found,
         search_by_meaning=_nothing_found,
@@ -240,4 +240,4 @@ def _one_branch_was_written_for_it(github_double: httpx2.Client,
 
 def _the_base_branch() -> str:
     """The branch the fix is cut from, as this deployment names it."""
-    return FixSettings.of(get_settings(), AnthropicSettings()).deployed_branch
+    return get_settings().deployed_branch

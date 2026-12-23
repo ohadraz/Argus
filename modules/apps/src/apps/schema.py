@@ -1,4 +1,4 @@
-"""The schema job: Argus's schema, applied to the database `Settings` names.
+"""The schema job: Argus's schema, applied to the database `DatabaseSettings` name.
 
 `python -m apps.schema`, which `nox -s schema` and the e2e stack's bring-up
 both run. What applying is - the chain run to its head, from wherever the
@@ -8,7 +8,7 @@ Applying destroys nothing unless asked to, and asking is not enough on its
 own. `--destroy` drops the schema before applying it (`postgres.reset_schema`),
 which is how a development stack is applied while `001` is still edited in
 place - and it is refused unless the environment says it may be destroyed
-(`Settings.schema_may_be_destroyed`). The flag says what is intended; the
+(`SchemaSettings.schema_may_be_destroyed`). The flag says what is intended; the
 setting says the database is one nobody minds losing. A deployment that keeps
 its data sets neither, and runs the default.
 
@@ -24,10 +24,17 @@ import logging
 from collections.abc import Callable, Mapping, Sequence
 from typing import Final
 
-from core import DatabaseSettings, Settings, get_settings, the_clock
-from postgres import ProcessRole, UnitOfWork, apply_schema, connect, reset_schema, set_logins
-from pydantic import SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from core import DeclaredSettings, the_clock
+from postgres import (
+    DatabaseSettings,
+    ProcessRole,
+    UnitOfWork,
+    apply_schema,
+    connect,
+    reset_schema,
+    set_logins,
+)
+from pydantic import Field, SecretStr
 
 logger = logging.getLogger(__name__)
 
@@ -41,21 +48,32 @@ class DestructionRefused(Exception):
     not say may be destroyed."""
 
 
-class DatabaseLogins(BaseSettings):
+class SchemaSettings(DeclaredSettings):
+    """Whether this job may drop the schema, every row with it, before applying
+    it.
+
+    The job's alone, so declared here: no other process destroys anything, and
+    none should be able to name the setting that lets it.
+    """
+
+    # Whether the schema job may drop the schema, every row with it, before
+    # applying it (`python -m apps.schema --destroy`). A development stack's
+    # alone - set where a database is applied by dropping it while `001` is
+    # still edited in place, and never where a deployment keeps data. False
+    # by default, so a deployment cannot be one flag away from being wiped.
+    schema_may_be_destroyed: bool = Field(default=False)
+
+
+class DatabaseLogins(DeclaredSettings):
     """The password each process logs in to the database with, as the
     environment configures it - `WEB_DATABASE_PASSWORD` and the rest.
 
-    The job's alone, and never the kernel's: every other process holds its own
+    The job's alone, and never `DatabaseSettings`': every other process holds its own
     password as `DATABASE_PASSWORD`, beside its role as `DATABASE_USER`, and a
     process holding all of them could log in as any of them. A password left
     unset shuts its role, which is how a role stands where a secret store
     issues its logins instead.
-
-    Read from `.env` and frozen, as the kernel's settings and every adapter's
-    are.
     """
-
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore", frozen=True)
 
     web_database_password: SecretStr | None = None
     worker_database_password: SecretStr | None = None
@@ -86,7 +104,7 @@ class DatabaseLogins(BaseSettings):
 def the_schema_applied(work: UnitOfWork,
                        *,
                        destroy: bool,
-                       settings: Settings,
+                       settings: SchemaSettings,
                        logins: Logins,
                        apply: ApplySchema = apply_schema,
                        reset: ApplySchema = reset_schema,
@@ -124,7 +142,7 @@ def the_schema_applied(work: UnitOfWork,
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    """The job: the schema, applied to the database `Settings` names.
+    """The job: the schema, applied to the database `DatabaseSettings` name.
 
     A module entry point rather than a nox session's body, because the same act
     is wanted from three places that are not all nox - a local checkout, the e2e
@@ -147,10 +165,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO)
 
     asked = _the_command_line().parse_args(argv)
-    settings = get_settings()
-
-    with connect(DatabaseSettings.of(settings)) as conn:
-        the_schema_applied(conn, destroy=asked.destroy, settings=settings,
+    with connect(DatabaseSettings()) as conn:
+        the_schema_applied(conn, destroy=asked.destroy, settings=SchemaSettings(),
                            logins=DatabaseLogins().by_role())
         logger.info("schema %s to %s on %s:%s",
                     "dropped and applied" if asked.destroy else "applied",
@@ -169,7 +185,7 @@ def _the_command_line() -> argparse.ArgumentParser:
     return parser
 
 
-# The environment variable that lets the job destroy, as `Settings` reads it.
+# The environment variable that lets the job destroy, as `SchemaSettings` reads it.
 _THE_SETTING: Final = "SCHEMA_MAY_BE_DESTROYED"
 
 

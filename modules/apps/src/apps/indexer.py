@@ -15,10 +15,9 @@ from functools import partial
 from typing import Final
 
 from code_host.github import GitHubReads, GitHubReadSettings
-from core import DatabaseSettings, SettingsSlice, TelemetrySettings, get_settings, the_clock
-from core.models import CodeSearch
+from core import TelemetrySettings, get_settings, the_clock
 from embedding_fastembed import a_fit_check, an_embedder
-from postgres import open_pool
+from postgres import DatabaseSettings, open_pool
 from repository_index.building import IndexSettings, index_repository
 from repository_index.catching_up import catch_up, catch_up_forever
 from repository_index.records import get
@@ -32,25 +31,6 @@ logger = logging.getLogger(__name__)
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
 _SERVICE: Final = "argus-index"
-
-
-class CatchUpSettings(SettingsSlice):
-    """How often the loop looks, with what, and whether there is anything to
-    look for.
-
-    The interval is the longest an index may describe yesterday's code while
-    nobody is telling it otherwise - a bound on staleness rather than a
-    performance knob. Short enough that a push nobody delivered is caught
-    within a coffee, long enough that a repository nothing happens to is not
-    fetched every minute.
-    """
-
-    repository_index_interval_seconds: float
-    # Whether this deployment keeps an index at all. A run set to grep alone
-    # exits rather than building one nobody can search: the read tier
-    # registers no tool for it, so every passage embedded here would be
-    # embedded for no caller.
-    code_search: CodeSearch
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -82,19 +62,22 @@ def main(argv: list[str] | None = None) -> None:
     )
     once = parser.parse_args(argv).once
 
-    settings = get_settings()
-    index_settings = IndexSettings.of(settings)
-    catch_up_settings = CatchUpSettings.of(settings)
+    index_settings = IndexSettings()
+    repository_settings = get_settings()
+    service_source_paths = repository_settings.service_source_paths
 
     # Started before anything is decided, so that a process which decides to do
     # nothing says so in this run's logs as well as on the console.
-    with start_telemetry(TelemetrySettings.of(settings), _SERVICE,
+    with start_telemetry(TelemetrySettings(), _SERVICE,
                          also=to_langfuse(LangfuseSettings())):
         # Before a pool, a store or a model. A deployment searching by grep
         # alone has no reader for any of this, and an index built for nobody
         # costs a repository download and an ONNX runtime to sit unread.
-        if catch_up_settings.code_search is CodeSearch.GREP:
-            logger.info("no index kept", extra={"code_search": catch_up_settings.code_search})
+        # It exits rather than building one nobody can search: the read tier
+        # registers no tool for it, so every passage embedded here would be
+        # embedded for no caller.
+        if not repository_settings.searches_by_meaning:
+            logger.info("no index kept", extra={"code_search": repository_settings.code_search})
 
             return
 
@@ -112,8 +95,9 @@ def main(argv: list[str] | None = None) -> None:
         # comparable - and the read server names the collection by the same
         # recipe, so it searches this one.
         with (
-            the_index_at(QdrantSettings().qdrant_url, index_settings.collection) as store,
-            open_pool(DatabaseSettings.of(settings)) as pool
+            the_index_at(QdrantSettings().qdrant_url,
+                         index_settings.collection(service_source_paths)) as store,
+            open_pool(DatabaseSettings()) as pool
         ):
             # The vectors and the window a passage is cut to fit, from the one
             # setting and so the one model - the adapter caches it by name, so
@@ -131,13 +115,15 @@ def main(argv: list[str] | None = None) -> None:
                 """
                 with pool.connection() as work:
                     return catch_up(
-                        settings=index_settings,
-                        recorded=partial(get, work, repository, index_settings.recipe),
+                        deployed_branch=repository_settings.deployed_branch,
+                        recorded=partial(get, work, repository,
+                                         index_settings.recipe(service_source_paths)),
                         head_of=code.head_of,
                         changed_between=code.paths_changed_between,
                         index=lambda sha, paths: index_repository(
                             sha,
                             settings=index_settings,
+                            service_source_paths=service_source_paths,
                             work=work,
                             store=store,
                             embed=embed,
@@ -153,7 +139,7 @@ def main(argv: list[str] | None = None) -> None:
                 pass_over()
             else:
                 catch_up_forever(
-                    catch_up_settings.repository_index_interval_seconds, pass_over
+                    index_settings.repository_index_interval_seconds, pass_over
                 )
 
 

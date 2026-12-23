@@ -385,7 +385,7 @@ def status_after(state: IncidentState, max_rounds: int) -> IncidentStatus:
     second-guessing evidence with prose, and would make the one part of an
     incident that has to be reproducible depend on a sampled call.
 
-    `max_rounds` is a parameter rather than read from `Settings`: a domain rule
+    `max_rounds` is a parameter rather than read from settings: a domain rule
     has no business knowing how Argus is configured, and the caller already
     holds the value.
 

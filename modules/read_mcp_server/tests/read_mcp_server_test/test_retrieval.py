@@ -34,7 +34,7 @@ from argus_testkit import (
     raising,
     returning,
 )
-from core import parse_iso, to_iso
+from core import Settings, parse_iso, to_iso
 from core.models import ChangeEvent, ChangeKind, MetricBucket, RuleSeries, SeriesQuery
 from metrics_source import MetricsSource, MetricsUnavailable
 from read_mcp_server.change_source import ChangeSource, ChangeSourceUnavailable
@@ -44,7 +44,6 @@ from read_mcp_server.retrieval import (
     get_log_lines,
     get_metrics_summary,
 )
-from read_mcp_server.window import RetrievalSettings
 
 from read_mcp_server_test.framework.timestamps import an_iso_minute
 
@@ -72,7 +71,7 @@ A_CLAMP_WARNING = "WARN argus-read-mcp: requested window exceeded"
 # the environment. The clamp tests are arithmetic on the ceiling, and a
 # test taking it from the same configuration the code reads would agree
 # with itself whatever either said.
-CONFIGURED_WINDOWS = RetrievalSettings(
+CONFIGURED_WINDOWS = Settings(
     log_initial_lookback_minutes=30,
     log_initial_lookahead_minutes=10,
     log_max_window_minutes=180,

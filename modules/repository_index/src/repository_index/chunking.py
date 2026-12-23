@@ -119,7 +119,7 @@ def chunks_of(path: str,
     reading it. `overlap` is how many lines each window repeats of the one
     before, or half of it where that is less, wherever windows are cut.
 
-    Both numbers are required and neither is read from `Settings` here. Cutting
+    Both numbers are required and neither is read from settings here. Cutting
     a file is a domain rule, and a domain rule has no business knowing how
     Argus is configured: the caller already holds the numbers, importing this
     module should not require an environment, and a default frozen at import is

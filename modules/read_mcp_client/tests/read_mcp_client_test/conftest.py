@@ -31,7 +31,7 @@ from argocd_double import (
     serving,
 )
 from argus_testkit import InTurn, a_free_port
-from core import ReadMcpEndpoint, parse_iso
+from core import parse_iso
 from mcp.server.streamable_http import CONTENT_TYPE_JSON, CONTENT_TYPE_SSE
 from mcp.types import (
     ClientCapabilities,
@@ -42,6 +42,7 @@ from mcp.types import (
     JSONRPCRequest,
     JSONRPCResponse,
 )
+from mcp_transport import ReadMcpEndpoint
 from mcp_types.version import LATEST_HANDSHAKE_VERSION
 from metrics_source.prometheus_adapter import QUERIES
 
@@ -326,8 +327,7 @@ def a_read_server_for_every_test(postgres: None) -> Iterator[RunningReadServer]:
             read_mcp_process = subprocess.Popen([sys.executable, "-m", "apps.read_mcp"],
                                                 env=env)
 
-            endpoint = ReadMcpEndpoint(read_mcp_host=LOOPBACK, read_mcp_port=read_mcp_port,
-                                       read_mcp_url=f"http://{LOOPBACK}:{read_mcp_port}")
+            endpoint = ReadMcpEndpoint(read_mcp_host=LOOPBACK, read_mcp_port=read_mcp_port)
 
             try:
                 _wait_for_read_mcp(read_mcp_process, f"{endpoint.read_mcp_url}{MCP_PATH}")

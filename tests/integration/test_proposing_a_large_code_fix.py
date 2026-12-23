@@ -47,11 +47,12 @@ from anthropic_double import recordings
 from argus_testkit import Assertion, Scenario, all_of, calling
 from code_host.github import GitHubReadSettings
 from codefix_agent import SUBMIT_FIX, FixSettings, SubmittedFix, propose_fix
-from core import Fence, Holding, WriteMcpEndpoint, get_settings, utc_now
+from core import Fence, Holding, get_settings, utc_now
 from core.models import Alert, CodeOutsideThePatch, FailureMode, Hypothesis, ProposedFix
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_record.repository import incidents, runs
 from llm_anthropic import AnthropicSettings, to_turn
+from mcp_transport import WriteMcpEndpoint
 from postgres import connect_from_env
 from write_mcp_client import write_mcp
 
@@ -88,7 +89,7 @@ def test_a_fix_that_rewrites_a_large_file_reaches_the_branch_whole(
     claimed = _a_claimed_run()
 
     with (
-        write_mcp(WriteMcpEndpoint.of(settings), holding=holding) as write,
+        write_mcp(WriteMcpEndpoint(), holding=holding) as write,
         holding.of(Fence(run_id=claimed.id, epoch=claimed.epoch))
     ):
         Scenario() \
@@ -101,7 +102,9 @@ def test_a_fix_that_rewrites_a_large_file_reaches_the_branch_whole(
                 lambda: propose_fix(
                     _a_hypothesis_about(claimed.incident_id),
                     claimed.incident_id,
-                    settings=FixSettings.of(settings, AnthropicSettings()),
+                    settings=FixSettings(),
+                    repository=settings,
+                    model=AnthropicSettings().codefix_model,
                     read_tier_tools=_nothing_served,
                     search=_nothing_found,
                     search_by_meaning=_nothing_found,

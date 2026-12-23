@@ -28,7 +28,7 @@ from unittest.mock import call, create_autospec
 import pytest
 from anomaly import AnomalyThresholds
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
-from core import get_settings, utc_now
+from core import utc_now
 from core.models import (
     NOTIFICATION_KEY,
     ON_CALL_INCIDENT,
@@ -40,7 +40,7 @@ from incident_record.repository import incidents, references
 from mcp_transport import McpClient
 from oncall_source import Acknowledgement, OnCallUnavailable, ReportedIncident
 from oncall_source.platform import OnCallPlatform, PagedIncident
-from orchestrator.sources import the_real_sources
+from orchestrator.sources import CostSettings, the_real_sources
 from postgres import connect_from_env
 from postmortem_writing import EngagementAnswer, NotPaged, Sources
 from read_mcp_client import ReadTier
@@ -55,6 +55,12 @@ SOME_KEY = "61118811129051d2ae8f1e4a0e1ba2b37f38f44a73bf44cb0b29ce81df1f57d3"
 SOME_BEGINNING = datetime(2026, 10, 9, 14, 0, tzinfo=UTC)
 SOME_ENDING = SOME_BEGINNING + timedelta(hours=1)
 A_DAY = timedelta(days=1)
+
+# The span the read tier serves, and how long the metrics source takes to report
+# a minute: carried on `Sources`, and read by no case here, which asks who
+# responded.
+DONT_CARE_SERVED_WINDOW_IN_MINUTES = 360
+DONT_CARE_REPORTING_LAG_IN_MINUTES = 2
 
 DONT_CARE_THRESHOLDS = AnomalyThresholds(
     deviations_from_baseline=3.0,
@@ -326,9 +332,11 @@ def _a_platform_holding(platform_incident: str, acknowledged_after: timedelta) -
 
 
 def _the_sources_over(platform: Any) -> Sources:
-    return the_real_sources(get_settings(), connect_from_env,
+    return the_real_sources(CostSettings(), connect_from_env,
                             ReadTier(create_autospec(McpClient, instance=True)),
                             DONT_CARE_THRESHOLDS,
+                            metrics_window_minutes=DONT_CARE_SERVED_WINDOW_IN_MINUTES,
+                            metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG_IN_MINUTES,
                             oncall=platform,
                             charges=_never_read("the payment provider"),
                             published=_never_read("the rate provider"),

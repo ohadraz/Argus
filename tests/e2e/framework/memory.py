@@ -21,11 +21,11 @@ next incident, which is the world being staged.
 
 from __future__ import annotations
 
-from core import get_settings
 from core.embedding import collection_for
 from embedding_fastembed import an_embedder
 from incident_memory.keeping import kept_in
 from incident_memory.records import RememberedIncident
+from incident_memory.settings import IncidentMemorySettings
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
 from vector_store_qdrant.indexing import the_index_at
 from vector_store_qdrant.settings import QdrantSettings
@@ -65,7 +65,7 @@ def that_flag_was_tried_before_and_did_not_help() -> None:
     procedure. A step that returned a verdict would have to be adapted at one of
     the two call sites, and the adapter is where the two worlds drift apart again.
     """
-    settings = get_settings()
+    settings = IncidentMemorySettings()
 
     with the_index_at(QdrantSettings().qdrant_url,
                       collection_for(settings.incident_memory_collection,

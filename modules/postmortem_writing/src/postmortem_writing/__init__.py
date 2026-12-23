@@ -52,6 +52,7 @@ from postmortem_writing.reviewing import (
     KEY_DATA_COLLECTED,
     REVIEWED_AND_SHARED,
 )
+from postmortem_writing.settings import PostmortemSettings
 from postmortem_writing.sources import (
     EngagedResponder,
     Engagement,
@@ -90,6 +91,7 @@ __all__ = [
     "GroundingFor",
     "IncidentEvidence",
     "NotPaged",
+    "PostmortemSettings",
     "RefusalRecord",
     "ResolutionRecord",
     "Sources",

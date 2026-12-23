@@ -10,17 +10,10 @@ from __future__ import annotations
 from functools import partial
 from typing import Final
 
-from core import (
-    DatabaseSettings,
-    Holding,
-    ReadMcpEndpoint,
-    TelemetrySettings,
-    WriteMcpEndpoint,
-    get_settings,
-    the_clock,
-)
+from core import Holding, TelemetrySettings, the_clock
 from incident_record import calls_into, ended_by_a_person_via
 from langgraph.checkpoint.postgres import PostgresSaver
+from mcp_transport import ReadMcpEndpoint, WriteMcpEndpoint
 from mitigation import an_undo_over
 from orchestrator.entrypoint import graph_for, run_incident
 from orchestrator.unwinding import (
@@ -29,14 +22,14 @@ from orchestrator.unwinding import (
     unwind_incident,
 )
 from orchestrator.worker import RunSettings, work_forever
-from postgres import open_checkpoint_pool, open_pool
+from postgres import DatabaseSettings, open_checkpoint_pool, open_pool
 from read_mcp_client import read_mcp
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
 from write_mcp_client import write_mcp
 
 from apps.worker.assembling import (
-    IncidentMemorySettings,
+    Configuration,
     Vendors,
     against,
     bounds_within_their_windows,
@@ -83,16 +76,16 @@ def main() -> None:
     """
 
     the_clock()
-    settings = get_settings()
+    settings = Configuration.read()
     vendors = Vendors.read()
-    bounds_within_their_windows(settings, vendors.model_settings)
-    database = DatabaseSettings.of(settings)
+    bounds_within_their_windows(settings.investigation, settings.fixes, vendors.model_settings)
+    database = DatabaseSettings()
     holding = Holding()
 
     with (
         # First in and last out, so that closing it - which flushes what is
         # still batched - comes after everything that could have reported.
-        start_telemetry(TelemetrySettings.of(settings), _SERVICE,
+        start_telemetry(TelemetrySettings(), _SERVICE,
                         also=to_langfuse(LangfuseSettings())),
         the_models_for(vendors.model_settings) as models,
         # Each refuses a database with no schema, which is before anything is
@@ -101,11 +94,11 @@ def main() -> None:
         # that is about to die.
         open_pool(database, holding=holding) as pool,
         open_checkpoint_pool(database, holding=holding) as checkpoints,
-        read_mcp(ReadMcpEndpoint.of(settings)) as read,
+        read_mcp(ReadMcpEndpoint()) as read,
         # Only the write tier is told what is held: it makes changes, and a
         # change is made only for the claim that holds its run.
-        write_mcp(WriteMcpEndpoint.of(settings), holding=holding) as write,
-        the_store_for(IncidentMemorySettings.of(settings)) as store
+        write_mcp(WriteMcpEndpoint(), holding=holding) as write,
+        the_store_for(settings.memory) as store
     ):
         connections = pool.connection
 
@@ -120,8 +113,8 @@ def main() -> None:
             walk=partial(run_incident,
                          connections=connections,
                          graph_of=graph_of,
-                         max_rounds=settings.investigation_max_rounds,
-                         max_candidates=settings.investigation_max_candidates),
+                         max_rounds=settings.investigation.investigation_max_rounds,
+                         max_candidates=settings.investigation.investigation_max_candidates),
             unwind=partial(unwind_incident,
                            # The same binding the walk uses. A withdrawal puts
                            # back every change an incident made, which is every
@@ -141,5 +134,5 @@ def main() -> None:
                            recorder=calls_into(connections)),
             ended_by_a_person=ended_by_a_person_via(connections),
             holding=holding,
-            settings=RunSettings.of(settings)
+            settings=RunSettings()
         )

@@ -14,20 +14,19 @@ from typing import Final
 
 from alerting_platform.grafana import Grafana, GrafanaSettings
 from code_host.github import GitHubReads, GitHubReadSettings
-from core import DatabaseSettings, ReadMcpEndpoint, TelemetrySettings, get_settings, the_clock
+from core import TelemetrySettings, get_settings, the_clock
 from core.models import MetricBucket, RuleSeries
 from deployment_platform.argocd import ArgoCdReads, ArgoCdReadSettings
 from embedding_fastembed import an_embedder
 from flag_provider.unleash import UnleashFrontend, UnleashFrontendSettings
 from log_source.target_service import TargetServiceLogSettings, target_service_logs
+from mcp_transport import ReadMcpEndpoint
 from metrics_source import MetricsSource
 from metrics_source.prometheus_adapter import buckets_between, what_the_series_is
 from metrics_source.prometheus_settings import PrometheusSettings
-from postgres import open_pool
-from read_mcp_server.meaning import IndexReadSettings
-from read_mcp_server.repository import RepositoryReadSettings
+from postgres import DatabaseSettings, open_pool
 from read_mcp_server.server import build_server
-from read_mcp_server.window import RetrievalSettings
+from repository_index.building import IndexSettings
 from service_register.target_service import TargetServiceRegister, TargetServiceRegisterSettings
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
@@ -53,7 +52,7 @@ def the_minutes_at(settings: PrometheusSettings) -> MetricsSource:
 def main() -> None:
     """The process: the environment read where it starts, then serve until killed.
 
-    The only place in this tier that reads the environment - the kernel's
+    The only place in this tier that reads the environment - every module's
     settings and each vendor's, every adapter's from its own. Everything below is
     handed the part of the answer it reads, which is what makes the tier a
     property of the types rather than of what the deployment happened to put in
@@ -73,15 +72,17 @@ def main() -> None:
     settings = get_settings()
 
     with (
-        start_telemetry(TelemetrySettings.of(settings), _SERVICE,
+        start_telemetry(TelemetrySettings(), _SERVICE,
                         also=to_langfuse(LangfuseSettings())),
-        open_pool(DatabaseSettings.of(settings)) as pool
+        open_pool(DatabaseSettings()) as pool
     ):
-        index = IndexReadSettings.of(settings)
+        index = IndexSettings()
 
         build_server(
-            ReadMcpEndpoint.of(settings),
-            RetrievalSettings.of(settings),
+            ReadMcpEndpoint(),
+            # The kernel's settings serve twice: as the windows a read derives
+            # and is bounded by, and as the repository the tier reads.
+            settings,
             # The service's logs, built here for the same reason and handed on
             # as their port, so no tool names the address they are read from.
             target_service_logs(TargetServiceLogSettings()),
@@ -103,14 +104,15 @@ def main() -> None:
             # handed on as its port - holding no credential, since a register of
             # what calls what has none to give.
             TargetServiceRegister(TargetServiceRegisterSettings()),
-            RepositoryReadSettings.of(settings),
+            settings,
             index,
             # The store's reading side, handed on as the port, which can only
             # search. It opens on first use, so a tier that never searches by
             # meaning - or offers no such tool - reaches no store.
             # The collection is the one named for the recipe the index is built
             # with, which the catch-up loop works out from the same settings.
-            SearchOpenedOnFirstUse(QdrantSettings().qdrant_url, index.collection),
+            SearchOpenedOnFirstUse(QdrantSettings().qdrant_url,
+                                   index.collection(settings.service_source_paths)),
             # The model a question is embedded with, handed on as the port - the
             # one the index was built with. It loads on first use, so a tier that
             # never searches by meaning loads no model.

@@ -79,7 +79,7 @@ from anthropic_double.recordings import (
     save_arrival,
 )
 from codefix_agent import SUBMIT_FIX
-from core import get_settings, to_iso, utc_now
+from core import to_iso, utc_now
 from core.models import FixOutcome, IncidentStatus
 from executive_synopsis import OVERVIEW_TOOL_NAME
 from incident_events import (
@@ -95,9 +95,12 @@ from incident_events import (
 )
 from incident_record.repository import runs, synopses
 from incident_record.repository.runs import RunState
+from investigation_agent import InvestigationSettings
 from investigation_agent.tools.answer import ANSWER_TOOL
 from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
+from mitigation import MitigationSettings
 from mitigation_contract import ROLL_BACK_DEPLOYMENT, Verdict
+from postgres import DatabaseSettings
 from postmortem_writing import WRITE_UP_TOOLS
 from postmortem_writing.answer import LESSONS_FIELD, SUBMIT_TOOL_NAME, WENT_WELL_FIELD
 from pydantic import BaseModel
@@ -215,7 +218,7 @@ from tests.framework.grafana import (
 ARGUS_WEB_BASE_URL = "http://localhost:8000"
 TARGET_SERVICE_BASE_URL = "http://localhost:8080"
 ANTHROPIC_DOUBLE_BASE_URL = "http://localhost:8091"
-DATABASE_URL = get_settings().database_url
+DATABASE_URL = DatabaseSettings().database_url
 
 # Where a model double says what it served, what it was asked that its
 # recording was not, and what it was asked at all.
@@ -436,7 +439,7 @@ class _Recording(NamedTuple):
 # deadline Mitigation reads off the rule itself. Spelled here because a script
 # waiting for the walk has no rule in hand until the walk has read it.
 _THE_SUSTAINED_RULES_WAIT_SECONDS: Final = (
-    10 + 1 + get_settings().metrics_reporting_lag_minutes
+    10 + 1 + MitigationSettings().metrics_reporting_lag_minutes
 ) * 60
 # The longest walk the settings allow under that rule: every round tries every
 # candidate, each watched for that whole deadline - on the real clock, since a
@@ -446,10 +449,10 @@ _THE_SUSTAINED_RULES_WAIT_SECONDS: Final = (
 # soon as it does; what it buys is that the longer walk is not cut off halfway,
 # with its answers paid for and unusable.
 _A_WALK_JUDGED_BY_THE_SUSTAINED_RULE_SECONDS: Final = (
-    get_settings().investigation_max_rounds
+    InvestigationSettings().investigation_max_rounds
     * (
-        get_settings().investigation_max_seconds
-        + get_settings().investigation_max_candidates * _THE_SUSTAINED_RULES_WAIT_SECONDS
+        InvestigationSettings().investigation_max_seconds
+        + InvestigationSettings().investigation_max_candidates * _THE_SUSTAINED_RULES_WAIT_SECONDS
     )
     + A_WHOLE_INVESTIGATION_SECONDS
 )

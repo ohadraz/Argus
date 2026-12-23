@@ -9,14 +9,14 @@ vocabulary every module uses and none of them owns, HTTP's way of carrying a
 credential among it. Reaching the database is `postgres`'s. How a day, a level,
 a span, an amount of money or a revision is said in words is narration's.
 
-Configuration is exported three times over. `Settings` is Argus's own
-configuration, which a process reads once where it starts; `AdapterSettings` is
-the base each vendor's adapter declares what it needs on - its address, its
-credential, the names in its catalogue - read by the root of each process that
-builds that adapter; and a `SettingsSlice` is what a root hands onwards, carrying
-the fields one consumer reads and no others. A slice belongs to whoever declares
-it - only the four here are named by two parties, which is what makes them
-contracts rather than somebody's own. None of it names a vendor.
+Configuration is declared, not handed down. `DeclaredSettings` is the base every
+module declares the environment variables it owns on - in the package every
+process reading them installs, once each - and a process's root builds each and
+hands it to the library that declared it. `AdapterSettings` is that base for a
+vendor's adapter: its address, its credential, the names in its catalogue. What
+the kernel declares itself is `TelemetrySettings`, where every process's
+signals go, and `Settings`, the target repository's and the evidence windows'
+settings, which no one package owns. None of it names a vendor.
 
 `replay` is not flattened into this namespace: it is a coherent surface under
 its own name, and its `nobody` - "record no call" - reads as that only beside
@@ -26,12 +26,9 @@ it. A bare `nobody` in the kernel's namespace would say nothing.
 from core.clock import Clock, the_clock_named_by
 from core.config import (
     AdapterSettings,
-    DatabaseSettings,
-    ReadMcpEndpoint,
+    DeclaredSettings,
     Settings,
-    SettingsSlice,
     TelemetrySettings,
-    WriteMcpEndpoint,
     get_settings,
 )
 from core.failures import said_in_its_words, said_with_its_type, where_out_of_shape
@@ -56,16 +53,13 @@ __all__ = [
     "RUN_LOST_SQLSTATE",
     "AdapterSettings",
     "Clock",
-    "DatabaseSettings",
+    "DeclaredSettings",
     "Fence",
     "Holding",
-    "ReadMcpEndpoint",
     "RunLost",
     "Settings",
-    "SettingsSlice",
     "TelemetrySettings",
     "UuidStr",
-    "WriteMcpEndpoint",
     "get_settings",
     "in_real_time",
     "is_a_test_file",

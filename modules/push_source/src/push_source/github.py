@@ -47,12 +47,11 @@ PAYLOAD_FIELD: Final = "payload"
 
 
 class GitHubPushSettings(AdapterSettings):
-    """What the web process is told about the pushes it hears: who signs them,
-    and which repository they are news of.
+    """What the web process is told about the pushes it hears: who signs them.
 
     No credential that reads or writes a repository - nothing here fetches
-    anything. The repository is the one the code host's settings read, from the
-    same variable, because a push of any other is no news to this deployment.
+    anything. Which repository a push must be news of is the code host's
+    settings' to name, and the web process's root reads it there.
     """
 
     # The secret GitHub signs its push deliveries with, so Argus can tell a
@@ -61,7 +60,6 @@ class GitHubPushSettings(AdapterSettings):
     # digest under an empty key is one anybody can compute - which is the
     # right way round for a route open to the internet.
     github_webhook_secret: str = ""
-    github_repository: str = ""
 
 
 class GitHubPushes:

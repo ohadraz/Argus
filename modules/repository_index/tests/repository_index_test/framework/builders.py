@@ -11,11 +11,12 @@ from unittest.mock import Mock, create_autospec
 from core.embedding import Fits
 from repository_index.building import IndexSettings
 
+# The directories the service lives in - the target repository's to say, and
+# part of the recipe a build's mark is filed under.
 SOME_DIRECTORY = "src/shop"
-DONT_CARE_BRANCH = "main"
 # The most lines a window holds where a file nothing here parses is cut, and
 # the most lines a window repeats of the one before - there, and wherever a
-# Python passage is too long for the embedder. A pair `Settings` would accept,
+# Python passage is too long for the embedder. A pair `IndexSettings` would accept,
 # said out loud rather than defaulted, and part of the recipe a build's mark is
 # filed under.
 SOME_MAX_LINES = 60
@@ -62,8 +63,6 @@ def fits_in_weighing(lines: int, heavy: str, as_lines: int) -> Fits:
 
 def some_build_settings(embedding_model: str = SOME_EMBEDDING_MODEL) -> IndexSettings:
     return IndexSettings(
-        service_source_paths=SOME_DIRECTORY,
-        deployed_branch=DONT_CARE_BRANCH,
         repository_index_collection=DONT_CARE_COLLECTION,
         repository_index_embedding_model=embedding_model,
         repository_index_max_lines=SOME_MAX_LINES,

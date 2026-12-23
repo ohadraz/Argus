@@ -34,11 +34,11 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, the_answer_was
-from core import get_settings
 from embedding_fastembed import a_fit_check, an_embedder
+from repository_index.building import IndexSettings
 
 # The model this deployment indexes with, which is the one worth asking about.
-THE_CONFIGURED_MODEL = get_settings().repository_index_embedding_model
+THE_CONFIGURED_MODEL = IndexSettings().repository_index_embedding_model
 
 SOME_TEXT = "def summary() -> None:\n    return None\n"
 

@@ -7,9 +7,8 @@ from unittest.mock import create_autospec
 import pytest
 from argus_testkit.assertions import Assertion
 from argus_testkit.scenario import Scenario, attempting
-from core import ReadMcpEndpoint
 from mcp.types import Tool
-from mcp_transport import Asking, McpClient
+from mcp_transport import Asking, McpClient, ReadMcpEndpoint
 from read_mcp_client import ReadTier, read_mcp
 
 from read_mcp_client_test.framework.assertions import the_tools_offered_are
@@ -26,11 +25,9 @@ SOME_REVISION = "53f02e9f6cb774f7f5869637bcc879941dcbc82d"
 SOME_ANSWER_BOUND = 90.0
 DONT_CARE_HOST = "dont-care-host"
 DONT_CARE_PORT = 8199
-DONT_CARE_URL = "http://dont-care-host:8199"
 AN_ENDPOINT_WAITING_SOME_BOUND = ReadMcpEndpoint(
     read_mcp_host=DONT_CARE_HOST,
     read_mcp_port=DONT_CARE_PORT,
-    read_mcp_url=DONT_CARE_URL,
     read_mcp_answered_within_seconds=SOME_ANSWER_BOUND
 )
 

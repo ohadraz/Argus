@@ -12,8 +12,9 @@ import pytest
 from argocd_double import HeldByArgoCd, Write, WriteTaken
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.scenario import Scenario, attempting, calling
-from core import Fence, Holding, RunLost, WriteMcpEndpoint, parse_iso
+from core import Fence, Holding, RunLost, parse_iso
 from core.models import FlagChange
+from mcp_transport import WriteMcpEndpoint
 from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,

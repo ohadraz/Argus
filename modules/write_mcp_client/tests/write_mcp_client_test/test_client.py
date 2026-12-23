@@ -7,8 +7,15 @@ from unittest.mock import create_autospec
 import pytest
 from argus_testkit.assertions import Assertion, the_same_error_reached_the_caller
 from argus_testkit.scenario import Scenario, attempting
-from core import RunLost, WriteMcpEndpoint
-from mcp_transport import Asking, LostAfterSending, McpClient, McpToolError, McpUnreachable
+from core import RunLost
+from mcp_transport import (
+    Asking,
+    LostAfterSending,
+    McpClient,
+    McpToolError,
+    McpUnreachable,
+    WriteMcpEndpoint,
+)
 from mitigation_contract import (
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -100,11 +107,9 @@ DONT_CARE_TEXT = "dont care"
 SOME_ANSWER_BOUND = 690.0
 DONT_CARE_HOST = "dont-care-host"
 DONT_CARE_PORT = 8199
-DONT_CARE_URL = "http://dont-care-host:8199"
 AN_ENDPOINT_WAITING_SOME_BOUND = WriteMcpEndpoint(
     write_mcp_host=DONT_CARE_HOST,
     write_mcp_port=DONT_CARE_PORT,
-    write_mcp_url=DONT_CARE_URL,
     write_mcp_answered_within_seconds=SOME_ANSWER_BOUND
 )
 

@@ -58,7 +58,10 @@ from investigation_agent_test.framework.assertions.tool_results import (
     the_result_answers,
     the_result_failed,
 )
-from investigation_agent_test.framework.builders.configuration import some_investigation_settings
+from investigation_agent_test.framework.builders.configuration import (
+    some_evidence_windows,
+    some_investigation_settings,
+)
 from investigation_agent_test.framework.builders.dispatcher import (
     A_SERVICE,
     AN_ALERT_TIME,
@@ -449,6 +452,7 @@ def _a_dispatcher_recording_to(recorded: Kept[ReplayEntry],
         onset=AN_ONSET,
         alert_time=AN_ALERT_TIME,
         settings=some_investigation_settings(),
+        windows=some_evidence_windows(),
         fetch_metrics=create_autospec(MetricsFetcher, instance=True, return_value=[]),
         fetch_logs=reads_logs or create_autospec(
             LogFetcher, instance=True, return_value=[]

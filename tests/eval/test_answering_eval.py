@@ -36,7 +36,7 @@ import pytest
 from agent_runtime import build_llm_client
 from argus_testkit.assertions import Assertion, at_least
 from argus_testkit.scenario import Scenario
-from core import get_settings, parse_iso
+from core import parse_iso
 from llm_anthropic import AnthropicSettings, to_tool
 from message_intent.answering import (
     ANSWERING_BRIEF,
@@ -46,6 +46,7 @@ from message_intent.answering import (
     answering_policy,
     the_question_asked,
 )
+from message_intent.settings import IntentSettings
 from narration import NarrationLine, said_as_a_time
 
 from tests.framework.models import the_configured_models
@@ -310,7 +311,7 @@ def _the_real_model_answers_repeatedly(asked: Asked) -> list[Answered]:
     the intent reader would: through `answer`, under the answering policy, its
     second ask included. Nothing is recorded; each answer is counted through a
     tally of its own."""
-    settings = get_settings()
+    settings = IntentSettings()
     llm = build_llm_client(
         the_configured_models(),
         None,
@@ -352,7 +353,7 @@ def the_setup_under_test() -> Setup:
     the brief, the tool, the ask - with stand-ins for the timeline and the
     question - and the record every case is asked about, that these rates are
     about. A changed record is a changed task, so it splits the pool too."""
-    settings = get_settings()
+    settings = IntentSettings()
     some_question = "<the question>"
 
     return Setup(

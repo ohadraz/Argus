@@ -24,7 +24,7 @@ import pytest
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
-from core import get_settings
+from core import Settings
 from core.vector_store import (
     VectorQueryRefused,
     VectorStoreUnavailable,
@@ -34,14 +34,11 @@ from read_mcp_server.meaning import (
     NEAR_ENOUGH_TO_ANSWER,
     HeadOf,
     IndexedSha,
-    IndexReadSettings,
     IndexUnreachable,
     NearestPassages,
     search_repository_by_meaning,
     the_index_notice,
 )
-from read_mcp_server.repository import RepositoryReadSettings
-from repository_index.building import IndexSettings
 from repository_index.chunking import Chunk
 from repository_index.indexing import Embedder
 from repository_index.store import Found
@@ -64,23 +61,6 @@ DONT_CARE_REFUSAL = "the question was refused"
 DONT_CARE_NO_ROUTE_TO_THE_REPOSITORY = "no route to the repository"
 
 _THE_DIVISION = "def average_spend(purchases):\n    return total(purchases) / len(purchases)"
-
-
-@pytest.mark.unit
-def test_the_index_searched_is_the_one_the_catch_up_loop_builds_from_the_same_settings(
-) -> None:
-    # Two processes work the recipe out for themselves, each from a settings
-    # slice of its own. Drifted apart, this tier would search a collection
-    # nothing builds and read another recipe's mark - and the notice Code-Fix
-    # is given would change with nothing to say why.
-    settings = get_settings()
-
-    Scenario() \
-        .when(lambda: IndexReadSettings.of(settings)) \
-        .then(all_of(
-            _its_recipe_is(IndexSettings.of(settings).recipe),
-            _its_collection_is(IndexSettings.of(settings).collection)
-        ))
 
 
 @pytest.mark.unit
@@ -946,30 +926,8 @@ def an_embedder_answering(vector: list[float]) -> Any:
     return create_autospec(Embedder, instance=True, return_value=[vector])
 
 
-def some_settings(source_paths: str = "") -> RepositoryReadSettings:
-    """The repository channel's slice, which this tool shares with substring
+def some_settings(source_paths: str = "") -> Settings:
+    """The repository's settings, which this tool shares with substring
     search - so a file one channel will not answer from is a file the other
     will not either."""
-    return RepositoryReadSettings(service_source_paths=source_paths)
-
-
-def _its_recipe_is(expected: str) -> Assertion[IndexReadSettings]:
-    def assertion(index: IndexReadSettings) -> bool:
-        if index.recipe != expected:
-            raise AssertionError(f"Expected the index searched to be built with [{expected}], "
-                                 f"and it is [{index.recipe}].")
-
-        return True
-
-    return assertion
-
-
-def _its_collection_is(expected: str) -> Assertion[IndexReadSettings]:
-    def assertion(index: IndexReadSettings) -> bool:
-        if index.collection != expected:
-            raise AssertionError(f"Expected the collection searched to be [{expected}], "
-                                 f"and it is [{index.collection}].")
-
-        return True
-
-    return assertion
+    return Settings(service_source_paths=source_paths)

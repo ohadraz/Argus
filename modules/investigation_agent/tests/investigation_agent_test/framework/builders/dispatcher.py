@@ -21,7 +21,10 @@ from investigation_agent.retrieval import (
 )
 from investigation_agent.tools import Dispatcher
 
-from investigation_agent_test.framework.builders.configuration import some_investigation_settings
+from investigation_agent_test.framework.builders.configuration import (
+    some_evidence_windows,
+    some_investigation_settings,
+)
 
 # The incident every tool test is about. The onset sits five minutes before
 # the alert, which is the ordinary shape: something started, and a rule
@@ -70,6 +73,7 @@ def a_dispatcher(reads_metrics: Mock | None = None,
         rule=rule,
         readings_cover_the_incident=readings_cover_the_incident,
         settings=some_investigation_settings(),
+        windows=some_evidence_windows(),
         fetch_metrics=reads_metrics or create_autospec(
             MetricsFetcher, instance=True, return_value=[]
         ),

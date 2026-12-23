@@ -66,7 +66,12 @@ from core.models.metrics import (
     SeriesQuery,
     WorseWhen,
 )
-from core.models.model_policy import DEFAULT_MAX_OUTPUT_TOKENS, ModelPolicy, Reasoning
+from core.models.model_policy import (
+    DEFAULT_EFFORT,
+    DEFAULT_MAX_OUTPUT_TOKENS,
+    ModelPolicy,
+    Reasoning,
+)
 from core.models.onset import EstablishedOnset, HowTheMinuteIsKnown
 from core.models.placement import PodPlacement, RecordedPlacement
 from core.models.pull_request import NOTHING_RECORDED_AFTER_IT_WAS_OPENED, OpenedPullRequest
@@ -158,6 +163,7 @@ __all__ = [
     "ReadPagesLife",
     "Meaning",
     "MetricBucket",
+    "DEFAULT_EFFORT",
     "DEFAULT_MAX_OUTPUT_TOKENS",
     "ModelPolicy",
     "Reasoning",

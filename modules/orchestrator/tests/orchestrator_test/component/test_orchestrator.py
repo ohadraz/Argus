@@ -24,7 +24,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, an_error_was_raised, attempting
-from core import RunLost, get_settings
+from core import RunLost
 from core.models import (
     Alert,
     ClaimedFix,
@@ -108,11 +108,16 @@ DONT_CARE_INCIDENT_ID = "dont-care"
 DONT_CARE_ACTION_ID = "6f1c1d2e-0000-4000-8000-0000000000a0"
 DONT_CARE_WORDS = "the kuki flag was flipped at noon"
 
-EVERY_ROUND = get_settings().investigation_max_rounds
+# How many rounds the walks here are allowed - stated rather than read from the
+# environment, since the case on an incident's last round counts to it.
+SOME_ROUND_BUDGET = 3
 # More candidates than any case here offers in a round, so no walk is cut short.
 SOME_CANDIDATE_BUDGET = 4
-A_GENEROUS_BUDGET = recursion_limit(max_rounds=EVERY_ROUND, max_candidates=SOME_CANDIDATE_BUDGET)
-SOME_ROUND_BUDGET = 3
+A_GENEROUS_BUDGET = recursion_limit(max_rounds=SOME_ROUND_BUDGET,
+                                    max_candidates=SOME_CANDIDATE_BUDGET)
+# The span a resumed walk's metrics are read over, which no case here resumes
+# a walk to reach.
+DONT_CARE_METRICS_WINDOW_IN_MINUTES = 360
 # The cap is not what any case here turns on, and a walk that reaches it would
 # stop for a reason the test never asked about.
 EVERY_ATTEMPT_A_WALK_MAKES = 99
@@ -1276,7 +1281,7 @@ def _an_incident_on_its_last_round() -> IncidentState:
     """One round short of the budget, so the investigation about to run is the
     last one this incident gets."""
     return _an_incident_just_alerted().model_copy(
-        update={"history": WhatWasLearnt(rounds=EVERY_ROUND - 1)}
+        update={"history": WhatWasLearnt(rounds=SOME_ROUND_BUDGET - 1)}
     )
 
 
@@ -1475,7 +1480,7 @@ def _a_resumption_nothing_reaches() -> ports.Resuming:
         settle=_a_watch_that(Verdict.REFUTED),
         announced=lambda dont_care_incident_id, dont_care_hypothesis_id: False,
         plan_the_claim=lambda dont_care_incident_id, dont_care_hypothesis_id, dont_care_plan: None,
-        metrics_window=timedelta(minutes=get_settings().metrics_window_minutes)
+        metrics_window=timedelta(minutes=DONT_CARE_METRICS_WINDOW_IN_MINUTES)
     )
 
 

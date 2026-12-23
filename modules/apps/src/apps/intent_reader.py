@@ -14,12 +14,13 @@ from typing import Final
 
 from agent_runtime import build_llm_client
 from chat_platform.slack import SlackSettings, slack_from
-from core import DatabaseSettings, Settings, TelemetrySettings, get_settings, the_clock
+from core import TelemetrySettings, the_clock
 from core.models import ModelPolicy
 from llm_anthropic import AnthropicProvider, AnthropicSettings, a_provider_at
 from message_intent.answering import answering_policy
+from message_intent.settings import IntentSettings
 from message_intent.watching import ModelFor, watch
-from postgres import Connections, open_pool
+from postgres import Connections, DatabaseSettings, open_pool
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
 
@@ -29,7 +30,7 @@ logger = logging.getLogger(__name__)
 _SERVICE: Final = "argus-intent"
 
 
-def the_models_for(settings: Settings,
+def the_models_for(settings: IntentSettings,
                    provider: AnthropicProvider) -> tuple[ModelFor, ModelFor]:
     """How this process gets a client for one incident, one for each of its two
     calls: classifying a message, then answering a question. Both over
@@ -67,9 +68,9 @@ def main() -> None:
     """
 
     the_clock()
-    settings = get_settings()
+    settings = IntentSettings()
 
-    with start_telemetry(TelemetrySettings.of(settings), _SERVICE,
+    with start_telemetry(TelemetrySettings(), _SERVICE,
                          also=to_langfuse(LangfuseSettings())):
         platform = slack_from(SlackSettings())
 
@@ -77,7 +78,7 @@ def main() -> None:
             logger.warning("no chat platform configured")
             return
 
-        with (open_pool(DatabaseSettings.of(settings)) as pool,
+        with (open_pool(DatabaseSettings()) as pool,
               a_provider_at(AnthropicSettings()) as provider):
             connections: Connections = pool.connection
 

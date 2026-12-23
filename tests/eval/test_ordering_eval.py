@@ -31,9 +31,8 @@ import pytest
 from agent_runtime import build_llm_client
 from argus_testkit.assertions import Assertion, at_least
 from argus_testkit.scenario import Scenario
-from core import get_settings
 from llm_anthropic import AnthropicSettings, to_tool
-from postmortem_writing import STANDING_BRIEF, postmortem_policy
+from postmortem_writing import STANDING_BRIEF, PostmortemSettings, postmortem_policy
 from postmortem_writing.answer import SubmittedStep
 from postmortem_writing.ordering import ORDER_CHAIN, ordering_asked, put_in_order
 
@@ -233,7 +232,7 @@ def _the_real_model_orders_repeatedly(chain: Handed) -> list[Ordered]:
     Each ordering is counted through a tally of its own, so what it cost is its
     own and not whatever the orderings beside it spent.
     """
-    settings = get_settings()
+    settings = PostmortemSettings()
     llm = build_llm_client(
         the_configured_models(),
         None,
@@ -280,7 +279,7 @@ def the_setup_under_test() -> Setup:
     is asked under, the tool as the model is offered it, and the ask with
     stand-ins where the steps go.
     """
-    settings = get_settings()
+    settings = PostmortemSettings()
     some_steps = [SubmittedStep(step=f"<step {place}>", cites=DONT_CARE_CITES)
                   for place in range(1, len(_FOUR_SCRAMBLED) + 1)]
 

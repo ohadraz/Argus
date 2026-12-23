@@ -15,10 +15,11 @@ from __future__ import annotations
 from typing import Final
 from unittest.mock import create_autospec
 
-from core import DatabaseSettings, get_settings
+from core import get_settings
+from postgres import DatabaseSettings
 from push_source import PushSource
 from web_app.app import an_app
-from web_app.pushes import PushSettings
+from web_app.pushes import WatchedRepository
 
 from web_app_test.framework.senders import AlertsAsArgusWritesThem
 
@@ -30,10 +31,8 @@ SOME_SENDER: Final = "some-sender"
 SOME_REPOSITORY: Final = "some-owner/some-repository"
 
 app = an_app(
-    database=DatabaseSettings.of(get_settings()),
-    push_settings=PushSettings(repository=SOME_REPOSITORY,
-                               deployed_branch=get_settings().deployed_branch,
-                               code_search=get_settings().code_search),
+    database=DatabaseSettings(),
+    watched=WatchedRepository(repository=SOME_REPOSITORY, target=get_settings()),
     alert_sources={SOME_SENDER: AlertsAsArgusWritesThem()},
     the_unnamed_senders_name=SOME_SENDER,
     push_source=create_autospec(PushSource, instance=True),

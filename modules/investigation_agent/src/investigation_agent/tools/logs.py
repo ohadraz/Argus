@@ -14,7 +14,7 @@ from datetime import timedelta
 from typing import Final, NamedTuple
 
 from agent_runtime import ToolCall, ToolDefinition
-from core import parse_iso, to_iso
+from core import Settings, parse_iso, to_iso
 from core.models import Reading, RetrievalChannel
 from incident_events import LogsRetrieved, Narrator, RetrievalRequested
 
@@ -74,7 +74,8 @@ def read_logs(call: ToolCall,
               fetch_logs: LogFetcher,
               already_read: Sequence[Reading],
               narrator: Narrator,
-              settings: InvestigationSettings) -> Served:
+              settings: InvestigationSettings,
+              windows: Settings) -> Served:
     """The log lines for the window the model named, or the default one.
 
     The default starts before the onset because that is where a cause lands -
@@ -99,16 +100,16 @@ def read_logs(call: ToolCall,
     onset_at = parse_iso(onset)
     window = window_of(
         call,
-        default_start=onset_at - timedelta(minutes=settings.log_initial_lookback_minutes),
+        default_start=onset_at - timedelta(minutes=windows.log_initial_lookback_minutes),
         default_end=parse_iso(alert_time) if alert_time is not None
-        else onset_at + timedelta(minutes=settings.log_initial_lookahead_minutes)
+        else onset_at + timedelta(minutes=windows.log_initial_lookahead_minutes)
     )
 
     if isinstance(window, str):
         return could_not_serve(call, window)
 
     start, end = window
-    earliest_affordable = end - timedelta(minutes=settings.log_max_window_minutes)
+    earliest_affordable = end - timedelta(minutes=windows.log_max_window_minutes)
     was_clamped = start < earliest_affordable
     start = max(start, earliest_affordable)
 
@@ -177,8 +178,8 @@ def read_logs(call: ToolCall,
     if was_clamped:
         said.insert(0, (
             f"The window you asked for was wider than the maximum of "
-            f"{settings.log_max_window_minutes} minutes, so it was clamped at its "
-            f"start. What follows is the last {settings.log_max_window_minutes} "
+            f"{windows.log_max_window_minutes} minutes, so it was clamped at its "
+            f"start. What follows is the last {windows.log_max_window_minutes} "
             f"minutes of it, and nothing before that."
         ))
 

@@ -29,9 +29,7 @@ import logging
 import re
 from typing import Final, Protocol
 
-from core import SettingsSlice
-from core.embedding import collection_for
-from core.models import CodeSearch
+from core import Settings
 from core.vector_store import (
     VectorSearch,
     VectorStoreUnavailable,
@@ -41,10 +39,7 @@ from postgres import Connections
 from repository_index import records
 from repository_index.freshness import Freshness
 from repository_index.indexing import Embedder
-from repository_index.recipe import built_with
 from repository_index.store import Found, nearest
-
-from read_mcp_server.repository import RepositoryReadSettings
 
 logger = logging.getLogger(__name__)
 
@@ -117,54 +112,6 @@ _UNCHECKED: Final = (
     "whether the passages retrievable here describe what [{ref}] is at could not "
     "be checked - code that changed recently may not be findable by meaning yet"
 )
-
-
-class IndexReadSettings(SettingsSlice):
-    """Where the passages are kept, what they were built with, and whether this
-    deployment keeps any.
-
-    The whole of what this tier may know about the index, and it is a read: a
-    collection, named for the recipe the index is built with
-    (`repository_index.recipe`) - the same settings the catch-up loop reads, so
-    the two arrive at the same collection and the same mark. Which store holds
-    it is the store's adapter's, and the model a question is embedded with is
-    the embedder's, built by the tier's root from the same setting. Nothing
-    here could build an index - indexing is a different process, off any
-    incident's path, and this one only asks.
-
-    `code_search` is what decides whether any of it exists. A deployment
-    searching by grep alone opens no store and registers no tool: a tool that
-    is offered will be called, and one backed by an index nobody builds
-    answers nothing for every description - which a model reads as a fact
-    about the code.
-    """
-
-    repository_index_collection: str
-    repository_index_embedding_model: str
-    repository_index_max_lines: int
-    repository_index_chunk_overlap: int
-    service_source_paths: str
-    code_search: CodeSearch
-
-    @property
-    def searches_by_meaning(self) -> bool:
-        """Whether this deployment has an index to search at all."""
-        return self.code_search is not CodeSearch.GREP
-
-    @property
-    def recipe(self) -> str:
-        """What the index this tier searches is built with."""
-        return built_with(
-            embedding_model=self.repository_index_embedding_model,
-            service_source_paths=self.service_source_paths,
-            max_lines=self.repository_index_max_lines,
-            overlap=self.repository_index_chunk_overlap
-        )
-
-    @property
-    def collection(self) -> str:
-        """The collection that recipe's passages are kept in."""
-        return collection_for(self.repository_index_collection, self.recipe)
 
 
 class IndexUnreachable(Exception):
@@ -270,7 +217,7 @@ def the_commit_indexed_for(repository: str,
 def search_repository_by_meaning(description: str,
                                  ref: str,
                                  *,
-                                 settings: RepositoryReadSettings,
+                                 settings: Settings,
                                  embed: Embedder,
                                  find: NearestPassages,
                                  head_of: HeadOf,
