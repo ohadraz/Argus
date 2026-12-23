@@ -861,7 +861,8 @@ def _the_suites_keep_the_agents_apart(independent: set[str]) -> None:
                 f"\n      {whose} is independent of it"
                 for path, lineno, named, whose in borrowed
             )
-            + "\nWhat two agents both need belongs in `core`.",
+            + "\nWhat two agents both need belongs in the narrowest package"
+            " that names its purpose.",
             file=sys.stderr
         )
         sys.exit(1)

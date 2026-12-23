@@ -5,10 +5,10 @@ evidence - reads its row, its account, its candidates, its actions, its leads an
 its thread together. Read part by part as each is wanted, the account alone was
 read ten times for one postmortem, and two reads of it could disagree.
 
-Here rather than in `core.models`, where a value two modules name would usually
-live: it holds the account's events, and `incident_events` imports `core.models`, so
-a snapshot there would close a cycle. Its readers depend on this package
-already.
+Here, in the context that owns it, rather than in `core.models`, which holds only
+the types every context names - and since it holds the account's events, and
+`incident_events` imports `core.models`, a snapshot there would close a cycle. Its
+readers depend on this package already.
 """
 
 from __future__ import annotations

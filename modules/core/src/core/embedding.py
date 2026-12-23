@@ -3,8 +3,8 @@
 Here rather than in either module that uses one. The repository index embeds
 passages of source and long-term memory embeds descriptions of incidents; the
 two corpora have nothing to do with each other, and what they share is only this
-- something that takes a batch and answers in the same order. A type two modules
-both name is a contract, and a contract lives in the kernel.
+- something that takes a batch and answers in the same order. The embedding port
+is one of the few primitives every module that embeds needs, and so the kernel's.
 
 The port alone, and so it installs nothing. The model behind it is
 `embedding_fastembed`'s, and a process's root builds it and hands it on - and
