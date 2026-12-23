@@ -18,9 +18,9 @@ from unittest.mock import Mock, create_autospec
 
 import psycopg
 import pytest
+from anomaly import AnomalyThresholds
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged, the_answer_was
 from core import get_settings, to_iso
-from core.anomaly import AnomalyThresholds
 from core.models import AlertRuleStanding, MetricBucket, SeriesQuery
 from mcp.shared.exceptions import MCPError
 from mcp.types import REQUEST_TIMEOUT

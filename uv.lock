@@ -13,6 +13,7 @@ members = [
     "argus-alert-source-double",
     "argus-alerting-platform",
     "argus-alerting-platform-double",
+    "argus-anomaly",
     "argus-anthropic-double",
     "argus-apps",
     "argus-argocd-double",
@@ -264,6 +265,25 @@ requires-dist = [
 ]
 
 [[package]]
+name = "argus-anomaly"
+version = "0.1.0"
+source = { editable = "modules/anomaly" }
+dependencies = [
+    { name = "argus-core" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "argus-core", editable = "modules/core" }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+
+[[package]]
 name = "argus-anthropic-double"
 version = "0.1.0"
 source = { editable = "test_support/anthropic_double" }
@@ -338,6 +358,7 @@ web = [
 ]
 worker = [
     { name = "argus-agent-runtime" },
+    { name = "argus-anomaly" },
     { name = "argus-codefix-agent" },
     { name = "argus-embedding-fastembed" },
     { name = "argus-exchange-rate-source" },
@@ -378,6 +399,7 @@ requires-dist = [
     { name = "argus-agent-runtime", marker = "extra == 'worker'", editable = "modules/agent_runtime" },
     { name = "argus-alert-source", marker = "extra == 'web'", editable = "modules/alert_source" },
     { name = "argus-alerting-platform", marker = "extra == 'read-mcp'", editable = "modules/alerting_platform" },
+    { name = "argus-anomaly", marker = "extra == 'worker'", editable = "modules/anomaly" },
     { name = "argus-cache-store", marker = "extra == 'write-mcp'", editable = "modules/cache_store" },
     { name = "argus-chat-platform", marker = "extra == 'intent-reader'", editable = "modules/chat_platform" },
     { name = "argus-chat-platform", marker = "extra == 'relay'", editable = "modules/chat_platform" },
@@ -1002,6 +1024,7 @@ version = "0.1.0"
 source = { editable = "modules/investigation_agent" }
 dependencies = [
     { name = "argus-agent-runtime" },
+    { name = "argus-anomaly" },
     { name = "argus-core" },
     { name = "argus-narration" },
     { name = "argus-read-mcp-client" },
@@ -1015,6 +1038,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
+    { name = "argus-anomaly", editable = "modules/anomaly" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-read-mcp-client", editable = "modules/read_mcp_client" },
@@ -1205,6 +1229,7 @@ name = "argus-mitigation"
 version = "0.1.0"
 source = { editable = "modules/mitigation" }
 dependencies = [
+    { name = "argus-anomaly" },
     { name = "argus-core" },
     { name = "argus-mcp-transport" },
     { name = "argus-write-mcp-client" },
@@ -1217,6 +1242,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-anomaly", editable = "modules/anomaly" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-mcp-transport", editable = "modules/mcp_transport" },
     { name = "argus-write-mcp-client", editable = "modules/write_mcp_client" },
@@ -1251,6 +1277,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "argus-anomaly" },
     { name = "argus-argus-testkit" },
 ]
 
@@ -1261,7 +1288,10 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+dev = [
+    { name = "argus-anomaly", editable = "modules/anomaly" },
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+]
 
 [[package]]
 name = "argus-oncall-source"
@@ -1319,6 +1349,7 @@ version = "0.1.0"
 source = { editable = "modules/orchestrator" }
 dependencies = [
     { name = "argus-agent-runtime" },
+    { name = "argus-anomaly" },
     { name = "argus-codefix-agent" },
     { name = "argus-core" },
     { name = "argus-exchange-rate-source" },
@@ -1353,6 +1384,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
+    { name = "argus-anomaly", editable = "modules/anomaly" },
     { name = "argus-codefix-agent", editable = "modules/codefix_agent" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-exchange-rate-source", editable = "modules/exchange_rate_source" },
@@ -1535,6 +1567,7 @@ version = "0.1.0"
 source = { editable = "modules/postmortem_writing" }
 dependencies = [
     { name = "argus-agent-runtime" },
+    { name = "argus-anomaly" },
     { name = "argus-core" },
     { name = "argus-incident-cost" },
     { name = "argus-narration" },
@@ -1548,6 +1581,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
+    { name = "argus-anomaly", editable = "modules/anomaly" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "argus-narration", editable = "modules/narration" },

@@ -7,6 +7,7 @@ dependencies = [
     # Not `llm_anthropic`: the writer talks through the port and is handed its
     # client, so the model vendor's SDK is the worker's to install.
     "argus-agent_runtime",
+    "argus-anomaly",
     "argus-core",
     # What the incident cost: the money's ports and the arithmetic on them.
     "argus-incident_cost",
@@ -24,6 +25,7 @@ dev = [
 
 [tool.uv.sources]
 argus-agent_runtime = { workspace = true }
+argus-anomaly = { workspace = true }
 argus-core = { workspace = true }
 argus-incident_cost = { workspace = true }
 argus-narration = { workspace = true }

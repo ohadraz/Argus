@@ -9,10 +9,13 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    # The signals a window is judged on, which the suite narrates.
+    "argus-anomaly",
     "argus-argus_testkit",
 ]
 
 [tool.uv.sources]
+argus-anomaly = { workspace = true }
 argus-core = { workspace = true }
 argus-argus_testkit = { workspace = true }
 

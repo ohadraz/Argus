@@ -6,19 +6,19 @@ to clear, and how long a run of them has to last to be a state; `onset` dates
 the start, and `recovery` the end. A caller names this package and nothing under it.
 """
 
-from core.anomaly.departing import (
+from anomaly.departing import (
     THE_JUDGED_SIGNALS,
     AnomalyThresholds,
     is_within_its_own_noise,
     signals_judged_in,
 )
-from core.anomaly.onset import (
+from anomaly.onset import (
     earliest_bucket_is_anomalous,
     find_onset,
     has_a_departure_in_it,
     the_end_of_the_onset,
 )
-from core.anomaly.recovery import (
+from anomaly.recovery import (
     find_back_to_normal,
     find_recovery,
     has_a_reading_since,

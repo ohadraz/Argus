@@ -10,9 +10,9 @@ model is then told, is `test_investigation.py`'s.
 from __future__ import annotations
 
 import pytest
+from anomaly import THE_JUDGED_SIGNALS
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id, to_iso_minute
-from core.anomaly import THE_JUDGED_SIGNALS
 from core.events import IncidentEvent, Narrator
 from core.models import (
     AlarmClaim,

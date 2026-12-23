@@ -188,6 +188,7 @@ root_packages = [
     "agent_runtime",
     "alert_source",
     "alerting_platform",
+    "anomaly",
     "apps",
     "cache_store",
     "chat_platform",
@@ -304,6 +305,23 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
+name = "anomaly reads a window of minutes and knows only the kernel"
+type = "forbidden"
+source_modules = ["anomaly"]
+forbidden_modules = ["*"]
+# The investigator, the Mitigator, the walk and the write-up all judge minutes
+# by this, so whatever it imports each of them installs. The kernel, for the
+# minute buckets and the rule's readings it is handed and how a timestamp is
+# read - and nothing else: an agent here would be an agent every other one
+# installed to tell when an incident began. Which of the kernel's modules it
+# may reach is the front-door contract's to say, not this one's.
+ignore_imports = [
+    "anomaly.** -> core",
+    "anomaly.** -> core.**",
+]
+unmatched_ignore_imports_alerting = "warn"
+
+[[tool.importlinter.contracts]]
 name = "chat_platform is the chat platform's port and adapter and knows only the kernel"
 type = "forbidden"
 source_modules = ["chat_platform"]
@@ -361,7 +379,6 @@ ignore_imports = [
     "** -> core.models",
     "** -> core.events",
     "** -> core.replay",
-    "** -> core.anomaly",
     # The names telemetry is spelled in. A door for everyone, because every
     # process opens spans - the walk names the incident on its, the servers
     # the tool on theirs - and a name spelled twice is a name that drifts.
@@ -695,9 +712,10 @@ name = "an agent knows the kernel and its own sources, never another agent"
 type = "independence"
 # The five delegates of the multi-agent system, and the Intent Reader, which no walk
 # delegates to but which is a part of Argus all the same. What they share is the
-# kernel, the agent runtime and the incident record, and anything two of them
-# both need belongs there - which is the rule `CLAUDE.md` has stated all along
-# and nothing enforced, so the first agent-to-agent edge arrived and no build
+# kernel, the agent runtime, the incident record and how a window of minutes
+# is read (`anomaly`), and anything two of them both need belongs there -
+# which is the rule `CLAUDE.md` has stated all along and nothing enforced, so
+# the first agent-to-agent edge arrived and no build
 # failed. A human found it in review.
 #
 # `orchestrator` is deliberately absent rather than exempted. It is the thing

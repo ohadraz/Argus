@@ -25,8 +25,8 @@ import random
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from core.models.metrics import MetricBucket
-from core.timestamps import to_iso_minute
+from core import to_iso_minute
+from core.models import MetricBucket
 
 # How many requests a minute's figures are measured over, and so how coarse the
 # error rate is: two hundred requests report 1.0% and 1.5% and nothing between.
@@ -83,7 +83,7 @@ def a_quiet_minute_at(bucket_id: str, entropy: random.Random) -> MetricBucket:
 
     The three quantiles are read off the latencies actually served, for the same
     reason. A mixture of a fast path and a slow one is not a distribution
-    anybody can write down, and every rule in `core.anomaly` is asked
+    anybody can write down, and every rule in `anomaly` is asked
     about exactly that mixture in production.
     """
     failures = sum(

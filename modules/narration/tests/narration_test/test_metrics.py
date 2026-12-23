@@ -2,7 +2,7 @@
 
 Nothing here judges the incident. `elevated` is the mark a reader's eye lands
 on and nothing more - the judgement of which minutes departed from the baseline
-was made by `core.anomaly` while the investigation ran, and is already in
+was made by `anomaly` while the investigation ran, and is already in
 the narration as the onset.
 
 The threshold is stated here rather than imported, deliberately. It is the same

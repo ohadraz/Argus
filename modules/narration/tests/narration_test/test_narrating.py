@@ -22,9 +22,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from anomaly import THE_JUDGED_SIGNALS
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import new_id, to_iso
-from core.anomaly import THE_JUDGED_SIGNALS
 from core.events import (
     ActionRecommended,
     ActionRefused,

@@ -24,9 +24,9 @@ from datetime import timedelta
 from functools import partial
 
 from agent_runtime import ModelProvider, build_llm_client, conversations_through
+from anomaly import AnomalyThresholds
 from codefix_agent import FixSettings, explanation_judge_over, fixes_over
 from core import Holding, Settings, SettingsSlice
-from core.anomaly import AnomalyThresholds
 from core.autonomy import admit
 from core.embedding import collection_for
 from core.models import DEFAULT_MAX_OUTPUT_TOKENS
@@ -295,7 +295,7 @@ def against(connections: Connections,
     register = read.get_service_dependencies
     # Where the algorithm draws its lines, read from the deployment and
     # handed to both agents that measure against them. A domain value
-    # rather than a slice: `core.anomaly` decides what counts as an
+    # rather than a slice: `anomaly` decides what counts as an
     # incident starting, and that rule has no business reading config.
     thresholds = AnomalyThresholds(
         deviations_from_baseline=settings.anomaly_deviations_from_baseline,

@@ -21,8 +21,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from agent_runtime import ToolDefinition
+from anomaly import AnomalyThresholds
 from core import get_settings
-from core.anomaly import AnomalyThresholds
 from core.models import (
     ChangeEvent,
     DeploymentChanges,

@@ -1,4 +1,4 @@
-"""The lines and the windows every `core.anomaly` suite asks its questions of.
+"""The lines and the windows every `anomaly` suite asks its questions of.
 
 Shared by `anomaly/test_departing.py`, `anomaly/test_onset.py` and
 `anomaly/test_recovery.py`, which ask the three parts of one rule about the
@@ -13,10 +13,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from core import Settings
-from core.anomaly import AnomalyThresholds
-from core.models.metrics import MetricBucket, RuleLine, RuleReading, WorseWhen
-from core.timestamps import to_iso_minute
+from anomaly import AnomalyThresholds
+from core import Settings, to_iso_minute
+from core.models import MetricBucket, RuleLine, RuleReading, WorseWhen
 
 # Where these suites draw the algorithm's lines: the numbers the environment
 # carries by default. Every expectation in these suites is arithmetic on them.

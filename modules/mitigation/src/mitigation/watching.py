@@ -17,8 +17,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import Literal, NamedTuple
 
-from core import said_in_its_words, to_iso_minute
-from core.anomaly import (
+from anomaly import (
     AnomalyThresholds,
     find_onset,
     find_recovery,
@@ -27,6 +26,7 @@ from core.anomaly import (
     has_recovered_since,
     minutes_a_recovery_must_hold,
 )
+from core import said_in_its_words, to_iso_minute
 from core.events import (
     AwaitingRecovery,
     Publisher,

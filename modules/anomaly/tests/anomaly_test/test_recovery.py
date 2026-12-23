@@ -3,18 +3,18 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from argus_testkit import Assertion, Scenario, the_answer_was
-from core.anomaly import (
+from anomaly import (
     find_back_to_normal,
     find_recovery,
     has_a_reading_since,
     has_recovered_since,
     minutes_a_recovery_must_hold,
 )
-from core.models.metrics import MetricBucket, RuleLine
-from core.timestamps import parse_iso, to_iso_minute
+from argus_testkit import Assertion, Scenario, the_answer_was
+from core import parse_iso, to_iso_minute
+from core.models import MetricBucket, RuleLine
 
-from core_test.framework.anomaly import (
+from anomaly_test.framework.anomaly import (
     CALM_ERROR_RATE,
     CALM_MINUTES,
     CALM_P95_MS,
@@ -22,7 +22,7 @@ from core_test.framework.anomaly import (
     DEFAULT_THRESHOLDS,
     a_window_of,
 )
-from core_test.framework.windows import (
+from anomaly_test.framework.windows import (
     a_quiet_window_of,
     with_the_cpu_saturated,
     with_the_error_rate_raised,

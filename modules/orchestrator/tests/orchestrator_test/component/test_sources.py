@@ -26,9 +26,9 @@ from typing import Any, NoReturn
 from unittest.mock import call, create_autospec
 
 import pytest
+from anomaly import AnomalyThresholds
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core import get_settings, utc_now
-from core.anomaly import AnomalyThresholds
 from core.models import (
     NOTIFICATION_KEY,
     ON_CALL_INCIDENT,

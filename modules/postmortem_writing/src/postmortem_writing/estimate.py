@@ -22,8 +22,8 @@ from enum import StrEnum
 from statistics import median, quantiles
 from typing import Final, NamedTuple
 
+from anomaly import is_within_its_own_noise
 from core import parse_iso
-from core.anomaly import is_within_its_own_noise
 from core.models import MetricBucket, Quantile, WorseWhen
 from pydantic import BaseModel
 

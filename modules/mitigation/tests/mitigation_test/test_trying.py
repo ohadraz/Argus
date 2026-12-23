@@ -7,6 +7,7 @@ from typing import Any, Literal, TypedDict, Unpack, cast
 from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
+from anomaly import AnomalyThresholds
 from argus_testkit import (
     Assertion,
     Kept,
@@ -19,7 +20,6 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost, new_id, to_iso_minute
-from core.anomaly import AnomalyThresholds
 from core.events import IncidentEvent
 from core.models import (
     DEPLOYMENT_PLATFORM,

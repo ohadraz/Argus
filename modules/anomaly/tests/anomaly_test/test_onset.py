@@ -3,17 +3,17 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from argus_testkit import Assertion, Scenario, the_answer_was
-from core.anomaly import (
+from anomaly import (
     earliest_bucket_is_anomalous,
     find_onset,
     has_a_departure_in_it,
     has_recovered_since,
     the_end_of_the_onset,
 )
-from core.models.metrics import MetricBucket
+from argus_testkit import Assertion, Scenario, the_answer_was
+from core.models import MetricBucket
 
-from core_test.framework.anomaly import (
+from anomaly_test.framework.anomaly import (
     CALM_ERROR_RATE,
     CALM_MINUTES,
     CALM_P95_MS,

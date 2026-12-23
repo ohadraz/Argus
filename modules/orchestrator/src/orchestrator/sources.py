@@ -28,8 +28,8 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from functools import partial
 
+from anomaly import AnomalyThresholds
 from core import Settings, to_iso
-from core.anomaly import AnomalyThresholds
 from core.models import (
     NOTIFICATION_KEY,
     ON_CALL_INCIDENT,

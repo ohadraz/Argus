@@ -1,6 +1,6 @@
 """When an incident began, and whether a window holds one at all (spec §16).
 
-Internal to `core.anomaly`, which re-exports what a caller outside the package
+Internal to `anomaly`, which re-exports what a caller outside the package
 uses.
 """
 
@@ -10,7 +10,9 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Final
 
-from core.anomaly.departing import (
+from core.models import MetricBucket
+
+from anomaly.departing import (
     THE_QUIETEST_MINUTES,
     THE_WINDOWS_OPENING,
     AnomalyThresholds,
@@ -20,8 +22,7 @@ from core.anomaly.departing import (
     persisted_runs,
     run_length_from,
 )
-from core.anomaly.recovery import clear_minutes_a_recovery_has_to_show
-from core.models.metrics import MetricBucket
+from anomaly.recovery import clear_minutes_a_recovery_has_to_show
 
 # The span every measured onset is dated to: the metrics' minute.
 _A_MINUTE: Final = timedelta(minutes=1)

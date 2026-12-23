@@ -17,9 +17,9 @@ from typing import Any, Final
 
 import httpx2
 import psycopg
+from anomaly import has_recovered_since
 from argus_testkit import Assertion, eventually
 from core import AUTHORIZATION_HEADER
-from core.anomaly import has_recovered_since
 from core.models import MetricBucket
 from flag_provider.unleash import UnleashSettings
 

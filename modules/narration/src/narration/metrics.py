@@ -2,7 +2,7 @@
 
 Nothing here judges the incident. `elevated` is the mark a reader's eye lands
 on and nothing more - the judgement of which minutes departed from the baseline
-was made by `core.anomaly` while the investigation ran, and is already in
+was made by `anomaly` while the investigation ran, and is already in
 the narration as the onset.
 
 A restart is the one thing a row cannot say about itself. A minute carries when
@@ -28,7 +28,7 @@ from narration.levels import said_as_a_level, said_as_a_share
 # marked a different set of minutes than the other would make a reader
 # translate between them. Presentation only - nothing decides anything on it,
 # and the judgement of which minutes departed from the baseline belongs to
-# `core.anomaly`, which made it while the investigation ran.
+# `anomaly`, which made it while the investigation ran.
 _ELEVATED_ERROR_RATE = 0.05
 
 # Where a byte count stops being read in megabytes. A working set is quoted in
@@ -44,7 +44,7 @@ class BucketRow(BaseModel):
 
     `elevated` is presentation and nothing else: it is the mark the reader's
     eye lands on, not a judgement about the incident. The judgement was made by
-    `core.anomaly` while the investigation ran, and is in the narration
+    `anomaly` while the investigation ran, and is in the narration
     already as the onset.
     """
 

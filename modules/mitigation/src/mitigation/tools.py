@@ -6,8 +6,8 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Final, Protocol
 
+from anomaly import the_end_of_the_onset
 from core import SettingsSlice, parse_iso, to_iso, utc_now
-from core.anomaly import the_end_of_the_onset
 from core.models import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,

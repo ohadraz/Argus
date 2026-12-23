@@ -12,7 +12,7 @@ for a reason the failure does not name.
 
 from __future__ import annotations
 
-from core.anomaly import AnomalyThresholds
+from anomaly import AnomalyThresholds
 from core.models import Reasoning
 from investigation_agent.budget import InvestigationSettings
 

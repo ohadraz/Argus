@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
 
+from anomaly import the_end_of_the_onset
 from core import parse_iso
-from core.anomaly import the_end_of_the_onset
 from core.models import (
     NOT_JUDGED,
     WHAT_ENDS_A_FILE,

@@ -2,7 +2,7 @@
 bar each has to clear, and how long a run of departed minutes has to last to be
 a state rather than noise.
 
-Internal to `core.anomaly`. An onset and a recovery both read which minutes
+Internal to `anomaly`. An onset and a recovery both read which minutes
 departed off this module, so neither decides that for itself.
 """
 
@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator, Sequence
 from statistics import median
 from typing import NamedTuple
 
-from core.models.metrics import RULE_READING_FIELD, MetricBucket, RuleReading
+from core.models import RULE_READING_FIELD, MetricBucket, RuleReading
 
 # Five of a bucket's series are judged here - the error rate, the median, the
 # 95th, the 99th and the memory in use - and the rest are retrieved without being

@@ -31,6 +31,7 @@ from agent_runtime import (
     ToolResults,
     Turn,
 )
+from anomaly import THE_JUDGED_SIGNALS
 from argus_testkit import (
     Assertion,
     Kept,
@@ -43,7 +44,6 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import new_id, parse_iso, to_iso, to_iso_minute
-from core.anomaly import THE_JUDGED_SIGNALS
 from core.events import (
     ChannelsUnread,
     HypothesisFormed,

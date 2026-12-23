@@ -1,7 +1,7 @@
 """Whether an incident has ended, and at which minute, read off the window's
 own minutes rather than off anything Argus did (spec §7.3, §16).
 
-Internal to `core.anomaly`, which re-exports what a caller outside the package
+Internal to `anomaly`, which re-exports what a caller outside the package
 uses.
 """
 
@@ -12,7 +12,10 @@ from itertools import groupby
 from math import inf
 from statistics import median
 
-from core.anomaly.departing import (
+from core import parse_iso
+from core.models import MetricBucket
+
+from anomaly.departing import (
     THE_QUIETEST_MINUTES,
     AnomalyThresholds,
     departure_threshold,
@@ -23,8 +26,6 @@ from core.anomaly.departing import (
     the_judged_series,
     the_readings_in,
 )
-from core.models.metrics import MetricBucket
-from core.timestamps import parse_iso
 
 
 def has_recovered_since(buckets: Sequence[MetricBucket],

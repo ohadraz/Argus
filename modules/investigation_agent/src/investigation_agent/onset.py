@@ -16,8 +16,8 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from anomaly import AnomalyThresholds, find_onset, signals_judged_in
 from core import to_iso, to_iso_minute
-from core.anomaly import AnomalyThresholds, find_onset, signals_judged_in
 from core.events import AnchoredOnTheAlarm, Narrator, OnsetDetected
 from core.models import (
     AlarmClaim,

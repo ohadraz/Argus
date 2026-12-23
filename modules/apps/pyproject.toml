@@ -41,6 +41,9 @@ worker = [
     "argus-exchange_rate_source",
     "argus-read_mcp_client",
     "argus-write_mcp_client",
+    # The thresholds every judge of a window shares are built here, from
+    # the settings.
+    "argus-anomaly",
     # The walk's checkpointer is built here, on a pool of its own.
     "langgraph-checkpoint-postgres>=2.0",
 ]
@@ -110,6 +113,7 @@ dev = [
 
 
 [tool.uv.sources]
+argus-anomaly = { workspace = true }
 argus-core = { workspace = true }
 argus-postgres = { workspace = true }
 argus-telemetry = { workspace = true }

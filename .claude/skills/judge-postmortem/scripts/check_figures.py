@@ -53,8 +53,8 @@ from html import unescape
 from pathlib import Path
 from statistics import median, median_high, median_low
 
+from anomaly import AnomalyThresholds, find_back_to_normal, find_onset
 from core import Settings
-from core.anomaly import AnomalyThresholds, find_back_to_normal, find_onset
 from core.models import MetricBucket
 
 A_MINUTE = timedelta(minutes=1)

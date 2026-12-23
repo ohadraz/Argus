@@ -21,8 +21,8 @@ from datetime import timedelta
 from typing import Final
 
 from agent_runtime import ToolCall, ToolDefinition
+from anomaly import the_end_of_the_onset
 from core import parse_iso, to_iso
-from core.anomaly import the_end_of_the_onset
 from core.events import ChangesRetrieved, Narrator, RetrievalRequested
 from core.models import Reading, RetrievalChannel
 

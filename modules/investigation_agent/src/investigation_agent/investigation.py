@@ -43,12 +43,12 @@ from agent_runtime import (
     told_next,
     within_room,
 )
-from core import parse_iso, said_in_its_words, to_iso
-from core.anomaly import (
+from anomaly import (
     AnomalyThresholds,
     earliest_bucket_is_anomalous,
     has_a_reading_since,
 )
+from core import parse_iso, said_in_its_words, to_iso
 from core.events import (
     ChannelsUnread,
     MetricsRetrieved,

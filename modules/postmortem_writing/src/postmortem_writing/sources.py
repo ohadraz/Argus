@@ -25,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from core.anomaly import AnomalyThresholds
+from anomaly import AnomalyThresholds
 from core.models import AlertRuleStanding, MetricBucket
 from incident_cost import MoneySources
 from pydantic import BaseModel

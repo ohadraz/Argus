@@ -20,8 +20,8 @@ from decimal import Decimal
 from typing import Any, NamedTuple
 
 from agent_runtime import FlaggedClaim, LLMClient, ToolCall, ToolDefinition, Transcript, Turn
+from anomaly import AnomalyThresholds
 from argus_testkit import Kept
-from core.anomaly import AnomalyThresholds
 from core.models import (
     ActionProgress,
     AlertRuleStanding,

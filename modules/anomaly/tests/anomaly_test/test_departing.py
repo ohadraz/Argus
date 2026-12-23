@@ -3,8 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import pytest
-from argus_testkit import Assertion, Scenario, the_answer_was
-from core.anomaly.departing import (
+from anomaly.departing import (
     THE_JUDGED_SIGNALS,
     THE_QUIETEST_MINUTES,
     THE_WINDOWS_OPENING,
@@ -13,9 +12,10 @@ from core.anomaly.departing import (
     minutes_departed,
     signals_judged_in,
 )
-from core.models.metrics import MetricBucket
+from argus_testkit import Assertion, Scenario, the_answer_was
+from core.models import MetricBucket
 
-from core_test.framework.anomaly import (
+from anomaly_test.framework.anomaly import (
     CALM_ERROR_RATE,
     CALM_MEMORY_BYTES,
     CALM_MINUTES,
@@ -26,7 +26,7 @@ from core_test.framework.anomaly import (
     a_window_departing_from,
     a_window_of,
 )
-from core_test.framework.windows import (
+from anomaly_test.framework.windows import (
     a_quiet_window_of,
     with_the_cpu_saturated,
     with_the_error_rate_raised,
