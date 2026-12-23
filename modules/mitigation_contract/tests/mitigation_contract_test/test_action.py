@@ -30,7 +30,7 @@ from typing import get_args
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
-from core.models import (
+from mitigation_contract import (
     CACHE,
     DEPLOYMENT_PLATFORM,
     DISCARD_CACHE_ENTRIES,

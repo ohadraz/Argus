@@ -22,33 +22,19 @@ from argus_testkit import (
 )
 from core import new_id
 from core.models import (
-    DEPLOYMENT_PLATFORM,
-    PIN_AUTOSCALER,
-    PIN_TO_ACCELERATOR,
-    RESTART_SERVICE,
-    REVERT_FEATURE_FLAG,
-    ROLL_BACK_DEPLOYMENT,
-    SCALE_OUT,
-    ActionIdentity,
     DeploymentChanges,
     FileRead,
     FixOutcome,
     IncidentStatus,
     Meaning,
     PodPlacement,
-    RecalledIncident,
     RecordedPlacement,
     Reference,
-    Refusal,
     Report,
     ReportChannel,
     RetrievalChannel,
     Side,
     Standing,
-    Undone,
-    Verdict,
-    WhatWasTried,
-    the_actions_through,
 )
 from core.stored import FIRST_SHAPE, SHIPPED, NewerShape, Shapes, Stored, Upcaster
 from incident_events import (
@@ -67,6 +53,7 @@ from incident_events import (
     PlacementRecorded,
     PlatformUnavailable,
     QuestionAnswered,
+    RecalledIncident,
     ResolutionOffered,
     RetrievalRequested,
     SimilarIncidentsRecalled,
@@ -76,6 +63,21 @@ from incident_events import (
     parse_event,
     parse_stored_event,
     the_escalations,
+)
+from mitigation_contract import (
+    DEPLOYMENT_PLATFORM,
+    PIN_AUTOSCALER,
+    PIN_TO_ACCELERATOR,
+    RESTART_SERVICE,
+    REVERT_FEATURE_FLAG,
+    ROLL_BACK_DEPLOYMENT,
+    SCALE_OUT,
+    ActionIdentity,
+    Refusal,
+    Undone,
+    Verdict,
+    WhatWasTried,
+    the_actions_through,
 )
 
 from incident_events_test.framework.assertions import it_carries, it_reports, it_was_refused

@@ -18,7 +18,8 @@ from typing import TypedDict, Unpack
 import pytest
 from agent_runtime import FlaggedClaim
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core.models import ChannelReading, OpenedPullRequest, Refusal, Verdict, why_it_was_refused
+from core.models import ChannelReading, OpenedPullRequest
+from mitigation_contract import Refusal, Verdict, why_it_was_refused
 from postmortem_contract import (
     ActionItem,
     ActionItemStatus,

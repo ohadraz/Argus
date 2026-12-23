@@ -763,8 +763,9 @@ def guard_layering(session: nox.Session) -> None:
     Fails if a module imports something its layer may not know about, or a
     package's modules import one another in a circle, per the import-linter
     contracts in the root `pyproject.toml`: no cycle among the siblings inside
-    any package, the kernel depends on nothing here, the incident record, the
-    chat platform and telemetry know only the kernel, long-term memory holds
+    any package, the kernel depends on nothing here, the chat platform and
+    telemetry know only the kernel, the incident record knows only the kernel,
+    the events, the actions, the postmortem and the database, long-term memory holds
     records rather than reading the incident record, the postmortem's rendering
     works from values it is handed, the page serves HTML without installing an
     agent, a process's root (`apps`) is the only importer of an adapter, of
@@ -782,7 +783,7 @@ def guard_layering(session: nox.Session) -> None:
     every module to a vendor's SDK being imported by that vendor's adapter
     alone - a contract would see a third party only with a setting that is
     global. And it holds who makes an admission - the walk, the worker's root
-    and the kernel, and nobody else - and each process's root to the workspace
+    and the policy itself, and nobody else - and each process's root to the workspace
     packages its own extra of `apps` installs, which no contract can read.
 
     A guard rather than a note in `CLAUDE.md`, because the note was there while

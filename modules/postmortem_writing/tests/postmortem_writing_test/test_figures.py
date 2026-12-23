@@ -23,7 +23,8 @@ from decimal import Decimal
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import to_iso
-from core.models import Unit, Verdict
+from core.models import Unit
+from mitigation_contract import Verdict
 from narration import said_as_a_day
 from postmortem_contract import CitedEvidence, FirstTold
 from postmortem_writing import EngagementAnswer, NotPaged

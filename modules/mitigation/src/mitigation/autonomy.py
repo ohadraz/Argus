@@ -1,13 +1,15 @@
 """What Argus may do on its own authority, and the proof that it was asked
 (spec §13).
 
-The policy the gate applies, kept apart from the agent that performs the write.
-A guarantee enforced by the code it constrains is a convention rather than a
-guarantee, and while this lived inside the Mitigator a change to the Mitigator
-alone could widen what Argus does unasked. In the kernel because two parties
-name what is here - the walk asks the question, and the Mitigator accepts only
-its answer - and a contract kept inside either is one the other installs an
-agent to read.
+The policy the gate applies, kept apart from the write it constrains. A
+guarantee enforced by the code it constrains is a convention rather than a
+guarantee, so the write never asks it: the walk asks the question, and the
+Mitigator accepts only its answer. A module of the Mitigator's package rather
+than of `mitigation_contract`, because it is policy and no shape two parties
+must agree on; and held from outside the package, since only the walk, the
+worker's root and the Mitigator may import it (the root `pyproject.toml`), and
+only the walk and the worker's root may name `admit`
+(`scripts/guard_layering.py`).
 
 Two things, and they are one module because they share a secret.
 
@@ -51,7 +53,8 @@ from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from typing import Final, NoReturn, final
 
-from core.models import (
+from core.models import ServiceDependency
+from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
     PIN_AUTOSCALER,
     PIN_TO_ACCELERATOR,
@@ -62,7 +65,6 @@ from core.models import (
     Action,
     ActionType,
     Refusal,
-    ServiceDependency,
 )
 
 __all__ = [

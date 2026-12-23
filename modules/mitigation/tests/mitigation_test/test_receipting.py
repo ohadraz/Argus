@@ -17,7 +17,6 @@ from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, the_answer_was
-from core.models import ReplicaUndo
 from core.replay import CallType, Replay, ReplayEntry
 from mitigation.receipting import (
     ACCELERATOR_ARGUMENT,
@@ -59,6 +58,7 @@ from mitigation.receipting import (
     receipted_putting_back,
     receipted_writes,
 )
+from mitigation_contract import ReplicaUndo
 
 from mitigation_test.framework.builders import (
     DONT_CARE_FLAG,

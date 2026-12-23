@@ -26,7 +26,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Protocol
 
-from core.models import (
+from core.models import PodPlacement, RolloutProgress
+from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -38,9 +39,7 @@ from core.models import (
     Made,
     NotMade,
     Planned,
-    PodPlacement,
     ReplicaUndo,
-    RolloutProgress,
 )
 
 # How far one scale-out may take a deployment, and how high a pin may raise an

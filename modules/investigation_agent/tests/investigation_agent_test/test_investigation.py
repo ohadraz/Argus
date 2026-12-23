@@ -45,11 +45,8 @@ from argus_testkit import (
 )
 from core import new_id, parse_iso, to_iso, to_iso_minute
 from core.models import (
-    REVERT_FEATURE_FLAG,
-    ActionIdentity,
     AlarmClaim,
     Alert,
-    Attempt,
     DeploymentChanges,
     EstablishedOnset,
     Evidence,
@@ -98,6 +95,7 @@ from investigation_agent.retrieval import (
 from investigation_agent.tools import DEPENDENCIES_TOOL, DEPLOYMENT_DIFF_TOOL
 from investigation_agent.tools.deployments import REVISION_ARG
 from investigation_agent.tools.offer import ReadTierTools
+from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Attempt
 
 from investigation_agent_test.framework.assertions.conclusions import (
     nothing_was_published_as_the_start,

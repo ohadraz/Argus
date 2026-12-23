@@ -6,7 +6,9 @@ from types import TracebackType
 from typing import Any, Final, Self
 
 from core import Holding, WriteMcpEndpoint, to_iso
-from core.models import (
+from core.models import FlagChange, OpenedPullRequest
+from mcp_transport import Asking, LostAfterSending, McpClient, McpToolError
+from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -17,11 +19,9 @@ from core.models import (
     ChangeRefused,
     DeploymentRestored,
     DeploymentRollbackUndo,
-    FlagChange,
     FlagUndo,
     Made,
     NotMade,
-    OpenedPullRequest,
     OutcomeUnknown,
     Planned,
     ReplicaUndo,
@@ -30,14 +30,13 @@ from core.models import (
     parse_undo_descriptor,
     with_what_it_left,
 )
-from mcp_transport import Asking, LostAfterSending, McpClient, McpToolError
 from pydantic import TypeAdapter
 
 # One tool answers with a list this module has to build; the other answers with
-# a descriptor the kernel already knows how to read, and `parse_undo_descriptor`
-# is passed as it stands. A union decides which member a stored object is, and
-# that decision has one door - reading it a second way here would be a second
-# place for it to be decided differently.
+# a descriptor `mitigation_contract` already knows how to read, and
+# `parse_undo_descriptor` is passed as it stands. A union decides which member a
+# stored object is, and that decision has one door - reading it a second way
+# here would be a second place for it to be decided differently.
 _FLAG_CHANGES: Final = TypeAdapter(list[FlagChange])
 
 # Whether anybody else changed a flag, answered as a yes, a no, or

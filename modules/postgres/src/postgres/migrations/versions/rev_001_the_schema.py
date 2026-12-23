@@ -34,15 +34,7 @@ from typing import Final
 
 from alembic import op
 from core import RUN_LOST_SQLSTATE
-from core.models import (
-    ALERT_FIRING,
-    CHAT_THREAD,
-    NOTIFICATION_KEY,
-    ON_CALL_INCIDENT,
-    ActionProgress,
-    RunState,
-    Undone,
-)
+from core.models import ALERT_FIRING, CHAT_THREAD, NOTIFICATION_KEY, ON_CALL_INCIDENT, RunState
 from postgres.fencing import A_WORKER, THE_FENCE
 from postgres.roles import ProcessRole
 
@@ -1185,13 +1177,23 @@ _A_PLACEHOLDER: Final = re.compile(r"@@[A-Z_]+@@")
 # exactly which members are in it: a member added to the enum joins a list only
 # by being named here.
 #
+# The words of an action's progress and of its putting back are
+# `mitigation_contract`'s (`ActionProgress`, `Undone`), and spelled out here
+# rather than imported, since the schema knows only the kernel. The incident
+# record's suite ties each word to its member, through what a claim on the
+# subject finds and what the table refuses.
+#
 # How far an action of a kind with no way back has got while it is still in
 # flight, and so open on its subject.
-_CHANGE_IN_FLIGHT: Final = (ActionProgress.CLAIMED, ActionProgress.PERFORMED)
+_CHANGE_IN_FLIGHT: Final = ("claimed", "performed")
 # What putting a change back did that leaves nothing of Argus's standing on its
 # subject. `left-standing` and `not-established` are not among them: a change
 # left standing still holds its subject, and so does one nobody could read back.
-_NO_LONGER_STANDING: Final = (Undone.RESTORED, Undone.LEFT_AS_FOUND, Undone.NO_UNDO_WAS_OWED)
+_NO_LONGER_STANDING: Final = ("restored", "left-as-found", "no-undo-was-owed")
+# An attempt that ended before the action itself was done, and a change made
+# that owes its put-back.
+_NOT_PERFORMED: Final = "not-performed"
+_PUTTING_BACK: Final = "putting-back"
 # The kinds of name several incidents may hold at once.
 _NAMES_SHARED_BY_INCIDENTS: Final = (NOTIFICATION_KEY, ON_CALL_INCIDENT, ALERT_FIRING)
 
@@ -1199,8 +1201,8 @@ _NAMES_SHARED_BY_INCIDENTS: Final = (NOTIFICATION_KEY, ON_CALL_INCIDENT, ALERT_F
 _DDL: Final = _spliced(_DDL_AS_WRITTEN, {
     "@@CHANGE_IN_FLIGHT@@": _as_sql_list(_CHANGE_IN_FLIGHT),
     "@@NO_LONGER_STANDING@@": _as_sql_list(_NO_LONGER_STANDING),
-    "@@NOT_PERFORMED@@": _as_sql_literal(ActionProgress.NOT_PERFORMED),
-    "@@PUTTING_BACK@@": _as_sql_literal(ActionProgress.PUTTING_BACK),
+    "@@NOT_PERFORMED@@": _as_sql_literal(_NOT_PERFORMED),
+    "@@PUTTING_BACK@@": _as_sql_literal(_PUTTING_BACK),
     "@@NAMES_SHARED_BY_INCIDENTS@@": _as_sql_list(_NAMES_SHARED_BY_INCIDENTS),
     "@@CHAT_THREAD@@": _as_sql_literal(CHAT_THREAD)
 })

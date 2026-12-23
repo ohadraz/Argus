@@ -20,7 +20,6 @@ from collections.abc import Callable
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, calling, one_record_was_logged
-from core.models import Verdict
 from core.telemetry import ARGUS_INCIDENT_ID
 from core.vector_store import VectorSearch
 from incident_memory.delivering import deliver_on, holding_the_delivery
@@ -28,6 +27,7 @@ from incident_memory.filing import file, get_undelivered
 from incident_memory.keeping import Keeper
 from incident_memory.recalling import recalling_from
 from incident_memory.records import RememberedIncident
+from mitigation_contract import Verdict
 from postgres import connect_from_env
 from vector_store_qdrant.indexing import QdrantIndex
 

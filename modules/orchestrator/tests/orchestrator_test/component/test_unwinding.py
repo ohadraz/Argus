@@ -14,18 +14,18 @@ from collections.abc import Sequence
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
-from core.models import (
+from core.models import Alert
+from incident_events import ChangeUndone, IncidentEvent, Publisher
+from incident_record import events_into_connection
+from incident_record.repository import events, hypotheses, incidents, taken_actions
+from mitigation_contract import (
     REVERT_FEATURE_FLAG,
-    Alert,
     FlagUndo,
     TakenAction,
     Undone,
     UnreadableAction,
     Verdict,
 )
-from incident_events import ChangeUndone, IncidentEvent, Publisher
-from incident_record import events_into_connection
-from incident_record.repository import events, hypotheses, incidents, taken_actions
 from orchestrator.unwinding import taken_actions_from, undone_recorded_through
 from postgres import connect_from_env
 

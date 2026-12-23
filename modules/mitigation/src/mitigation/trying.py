@@ -18,23 +18,21 @@ from typing import Any, Protocol, TypeIs, assert_never
 
 from anomaly import AnomalyThresholds
 from core import said_in_its_words, sleep_on_the_clock, utc_now, was_lost
-from core.autonomy import Admitted
-from core.models import (
+from core.models import AlertRuleStanding, MetricBucket
+from core.replay import Replay, receipted
+from core.still_wanted import StillWanted, wanted_throughout
+from incident_events import Publisher, nobody
+from mitigation_contract import (
     ActionType,
-    AlertRuleStanding,
     ChangeRefusalKind,
     ChangeRefused,
     Made,
-    MetricBucket,
     NotMade,
     OutcomeUnknown,
     Planned,
     UndoDescriptor,
     changes_something_persistent,
 )
-from core.replay import Replay, receipted
-from core.still_wanted import StillWanted, wanted_throughout
-from incident_events import Publisher, nobody
 
 from mitigation.actions import (
     Action,
@@ -43,6 +41,7 @@ from mitigation.actions import (
     Undone,
     Verdict,
 )
+from mitigation.autonomy import Admitted
 from mitigation.kinds import (
     KindOf,
     Performed,
@@ -194,7 +193,7 @@ def take_action(admitted: Admitted[Action],
     (spec §7.3).
 
     `admitted` rather than an action, and that is the whole of §13's gate as far
-    as this function is concerned. Only `core.autonomy.admit` builds one, so an
+    as this function is concerned. Only `mitigation.autonomy.admit` builds one, so an
     action reaching the write here was put to the declared set and to the
     estate's register first - by whoever called, however they came to call. A
     bare `Action` does not type-check, and an `Admitted` nobody admitted cannot
@@ -325,7 +324,7 @@ def take_action(admitted: Admitted[Action],
     # The type says so already; this says so to a caller nothing type-checked,
     # before anything is written.
     if not isinstance(admitted, Admitted):
-        raise TypeError("only an admitted action is taken - ask core.autonomy.admit")
+        raise TypeError("only an admitted action is taken - ask mitigation.autonomy.admit")
 
     if replay is not None:
         writes = receipted_writes(writes, replay)

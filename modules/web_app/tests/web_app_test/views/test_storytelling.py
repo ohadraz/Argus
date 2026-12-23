@@ -27,7 +27,6 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id, to_iso
 from core.models import (
-    REVERT_FEATURE_FLAG,
     Alert,
     ChangeEvent,
     ChangeKind,
@@ -56,6 +55,7 @@ from incident_events import (
     RecoveryChecked,
     StatusChanged,
 )
+from mitigation_contract import REVERT_FEATURE_FLAG
 from narration import short_form
 from postmortem_rendering import Role, Run
 from web_app.views.storytelling import LiveIncident, Story, build_live_incident, build_story

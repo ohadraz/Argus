@@ -213,6 +213,7 @@ root_packages = [
     "message_intent",
     "metrics_source",
     "mitigation",
+    "mitigation_contract",
     "narration",
     "oncall_source",
     "orchestrator",
@@ -273,40 +274,60 @@ forbidden_modules = ["*"]
 # `incident_record` contract below writes its own.
 
 [[tool.importlinter.contracts]]
-name = "incident_events is what Argus says about its work and knows only the kernel"
+name = "incident_events is what Argus says about its work and knows only the kernel and the actions"
 type = "forbidden"
 source_modules = ["incident_events"]
 forbidden_modules = ["*"]
 # Every part of Argus that narrates installs this, and so does every reader of
 # the story - the record, the page, the thread - so whatever it imports all of
-# them install. The kernel, for the values an event carries, and nothing else:
-# an agent here would be an agent the page installed to tell a story. Which of
-# the kernel's modules it may reach is the front-door contract's to say.
+# them install. The kernel and the actions, for the values an event
+# carries, and nothing else: an agent here would be an agent the page installed
+# to tell a story. Which of the kernel's modules it may reach is the front-door
+# contract's to say.
 ignore_imports = [
     "incident_events.** -> core",
     "incident_events.** -> core.**",
+    "incident_events.** -> mitigation_contract",
 ]
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "postmortem_contract is what a postmortem says and knows only the kernel"
+name = "postmortem_contract is what a postmortem says and knows only the kernel and the actions"
 type = "forbidden"
 source_modules = ["postmortem_contract"]
 forbidden_modules = ["*"]
 # The writer that produces a postmortem installs this, and so does every reader
 # of one - the record, the walk, the renderers, the page - so whatever it
-# imports all of them install. The kernel, for the values a section names, and
-# nothing else: the writer here would be an agent the page installed to show a
-# document. Which of the kernel's modules it may reach is the front-door
-# contract's to say.
+# imports all of them install. The kernel and the actions, for the
+# values a section names - a verdict, a refusal - and nothing else: the writer
+# here would be an agent the page installed to show a document. Which of the
+# kernel's modules it may reach is the front-door contract's to say.
 ignore_imports = [
     "postmortem_contract.** -> core",
     "postmortem_contract.** -> core.**",
+    "postmortem_contract.** -> mitigation_contract",
 ]
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "incident_record knows only the kernel, the events, the postmortem and the database"
+name = "mitigation_contract is what Argus does to a service and knows only the kernel"
+type = "forbidden"
+source_modules = ["mitigation_contract"]
+forbidden_modules = ["*"]
+# The walk, the Mitigator, the write tier and its adapters, the record, the
+# memory, the events and every reader of an incident install this, so whatever
+# it imports all of them install. The kernel, for the values an action carries,
+# and nothing else: the Mitigator here would be an agent the page installed to
+# say what was done. Which of the kernel's modules it may reach is the
+# front-door contract's to say.
+ignore_imports = [
+    "mitigation_contract.** -> core",
+    "mitigation_contract.** -> core.**",
+]
+unmatched_ignore_imports_alerting = "warn"
+
+[[tool.importlinter.contracts]]
+name = "incident_record knows only the kernel, the events, the actions, the postmortem and the database"
 type = "forbidden"
 source_modules = ["incident_record"]
 forbidden_modules = ["*"]
@@ -315,6 +336,8 @@ ignore_imports = [
     "incident_record.** -> core.**",
     # What Argus said about its work, which the record keeps and reads back.
     "incident_record.** -> incident_events",
+    # What Argus did to a service, which the record keeps and reads back.
+    "incident_record.** -> mitigation_contract",
     # The postmortem and its synopsis as written, which the record keeps and
     # reads back - the shape, never the writer.
     "incident_record.** -> postmortem_contract",
@@ -410,10 +433,6 @@ allow_indirect_imports = true
 # The kernel reaching into itself is the first allowance: `config` names
 # `models.code_search`, and a package that had to go through its own front door
 # would import itself while still importing.
-#
-# Some doors are narrower than the rest: the allowance names the modules that
-# may go through it, and reaching past it is a broken contract here. The
-# autonomy policy, at the end of the list, is the one.
 ignore_imports = [
     "core.** -> core.**",
     "** -> core.models",
@@ -441,17 +460,25 @@ ignore_imports = [
     # that stores a model's dump - the incident record and the memory alike -
     # reads it back through this.
     "** -> core.stored",
-    # The autonomy policy (spec §13), and narrow for a reason of its own: the
-    # walk asks it, and the Mitigator names the admission its
-    # write accepts. Nobody else has any business with it. A door opens the
-    # whole module, so this one would let the Mitigator call `admit` as well -
-    # and `admit` judges reach by what its caller hands it. The layering script
-    # holds that half: outside the walk, the worker's root and the kernel,
-    # nothing names `admit`. The worker's root is here because it hands the
-    # walk the policy's `admit` for the gate to ask, and it never calls it.
-    "orchestrator.** -> core.autonomy",
-    "mitigation.** -> core.autonomy",
-    "apps.worker.** -> core.autonomy",
+]
+unmatched_ignore_imports_alerting = "warn"
+
+[[tool.importlinter.contracts]]
+name = "only the walk, the worker's root and the Mitigator reach the autonomy policy"
+type = "forbidden"
+# The autonomy policy (spec §13): the walk asks it, and the Mitigator names the
+# admission its write accepts. Nobody else has any business with it. Allowing a
+# module opens the whole of it, so this would let the Mitigator call `admit` as
+# well - and `admit` judges reach by what its caller hands it. The layering
+# script holds that half: outside the walk, the worker's root and the policy
+# itself, nothing names `admit`. The worker's root is here because it hands the
+# walk the policy's `admit` for the gate to ask, and it never calls it.
+source_modules = ["*"]
+forbidden_modules = ["mitigation.autonomy"]
+ignore_imports = [
+    "orchestrator.** -> mitigation.autonomy",
+    "mitigation.** -> mitigation.autonomy",
+    "apps.worker.** -> mitigation.autonomy",
 ]
 unmatched_ignore_imports_alerting = "warn"
 
@@ -460,9 +487,9 @@ name = "incident_memory holds records rather than reading the incident record"
 type = "forbidden"
 source_modules = ["incident_memory"]
 forbidden_modules = ["*"]
-# The kernel and nothing else - in particular not `incident_record`. What a
-# past incident tried is composed from actions handed to it, the way
-# `narration` renders events handed to it: the walk already holds a
+# The kernel and the actions, and nothing else - in particular not
+# `incident_record`. What a past incident tried is composed from actions handed
+# to it, the way `narration` renders events handed to it: the walk already holds a
 # repository, and a second module opening its own connection to the same rows
 # would put the question of which incident's actions these are in two places.
 # The rows this module does own - the records filed for memory - are its own
@@ -476,6 +503,7 @@ forbidden_modules = ["*"]
 # of work handed in, and the driver beneath it for `filing` alone.
 ignore_imports = [
     "incident_memory.** -> core.**",
+    "incident_memory.** -> mitigation_contract",
     "incident_memory.** -> postgres",
     "incident_memory.filing -> postgres.driver",
 ]
@@ -564,6 +592,8 @@ ignore_imports = [
     "web_app.** -> core.**",
     # The incident's events, which the page tells its story from.
     "web_app.** -> incident_events",
+    # What Argus did to a service, which the page tells of.
+    "web_app.** -> mitigation_contract",
     # The postmortem's words for a candidate that was never tried, which the
     # page says it in too.
     "web_app.** -> postmortem_contract",
@@ -693,7 +723,7 @@ forbidden_modules = ["cache_store"]
 [[tool.importlinter.contracts]]
 name = "a change's refusal is decided on in the domain's words, never the wire's"
 type = "forbidden"
-# A write tool refuses with `core.models.ChangeRefused`, and the write tier's
+# A write tool refuses with `mitigation_contract.ChangeRefused`, and the write tier's
 # client raises the same refusal on the other side of the call: the Mitigator,
 # the walk, the tools that make a change and the deployment platform's adapter,
 # which makes the platform's, decide on what was refused, never on how the
@@ -761,7 +791,8 @@ type = "independence"
 # The five delegates of the multi-agent system, and the Intent Reader, which no walk
 # delegates to but which is a part of Argus all the same. What they share is the
 # kernel, the agent runtime, the incident record, the events they say
-# (`incident_events`) and how a window of minutes is read (`anomaly`), and
+# (`incident_events`), what an action is (`mitigation_contract`) and how a
+# window of minutes is read (`anomaly`), and
 # anything two of them both need belongs there - which is the rule `CLAUDE.md`
 # has stated all along and nothing enforced, so the first agent-to-agent edge
 # arrived and no build failed. A human found it in review.

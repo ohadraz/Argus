@@ -18,7 +18,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
-from core.models import FlagChange, FlagState, FlagUndo
+from core.models import FlagChange
+from mitigation_contract import FlagState, FlagUndo
 
 
 class FlagProviderReads(Protocol):

@@ -46,13 +46,13 @@ under neutral names, and is said unless it is listed with why. Said and not
 refused until a run of CI has shown what it finds.
 
 And it holds who may make an admission, which import-linter cannot say either.
-The Mitigator imports the autonomy policy (`core.autonomy`) because its write
-accepts only an `Admitted`, and import-linter allows a module or forbids it -
-it cannot allow the type and forbid `admit` beside it. A Mitigator that could
-call `admit` could hand it any reach it liked, and admit any declared kind
-anywhere; so outside the walk, the worker's root that binds the walk, and the
-kernel, nothing names `admit`, imports everything from the policy, or reaches a
-private name of it.
+The Mitigator's write names the autonomy policy (`mitigation.autonomy`)
+because it accepts only an `Admitted`, and import-linter allows a module or
+forbids it - it cannot allow the type and forbid `admit` beside it. A Mitigator
+that could call `admit` could hand it any reach it liked, and admit any
+declared kind anywhere; so outside the walk, the worker's root that binds the
+walk, and the policy itself, nothing names `admit`, imports everything from the
+policy, or reaches a private name of it.
 
 And it holds the read tier to its reads, for the same reason. Each adapter with
 two tiers writes its read side and its write side - the class that writes, and
@@ -203,17 +203,17 @@ THE_KERNEL_S_DEPENDENCIES = frozenset({"pydantic", "pydantic-settings"})
 THE_KERNELS_OWN_SUITE = "modules/core/tests"
 
 # The autonomy policy, and the one name in it that makes an admission.
-AUTONOMY = "core.autonomy"
+AUTONOMY = "mitigation.autonomy"
 ADMIT = "admit"
 
 # Who may make one: the walk, whose gate and mitigation node ask the policy; the
 # worker's root, which binds the policy into what the walk is handed; and the
-# kernel, where it is written. Each is a package and everything under it.
+# policy, where it is written. Each is a module and everything under it.
 # Everybody else may name `Admitted` - the Mitigator's write accepts nothing
 # else - and never `admit`, since `admit` takes the reach it judges by from its
 # caller: a Mitigator that called it with the address its own action names
 # would admit that action wherever it was aimed.
-WHO_MAY_ADMIT = frozenset({"orchestrator", "apps.worker", KERNEL})
+WHO_MAY_ADMIT = frozenset({"orchestrator", "apps.worker", AUTONOMY})
 
 # Each adapter's write side - the class that writes, and the settings holding the
 # credential that does - by the module it is spelled from. Written beside the
@@ -428,7 +428,7 @@ SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, tuple[frozenset[str], str]]] = {
                          "Kubernetes's nouns for where a workload runs - the pod, its node "
                          "and when it was created - which Argo CD only relays")
     },
-    "core.models.undo_descriptor": {
+    "mitigation_contract.undo_descriptor": {
         "DeploymentRef": (frozenset({"id", "revision"}),
                           "the platform's own id for a deployment, opaque past its adapter, "
                           "and the revision it applied - what any deployment platform names "
@@ -532,7 +532,7 @@ def _the_front_doors() -> dict[str, set[str]]:
     refused an import the source tree is allowed.
 
     Two shapes. `** -> core.models` is a door anything may use.
-    `mitigation.** -> core.autonomy` is one only the modules it names may, and a
+    `<package>.** -> core.<module>` is one only the modules it names may, and a
     suite is held to its own module's allowance as its source is: a door is
     narrowed for what reaching it would let a module do, and a test of that
     module can do it as well.
@@ -1050,14 +1050,15 @@ def _no_repository_commits() -> None:
 
 
 def the_admissions_made_outside_the_walk(sources: Mapping[str, str]) -> list[tuple[str, int]]:
-    """Every place a module outside the walk, the worker's root and the kernel
+    """Every place a module outside the walk, the worker's root and the policy
     reaches `admit`, as the module and the line.
 
     `sources` is each module's source, keyed by its dotted name - which is what
     says whose it is. Reaching is any spelling that gets `admit` called: importing
     it from the policy under any name, importing everything from it, or naming it
     as an attribute of the policy however the policy was bound - `import
-    core.autonomy`, `import core.autonomy as x`, `from core import autonomy`. A
+    mitigation.autonomy`, `import mitigation.autonomy as x`, `from mitigation
+    import autonomy`. A
     private name of the policy counts too, since the key is how an admission is
     built without `admit`. Every import is walked, deferred ones included, as
     the front-door rule walks them.
@@ -1068,7 +1069,7 @@ def the_admissions_made_outside_the_walk(sources: Mapping[str, str]) -> list[tup
         (module, lineno)
         for module, source in sources.items()
         if not _is_within(module, WHO_MAY_ADMIT)
-        for lineno in _the_admissions_in(source)
+        for lineno in _the_admissions_in(source, module)
     )
 
 
@@ -1096,40 +1097,47 @@ def _the_dotted_name_of(node: ast.expr) -> str | None:
     return None
 
 
-def _the_admissions_in(source: str) -> list[int]:
-    """The line of every place this source reaches `admit`."""
+def _the_admissions_in(source: str, importer: str) -> list[int]:
+    """The line of every place this source reaches `admit`.
+
+    `importer` is the source's dotted name, against which a relative import is
+    resolved: the policy lives inside the one package this rule exists to stop,
+    so `from .autonomy import admit` reaches it as surely as the absolute
+    spelling does."""
     try:
         tree = ast.parse(source)
     except SyntaxError:
         return []  # not this guard's complaint; ruff and mypy both say so first
 
-    kernel, _, policy = AUTONOMY.rpartition(".")
+    package, _, policy = AUTONOMY.rpartition(".")
     # The names the policy module itself is bound to here.
     bound: set[str] = set()
     lines: list[int] = []
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and not node.level:
-            if node.module == AUTONOMY:
+        if isinstance(node, ast.ImportFrom):
+            imported = _the_module_imported_by(node, importer)
+
+            if imported == AUTONOMY:
                 lines.extend(node.lineno for alias in node.names
                              if _makes_an_admission(alias.name))
-            elif node.module == kernel:
+            elif imported == package:
                 bound.update(alias.asname or alias.name for alias in node.names
                              if alias.name == policy)
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.asname is not None:
-                    # `import core.autonomy as x` binds the policy to `x`, and
-                    # `import core as x` the kernel; `import core.models as x`
-                    # binds neither.
+                    # `import mitigation.autonomy as x` binds the policy to
+                    # `x`, and `import mitigation as x` its package; `import
+                    # mitigation.kinds as x` binds neither.
                     if alias.name == AUTONOMY:
                         bound.add(alias.asname)
-                    elif alias.name == kernel:
+                    elif alias.name == package:
                         bound.add(f"{alias.asname}.{policy}")
-                elif alias.name == kernel or alias.name.startswith(f"{kernel}."):
-                    # Any `import core...` without `as` binds `core` itself, so
-                    # `core.autonomy` is reachable through it - `import
-                    # core.models` included, once anything has loaded the policy.
+                elif alias.name == package or alias.name.startswith(f"{package}."):
+                    # Any `import mitigation...` without `as` binds `mitigation`
+                    # itself, so the policy is reachable through it - `import
+                    # mitigation.kinds` included, once anything has loaded it.
                     bound.add(AUTONOMY)
 
     lines.extend(
@@ -1162,13 +1170,18 @@ def the_write_sides_named_outside_the_write_tier(
         for module, source in sources.items()
         for home, write_side in THE_WRITE_SIDES.items()
         if not _is_within(module, WHO_MAY_WRITE | {home})
-        for lineno in _the_names_reached_in(source, home, write_side)
+        for lineno in _the_names_reached_in(source, module, home, write_side)
     )
 
 
-def _the_names_reached_in(source: str, home: str, names: frozenset[str]) -> list[int]:
+def _the_names_reached_in(source: str, importer: str, home: str,
+                          names: frozenset[str]) -> list[int]:
     """The line of every place this source reaches one of `names` of `home`,
-    or of a module beneath it."""
+    or of a module beneath it.
+
+    `importer` is the source's dotted name, against which a relative import is
+    resolved: a sibling of the adapter in its own package reaches the write side
+    with `from .github import GitHub` as surely as with the absolute spelling."""
     try:
         tree = ast.parse(source)
     except SyntaxError:
@@ -1181,8 +1194,10 @@ def _the_names_reached_in(source: str, home: str, names: frozenset[str]) -> list
     lines: list[int] = []
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and not node.level and node.module is not None:
-            if _is_within(node.module, [home]):
+        if isinstance(node, ast.ImportFrom):
+            imported = _the_module_imported_by(node, importer)
+
+            if _is_within(imported, [home]):
                 for alias in node.names:
                     if alias.name in names or alias.name == "*":
                         lines.append(node.lineno)
@@ -1192,7 +1207,7 @@ def _the_names_reached_in(source: str, home: str, names: frozenset[str]) -> list
                         bound.add(alias.asname or alias.name)
             else:
                 bound.update(alias.asname or alias.name for alias in node.names
-                             if _is_within(f"{node.module}.{alias.name}", [home]))
+                             if _is_within(f"{imported}.{alias.name}", [home]))
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.asname is not None:
@@ -1231,7 +1246,7 @@ def _the_shipped_modules() -> dict[str, Path]:
 
 
 def _only_the_walk_admits() -> None:
-    """Refuses a module outside the walk, the worker's root and the kernel that
+    """Refuses a module outside the walk, the worker's root and the policy that
     can make an admission."""
     modules = _the_shipped_modules()
     reached = the_admissions_made_outside_the_walk(

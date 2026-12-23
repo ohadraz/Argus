@@ -12,16 +12,7 @@ from functools import partial
 from typing import Any, Final
 
 from core import was_lost
-from core.autonomy import Admitted
-from core.models import (
-    Action,
-    ActionProgress,
-    AlarmClaim,
-    Planned,
-    UndoDescriptor,
-    the_actions_through,
-    the_kind,
-)
+from core.models import AlarmClaim
 from core.replay import Replay
 from incident_events import (
     ActionTaken,
@@ -34,6 +25,15 @@ from incident_record import IsStillWanted
 from mitigation import (
     Outcome,
     Verdict,
+)
+from mitigation.autonomy import Admitted
+from mitigation_contract import (
+    Action,
+    ActionProgress,
+    Planned,
+    UndoDescriptor,
+    the_actions_through,
+    the_kind,
 )
 
 from orchestrator.walk.deltas import Narration, StateDelta

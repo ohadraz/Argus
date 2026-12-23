@@ -20,8 +20,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 from core import to_iso
-from core.models import FlagChange, FlagState, FlagUndo
+from core.models import FlagChange
 from flag_provider import FlagProviderUnavailable, FlagWriteFailed
+from mitigation_contract import FlagState, FlagUndo
 
 from flag_provider_double.state import ProviderState, RecordedToggle
 

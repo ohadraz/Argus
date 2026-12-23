@@ -10,14 +10,29 @@ from __future__ import annotations
 
 from typing import ClassVar, Literal
 
-from core.models import (
-    ActionIdentity,
-    ActionType,
-    RecalledIncident,
-)
-from pydantic import Field
+from mitigation_contract import ActionIdentity, ActionType, WhatWasTried
+from pydantic import BaseModel, Field
 
 from incident_events.event import Event
+
+
+class RecalledIncident(BaseModel):
+    """An earlier incident memory found, and what it had tried when it was
+    read.
+
+    What it tried rather than what it was about: a recall that names an
+    incident and says nothing of it sends a reader off to look it up, and the
+    thing they would find there - an action, and whether it helped - is what
+    this incident can use.
+
+    `tried` may be empty in the type. A record is filed only for an incident
+    that tried something, but the line saying a recall is read back from rows
+    wherever a timeline is rendered, and a row is no place to find that rule
+    broken.
+    """
+
+    incident_id: str
+    tried: list[WhatWasTried]
 
 
 class SimilarIncidentsRecalled(Event):

@@ -39,7 +39,8 @@ from argus_testkit import (
     Scenario,
     attempting,
 )
-from core.autonomy import (
+from core.models import Ownership, ServiceDependency
+from mitigation.autonomy import (
     GENERIC_MITIGATIONS,
     Admitted,
     AdmittedMitigations,
@@ -47,7 +48,7 @@ from core.autonomy import (
     is_a_generic_mitigation,
     is_within_reach,
 )
-from core.models import (
+from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
     PIN_AUTOSCALER,
     PIN_TO_ACCELERATOR,
@@ -60,7 +61,6 @@ from core.models import (
     DiscardCacheEntries,
     FlagUndo,
     Leaves,
-    Ownership,
     PinAutoscaler,
     PinToAccelerator,
     Refusal,
@@ -68,7 +68,6 @@ from core.models import (
     RevertFeatureFlag,
     RollBackDeployment,
     ScaleOut,
-    ServiceDependency,
     the_kind,
 )
 
@@ -475,10 +474,10 @@ def test_the_declared_set_holds_no_kind_whose_change_is_irreversible() -> None:
     # Membership admits an action, but a kind that loses something for good is
     # a person's to approve, and a declared set that came to hold one would be
     # a guardrail removed by an edit nobody had to defend - so it fails the
-    # build here. Asked of the kernel's own account of each kind, kept with the
-    # kind rather than with the set: putting a kind in the set and saying what
-    # its change does are two lines in two places, and the second is read by
-    # every account of the incident, which is what keeps it honest.
+    # build here. Asked of `mitigation_contract`'s own account of each kind,
+    # kept with the kind rather than with the set: putting a kind in the set and
+    # saying what its change does are two lines in two places, and the second is
+    # read by every account of the incident, which is what keeps it honest.
     Scenario() \
         .given(GENERIC_MITIGATIONS) \
         .when(lambda: {kind: the_kind(kind).leaves for kind in GENERIC_MITIGATIONS}) \

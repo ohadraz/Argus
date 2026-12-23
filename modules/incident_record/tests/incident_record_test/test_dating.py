@@ -13,9 +13,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import new_id
-from core.models import ActionProgress, FlagUndo, TakenAction, Verdict
 from incident_events import ActionTaken, IncidentEvent, VerdictReached
 from incident_record import when_it_was_taken
+from mitigation_contract import ActionProgress, FlagUndo, TakenAction, Verdict
 
 SOME_CLAIM = datetime(2026, 10, 26, 18, 4, 48, 597000, tzinfo=UTC)
 SOME_INCIDENT = new_id()

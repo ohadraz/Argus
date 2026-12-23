@@ -59,7 +59,6 @@ from urllib.parse import urlsplit
 import httpx2
 import uvicorn
 from core import Holding, RunLost, said_in_its_words, said_with_its_type
-from core.models import ChangeRefusal, ChangeRefusalKind, ChangeRefused
 from core.telemetry import (
     ERROR_TYPE,
     GEN_AI_EXECUTE_TOOL_OPERATION,
@@ -87,6 +86,7 @@ from mcp.types import (
     TextContent,
     Tool,
 )
+from mitigation_contract import ChangeRefusal, ChangeRefusalKind, ChangeRefused
 from opentelemetry import context, metrics, propagate, trace
 from opentelemetry.metrics import Meter
 from opentelemetry.trace import Span, SpanKind, Status, StatusCode, Tracer
@@ -185,7 +185,7 @@ FENCE_META_KEY: Final = "argus/fence"
 ACTION_META_KEY: Final = "argus/action"
 
 # Where in an error result's structured content a write tool's refusal
-# (`core.models.ChangeRefusal`) is said, written by the server's catch
+# (`mitigation_contract.ChangeRefusal`) is said, written by the server's catch
 # (`TracedMCPServer`) and read by the client's (`McpClient`) - beside the words
 # rather than inside them, so nothing finds it by reading substrings. Prefixed
 # with the project's name, as MCP asks of a key that is not its own.
@@ -199,7 +199,7 @@ class McpToolError(RuntimeError):
     said no has been reached, and a second session would carry the same answer.
     Every other failure means the connection, not the answer.
 
-    `refusal` is the refusal the tool answered with (`core.models.ChangeRefusal`),
+    `refusal` is the refusal the tool answered with (`mitigation_contract.ChangeRefusal`),
     whole - which it was, what the refused call left behind, whether that is all
     of it - or `None` for a tool that failed without one, which said nothing
     about the estate. Read here only for what the retry turns on; what a refusal

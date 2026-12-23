@@ -10,7 +10,8 @@ each ask is put on the wire is the client's.
 from __future__ import annotations
 
 import httpx2
-from core.models import (
+from core.models import PodPlacement, RolloutProgress
+from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -22,9 +23,7 @@ from core.models import (
     Made,
     NotMade,
     Planned,
-    PodPlacement,
     ReplicaUndo,
-    RolloutProgress,
 )
 
 from deployment_platform.argocd import accelerators, pinning, rolling_back, scaling

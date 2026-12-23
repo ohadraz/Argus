@@ -20,22 +20,19 @@ from datetime import UTC, datetime
 
 from core import new_id
 from core.embedding import Embedder
-from core.models import (
-    REVERT_FEATURE_FLAG,
-    ActionIdentity,
-    ActionType,
-    Alert,
-    Evidence,
-    FailureMode,
-    Hypothesis,
-    TakenAction,
-    Verdict,
-    WhatWasTried,
-)
+from core.models import Alert, Evidence, FailureMode, Hypothesis
 from core.vector_store import VectorIndex
 from incident_memory.filing import file
 from incident_memory.keeping import Keeper, kept_in
 from incident_memory.records import RememberedIncident
+from mitigation_contract import (
+    REVERT_FEATURE_FLAG,
+    ActionIdentity,
+    ActionType,
+    TakenAction,
+    Verdict,
+    WhatWasTried,
+)
 from postgres import connect_from_env
 
 SOME_INCIDENT = "0f5c4d6e-3a1b-4c2d-8e9f-1a2b3c4d5e6f"

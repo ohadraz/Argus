@@ -22,16 +22,9 @@ from typing import Any, Final
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import Fence, Holding, WriteMcpEndpoint, get_settings, utc_now
-from core.models import (
-    Alert,
-    ChangeRefusalKind,
-    ChangeRefused,
-    FlagUndo,
-    Made,
-    NotMade,
-    Planned,
-)
+from core.models import Alert
 from incident_record.repository import incidents, runs
+from mitigation_contract import ChangeRefusalKind, ChangeRefused, FlagUndo, Made, NotMade, Planned
 from postgres import connect_from_env
 from write_mcp_client import WriteTier, write_mcp
 

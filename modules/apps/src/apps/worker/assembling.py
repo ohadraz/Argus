@@ -27,7 +27,6 @@ from agent_runtime import ModelProvider, build_llm_client, conversations_through
 from anomaly import AnomalyThresholds
 from codefix_agent import FixSettings, explanation_judge_over, fixes_over
 from core import Holding, Settings, SettingsSlice
-from core.autonomy import admit
 from core.embedding import collection_for
 from core.models import DEFAULT_MAX_OUTPUT_TOKENS
 from core.vector_store import VectorSearch
@@ -62,6 +61,7 @@ from mitigation import (
     watch_what_was_performed,
     whether_it_was_made,
 )
+from mitigation.autonomy import admit
 from oncall_source.pagerduty_adapter import pagerduty_from
 from oncall_source.pagerduty_settings import PagerDutySettings
 from orchestrator.first_told import waiting_to_have_told

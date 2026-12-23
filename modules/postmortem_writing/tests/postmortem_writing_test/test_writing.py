@@ -45,9 +45,9 @@ from core.models import (
     FileAsItRan,
     OpenedPullRequest,
     Standing,
-    Verdict,
     Weighing,
 )
+from mitigation_contract import Verdict
 from postmortem_contract import (
     ActionItem,
     ActionItemStatus,

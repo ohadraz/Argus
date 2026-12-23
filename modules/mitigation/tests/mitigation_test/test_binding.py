@@ -23,9 +23,9 @@ from unittest.mock import Mock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario
-from core.models import AcceleratorPinUndo, DeploymentRef, DeploymentRollbackUndo, FlagUndo
 from mcp_transport import McpClient
 from mitigation import an_undo_over
+from mitigation_contract import AcceleratorPinUndo, DeploymentRef, DeploymentRollbackUndo, FlagUndo
 from write_mcp_client import WriteTier
 
 RESTORE_CONFIGURATION_TOOL = "restore_deployment"

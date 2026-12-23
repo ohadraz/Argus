@@ -50,7 +50,6 @@ from core import new_id, to_iso, utc_now
 from core.models import (
     CHAT_RESOLUTION_OFFER,
     CHAT_THREAD,
-    REVERT_FEATURE_FLAG,
     Alert,
     ChangeEvent,
     ChangeKind,
@@ -84,6 +83,7 @@ from incident_events import (
     WithdrawalOffered,
 )
 from incident_record.repository import events, incidents, postmortems, references, synopses
+from mitigation_contract import REVERT_FEATURE_FLAG
 from narration import NarrationLine, a_narration_line
 from postgres import connect_from_env
 from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument

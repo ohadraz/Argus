@@ -16,16 +16,7 @@ from agent_runtime import RETRIEVED_TAG, fenced
 from argus_testkit import Assertion, Scenario, all_of
 from core import parse_iso, to_iso, to_iso_minute
 from core.models import (
-    DISCARD_CACHE_ENTRIES,
-    PIN_AUTOSCALER,
-    PIN_TO_ACCELERATOR,
-    RESTART_SERVICE,
-    REVERT_FEATURE_FLAG,
-    ROLL_BACK_DEPLOYMENT,
-    SCALE_OUT,
-    ActionIdentity,
     AlarmClaim,
-    Attempt,
     EstablishedOnset,
     HowTheMinuteIsKnown,
     MetricBucket,
@@ -40,6 +31,17 @@ from core.models import (
     WorseWhen,
 )
 from investigation_agent.opening import the_opening_message
+from mitigation_contract import (
+    DISCARD_CACHE_ENTRIES,
+    PIN_AUTOSCALER,
+    PIN_TO_ACCELERATOR,
+    RESTART_SERVICE,
+    REVERT_FEATURE_FLAG,
+    ROLL_BACK_DEPLOYMENT,
+    SCALE_OUT,
+    ActionIdentity,
+    Attempt,
+)
 
 from investigation_agent_test.framework.builders.incident import (
     A_STATED_ONSET,

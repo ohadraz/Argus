@@ -26,7 +26,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from core.models.undo_descriptor import UndoDescriptor
+from mitigation_contract.undo_descriptor import UndoDescriptor
 
 
 class ChangeRefusalKind(StrEnum):
@@ -190,7 +190,7 @@ def an_unreachable_platform(platform: str, said: str,
     against it would be confirmed wrongly.
 
     `platform` is said in the words rather than decided on: which platform an
-    action acts through is a property of its kind (`core.models.action`), so a
+    action acts through is a property of its kind (`mitigation_contract.action`), so a
     caller holding the action it just attempted can already say it, and this is
     what a person reads.
     """

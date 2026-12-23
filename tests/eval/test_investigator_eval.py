@@ -13,11 +13,8 @@ from argus_testkit.assertions import Assertion, all_of, at_least
 from argus_testkit.scenario import Scenario
 from core import get_settings, new_id, parse_iso, to_iso
 from core.models import (
-    REVERT_FEATURE_FLAG,
-    ActionIdentity,
     AlarmClaim,
     Alert,
-    Attempt,
     ChangeEvent,
     ChangeKind,
     DeploymentChanges,
@@ -63,6 +60,7 @@ from llm_anthropic import (
     a_notice_channel_for,
     to_tool,
 )
+from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Attempt
 
 from tests.framework.assertions import the_cause_was_identified_as
 from tests.framework.investigating import (

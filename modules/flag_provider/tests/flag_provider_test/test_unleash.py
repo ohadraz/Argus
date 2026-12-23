@@ -48,7 +48,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import AUTHORIZATION_HEADER, to_iso
-from core.models import FlagChange, FlagState, FlagUndo, flag_state_name
+from core.models import FlagChange, flag_state_name
 from flag_provider import FlagProviderUnavailable, FlagWriteFailed
 from flag_provider.unleash import (
     Unleash,
@@ -56,6 +56,7 @@ from flag_provider.unleash import (
     UnleashFrontendSettings,
     UnleashSettings,
 )
+from mitigation_contract import FlagState, FlagUndo
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 DONT_CARE_BASE_URL = "http://flags.invalid"

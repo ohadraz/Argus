@@ -8,7 +8,7 @@ from datetime import timedelta
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import ActionProgress
+from mitigation_contract import ActionProgress
 
 from postmortem_writing_test.framework.builders import STARTED_AT, an_action, an_evidence_bundle
 

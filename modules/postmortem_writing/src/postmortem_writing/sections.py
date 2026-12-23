@@ -20,16 +20,15 @@ from anomaly import the_end_of_the_onset
 from core import parse_iso
 from core.models import (
     WHAT_ENDS_A_FILE,
-    ActionProgress,
     ChangeEvent,
     ChangeKind,
     ChannelReading,
     FileRead,
     OpenedPullRequest,
     ServiceDependency,
-    Verdict,
     the_changed_file_it_names,
 )
+from mitigation_contract import ActionProgress, Verdict
 from narration import (
     A_PERSON,
     THE_PARTS_OF_ARGUS,

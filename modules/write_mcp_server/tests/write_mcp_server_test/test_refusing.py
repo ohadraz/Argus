@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import ChangeRefusal, ChangeRefusalKind
 from mcp_transport import ACTION_META_KEY
+from mitigation_contract import ChangeRefusal, ChangeRefusalKind
 from write_mcp_server.refusing import no_claim_to_compare_with
 
 from write_mcp_server_test.framework.refusals import it_left_behind, its_kind_is

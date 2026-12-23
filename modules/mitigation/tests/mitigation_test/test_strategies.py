@@ -2,7 +2,7 @@
 
 A strategy says what would help. Whether Argus may then do it unasked is a
 different question with a different answer, asked of the closed set in
-`core.autonomy` - so nothing here has an opinion about autonomy, and a strategy
+`mitigation.autonomy` - so nothing here has an opinion about autonomy, and a strategy
 cannot earn its action a way past the gate by being registered.
 """
 
@@ -14,27 +14,16 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Assertion, Scenario
 from core.models import (
-    PIN_TO_ACCELERATOR,
-    REVERT_FEATURE_FLAG,
-    ROLL_BACK_DEPLOYMENT,
-    ActionType,
     ChangeEvent,
     ChangeKind,
     Circumstances,
     DeploymentChanges,
-    DiscardCacheEntries,
     FailureMode,
     FileRead,
     FlagChange,
     Hypothesis,
-    PinToAccelerator,
     PodPlacement,
     RecordedPlacement,
-    Refusal,
-    RestartService,
-    RevertFeatureFlag,
-    RollBackDeployment,
-    ScaleOut,
     Side,
 )
 from mitigation import (
@@ -50,6 +39,19 @@ from mitigation import (
     why_nothing_was_proposed,
 )
 from mitigation.strategies import DEFAULT_STRATEGIES, NO_MITIGATION_BECAUSE
+from mitigation_contract import (
+    PIN_TO_ACCELERATOR,
+    REVERT_FEATURE_FLAG,
+    ROLL_BACK_DEPLOYMENT,
+    ActionType,
+    DiscardCacheEntries,
+    PinToAccelerator,
+    Refusal,
+    RestartService,
+    RevertFeatureFlag,
+    RollBackDeployment,
+    ScaleOut,
+)
 
 from mitigation_test.framework.assertions import nothing_was_proposed
 from mitigation_test.framework.builders import (

@@ -26,18 +26,7 @@ from anomaly import THE_JUDGED_SIGNALS
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import new_id, to_iso
 from core.models import (
-    DEPLOYMENT_PLATFORM,
-    DISCARD_CACHE_ENTRIES,
-    FLAG_PROVIDER,
-    PIN_AUTOSCALER,
-    PIN_TO_ACCELERATOR,
-    RESTART_SERVICE,
-    REVERT_FEATURE_FLAG,
-    ROLL_BACK_DEPLOYMENT,
     RULE_READING_FIELD,
-    SCALE_OUT,
-    ActionIdentity,
-    ActionType,
     Actor,
     Alert,
     ChangeEvent,
@@ -53,10 +42,8 @@ from core.models import (
     OpenedPullRequest,
     Ownership,
     PodPlacement,
-    RecalledIncident,
     RecordedPlacement,
     Reference,
-    Refusal,
     Report,
     ReportChannel,
     RetrievalChannel,
@@ -64,11 +51,6 @@ from core.models import (
     RolloutProgress,
     ServiceDependency,
     Standing,
-    Undone,
-    Verdict,
-    WhatWasTried,
-    the_actions_through,
-    why_it_was_refused,
 )
 from incident_events import (
     ActionRecommended,
@@ -104,6 +86,7 @@ from incident_events import (
     PlatformUnavailable,
     PostmortemWritten,
     QuestionAnswered,
+    RecalledIncident,
     RecoveryChecked,
     RememberingFailed,
     ResolutionOffered,
@@ -117,6 +100,25 @@ from incident_events import (
     StepRunAgain,
     VerdictReached,
     WithdrawalOffered,
+)
+from mitigation_contract import (
+    DEPLOYMENT_PLATFORM,
+    DISCARD_CACHE_ENTRIES,
+    FLAG_PROVIDER,
+    PIN_AUTOSCALER,
+    PIN_TO_ACCELERATOR,
+    RESTART_SERVICE,
+    REVERT_FEATURE_FLAG,
+    ROLL_BACK_DEPLOYMENT,
+    SCALE_OUT,
+    ActionIdentity,
+    ActionType,
+    Refusal,
+    Undone,
+    Verdict,
+    WhatWasTried,
+    the_actions_through,
+    why_it_was_refused,
 )
 from narration.narrating import (
     CandidateNamed,
@@ -1699,9 +1701,9 @@ def test_a_refusal_marks_why_the_action_was_not_taken_in_the_sentence_every_read
     # Which candidate went untested is on the candidate's own row; what a person
     # scanning the account needs is which refusal this was, since each sends
     # them to somebody different. Marked for the reason a refused message marks
-    # its refusal: the reason is the actionable half. And in the kernel's own
-    # sentence, which the candidate's row and the review say too - three
-    # spellings of one reason read as three reasons.
+    # its refusal: the reason is the actionable half. And in
+    # `mitigation_contract`'s own sentence, which the candidate's row and the
+    # review say too - three spellings of one reason read as three reasons.
     #
     # Over the whole enum: a refusal nobody wrote a sentence for raises while
     # the incident is being narrated, in the one path that exists to say what

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from core.models.action import ActionIdentity
+from mitigation_contract.action import ActionIdentity
 
 
 class Attempt(BaseModel):

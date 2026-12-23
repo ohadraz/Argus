@@ -43,19 +43,29 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost
-from core.autonomy import Admitted
-from core.models import (
+from core.models import Actor, Hypothesis, IncidentStatus
+from core.replay import CallType, ReplayEntry
+from incident_events import (
+    ActionRefused,
+    ActionTaken,
+    IncidentEvent,
+    PlatformUnavailable,
+    Publisher,
+    VerdictReached,
+    nobody,
+)
+from incident_record import IsStillWanted
+from mitigation import ChangeMade, PutBackOwed
+from mitigation.autonomy import Admitted
+from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
     FLAG_PROVIDER,
     Action,
     ActionProgress,
-    Actor,
     AlreadyClaimed,
     Claimed,
     DiscardCacheEntries,
     FlagUndo,
-    Hypothesis,
-    IncidentStatus,
     Outcome,
     Planned,
     Refusal,
@@ -70,18 +80,6 @@ from core.models import (
     the_actions_through,
     why_it_was_refused,
 )
-from core.replay import CallType, ReplayEntry
-from incident_events import (
-    ActionRefused,
-    ActionTaken,
-    IncidentEvent,
-    PlatformUnavailable,
-    Publisher,
-    VerdictReached,
-    nobody,
-)
-from incident_record import IsStillWanted
-from mitigation import ChangeMade, PutBackOwed
 from orchestrator.walk import ports
 from orchestrator.walk.attempting import AttemptCollaborators
 from orchestrator.walk.deltas import StateDelta

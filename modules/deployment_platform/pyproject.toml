@@ -5,6 +5,7 @@ requires-python = ">=3.14"
 
 dependencies = [
     "argus-core",
+    "argus-mitigation_contract",
     "argus-http_applying",
     "httpx2",
 ]
@@ -24,6 +25,7 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-mitigation_contract = { workspace = true }
 argus-http_applying = { workspace = true }
 argus-argocd_double = { workspace = true }
 argus-argus_testkit = { workspace = true }

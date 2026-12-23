@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
-from core.models import Refusal, why_it_was_refused
+from mitigation_contract import Refusal, why_it_was_refused
 
 
 @pytest.mark.unit

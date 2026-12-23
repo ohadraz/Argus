@@ -26,18 +26,9 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost
-from core.models import (
-    Action,
-    ActionProgress,
-    AlarmClaim,
-    EstablishedOnset,
-    FlagUndo,
-    HowTheMinuteIsKnown,
-    Hypothesis,
-    PinToAccelerator,
-    RestartService,
-)
+from core.models import AlarmClaim, EstablishedOnset, HowTheMinuteIsKnown, Hypothesis
 from incident_events import ActionTaken, IncidentEvent, nobody
+from mitigation_contract import Action, ActionProgress, FlagUndo, PinToAccelerator, RestartService
 from orchestrator.walk.attempting import (
     the_change_was_made,
     the_claim_is_told,

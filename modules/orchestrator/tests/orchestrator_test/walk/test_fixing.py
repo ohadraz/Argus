@@ -33,8 +33,6 @@ from argus_testkit import (
 from codefix_agent.proposing import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
 from core import RunLost
 from core.models import (
-    REVERT_FEATURE_FLAG,
-    ActionIdentity,
     Alert,
     ChangeEvent,
     ChangeKind,
@@ -50,8 +48,6 @@ from core.models import (
     OpenedPullRequest,
     ProposedFix,
     ThreadMessage,
-    Verdict,
-    WhatArgusDid,
     claimed_as_asked,
     no_leads,
     nothing_claimed,
@@ -60,6 +56,7 @@ from core.still_wanted import StillWanted, wanted_throughout
 from core.stored import NewerShape
 from incident_events import FixAttempted, IncidentEvent
 from incident_record import IsStillWanted
+from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatArgusDid
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.fixing import codefix_node, route_after_codefix
 from orchestrator.walk.ports import LeadsOf, ProposeFix, WhatArgusDidIn

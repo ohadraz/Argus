@@ -23,7 +23,7 @@ from datetime import datetime
 from typing import Any
 
 from argus_testkit import Assertion
-from core.models import (
+from mitigation_contract import (
     ChangeFound,
     ChangeRefusalKind,
     ChangeRefused,

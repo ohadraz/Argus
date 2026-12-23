@@ -8,7 +8,8 @@ import pytest
 from argus_testkit.assertions import Assertion, the_same_error_reached_the_caller
 from argus_testkit.scenario import Scenario, attempting
 from core import RunLost, WriteMcpEndpoint
-from core.models import (
+from mcp_transport import Asking, LostAfterSending, McpClient, McpToolError, McpUnreachable
+from mitigation_contract import (
     AcceleratorPinUndo,
     AutoscalerUndo,
     ChangeRefusal,
@@ -22,7 +23,6 @@ from core.models import (
     a_change_made_since,
     with_what_it_left,
 )
-from mcp_transport import Asking, LostAfterSending, McpClient, McpToolError, McpUnreachable
 from write_mcp_client import WriteTier, write_mcp
 
 from write_mcp_client_test.a_running_deployment_platform import (

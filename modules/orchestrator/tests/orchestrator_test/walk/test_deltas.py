@@ -24,7 +24,8 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from core.models import Alert, FlagUndo, IncidentStatus, RestartService, RevertFeatureFlag
+from core.models import Alert, IncidentStatus
+from mitigation_contract import FlagUndo, RestartService, RevertFeatureFlag
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.state import (
     ActionInFlight,

@@ -23,16 +23,17 @@ from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
-from core.ids import new_id
-from core.models.action import UnreadVerdict, Verdict
-from core.models.planned import Planned
-from core.models.taken_action import ActionProgress, TakenAction
-from core.models.undo_descriptor import (
+from core import new_id, to_iso
+from mitigation_contract import (
+    ActionProgress,
     DeploymentRef,
     DeploymentRollbackUndo,
+    Planned,
+    TakenAction,
     UndoDescriptor,
+    UnreadVerdict,
+    Verdict,
 )
-from core.timestamps import to_iso
 from pydantic import ValidationError
 
 SOME_SPELLING_NO_VERDICT_HAS = "dissolved"

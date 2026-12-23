@@ -29,18 +29,7 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import to_iso
-from core.models import (
-    AcceleratorPinUndo,
-    AutoscalerUndo,
-    ChangeEvent,
-    DeploymentRef,
-    DeploymentRollbackUndo,
-    FlagChange,
-    FlagHistory,
-    FlagUndo,
-    Planned,
-    ReplicaUndo,
-)
+from core.models import ChangeEvent, FlagChange, FlagHistory
 from core.replay import CallType, Replay, ReplayEntry
 from mcp_transport import McpClient
 from mitigation.tools import (
@@ -53,6 +42,15 @@ from mitigation.tools import (
     fetch_recent_flag_changes,
     performing_writes_over,
     putting_back_over,
+)
+from mitigation_contract import (
+    AcceleratorPinUndo,
+    AutoscalerUndo,
+    DeploymentRef,
+    DeploymentRollbackUndo,
+    FlagUndo,
+    Planned,
+    ReplicaUndo,
 )
 from pydantic import BaseModel
 from write_mcp_client import WriteTier

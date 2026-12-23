@@ -9,12 +9,14 @@ requires-python = ">=3.14"
 dependencies = [
     "argus-core",
     "argus-flag_provider",
+    "argus-mitigation_contract",
 ]
 
 
 [tool.uv.sources]
 argus-core = { workspace = true }
 argus-flag_provider = { workspace = true }
+argus-mitigation_contract = { workspace = true }
 
 
 [build-system]

@@ -45,8 +45,9 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
 from code_host.github import GitHubReadSettings
 from core import get_settings
-from core.models import RESTART_SERVICE, IncidentStatus
+from core.models import IncidentStatus
 from incident_events import ActionTaken, FixAttempted
+from mitigation_contract import RESTART_SERVICE
 
 from tests.e2e.framework.argus import (
     RECORDED_PRICING_SERVICE_DEGRADED,

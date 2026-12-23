@@ -21,16 +21,19 @@ from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
-from core.models.planned import FlagState, Made, NotMade, Planned
-from core.models.undo_descriptor import (
+from core import to_iso
+from mitigation_contract import (
     AcceleratorPinUndo,
     AutoscalerUndo,
     DeploymentRollbackUndo,
+    FlagState,
     FlagUndo,
+    Made,
+    NotMade,
+    Planned,
     ReplicaUndo,
     UndoDescriptor,
 )
-from core.timestamps import to_iso
 from pydantic import ValidationError
 
 SOME_APPLICATION = "io-shop"

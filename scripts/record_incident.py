@@ -80,7 +80,7 @@ from anthropic_double.recordings import (
 )
 from codefix_agent import SUBMIT_FIX
 from core import get_settings, to_iso, utc_now
-from core.models import ROLL_BACK_DEPLOYMENT, FixOutcome, IncidentStatus, Verdict
+from core.models import FixOutcome, IncidentStatus
 from executive_synopsis import OVERVIEW_TOOL_NAME
 from incident_events import (
     ActionRecommended,
@@ -97,6 +97,7 @@ from incident_record.repository import runs, synopses
 from incident_record.repository.runs import RunState
 from investigation_agent.tools.answer import ANSWER_TOOL
 from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
+from mitigation_contract import ROLL_BACK_DEPLOYMENT, Verdict
 from postmortem_writing import WRITE_UP_TOOLS
 from postmortem_writing.answer import LESSONS_FIELD, SUBMIT_TOOL_NAME, WENT_WELL_FIELD
 from pydantic import BaseModel

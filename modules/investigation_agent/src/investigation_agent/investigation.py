@@ -51,7 +51,6 @@ from anomaly import (
 from core import parse_iso, said_in_its_words, to_iso
 from core.models import (
     Alert,
-    Attempt,
     EstablishedOnset,
     Evidence,
     FailureMode,
@@ -88,6 +87,7 @@ from incident_events import (
     RetrievalUnanswered,
     nobody,
 )
+from mitigation_contract import Attempt
 from pydantic import ValidationError
 
 from investigation_agent.budget import (

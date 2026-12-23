@@ -31,28 +31,14 @@ from argus_testkit import (
 )
 from core import utc_now
 from core.models import (
-    REVERT_FEATURE_FLAG,
-    ActionIdentity,
-    ActionProgress,
     Actor,
     Alert,
-    AlreadyClaimed,
-    ClaimAnswer,
-    Claimed,
-    FlagUndo,
     Hypothesis,
     IncidentStatus,
     Meaning,
-    Planned,
     Standing,
-    SubjectOpen,
     ThreadMessage,
-    UndoDescriptor,
-    Undone,
-    Verdict,
     Weighing,
-    WhatArgusDid,
-    WhatWasTried,
 )
 from incident_events import (
     ActionTaken,
@@ -77,6 +63,22 @@ from incident_record.repository import (
     incidents,
     synopses,
     taken_actions,
+)
+from mitigation_contract import (
+    REVERT_FEATURE_FLAG,
+    ActionIdentity,
+    ActionProgress,
+    AlreadyClaimed,
+    ClaimAnswer,
+    Claimed,
+    FlagUndo,
+    Planned,
+    SubjectOpen,
+    UndoDescriptor,
+    Undone,
+    Verdict,
+    WhatArgusDid,
+    WhatWasTried,
 )
 from orchestrator.records import Records
 from orchestrator.walk.ports import ClaimedAction

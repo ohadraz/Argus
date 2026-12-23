@@ -14,13 +14,13 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import ChangeRefusal, DeploymentRef, DeploymentRollbackUndo
 from deployment_platform import (
     DeploymentPlatformError,
     PlatformRefused,
     PlatformUnreachable,
     a_platform_refusal,
 )
+from mitigation_contract import ChangeRefusal, DeploymentRef, DeploymentRollbackUndo
 
 from deployment_platform_test.framework.refusals import (
     it_is_refused_as_unreachable,

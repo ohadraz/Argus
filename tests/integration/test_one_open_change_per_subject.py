@@ -24,25 +24,22 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
-from core.models import (
+from core.models import Alert, FailureMode, Hypothesis, IncidentStatus
+from incident_events import ActionRefused, IncidentEvent, Publisher
+from incident_record import IsStillWanted
+from incident_record.publishing import events_into_connection
+from incident_record.repository import hypotheses, incidents, taken_actions
+from mitigation_contract import (
     Action,
     ActionProgress,
-    Alert,
     ClaimAnswer,
     Claimed,
-    FailureMode,
     FlagUndo,
-    Hypothesis,
-    IncidentStatus,
     Refusal,
     RevertFeatureFlag,
     Undone,
     why_it_was_refused,
 )
-from incident_events import ActionRefused, IncidentEvent, Publisher
-from incident_record import IsStillWanted
-from incident_record.publishing import events_into_connection
-from incident_record.repository import hypotheses, incidents, taken_actions
 from orchestrator.records import Records
 from orchestrator.walk import ports
 from orchestrator.walk.deltas import StateDelta

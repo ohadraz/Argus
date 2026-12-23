@@ -27,7 +27,6 @@ from typing import Final, NamedTuple, assert_never
 from core import to_iso
 from core.models import (
     RULE_READING_FIELD,
-    ActionType,
     Actor,
     ChangeEvent,
     ChangeKind,
@@ -37,16 +36,11 @@ from core.models import (
     IncidentStatus,
     Meaning,
     PodPlacement,
-    RecalledIncident,
     RecordedPlacement,
-    Refusal,
     Report,
     RetrievalChannel,
     RolloutAccount,
-    Verdict,
     flag_state_name,
-    whose_open_change,
-    why_it_was_refused,
 )
 from incident_events import (
     ActionRecommended,
@@ -83,6 +77,7 @@ from incident_events import (
     PlatformUnavailable,
     PostmortemWritten,
     QuestionAnswered,
+    RecalledIncident,
     RecoveryChecked,
     RememberingFailed,
     ResolutionOffered,
@@ -97,6 +92,7 @@ from incident_events import (
     VerdictReached,
     WithdrawalOffered,
 )
+from mitigation_contract import ActionType, Refusal, Verdict, whose_open_change, why_it_was_refused
 from pydantic import BaseModel, Field
 
 from narration.actions import an_action_not_said, an_action_said, to_the_card, what_the_action_does

@@ -16,10 +16,10 @@ from core.models import (
     OpenedPullRequest,
     ProposedFix,
     ThreadMessage,
-    WhatArgusDid,
 )
 from incident_events import FixAttempted, Narrator, Publisher, nobody
 from incident_record import IsStillWanted
+from mitigation_contract import WhatArgusDid
 
 from orchestrator.later_tries import A_LATER_TRY_MAY_PASS
 from orchestrator.walk.deltas import Narration, StateDelta

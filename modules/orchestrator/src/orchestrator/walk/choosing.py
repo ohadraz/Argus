@@ -6,14 +6,9 @@ import logging
 from collections.abc import Sequence
 
 from core import to_iso
-from core.models import (
-    Attempt,
-    IncidentStatus,
-    Platform,
-    the_actions_through,
-    the_identity_of,
-)
+from core.models import IncidentStatus
 from incident_events import CandidateSelected, Publisher, nobody, publish
+from mitigation_contract import Attempt, Platform, the_actions_through, the_identity_of
 
 from orchestrator.walk.candidates import (
     the_circumstances,

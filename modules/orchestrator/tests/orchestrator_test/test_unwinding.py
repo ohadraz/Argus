@@ -40,7 +40,11 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import new_id
-from core.models import (
+from core.replay import CallType, Replay, ReplayEntry
+from core.stored import NewerShape, Unreadable
+from incident_events import ChangeUndone, IncidentEvent
+from mitigation import UndoAttempt
+from mitigation_contract import (
     RESTART_SERVICE,
     ActionProgress,
     FlagUndo,
@@ -50,10 +54,6 @@ from core.models import (
     UnreadableAction,
     Verdict,
 )
-from core.replay import CallType, Replay, ReplayEntry
-from core.stored import NewerShape, Unreadable
-from incident_events import ChangeUndone, IncidentEvent
-from mitigation import UndoAttempt
 from orchestrator import unwinding
 from orchestrator.unwinding import unwind_incident
 

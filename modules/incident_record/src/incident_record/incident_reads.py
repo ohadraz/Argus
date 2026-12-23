@@ -19,17 +19,9 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from core.models import (
-    ClaimedFix,
-    Hypothesis,
-    Incident,
-    IncidentStanding,
-    RunState,
-    TakenAction,
-    ThreadMessage,
-    UnreadableAction,
-)
+from core.models import ClaimedFix, Hypothesis, Incident, IncidentStanding, RunState, ThreadMessage
 from incident_events import IncidentEvent
+from mitigation_contract import TakenAction, UnreadableAction
 from postgres import Connections, UnitOfWork
 from postgres.driver import driver_of
 from postmortem_contract import ExecutiveSynopsis, Postmortem

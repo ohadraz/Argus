@@ -8,10 +8,10 @@ for. One question, so one type.
 
 from __future__ import annotations
 
+from core.models import Hypothesis
 from pydantic import BaseModel
 
-from core.models.action import ActionIdentity
-from core.models.hypothesis import Hypothesis
+from mitigation_contract.action import ActionIdentity
 
 
 class WhatWouldBeTried(BaseModel):

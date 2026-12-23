@@ -15,7 +15,6 @@ import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import parse_iso, to_iso
 from core.models import (
-    ActionProgress,
     ChangeEvent,
     ChangeKind,
     ChannelReading,
@@ -23,14 +22,12 @@ from core.models import (
     FileRead,
     OpenedPullRequest,
     Ownership,
-    Refusal,
     ServiceDependency,
     Side,
     Unit,
-    Verdict,
-    why_it_was_refused,
 )
 from incident_events import CandidateSelected
+from mitigation_contract import ActionProgress, Refusal, Verdict, why_it_was_refused
 from narration import A_PERSON
 from postmortem_contract import (
     ActionItem,

@@ -24,7 +24,6 @@ from core.models import (
     RULE_READING_FIELD,
     AlarmClaim,
     Alert,
-    Attempt,
     HowTheMinuteIsKnown,
     MetricBucket,
     PodPlacement,
@@ -34,6 +33,7 @@ from core.models import (
     ThreadMessage,
     labelled,
 )
+from mitigation_contract import Attempt
 from narration import what_was_tried
 
 from investigation_agent.onset import which_way_the_rules_series_is_worse

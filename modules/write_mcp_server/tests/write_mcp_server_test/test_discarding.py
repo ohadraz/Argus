@@ -39,7 +39,7 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from cache_store import CacheStore, DiscardUnaccounted, StoreNotReached
-from core.models import CACHE, CacheEntriesDiscarded, ChangeRefusalKind, ChangeRefused
+from mitigation_contract import CACHE, CacheEntriesDiscarded, ChangeRefusalKind, ChangeRefused
 from write_mcp_server.discarding import (
     EntriesNotDiscarded,
     NothingLeftToDiscard,

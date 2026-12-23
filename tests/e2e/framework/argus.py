@@ -36,12 +36,7 @@ from anthropic_double.server import DEFAULT_BASE_URL as ANTHROPIC_DOUBLE_BASE_UR
 from argus_testkit import Assertion, all_of
 from codefix_agent.prompting import FILES_FIELD, SUBMIT_FIX
 from core import get_settings, parse_iso, to_iso, utc_now
-from core.models import (
-    ROLL_BACK_DEPLOYMENT,
-    FailureMode,
-    FixOutcome,
-    IncidentStatus,
-)
+from core.models import FailureMode, FixOutcome, IncidentStatus
 from core.replay import CallType
 from incident_events import ActionTaken, ChangesRetrieved, FixAttempted, StatusChanged
 from incident_record.repository import (
@@ -68,6 +63,7 @@ from llm_anthropic import (
     TOOLS_KEY,
     TYPE_FIELD,
 )
+from mitigation_contract import ROLL_BACK_DEPLOYMENT
 from postmortem_writing.answer import SUBMIT_TOOL_NAME
 from pydantic import JsonValue
 

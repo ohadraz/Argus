@@ -26,8 +26,8 @@ from decimal import Decimal
 
 import pytest
 from argus_testkit import Scenario, all_of
-from core.models import Verdict
 from incident_cost import EXCHANGE_RATE_ASSUMPTION_LABEL, Revenue
+from mitigation_contract import Verdict
 from postmortem_contract import TitleMinutes
 from postmortem_writing import (
     ENGAGEMENT_UNAVAILABLE_ASSUMPTION,

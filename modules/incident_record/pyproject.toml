@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
     "argus-core",
+    "argus-mitigation_contract",
     "argus-incident_events",
     "argus-postmortem_contract",
     "argus-postgres",
@@ -26,6 +27,7 @@ dev = [
 [tool.uv.sources]
 argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
+argus-mitigation_contract = { workspace = true }
 argus-incident_events = { workspace = true }
 argus-postmortem_contract = { workspace = true }
 argus-postgres = { workspace = true }

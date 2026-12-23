@@ -108,8 +108,6 @@ from codefix_agent.tools import (
 )
 from core import new_id, to_iso
 from core.models import (
-    REVERT_FEATURE_FLAG,
-    ActionIdentity,
     ClaimedFix,
     CodeOutsideThePatch,
     CodeSearch,
@@ -126,15 +124,14 @@ from core.models import (
     Reasoning,
     Standing,
     ThreadMessage,
-    Verdict,
     Weighing,
-    WhatArgusDid,
     a_chat_message,
     claimed_as_asked,
 )
 from core.replay import CallType, Recorder, ReplayEntry
 from core.still_wanted import StillWanted
 from core.stored import NewerShape
+from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatArgusDid
 from narration import what_was_done
 from read_mcp_client import ReadTier
 from write_mcp_client import WriteTier

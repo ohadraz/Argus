@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from functools import partial
 from typing import Any
 
@@ -16,31 +17,7 @@ from argus_testkit import (
     calling,
     the_answer_was,
 )
-from core.models import (
-    RESTART_SERVICE,
-    REVERT_FEATURE_FLAG,
-    ROLL_BACK_DEPLOYMENT,
-    SCALE_OUT,
-    ActionProgress,
-    ActionType,
-    Alert,
-    AlreadyClaimed,
-    ClaimAnswer,
-    Claimed,
-    DeploymentRef,
-    DeploymentRollbackUndo,
-    FailureMode,
-    FlagUndo,
-    Hypothesis,
-    Planned,
-    SubjectOpen,
-    TakenAction,
-    UndoDescriptor,
-    Undone,
-    UnreadableAction,
-    UnreadVerdict,
-    Verdict,
-)
+from core.models import Alert, FailureMode, Hypothesis
 from core.stored import (
     SHIPPED,
     UNDO_DESCRIPTOR,
@@ -51,6 +28,28 @@ from core.stored import (
 )
 from incident_record.repository import hypotheses, incidents, taken_actions
 from incident_record.repository.taken_actions import NoLongerOpen
+from mitigation_contract import (
+    RESTART_SERVICE,
+    REVERT_FEATURE_FLAG,
+    ROLL_BACK_DEPLOYMENT,
+    SCALE_OUT,
+    ActionProgress,
+    ActionType,
+    AlreadyClaimed,
+    ClaimAnswer,
+    Claimed,
+    DeploymentRef,
+    DeploymentRollbackUndo,
+    FlagUndo,
+    Planned,
+    SubjectOpen,
+    TakenAction,
+    UndoDescriptor,
+    Undone,
+    UnreadableAction,
+    UnreadVerdict,
+    Verdict,
+)
 from postgres import connect_from_env
 from psycopg import sql
 
@@ -3242,6 +3241,132 @@ def _both_descriptors_read_back_as(planned: Planned[Any],
                 f"Expected the action read back planning [{planned!r}] and having made "
                 f"[{made!r}], got [{action.planned!r}] and [{action.undo_descriptor!r}]."
             )
+
+        return True
+
+    return assertion
+
+
+# Whether a kind with no way back, with no outcome yet, holds its subject open
+# at each word for how far it got: only while its change may be in flight. The
+# table spells these words out itself, so every one is decided here, and a word
+# added later fails until somebody says whether it is in flight.
+A_RESTART_IS_IN_FLIGHT_AT: dict[ActionProgress, bool] = {
+    ActionProgress.CLAIMED: True,
+    ActionProgress.PERFORMED: True,
+    ActionProgress.PUTTING_BACK: False,
+    ActionProgress.NOT_PERFORMED: False,
+    ActionProgress.UNKNOWN: False
+}
+# Whether a change with a way back may still stand on its subject after each
+# word for what putting it back did. Decided word by word for the same reason.
+A_CHANGE_STILL_STANDS_AFTER: dict[Undone, bool] = {
+    Undone.RESTORED: False,
+    Undone.LEFT_AS_FOUND: False,
+    Undone.LEFT_STANDING: True,
+    Undone.NOT_ESTABLISHED: True,
+    Undone.NO_UNDO_WAS_OWED: False
+}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("progress", list(ActionProgress), ids=str)
+def test_a_kind_with_no_way_back_holds_its_subject_open_only_at_a_word_still_in_flight(
+        progress: ActionProgress) -> None:
+    in_flight = _decided(A_RESTART_IS_IN_FLIGHT_AT, progress)
+    dont_care_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        a_hypothesis_recorded_for = partial(_a_hypothesis_recorded_for, conn)
+        the_first = an_incident_created_for(conn, dont_care_alert)
+        the_first_s_candidate = a_hypothesis_recorded_for(the_first)
+        the_second = an_incident_created_for(conn, dont_care_alert)
+        the_second_s_candidate = a_hypothesis_recorded_for(the_second)
+
+        Scenario() \
+            .given(
+                calling(lambda: _a_restart_carrying_all_any_word_asks_of_it(
+                    conn, the_first, the_first_s_candidate)),
+                calling(lambda: conn.execute(
+                    "UPDATE action SET progress = %s WHERE hypothesis_id = %s",
+                    (progress, the_first_s_candidate)
+                ))
+            ) \
+            .when(
+                lambda: taken_actions.claim(conn, the_second,
+                                            hypothesis_id=the_second_s_candidate,
+                                            action_type=SCALE_OUT,
+                                            subject=THE_CONTESTED_APPLICATION,
+                                            at=A_LATER_INSTANT)
+            ) \
+            .then(
+                _the_claim_was_refused_for(the_first if in_flight else NOBODY)
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("undone", list(Undone), ids=str)
+def test_a_change_with_a_way_back_holds_its_subject_open_only_after_a_word_it_still_stands_at(
+        undone: Undone) -> None:
+    still_stands = _decided(A_CHANGE_STILL_STANDS_AFTER, undone)
+    dont_care_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+    dont_care_verdict = Verdict.ESCALATED
+
+    with connect_from_env() as conn:
+        a_hypothesis_recorded_for = partial(_a_hypothesis_recorded_for, conn)
+        the_first = an_incident_created_for(conn, dont_care_alert)
+        the_second = an_incident_created_for(conn, dont_care_alert)
+        the_second_s_candidate = a_hypothesis_recorded_for(the_second)
+
+        Scenario() \
+            .given(
+                calling(lambda: _completed(dont_care_verdict, undone)(
+                    conn, the_first, a_hypothesis_recorded_for(the_first)))
+            ) \
+            .when(
+                lambda: taken_actions.claim(conn, the_second,
+                                            hypothesis_id=the_second_s_candidate,
+                                            action_type=REVERT_FEATURE_FLAG,
+                                            subject=THE_CONTESTED_FLAG, at=A_LATER_INSTANT)
+            ) \
+            .then(
+                _the_claim_was_refused_for(the_first if still_stands else NOBODY)
+            )
+
+
+def _decided[W: StrEnum](decisions: dict[W, bool], word: W) -> bool:
+    if word not in decisions:
+        raise AssertionError(
+            f"Expected a decision on whether [{word}] holds its subject open, got none: "
+            f"add it to the decisions this test reads."
+        )
+
+    return decisions[word]
+
+
+def _a_restart_carrying_all_any_word_asks_of_it(conn: psycopg.Connection,
+                                                incident_id: str,
+                                                hypothesis_id: str) -> None:
+    """A restart made and owing its put-back, with why and what puts it back:
+    the table refuses `putting-back` without either, and for a kind with no
+    way back neither decides whether it is open."""
+    _a_restart_claimed(conn, incident_id, hypothesis_id)
+    taken_actions.advance(conn, incident_id, hypothesis_id=hypothesis_id,
+                          to=ActionProgress.PERFORMED, undo_descriptor=THE_WAY_BACK)
+    taken_actions.owe_a_put_back(conn, incident_id, hypothesis_id=hypothesis_id,
+                                 because=SOME_FINDING)
+
+
+def _the_claim_was_refused_for(incident_id: str | None) -> Assertion[ClaimAnswer]:
+    """The claim refused, naming `incident_id` - or claimed, where that is
+    `NOBODY`."""
+    def assertion(answered: ClaimAnswer) -> bool:
+        found = (isinstance(answered, Claimed) if incident_id is NOBODY
+                 else answered == SubjectOpen(open_in=incident_id))
+
+        if not found:
+            wanted = "claimed" if incident_id is NOBODY else f"refused, naming [{incident_id}]"
+            raise AssertionError(f"Expected the claim {wanted}, got [{answered}].")
 
         return True
 

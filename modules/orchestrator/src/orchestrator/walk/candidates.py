@@ -18,20 +18,16 @@ from collections.abc import Mapping, Sequence
 from core import parse_iso
 from core.models import (
     Alert,
-    Attempt,
     ChangeEvent,
     Circumstances,
     DeploymentChanges,
     EstablishedOnset,
     FlagChange,
     Hypothesis,
-    Platform,
     RecordedPlacement,
-    WhatWouldBeTried,
-    the_identity_of,
-    the_kind,
 )
 from mitigation import propose_action
+from mitigation_contract import Attempt, Platform, WhatWouldBeTried, the_identity_of, the_kind
 
 
 def the_circumstances(alert: Alert,

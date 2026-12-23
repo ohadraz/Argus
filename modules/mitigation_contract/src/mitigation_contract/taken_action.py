@@ -5,14 +5,14 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any, assert_never
 
+from core import UuidStr
+from core.stored import Unreadable
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
-from core.ids import UuidStr
-from core.models.action import UnreadVerdict, Verdict
-from core.models.planned import Planned
-from core.models.undo_descriptor import UndoDescriptor
-from core.models.undone import Undone
-from core.stored import Unreadable
+from mitigation_contract.action import UnreadVerdict, Verdict
+from mitigation_contract.planned import Planned
+from mitigation_contract.undo_descriptor import UndoDescriptor
+from mitigation_contract.undone import Undone
 
 
 class ActionProgress(StrEnum):

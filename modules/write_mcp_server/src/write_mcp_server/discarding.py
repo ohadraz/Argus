@@ -34,7 +34,7 @@ import logging
 from collections.abc import Sequence
 
 from cache_store import CacheStore, DiscardUnaccounted, StoreNotReached
-from core.models import (
+from mitigation_contract import (
     CACHE,
     CacheEntriesDiscarded,
     ChangeRefused,

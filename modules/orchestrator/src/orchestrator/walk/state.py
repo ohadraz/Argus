@@ -15,9 +15,7 @@ from datetime import datetime
 from typing import Annotated, Final, Literal
 
 from core.models import (
-    Action,
     Alert,
-    Attempt,
     ChangeEvent,
     DeploymentChanges,
     Disproof,
@@ -25,12 +23,12 @@ from core.models import (
     FlagChange,
     Hypothesis,
     IncidentStatus,
-    Platform,
     Reading,
     RecordedPlacement,
     ServiceDependency,
 )
 from core.stored import FIRST_SHAPE
+from mitigation_contract import Action, Attempt, Platform
 from pydantic import BaseModel, ConfigDict, Field
 
 # The shape a walk's state is saved in, marked on the incident as its walk is

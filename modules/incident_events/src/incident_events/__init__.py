@@ -47,6 +47,7 @@ from incident_events.lifecycle import AgentInvoked, AlertAcknowledged, StatusCha
 from incident_events.memory import (
     CandidatesReordered,
     IncidentRemembered,
+    RecalledIncident,
     RememberingFailed,
     SimilarIncidentsRecalled,
 )
@@ -119,6 +120,7 @@ __all__ = [
     "QuestionAnswered",
     "RecordedEvent",
     "RecoveryChecked",
+    "RecalledIncident",
     "RememberingFailed",
     "ResolutionOffered",
     "ResultWithheld",

@@ -4,7 +4,7 @@ walk resumed after its worker died finds of a change.
 Here rather than in the write tier because the plan travels: the write tier
 works it out, the walk writes it onto the claim before anything in the estate
 moves, and the write it is handed back to compares the estate with it. Three
-parties naming one shape is a contract, and a contract lives in `core.models`.
+parties naming one shape is a contract, and this is `mitigation_contract`.
 The two answers a resumed walk is given - a claim's change found made, and a
 performed change found still Argus's or not - are the write tier's to work out
 and the walk's to act on, for the same reason.

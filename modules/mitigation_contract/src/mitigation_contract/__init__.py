@@ -1,0 +1,193 @@
+"""What Argus does to a service, and what came of doing it.
+
+The walk that takes an action, the Mitigator that makes it, the write tier that
+carries it, the record that keeps it, the memory that recalls it and every
+reader that tells of it have to agree about its shape, and a shape kept inside
+one of them is one the others install it to read. So it lives here, knowing
+only the kernel: the kinds of action and the verdict on one, what puts a change
+back and what putting it back did, the plan read before a change, a platform's
+refusal and the gate's, the row an action leaves, and the candidate, the
+attempt and the record that name an action by its identity. Which actions Argus
+may take on its own is the Mitigator's policy and no part of this. A caller
+names this package and nothing under it.
+"""
+
+from mitigation_contract.action import (
+    CACHE,
+    DEPLOYMENT_PLATFORM,
+    DISCARD_CACHE_ENTRIES,
+    FLAG_PROVIDER,
+    PIN_AUTOSCALER,
+    PIN_TO_ACCELERATOR,
+    RESTART_SERVICE,
+    REVERT_FEATURE_FLAG,
+    ROLL_BACK_DEPLOYMENT,
+    SCALE_OUT,
+    AcceleratorPinRestored,
+    Action,
+    ActionIdentity,
+    ActionKind,
+    ActionType,
+    AutoscalingRestored,
+    CacheEntriesDiscarded,
+    CapacityRestored,
+    DeploymentRestored,
+    DiscardCacheEntries,
+    Leaves,
+    Outcome,
+    PinAutoscaler,
+    PinToAccelerator,
+    Platform,
+    RestartedService,
+    RestartService,
+    RevertFeatureFlag,
+    RollBackDeployment,
+    ScaleOut,
+    UnreadVerdict,
+    Verdict,
+    WhatArgusDid,
+    changes_something_persistent,
+    leaves_something_to_put_back,
+    the_actions_through,
+    the_identity_of,
+    the_identity_recorded,
+    the_kind,
+)
+from mitigation_contract.attempt import (
+    Attempt,
+)
+from mitigation_contract.candidate import (
+    WhatWouldBeTried,
+)
+from mitigation_contract.change_refusal import (
+    ChangeRefusal,
+    ChangeRefusalKind,
+    ChangeRefused,
+    OutcomeUnknown,
+    a_change_made_since,
+    a_lost_run,
+    a_refusal_saying_what_it_left,
+    an_exhausted_action,
+    an_unreachable_platform,
+    with_what_it_left,
+)
+from mitigation_contract.planned import (
+    ChangeFound,
+    FlagState,
+    Made,
+    NotMade,
+    Planned,
+)
+from mitigation_contract.refusal import (
+    Refusal,
+    an_incident_said_short,
+    whose_open_change,
+    why_it_was_refused,
+)
+from mitigation_contract.remembered import (
+    WhatWasTried,
+)
+from mitigation_contract.taken_action import (
+    ActionProgress,
+    AlreadyClaimed,
+    ClaimAnswer,
+    Claimed,
+    SubjectOpen,
+    TakenAction,
+    UnreadableAction,
+)
+from mitigation_contract.undo_descriptor import (
+    AcceleratorPinUndo,
+    AutoscalerUndo,
+    DeploymentRef,
+    DeploymentRollbackUndo,
+    FlagUndo,
+    ReplicaUndo,
+    UndoDescriptor,
+    parse_undo_descriptor,
+)
+from mitigation_contract.undone import (
+    Undone,
+)
+
+__all__ = [
+    "CACHE",
+    "DEPLOYMENT_PLATFORM",
+    "DISCARD_CACHE_ENTRIES",
+    "FLAG_PROVIDER",
+    "PIN_AUTOSCALER",
+    "PIN_TO_ACCELERATOR",
+    "RESTART_SERVICE",
+    "REVERT_FEATURE_FLAG",
+    "ROLL_BACK_DEPLOYMENT",
+    "SCALE_OUT",
+    "AcceleratorPinRestored",
+    "AcceleratorPinUndo",
+    "Action",
+    "ActionIdentity",
+    "ActionKind",
+    "ActionProgress",
+    "ActionType",
+    "AlreadyClaimed",
+    "Attempt",
+    "AutoscalerUndo",
+    "AutoscalingRestored",
+    "CacheEntriesDiscarded",
+    "CapacityRestored",
+    "ChangeFound",
+    "ChangeRefusal",
+    "ChangeRefusalKind",
+    "ChangeRefused",
+    "ClaimAnswer",
+    "Claimed",
+    "DeploymentRef",
+    "DeploymentRestored",
+    "DeploymentRollbackUndo",
+    "DiscardCacheEntries",
+    "FlagState",
+    "FlagUndo",
+    "Leaves",
+    "Made",
+    "NotMade",
+    "Outcome",
+    "OutcomeUnknown",
+    "PinAutoscaler",
+    "PinToAccelerator",
+    "Planned",
+    "Platform",
+    "Refusal",
+    "ReplicaUndo",
+    "RestartService",
+    "RestartedService",
+    "RevertFeatureFlag",
+    "RollBackDeployment",
+    "ScaleOut",
+    "SubjectOpen",
+    "TakenAction",
+    "UndoDescriptor",
+    "Undone",
+    # Public because `ClaimedAction` names it in an annotation a consumer has
+    # to be able to write, not because callers asked for it.
+    "UnreadVerdict",
+    "UnreadableAction",
+    "Verdict",
+    "WhatArgusDid",
+    "WhatWasTried",
+    "WhatWouldBeTried",
+    "a_change_made_since",
+    "a_lost_run",
+    "a_refusal_saying_what_it_left",
+    "an_exhausted_action",
+    "an_incident_said_short",
+    "an_unreachable_platform",
+    "changes_something_persistent",
+    "leaves_something_to_put_back",
+    "parse_undo_descriptor",
+    "the_actions_through",
+    "the_identity_of",
+    "the_identity_recorded",
+    "the_kind",
+    "whose_open_change",
+    "why_it_was_refused",
+    "with_what_it_left"
+]

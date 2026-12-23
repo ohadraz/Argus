@@ -15,13 +15,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from core.models import (
-    Alert,
-    TakenAction,
-    Verdict,
-    WhatWasTried,
-    the_identity_recorded,
-)
+from core.models import Alert
+from mitigation_contract import TakenAction, Verdict, WhatWasTried, the_identity_recorded
 
 from incident_memory.records import RememberedIncident
 

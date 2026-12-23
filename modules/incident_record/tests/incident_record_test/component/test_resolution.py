@@ -21,23 +21,12 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core import utc_now
-from core.models import (
-    REVERT_FEATURE_FLAG,
-    ActionProgress,
-    Alert,
-    Claimed,
-    FailureMode,
-    FlagUndo,
-    Hypothesis,
-    IncidentStatus,
-    Report,
-    ReportChannel,
-    SubjectOpen,
-)
+from core.models import Alert, FailureMode, Hypothesis, IncidentStatus, Report, ReportChannel
 from incident_events import IncidentEvent, Publisher, StatusChanged
 from incident_record import PublisherFor
 from incident_record.repository import hypotheses, incidents, taken_actions
 from incident_record.resolution import resolve_incident
+from mitigation_contract import REVERT_FEATURE_FLAG, ActionProgress, Claimed, FlagUndo, SubjectOpen
 from postgres import UnitOfWork, connect_from_env
 
 from incident_record_test.framework.assertions import the_account_was_written_inside_the_change

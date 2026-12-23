@@ -23,7 +23,6 @@ from core.models import (
     FlagChange,
     Hypothesis,
     IncidentStatus,
-    RecalledIncident,
     ServiceDependency,
     ThreadMessage,
 )
@@ -39,6 +38,7 @@ from incident_events import (
     CandidatesReordered,
     FlagChangesRetrieved,
     Publisher,
+    RecalledIncident,
     RetrievalUnanswered,
     SimilarIncidentsRecalled,
     nobody,

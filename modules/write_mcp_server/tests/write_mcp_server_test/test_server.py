@@ -48,7 +48,13 @@ from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
 from core import Fence, WriteMcpEndpoint, to_iso
-from core.models import (
+from core.models import FlagChange, OpenedPullRequest
+from deployment_platform import DeploymentPlatformWrites
+from flag_provider import FlagProviderUnavailable, FlagProviderWrites
+from mcp.client import Client
+from mcp.types import CallToolResult, RequestParamsMeta, TextContent
+from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY
+from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -61,21 +67,14 @@ from core.models import (
     DeploymentRef,
     DeploymentRestored,
     DeploymentRollbackUndo,
-    FlagChange,
     FlagState,
     FlagUndo,
     Made,
     NotMade,
-    OpenedPullRequest,
     Planned,
     ReplicaUndo,
     a_change_made_since,
 )
-from deployment_platform import DeploymentPlatformWrites
-from flag_provider import FlagProviderUnavailable, FlagProviderWrites
-from mcp.client import Client
-from mcp.types import CallToolResult, RequestParamsMeta, TextContent
-from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY
 from pydantic import BaseModel, TypeAdapter
 from write_mcp_server.fencing import FencedMCPServer, HoldForAChange
 from write_mcp_server.server import build_server

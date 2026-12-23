@@ -11,7 +11,7 @@ allowed to change.
 from __future__ import annotations
 
 from argus_testkit import Assertion
-from core.models import ChangeRefusal, ChangeRefusalKind, ChangeRefused, UndoDescriptor
+from mitigation_contract import ChangeRefusal, ChangeRefusalKind, ChangeRefused, UndoDescriptor
 
 
 def it_was_refused_as(refusal: type[Exception]) -> Assertion[object]:

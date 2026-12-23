@@ -46,8 +46,9 @@ from typing import Any
 import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
-from core.models import RESTART_SERVICE, IncidentStatus
+from core.models import IncidentStatus
 from incident_events import ActionTaken, OnsetDetected
+from mitigation_contract import RESTART_SERVICE
 
 from tests.e2e.framework.argus import (
     RECORDED_RESOURCE_LEAK,

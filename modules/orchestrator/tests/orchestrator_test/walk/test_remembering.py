@@ -32,15 +32,10 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost
-from core.models import (
-    REVERT_FEATURE_FLAG,
-    Alert,
-    IncidentStatus,
-    TakenAction,
-    Verdict,
-)
+from core.models import Alert, IncidentStatus
 from incident_events import IncidentEvent
 from incident_memory.records import RememberedIncident
+from mitigation_contract import REVERT_FEATURE_FLAG, TakenAction, Verdict
 from orchestrator.walk.ports import ActionsTaken, RememberIncident
 from orchestrator.walk.remembering import remembering_node
 from orchestrator.walk.state import IncidentState

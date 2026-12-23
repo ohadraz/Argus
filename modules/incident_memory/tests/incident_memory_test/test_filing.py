@@ -19,7 +19,6 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, calling
 from core import Fence, was_lost
-from core.models import Verdict
 from core.stored import REMEMBERED_INCIDENT, Shapes, Stored
 from incident_memory.filing import (
     Filed,
@@ -32,6 +31,7 @@ from incident_memory.filing import (
     record_delivered,
 )
 from incident_memory.records import RememberedIncident
+from mitigation_contract import Verdict
 from postgres import connect_from_env, fence
 
 from incident_memory_test.framework.builders import (

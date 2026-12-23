@@ -23,16 +23,12 @@ from argus_testkit import (
     attempting,
     the_error_mentioned,
 )
-from core.models import (
+from core.models import Alert, Disproof, FailureMode, Hypothesis, IncidentStatus
+from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
     ActionIdentity,
-    Alert,
     Attempt,
-    Disproof,
-    FailureMode,
     FlagUndo,
-    Hypothesis,
-    IncidentStatus,
     RevertFeatureFlag,
 )
 from orchestrator.walk.deltas import StateDelta

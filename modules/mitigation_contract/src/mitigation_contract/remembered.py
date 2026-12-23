@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from core.models.action import ActionIdentity, Verdict
+from mitigation_contract.action import ActionIdentity, Verdict
 
 
 class WhatWasTried(BaseModel):
@@ -34,22 +34,3 @@ class WhatWasTried(BaseModel):
 
     identity: ActionIdentity
     verdict: Verdict
-
-
-class RecalledIncident(BaseModel):
-    """An earlier incident memory found, and what it had tried when it was
-    read.
-
-    What it tried rather than what it was about: a recall that names an
-    incident and says nothing of it sends a reader off to look it up, and the
-    thing they would find there - an action, and whether it helped - is what
-    this incident can use.
-
-    `tried` may be empty in the type. A record is filed only for an incident
-    that tried something, but the line saying a recall is read back from rows
-    wherever a timeline is rendered, and a row is no place to find that rule
-    broken.
-    """
-
-    incident_id: str
-    tried: list[WhatWasTried]

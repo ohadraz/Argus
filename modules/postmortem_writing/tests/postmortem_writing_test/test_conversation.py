@@ -66,8 +66,8 @@ from core.models import (
     OpenedPullRequest,
     RevisionSource,
     Side,
-    Verdict,
 )
+from mitigation_contract import Verdict
 from narration import said_as_a_span, short_form
 from postmortem_writing import DeploymentChangesRecord
 from postmortem_writing.answer import (

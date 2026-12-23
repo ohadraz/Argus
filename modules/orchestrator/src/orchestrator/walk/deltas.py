@@ -28,18 +28,16 @@ from datetime import datetime
 from typing import Any, Final
 
 from core.models import (
-    Action,
-    Attempt,
     ChangeEvent,
     DeploymentChanges,
     EstablishedOnset,
     FlagChange,
     Hypothesis,
-    Platform,
     Reading,
     RecordedPlacement,
     ServiceDependency,
 )
+from mitigation_contract import Action, Attempt, Platform
 from pydantic import BaseModel, ConfigDict
 
 from orchestrator.walk.state import (

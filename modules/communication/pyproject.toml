@@ -17,6 +17,7 @@ dependencies = [
 dev = [
     "argus-postgres_testkit",
     "argus-argus_testkit",
+    "argus-mitigation_contract",
     "argus-postmortem_contract",
     "argus-slack_double",
     "httpx2",
@@ -32,6 +33,7 @@ argus-postgres = { workspace = true }
 argus-incident_record = { workspace = true }
 argus-narration = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-mitigation_contract = { workspace = true }
 argus-postmortem_contract = { workspace = true }
 argus-chat_platform = { workspace = true }
 argus-slack_double = { workspace = true }

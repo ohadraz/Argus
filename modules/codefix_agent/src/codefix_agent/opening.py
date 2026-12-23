@@ -21,7 +21,8 @@ from typing import Final
 
 from agent_runtime import fenced
 from core import to_iso
-from core.models import CodeSearch, FailureMode, Hypothesis, ThreadMessage, WhatArgusDid
+from core.models import CodeSearch, FailureMode, Hypothesis, ThreadMessage
+from mitigation_contract import WhatArgusDid
 from narration import what_was_done
 
 from codefix_agent.budget import FixSettings

@@ -7,8 +7,8 @@ from typing import Annotated, Any, ClassVar, Final, Literal, get_args
 from pydantic import BaseModel, Field, GetCoreSchemaHandler, ValidationError
 from pydantic_core import CoreSchema, core_schema
 
-from core.models.undo_descriptor import FlagUndo, UndoDescriptor
-from core.models.undone import Undone
+from mitigation_contract.undo_descriptor import FlagUndo, UndoDescriptor
+from mitigation_contract.undone import Undone
 
 
 class Verdict(StrEnum):
@@ -174,7 +174,7 @@ class Leaves(StrEnum):
     `IRREVERSIBLE` - a change that cannot be put back and is not recomputed
     either: a stored record rewritten, a fleet rolled forward that cannot be
     returned to half-deployed. No kind Argus has today leaves this, and the
-    declared set of generic mitigations (`core.autonomy`) is held by its own
+    declared set of generic mitigations (`mitigation.autonomy`) is held by its own
     test to hold none. It is the one place reversibility decides anything about
     autonomy (spec §13): membership admits an action, and a kind like this is
     never a member.
@@ -1023,7 +1023,7 @@ def leaves_something_to_put_back(action_type: ActionType) -> bool:
     """Whether an action of this kind changes state somebody could restore.
 
     Not what admits an action - that is membership of the set of generic
-    mitigations, declared in `core.autonomy` (spec §13). This is the narrower
+    mitigations, declared in `mitigation.autonomy` (spec §13). This is the narrower
     question the record has to answer afterwards: a row with no undo descriptor
     against it means one of two very different things, and only the kind can
     say which. An action of a kind that leaves nothing behind has nothing to put

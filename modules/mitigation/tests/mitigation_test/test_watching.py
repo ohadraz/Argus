@@ -19,21 +19,20 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import new_id, to_iso_minute
-from core.models import (
-    DISCARD_CACHE_ENTRIES,
-    RESTART_SERVICE,
-    REVERT_FEATURE_FLAG,
-    ROLL_BACK_DEPLOYMENT,
-    ActionType,
-    AlertRuleStanding,
-    MetricBucket,
-)
+from core.models import AlertRuleStanding, MetricBucket
 from core.still_wanted import StillWanted, wanted_throughout
 from incident_events import AwaitingRecovery, IncidentEvent, RecoveryChecked, RetrievalUnanswered
 from mcp_transport import McpToolError
 from mitigation import Verdict
 from mitigation.tools import Arrival, MitigationSettings, Sleeper, an_action_in_force_at_once
 from mitigation.watching import Settled, what_watching_the_service_settled
+from mitigation_contract import (
+    DISCARD_CACHE_ENTRIES,
+    RESTART_SERVICE,
+    REVERT_FEATURE_FLAG,
+    ROLL_BACK_DEPLOYMENT,
+    ActionType,
+)
 
 from mitigation_test.framework.builders import (
     ACTION_TIME,

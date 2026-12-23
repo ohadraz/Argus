@@ -23,10 +23,10 @@ from __future__ import annotations
 
 from core import get_settings
 from core.embedding import collection_for
-from core.models import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
 from embedding_fastembed import an_embedder
 from incident_memory.keeping import kept_in
 from incident_memory.records import RememberedIncident
+from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
 from vector_store_qdrant.indexing import the_index_at
 from vector_store_qdrant.settings import QdrantSettings
 

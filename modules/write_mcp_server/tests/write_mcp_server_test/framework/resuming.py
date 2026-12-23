@@ -22,13 +22,7 @@ from datetime import datetime
 from typing import Any
 
 from argus_testkit import Assertion
-from core.models import (
-    ChangeFound,
-    ChangeRefused,
-    Made,
-    NotMade,
-    UndoDescriptor,
-)
+from mitigation_contract import ChangeFound, ChangeRefused, Made, NotMade, UndoDescriptor
 
 
 def it_was_made(descriptor: UndoDescriptor, made_at: datetime | None) -> Assertion[Any]:

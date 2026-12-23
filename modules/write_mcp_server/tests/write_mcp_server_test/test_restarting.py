@@ -29,12 +29,12 @@ from argus_testkit import (
     it_waited,
     one_record_was_logged,
 )
-from core.models import ChangeRefusalKind, RestartedService
 from deployment_platform import (
     DeploymentPlatformWrites,
     PlatformRefused,
     PlatformUnreachable,
 )
+from mitigation_contract import ChangeRefusalKind, RestartedService
 from write_mcp_server.restarting import ServiceNotRestarted, restart_service
 
 from write_mcp_server_test.framework.refusals import (

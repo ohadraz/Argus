@@ -9,52 +9,9 @@ Argus says about an incident, said once, so that every module saying it is
 saying the same thing.
 """
 
-from core.models.action import (
-    CACHE,
-    DEPLOYMENT_PLATFORM,
-    DISCARD_CACHE_ENTRIES,
-    FLAG_PROVIDER,
-    PIN_AUTOSCALER,
-    PIN_TO_ACCELERATOR,
-    RESTART_SERVICE,
-    REVERT_FEATURE_FLAG,
-    ROLL_BACK_DEPLOYMENT,
-    SCALE_OUT,
-    AcceleratorPinRestored,
-    Action,
-    ActionIdentity,
-    ActionKind,
-    ActionType,
-    AutoscalingRestored,
-    CacheEntriesDiscarded,
-    CapacityRestored,
-    DeploymentRestored,
-    DiscardCacheEntries,
-    Leaves,
-    Outcome,
-    PinAutoscaler,
-    PinToAccelerator,
-    Platform,
-    RestartedService,
-    RestartService,
-    RevertFeatureFlag,
-    RollBackDeployment,
-    ScaleOut,
-    UnreadVerdict,
-    Verdict,
-    WhatArgusDid,
-    changes_something_persistent,
-    leaves_something_to_put_back,
-    the_actions_through,
-    the_identity_of,
-    the_identity_recorded,
-    the_kind,
-)
 from core.models.actor import Actor
 from core.models.alert import AlarmClaim, Alert
 from core.models.alert_rule import AlertRuleStanding
-from core.models.attempt import Attempt
-from core.models.candidate import WhatWouldBeTried
 from core.models.change_event import (
     ChangeEvent,
     ChangeIdentity,
@@ -62,18 +19,6 @@ from core.models.change_event import (
     RevisionSource,
     as_a_change,
     the_identity_of_change,
-)
-from core.models.change_refusal import (
-    ChangeRefusal,
-    ChangeRefusalKind,
-    ChangeRefused,
-    OutcomeUnknown,
-    a_change_made_since,
-    a_lost_run,
-    a_refusal_saying_what_it_left,
-    an_exhausted_action,
-    an_unreachable_platform,
-    with_what_it_left,
 )
 from core.models.circumstances import Circumstances
 from core.models.code_search import CodeSearch
@@ -124,7 +69,6 @@ from core.models.metrics import (
 from core.models.model_policy import DEFAULT_MAX_OUTPUT_TOKENS, ModelPolicy, Reasoning
 from core.models.onset import EstablishedOnset, HowTheMinuteIsKnown
 from core.models.placement import PodPlacement, RecordedPlacement
-from core.models.planned import ChangeFound, FlagState, Made, NotMade, Planned
 from core.models.pull_request import NOTHING_RECORDED_AFTER_IT_WAS_OPENED, OpenedPullRequest
 from core.models.rates import PublishedRates, RatesUnavailable
 from core.models.reading import (
@@ -150,26 +94,10 @@ from core.models.reference import (
     a_chat_withdrawal_offer,
     the_place_of,
 )
-from core.models.refusal import (
-    Refusal,
-    an_incident_said_short,
-    whose_open_change,
-    why_it_was_refused,
-)
-from core.models.remembered import RecalledIncident, WhatWasTried
 from core.models.report import Report, ReportChannel
 from core.models.rollout import RolloutAccount, RolloutProgress
 from core.models.run_state import RunState
 from core.models.service_dependency import Ownership, ServiceDependency
-from core.models.taken_action import (
-    ActionProgress,
-    AlreadyClaimed,
-    ClaimAnswer,
-    Claimed,
-    SubjectOpen,
-    TakenAction,
-    UnreadableAction,
-)
 from core.models.thread_message import (
     FailedSoFar,
     Leads,
@@ -182,60 +110,14 @@ from core.models.thread_message import (
     no_leads,
     not_yet_shown,
 )
-from core.models.undo_descriptor import (
-    AcceleratorPinUndo,
-    AutoscalerUndo,
-    DeploymentRef,
-    DeploymentRollbackUndo,
-    FlagUndo,
-    ReplicaUndo,
-    UndoDescriptor,
-    parse_undo_descriptor,
-)
-from core.models.undone import Undone
 from core.models.unit import Unit
 
 __all__ = [
-    "CACHE",
-    "DEPLOYMENT_PLATFORM",
-    "DISCARD_CACHE_ENTRIES",
-    "FLAG_PROVIDER",
-    "Platform",
-    "the_actions_through",
-    "the_kind",
-    "RESTART_SERVICE",
-    "REVERT_FEATURE_FLAG",
-    "ROLL_BACK_DEPLOYMENT",
-    "PIN_AUTOSCALER",
-    "PIN_TO_ACCELERATOR",
-    "AcceleratorPinRestored",
-    "AcceleratorPinUndo",
-    "SCALE_OUT",
-    "changes_something_persistent",
-    "leaves_something_to_put_back",
-    "the_identity_of",
-    "the_identity_recorded",
-    "Action",
-    "ActionIdentity",
-    "ActionKind",
-    "ActionProgress",
-    "ActionType",
     "Actor",
     "AlarmClaim",
     "Alert",
-    "Attempt",
     "FailureMode",
     "FailedSoFar",
-    "ChangeRefusal",
-    "ChangeRefusalKind",
-    "ChangeRefused",
-    "OutcomeUnknown",
-    "a_change_made_since",
-    "a_lost_run",
-    "a_refusal_saying_what_it_left",
-    "an_exhausted_action",
-    "an_unreachable_platform",
-    "with_what_it_left",
     "ChangeEvent",
     "ChangeIdentity",
     "ChangeKind",
@@ -266,23 +148,12 @@ __all__ = [
     "FlagChange",
     "FlagHistory",
     "flag_state_name",
-    "FlagState",
-    "AutoscalerUndo",
-    "AutoscalingRestored",
-    "CacheEntriesDiscarded",
-    "CapacityRestored",
-    "DeploymentRef",
-    "DeploymentRollbackUndo",
-    "DeploymentRestored",
-    "DiscardCacheEntries",
-    "FlagUndo",
     "Hypothesis",
     "HowTheMinuteIsKnown",
     "Incident",
     "IncidentStanding",
     "IncidentStatus",
     "Leads",
-    "Leaves",
     "Lifespan",
     "ReadPagesLife",
     "Meaning",
@@ -294,14 +165,12 @@ __all__ = [
     "OfferedEnding",
     "OpenedPullRequest",
     "NOTHING_RECORDED_AFTER_IT_WAS_OPENED",
-    "Outcome",
     "Ownership",
     "ProposedFix",
     "PublishedRates",
     "Quantile",
     "RatesUnavailable",
     "Reading",
-    "RecalledIncident",
     "ALERT_FIRING",
     "NOTIFICATION_KEY",
     "ON_CALL_INCIDENT",
@@ -321,10 +190,6 @@ __all__ = [
     "no_leads",
     "not_yet_shown",
     "the_place_of",
-    "Refusal",
-    "why_it_was_refused",
-    "whose_open_change",
-    "an_incident_said_short",
     "Report",
     "ReportChannel",
     "RetrievalChannel",
@@ -333,49 +198,21 @@ __all__ = [
     "RuleSeries",
     "RULE_READING_FIELD",
     "SeriesQuery",
-    "PinAutoscaler",
-    "PinToAccelerator",
-    "Planned",
-    "Made",
-    "NotMade",
-    "ChangeFound",
     "PodPlacement",
     "RecordedPlacement",
-    "ReplicaUndo",
-    "RestartService",
-    "RollBackDeployment",
     "RolloutAccount",
     "RolloutProgress",
     "RunState",
     "AlertRuleStanding",
-    "ScaleOut",
-    "RestartedService",
-    "RevertFeatureFlag",
     "ServiceDependency",
     "Standing",
-    "TakenAction",
-    "UnreadableAction",
-    "Claimed",
     "ClaimedFix",
     "ClaimFix",
     "FixClaimed",
     "claimed_as_asked",
     "nothing_claimed",
-    "AlreadyClaimed",
-    "SubjectOpen",
-    "ClaimAnswer",
     "ThreadMessage",
-    "UndoDescriptor",
-    "Undone",
     "Unit",
     "Weighing",
-    "WhatArgusDid",
-    "WhatWasTried",
-    "WhatWouldBeTried",
-    "WorseWhen",
-    # Public because `ClaimedAction` names it in an annotation a consumer has
-    # to be able to write, not because callers asked for it.
-    "UnreadVerdict",
-    "Verdict",
-    "parse_undo_descriptor"
+    "WorseWhen"
 ]

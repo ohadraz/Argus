@@ -5,8 +5,7 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Scenario, attempting
 from core import new_id
-from core.models import RecalledIncident
-from incident_events import SimilarIncidentsRecalled
+from incident_events import RecalledIncident, SimilarIncidentsRecalled
 
 from incident_events_test.framework.assertions import it_was_refused
 

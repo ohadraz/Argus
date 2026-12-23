@@ -38,7 +38,11 @@ from typing import Any, Final, Self
 import uvicorn
 from argus_testkit import a_free_port
 from core import Fence
-from core.models import (
+from mcp.server.mcpserver import Context
+from mcp.server.streamable_http import MCP_SESSION_ID_HEADER
+from mcp.types import CallToolResult, InputRequiredResult, TextContent
+from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY, TracedMCPServer
+from mitigation_contract import (
     ChangeRefused,
     DeploymentRef,
     DeploymentRollbackUndo,
@@ -49,10 +53,6 @@ from core.models import (
     an_unreachable_platform,
     with_what_it_left,
 )
-from mcp.server.mcpserver import Context
-from mcp.server.streamable_http import MCP_SESSION_ID_HEADER
-from mcp.types import CallToolResult, InputRequiredResult, TextContent
-from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY, TracedMCPServer
 from opentelemetry import trace
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from starlette.responses import JSONResponse, Response

@@ -18,7 +18,6 @@ from argus_testkit import dont_care_sleep, raising, returning
 from core import new_id
 from core.models import (
     Alert,
-    Attempt,
     ChangeEvent,
     EstablishedOnset,
     Leads,
@@ -44,6 +43,7 @@ from investigation_agent.retrieval import (
     RolloutFetcher,
 )
 from investigation_agent.tools.offer import ReadTierTools
+from mitigation_contract import Attempt
 
 from investigation_agent_test.framework.builders.budget import a_budget
 from investigation_agent_test.framework.builders.configuration import (

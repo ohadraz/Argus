@@ -19,15 +19,6 @@ import uvicorn
 from argus_testkit.assertions import Assertion, the_answer_was
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
-from core.models import (
-    AcceleratorPinUndo,
-    ChangeRefusal,
-    DeploymentRef,
-    DeploymentRollbackUndo,
-    UndoDescriptor,
-    a_refusal_saying_what_it_left,
-    an_unreachable_platform,
-)
 from core.telemetry import ARGUS_INCIDENT_ID
 from mcp.client import Client
 from mcp.server.mcpserver import Context
@@ -38,6 +29,15 @@ from mcp_transport import (
     an_http_client_waiting,
     every_tool_listed,
     serving_a_tool_call,
+)
+from mitigation_contract import (
+    AcceleratorPinUndo,
+    ChangeRefusal,
+    DeploymentRef,
+    DeploymentRollbackUndo,
+    UndoDescriptor,
+    a_refusal_saying_what_it_left,
+    an_unreachable_platform,
 )
 from opentelemetry import baggage
 from opentelemetry.trace import SpanKind

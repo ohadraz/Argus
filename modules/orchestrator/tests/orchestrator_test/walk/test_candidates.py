@@ -29,10 +29,7 @@ from datetime import UTC, datetime
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core.models import (
-    DEPLOYMENT_PLATFORM,
-    ActionIdentity,
     Alert,
-    Attempt,
     ChangeEvent,
     Circumstances,
     DeploymentChanges,
@@ -43,8 +40,8 @@ from core.models import (
     Hypothesis,
     RecordedPlacement,
     Side,
-    WhatWouldBeTried,
 )
+from mitigation_contract import DEPLOYMENT_PLATFORM, ActionIdentity, Attempt, WhatWouldBeTried
 from orchestrator.walk.candidates import (
     the_circumstances,
     the_next_worth_trying,

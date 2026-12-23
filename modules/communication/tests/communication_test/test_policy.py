@@ -24,8 +24,6 @@ from argus_testkit import Assertion, Scenario
 from communication.policy import Register, how_it_is_said
 from core import new_id, to_iso
 from core.models import (
-    REVERT_FEATURE_FLAG,
-    ActionIdentity,
     Actor,
     Alert,
     FailureMode,
@@ -33,11 +31,8 @@ from core.models import (
     IncidentStatus,
     Meaning,
     OpenedPullRequest,
-    Refusal,
     RetrievalChannel,
     Standing,
-    Undone,
-    Verdict,
     a_chat_message,
 )
 from incident_events import (
@@ -81,6 +76,7 @@ from incident_events import (
     VerdictReached,
     WithdrawalOffered,
 )
+from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Refusal, Undone, Verdict
 
 AN_INCIDENT = new_id()
 # Another incident, whose change to a subject may still stand.

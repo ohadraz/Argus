@@ -25,14 +25,8 @@ from unittest.mock import MagicMock
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, an_error_was_raised, attempting
 from core import RunLost, get_settings
-from core.autonomy import Admitted, admit
 from core.models import (
-    ActionProgress,
     Alert,
-    AlreadyClaimed,
-    Attempt,
-    ChangeFound,
-    Claimed,
     ClaimedFix,
     ClaimFix,
     EstablishedOnset,
@@ -41,20 +35,14 @@ from core.models import (
     FixClaimed,
     FlagChange,
     FlagHistory,
-    FlagUndo,
     Hypothesis,
     IncidentStatus,
     Leads,
-    NotMade,
     ProposedFix,
     Reading,
-    RevertFeatureFlag,
-    RollBackDeployment,
     Standing,
     ThreadMessage,
-    UndoDescriptor,
     Weighing,
-    WhatArgusDid,
     claimed_as_asked,
     no_leads,
     nothing_claimed,
@@ -68,6 +56,20 @@ from incident_record import EndedByAPerson, WaitForPeople, the_current_step
 from investigation_agent import Findings
 from langgraph.checkpoint.memory import MemorySaver
 from mitigation import Action, ChangeMade, Outcome, PutBackOwed, Verdict
+from mitigation.autonomy import Admitted, admit
+from mitigation_contract import (
+    ActionProgress,
+    AlreadyClaimed,
+    Attempt,
+    ChangeFound,
+    Claimed,
+    FlagUndo,
+    NotMade,
+    RevertFeatureFlag,
+    RollBackDeployment,
+    UndoDescriptor,
+    WhatArgusDid,
+)
 from orchestrator.walk import ports
 from orchestrator.walk.collaborators import Collaborators
 from orchestrator.walk.graph import (

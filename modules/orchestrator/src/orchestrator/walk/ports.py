@@ -14,15 +14,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 
-from core.autonomy import Admitted
 from core.models import (
-    ActionProgress,
-    ActionType,
     Alert,
-    Attempt,
     ChangeEvent,
-    ChangeFound,
-    ClaimAnswer,
     ClaimedFix,
     ClaimFix,
     EstablishedOnset,
@@ -32,19 +26,10 @@ from core.models import (
     Hypothesis,
     IncidentStatus,
     Leads,
-    Made,
-    NotMade,
-    Planned,
     ProposedFix,
     Reading,
-    Refusal,
     ServiceDependency,
-    TakenAction,
     ThreadMessage,
-    UndoDescriptor,
-    Undone,
-    UnreadVerdict,
-    WhatArgusDid,
 )
 
 # `records_nothing` is aliased because `events` and `replay` each call their
@@ -63,6 +48,23 @@ from mitigation import (
     Performed,
     PutBackOwed,
     Verdict,
+)
+from mitigation.autonomy import Admitted
+from mitigation_contract import (
+    ActionProgress,
+    ActionType,
+    Attempt,
+    ChangeFound,
+    ClaimAnswer,
+    Made,
+    NotMade,
+    Planned,
+    Refusal,
+    TakenAction,
+    UndoDescriptor,
+    Undone,
+    UnreadVerdict,
+    WhatArgusDid,
 )
 from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 from pydantic import BaseModel
@@ -191,7 +193,7 @@ class FetchDependencies(Protocol):
 class TakeAction(Protocol):
     # The admitted action is positional, so any callable naming it whatever it
     # likes is one - and an admission rather than an action, so nothing reaches
-    # the write that `core.autonomy.admit` did not build a proof for. A double
+    # the write that `mitigation.autonomy.admit` did not build a proof for. A double
     # standing in for the agent is handed the real proof, since no other can be
     # made. The rest are keyword-only and defaulted: the incident and the
     # publisher are what the action narrates itself against, and `still_wanted`
@@ -398,7 +400,7 @@ class Admit(Protocol):
     (spec §13): the action admitted, or the refusal saying which of the two
     questions it failed.
 
-    The real answer is `core.autonomy.admit`, the policy the gate applies; the
+    The real answer is `mitigation.autonomy.admit`, the policy the gate applies; the
     gate names the question as a type so that it is asked of something a test
     can replace with an answer of no. Only of no: a stand-in cannot build an
     `Admitted`, so replacing this can narrow what Argus does and never widen it.

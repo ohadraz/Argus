@@ -10,16 +10,8 @@ from __future__ import annotations
 from typing import ClassVar, Literal
 
 from core import UuidStr
-from core.models import (
-    ActionType,
-    FlagChange,
-    Platform,
-    RecordedPlacement,
-    Refusal,
-    ServiceDependency,
-    Undone,
-    Verdict,
-)
+from core.models import FlagChange, RecordedPlacement, ServiceDependency
+from mitigation_contract import ActionType, Platform, Refusal, Undone, Verdict
 
 from incident_events.event import Event
 

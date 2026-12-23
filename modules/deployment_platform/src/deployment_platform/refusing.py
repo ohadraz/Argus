@@ -22,7 +22,7 @@ write tier makes of the port's two calls.
 
 from __future__ import annotations
 
-from core.models import (
+from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
     ChangeRefusal,
     UndoDescriptor,

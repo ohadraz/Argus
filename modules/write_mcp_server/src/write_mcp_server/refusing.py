@@ -9,8 +9,8 @@ is the port's.
 
 from __future__ import annotations
 
-from core.models import ChangeRefusal, with_what_it_left
 from mcp_transport import ACTION_META_KEY
+from mitigation_contract import ChangeRefusal, with_what_it_left
 
 
 def no_claim_to_compare_with(the_change: str) -> ChangeRefusal:

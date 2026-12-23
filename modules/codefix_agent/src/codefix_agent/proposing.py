@@ -66,7 +66,6 @@ from core.models import (
     OpenedPullRequest,
     ProposedFix,
     ThreadMessage,
-    WhatArgusDid,
     claimed_as_asked,
     no_leads,
     not_yet_shown,
@@ -78,6 +77,7 @@ from core.models import (
 from core.replay import Recorder, Replay, receipted
 from core.replay import nobody as records_nothing
 from core.still_wanted import StillWanted, wanted_throughout
+from mitigation_contract import WhatArgusDid
 from pydantic import ValidationError
 from read_mcp_client import ReadTier
 from write_mcp_client import WriteTier

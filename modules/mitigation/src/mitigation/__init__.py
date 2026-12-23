@@ -8,12 +8,15 @@ action - the write, the words, the wait and the way back. The split follows
 §13's gate: the Orchestrator has to be able to reach the choice without reaching
 the write.
 
-Which kinds Argus may take unasked is not the Mitigator's to say. It lives in
-`core.autonomy`, the policy the gate applies, and `take_action` accepts only
-what that policy admitted (`Admitted`). Only the walk asks the policy for an
-admission - the layering guard refuses `admit` named anywhere here - so nothing
-changed here can widen what Argus does on its own authority without failing
-the build.
+Which kinds Argus may take unasked is the Mitigator's policy, kept apart from the
+rest of it. It lives in `mitigation.autonomy`, the policy the gate applies, and
+`take_action` accepts only what that policy admitted (`Admitted`). Only the walk
+and the worker's root ask the policy for an admission: the layering guard
+refuses `admit`, or the key an admission is built with, named anywhere else
+here under any spelling, and an import contract holds who may import the policy
+at all. Both hold from outside the code they constrain, and the declared set is
+pinned by its own test, so nothing changed here can widen what Argus does on its
+own authority without failing the build.
 
 `accelerators.py` and `binding.py` are what those four work with - which card
 a pin holds a deployment to, and where those capabilities are bound to the tier

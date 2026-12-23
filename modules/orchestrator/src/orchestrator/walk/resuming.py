@@ -10,21 +10,7 @@ from functools import partial
 from typing import Any, Final
 
 from core import parse_iso, said_in_its_words, was_lost
-from core.autonomy import Admitted
-from core.models import (
-    Action,
-    ActionProgress,
-    Actor,
-    ChangeFound,
-    Made,
-    NotMade,
-    OutcomeUnknown,
-    Planned,
-    Refusal,
-    UndoDescriptor,
-    UnreadVerdict,
-    why_it_was_refused,
-)
+from core.models import Actor
 from incident_events import (
     ActionTaken,
     AgentInvoked,
@@ -37,6 +23,20 @@ from mitigation import (
     Verdict,
     performed_as_recorded,
     stopped_before_it_was_taken,
+)
+from mitigation.autonomy import Admitted
+from mitigation_contract import (
+    Action,
+    ActionProgress,
+    ChangeFound,
+    Made,
+    NotMade,
+    OutcomeUnknown,
+    Planned,
+    Refusal,
+    UndoDescriptor,
+    UnreadVerdict,
+    why_it_was_refused,
 )
 
 from orchestrator.walk.attempting import (

@@ -6,22 +6,9 @@ from functools import partial
 from unittest.mock import MagicMock, create_autospec
 
 from core import to_iso_minute
-from core.autonomy import Admitted, admit
-from core.models import (
-    CacheEntriesDiscarded,
-    ChangeEvent,
-    ChangeKind,
-    FailureMode,
-    FlagChange,
-    FlagUndo,
-    Hypothesis,
-    MetricBucket,
-    Planned,
-    Refusal,
-    RestartService,
-    Undone,
-)
+from core.models import ChangeEvent, ChangeKind, FailureMode, FlagChange, Hypothesis, MetricBucket
 from mitigation import Action, RevertFeatureFlag, StillWanted, UndoAttempt
+from mitigation.autonomy import Admitted, admit
 from mitigation.kinds import undo_change
 from mitigation.tools import (
     AcceleratorPinner,
@@ -56,6 +43,14 @@ from mitigation.tools import (
     WhetherAScaleOutWasMade,
 )
 from mitigation.trying import UndoChange
+from mitigation_contract import (
+    CacheEntriesDiscarded,
+    FlagUndo,
+    Planned,
+    Refusal,
+    RestartService,
+    Undone,
+)
 
 DONT_CARE_FLAG = "dont-care-flag"
 DONT_CARE_INCIDENT_ID = "3f0c6a8e-6f1e-4a9a-8c3d-2b7f9d1e5a44"

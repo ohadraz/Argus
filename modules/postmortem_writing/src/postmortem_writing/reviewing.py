@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from typing import Final
 
 from agent_runtime import FlaggedClaim
-from core.models import Refusal, Verdict, why_it_was_refused
+from mitigation_contract import Refusal, Verdict, why_it_was_refused
 from postmortem_contract import (
     HypothesisConsidered,
     ImpactExtent,

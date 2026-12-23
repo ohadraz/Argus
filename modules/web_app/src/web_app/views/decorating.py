@@ -12,7 +12,7 @@ knows an event from another.
 
 from __future__ import annotations
 
-from core.models import an_incident_said_short
+from mitigation_contract import an_incident_said_short
 from narration import NarrationLine
 from pydantic import BaseModel
 

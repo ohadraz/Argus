@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import RESTART_SERVICE, ActionIdentity, Verdict
 from incident_memory.composing import a_memory_of
 from incident_memory.records import RememberedIncident
+from mitigation_contract import RESTART_SERVICE, ActionIdentity, Verdict
 
 from incident_memory_test.framework.builders import (
     DONT_CARE_DESCRIPTION,

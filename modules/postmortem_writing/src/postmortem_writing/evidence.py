@@ -16,7 +16,6 @@ from __future__ import annotations
 from datetime import datetime
 
 from core.models import (
-    ActionProgress,
     ChangeEvent,
     ChannelReading,
     CodeUse,
@@ -24,11 +23,10 @@ from core.models import (
     FileAsItRan,
     FileRead,
     OpenedPullRequest,
-    Refusal,
     ServiceDependency,
     ThreadMessage,
-    Verdict,
 )
+from mitigation_contract import ActionProgress, Refusal, Verdict
 from postmortem_contract import FirstTold, TimelineEntry
 from pydantic import BaseModel
 

@@ -66,14 +66,7 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
-from core.models import (
-    CapacityRestored,
-    ChangeRefusalKind,
-    ChangeRefused,
-    Planned,
-    ReplicaUndo,
-    RolloutProgress,
-)
+from core.models import RolloutProgress
 from deployment_platform import (
     THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
     PlatformRefused,
@@ -89,6 +82,13 @@ from deployment_platform.argocd.scaling import (
     whether_it_was_made,
 )
 from deployment_platform.argocd.server import ArgoCdServer, Autoscaler, MarkedObject, MarkFound
+from mitigation_contract import (
+    CapacityRestored,
+    ChangeRefusalKind,
+    ChangeRefused,
+    Planned,
+    ReplicaUndo,
+)
 
 from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,

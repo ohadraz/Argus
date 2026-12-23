@@ -54,17 +54,16 @@ from __future__ import annotations
 import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
-from core.models import (
+from core.models import FailureMode, IncidentStatus
+from incident_events import ActionTaken, PlatformUnavailable, VerdictReached
+from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
     REVERT_FEATURE_FLAG,
     ROLL_BACK_DEPLOYMENT,
-    FailureMode,
-    IncidentStatus,
     Verdict,
     the_actions_through,
     the_kind,
 )
-from incident_events import ActionTaken, PlatformUnavailable, VerdictReached
 
 from tests.e2e.framework.argus import (
     RECORDED_CONTROL_PLANE_UNREACHABLE,

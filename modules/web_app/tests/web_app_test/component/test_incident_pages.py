@@ -21,8 +21,6 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id, to_iso, utc_now
 from core.models import (
-    REVERT_FEATURE_FLAG,
-    ActionType,
     AlarmClaim,
     Alert,
     ChangeEvent,
@@ -30,19 +28,15 @@ from core.models import (
     ChannelReading,
     Evidence,
     FailureMode,
-    FlagUndo,
     Hypothesis,
     IncidentStatus,
     MetricBucket,
     OpenedPullRequest,
     Reference,
-    Refusal,
     Report,
     ReportChannel,
     RevisionSource,
     Standing,
-    Undone,
-    Verdict,
     Weighing,
 )
 from fastapi.testclient import TestClient
@@ -64,6 +58,7 @@ from incident_record.repository import (
     synopses,
     taken_actions,
 )
+from mitigation_contract import REVERT_FEATURE_FLAG, ActionType, FlagUndo, Refusal, Undone, Verdict
 from postgres import connect_from_env
 from postmortem_contract import (
     ActionItem,

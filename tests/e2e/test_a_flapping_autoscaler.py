@@ -48,15 +48,9 @@ from typing import Any
 import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
-from core.models import (
-    PIN_AUTOSCALER,
-    SCALE_OUT,
-    ActionType,
-    FailureMode,
-    IncidentStatus,
-    Verdict,
-)
+from core.models import FailureMode, IncidentStatus
 from incident_events import ActionTaken, VerdictReached
+from mitigation_contract import PIN_AUTOSCALER, SCALE_OUT, ActionType, Verdict
 
 from tests.e2e.framework.argus import (
     RECORDED_AUTOSCALER_FLAPPING,

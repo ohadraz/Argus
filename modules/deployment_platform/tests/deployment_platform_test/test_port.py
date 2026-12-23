@@ -31,19 +31,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from core.models import (
-    AcceleratorPinRestored,
-    AutoscalingRestored,
-    CapacityRestored,
-    ChangeFound,
-    DeploymentRestored,
-    Made,
-    NotMade,
-    Planned,
-    PodPlacement,
-    RolloutProgress,
-    UndoDescriptor,
-)
+from core.models import PodPlacement, RolloutProgress
 from deployment_platform import (
     THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
     DeploymentPlatformError,
@@ -61,6 +49,17 @@ from deployment_platform.argocd.server import (
     AutoscalerBounds,
     MarkedObject,
     SyncOperations,
+)
+from mitigation_contract import (
+    AcceleratorPinRestored,
+    AutoscalingRestored,
+    CapacityRestored,
+    ChangeFound,
+    DeploymentRestored,
+    Made,
+    NotMade,
+    Planned,
+    UndoDescriptor,
 )
 
 from deployment_platform_test.framework import (

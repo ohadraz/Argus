@@ -19,22 +19,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from core.models import (
-    ActionProgress,
-    ActionType,
-    ClaimAnswer,
-    ClaimedFix,
-    Hypothesis,
-    IncidentStatus,
-    Planned,
-    TakenAction,
-    ThreadMessage,
-    UndoDescriptor,
-    Undone,
-    Verdict,
-    WhatArgusDid,
-    the_identity_recorded,
-)
+from core.models import ClaimedFix, Hypothesis, IncidentStatus, ThreadMessage
 from incident_events import (
     ActionTaken,
     ExecutiveSynopsisWithheld,
@@ -52,6 +37,18 @@ from incident_record import (
     publish_beside,
     the_current_step,
     the_walks_writes_on,
+)
+from mitigation_contract import (
+    ActionProgress,
+    ActionType,
+    ClaimAnswer,
+    Planned,
+    TakenAction,
+    UndoDescriptor,
+    Undone,
+    Verdict,
+    WhatArgusDid,
+    the_identity_recorded,
 )
 from postgres import Connections, unit_of_work
 from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument

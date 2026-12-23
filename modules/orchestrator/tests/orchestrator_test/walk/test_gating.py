@@ -28,29 +28,31 @@ from unittest.mock import MagicMock
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
-from core.autonomy import admit
 from core.models import (
+    Alert,
+    FailureMode,
+    FlagChange,
+    Hypothesis,
+    IncidentStatus,
+    Ownership,
+    ServiceDependency,
+)
+from incident_events import ActionRecommended, ActionRefused, IncidentEvent
+from mitigation.autonomy import admit
+from mitigation_contract import (
     RESTART_SERVICE,
     REVERT_FEATURE_FLAG,
     Action,
     ActionIdentity,
     ActionType,
-    Alert,
     Attempt,
     DiscardCacheEntries,
-    FailureMode,
-    FlagChange,
     FlagUndo,
-    Hypothesis,
-    IncidentStatus,
-    Ownership,
     Refusal,
     RestartService,
     RevertFeatureFlag,
-    ServiceDependency,
     why_it_was_refused,
 )
-from incident_events import ActionRecommended, ActionRefused, IncidentEvent
 from orchestrator.walk import ports
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.gating import route_after_gate, tier_gate_node

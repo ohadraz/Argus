@@ -30,7 +30,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import to_iso
-from core.models import FlagChange, FlagState, FlagUndo
+from core.models import FlagChange
 from flag_provider import (
     FlagProviderReads,
     FlagProviderUnavailable,
@@ -39,6 +39,7 @@ from flag_provider import (
 )
 from flag_provider.unleash import Unleash, UnleashFrontend
 from flag_provider_double import InMemoryFlagProvider, ProviderState, RecordedToggle
+from mitigation_contract import FlagState, FlagUndo
 
 from flag_provider_test.framework import (
     unleash_frontend_settings,

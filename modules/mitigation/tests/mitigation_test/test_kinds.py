@@ -49,35 +49,7 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import RunLost
-from core.models import (
-    AcceleratorPinRestored,
-    AcceleratorPinUndo,
-    Action,
-    AutoscalerUndo,
-    AutoscalingRestored,
-    CapacityRestored,
-    ChangeFound,
-    ChangeRefused,
-    DeploymentRef,
-    DeploymentRestored,
-    DeploymentRollbackUndo,
-    DiscardCacheEntries,
-    FlagUndo,
-    Made,
-    NotMade,
-    PinAutoscaler,
-    PinToAccelerator,
-    Planned,
-    ReplicaUndo,
-    RestartedService,
-    RollBackDeployment,
-    RolloutProgress,
-    ScaleOut,
-    UndoDescriptor,
-    a_change_made_since,
-    an_exhausted_action,
-    with_what_it_left,
-)
+from core.models import RolloutProgress
 from core.replay import CallType, Replay, ReplayEntry
 from mitigation import UndoAttempt, Undone
 from mitigation.kinds import (
@@ -141,6 +113,34 @@ from mitigation.tools import (
     WhetherAnAutoscalerPinWasMade,
     WhetherARollbackWasMade,
     WhetherAScaleOutWasMade,
+)
+from mitigation_contract import (
+    AcceleratorPinRestored,
+    AcceleratorPinUndo,
+    Action,
+    AutoscalerUndo,
+    AutoscalingRestored,
+    CapacityRestored,
+    ChangeFound,
+    ChangeRefused,
+    DeploymentRef,
+    DeploymentRestored,
+    DeploymentRollbackUndo,
+    DiscardCacheEntries,
+    FlagUndo,
+    Made,
+    NotMade,
+    PinAutoscaler,
+    PinToAccelerator,
+    Planned,
+    ReplicaUndo,
+    RestartedService,
+    RollBackDeployment,
+    ScaleOut,
+    UndoDescriptor,
+    a_change_made_since,
+    an_exhausted_action,
+    with_what_it_left,
 )
 
 from mitigation_test.framework.builders import (

@@ -38,8 +38,9 @@ from typing import Any, Final
 
 import httpx2
 from core import AUTHORIZATION_HEADER, AdapterSettings, parse_iso, said_with_its_type, to_iso
-from core.models import FlagChange, FlagState, FlagUndo, flag_state_name
+from core.models import FlagChange, flag_state_name
 from http_applying import known_not_applied, the_date_on
+from mitigation_contract import FlagState, FlagUndo
 from pydantic import Field
 from pydantic_settings import SettingsConfigDict
 

@@ -21,7 +21,7 @@ writes, and has no shape beside it and needs none: a word the reader does not
 know is a newer release's, and is said to be. That holds because no word leaves
 such a vocabulary while a row still holds it. An action's type and its outcome
 are not read so: a word either no longer knows is history, and comes back out of
-the table as that (`core.models.action`).
+the table as that (`mitigation_contract.action`).
 
 The shapes a kind has been through are a value handed to `up_to_date`, not a
 registry anybody writes into: the shipped ones by default (`SHIPPED`), and a

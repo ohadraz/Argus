@@ -18,22 +18,17 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id
-from core.models import (
+from core.models import Alert, Evidence, FailureMode, Hypothesis, Incident, IncidentStatus
+from incident_events import ActionTaken, IncidentEvent
+from mitigation_contract import (
     RESTART_SERVICE,
     REVERT_FEATURE_FLAG,
     ActionProgress,
-    Alert,
-    Evidence,
-    FailureMode,
     FlagUndo,
-    Hypothesis,
-    Incident,
-    IncidentStatus,
     TakenAction,
     Undone,
     Verdict,
 )
-from incident_events import ActionTaken, IncidentEvent
 from narration import ShownRevision
 from web_app.views import a_version_of
 from web_app.views.incidents import (

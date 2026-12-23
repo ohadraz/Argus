@@ -13,7 +13,7 @@ from __future__ import annotations
 import pytest
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
 from argus_testkit.scenario import Scenario, attempting
-from core.models import (
+from mitigation_contract import (
     ChangeRefusal,
     ChangeRefusalKind,
     ChangeRefused,

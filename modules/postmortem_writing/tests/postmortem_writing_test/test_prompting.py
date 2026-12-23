@@ -35,7 +35,6 @@ from agent_runtime import Ask, ToolCall, ToolDefinition, ToolResults, Transcript
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import parse_iso, to_iso
 from core.models import (
-    ActionProgress,
     ChangeEvent,
     ChangeKind,
     ChannelReading,
@@ -48,9 +47,9 @@ from core.models import (
     ServiceDependency,
     Standing,
     Unit,
-    Verdict,
     Weighing,
 )
+from mitigation_contract import ActionProgress, Verdict
 from postmortem_contract import FirstTold, LogsInTheGap
 from postmortem_writing import (
     DeploymentChangesRecord,

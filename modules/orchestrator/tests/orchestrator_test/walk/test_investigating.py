@@ -43,10 +43,8 @@ from argus_testkit import (
 )
 from core import parse_iso, to_iso
 from core.models import (
-    ActionIdentity,
     Actor,
     Alert,
-    Attempt,
     DeploymentChanges,
     Disproof,
     EstablishedOnset,
@@ -58,16 +56,13 @@ from core.models import (
     IncidentStatus,
     Ownership,
     Reading,
-    RecalledIncident,
     RecordedPlacement,
     RetrievalChannel,
     ServiceDependency,
     Side,
     Standing,
     ThreadMessage,
-    Verdict,
     Weighing,
-    WhatWasTried,
 )
 from core.replay import CallType, ReplayEntry
 from incident_events import (
@@ -75,11 +70,13 @@ from incident_events import (
     CandidatesReordered,
     FlagChangesRetrieved,
     IncidentEvent,
+    RecalledIncident,
     RetrievalUnanswered,
     SimilarIncidentsRecalled,
 )
 from incident_memory.records import RememberedIncident
 from incident_record import IsStillWanted
+from mitigation_contract import ActionIdentity, Attempt, Verdict, WhatWasTried
 from orchestrator.walk import ports
 from orchestrator.walk.choosing import nothing_left_to_try
 from orchestrator.walk.deltas import Narration, StateDelta

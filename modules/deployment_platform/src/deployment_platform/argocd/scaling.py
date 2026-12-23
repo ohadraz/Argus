@@ -72,7 +72,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from core.models import (
+from mitigation_contract import (
     CapacityRestored,
     ChangeFound,
     ChangeRefused,

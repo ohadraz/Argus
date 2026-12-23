@@ -89,14 +89,6 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
-from core.models import (
-    ChangeRefusalKind,
-    ChangeRefused,
-    DeploymentRef,
-    DeploymentRestored,
-    DeploymentRollbackUndo,
-    Planned,
-)
 from deployment_platform import PlatformRefused, PlatformUnreachable
 from deployment_platform.argocd.rolling_back import (
     NoEarlierRevision,
@@ -118,6 +110,14 @@ from deployment_platform.argocd.server import (
     SyncOperations,
     SyncPhase,
     SyncRun,
+)
+from mitigation_contract import (
+    ChangeRefusalKind,
+    ChangeRefused,
+    DeploymentRef,
+    DeploymentRestored,
+    DeploymentRollbackUndo,
+    Planned,
 )
 
 from deployment_platform_test.framework.marks import (

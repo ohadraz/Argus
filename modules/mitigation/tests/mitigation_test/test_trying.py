@@ -20,30 +20,7 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost, new_id, to_iso_minute
-from core.models import (
-    DEPLOYMENT_PLATFORM,
-    AlertRuleStanding,
-    ChangeRefused,
-    DeploymentRef,
-    DeploymentRollbackUndo,
-    DiscardCacheEntries,
-    Made,
-    MetricBucket,
-    NotMade,
-    OutcomeUnknown,
-    PinAutoscaler,
-    Planned,
-    ReplicaUndo,
-    RestartedService,
-    RollBackDeployment,
-    ScaleOut,
-    UndoDescriptor,
-    a_change_made_since,
-    a_refusal_saying_what_it_left,
-    an_exhausted_action,
-    an_unreachable_platform,
-    with_what_it_left,
-)
+from core.models import AlertRuleStanding, MetricBucket
 from core.replay import CallType, Replay, ReplayEntry
 from core.still_wanted import StillWanted, wanted_throughout
 from incident_events import IncidentEvent
@@ -91,6 +68,28 @@ from mitigation.tools import (
 )
 from mitigation.trying import UndoChange, WatchTheService, plan_action
 from mitigation.watching import Settled
+from mitigation_contract import (
+    DEPLOYMENT_PLATFORM,
+    ChangeRefused,
+    DeploymentRef,
+    DeploymentRollbackUndo,
+    DiscardCacheEntries,
+    Made,
+    NotMade,
+    OutcomeUnknown,
+    PinAutoscaler,
+    Planned,
+    ReplicaUndo,
+    RestartedService,
+    RollBackDeployment,
+    ScaleOut,
+    UndoDescriptor,
+    a_change_made_since,
+    a_refusal_saying_what_it_left,
+    an_exhausted_action,
+    an_unreachable_platform,
+    with_what_it_left,
+)
 
 from mitigation_test.framework.assertions import the_verdict_is
 from mitigation_test.framework.builders import (

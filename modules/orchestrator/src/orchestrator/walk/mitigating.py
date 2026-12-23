@@ -8,19 +8,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from core import utc_now
-from core.autonomy import Admitted, admit
-from core.models import (
-    Action,
-    Actor,
-    AlreadyClaimed,
-    IncidentStatus,
-    OutcomeUnknown,
-    Planned,
-    Refusal,
-    SubjectOpen,
-    whose_open_change,
-    why_it_was_refused,
-)
+from core.models import Actor, IncidentStatus
 from core.replay import Recorder, Replay
 from core.replay import nobody as records_nothing
 from incident_events import (
@@ -35,6 +23,17 @@ from incident_record import IsStillWanted
 from mitigation import (
     Outcome,
     stopped_before_it_was_taken,
+)
+from mitigation.autonomy import Admitted, admit
+from mitigation_contract import (
+    Action,
+    AlreadyClaimed,
+    OutcomeUnknown,
+    Planned,
+    Refusal,
+    SubjectOpen,
+    whose_open_change,
+    why_it_was_refused,
 )
 
 from orchestrator.walk.attempting import (
@@ -130,7 +129,7 @@ def mitigation_node(
     the claim as the same refusal from the write was - and nothing is taken.
 
     The action is admitted here again, by the policy the gate asked
-    (`core.autonomy.admit`), before anything is planned or claimed. Not because
+    (`mitigation.autonomy.admit`), before anything is planned or claimed. Not because
     the gate's answer is doubted: `take` accepts only an admission, and an
     admission is never carried in the walk's state - a checkpoint is data, and a
     proof that could be read back from one could be written into one. Asked of

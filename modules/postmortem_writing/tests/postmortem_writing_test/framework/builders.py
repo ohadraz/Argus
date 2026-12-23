@@ -23,7 +23,6 @@ from agent_runtime import FlaggedClaim, LLMClient, ToolCall, ToolDefinition, Tra
 from anomaly import AnomalyThresholds
 from argus_testkit import Kept
 from core.models import (
-    ActionProgress,
     AlertRuleStanding,
     ChangeEvent,
     ChannelReading,
@@ -34,7 +33,6 @@ from core.models import (
     SeriesQuery,
     ThreadMessage,
     Unit,
-    Verdict,
     Weighing,
     WorseWhen,
     a_chat_message,
@@ -47,6 +45,7 @@ from incident_cost import (
     RateTable,
     Revenue,
 )
+from mitigation_contract import ActionProgress, Verdict
 from postmortem_contract import PostmortemDocument, TimelineEntry
 from postmortem_writing import (
     ActionRecord,

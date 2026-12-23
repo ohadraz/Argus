@@ -23,14 +23,9 @@ from typing import cast
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import (
-    RESTART_SERVICE,
-    ActionIdentity,
-    Verdict,
-    WhatWouldBeTried,
-)
 from incident_memory.ordering import Reordering, demoting_what_was_refuted
 from incident_memory.records import RememberedIncident
+from mitigation_contract import RESTART_SERVICE, ActionIdentity, Verdict, WhatWouldBeTried
 
 from incident_memory_test.framework.builders import (
     DONT_CARE_SUBJECT,

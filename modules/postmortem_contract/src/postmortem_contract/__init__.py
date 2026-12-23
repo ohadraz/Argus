@@ -3,9 +3,9 @@
 The writer that produces a `PostmortemDocument`, the record that keeps one, the
 walk that carries it and the renderers that show it all have to agree about its
 shape, and a shape kept inside the writer is one the others install an agent to
-read. So it lives here, knowing only the kernel: the document, its sections,
-and the executive synopsis, whose minutes by title are the document's. A caller
-names this package and nothing under it.
+read. So it lives here, knowing only the kernel and `mitigation_contract`: the
+document, its sections, and the executive synopsis, whose minutes by title are
+the document's. A caller names this package and nothing under it.
 """
 
 from postmortem_contract.document import (

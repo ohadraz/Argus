@@ -27,10 +27,11 @@ from collections.abc import Iterable
 from datetime import datetime
 
 from core import parse_iso
-from core.models import (
+from core.models import FlagChange, flag_state_name
+from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
+from mitigation_contract import (
     ChangeFound,
     ChangeRefused,
-    FlagChange,
     FlagUndo,
     Made,
     NotMade,
@@ -38,10 +39,8 @@ from core.models import (
     a_change_made_since,
     a_refusal_saying_what_it_left,
     an_exhausted_action,
-    flag_state_name,
     with_what_it_left,
 )
-from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
 
 logger = logging.getLogger(__name__)
 

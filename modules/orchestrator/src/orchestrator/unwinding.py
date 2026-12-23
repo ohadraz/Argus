@@ -19,15 +19,6 @@ from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from typing import Protocol
 
-from core.models import (
-    Leaves,
-    TakenAction,
-    UndoDescriptor,
-    Undone,
-    UnreadableAction,
-    the_identity_recorded,
-    the_kind,
-)
 from core.replay import Recorder, Replay
 from core.replay import nobody as records_nothing
 from core.stored import NewerShape
@@ -40,6 +31,15 @@ from incident_record import (
     the_walks_writes_on,
 )
 from mitigation import UndoAttempt
+from mitigation_contract import (
+    Leaves,
+    TakenAction,
+    UndoDescriptor,
+    Undone,
+    UnreadableAction,
+    the_identity_recorded,
+    the_kind,
+)
 from postgres import Connections
 
 logger = logging.getLogger(__name__)

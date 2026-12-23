@@ -10,8 +10,9 @@ machinery bought before the second action type.
 
 One question is asked of a strategy: `propose_action` holds a cause and asks
 what to do about it. Whether Argus may then take that action unasked is a
-different question with a different answer, and it lives in `core.autonomy`,
-outside the Mitigator altogether - a strategy says what would help, and has no
+different question with a different answer, and it lives in `mitigation.autonomy`,
+the one module of the Mitigator that the rest of it may neither ask for an
+admission nor build one with - a strategy says what would help, and has no
 business also saying what is permitted.
 
 A second question is asked of the registry rather than of any strategy, and
@@ -31,6 +32,14 @@ from typing import Protocol
 from anomaly import the_end_of_the_onset
 from core import parse_iso
 from core.models import (
+    Circumstances,
+    FailureMode,
+    FileRead,
+    FlagChange,
+    Hypothesis,
+    the_changed_file_it_names,
+)
+from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
     PIN_AUTOSCALER,
     PIN_TO_ACCELERATOR,
@@ -40,13 +49,8 @@ from core.models import (
     SCALE_OUT,
     Action,
     ActionType,
-    Circumstances,
     DiscardCacheEntries,
-    FailureMode,
-    FileRead,
-    FlagChange,
     FlagUndo,
-    Hypothesis,
     PinAutoscaler,
     PinToAccelerator,
     Refusal,
@@ -54,7 +58,6 @@ from core.models import (
     RevertFeatureFlag,
     RollBackDeployment,
     ScaleOut,
-    the_changed_file_it_names,
 )
 
 from mitigation.accelerators import the_accelerator_to_pin_to
@@ -264,7 +267,7 @@ class RestartDependencyStrategy:
 
     Whether Argus may then touch the service named is a different question with a
     different answer, and it is not asked here: a strategy says what would help,
-    and `core.autonomy` says what is permitted. That separation is why this one can
+    and `mitigation.autonomy` says what is permitted. That separation is why this one can
     propose a restart of anything the investigation blamed without also being the
     thing that decides how far Argus's authority reaches.
     """
@@ -578,7 +581,7 @@ Reasons = Mapping[FailureMode, Refusal]
 # that strategy is handed the name; a neighbour's fault is somewhere the alert
 # never mentioned, so that one reads the address the investigation wrote down.
 # Both produce the same kind of action, which is why the declared set of generic
-# mitigations (`core.autonomy`) is unaffected by this mode arriving.
+# mitigations (`mitigation.autonomy`) is unaffected by this mode arriving.
 #
 # The two halves of resource exhaustion are the one place the mapping's own
 # distinctions are load-bearing in the other direction: a leak and a saturated

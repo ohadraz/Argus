@@ -10,7 +10,7 @@ the adapter that saw the request go out can say.
 
 from __future__ import annotations
 
-from core.models import FlagUndo
+from mitigation_contract import FlagUndo
 
 
 class FlagProviderError(Exception):

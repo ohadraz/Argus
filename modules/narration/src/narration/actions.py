@@ -12,7 +12,8 @@ from __future__ import annotations
 
 from typing import assert_never
 
-from core.models import ActionType, flag_state_name
+from core.models import flag_state_name
+from mitigation_contract import ActionType
 
 
 def for_the_candidate(label: str) -> str:

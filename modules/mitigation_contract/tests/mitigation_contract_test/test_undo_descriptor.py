@@ -25,7 +25,8 @@ from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
-from core.models.undo_descriptor import (
+from core import to_iso
+from mitigation_contract import (
     AcceleratorPinUndo,
     DeploymentRef,
     DeploymentRollbackUndo,
@@ -34,7 +35,6 @@ from core.models.undo_descriptor import (
     UndoDescriptor,
     parse_undo_descriptor,
 )
-from core.timestamps import to_iso
 from pydantic import ValidationError
 
 SOME_FLAG = "monthly-spend-feature"

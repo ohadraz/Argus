@@ -64,13 +64,6 @@ from argus_testkit import (
     one_record_was_logged,
     the_error_mentioned,
 )
-from core.models import (
-    AutoscalerUndo,
-    AutoscalingRestored,
-    ChangeRefusalKind,
-    ChangeRefused,
-    Planned,
-)
 from deployment_platform import (
     THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
     PlatformRefused,
@@ -91,6 +84,13 @@ from deployment_platform.argocd.server import (
     AutoscalerBounds,
     MarkedObject,
     MarkFound,
+)
+from mitigation_contract import (
+    AutoscalerUndo,
+    AutoscalingRestored,
+    ChangeRefusalKind,
+    ChangeRefused,
+    Planned,
 )
 
 from deployment_platform_test.framework.marks import (

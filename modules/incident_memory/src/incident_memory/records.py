@@ -12,7 +12,7 @@ worse off believing an earlier one's answer about a different incident.
 
 from __future__ import annotations
 
-from core.models import WhatWasTried
+from mitigation_contract import WhatWasTried
 from pydantic import BaseModel
 
 

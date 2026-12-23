@@ -13,7 +13,8 @@ from argocd_double import HeldByArgoCd, Write, WriteTaken
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.scenario import Scenario, attempting, calling
 from core import Fence, Holding, RunLost, WriteMcpEndpoint, parse_iso
-from core.models import (
+from core.models import FlagChange
+from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -23,7 +24,6 @@ from core.models import (
     DeploymentRef,
     DeploymentRestored,
     DeploymentRollbackUndo,
-    FlagChange,
     FlagUndo,
     Made,
     NotMade,

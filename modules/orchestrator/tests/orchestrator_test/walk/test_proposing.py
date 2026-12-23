@@ -28,14 +28,9 @@ from collections.abc import Callable
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import (
-    Alert,
+from core.models import Alert, Evidence, FailureMode, FlagChange, Hypothesis, IncidentStatus
+from mitigation_contract import (
     DiscardCacheEntries,
-    Evidence,
-    FailureMode,
-    FlagChange,
-    Hypothesis,
-    IncidentStatus,
     PinToAccelerator,
     RestartService,
     RevertFeatureFlag,

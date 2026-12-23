@@ -9,8 +9,29 @@ from typing import Any, cast
 from unittest.mock import MagicMock, create_autospec
 
 from core import RunLost, new_id
-from core.autonomy import Admitted
 from core.models import (
+    Alert,
+    ChangeEvent,
+    ChangeKind,
+    EstablishedOnset,
+    Evidence,
+    FailureMode,
+    HowTheMinuteIsKnown,
+    Hypothesis,
+    IncidentStatus,
+    Meaning,
+    Ownership,
+    PodPlacement,
+    RecordedPlacement,
+    ServiceDependency,
+    ThreadMessage,
+    Weighing,
+    a_chat_message,
+)
+from incident_record.ending import EndedByAPerson
+from mitigation import ChangeMade
+from mitigation.autonomy import Admitted
+from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
     PIN_TO_ACCELERATOR,
     RESTART_SERVICE,
@@ -21,45 +42,26 @@ from core.models import (
     ActionIdentity,
     ActionProgress,
     ActionType,
-    Alert,
     AutoscalerUndo,
-    ChangeEvent,
     ChangeFound,
-    ChangeKind,
     DeploymentRef,
     DeploymentRollbackUndo,
-    EstablishedOnset,
-    Evidence,
-    FailureMode,
     FlagUndo,
-    HowTheMinuteIsKnown,
-    Hypothesis,
-    IncidentStatus,
-    Meaning,
     NotMade,
     Outcome,
     OutcomeUnknown,
-    Ownership,
     PinAutoscaler,
     PinToAccelerator,
     Planned,
-    PodPlacement,
-    RecordedPlacement,
     ReplicaUndo,
     RevertFeatureFlag,
     RollBackDeployment,
     ScaleOut,
-    ServiceDependency,
-    ThreadMessage,
     UndoDescriptor,
     Undone,
     UnreadVerdict,
     Verdict,
-    Weighing,
-    a_chat_message,
 )
-from incident_record.ending import EndedByAPerson
-from mitigation import ChangeMade
 from orchestrator.walk import ports
 from orchestrator.walk.state import (
     ActionInFlight,
@@ -164,8 +166,8 @@ def holding_to_a_card(application: str) -> ActionIdentity:
     """Holding a deployment's pods to one card, as the walk identifies it.
 
     Addressed to the application and never to the card, which is what the
-    kernel's own subject says: a pin to one card refuted and a pin to another is
-    the same experiment on the same fleet.
+    action kind's own subject says: a pin to one card refuted and a pin to
+    another is the same experiment on the same fleet.
     """
     return an_identity(PIN_TO_ACCELERATOR, application)
 
@@ -173,10 +175,10 @@ def holding_to_a_card(application: str) -> ActionIdentity:
 def discarding(service: str) -> ActionIdentity:
     """Throwing a service's stale cached figures away, as the walk identifies it.
 
-    Addressed to the service and never to the keys, which is what the kernel's
-    own subject says: the entries a check finds stale differ between one run and
-    the next, so an identity carrying them would make every discard a different
-    action and the cap on repeating one unreachable.
+    Addressed to the service and never to the keys, which is what the action
+    kind's own subject says: the entries a check finds stale differ between one
+    run and the next, so an identity carrying them would make every discard a
+    different action and the cap on repeating one unreachable.
     """
     return an_identity(DISCARD_CACHE_ENTRIES, service)
 

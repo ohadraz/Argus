@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from argus_testkit.assertions import Assertion
-from core.models import Outcome, Verdict
 from mitigation import Action
+from mitigation_contract import Outcome, Verdict
 
 
 def the_verdict_is(verdict: Verdict) -> Assertion[Outcome]:

@@ -5,6 +5,7 @@ requires-python = ">=3.14"
 
 dependencies = [
     "argus-core",
+    "argus-mitigation_contract",
     # The row a walk files its record in, which `filing` writes and reads.
     "psycopg[binary]>=3.1",
 ]
@@ -36,6 +37,7 @@ dev = [
 [tool.uv.sources]
 argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
+argus-mitigation_contract = { workspace = true }
 argus-postgres = { workspace = true }
 argus-vector_store_qdrant = { workspace = true }
 argus-argus_testkit = { workspace = true }

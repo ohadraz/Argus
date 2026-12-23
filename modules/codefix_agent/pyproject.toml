@@ -9,6 +9,7 @@ dependencies = [
     # the process that builds it.
     "argus-agent_runtime",
     "argus-core",
+    "argus-mitigation_contract",
     # What Argus did about an incident is said in the words its own account
     # uses, so the fix and the write-up say one action one way.
     "argus-narration",
@@ -26,6 +27,7 @@ dev = [
 [tool.uv.sources]
 argus-agent_runtime = { workspace = true }
 argus-core = { workspace = true }
+argus-mitigation_contract = { workspace = true }
 argus-narration = { workspace = true }
 argus-read_mcp_client = { workspace = true }
 argus-write_mcp_client = { workspace = true }

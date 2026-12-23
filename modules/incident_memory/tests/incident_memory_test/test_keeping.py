@@ -19,12 +19,12 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core.embedding import Embedder
-from core.models import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
 from core.stored import REMEMBERED_INCIDENT, SHIPPED
 from core.vector_store import Equals, Held, VectorIndex, VectorSearch
 from incident_memory.keeping import kept_in
 from incident_memory.recalling import SERVICE_FIELD, SHAPE_FIELD, Recaller, recalling_from
 from incident_memory.records import RememberedIncident
+from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
 from qdrant_client import QdrantClient
 from qdrant_client.models import CollectionInfo, PayloadSchemaType
 from vector_store_qdrant.indexing import QdrantIndex

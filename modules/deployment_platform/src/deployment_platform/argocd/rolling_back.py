@@ -67,7 +67,7 @@ from datetime import datetime
 from enum import Enum, auto
 from typing import Final, Protocol, assert_never
 
-from core.models import (
+from mitigation_contract import (
     ChangeFound,
     ChangeRefused,
     DeploymentRef,

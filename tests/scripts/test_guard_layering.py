@@ -11,8 +11,8 @@ All three are about third parties, which import-linter sees only with a setting
 that is global and turns every other contract against the standard library. No
 module but a vendor's adapter, a process's root and the debts listed may name
 that vendor in code, which is no import at all. No module outside the walk, the
-worker's root and the kernel may make an admission: the Mitigator imports the
-autonomy policy for the type its write accepts, and import-linter cannot allow
+worker's root and the policy itself may make an admission: the Mitigator's
+write names the policy's type for what it accepts, and import-linter cannot allow
 the type and forbid `admit` beside it. No module but a vendor's adapter and the
 write tier's root may name that adapter's write side - the class that writes and
 the settings holding the credential that does - since the read side is written
@@ -322,23 +322,27 @@ THE_MITIGATOR_S_WRITE = "mitigation.trying"
 
 @pytest.mark.unit
 def test_the_mitigator_naming_the_admission_it_accepts_passes() -> None:
-    # The import the policy's narrow door exists for: the write names the type
-    # it accepts, which is what makes an action nobody admitted a type error.
+    # The import the autonomy contract allows the Mitigator: the write names the
+    # type it accepts, which is what makes an action nobody admitted a type error.
     Scenario() \
         .given(sources := {THE_MITIGATOR_S_WRITE: _a_module_reading(
-            "from core.autonomy import Admitted")}) \
+            "from mitigation.autonomy import Admitted")}) \
         .when(lambda: the_admissions_made_outside_the_walk(sources)) \
         .then(_these_admissions_are_refused([]))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("reaching", [
-    pytest.param(["from core.autonomy import admit"], id="imported"),
-    pytest.param(["from core.autonomy import Admitted, admit as allowed"], id="renamed"),
-    pytest.param(["from core.autonomy import *"], id="everything"),
-    pytest.param(["from core.autonomy import _ADMISSION"], id="the-key"),
-    pytest.param(["def taking() -> None:", "    from core.autonomy import admit"],
-                 id="deferred")
+    pytest.param(["from mitigation.autonomy import admit"], id="imported"),
+    pytest.param(["from mitigation.autonomy import Admitted, admit as allowed"], id="renamed"),
+    pytest.param(["from mitigation.autonomy import *"], id="everything"),
+    pytest.param(["from mitigation.autonomy import _ADMISSION"], id="the-key"),
+    pytest.param(["def taking() -> None:", "    from mitigation.autonomy import admit"],
+                 id="deferred"),
+    # The policy sits inside the Mitigator's own package, so a relative import
+    # reaches it from beside it.
+    pytest.param(["from .autonomy import admit"], id="relatively"),
+    pytest.param(["from .autonomy import _ADMISSION"], id="the-key-relatively")
 ])
 def test_the_mitigator_importing_what_makes_an_admission_is_refused(reaching: list[str]) -> None:
     # `admit` takes the reach it judges by from its caller, so a Mitigator that
@@ -352,13 +356,16 @@ def test_the_mitigator_importing_what_makes_an_admission_is_refused(reaching: li
 
 @pytest.mark.unit
 @pytest.mark.parametrize("binding", [
-    pytest.param(("import core.autonomy", "core.autonomy"), id="by-path"),
-    pytest.param(("import core.autonomy as policy", "policy"), id="aliased"),
-    pytest.param(("from core import autonomy", "autonomy"), id="from-the-kernel"),
-    pytest.param(("import core", "core.autonomy"), id="through-the-kernel"),
-    # Any `import core.<x>` binds `core` itself, and the policy is reachable
-    # through it once anything has loaded it - which the worker always has.
-    pytest.param(("import core.models", "core.autonomy"), id="through-another-door")
+    pytest.param(("import mitigation.autonomy", "mitigation.autonomy"), id="by-path"),
+    pytest.param(("import mitigation.autonomy as policy", "policy"), id="aliased"),
+    pytest.param(("from mitigation import autonomy", "autonomy"), id="from-the-package"),
+    pytest.param(("import mitigation", "mitigation.autonomy"), id="through-the-package"),
+    # Any `import mitigation.<x>` binds `mitigation` itself, and the policy is
+    # reachable through it once anything has loaded it - which the worker
+    # always has.
+    pytest.param(("import mitigation.kinds", "mitigation.autonomy"),
+                 id="through-another-module"),
+    pytest.param(("from . import autonomy", "autonomy"), id="from-the-package-relatively")
 ])
 def test_the_mitigator_referring_to_admit_on_the_policy_module_is_refused(
     binding: tuple[str, str]
@@ -375,14 +382,26 @@ def test_the_mitigator_referring_to_admit_on_the_policy_module_is_refused(
 
 
 @pytest.mark.unit
+def test_the_policy_reached_two_dots_up_from_a_subpackage_is_refused() -> None:
+    # Each leading dot climbs one package, so two from a module of a subpackage
+    # land on the policy's package as surely as one does from beside it.
+    deeper = "mitigation.kinds.flags"
+
+    Scenario() \
+        .given(sources := {deeper: _a_module_reading("from ..autonomy import admit")}) \
+        .when(lambda: the_admissions_made_outside_the_walk(sources)) \
+        .then(_these_admissions_are_refused([(deeper, 1)]))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("module", ["orchestrator.walk.mitigating", "apps.worker.assembling",
-                                    "core.autonomy"])
-def test_the_walk_its_root_and_the_kernel_may_make_an_admission(module: str) -> None:
+                                    "mitigation.autonomy"])
+def test_the_walk_its_root_and_the_policy_may_make_an_admission(module: str) -> None:
     # The walk asks the policy, at the gate and again as the action is taken;
-    # the worker's root binds it into what the walk is handed; the kernel is
+    # the worker's root binds it into what the walk is handed; the policy is
     # where `admit` is written.
     Scenario() \
-        .given(sources := {module: _a_module_reading("from core.autonomy import admit")}) \
+        .given(sources := {module: _a_module_reading("from mitigation.autonomy import admit")}) \
         .when(lambda: the_admissions_made_outside_the_walk(sources)) \
         .then(_these_admissions_are_refused([]))
 
@@ -394,7 +413,7 @@ def test_another_root_may_not_make_an_admission(module: str) -> None:
     # an action would be a change made outside any walk. A root named like the
     # worker's is not the worker's.
     Scenario() \
-        .given(sources := {module: _a_module_reading("from core.autonomy import admit")}) \
+        .given(sources := {module: _a_module_reading("from mitigation.autonomy import admit")}) \
         .when(lambda: the_admissions_made_outside_the_walk(sources)) \
         .then(_these_admissions_are_refused([(module, 1)]))
 
@@ -478,6 +497,26 @@ def test_a_write_side_referred_to_on_its_module_is_refused(imported: str,
         .given(sources := {THE_READ_TIER_S_ROOT: _a_module_reading(*lines)}) \
         .when(lambda: the_write_sides_named_outside_the_write_tier(sources)) \
         .then(_these_write_sides_are_refused([(THE_READ_TIER_S_ROOT, len(lines))]))
+
+
+# A module beside an adapter in its own package, which is not the adapter.
+A_SIBLING_OF_THE_ADAPTER = "deployment_platform.reading"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reaching", [
+    pytest.param(["from .argocd import ArgoCd"], id="imported"),
+    pytest.param(["from . import argocd", "argocd.ArgoCd"], id="referred-to-on-its-module")
+])
+def test_a_write_side_reached_relatively_from_beside_its_adapter_is_refused(
+    reaching: list[str]
+) -> None:
+    # A relative import resolves against the module that writes it, so a
+    # sibling of the adapter reaches the write side with one dot.
+    Scenario() \
+        .given(sources := {A_SIBLING_OF_THE_ADAPTER: _a_module_reading(*reaching)}) \
+        .when(lambda: the_write_sides_named_outside_the_write_tier(sources)) \
+        .then(_these_write_sides_are_refused([(A_SIBLING_OF_THE_ADAPTER, len(reaching))]))
 
 
 @pytest.mark.unit

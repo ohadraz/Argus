@@ -5,17 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
-from core.models import (
-    Action,
-    Attempt,
-    Circumstances,
-    Hypothesis,
-    Refusal,
-    ServiceDependency,
-    the_identity_of,
-    the_kind,
-    why_it_was_refused,
-)
+from core.models import Circumstances, Hypothesis, ServiceDependency
 from incident_events import (
     ActionRecommended,
     ActionRefused,
@@ -24,6 +14,14 @@ from incident_events import (
     publish,
 )
 from mitigation import why_nothing_was_proposed
+from mitigation_contract import (
+    Action,
+    Attempt,
+    Refusal,
+    the_identity_of,
+    the_kind,
+    why_it_was_refused,
+)
 
 from orchestrator.walk.candidates import the_circumstances
 from orchestrator.walk.deltas import Narration, StateDelta
@@ -56,14 +54,18 @@ def tier_gate_node(
     """Refuses to let an action reach its call unless it is pre-authorised, aimed
     within the estate, inside the cap, and confirmable (spec §13).
 
-    Four questions rather than one, and the reason none of them lives inside the
-    agent that performs the write: a guarantee enforced by the code it
+    Four questions rather than one, and the reason none of them is answered by
+    the code that performs the write: a guarantee enforced by the code it
     constrains is a convention, not a guarantee. The first two are the autonomy
-    policy's (`core.autonomy.admit`): what admits an action is membership of the
-    closed set of generic mitigations - a kind somebody declared and defended -
-    and not any property of the particular action, however it is labelled, and
-    then that it is aimed within the estate. The other two are this walk's. An
-    incident with no action at all has nothing for this stage to admit.
+    policy's (`mitigation.autonomy.admit`), a module of the Mitigator's package
+    that the rest of the package can neither ask for an admission nor reach the
+    key of - the layering guard and an import contract hold that from outside
+    it, and its own test pins the declared set. What admits an action is
+    membership of the closed set of generic mitigations - a kind somebody
+    declared and defended - and not any property of the particular action,
+    however it is labelled, and then that it is aimed within the estate. The
+    other two are this walk's. An incident with no action at all has nothing
+    for this stage to admit.
 
     What this returns for an admitted action is nothing. The proof the policy
     builds is not carried on to the action's node, because a walk's state is

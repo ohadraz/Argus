@@ -32,7 +32,6 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from core.models import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
 from core.stored import REMEMBERED_INCIDENT, SHIPPED, Shapes, Stored
 from core.vector_store import (
     Equals,
@@ -45,6 +44,7 @@ from core.vector_store import (
 from incident_memory.keeping import remember
 from incident_memory.recalling import RECORD_FIELD, SERVICE_FIELD, SHAPE_FIELD, recalled
 from incident_memory.records import RememberedIncident
+from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
 from vector_store_qdrant.indexing import QdrantIndex
 
 from incident_memory_test.framework.assertions import these_incidents_come_back

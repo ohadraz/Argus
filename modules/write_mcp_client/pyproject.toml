@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
     "argus-core",
+    "argus-mitigation_contract",
     "argus-mcp_transport",
 ]
 
@@ -32,6 +33,7 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-mitigation_contract = { workspace = true }
 argus-mcp_transport = { workspace = true }
 argus-argocd_double = { workspace = true }
 argus-argus_testkit = { workspace = true }

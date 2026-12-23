@@ -34,12 +34,17 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import DatabaseSettings, Fence
-from core.models import ChangeRefusal, ChangeRefusalKind, ChangeRefused, an_unreachable_platform
 from incident_record.repository import runs
 from mcp.client import Client
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult, RequestParamsMeta, TextContent
 from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY
+from mitigation_contract import (
+    ChangeRefusal,
+    ChangeRefusalKind,
+    ChangeRefused,
+    an_unreachable_platform,
+)
 from pydantic import TypeAdapter
 from write_mcp_server.fencing import FencedMCPServer, HoldForAChange, holds_in_the_database
 

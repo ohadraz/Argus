@@ -6,13 +6,14 @@ from enum import Enum, StrEnum
 from typing import Any, Final, assert_never
 
 import psycopg
-from core.models import (
+from core.models import IncidentStatus
+from core.stored import SHIPPED, UNDO_DESCRIPTOR, Shapes, Unreadable, the_word, up_to_date
+from mitigation_contract import (
     ActionProgress,
     ActionType,
     AlreadyClaimed,
     ClaimAnswer,
     Claimed,
-    IncidentStatus,
     Planned,
     SubjectOpen,
     TakenAction,
@@ -23,7 +24,6 @@ from core.models import (
     leaves_something_to_put_back,
     the_kind,
 )
-from core.stored import SHIPPED, UNDO_DESCRIPTOR, Shapes, Unreadable, the_word, up_to_date
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 

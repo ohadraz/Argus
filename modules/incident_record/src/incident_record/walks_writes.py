@@ -17,19 +17,15 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Protocol
 
-from core.models import (
+from core.models import ClaimedFix, Hypothesis, IncidentStatus, Reference, Weighing
+from mitigation_contract import (
     ActionProgress,
     ActionType,
     ClaimAnswer,
-    ClaimedFix,
-    Hypothesis,
-    IncidentStatus,
     Planned,
-    Reference,
     UndoDescriptor,
     Undone,
     Verdict,
-    Weighing,
 )
 from postgres import UnitOfWork
 from postgres.driver import driver_of

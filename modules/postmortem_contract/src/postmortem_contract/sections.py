@@ -18,16 +18,8 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Final
 
-from core.models import (
-    ChangeEvent,
-    ChangeKind,
-    Quantile,
-    Refusal,
-    RetrievalChannel,
-    Unit,
-    Verdict,
-    WorseWhen,
-)
+from core.models import ChangeEvent, ChangeKind, Quantile, RetrievalChannel, Unit, WorseWhen
+from mitigation_contract import Refusal, Verdict
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 

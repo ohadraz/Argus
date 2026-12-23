@@ -50,11 +50,16 @@ from typing import Any, Final
 
 from anyio import CancelScope, to_thread
 from core import DatabaseSettings, Fence
-from core.models import ChangeRefused, a_lost_run, a_refusal_saying_what_it_left, with_what_it_left
 from incident_record import ChangeInFlight, run_queue_on
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult
 from mcp_transport import FENCE_META_KEY, TracedMCPServer
+from mitigation_contract import (
+    ChangeRefused,
+    a_lost_run,
+    a_refusal_saying_what_it_left,
+    with_what_it_left,
+)
 from postgres import connect, require_schema_at
 
 from write_mcp_server.marking import the_action_in
