@@ -20,10 +20,16 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
 import psycopg
+from core import RunLost
 from psycopg_pool import ConnectionPool
+
+# The SQLSTATE a write is refused with when the run it was made for is another
+# claim's now. Our own, in a class Postgres leaves unused; `AR002`, a worker
+# writing for no run, is a bug rather than a lost run and is not answered here.
+RUN_LOST_SQLSTATE: Final = "AR001"
 
 
 class UnitOfWork(Protocol):
@@ -40,8 +46,7 @@ class StoreError(Exception):
     """The database failed what was asked of it.
 
     Carries the database's SQLSTATE where it gave one: the state is the
-    database's own word, whichever driver carried it, and it is how a write
-    refused for a lost run is known (`core.was_lost`). The driver's error is
+    database's own word, whichever driver carried it. The driver's error is
     kept beneath it as its cause.
     """
 
@@ -63,14 +68,38 @@ def translated() -> Iterator[None]:
     words, and lets every other failure through as it was.
 
     The driver's unavailable-for-now - its `OperationalError` - is
-    `StoreUnavailable`; any other of its errors is `StoreError`.
+    `StoreUnavailable`; any other of its errors is `StoreError`. A write refused
+    because the run it was made for was taken back is neither: it is `RunLost`,
+    said here and nowhere else in the database's half.
+
+    Said as the error leaves the block, so a handler written inside one meets the
+    driver's own error, an ordinary failure, whatever it was refused for.
     """
     try:
         yield
-    except psycopg.OperationalError as unavailable:
-        raise StoreUnavailable(str(unavailable), unavailable.sqlstate) from unavailable
     except psycopg.Error as failed:
+        if _refused_for_a_lost_run(failed):
+            raise RunLost(str(failed)) from failed
+
+        if isinstance(failed, psycopg.OperationalError):
+            raise StoreUnavailable(str(failed), failed.sqlstate) from failed
+
         raise StoreError(str(failed), failed.sqlstate) from failed
+
+
+def _refused_for_a_lost_run(failed: psycopg.Error) -> bool:
+    """Whether the database refused this for a lost run - said by the error, or by
+    one of the driver's beneath it: a pipeline cut short raises its own failure
+    over the refusal that cut it."""
+    reached: BaseException | None = failed
+
+    while isinstance(reached, psycopg.Error):
+        if reached.sqlstate == RUN_LOST_SQLSTATE:
+            return True
+
+        reached = reached.__cause__ or reached.__context__
+
+    return False
 
 
 class TranslatingPool(ConnectionPool):

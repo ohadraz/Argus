@@ -4,7 +4,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import timedelta
 from typing import Any
 
@@ -1352,6 +1352,45 @@ def test_a_claim_a_failed_walk_left_open_is_settled_as_unknown(a_clean_database:
 
 
 @pytest.mark.component
+def test_an_escalation_whose_line_cannot_be_written_costs_the_failed_run_nothing(
+    a_clean_database: None
+) -> None:
+    # The run's failure, its incident's escalation and the claims it left open are
+    # one write, and the line telling of it is written among them: refused, it
+    # is the one thing missing. A transaction it took down would leave the
+    # run to be walked again for good, with nobody told why.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    dont_care_worker = "a-worker"
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+        runs.enqueue(conn, incident_id)
+
+        Scenario() \
+            .given(
+                incident_id,
+                calling(lambda: _no_line_can_be_written_on(conn))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    conn,
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_that_claims_an_action_and_fails(),
+                    unwind=_an_unwind_recording_what_it_was_given([]),
+                    ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                    connections=connect_from_env,
+                    trying_again=DONT_CARE_TRYING_AGAIN
+                )
+            ) \
+            .then(all_of(
+                _the_run_is_failed(conn, incident_id, reason=RuntimeError.__name__),
+                _the_incident_is(conn, incident_id, IncidentStatus.ESCALATED),
+                _its_actions_are_seen_as(incident_id, [ActionProgress.UNKNOWN])
+            ))
+
+
+@pytest.mark.component
 def test_a_dead_workers_claim_on_an_incident_withdrawn_meanwhile_is_settled_as_unknown(
     a_clean_database: None
 ) -> None:
@@ -2289,16 +2328,15 @@ def test_the_workers_own_connection_writes_for_no_run_once_its_run_is_over(
 def test_a_walk_whose_write_was_refused_for_a_lost_run_is_neither_put_back_nor_settled(
     a_clean_database: None, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # The database refused it rather than anything in the walk noticing: what
-    # reaches the worker is the store's own error, and it means what `RunLost`
-    # means.
+    # The database refused it rather than anything in the walk noticing, and what
+    # reaches the worker is the refusal as the walk's connection says it.
     dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
     some_worker = "worker-that-was-paused"
     holding = Holding()
     unwound: list[str] = []
 
     def walk_that_writes_after_its_run_was_taken(incident_id: str) -> None:
-        with connect_from_env() as walking:
+        with connect_from_env() as walking, translating(lambda: nullcontext(walking))():
             fence(walking, holding.current())
             _the_run_taken_from_under_it(incident_id)
             _a_write_on(walking, incident_id)
@@ -2387,6 +2425,14 @@ def _the_write_after_it_was_refused_as(sqlstate: str) -> Assertion[Any]:
 def _an_action_claimed_on_its_own_connection(incident_id: str) -> None:
     with connect_from_env() as conn:
         _an_action_claimed_on(conn, incident_id)
+
+
+def _no_line_can_be_written_on(conn: psycopg.Connection) -> None:
+    """Has the database refuse every line of an account written on `conn`, and on
+    no other connection: a temporary table of the account's name stands before
+    it there, holding none of its columns, and goes with the connection."""
+    conn.execute("CREATE TEMPORARY TABLE incident_event (dont_care INTEGER)")
+    conn.commit()
 
 
 def _the_run_taken_from_under_it(incident_id: str) -> None:

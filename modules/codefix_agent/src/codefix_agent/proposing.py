@@ -55,7 +55,7 @@ from agent_runtime import (
     within_room,
 )
 from conversation_contract import Leads, ThreadMessage, no_leads, not_yet_shown
-from core import said_in_its_words, was_lost
+from core import said_in_its_words
 
 # Aliased because `replay`'s no-op sink is called `nobody`, as `events`' is, and
 # this module has no use for the other one to be confused with.
@@ -605,10 +605,6 @@ def propose_fix(hypothesis: Hypothesis | None,
             reading=reading
         ))
     except Exception as error:
-        # A lost run is another claim's walk, and nothing is said of it here.
-        if was_lost(error):
-            raise
-
         raise FixNotProposed(said_in_its_words(error),
                              reading=reading, branch=None) from error
 
@@ -652,10 +648,6 @@ def _the_claim_proposed(fix: ClaimedFix,
             body=fix.body
         )
     except Exception as error:
-        # A lost run is another claim's walk, and nothing is said of it here.
-        if was_lost(error):
-            raise
-
         raise FixNotProposed(said_in_its_words(error),
                              reading=fix.reading, branch=written) from error
 

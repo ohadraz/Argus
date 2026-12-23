@@ -33,11 +33,11 @@ from collections.abc import Mapping, Sequence
 from typing import Final
 
 from alembic import op
-from core import RUN_LOST_SQLSTATE
 from core.models import ALERT_FIRING, CHAT_THREAD, NOTIFICATION_KEY, ON_CALL_INCIDENT
 from postgres.fencing import A_WORKER, THE_FENCE
 from postgres.roles import ProcessRole
 from postgres.run_state import RunState
+from postgres.store import RUN_LOST_SQLSTATE
 
 revision: str = "001"
 down_revision: str | None = None
@@ -998,7 +998,7 @@ _OWNED_BY_A_DEPENDENCY = {"langgraph-checkpoint-postgres": _LANGGRAPH_DDL}
 # it fences every table the two before it made.
 #
 # Our own SQLSTATEs, in a class Postgres leaves unused: AR001 is the run lost,
-# spliced from what `core.was_lost` matches on, and AR002 the worker that named
+# spliced from what `postgres.store` matches on, and AR002 the worker that named
 # none, which no code reads and so is written here alone. The messages are
 # joined rather than formatted, because the migration's SQL passes through a
 # driver that reads a percent sign as a parameter.

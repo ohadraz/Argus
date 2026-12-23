@@ -23,10 +23,9 @@ from __future__ import annotations
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Final
 
 
-class RunLost(Exception):
+class RunLost(BaseException):
     """The run this process was walking is no longer its own.
 
     A newer claim holds it: the lease ran out while this process was paused,
@@ -34,6 +33,10 @@ class RunLost(Exception):
     learning so is a second walk of an incident somebody else is walking, so
     the one answer is to stop - nothing settled, nothing escalated, nothing put
     back.
+
+    A `BaseException`, so that no handler of a failure takes it for one: what
+    survives a failed read, a refused action or a line it could not write lets
+    this by, and it arrives at the worker, the one place that answers it.
     """
 
 
@@ -133,34 +136,3 @@ class Holding:
             yield
         finally:
             self._acting_for = None
-
-
-def was_lost(error: BaseException) -> bool:
-    """Whether `error` says the run was lost, wherever it was said.
-
-    Said by the walk as `RunLost`, or by the database as a refused write - and
-    either may reach the caller inside something else that was raised while
-    handling it, so the chain is followed to its end.
-
-    The database's refusal is known by its SQLSTATE, read off whatever raised
-    it: the kernel names no driver, and the state is the database's own word,
-    whichever driver carried it.
-    """
-    seen: set[int] = set()
-    reached: BaseException | None = error
-
-    while reached is not None and id(reached) not in seen:
-        seen.add(id(reached))
-
-        if isinstance(reached, RunLost) or getattr(reached, "sqlstate", None) == RUN_LOST_SQLSTATE:
-            return True
-
-        reached = reached.__cause__ or reached.__context__
-
-    return False
-
-
-# The SQLSTATE a write is refused with when the run it was made for is another
-# claim's now. Our own, in a class Postgres leaves unused; `AR002`, a worker
-# writing for no run, is a bug rather than a lost run and is not answered here.
-RUN_LOST_SQLSTATE: Final = "AR001"

@@ -9,7 +9,7 @@ from functools import partial
 
 from codefix_agent import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
 from conversation_contract import ThreadMessage
-from core import parse_iso, said_in_its_words, utc_now, was_lost
+from core import parse_iso, said_in_its_words, utc_now
 from evidence_contract import ChangeKind
 from fix_contract import ClaimedFix, FixOutcome, OpenedPullRequest, ProposedFix
 from incident_events import FixAttempted, Narrator, Publisher, nobody
@@ -223,16 +223,13 @@ def codefix_node(state: IncidentState,
         # whole value of this branch, and the one outcome somebody can act on
         # before asking again.
         #
-        # Except a lost run, which is neither: the incident is another claim's
-        # walk, and anything said of the fix here would be said for it.
-        #
-        # And except what a later try may get past: a model out of reach for
+        # Except what a later try may get past: a model out of reach for
         # now, and a row a newer Argus wrote - the claim of a fix, or what was
         # done - which a worker of that release can read. Said as a fix that
         # could not be proposed, it never would be. Not on the run's last try,
         # which has nothing to wait for: raised there, either would cost the
         # incident its write-up as well as its fix.
-        if was_lost(error) or (isinstance(error, A_LATER_TRY_MAY_PASS) and not last_try()):
+        if isinstance(error, A_LATER_TRY_MAY_PASS) and not last_try():
             raise
 
         logger.warning("fix could not be proposed", exc_info=True)

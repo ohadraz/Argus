@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import logging
 
-from core import said_in_its_words, was_lost
+from core import said_in_its_words
 from incident_events import IncidentRemembered, Publisher, RememberingFailed, nobody, publish
 from incident_memory import a_memory_of, what_it_looked_like
 
@@ -74,14 +74,6 @@ def remembering_node(state: IncidentState,
         # is identical, because neither is a fact about the incident. Naming a
         # narrower family would be this node claiming to know which failures a
         # filing it cannot see is capable of.
-        #
-        # Except a lost run, which is no failure of the filing: the fence
-        # refused the row because a newer claim walks this incident, and a line
-        # saying its memory could not be filed would be said on that walk's
-        # timeline, for it.
-        if was_lost(refused):
-            raise
-
         logger.warning("incident could not be remembered", exc_info=True)
         publish(
             RememberingFailed(incident_id=state.incident_id, refusal=said_in_its_words(refused)),

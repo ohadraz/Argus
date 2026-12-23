@@ -17,7 +17,7 @@ from functools import partial
 from typing import Any, Protocol, TypeIs, assert_never
 
 from anomaly import AnomalyThresholds
-from core import said_in_its_words, sleep_on_the_clock, utc_now, was_lost
+from core import said_in_its_words, sleep_on_the_clock, utc_now
 from core.replay import Replay, receipted
 from core.still_wanted import StillWanted, wanted_throughout
 from evidence_contract import AlertRuleStanding, MetricBucket
@@ -668,9 +668,6 @@ def whether_it_was_made(action: Action,
         # walk: nobody can say. Narrowing this to the transport's own exception
         # would let a change in the client's vocabulary turn "could not ask" into
         # a crash inside a resumed walk.
-        if was_lost(error):
-            raise
-
         logger.warning("whether a claim's change was made could not be read", exc_info=error,
                        extra={"action_type": action.action_type})
 
@@ -762,15 +759,7 @@ def _not_performed(error: Exception,
     left: `could_have_written` is false at a plan, which changes nothing however
     far it got - so what it left is known, and is nothing, whatever the tier
     said or failed to say.
-
-    A lost run raises rather than answering: the incident is another claim's
-    walk, and an outcome said here would be said for it.
     """
-    # A lost run is not an action that failed: the incident is another claim's
-    # walk, and an outcome said here would be said for it.
-    if was_lost(error):
-        raise error
-
     words = said_in_its_words(error)
 
     if isinstance(error, ChangeRefused) and error.kind is ChangeRefusalKind.EXHAUSTED:

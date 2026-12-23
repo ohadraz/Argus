@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Fourteen rules. No package that walks an incident may reach a store the fence cannot
+Seventeen rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -33,10 +33,13 @@ guess. No variable the configuration a deployment is written from names may go
 undeclared by every settings class, unless listed with what reads it instead -
 reported, not yet refused - since a misspelt one is silently ignored. No file may
 name another package's module by its path unless the module is listed as a door,
-nor may a door stand that nobody goes through - reported, not yet refused -
-which import-linter would hold wrongly, reading a function a package offers by
-its module's name as the module. No package may lack an entry in the workspace
-map, nor an entry its package - reported, not yet refused. And no
+nor may a door stand that nobody goes through, which import-linter would hold
+wrongly, reading a function a package offers by its module's name as the module.
+No package may lack an entry in the workspace map, nor an entry its package. No
+module but the worker may catch a lost run by name, none may catch everything
+and keep it unless it is listed with who raises it instead, and none may catch
+every failure inside a block that holds a connection - reported, not yet
+refused - since each is a walk going on for a run another claim holds. And no
 process's root may import a workspace package its process does not install,
 which is an extra of `apps` - something import-linter cannot read at all. Their
 failure is silent, like every guard's: a rule that stopped matching passes every
@@ -63,8 +66,10 @@ from scripts.guard_layering import (
     the_entries_without_a_package,
     the_env_files_loaded_by,
     the_environment_read_outside_a_root,
+    the_failures_caught_holding_a_connection,
     the_kernel_s_dependencies_past_its_own,
     the_kernel_s_imports_past_its_third_parties,
+    the_lost_runs_caught_outside_the_worker,
     the_module_named_by,
     the_modules_reached_past_their_doors,
     the_packages_without_an_entry,
@@ -73,6 +78,7 @@ from scripts.guard_layering import (
     the_roots_reading_the_clock_late,
     the_stale_allowances,
     the_stale_configured_allowances,
+    the_stale_hand_overs,
     the_stale_justifications,
     the_stale_own_words,
     the_stale_readers,
@@ -85,6 +91,7 @@ from scripts.guard_layering import (
     the_vendors_spoken_past_their_adapter,
     the_workspace_packages_named_by,
     the_write_sides_named_outside_the_write_tier,
+    what_catches_everything_and_keeps_it,
     what_each_process_installs,
 )
 
@@ -2855,6 +2862,188 @@ def test_a_main_outside_the_roots_is_not_held_to_the_clock() -> None:
             "def main() -> None:",
             "    serve()")}) \
         .when(lambda: the_roots_reading_the_clock_late(sources)) \
+        .then(the_answer_was([]))
+
+
+# A step of the walk, and the worker, which takes the runs.
+A_STEP = "orchestrator.walk.fixing"
+THE_WORKER = "orchestrator.worker"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("catching", [
+    pytest.param(("from core import RunLost",
+                  "try: walk()",
+                  "except RunLost: pass"), id="by-name"),
+    pytest.param(("from core import RunLost as Gone",
+                  "try: walk()",
+                  "except Gone: pass"), id="under-another-name"),
+    pytest.param(("import core",
+                  "try: walk()",
+                  "except core.RunLost: pass"), id="by-path"),
+    pytest.param(("from core import RunLost",
+                  "try: walk()",
+                  "except (ValueError, RunLost): raise"), id="in-a-tuple-and-raised-again"),
+    pytest.param(("from core import RunLost",
+                  "from contextlib import suppress",
+                  "with suppress(RunLost): walk()"), id="suppressed")
+])
+def test_a_lost_run_caught_outside_the_worker_is_reported(catching: tuple[str, ...]) -> None:
+    # A second place that answers a lost run is a walk that goes on for a run
+    # another claim holds.
+    Scenario() \
+        .given(sources := {A_STEP: _a_module_reading(*catching)}) \
+        .when(lambda: the_lost_runs_caught_outside_the_worker(sources)) \
+        .then(the_answer_was([(A_STEP, len(catching))]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("module", "caught"), [
+    pytest.param(THE_WORKER, "RunLost", id="the-worker"),
+    pytest.param(A_STEP, "Exception", id="every-failure")
+])
+def test_a_lost_run_caught_by_the_worker_or_let_by_passes(module: str, caught: str) -> None:
+    # The worker is the one that answers it, and what catches every failure does
+    # not catch it at all.
+    Scenario() \
+        .given(sources := {module: _a_module_reading("from core import RunLost",
+                                                     "try: walk()",
+                                                     f"except {caught}: pass")}) \
+        .when(lambda: the_lost_runs_caught_outside_the_worker(sources)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("catching", [
+    pytest.param(("    try: walk()",
+                  "    except BaseException as stopped: log(stopped)"), id="by-its-base"),
+    pytest.param(("    try: walk()",
+                  "    except: pass"), id="bare"),
+    pytest.param(("    try: walk()",
+                  "    except* BaseExceptionGroup: pass"), id="a-group"),
+    pytest.param(("    try: walk()",
+                  "    except BaseException as stopped: raise Failed() from stopped"),
+                 id="raised-as-something-else"),
+    pytest.param(("    # whatever it is",
+                  "    with suppress(BaseException): walk()"), id="suppressed")
+])
+def test_what_catches_everything_and_keeps_it_is_reported(catching: tuple[str, ...]) -> None:
+    # A lost run and a Ctrl-C both stop a process, and neither is this module's
+    # to answer.
+    Scenario() \
+        .given(sources := {A_STEP: _a_module_reading("def stepping() -> None:", *catching)}) \
+        .when(lambda: what_catches_everything_and_keeps_it(sources, ())) \
+        .then(the_answer_was([(A_STEP, 1 + len(catching), "stepping")]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("catching", [
+    pytest.param(("try: walk()",
+                  "except BaseException as stopped:",
+                  "    log(stopped)",
+                  "    raise"), id="everything-raised-again"),
+    pytest.param(("try: walk()",
+                  "except Exception: pass"), id="every-failure-kept")
+])
+def test_what_raises_everything_again_or_catches_failures_alone_passes(
+    catching: tuple[str, ...]
+) -> None:
+    Scenario() \
+        .given(sources := {A_STEP: _a_module_reading(*catching)}) \
+        .when(lambda: what_catches_everything_and_keeps_it(sources, ())) \
+        .then(the_answer_was([]))
+
+
+# A function that hands whatever stopped it to the thread that waits, inside the
+# one that waits, and what an allowance calls it.
+A_HAND_OVER = ("def waiting() -> None:",
+               "    def run() -> None:",
+               "        try: walk()",
+               "        except BaseException as stopped: handed.put(stopped)")
+THE_HAND_OVER = f"{A_STEP}.waiting.run"
+
+
+@pytest.mark.unit
+def test_a_function_listed_with_who_raises_it_instead_may_keep_everything() -> None:
+    Scenario() \
+        .given(sources := {A_STEP: _a_module_reading(*A_HAND_OVER)}) \
+        .when(lambda: what_catches_everything_and_keeps_it(sources, {THE_HAND_OVER})) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("source", "stale"), [
+    pytest.param(A_HAND_OVER, [], id="still-keeping-it"),
+    pytest.param(("def waiting() -> None:",
+                  "    def run() -> None:",
+                  "        try: walk()",
+                  "        except Exception as failed: handed.put(failed)"), [THE_HAND_OVER],
+                 id="catching-failures-alone-now"),
+    pytest.param(("def waiting() -> None: ...",), [THE_HAND_OVER], id="gone")
+])
+def test_an_allowance_to_keep_everything_that_nothing_needs_is_stale(
+    source: tuple[str, ...], stale: list[str]
+) -> None:
+    Scenario() \
+        .given(sources := {A_STEP: _a_module_reading(*source)}) \
+        .when(lambda: the_stale_hand_overs(sources, {THE_HAND_OVER})) \
+        .then(_these_allowances_are_stale(stale))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("holding", [
+    pytest.param("unit_of_work(connections)", id="a-transaction"),
+    pytest.param("self._connections()", id="a-pool-s-connection"),
+    pytest.param("atomic(work)", id="one-inside-another"),
+    pytest.param("psycopg.connect(url)", id="one-of-its-own"),
+    pytest.param("conn.cursor()", id="one-it-was-handed")
+])
+@pytest.mark.parametrize("caught", [
+    pytest.param("Exception", id="every-failure"),
+    pytest.param("(ValueError, Exception)", id="in-a-tuple"),
+    pytest.param("psycopg.Error", id="the-driver-s-base"),
+    pytest.param("psycopg.OperationalError", id="what-a-pipeline-cut-short-is")
+])
+def test_a_failure_caught_where_a_connection_is_held_is_reported(holding: str,
+                                                                 caught: str) -> None:
+    # Inside the block the database's refusal of a lost run is still the
+    # driver's error, an ordinary failure to whoever catches those.
+    Scenario() \
+        .given(sources := {A_STEP: _a_module_reading("import psycopg",
+                                                     f"with {holding} as work:",
+                                                     "    try: write(work)",
+                                                     f"    except {caught}: pass")}) \
+        .when(lambda: the_failures_caught_holding_a_connection(sources)) \
+        .then(the_answer_was([(A_STEP, 4)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("catching", [
+    pytest.param(("try:",
+                  "    with unit_of_work(connections) as work: write(work)",
+                  "except Exception: pass"), id="round-the-whole-block"),
+    pytest.param(("with unit_of_work(connections) as work:",
+                  "    try: write(work)",
+                  "    except UniqueViolation: pass"), id="the-failure-that-is-meant"),
+    pytest.param(("with unit_of_work(connections) as work:",
+                  "    try: write(work)",
+                  "    except Exception:",
+                  "        log()",
+                  "        raise"), id="raised-again"),
+    pytest.param(("with unit_of_work(connections) as work:",
+                  "    def later() -> None:",
+                  "        try: walk()",
+                  "        except Exception: pass"), id="in-a-function-defined-there"),
+    pytest.param(("with open(path) as file:",
+                  "    try: read(file)",
+                  "    except Exception: pass"), id="where-something-else-is-held")
+])
+def test_a_failure_caught_where_no_refusal_is_the_driver_s_passes(
+    catching: tuple[str, ...]
+) -> None:
+    Scenario() \
+        .given(sources := {A_STEP: _a_module_reading(*catching)}) \
+        .when(lambda: the_failures_caught_holding_a_connection(sources)) \
         .then(the_answer_was([]))
 
 

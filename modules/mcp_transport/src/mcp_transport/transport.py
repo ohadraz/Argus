@@ -588,7 +588,8 @@ class McpClient:
 
             try:
                 yield carrier
-            except Exception as error:
+            # Whatever stopped it, a lost run too: the call was made all the same.
+            except BaseException as error:
                 _said_on(span, error)
                 self._duration.record(self._clock() - started_at,
                                       {**measured, ERROR_TYPE: type(error).__name__})
@@ -822,7 +823,7 @@ class McpClient:
         """
         try:
             return await self._ask(name, arguments, meta, asking, WhichAsking.FIRST)
-        except (McpToolError, RunLost):
+        except McpToolError:
             raise
         except Exception as failed:
             if asking is Asking.CHANGE_ASKED_ONCE and not _never_sent(failed):
@@ -836,8 +837,6 @@ class McpClient:
 
         try:
             return await self._ask(name, arguments, meta, asking, WhichAsking.SECOND)
-        except RunLost:
-            raise
         except McpToolError as refused:
             if _about_the_world(refused):
                 raise
@@ -1026,7 +1025,7 @@ def _answered(name: str, result: CallToolResult) -> object:
     return structured.get(STRUCTURED_RESULT_KEY, structured)
 
 
-def _said_on(span: Span, error: Exception) -> None:
+def _said_on(span: Span, error: BaseException) -> None:
     """A failed call, said on its span as the class of what went wrong.
 
     The class rather than the message, as `error.type` asks: which of the ways

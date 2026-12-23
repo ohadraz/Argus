@@ -5,19 +5,40 @@ nothing in the worker can know that before it writes. The database can: every
 claim moves the run's epoch on, a connection says which run and epoch it writes
 for, and every table but the run's own refuses a write whose run has moved on.
 So these are about what the database does with a connection, and they ask a
-live one.
+live one - and about what a refusal is said as once it leaves the connection's
+block: a run lost, for a run taken back or settled, and an ordinary failure of
+the store for a worker that named none.
 """
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import Any
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, attempting, calling
-from core import Fence, was_lost
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+)
+from core import Fence, Holding, RunLost
 from core.stored import ALERT, SHIPPED
-from postgres import DatabaseSettings, connect_from_env, fence
+from langgraph.checkpoint.base import empty_checkpoint
+from langgraph.checkpoint.postgres import PostgresSaver
+from postgres import (
+    DatabaseSettings,
+    StoreError,
+    connect_from_env,
+    fence,
+    open_checkpoint_pool,
+    translating,
+)
+from psycopg.rows import DictRow
+from psycopg_pool import ConnectionPool
 
 # What a worker's connections are called, and so what the database refuses a
 # write from when it names no run. Stated here rather than imported: it is the
@@ -70,10 +91,10 @@ def test_a_write_for_a_claim_since_taken_back_is_refused_as_a_lost_run(
                 calling(lambda: fence(conn, held)),
                 calling(lambda: _the_run_taken_back(held))
             ) \
-            .when(attempting(lambda: _a_write_on(conn))) \
+            .when(attempting(lambda: _a_write_on(conn), even=RunLost)) \
             .then(all_of(
-                _refused_as(RUN_LOST),
-                _told_as_a_lost_run()
+                an_error_was_raised(RunLost),
+                _refused_as(RUN_LOST)
             ))
 
 
@@ -90,10 +111,10 @@ def test_a_write_for_a_run_already_settled_is_refused_as_a_lost_run(
                 calling(lambda: fence(conn, held)),
                 calling(lambda: _the_run_settled(held))
             ) \
-            .when(attempting(lambda: _a_write_on(conn))) \
+            .when(attempting(lambda: _a_write_on(conn), even=RunLost)) \
             .then(all_of(
-                _refused_as(RUN_LOST),
-                _told_as_a_lost_run()
+                an_error_was_raised(RunLost),
+                _refused_as(RUN_LOST)
             ))
 
 
@@ -104,8 +125,8 @@ def test_a_workers_write_that_names_no_run_is_refused(
 ) -> None:
     # A connection a worker forgot to fence, and one whose fence was taken down
     # after its run: either is a walk writing for no run at all, which is a bug
-    # in the worker rather than a run somebody else took - so it is not told as
-    # one.
+    # in the worker rather than a run somebody else took - so it is a failure,
+    # and not a run lost.
     with _a_connection_named(THE_WORKER) as conn:
         Scenario() \
             .given(
@@ -114,8 +135,8 @@ def test_a_workers_write_that_names_no_run_is_refused(
             ) \
             .when(attempting(lambda: _a_write_on(conn))) \
             .then(all_of(
-                _refused_as(NO_RUN_HELD),
-                _not_told_as_a_lost_run()
+                an_error_was_raised(StoreError),
+                _refused_as(NO_RUN_HELD)
             ))
 
 
@@ -181,20 +202,26 @@ def test_two_writes_for_the_same_claim_are_made_side_by_side(a_clean_database: N
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("told", ["as-the-cause", "while-handling-it"])
-def test_a_lost_runs_refused_write_is_recognised_inside_whatever_raised_it(
-    told: str, a_clean_database: None
+def test_a_walk_saved_for_a_claim_since_taken_back_is_refused_as_a_lost_run(
+    a_clean_database: None
 ) -> None:
-    Scenario() \
-        .given(
-            error := _a_lost_runs_refusal_told(told)
-        ) \
-        .when(
-            lambda: was_lost(error)
-        ) \
-        .then(
-            _the_answer_is(expected=True)
-        )
+    # Saved by LangGraph's own checkpointer, which sends its writes through a
+    # pipeline: there the driver may raise a failure of its own over the
+    # database's refusal, and what reaches the walk is still a run lost.
+    holding = Holding()
+
+    with open_checkpoint_pool(DatabaseSettings(), holding=holding) as checkpoints:
+        Scenario() \
+            .given(
+                held := _a_run_held_at(epoch=3),
+                calling(lambda: _the_run_taken_back(held))
+            ) \
+            .when(
+                attempting(lambda: _a_walk_saved_over(checkpoints, holding, held), even=RunLost)
+            ) \
+            .then(
+                an_error_was_raised(RunLost)
+            )
 
 
 @pytest.mark.integration
@@ -254,9 +281,21 @@ def _fenced_then_cleared(conn: psycopg.Connection, held: Fence) -> None:
 
 def _a_write_on(conn: psycopg.Connection) -> None:
     """A write to a table the incident does not own, so that the fence is the
-    only thing that can refuse it."""
-    _a_rate_written_on(conn, "EUR")
-    conn.commit()
+    only thing that can refuse it - on a connection handed out as a pool hands
+    out its own, so that a refusal is said in the store's words."""
+    with translating(lambda: nullcontext(conn))():
+        _a_rate_committed_on(conn, "EUR")
+
+
+def _a_walk_saved_over(checkpoints: ConnectionPool[psycopg.Connection[DictRow]],
+                       holding: Holding,
+                       held: Fence) -> None:
+    """A walk's first save, made by a process that still holds the run as `held`."""
+    with holding.of(held):
+        PostgresSaver(checkpoints).put(
+            {"configurable": {"thread_id": held.run_id, "checkpoint_ns": ""}},
+            empty_checkpoint(), {}, {}
+        )
 
 
 def _a_rate_written_on(conn: psycopg.Connection, currency: str) -> None:
@@ -289,27 +328,6 @@ def _a_rate_committed_on(conn: psycopg.Connection, currency: str) -> None:
     conn.commit()
 
 
-def _a_lost_runs_refusal_told(told: str) -> Exception:
-    """The database's own refusal of a write for a claim since taken back, as the
-    caller meets it: the cause a wrapper names, or what the wrapper was raised
-    while handling."""
-    with _a_connection_named(THE_WORKER) as conn:
-        held = _a_run_held_at(epoch=3)
-        fence(conn, held)
-        _the_run_taken_back(held)
-        refused = attempting(lambda: _a_write_on(conn))()
-        assert isinstance(refused, psycopg.Error)
-
-    wrapped = RuntimeError("the node could not record its finding")
-
-    if told == "as-the-cause":
-        wrapped.__cause__ = refused
-    else:
-        wrapped.__context__ = refused
-
-    return wrapped
-
-
 def _the_tables_without_a_fence(conn: psycopg.Connection) -> set[str]:
     with conn.cursor() as cursor:
         cursor.execute(
@@ -331,8 +349,8 @@ def _the_tables_without_a_fence(conn: psycopg.Connection) -> set[str]:
         return {name for (name,) in cursor.fetchall()}
 
 
-def _nothing_was_refused() -> Assertion[Exception | None]:
-    def assertion(error: Exception | None) -> bool:
+def _nothing_was_refused() -> Assertion[BaseException | None]:
+    def assertion(error: BaseException | None) -> bool:
         if error is not None:
             raise AssertionError(
                 f"Expected the write to be made, and it was refused: "
@@ -344,40 +362,17 @@ def _nothing_was_refused() -> Assertion[Exception | None]:
     return assertion
 
 
-def _refused_as(sqlstate: str) -> Assertion[Exception | None]:
-    def assertion(error: Exception | None) -> bool:
-        found = error.sqlstate if isinstance(error, psycopg.Error) else None
+def _refused_as(sqlstate: str) -> Assertion[BaseException | None]:
+    """The state the database refused the write with, read off the driver's own
+    error, which whatever the store said is raised from."""
+    def assertion(error: BaseException | None) -> bool:
+        refusal = None if error is None else error.__cause__
+        found = refusal.sqlstate if isinstance(refusal, psycopg.Error) else None
 
         if found != sqlstate:
             raise AssertionError(
                 f"Expected the write refused by the database as [{sqlstate}], got "
                 f"[{found}] from [{type(error).__name__}: {error}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _told_as_a_lost_run() -> Assertion[Exception | None]:
-    def assertion(error: Exception | None) -> bool:
-        if error is None or not was_lost(error):
-            raise AssertionError(
-                f"Expected the refusal to be told as a lost run, and it was not: "
-                f"[{type(error).__name__}: {error}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _not_told_as_a_lost_run() -> Assertion[Exception | None]:
-    def assertion(error: Exception | None) -> bool:
-        if error is not None and was_lost(error):
-            raise AssertionError(
-                f"Expected a write naming no run not to be told as a lost run, and it "
-                f"was: [{type(error).__name__}: {error}]."
             )
 
         return True
@@ -426,16 +421,6 @@ def _only_these_are_unfenced(expected: set[str]) -> Assertion[Any]:
                 f"write, once per statement and before it; unfenced were "
                 f"{sorted(unfenced)}."
             )
-
-        return True
-
-    return assertion
-
-
-def _the_answer_is(*, expected: bool) -> Assertion[Any]:
-    def assertion(answer: Any) -> bool:
-        if answer is not expected:
-            raise AssertionError(f"Expected [{expected}], got [{answer}].")
 
         return True
 

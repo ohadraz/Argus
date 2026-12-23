@@ -6,10 +6,14 @@ from unittest.mock import create_autospec
 
 import psycopg
 import pytest
-from argus_testkit import an_error_was_raised, one_record_was_logged
+from argus_testkit import (
+    an_error_was_raised,
+    one_record_was_logged,
+    the_same_error_reached_the_caller,
+)
 from argus_testkit.assertions import Assertion, all_of
 from argus_testkit.scenario import Scenario, attempting, calling
-from core import utc_now
+from core import RunLost, utc_now
 from core.models import Alert, IncidentStatus
 from core.stored import FIRST_SHAPE, NewerShape
 from core.telemetry import (
@@ -25,6 +29,8 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import StateSnapshot
 from opentelemetry import trace
+from opentelemetry.semconv.attributes.error_attributes import ERROR_TYPE
+from opentelemetry.trace import StatusCode
 from orchestrator import entrypoint
 from orchestrator.walk.state import WALK_STATE_SHAPE, IncidentState
 from postgres import connect_from_env
@@ -499,6 +505,45 @@ def test_a_walk_is_counted_and_timed_by_how_the_incident_ended(
 
 
 @pytest.mark.component
+@pytest.mark.parametrize("stopped", [
+    pytest.param(RunLost("a newer claim holds this run"), id="its-run-taken-back"),
+    pytest.param(KeyboardInterrupt(), id="its-process-stopped")
+])
+def test_a_walk_stopped_by_no_failure_says_what_stopped_it_and_is_counted_nowhere(
+    stopped: BaseException, a_clean_database: None
+) -> None:
+    # Neither ended the incident and neither failed: another claim walks it on.
+    # Counted as failed, every worker paused past its lease would read as a walk
+    # gone wrong, and a walk that took the time to be taken back would be timed.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    a_graph = _a_graph_holding(NOTHING)
+    a_graph.invoke.side_effect = stopped
+    observed = observing()
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+        conn.commit()  # the walk reads it back on a connection of its own
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                attempting(lambda: entrypoint.run_incident(
+                    incident_id, connect_from_env, graph_of=lambda: a_graph,
+                    tracer=observed.tracer, meter=observed.meter,
+                    max_rounds=DONT_CARE_ROUNDS,
+                    max_candidates=DONT_CARE_CANDIDATES
+                ), even=type(stopped))
+            ) \
+            .then(all_of(
+                the_same_error_reached_the_caller(stopped),
+                _the_walk_span_says_it_was_stopped_by(observed, type(stopped).__name__),
+                _no_walk_was_counted_or_timed(observed)
+            ))
+
+
+@pytest.mark.component
 def test_a_walk_is_logged_as_it_starts_and_as_it_ends(
     a_clean_database: None, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -836,6 +881,40 @@ def _the_graph_ran_inside_the_walk_span(observed: Observed,
                 f"Expected the graph to run inside the walk's span "
                 f"[{walk.span_id if walk is not None else None}], and it ran inside "
                 f"[{ran_inside}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_walk_span_says_it_was_stopped_by(observed: Observed, expected: str) -> Assertion[Any]:
+    def assertion(_result: Any) -> bool:
+        span = observed.only_span()
+        said = (span.status.status_code, (span.attributes or {}).get(ERROR_TYPE))
+
+        if said != (StatusCode.ERROR, expected):
+            raise AssertionError(
+                f"Expected the walk's span to end in an error of type [{expected}], and it "
+                f"was (status, type) {said}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _no_walk_was_counted_or_timed(observed: Observed) -> Assertion[Any]:
+    def assertion(_result: Any) -> bool:
+        counted = [attributes_of(point)
+                   for point in observed.counter_points_of(ARGUS_INCIDENT_WALKS)]
+        timed = [attributes_of(point)
+                 for point in observed.histogram_points_of(ARGUS_INCIDENT_WALK_DURATION)]
+
+        if counted or timed:
+            raise AssertionError(
+                f"Expected a walk stopped by no failure neither counted nor timed, and it "
+                f"was counted as {counted} and timed as {timed}."
             )
 
         return True

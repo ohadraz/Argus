@@ -11,7 +11,6 @@ import logging
 from collections.abc import Callable
 from typing import Any, Protocol
 
-from core import was_lost
 from core.telemetry import ARGUS_INCIDENT_ID
 
 from incident_events.stream import IncidentEvent
@@ -57,15 +56,14 @@ def publish(event: IncidentEvent, publisher: Publisher = nobody) -> None:
     recording is discoverable without reading the page and noticing a gap.
 
     All but a store refusing the write because the run was lost
-    (`core.fencing`), which is no bad day: the walk publishing no longer
-    holds its run, and is told so here as every other write would tell it.
+    (`core.RunLost`), which is no bad day: the walk publishing no longer
+    holds its run, and is told so here as every other write would tell it. A
+    publisher that writes on a connection somebody else holds writes inside
+    `postgres.atomic`, which is what says it so.
     """
     try:
         publisher(event)
-    except Exception as error:
-        if was_lost(error):
-            raise
-
+    except Exception:
         # The incident named here as well as stamped: a publish before any work
         # on the incident has begun - its alert acknowledged - has no baggage to
         # stamp it from.

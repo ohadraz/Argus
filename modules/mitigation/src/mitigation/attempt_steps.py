@@ -12,7 +12,6 @@ from enum import StrEnum
 from functools import partial
 from typing import Any, Final, Literal
 
-from core import was_lost
 from core.models import AlarmClaim, Alert
 from core.replay import Replay
 from core.still_wanted import StillWanted
@@ -434,10 +433,7 @@ def the_change_was_made(ledger: AttemptLedger,
         # announcement keeps the reading it takes below, after the row.
         ledger.mark_performed(incident_id, hypothesis_id=hypothesis_id,
                               undo_descriptor=undo_descriptor, performed_at=now())
-    except Exception as error:
-        if was_lost(error):
-            raise
-
+    except Exception:
         logger.warning("the change could not be recorded as made before the wait",
                        exc_info=True,
                        extra={"incident_id": incident_id, "hypothesis_id": hypothesis_id})
@@ -474,10 +470,7 @@ def the_put_back_is_owed(ledger: AttemptLedger,
     """
     try:
         ledger.owe_a_put_back(incident_id, hypothesis_id=hypothesis_id, because=because)
-    except Exception as error:
-        if was_lost(error):
-            raise
-
+    except Exception:
         logger.warning("the put-back could not be recorded as owed before it was attempted",
                        exc_info=True,
                        extra={"incident_id": incident_id, "hypothesis_id": hypothesis_id})
@@ -526,9 +519,6 @@ def the_claim_is_told(attempt: AttemptFor,
         else:
             ledger.mark_unaccounted(attempt.incident_id, hypothesis_id=hypothesis.id,
                                     undo_descriptor=undo_descriptor)
-    except Exception as error:
-        if was_lost(error):
-            raise
-
+    except Exception:
         logger.warning("a resumed claim could not be moved on", exc_info=True,
                        extra={"incident_id": attempt.incident_id, "to": to})

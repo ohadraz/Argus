@@ -26,7 +26,7 @@ it. A bare `nobody` in the kernel's namespace would say nothing.
 from core.clock import Clock, the_clock_named_by
 from core.config import AdapterSettings, DeclaredSettings, TelemetrySettings
 from core.failures import said_in_its_words, said_with_its_type, where_out_of_shape
-from core.fencing import RUN_LOST_SQLSTATE, Fence, Holding, RunLost, was_lost
+from core.fencing import Fence, Holding, RunLost
 from core.http_credentials import AUTHORIZATION_HEADER, BASIC_SCHEME, BEARER_SCHEME
 from core.ids import UuidStr, new_id
 from core.pytest_naming import is_a_test_file
@@ -44,7 +44,6 @@ __all__ = [
     "AUTHORIZATION_HEADER",
     "BASIC_SCHEME",
     "BEARER_SCHEME",
-    "RUN_LOST_SQLSTATE",
     "AdapterSettings",
     "Clock",
     "DeclaredSettings",
@@ -65,6 +64,5 @@ __all__ = [
     "to_iso",
     "to_iso_minute",
     "utc_now",
-    "was_lost",
     "where_out_of_shape"
 ]

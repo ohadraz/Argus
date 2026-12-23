@@ -25,10 +25,10 @@ from datetime import timedelta
 from os import getpid
 from typing import Final
 
-from core import DeclaredSettings, Fence, Holding, said_with_its_type, utc_now, was_lost
+from core import DeclaredSettings, Fence, Holding, RunLost, said_with_its_type, utc_now
 from core.models import IncidentStatus
 from core.telemetry import ARGUS_RUN_ID
-from incident_events import StatusChanged, publish
+from incident_events import StatusChanged
 from incident_record import (
     NO_TRACE_CONTEXT,
     EndedByAPerson,
@@ -37,12 +37,13 @@ from incident_record import (
     events_into_connection,
     incident_reads_on,
     inside_the_incidents_trace,
+    publish_beside,
     run_queue_on,
 )
 from mitigation import VERIFICATION_TIMEOUT_SECONDS
 from opentelemetry import baggage, context
 from opentelemetry.trace import Tracer
-from postgres import Connections, StoreError, StoreUnavailable, UnitOfWork, atomic, fence
+from postgres import Connections, StoreUnavailable, UnitOfWork, atomic, fence
 from pydantic import BaseModel, ConfigDict, Field
 
 from orchestrator.later_tries import A_LATER_TRY_MAY_PASS
@@ -253,8 +254,8 @@ def take_one_run(work: UnitOfWork,
     the run is what the process is `holding` while it is worked, which fences
     every connection the walk is handed as it is handed out, and this worker's
     own connection is fenced with it until the run is settled. A store that
-    refuses a write because the run was taken back meanwhile has said the run
-    is lost, wherever it said it, and is answered as `RunLost` is - with
+    refuses a write because the run was taken back meanwhile raises `RunLost`,
+    wherever the write was made, and it is answered here and nowhere else - with
     nothing written after it. `holding` is the process's own where the walk's
     connections are fenced by it, and nobody's otherwise.
     """
@@ -294,32 +295,35 @@ def take_one_run(work: UnitOfWork,
         # not end: it is the withdrawal's own work that has to wait.
         putting_back = False
 
+        # Round the settling as well as the walk: either may be told that the run
+        # was taken back.
         try:
-            with _the_claim_kept_alive(claimed, lease, connections):
-                walked = ended_by_a_person(claimed.incident_id) is not IncidentStatus.WITHDRAWN
+            try:
+                with _the_claim_kept_alive(claimed, lease, connections):
+                    walked = ended_by_a_person(claimed.incident_id) is not IncidentStatus.WITHDRAWN
 
-                if walked:
-                    walk(claimed.incident_id)
+                    if walked:
+                        walk(claimed.incident_id)
 
-                if ended_by_a_person(claimed.incident_id) is IncidentStatus.WITHDRAWN:
-                    logger.info("incident withdrawn, unwinding", extra={"walked": walked})
-                    putting_back = True
-                    unwind(claimed.incident_id)
-        except Exception as failure:
-            if was_lost(failure):
-                _the_run_was_lost()
-            elif isinstance(failure, A_LATER_TRY_MAY_PASS) and not last_try:
-                _requeue_to_try_again(work, claimed, failure, trying_again,
-                                      though_withdrawn=putting_back)
+                    if ended_by_a_person(claimed.incident_id) is IncidentStatus.WITHDRAWN:
+                        logger.info("incident withdrawn, unwinding", extra={"walked": walked})
+                        putting_back = True
+                        unwind(claimed.incident_id)
+            except Exception as failure:
+                if isinstance(failure, A_LATER_TRY_MAY_PASS) and not last_try:
+                    _requeue_to_try_again(work, claimed, failure, trying_again,
+                                          though_withdrawn=putting_back)
+                else:
+                    logger.exception("run failed")
+                    _settle_the_failure(work, claimed, failure, unwind, ended_by_a_person,
+                                        connections)
             else:
-                logger.exception("run failed")
-                _settle_the_failure(work, claimed, failure, unwind, ended_by_a_person,
-                                    connections)
-        else:
-            if _settled_as_finished(work, claimed):
-                logger.info("run finished")
-            else:
-                _the_run_was_lost()
+                if _settled_as_finished(work, claimed):
+                    logger.info("run finished")
+                else:
+                    _the_run_was_lost()
+        except RunLost:
+            _the_run_was_lost()
 
     return True
 
@@ -363,7 +367,8 @@ def _settle_the_failure(work: UnitOfWork,
                         ended_by_a_person: EndedByAPerson,
                         connections: Connections) -> None:
     """Puts back what a failed walk changed and settles its run as failed - or,
-    where either finds the run taken back, does neither and says so.
+    where the run was taken back, does neither: `RunLost` goes through to
+    `take_one_run`, and a run found settled by another claim is said here.
 
     Puts nothing back where the walk had already ended the incident itself -
     see `take_one_run` - nor where how the incident stands cannot be read.
@@ -372,14 +377,7 @@ def _settle_the_failure(work: UnitOfWork,
     nothing standing mid-walk.
     """
     if _to_be_put_back(connections, held.incident_id):
-        try:
-            _put_back_what_it_changed(unwind, ended_by_a_person, held.incident_id)
-        except Exception as error:
-            if not was_lost(error):
-                raise
-
-            _the_run_was_lost()
-            return
+        _put_back_what_it_changed(unwind, ended_by_a_person, held.incident_id)
 
     if not _settled_as_failed(work, held, failure):
         _the_run_was_lost()
@@ -429,26 +427,21 @@ def _settled_as_failed(work: UnitOfWork,
     Where the run was taken back, none of it is written: the incident is
     another walk's now, and failing it, escalating it or settling its claims
     from here would end that walk part-way through. The fence on `work` is
-    what says so, refusing the first write; the run's failure is written only
-    for the claim that holds it, as a second guard.
+    what says so, refusing the first write, which raises `RunLost`; the run's
+    failure is written only for the claim that holds it, as a second guard, and
+    that is what this answers.
     """
-    try:
-        with atomic(work) as settling:
-            run_queue_on(work).settle_claims(held.incident_id)
-            _the_incident_needs_a_person(work, held.incident_id, failure)
-            # After the escalation, which refuses an incident a person ended:
-            # a withdrawal landing before it is then seen by this write, which
-            # asks the incident's status itself.
-            _no_longer_open_once_settled(work, held.incident_id)
-            settled = run_queue_on(work).fail(held, said_with_its_type(failure))
+    with atomic(work) as settling:
+        run_queue_on(work).settle_claims(held.incident_id)
+        _the_incident_needs_a_person(work, held.incident_id, failure)
+        # After the escalation, which refuses an incident a person ended:
+        # a withdrawal landing before it is then seen by this write, which
+        # asks the incident's status itself.
+        _no_longer_open_once_settled(work, held.incident_id)
+        settled = run_queue_on(work).fail(held, said_with_its_type(failure))
 
-            if not settled:
-                settling.abandon()
-    except StoreError as refused:
-        if not was_lost(refused):
-            raise
-
-        return False
+        if not settled:
+            settling.abandon()
 
     return settled
 
@@ -461,19 +454,13 @@ def _settled_as_finished(work: UnitOfWork, held: Run) -> bool:
     has not is the run taken back from a dead worker and found withdrawn -
     unwound, never walked, and finished with the dead worker's claim still open.
     """
-    try:
-        with atomic(work) as settling:
-            run_queue_on(work).settle_claims(held.incident_id)
-            _no_longer_open_once_settled(work, held.incident_id)
-            settled = run_queue_on(work).finish(held)
+    with atomic(work) as settling:
+        run_queue_on(work).settle_claims(held.incident_id)
+        _no_longer_open_once_settled(work, held.incident_id)
+        settled = run_queue_on(work).finish(held)
 
-            if not settled:
-                settling.abandon()
-    except StoreError as refused:
-        if not was_lost(refused):
-            raise
-
-        return False
+        if not settled:
+            settling.abandon()
 
     return settled
 
@@ -540,7 +527,8 @@ def _the_incident_needs_a_person(work: UnitOfWork,
     the settling's, which writes this, the claims and the failure as one. The
     transition and the sentence explaining it are one write, for the reason
     `transition` gives: the column says where the incident is, and the event is
-    the only thing that says what put it there.
+    the only thing that says what put it there. A sentence that cannot be
+    written costs the account that line, and the transition nothing.
 
     The exception's type and message are the whole of the detail. A stack trace
     is what the log is for; what a person reading the incident needs is which
@@ -568,7 +556,7 @@ def _the_incident_needs_a_person(work: UnitOfWork,
             escalated = run_queue_on(work).escalate_unless_ended(incident_id, at=narrating.at)
 
             if escalated:
-                publish(narrating, events_into_connection(work))
+                publish_beside(work, narrating, events_into_connection(work))
     except Exception:
         logger.exception("incident could not be marked escalated after its run failed")
 
@@ -597,8 +585,8 @@ def _put_back_what_it_changed(unwind: Unwind,
     to go and look - but it is not the reason the run failed, and it does not
     belong in the queue in place of it.
 
-    All but a lost run, which is not a failure to put anything back: the run is
-    another claim's, and the caller's answer to that is to write nothing more.
+    A lost run is not a failure to put anything back, and goes through: the run
+    is another claim's, and nothing more is written.
     """
     try:
         ending = ended_by_a_person(incident_id)
@@ -613,10 +601,7 @@ def _put_back_what_it_changed(unwind: Unwind,
 
     try:
         unwind(incident_id)
-    except Exception as error:
-        if was_lost(error):
-            raise
-
+    except Exception:
         logger.exception("changes could not be put back after a failed run")
 
 

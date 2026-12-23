@@ -99,6 +99,14 @@ as the module of that name where the package binds a function to it. A door
 nobody goes through is refused too, and so is a package with no entry in
 `docs/workspace-map.md`, and an entry whose package is gone.
 
+And it says, without refusing anything yet, what could take a lost run for a
+failure (spec §7.1). `RunLost` is a `BaseException`, so that a handler of
+failures lets it by; what is left is a handler written for it anywhere but in
+the worker, which alone answers it; one that catches everything and does not
+raise it again; and one that catches every failure inside a block holding a
+connection, where the refusal is still the driver's own error and an ordinary
+one. Said and not refused until a run of CI has shown what they find.
+
 And it holds the kernel to the two third parties it is written in - pydantic
 and its settings - both in what it imports and in what its configuration
 declares, since a dependency nothing imports is installed into every module
@@ -116,6 +124,7 @@ import re
 import sys
 import tomllib
 from collections.abc import Collection, Iterable, Iterator, Mapping
+from dataclasses import dataclass
 from importlib import util
 from io import TextIOWrapper
 from pathlib import Path, PurePath
@@ -253,6 +262,42 @@ WHO_MAY_WRITE = frozenset({"apps.write_mcp"})
 APPS = "apps"
 APPS_CONFIGURATION = MODULES / APPS / "pyproject.toml"
 WORKSPACE_DISTRIBUTION = "argus-"
+
+# What a run taken back is raised as, and the one module that catches it.
+RUN_LOST = "RunLost"
+WHERE_A_LOST_RUN_IS_CAUGHT = "orchestrator.worker"
+
+# What catches a lost run without naming it, and every other thing that stops a
+# process. A bare `except` is read as the first.
+EVERYTHING = frozenset({"BaseException", "BaseExceptionGroup"})
+
+# The functions that catch everything and do not raise it again, each by its
+# module and its name there, and why. Reported stale the day it no longer does.
+HANDED_ON: Mapping[str, str] = {
+    "llm_anthropic.bounding.within_the_time.run": "hands it to the thread that waits, which "
+                                                  "raises it",
+    "message_intent.watching.side_by_side.until_it_stops": "hands it to the thread that waits, "
+                                                          "which raises it"
+}
+
+# What a block takes a connection by, or works on one it was handed by - a
+# pool's, a process's own, a transaction or a cursor on one - as the last name
+# of the call, a leading underscore aside.
+HOLDS_A_CONNECTION = frozenset({"at_one_moment", "atomic", "connect", "connect_from_env",
+                                "connection", "connections", "cursor", "pipeline",
+                                "transaction", "unit_of_work"})
+
+# What catches the driver's refusal of a write whose run was taken back, inside
+# such a block: every failure, or a class of the driver's it arrives as. The
+# database's own state is in no class Postgres defines, so the driver raises it
+# as a plain `DatabaseError`; a pipeline cut short by it raises
+# `PipelineAborted`, an `OperationalError`, over it.
+EVERY_FAILURE = EVERYTHING | {"Exception", "ExceptionGroup"}
+THE_REFUSAL_ARRIVES_AS = frozenset({"psycopg.Error", "psycopg.DatabaseError",
+                                    "psycopg.OperationalError", "psycopg.errors.Error",
+                                    "psycopg.errors.DatabaseError",
+                                    "psycopg.errors.OperationalError",
+                                    "psycopg.errors.PipelineAborted"})
 
 # Every module besides a package's `__init__` that another package may name, and
 # why. A door is that module alone, and `.*` any one module directly under it;
@@ -3365,6 +3410,232 @@ def _only_a_root_reads_the_environment() -> None:
         sys.exit(1)
 
 
+@dataclass(frozen=True)
+class _Catch:
+    """One `except`, or one `suppress`: what it catches, by dotted name as far as
+    the module's imports say it, and where it stands."""
+
+    line: int
+    caught: frozenset[str]
+    raises_again: bool
+    function: str
+    holding_a_connection: bool
+
+    def catches(self, names: Collection[str]) -> bool:
+        """Whether it catches one of `names`, given by its last name."""
+        return any(caught.rpartition(".")[2] in names for caught in self.caught)
+
+
+def the_lost_runs_caught_outside_the_worker(sources: Mapping[str, str]) -> list[tuple[str, int]]:
+    """Every place a module but the worker catches `RunLost` by name - alone, in
+    a tuple, under another name or in a `suppress` - as the module and the line.
+
+    A run taken back is answered once, by writing nothing more, and a second
+    place that caught it would be a walk going on for a run another claim holds.
+    """
+    return sorted(
+        (module, each.line)
+        for module, each in _the_catches_in(sources)
+        if module != WHERE_A_LOST_RUN_IS_CAUGHT and each.catches({RUN_LOST})
+    )
+
+
+def what_catches_everything_and_keeps_it(
+    sources: Mapping[str, str], allowed: Collection[str] = frozenset(HANDED_ON)
+) -> list[tuple[str, int, str]]:
+    """Every place that catches everything and does not raise it again, as the
+    module, the line and the function, `allowed` aside - each named by its
+    module and its name there.
+
+    Everything is `BaseException`, `BaseExceptionGroup` or a bare `except`, and
+    raising again is ending in a bare `raise`: a handler that returned before
+    reaching it is not seen. Nor is a `return` in a `finally`, which drops
+    whatever was on its way through.
+    """
+    return sorted(
+        (module, each.line, each.function)
+        for module, each in _the_catches_in(sources)
+        if each.catches(EVERYTHING) and not each.raises_again
+        and f"{module}.{each.function}" not in allowed
+    )
+
+
+def the_stale_hand_overs(sources: Mapping[str, str],
+                         allowed: Collection[str] = frozenset(HANDED_ON)) -> list[str]:
+    """Every function allowed to keep what it caught that is not there, or no
+    longer catches everything."""
+    keeping = {f"{module}.{function}"
+               for module, _, function in what_catches_everything_and_keeps_it(sources, ())}
+
+    return sorted(set(allowed) - keeping)
+
+
+def the_failures_caught_holding_a_connection(
+    sources: Mapping[str, str]
+) -> list[tuple[str, int]]:
+    """Every place that catches every failure, or the driver's refusal by a class
+    it arrives as, inside a block that holds a connection, as the module and the
+    line - unless it raises it again.
+
+    The refusal becomes `RunLost` as it leaves the block, so a handler inside
+    one meets the driver's own error, which is an `Exception`: it would take a
+    lost run for a failure and go on. A handler round the whole block is no such
+    thing.
+
+    Reads what is written in the block. What is called from there, and catches
+    for itself, it does not see.
+    """
+    return sorted(
+        (module, each.line)
+        for module, each in _the_catches_in(sources)
+        if each.holding_a_connection and not each.raises_again
+        and (each.catches(EVERY_FAILURE) or each.caught & THE_REFUSAL_ARRIVES_AS)
+    )
+
+
+def _the_catches_in(sources: Mapping[str, str]) -> Iterator[tuple[str, _Catch]]:
+    """Every `except` and every `suppress` in these modules, with its module."""
+    for module, tree in _the_trees_of(sources).items():
+        imported = _where_each_name_is_from(tree)
+
+        for each in _the_catches_beneath(tree, imported, function="", holding=False):
+            yield module, each
+
+
+def _the_catches_beneath(node: ast.AST, imported: Mapping[str, str], function: str,
+                         *, holding: bool) -> Iterator[_Catch]:
+    """The catches in `node`, which stands in `function` and, where `holding`,
+    in a block that holds a connection. A function defined in such a block runs
+    whenever it is called, so it starts holding none."""
+    for child in ast.iter_child_nodes(node):
+        within, held = function, holding
+
+        if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            within, held = f"{function}.{child.name}".lstrip("."), False
+        elif isinstance(child, ast.Lambda):
+            held = False
+        elif isinstance(child, ast.With | ast.AsyncWith):
+            suppressed = [_the_classes_named(argument, imported)
+                          for item in child.items
+                          for argument in _what_it_suppresses(item.context_expr)]
+
+            if suppressed:
+                yield _Catch(line=child.lineno, caught=frozenset().union(*suppressed),
+                             raises_again=False, function=function,
+                             holding_a_connection=holding)
+
+            held = holding or any(_takes_a_connection(item.context_expr) for item in child.items)
+        elif isinstance(child, ast.ExceptHandler):
+            last = child.body[-1]
+            yield _Catch(line=child.lineno, caught=_the_classes_named(child.type, imported),
+                         raises_again=isinstance(last, ast.Raise) and last.exc is None,
+                         function=function, holding_a_connection=holding)
+
+        yield from _the_catches_beneath(child, imported, within, holding=held)
+
+
+def _what_it_suppresses(entered: ast.expr) -> list[ast.expr]:
+    """The classes a `suppress(...)` is given, and none for any other block."""
+    return (entered.args if isinstance(entered, ast.Call)
+            and _the_name_referred_to(entered.func) == "suppress" else [])
+
+
+def _takes_a_connection(entered: ast.expr) -> bool:
+    """Whether entering this takes a connection or works on one, by the name of
+    what is called."""
+    if not isinstance(entered, ast.Call):
+        return False
+
+    called = _the_name_referred_to(entered.func)
+
+    return called is not None and called.lstrip("_") in HOLDS_A_CONNECTION
+
+
+def _the_classes_named(caught: ast.expr | None, imported: Mapping[str, str]) -> frozenset[str]:
+    """The classes an `except` names, each from where the module imported it; a
+    bare one names `BaseException`."""
+    if caught is None:
+        return frozenset({"BaseException"})
+
+    if isinstance(caught, ast.Tuple):
+        return frozenset().union(*(_the_classes_named(each, imported) for each in caught.elts))
+
+    named = _the_dotted_name_of(caught)
+
+    if named is None:
+        return frozenset()
+
+    first, dot, rest = named.partition(".")
+
+    return frozenset({f"{imported.get(first, first)}{dot}{rest}"})
+
+
+def _where_each_name_is_from(tree: ast.AST) -> dict[str, str]:
+    """What each name a module imports stands for, as its dotted name: `core.RunLost`
+    for `from core import RunLost`, whatever name it was given."""
+    return {
+        alias.asname or alias.name: (f"{node.module}.{alias.name}"
+                                     if isinstance(node, ast.ImportFrom) else alias.name)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import | ast.ImportFrom)
+        for alias in node.names
+        if isinstance(node, ast.ImportFrom) or alias.asname is not None
+    }
+
+
+def _nothing_takes_a_lost_run_for_a_failure() -> None:
+    """Says each place that could: a second catch of `RunLost`, a catch of
+    everything that keeps it, one of every failure where a connection is held,
+    and an allowance nothing needs any more.
+
+    Reported and never refused, until a run has shown what it finds: a gate
+    that fails the build lands only once it is known to pass.
+    """
+    modules = _the_shipped_modules()
+    sources = {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
+
+    def where(module: str, line: int) -> str:
+        return f"  {modules[module].relative_to(REPOSITORY).as_posix()}:{line}"
+
+    caught = the_lost_runs_caught_outside_the_worker(sources)
+    kept = what_catches_everything_and_keeps_it(sources)
+    stale = the_stale_hand_overs(sources)
+    holding = the_failures_caught_holding_a_connection(sources)
+
+    if caught:
+        print(
+            f"report only - these catch `{RUN_LOST}`, which `{WHERE_A_LOST_RUN_IS_CAUGHT}` "
+            "alone answers:\n"
+            + "\n".join(where(module, line) for module, line in caught)
+            + "\nLet it by: it is no failure, and nothing is written after it."
+        )
+
+    if kept:
+        print(
+            "report only - these catch everything and do not raise it again:\n"
+            + "\n".join(f"{where(module, line)} in {function or 'the module'}"
+                        for module, line, function in kept)
+            + "\nCatch `Exception`, end in a bare `raise`, or say in `HANDED_ON` in "
+              "scripts/guard_layering.py who raises it instead."
+        )
+
+    if stale:
+        print(
+            "report only - these may keep what they catch, and catch everything no more:\n"
+            + "\n".join(f"  {function}" for function in stale)
+            + "\nTake them out of `HANDED_ON` in scripts/guard_layering.py."
+        )
+
+    if holding:
+        print(
+            "report only - these catch the database's refusal of a lost run as a failure, "
+            "inside a block that holds a connection:\n"
+            + "\n".join(where(module, line) for module, line in holding)
+            + "\nCatch it round the block, where it is already `RunLost`, or name the "
+              "failure that is meant."
+        )
+
+
 def the_roots_reading_the_clock_late(sources: Mapping[str, str]) -> list[str]:
     """Every root whose entry point does anything before it asks for the clock,
     by module.
@@ -3422,8 +3693,9 @@ def main() -> None:
     installs, only a root reads the environment and every environment variable
     is declared by one settings class alone, by a name it can work out - then
     says, without refusing anything, each variable the configuration names and
-    no settings class declares - then checks every root asks for the clock first,
-    and runs every contract.
+    no settings class declares and each place that could take a lost run for a
+    failure - then checks every root asks for the clock first, and runs every
+    contract.
 
     Those are checked before import-linter rather than after, because
     import-linter exits the process with its own status and anything after it
@@ -3456,6 +3728,7 @@ def main() -> None:
     _only_a_root_reads_the_environment()
     _every_variable_is_declared_once()
     _every_configured_variable_is_declared()
+    _nothing_takes_a_lost_run_for_a_failure()
     _every_root_reads_the_clock_first()
     # This repository's contracts by path: left to find its own, import-linter
     # reads the working directory's. With the packages already shown to be this

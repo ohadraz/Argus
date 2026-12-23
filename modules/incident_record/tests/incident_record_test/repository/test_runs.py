@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from datetime import timedelta
 from functools import partial
 from typing import Any
@@ -20,12 +20,12 @@ from argus_testkit import (
     eventually,
     the_answer_was,
 )
-from core import Fence, utc_now, was_lost
+from core import Fence, RunLost, utc_now
 from core.models import Alert
 from core.stored import NewerShape
 from incident_record import ChangeInFlight, Run
 from incident_record.repository import incidents, runs
-from postgres import connect_from_env, fence
+from postgres import connect_from_env, fence, translating
 
 from incident_record_test.framework import (
     autocommitting,
@@ -413,7 +413,8 @@ def test_a_run_taken_back_once_its_claims_write_ended_refuses_that_claims_next_o
             ) \
             .when(
                 lambda: (_taken_back_by(conn, "worker-that-came-after"),
-                         attempting(lambda: _a_write_on(the_holders_conn, held))())
+                         attempting(lambda: _a_write_said_by_the_store(the_holders_conn, held),
+                                    even=RunLost)())
             ) \
             .then(all_of(
                 _it_was_taken_back_by("worker-that-came-after"),
@@ -1289,6 +1290,13 @@ def _a_write_on(conn: psycopg.Connection, held: Run) -> None:
     conn.execute("UPDATE incident SET status = status WHERE id = %s", (held.incident_id,))
 
 
+def _a_write_said_by_the_store(conn: psycopg.Connection, held: Run) -> None:
+    """The same write on `conn` handed out as a pool hands out its own, so that a
+    refusal is said in the store's words."""
+    with translating(lambda: nullcontext(conn))():
+        _a_write_on(conn, held)
+
+
 def _nothing_was_taken_back() -> Assertion[Any]:
     def assertion(claimed: Any) -> bool:
         if claimed is not None:
@@ -1321,7 +1329,7 @@ def _the_next_write_was_refused_as_a_lost_run() -> Assertion[Any]:
     def assertion(claimed_then_refused: Any) -> bool:
         _, refused = claimed_then_refused
 
-        if refused is None or not was_lost(refused):
+        if not isinstance(refused, RunLost):
             raise AssertionError(
                 f"Expected the paused holder's next write refused as a lost run, got "
                 f"[{None if refused is None else f'{type(refused).__name__}: {refused}'}]."

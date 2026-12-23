@@ -40,7 +40,7 @@ propose each file in chat, whole (`tdd-new-behavior`).
    lets only a root in `apps` build it.
 3. `docs/workspace-map.md`: a bullet beginning `` `modules/<name>/` `` that says what
    the module is for, what it offers, which rule holds its boundary and what it
-   depends on. `nox -s guard_layering` reports a package with no entry.
+   depends on. `nox -s guard_layering` fails on a package with no entry.
 4. `modules/apps/pyproject.toml`, where a process runs it: the package in that
    process's extra, and in `[tool.uv.sources]`.
 

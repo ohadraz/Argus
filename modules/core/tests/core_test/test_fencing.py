@@ -1,89 +1,37 @@
-"""Holding a run's claim, and knowing when a failure says the run was lost.
+"""Holding a run's claim, and what losing one is raised as.
 
 The database is what refuses a write whose run has moved on, and the cases that
 ask a live one are `postgres`'s. These are the kernel's half: which claim a
-process holds and for how long, how a claim is spoken and heard back, and
-whether a failure - however it reached the caller, and whichever driver carried
-the database's refusal - says the run was lost.
+process holds and for how long, how a claim is spoken and heard back, and that
+a run lost is not a failure anything may go on after.
 """
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
-from argus_testkit import Assertion, Scenario, attempting, calling
-from core import Fence, Holding, RunLost, was_lost
-
-# Refused because the run the write was made for is somebody else's now. Stated
-# here rather than imported: it is the database's word, and a test sharing the
-# kernel's constant would pass through a change that broke the agreement.
-RUN_LOST = "AR001"
-
-# Refused because a worker wrote without saying which run it writes for.
-NO_RUN_HELD = "AR002"
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    attempting,
+    calling,
+    the_same_error_reached_the_caller,
+)
+from core import Fence, Holding, RunLost
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("told", ["directly", "as-the-cause", "while-handling-it"])
-def test_a_lost_run_is_recognised_however_it_reached_the_caller(told: str) -> None:
-    # A store refusing a write raises inside whatever was writing, and that is
-    # often caught and raised again as something of its own.
+def test_what_survives_a_failure_lets_a_lost_run_by() -> None:
+    # A walk goes on after a read that failed, an action refused and a line it
+    # could not write, each by catching every failure. A run another claim holds
+    # is walked no further, so none of them may take it for one.
+    the_run_lost = RunLost("a newer claim holds this run")
+
     Scenario() \
-        .given(
-            error := _a_lost_run_told(told)
-        ) \
         .when(
-            lambda: was_lost(error)
+            attempting(lambda: _going_on_after(the_run_lost), even=RunLost)
         ) \
         .then(
-            _the_answer_is(expected=True)
-        )
-
-
-@pytest.mark.unit
-def test_a_failure_that_says_nothing_of_the_run_is_not_a_lost_run() -> None:
-    Scenario() \
-        .given(
-            error := RuntimeError("some failure nobody planned for")
-        ) \
-        .when(
-            lambda: was_lost(error)
-        ) \
-        .then(
-            _the_answer_is(expected=False)
-        )
-
-
-@pytest.mark.unit
-def test_a_refusal_carrying_the_lost_runs_state_is_a_lost_run() -> None:
-    # The kernel names no driver: what it reads is the database's own word for
-    # the refusal, off whatever carried it.
-    Scenario() \
-        .given(
-            error := _ADriversRefusal(RUN_LOST)
-        ) \
-        .when(
-            lambda: was_lost(error)
-        ) \
-        .then(
-            _the_answer_is(expected=True)
-        )
-
-
-@pytest.mark.unit
-def test_a_refusal_carrying_another_state_is_not_a_lost_run() -> None:
-    # A worker writing for no run is refused too, and that is a bug rather than
-    # a lost run - so the state is read, not merely found to be there.
-    Scenario() \
-        .given(
-            error := _ADriversRefusal(NO_RUN_HELD)
-        ) \
-        .when(
-            lambda: was_lost(error)
-        ) \
-        .then(
-            _the_answer_is(expected=False)
+            the_same_error_reached_the_caller(the_run_lost)
         )
 
 
@@ -224,42 +172,12 @@ def test_what_is_not_a_fence_is_heard_as_none(spoken: str) -> None:
         )
 
 
-class _ADriversRefusal(Exception):
-    """A refusal as a database driver raises one, carrying the SQLSTATE the
-    database refused with - of no real driver's class, so that what is matched
-    is the state and not the class."""
-
-    def __init__(self, sqlstate: str) -> None:
-        super().__init__(f"refused as [{sqlstate}]")
-        self.sqlstate = sqlstate
-
-
-def _a_lost_run_told(told: str) -> Exception:
-    """A lost run as the caller meets it: itself, the cause a wrapper names, or
-    what the wrapper was raised while handling."""
-    lost = RunLost("a newer claim holds this run")
-
-    if told == "directly":
-        return lost
-
-    wrapped = RuntimeError("the node could not record its finding")
-
-    if told == "as-the-cause":
-        wrapped.__cause__ = lost
-    else:
-        wrapped.__context__ = lost
-
-    return wrapped
-
-
-def _the_answer_is(*, expected: bool) -> Assertion[Any]:
-    def assertion(answer: Any) -> bool:
-        if answer is not expected:
-            raise AssertionError(f"Expected [{expected}], got [{answer}].")
-
-        return True
-
-    return assertion
+def _going_on_after(stopped: BaseException) -> None:
+    """What a step that survives a failure does with whatever stopped it."""
+    try:
+        raise stopped
+    except Exception:
+        return
 
 
 def _heard_as(expected: Fence | None) -> Assertion[Fence | None]:

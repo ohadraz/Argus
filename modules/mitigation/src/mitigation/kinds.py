@@ -23,7 +23,7 @@ import logging
 from functools import partial
 from typing import Any, NamedTuple, Protocol, assert_never
 
-from core import said_in_its_words, was_lost
+from core import said_in_its_words
 from core.replay import Replay, receipted
 from evidence_contract import flag_state_name
 from mitigation_contract import (
@@ -375,11 +375,6 @@ class RevertFeatureFlagKind:
             if planned is not None:
                 putting_back.set_state(planned, enabled=was_enabled)
         except Exception as error:
-            # A lost run is no failure to put this back: the incident is another
-            # claim's walk, and the change is that walk's to put back or keep.
-            if was_lost(error):
-                raise
-
             logger.warning("restore failed", exc_info=True, extra={"subject": flag})
 
             return UndoAttempt(
@@ -534,11 +529,6 @@ class RollBackDeploymentKind:
         try:
             restored = putting_back.restore_deployment(descriptor)
         except Exception as error:
-            # A lost run is no failure to put this back: the incident is another
-            # claim's walk, and the change is that walk's to put back or keep.
-            if was_lost(error):
-                raise
-
             logger.warning("restore failed", exc_info=True, extra={"subject": application})
 
             return UndoAttempt(
@@ -671,11 +661,6 @@ class ScaleOutKind:
         try:
             restored = putting_back.restore_capacity(descriptor)
         except Exception as error:
-            # A lost run is no failure to put this back: the incident is another
-            # claim's walk, and the change is that walk's to put back or keep.
-            if was_lost(error):
-                raise
-
             logger.warning("restore failed", exc_info=True, extra={"subject": application})
 
             return UndoAttempt(
@@ -810,11 +795,6 @@ class PinAutoscalerKind:
         try:
             restored = putting_back.restore_autoscaling(descriptor)
         except Exception as error:
-            # A lost run is no failure to put this back: the incident is another
-            # claim's walk, and the change is that walk's to put back or keep.
-            if was_lost(error):
-                raise
-
             logger.warning("restore failed", exc_info=True, extra={"subject": application})
 
             return UndoAttempt(
@@ -966,11 +946,6 @@ class PinToAcceleratorKind:
         try:
             restored = putting_back.restore_accelerator_pin(descriptor)
         except Exception as error:
-            # A lost run is no failure to put this back: the incident is another
-            # claim's walk, and the change is that walk's to put back or keep.
-            if was_lost(error):
-                raise
-
             logger.warning("restore failed", exc_info=True, extra={"subject": application})
 
             return UndoAttempt(

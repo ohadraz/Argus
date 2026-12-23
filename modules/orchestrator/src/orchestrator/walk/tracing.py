@@ -86,7 +86,9 @@ def traced[R](step: str,
             ) as span:
                 try:
                     return node(state)
-                except Exception as error:
+                # Whatever stopped it, a lost run too: a span that said nothing would
+                # read as a step that went well.
+                except BaseException as error:
                     span.set_attribute(ERROR_TYPE, type(error).__name__)
                     span.set_status(Status(StatusCode.ERROR, str(error)))
                     raise

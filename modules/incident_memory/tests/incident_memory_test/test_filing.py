@@ -17,8 +17,15 @@ from typing import Any
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, attempting, calling
-from core import Fence, was_lost
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+)
+from core import Fence, RunLost
 from core.stored import REMEMBERED_INCIDENT, Shapes, Stored
 from incident_memory.filing import (
     Filed,
@@ -32,7 +39,7 @@ from incident_memory.filing import (
 )
 from incident_memory.records import RememberedIncident
 from mitigation_contract import Verdict
-from postgres import connect_from_env, fence
+from postgres import connect_from_env, fence, translating
 
 from incident_memory_test.framework.builders import (
     SOME_INCIDENT,
@@ -276,9 +283,10 @@ def test_a_record_a_lost_run_could_not_file_leaves_nothing_to_deliver(
             an_incident := an_incident_on_record(records, SOME_INCIDENT),
             stale := a_claim_since_taken_back(records, an_incident)
         ) \
-        .when(attempting(lambda: _filed_for(stale, a_remembered_incident(SOME_INCIDENT)))) \
+        .when(attempting(lambda: _filed_for(stale, a_remembered_incident(SOME_INCIDENT)),
+                         even=RunLost)) \
         .then(all_of(
-            _the_run_was_lost(),
+            an_error_was_raised(RunLost),
             _nothing_is_waiting_in(records)
         ))
 
@@ -594,20 +602,8 @@ def _nothing_waits() -> Assertion[_Undelivered]:
 
 
 def _filed_for(claim: Fence, record: RememberedIncident) -> None:
-    """Files `record` on a connection fenced with `claim`, as a worker's is."""
-    with connect_from_env() as the_walks:
+    """Files `record` on a connection fenced with `claim` and handed out as a
+    pool's is, as a worker's are."""
+    with translating(connect_from_env)() as the_walks:
         fence(the_walks, claim)
         file_a_memory(the_walks, record)
-
-
-def _the_run_was_lost() -> Assertion[Exception | None]:
-    """Refused as a lost run, and not for anything else a write can fail for."""
-    def assertion(refused: Exception | None) -> bool:
-        if refused is None or not was_lost(refused):
-            raise AssertionError(
-                f"Expected the write refused because the run was lost, got [{refused!r}]."
-            )
-
-        return True
-
-    return assertion

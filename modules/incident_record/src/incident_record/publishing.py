@@ -52,7 +52,8 @@ def events_into_connection(work: UnitOfWork) -> Publisher:
 def publish_beside(work: UnitOfWork,
                    event: IncidentEvent,
                    publisher: Publisher) -> None:
-    """Writes the account of what was just done, and cannot fail the doing.
+    """Writes the account of what was just done, and cannot fail the doing but
+    for a lost run.
 
     Both halves at once, which is the whole point. The event is written on the
     caller's connection, so it commits with the fact it narrates and a crash
@@ -101,8 +102,9 @@ def calls_into(connections: Connections) -> Recorder:
     the only thing that knows where it goes.
 
     Called only through `core.replay.record`, which catches and drops a
-    failure here. So this is free to raise: a receipt that could not be filed
-    must not take down the investigation it was describing.
+    failure here, and lets a lost run by. So this is free to raise: a receipt
+    that could not be filed must not take down the investigation it was
+    describing.
     """
 
     def record_call(entry: ReplayEntry) -> None:

@@ -234,10 +234,15 @@ def run_incident(incident_id: str,
                 }
             )
             outcome = _how_it_ended(ended)
-        except Exception as error:
-            span.set_attribute(ERROR_TYPE, type(error).__name__)
-            span.set_status(Status(StatusCode.ERROR, str(error)))
-            _measured(walks, walk_duration, clock() - started_at, WALK_FAILED_OUTCOME)
+        except BaseException as stopped:
+            span.set_attribute(ERROR_TYPE, type(stopped).__name__)
+            span.set_status(Status(StatusCode.ERROR, str(stopped)))
+
+            # Only a failure is measured as one. A walk whose run was taken back, or
+            # whose process was stopped, did not fail: another claim walks it on.
+            if isinstance(stopped, Exception):
+                _measured(walks, walk_duration, clock() - started_at, WALK_FAILED_OUTCOME)
+
             raise
 
         walked = clock() - started_at

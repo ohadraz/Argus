@@ -44,8 +44,8 @@ def atomic(work: UnitOfWork) -> Iterator[Atomic]:
     the block then being a savepoint within it.
 
     A failure of the database inside it is said in the store's words as it
-    leaves, so a caller that settles inside one asks the store whether a run
-    was lost, never the driver.
+    leaves, and a write in it refused because the run was taken back is
+    `core.RunLost`.
     """
     with translated(), driver_of(work).transaction() as held:
         yield Atomic(held)

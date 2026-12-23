@@ -9,7 +9,7 @@ from datetime import datetime
 from functools import partial
 from typing import Any, Final, Protocol
 
-from core import parse_iso, said_in_its_words, was_lost
+from core import parse_iso, said_in_its_words
 from incident_events import (
     ActionTaken,
     Actor,
@@ -464,9 +464,6 @@ def _whether_it_still_stands(attempt: AttemptFor,
     try:
         return resumption.estate.still_argus_s(planned, descriptor, replay=resumption.replay)
     except Exception as error:
-        if was_lost(error):
-            raise
-
         logger.warning("whether a resumed change still stands could not be read",
                        exc_info=True, extra={"incident_id": attempt.incident_id})
 

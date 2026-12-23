@@ -5,9 +5,9 @@ processes that refuse to start without it.
 A package of its own so the kernel installs no database driver, and the one
 that hands every other package a unit of work rather than the driver's
 connection, saying the database's failures in the store's words. The kernel says
-what a run's claim is (`core.Fence`) and how a lost one is known
-(`core.was_lost`); where a run is (`RunState`) is here, since the schema's
-fence spells it; this is everything that needs the driver to say it.
+what a run's claim is (`core.Fence`) and what losing one is (`core.RunLost`);
+where a run is (`RunState`) is here, since the schema's fence spells it; this is
+everything that needs the driver to say it.
 """
 
 from postgres.atomicity import Atomic, atomic

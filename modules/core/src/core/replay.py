@@ -127,15 +127,15 @@ def nobody(entry: ReplayEntry) -> None:
 
 
 def record(entry: ReplayEntry, recorder: Recorder = nobody) -> bool:
-    """Hands one entry to a recorder, and cannot fail.
+    """Hands one entry to a recorder, and fails only for a lost run.
 
     The swallowed exception `publish` has, for the same reason and with the
     same narrow licence: the receipt is never part of the work. An incident that
     would have resolved must resolve even when nothing could write down what it
     spent, so a recorder having a bad day costs the log a row and costs the
-    investigation nothing. Unlike `publish`, a write refused for a lost run is
-    swallowed too: the walk's next write that matters is refused for the same
-    reason, and that one stops it.
+    investigation nothing. A write refused for a lost run is no bad day, and
+    `RunLost` is let by: a walk that went on would pay for answers whoever
+    holds the run now is paying for too.
 
     Logged at warning rather than silently, so a log that has stopped recording
     is discoverable before an eval run is planned around rows that are not
@@ -196,7 +196,7 @@ class Replay:
 
         A request or a response that is not JSON is unrecorded too, as a
         recorder's refusal is: the entry that cannot hold it is built inside the
-        same promise, that the receipt cannot fail the call.
+        same promise, that the receipt cannot fail the call but for a lost run.
         """
         try:
             entry = ReplayEntry(
@@ -231,8 +231,8 @@ def receipted[**P, R](replay: Replay,
 
     Written after the call returns, so a call that raised writes nothing -
     nothing came back to keep a receipt for. And the receipt cannot fail the
-    call: a recorder that could not write costs the log a row and nothing else
-    (`record`).
+    call but for a lost run: a recorder that could not write costs the log a
+    row and nothing else (`record`).
     """
     def receipting(*args: P.args, **kwargs: P.kwargs) -> R:
         answer = call(*args, **kwargs)

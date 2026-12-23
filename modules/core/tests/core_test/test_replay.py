@@ -16,7 +16,8 @@ response are the durable fact; pricing them is the reader's job, at whatever
 the rate is when they ask.
 
 This file is the seam - that an entry is built, reaches a recorder, and cannot
-take the call down with it - and the receipt kept around a tool call
+take the call down with it, but for a run that was lost - and the receipt kept
+around a tool call
 (`receipted`): each call that returns leaves one row under the tier's name for
 it, its arguments by the names the tier asks them by and its answer as it came
 back, all as JSON, and one that raised leaves none. What a wrapped model client
@@ -42,11 +43,13 @@ from argus_testkit import (
     the_error_mentioned,
     the_same_error_reached_the_caller,
 )
+from core import RunLost
 from core.replay import (
     ADDED_KEY,
     CONTINUES_KEY,
     TRANSCRIPT_KEY,
     CallType,
+    Recorder,
     Replay,
     ReplayEntry,
     receipted,
@@ -317,6 +320,25 @@ def test_a_recorder_that_cannot_write_costs_the_call_nothing() -> None:
 
 
 @pytest.mark.unit
+def test_a_receipt_refused_because_the_run_was_lost_stops_the_call() -> None:
+    # Not a log having a bad day: another claim walks this incident now, and a
+    # walk that went on would pay for answers that one is paying for too.
+    the_run_lost = RunLost(DONT_CARE_REASON)
+
+    Scenario() \
+        .given(
+            a_reading := receipted(Replay(SOME_INCIDENT_ID, _a_recorder_refused_for(the_run_lost)),
+                                   SOME_TOOL, _answering(SOME_SOURCE), SOME_REF_NAME)
+        ) \
+        .when(
+            attempting(lambda: a_reading(SOME_REF), even=RunLost)
+        ) \
+        .then(
+            the_same_error_reached_the_caller(the_run_lost)
+        )
+
+
+@pytest.mark.unit
 def test_a_recorded_call_is_answered_with_its_entrys_id() -> None:
     # What a later call names when it continues this one, so a reader can
     # rebuild the conversation from the rows alone.
@@ -536,6 +558,14 @@ def _a_recorder_that_cannot_write() -> _UnwritableLog:
 
 def _a_recorder_that_fails(dont_care_entry: ReplayEntry) -> None:
     raise RuntimeError(DONT_CARE_REASON)
+
+
+def _a_recorder_refused_for(lost: RunLost) -> Recorder:
+    """A recorder whose store refuses the entry because the run was taken back."""
+    def recorder(dont_care_entry: ReplayEntry) -> None:
+        raise lost
+
+    return recorder
 
 
 def _nothing_was_raised() -> Assertion[Any]:
