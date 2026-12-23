@@ -18,7 +18,7 @@ import logging
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from decimal import Decimal
-from functools import partial
+from typing import Protocol
 
 from anomaly import AnomalyThresholds
 from core import DeclaredSettings, to_iso
@@ -32,12 +32,33 @@ from pay_band_source import PayBandsRead, PayBandsUnavailable
 from postgres import Connections
 from postmortem_writing import EngagedResponder, EngagementAnswer, NotPaged, Sources
 from pydantic import Field, field_validator
-from read_mcp_client import ReadTier
 from revenue_source import Charges, taken_between
 
 from orchestrator.rates import todays_rates
 
 logger = logging.getLogger(__name__)
+
+
+class MetricsBetween(Protocol):
+    """The service's metrics, minute by minute, between two moments.
+
+    Both ends included, and no wider than whoever answers serves whole. `rule`
+    is the alert rule that paged, whose own series each minute then carries, or
+    `None` where the alert names none. Raises where they could not be read.
+    """
+
+    def __call__(self, *, window_start: str, window_end: str,
+                 rule: str | None) -> list[MetricBucket]: ...
+
+
+class RuleAsDefined(Protocol):
+    """An alert rule as its own definition reads: how long it waits with its
+    condition holding before it fires, and the series it watches.
+
+    Raises where it could not be read.
+    """
+
+    def __call__(self, rule: str, /) -> AlertRuleStanding: ...
 
 
 class CostSettings(DeclaredSettings):
@@ -78,9 +99,10 @@ class CostSettings(DeclaredSettings):
 
 def the_real_sources(settings: CostSettings,
                      connections: Connections,
-                     read: ReadTier,
                      thresholds: AnomalyThresholds,
                      *,
+                     metrics_between: MetricsBetween,
+                     rule_as_defined: RuleAsDefined,
                      metrics_window_minutes: int,
                      metrics_reporting_lag_minutes: int,
                      oncall: OnCallPlatform | None,
@@ -94,14 +116,15 @@ def the_real_sources(settings: CostSettings,
     rate provider's latest table, `bands` the HR source's - by the process's
     root, which is the one place that names a vendor. What is read off
     `settings` here is Argus's own: the currency it reports in and the working
-    year. `metrics_window_minutes` is the window the read tier serves, and
+    year. `metrics_window_minutes` is the widest window `metrics_between` serves, and
     `metrics_reporting_lag_minutes` how long after a minute ends the metrics
     source reports it - each declared elsewhere (`evidence_contract.EvidenceWindows`,
     `mitigation.MitigationSettings`) and handed in by the root.
 
-    The read tier arrives as the tier somebody already holds, not as an address
-    to dial: a postmortem's metrics are one more question asked over the session
-    an investigation has been using all along.
+    `metrics_between` and `rule_as_defined` are the two reads of the service a
+    postmortem needs, and the root says who answers them: a postmortem's metrics
+    are one more question asked over the session an investigation has been using
+    all along.
 
     `connections` rather than a connection: the rates are the one source that
     reaches a table, and it is asked for at most once, while a postmortem is
@@ -123,19 +146,24 @@ def the_real_sources(settings: CostSettings,
     return Sources(
         thresholds=thresholds,
         money=MoneySources(
-            revenue=partial(_the_services_takings, charges=charges),
-            rates=partial(_todays_rates,
-                          connections,
-                          base=settings.reporting_currency,
-                          published=published),
-            bands=partial(_what_a_title_is_worth, read=bands),
+            revenue=lambda started_at, ended_at: _the_services_takings(
+                started_at, ended_at, charges=charges
+            ),
+            rates=lambda: _todays_rates(connections,
+                                        base=settings.reporting_currency,
+                                        published=published),
+            bands=lambda: _what_a_title_is_worth(read=bands),
             working_hours_a_year=settings.working_hours_a_year,
             reporting_currency=settings.reporting_currency
         ),
-        engagement=partial(_who_responded, platform=oncall, connections=connections),
-        metrics=partial(_metrics_between, read=read,
-                        served=timedelta(minutes=metrics_window_minutes)),
-        alert_rule=partial(_the_alert_rule, read=read),
+        engagement=lambda incident_id: _who_responded(
+            incident_id, platform=oncall, connections=connections
+        ),
+        metrics=lambda window_start, window_end, rule: _the_metrics_over(
+            window_start, window_end, rule,
+            read=metrics_between, served=timedelta(minutes=metrics_window_minutes)
+        ),
+        alert_rule=lambda rule: _the_alert_rule(rule, read=rule_as_defined),
         metrics_reporting_lag_minutes=metrics_reporting_lag_minutes
     )
 
@@ -315,36 +343,35 @@ def _what_a_title_is_worth(*, read: PayBandsRead) -> Mapping[str, PayBand] | Non
             for title, band in priced.items()}
 
 
-def _the_alert_rule(rule: str, *, read: ReadTier) -> AlertRuleStanding | None:
-    """`rule` as the read tier reads it off its definition - how long it waits
-    with its condition holding before it fires, and the series it watches -
-    over the session the metrics are read on.
+def _the_alert_rule(rule: str, *, read: RuleAsDefined) -> AlertRuleStanding | None:
+    """`rule` as its definition reads - how long it waits with its condition
+    holding before it fires, and the series it watches.
 
-    `None` where the tier could not read the rule, however the read failed -
+    `None` where the rule could not be read, however the read failed -
     a refusal, no server, or an answer that never came back in time - never a
     standing made up: a rule that fires at once and one nobody could read are
     told differently, and a postmortem is written without the rule rather than
     lost for want of it.
     """
     try:
-        return read.get_alert_rule(rule)
+        return read(rule)
     except Exception:
         logger.warning("alert rule could not be read", exc_info=True, extra={"rule": rule})
 
         return None
 
 
-def _metrics_between(window_start: datetime,
-                     window_end: datetime,
-                     rule: str | None,
-                     *,
-                     read: ReadTier,
-                     served: timedelta) -> list[MetricBucket]:
+def _the_metrics_over(window_start: datetime,
+                      window_end: datetime,
+                      rule: str | None,
+                      *,
+                      read: MetricsBetween,
+                      served: timedelta) -> list[MetricBucket]:
     """The metrics channel, asked for a window spanning the whole incident and
     for the rule that paged, so the document's figures are read off the series
     the walk's were.
 
-    In consecutive windows no wider than the tier serves whole. Its ceiling
+    In consecutive windows no wider than `read` serves whole. Its ceiling
     bounds what a model is handed, and cuts a wider window down from the start;
     the postmortem is code, and a week-long incident read as its first six hours
     is one whose recovery, and most of whose failing, was never seen.
@@ -368,9 +395,7 @@ def _metrics_between(window_start: datetime,
     try:
         while start < window_end:
             end = min(start + served, window_end)
-            for bucket in read.get_metrics_summary(window_start=to_iso(start),
-                                                   window_end=to_iso(end),
-                                                   rule=rule):
+            for bucket in read(window_start=to_iso(start), window_end=to_iso(end), rule=rule):
                 kept.setdefault(bucket.bucket_id, bucket)
             start = end
     except Exception:

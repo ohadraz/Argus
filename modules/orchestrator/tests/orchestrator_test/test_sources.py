@@ -1,8 +1,8 @@
 """The ports a postmortem reads, each answered by this deployment's provider.
 
-The metrics port is asked about here because it is the one answered over a
-connection somebody already holds, so its question can be watched on the way
-to the read tier without anything being reached. The HR source is asked only
+The two reads of the service - its metrics between two moments, and the paging
+rule as it is defined - are the walk's own ports, so what is asked of each can
+be watched without anything being reached. The HR source is asked only
 what is logged when it cannot be read; which vendor answers it, and how that
 vendor refuses, is the adapter's suite's.
 
@@ -21,7 +21,7 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any, NoReturn
-from unittest.mock import Mock, create_autospec
+from unittest.mock import Mock, call, create_autospec
 
 import psycopg
 import pytest
@@ -39,15 +39,16 @@ from argus_testkit import (
 )
 from core import to_iso
 from evidence_contract import AlertRuleStanding, MetricBucket, SeriesQuery
-from mcp.shared.exceptions import MCPError
-from mcp.types import REQUEST_TIMEOUT
-from mcp_transport import McpClient, McpToolError, McpUnreachable
-from orchestrator.sources import CostSettings, the_real_sources
+from orchestrator.sources import (
+    CostSettings,
+    MetricsBetween,
+    RuleAsDefined,
+    the_real_sources,
+)
 from pay_band_source import PayBandsByTitle, PayBandsUnavailable
 from postgres import Connections
 from postmortem_writing import Sources
 from pydantic import ValidationError
-from read_mcp_client import ReadTier
 
 DONT_CARE_START = datetime(2026, 9, 2, 11, 0, tzinfo=UTC)
 DONT_CARE_END = datetime(2026, 9, 2, 12, 30, tzinfo=UTC)
@@ -55,7 +56,7 @@ DONT_CARE_RULE = "dont-care-rule"
 # What a read that failed says, which nothing here reads.
 SOME_FAILURE = "some failure"
 
-# The span the read tier serves one window of - stated rather than read from
+# The widest window the metrics are served in - stated rather than read from
 # the environment, so the windows a long incident is asked in are arithmetic
 # on a number the test can see.
 SOME_SERVED_WINDOW_IN_MINUTES = 360
@@ -75,20 +76,26 @@ DONT_CARE_THRESHOLDS = AnomalyThresholds(
 THE_WORKING_YEAR_FLOOR = 0.0  # working_hours_a_year: gt
 
 
+class _NobodyAnswered(Exception):
+    """A read that failed, by a class nothing that ships can name: a source that
+    outlives it outlives whatever the party answering raises."""
+
+
 @pytest.mark.unit
 def test_the_postmortems_metrics_are_read_for_the_rule_that_paged() -> None:
-    # The rule travels to the read tier as the tool's own argument, because the
-    # read tier is where it is resolved into a query. A source that dropped it
-    # would come back with the five fixed series, and the document would report
-    # nothing of the series that paged.
+    # The rule travels with the question, because whoever answers is who resolves
+    # it into a query. A source that dropped it would come back with the five
+    # fixed series, and the document would report nothing of the series that paged.
     some_rule = "kuki-rule"
 
     Scenario() \
         .given(
-            read := _a_session_that_remembers_what_it_was_asked()
+            read := _metrics_answering_nothing()
         ) \
         .when(
-            lambda: _the_sources_over(read).metrics(DONT_CARE_START, DONT_CARE_END, some_rule)
+            lambda: _the_sources_over(metrics_between=read).metrics(
+                DONT_CARE_START, DONT_CARE_END, some_rule
+            )
         ) \
         .then(
             _the_rules_asked_for_were(read, [some_rule])
@@ -96,22 +103,22 @@ def test_the_postmortems_metrics_are_read_for_the_rule_that_paged() -> None:
 
 
 @pytest.mark.unit
-def test_an_incident_longer_than_the_read_tier_serves_is_read_whole_in_turns() -> None:
-    # The tier serves one window of its configured span and cuts anything
+def test_an_incident_longer_than_one_window_serves_is_read_whole_in_turns() -> None:
+    # Whoever answers serves one window of a configured span and cuts anything
     # wider down to it, from the start - it bounds what a model is handed. The
     # postmortem is code, not a model, and a week-long incident read as its
     # first six hours is one whose recovery, and most of whose failing, was
-    # never seen. So it asks in consecutive windows the tier will serve whole.
+    # never seen. So it asks in consecutive windows that are served whole.
     span = timedelta(minutes=SOME_SERVED_WINDOW_IN_MINUTES)
     some_start = DONT_CARE_START
     some_end = some_start + 2 * span + timedelta(minutes=30)
 
     Scenario() \
         .given(
-            read := _a_session_that_remembers_what_it_was_asked()
+            read := _metrics_answering_nothing()
         ) \
         .when(
-            lambda: _the_sources_over(read).metrics(some_start, some_end, None)
+            lambda: _the_sources_over(metrics_between=read).metrics(some_start, some_end, None)
         ) \
         .then(
             _the_windows_asked_for_were(read, [(some_start, some_start + span),
@@ -131,13 +138,15 @@ def test_the_minute_two_windows_share_is_read_once() -> None:
 
     Scenario() \
         .given(
-            read := _a_session_answering(
+            read := _metrics_answering(
                 [_a_minute(DONT_CARE_START), _a_minute(the_shared_minute)],
                 [_a_minute(the_shared_minute), _a_minute(the_last_minute)])
         ) \
         .when(
-            lambda: [bucket.bucket_id for bucket in
-                     _the_sources_over(read).metrics(DONT_CARE_START, the_last_minute, None)]
+            lambda: [bucket.bucket_id
+                     for bucket in _the_sources_over(metrics_between=read).metrics(
+                         DONT_CARE_START, the_last_minute, None
+                     )]
         ) \
         .then(
             the_answer_was([_a_minute(DONT_CARE_START).bucket_id,
@@ -147,12 +156,7 @@ def test_the_minute_two_windows_share_is_read_once() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("failure", [McpToolError(SOME_FAILURE),
-                                     McpUnreachable(SOME_FAILURE),
-                                     MCPError(code=REQUEST_TIMEOUT, message=SOME_FAILURE)],
-                         ids=["tool-failed", "unreachable", "timed-out"])
-def test_metrics_the_read_tier_cannot_read_are_answered_as_none_read(
-    failure: Exception,
+def test_metrics_that_cannot_be_read_are_answered_as_none_read(
     caplog: pytest.LogCaptureFixture
 ) -> None:
     # Nothing read, which the document already says in its own words: no minute
@@ -160,15 +164,16 @@ def test_metrics_the_read_tier_cannot_read_are_answered_as_none_read(
     # that timed out failed the run of an incident already mitigated, and no
     # postmortem was written for it.
     Scenario() \
-        .given(read := _a_session_whose_tool_fails(failure)) \
-        .when(lambda: _the_sources_over(read).metrics(DONT_CARE_START, DONT_CARE_END,
-                                                      DONT_CARE_RULE)) \
+        .given(read := _metrics_answering(_NobodyAnswered())) \
+        .when(lambda: _the_sources_over(metrics_between=read).metrics(
+            DONT_CARE_START, DONT_CARE_END, DONT_CARE_RULE
+        )) \
         .then(
             all_of(
                 the_answer_was([]),
                 one_record_was_logged(caplog, "orchestrator.sources", logging.WARNING,
                                       "metrics could not be read",
-                                      failure=type(failure))
+                                      failure=_NobodyAnswered)
             )
         )
 
@@ -183,11 +188,10 @@ def test_metrics_one_window_of_which_cannot_be_read_are_none_read() -> None:
 
     Scenario() \
         .given(
-            read := _a_session_answering([_a_minute(DONT_CARE_START)],
-                                         McpToolError(SOME_FAILURE))
+            read := _metrics_answering([_a_minute(DONT_CARE_START)], _NobodyAnswered())
         ) \
         .when(
-            lambda: _the_sources_over(read).metrics(DONT_CARE_START, some_end, None)
+            lambda: _the_sources_over(metrics_between=read).metrics(DONT_CARE_START, some_end, None)
         ) \
         .then(
             the_answer_was([])
@@ -209,9 +213,8 @@ def test_pay_bands_that_cannot_be_read_are_logged_as_a_warning(
 
 
 @pytest.mark.unit
-def test_the_paging_rule_is_asked_of_the_read_tier() -> None:
-    # The rule's own definition, over the session the metrics are read on - its
-    # standing whole, which says how long it waits and what series it watches.
+def test_the_paging_rule_is_answered_as_it_is_defined() -> None:
+    # Its standing whole, which says how long it waits and what series it watches.
     some_rule = "kuki-rule"
     some_standing = AlertRuleStanding(rule=some_rule,
                                       is_normal=True,
@@ -224,41 +227,35 @@ def test_the_paging_rule_is_asked_of_the_read_tier() -> None:
 
     Scenario() \
         .given(
-            read := _a_session_answering_the_rule(some_standing)
+            read := _a_rule_read_as(some_standing)
         ) \
         .when(
-            lambda: _the_sources_over(read).alert_rule(some_rule)
+            lambda: _the_sources_over(rule_as_defined=read).alert_rule(some_rule)
         ) \
         .then(
             all_of(
                 the_answer_was(some_standing),
-                _the_rules_asked_for_were(read, [some_rule])
+                _the_rule_asked_about_was(read, some_rule)
             )
         )
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("failure", [McpToolError(SOME_FAILURE),
-                                     McpUnreachable(SOME_FAILURE),
-                                     MCPError(code=REQUEST_TIMEOUT, message=SOME_FAILURE)],
-                         ids=["tool-failed", "unreachable", "timed-out"])
-def test_a_rule_the_read_tier_cannot_read_is_answered_as_unread(
-    failure: Exception,
+def test_a_rule_that_cannot_be_read_is_answered_as_unread(
     caplog: pytest.LogCaptureFixture
 ) -> None:
     # `None`, never a standing made up: a rule that fires at once and one nobody
-    # could read are told to the model differently. A read that got no answer
-    # in time - which the SDK raises as its own timeout, asked twice - read the
-    # rule no more than one refused; raised instead, it loses the postmortem.
+    # could read are told to the model differently. Raised instead, it loses the
+    # postmortem.
     Scenario() \
-        .given(read := _a_session_whose_tool_fails(failure)) \
-        .when(lambda: _the_sources_over(read).alert_rule(DONT_CARE_RULE)) \
+        .given(read := _a_rule_nobody_can_read()) \
+        .when(lambda: _the_sources_over(rule_as_defined=read).alert_rule(DONT_CARE_RULE)) \
         .then(
             all_of(
                 the_answer_was(None),
                 one_record_was_logged(caplog, "orchestrator.sources", logging.WARNING,
                                       "alert rule could not be read",
-                                      failure=type(failure))
+                                      failure=_NobodyAnswered)
             )
         )
 
@@ -323,12 +320,15 @@ def test_the_shortest_working_year_above_none_is_kept() -> None:
         )
 
 
-def _the_sources_over(session: McpClient) -> Sources:
-    """Every source, the read tier among them over `session`, and every vendor
-    read one that must not be made."""
+def _the_sources_over(*,
+                      metrics_between: MetricsBetween | None = None,
+                      rule_as_defined: RuleAsDefined | None = None) -> Sources:
+    """Every source, over the one read of the service a case is about, and every
+    other read one that must not be made."""
     return the_real_sources(
-        as_handed(CostSettings)(), _connections_that_must_not_be_opened(), ReadTier(session),
-        DONT_CARE_THRESHOLDS,
+        as_handed(CostSettings)(), _connections_that_must_not_be_opened(), DONT_CARE_THRESHOLDS,
+        metrics_between=metrics_between or _never_read("the service's metrics"),
+        rule_as_defined=rule_as_defined or _never_read("the alert rule's definition"),
         metrics_window_minutes=SOME_SERVED_WINDOW_IN_MINUTES,
         metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG_IN_MINUTES,
         oncall=None,
@@ -346,8 +346,9 @@ def _the_sources_whose_bands_cannot_be_read() -> Sources:
     return the_real_sources(
         as_handed(CostSettings)(),
         _connections_that_must_not_be_opened(),
-        ReadTier(_a_session_that_remembers_what_it_was_asked()),
         DONT_CARE_THRESHOLDS,
+        metrics_between=_never_read("the service's metrics"),
+        rule_as_defined=_never_read("the alert rule's definition"),
         metrics_window_minutes=SOME_SERVED_WINDOW_IN_MINUTES,
         metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG_IN_MINUTES,
         oncall=None,
@@ -364,11 +365,12 @@ def _never_read(source: str) -> Callable[..., NoReturn]:
     return read
 
 
-def _a_session_that_remembers_what_it_was_asked() -> Mock:
-    """A client that answers nothing and records the question."""
-    client: Mock = create_autospec(McpClient, instance=True)
+def _metrics_answering_nothing() -> Mock:
+    """The metrics, holding no minute of any window they are asked for."""
+    read: Mock = create_autospec(MetricsBetween, instance=True)
+    read.return_value = []
 
-    return client
+    return read
 
 
 def _connections_that_must_not_be_opened() -> Connections:
@@ -381,13 +383,26 @@ def _connections_that_must_not_be_opened() -> Connections:
 
 
 def _the_rules_asked_for_were(read: Mock, rules: list[str]) -> Assertion[Any]:
-    """Which rule each call to the tier named."""
+    """Which rule each read of the metrics named."""
     def assertion(dont_care_result: Any) -> bool:
-        asked = [call.kwargs.get("rule") for call in read.call.call_args_list]
+        asked = [each.kwargs["rule"] for each in read.call_args_list]
 
         if asked != rules:
             raise AssertionError(
-                f"Expected the read tier to be asked for the rules {rules}, got {asked}."
+                f"Expected the metrics to be read for the rules {rules}, got {asked}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_rule_asked_about_was(read: Mock, rule: str) -> Assertion[Any]:
+    """That one definition was read, and that it was this rule's."""
+    def assertion(dont_care_result: Any) -> bool:
+        if read.call_args_list != [call(rule)]:
+            raise AssertionError(
+                f"Expected the definition of [{rule}] read once, got {read.call_args_list}."
             )
 
         return True
@@ -397,15 +412,15 @@ def _the_rules_asked_for_were(read: Mock, rules: list[str]) -> Assertion[Any]:
 
 def _the_windows_asked_for_were(read: Mock,
                                 windows: list[tuple[datetime, datetime]]) -> Assertion[Any]:
-    """Which window each call to the tier named, in the order asked."""
+    """Which window each read of the metrics named, in the order asked."""
     def assertion(dont_care_result: Any) -> bool:
-        asked = [(call.kwargs.get("window_start"), call.kwargs.get("window_end"))
-                 for call in read.call.call_args_list]
+        asked = [(each.kwargs["window_start"], each.kwargs["window_end"])
+                 for each in read.call_args_list]
         expected = [(to_iso(start), to_iso(end)) for start, end in windows]
 
         if asked != expected:
             raise AssertionError(
-                f"Expected the read tier to be asked for the windows {expected}, got {asked}."
+                f"Expected the metrics to be read over the windows {expected}, got {asked}."
             )
 
         return True
@@ -413,28 +428,28 @@ def _the_windows_asked_for_were(read: Mock,
     return assertion
 
 
-def _a_session_answering(*answers: list[MetricBucket] | Exception) -> Mock:
-    """A client answering each call with the next of `answers`, in turn - or
+def _metrics_answering(*answers: list[MetricBucket] | Exception) -> Mock:
+    """The metrics, answering each read with the next of `answers`, in turn - or
     raising it, where it is a failure."""
-    client: Mock = create_autospec(McpClient, instance=True)
-    client.call.side_effect = list(answers)
+    read: Mock = create_autospec(MetricsBetween, instance=True)
+    read.side_effect = list(answers)
 
-    return client
-
-
-def _a_session_answering_the_rule(standing: AlertRuleStanding) -> Mock:
-    """A client answering with the rule's standing."""
-    client: Mock = create_autospec(McpClient, instance=True)
-    client.call.return_value = standing
-
-    return client
+    return read
 
 
-def _a_session_whose_tool_fails(failure: Exception) -> Mock:
-    client: Mock = create_autospec(McpClient, instance=True)
-    client.call.side_effect = failure
+def _a_rule_read_as(standing: AlertRuleStanding) -> Mock:
+    """A rule whose definition reads as this standing."""
+    read: Mock = create_autospec(RuleAsDefined, instance=True)
+    read.return_value = standing
 
-    return client
+    return read
+
+
+def _a_rule_nobody_can_read() -> Mock:
+    read: Mock = create_autospec(RuleAsDefined, instance=True)
+    read.side_effect = _NobodyAnswered()
+
+    return read
 
 
 def _a_minute(at: datetime) -> MetricBucket:

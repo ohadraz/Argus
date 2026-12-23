@@ -702,7 +702,9 @@ def the_sources_for(settings: Configuration,
     when a postmortem does.
     """
     return the_real_sources(
-        settings.costs, connections, read, thresholds,
+        settings.costs, connections, thresholds,
+        metrics_between=read.get_metrics_summary,
+        rule_as_defined=read.get_alert_rule,
         # The window the read tier serves, and how late the metrics source
         # reports a minute - the evidence windows' and Mitigation's, handed on.
         metrics_window_minutes=settings.windows.metrics_window_minutes,
@@ -711,9 +713,10 @@ def the_sources_for(settings: Configuration,
         # no webhook secret - an empty one refuses every delivery, and none
         # ever reaches this process to refuse.
         oncall=pagerduty_from(vendors.oncall, webhook_secret=""),
-        charges=partial(charges_between, settings=vendors.revenue),
-        published=partial(rates_published_for, settings=vendors.rates),
-        bands=partial(pay_bands, vendors.pay_bands)
+        charges=lambda started_at, ended_at: charges_between(started_at, ended_at,
+                                                             settings=vendors.revenue),
+        published=lambda base: rates_published_for(base, settings=vendors.rates),
+        bands=lambda: pay_bands(vendors.pay_bands)
     )
 
 

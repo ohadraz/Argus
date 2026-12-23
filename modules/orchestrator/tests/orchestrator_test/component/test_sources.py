@@ -37,7 +37,6 @@ from core.models import (
     Reference,
 )
 from incident_record.repository import incidents, references
-from mcp_transport import McpClient
 from oncall_source import (
     Acknowledgement,
     OnCallPlatform,
@@ -48,7 +47,6 @@ from oncall_source import (
 from orchestrator.sources import CostSettings, the_real_sources
 from postgres import connect_from_env
 from postmortem_writing import EngagementAnswer, NotPaged, Sources
-from read_mcp_client import ReadTier
 
 # The on-call platform's name, as its adapter gives it.
 THE_ON_CALL_PLATFORM = "PagerDuty"
@@ -61,7 +59,7 @@ SOME_BEGINNING = datetime(2026, 10, 9, 14, 0, tzinfo=UTC)
 SOME_ENDING = SOME_BEGINNING + timedelta(hours=1)
 A_DAY = timedelta(days=1)
 
-# The span the read tier serves, and how long the metrics source takes to report
+# The widest window the metrics are served in, and how long the metrics source takes to report
 # a minute: carried on `Sources`, and read by no case here, which asks who
 # responded.
 DONT_CARE_SERVED_WINDOW_IN_MINUTES = 360
@@ -338,8 +336,9 @@ def _a_platform_holding(platform_incident: str, acknowledged_after: timedelta) -
 
 def _the_sources_over(platform: Any) -> Sources:
     return the_real_sources(as_handed(CostSettings)(), connect_from_env,
-                            ReadTier(create_autospec(McpClient, instance=True)),
                             DONT_CARE_THRESHOLDS,
+                            metrics_between=_never_read("the service's metrics"),
+                            rule_as_defined=_never_read("the alert rule's definition"),
                             metrics_window_minutes=DONT_CARE_SERVED_WINDOW_IN_MINUTES,
                             metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG_IN_MINUTES,
                             oncall=platform,

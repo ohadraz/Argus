@@ -1684,7 +1684,6 @@ dependencies = [
     { name = "argus-postgres" },
     { name = "argus-postmortem-contract" },
     { name = "argus-postmortem-writing" },
-    { name = "argus-read-mcp-client" },
     { name = "argus-revenue-source" },
     { name = "langgraph" },
     { name = "opentelemetry-api" },
@@ -1695,7 +1694,6 @@ dependencies = [
 dev = [
     { name = "argus-argus-testkit" },
     { name = "argus-investigation-agent" },
-    { name = "argus-mcp-transport" },
     { name = "argus-postgres", extra = ["migrations"] },
     { name = "argus-postgres-testkit" },
     { name = "opentelemetry-sdk" },
@@ -1723,7 +1721,6 @@ requires-dist = [
     { name = "argus-postgres", editable = "modules/postgres" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "argus-postmortem-writing", editable = "modules/postmortem_writing" },
-    { name = "argus-read-mcp-client", editable = "modules/read_mcp_client" },
     { name = "argus-revenue-source", editable = "modules/revenue_source" },
     { name = "langgraph", specifier = ">=0.2" },
     { name = "opentelemetry-api", specifier = ">=1.45" },
@@ -1734,7 +1731,6 @@ requires-dist = [
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-investigation-agent", editable = "modules/investigation_agent" },
-    { name = "argus-mcp-transport", editable = "modules/mcp_transport" },
     { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "opentelemetry-sdk", specifier = ">=1.45" },

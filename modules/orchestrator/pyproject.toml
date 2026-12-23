@@ -31,9 +31,6 @@ dependencies = [
     "argus-exchange_rate_source",
     "argus-pay_band_source",
     "argus-revenue_source",
-    # The walk's sources read the alert rule and the metrics over the read
-    # tier.
-    "argus-read_mcp_client",
     "langgraph>=0.2",
     "opentelemetry-api>=1.45",
     "pydantic>=2.0",
@@ -49,11 +46,9 @@ dev = [
     "argus-postgres_testkit",
     "argus-postgres[migrations]",
     "argus-argus_testkit",
-    # What the suite builds its answers and refusals from: the Investigator's
-    # findings, and the wire's errors under the read tier's client. The walk is
-    # handed both parties as ports and names neither package.
+    # What the suite builds its answers from: the Investigator's findings. The
+    # walk is handed the Investigator as a port and names no such package.
     "argus-investigation_agent",
-    "argus-mcp_transport",
     # What the walk's spans and measurements are asserted through: an SDK's
     # in-memory exporter and reader. Never a runtime dependency.
     "opentelemetry-sdk>=1.45",
@@ -72,7 +67,6 @@ argus-mitigation_contract = { workspace = true }
 argus-incident_events = { workspace = true }
 argus-postmortem_contract = { workspace = true }
 argus-postgres = { workspace = true }
-argus-mcp_transport = { workspace = true }
 argus-incident_memory = { workspace = true }
 argus-incident_record = { workspace = true }
 argus-incident_cost = { workspace = true }
@@ -80,7 +74,6 @@ argus-oncall_source = { workspace = true }
 argus-exchange_rate_source = { workspace = true }
 argus-pay_band_source = { workspace = true }
 argus-revenue_source = { workspace = true }
-argus-read_mcp_client = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-investigation_agent = { workspace = true }
 argus-mitigation = { workspace = true }
