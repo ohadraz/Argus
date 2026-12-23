@@ -391,6 +391,44 @@ def test_a_line_acting_for_a_candidate_says_where_it_sits_and_how_the_line_names
 
 
 @pytest.mark.unit
+def test_a_candidate_the_record_does_not_hold_is_given_no_place_and_costs_no_evidence() -> None:
+    # A place is looked up by id among the candidates the record holds, and one
+    # that is not there would raise - losing the whole write-up to a single line
+    # or row. So each says what it says and points nowhere: the line that formed
+    # the candidate, the line that acted for it, and the action itself.
+    the_missing_cause = "a cause the record does not hold"
+    the_missing_number = 2
+
+    Scenario() \
+        .given(
+            the_held := _a_candidate("the cause the record holds", number=1),
+            the_attempt := _an_action_taken(REVERT_FEATURE_FLAG, Verdict.CONFIRMED,
+                                            FlagUndo(flag=SOME_FLAG, was_enabled=True),
+                                            the_missing_cause, number=the_missing_number),
+            an_incident := an_ended_incident(
+                candidates=[the_held],
+                actions=[the_attempt.action],
+                followed_by=[
+                    _said_formed(the_attempt.candidate),
+                    ActionTaken(incident_id=DONT_CARE_INCIDENT_ID,
+                                hypothesis_id=the_attempt.candidate.id,
+                                candidate_number=the_missing_number,
+                                action_type=REVERT_FEATURE_FLAG,
+                                subject=SOME_FLAG)
+                ]
+            )
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(all_of(
+            _the_timeline_closes_on_lines_without_a_place(
+                the_missing_cause, f"candidate cause #{the_missing_number}"),
+            _its_one_action_carries_no_candidate()
+        ))
+
+
+@pytest.mark.unit
 def test_a_line_about_an_earlier_incident_names_it_for_the_document_to_lead_there() -> None:
     # The walk page leads a reader to the earlier incident memory found, and the
     # document can only if its line says which incident it is about: the id in
@@ -4312,6 +4350,39 @@ def _the_lines_name_the_candidates(expected: list[list[int]]) -> Assertion[Incid
         if named != expected:
             raise AssertionError(
                 f"Expected the lines to name the candidates at {expected}, got {named}.")
+
+        return True
+
+    return assertion
+
+
+def _the_timeline_closes_on_lines_without_a_place(*saying: str) -> Assertion[IncidentEvidence]:
+    """The last lines say each of `saying`, in that order, and none of them
+    says where a candidate sits. By their words, so a line that names no
+    candidate at all does not pass for one whose candidate has no place."""
+    def assertion(evidence: IncidentEvidence) -> bool:
+        closing = evidence.timeline[-len(saying):]
+        carried = [(line.text, line.candidates, line.for_candidate) for line in closing]
+
+        if len(closing) != len(saying) or any(
+                words not in line.text or line.candidates or line.for_candidate is not None
+                for words, line in zip(saying, closing, strict=True)):
+            raise AssertionError(
+                f"Expected the timeline to close on lines saying {list(saying)}, each with no "
+                f"candidate's place, got {carried}")
+
+        return True
+
+    return assertion
+
+
+def _its_one_action_carries_no_candidate() -> Assertion[IncidentEvidence]:
+    def assertion(evidence: IncidentEvidence) -> bool:
+        carried = [action.candidate for action in evidence.actions]
+
+        if carried != [None]:
+            raise AssertionError(
+                f"Expected one action, carrying no candidate, got the candidates {carried}")
 
         return True
 

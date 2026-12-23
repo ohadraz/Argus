@@ -34,11 +34,13 @@ from anomaly import AnomalySettings, AnomalyThresholds
 from codefix_agent import FixSettings, explanation_judge_over, fixes_over
 from core import DeclaredSettings, Holding
 from core.embedding import collection_for
+from core.replay import Recorder
 from core.vector_store import VectorSearch
 from embedding_fastembed import an_embedder
 from evidence_contract import EvidenceWindows
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
 from executive_synopsis import synopsis_policy, write_synopsis_for
+from incident_events import Publisher
 from incident_memory.records import RememberedIncident
 from incident_memory.settings import IncidentMemorySettings
 from incident_record import (
@@ -79,7 +81,14 @@ from oncall_source.pagerduty_settings import PagerDutySettings
 from orchestrator.first_told import waiting_to_have_told
 from orchestrator.records import Records
 from orchestrator.sources import CostSettings, the_real_sources
-from orchestrator.walk.collaborators import Collaborators
+from orchestrator.walk.collaborators import (
+    ClosingPorts,
+    Collaborators,
+    FixPorts,
+    InvestigationPorts,
+    MitigationPorts,
+    WalkPorts,
+)
 from orchestrator.walk.ports import RecallSimilar
 from pay_band_source.bamboohr_adapter import pay_bands
 from pay_band_source.bamboohr_settings import BambooHrSettings
@@ -338,15 +347,12 @@ def against(connections: Connections,
     change - which lives on the write tier because the provider serves that
     history to admin credentials alone (spec §12.1). A method looked up on the
     wrong tier is not there, which the type checker says before anything runs.
+
+    What more than one of the five records is bound to is built here, once, and
+    handed to the builder of each that takes it, so that one object stays one
+    object however many bindings hold it. What one of them alone is bound to,
+    its own builder builds.
     """
-    mitigation = settings.mitigation
-    memory = settings.memory
-    # One register, read by the model during the investigation and by the walk
-    # on the gate's behalf. Bound once rather than at each of the two, because
-    # two bindings are two registers as far as an incident is concerned - and
-    # the failure that produces is the model defending a service the gate has
-    # never heard of.
-    register = read.get_service_dependencies
     # Where the algorithm draws its lines, read from the deployment and
     # handed to both agents that measure against them. A domain value
     # rather than the settings: `anomaly` decides what counts as an
@@ -357,29 +363,45 @@ def against(connections: Connections,
         recovery_fraction_of_the_rise=settings.anomaly.recovery_fraction_of_the_rise
     )
     records = Records(connections, events_into_connection)
-    # The record as the two write-ups read it, each through a port of its own.
-    history = HistoryOnRecord(connections)
     recorder = calls_into(connections)
-    # Every write that performs a mitigation, and the plans they are written
-    # from, over the write tier - bound once, because the plan and the write it
-    # is handed back to are one collaboration.
-    writes = performing_writes_over(write)
-    # What puts a change back, bound once for the live walk's taking and a
-    # resumed walk's watch and put-back alike: two copies of it is how one came
-    # to be missing a collaborator the other had.
-    undo = an_undo_over(write)
-    # Built once rather than per postmortem: which provider answers which
-    # question is a fact about the deployment, and the only thing that differs
-    # between two incidents is which incident is being written up.
-    sources = the_sources_for(settings, vendors, connections, read, thresholds)
-    # The grounding judge both writers are read by, at the judges' model and
-    # its own provider.
-    judging = partial(build_llm_client,
-                      models.grounding_judge,
-                      policy=judge_policy(vendors.model_settings.judge_model,
-                                          settings.postmortem.judge_effort))
+    # Where the walk's events go, and the attempt's: one incident, told in one
+    # place.
+    publisher = events_into(connections)
 
     return Collaborators(
+        investigation=_the_investigation(read, write, store, thresholds, records,
+                                         settings=settings, vendors=vendors, models=models),
+        mitigation=_the_mitigation(connections, read, write, holding, thresholds, records,
+                                   publisher, settings=settings),
+        fix=_the_fix(read, write, holding, records, recorder,
+                     settings=settings, vendors=vendors, models=models),
+        closing=_the_closing(connections, read, holding, thresholds, records, recorder,
+                             settings=settings, vendors=vendors, models=models),
+        walk=_the_walk(connections, holding, records, recorder, publisher, settings=settings)
+    )
+
+
+def _the_investigation(read: ReadTier,
+                       write: WriteTier,
+                       store: VectorSearch | None,
+                       thresholds: AnomalyThresholds,
+                       records: Records,
+                       *,
+                       settings: Configuration,
+                       vendors: Vendors,
+                       models: Models) -> InvestigationPorts:
+    """The Investigator over the channels it reads, and what the walk reads
+    beside it."""
+    mitigation = settings.mitigation
+    memory = settings.memory
+    # One register, read by the model during the investigation and by the walk
+    # on the gate's behalf. Bound once rather than at each of the two, because
+    # two bindings are two registers as far as an incident is concerned - and
+    # the failure that produces is the model defending a service the gate has
+    # never heard of.
+    register = read.get_service_dependencies
+
+    return InvestigationPorts(
         # Bound here because this is where a deployment's configuration meets
         # the agents it configures. `Collaborators` says nothing is defaulted,
         # and an investigation that read its own budget would be a default in
@@ -418,10 +440,10 @@ def against(connections: Connections,
         # this time about the service that was paged, and for the gate rather
         # than for the model.
         fetch_dependencies=register,
-        # Mitigation's three collaborators, each bound to the configuration
-        # this deployment holds. The lookback, the name Argus writes under and
-        # the wait for the service are read once, here, rather than by the
-        # agent every time it is asked a question.
+        # What changed for the service, which the walk reads beside the
+        # Investigator, bound to the configuration this deployment holds: how
+        # far back to look is read once, here, rather than every time the
+        # question is asked.
         fetch_flag_changes=partial(
             fetch_recent_flag_changes, mitigation, write.get_recent_flag_changes
         ),
@@ -430,6 +452,32 @@ def against(connections: Connections,
         fetch_deployments=partial(
             fetch_recent_deployments, mitigation, read.get_change_events
         ),
+        recall_similar=_recalling(memory, store),
+        record_weighing=records.weighing
+    )
+
+
+def _the_mitigation(connections: Connections,
+                    read: ReadTier,
+                    write: WriteTier,
+                    holding: Holding,
+                    thresholds: AnomalyThresholds,
+                    records: Records,
+                    publisher: Publisher,
+                    *,
+                    settings: Configuration) -> MitigationPorts:
+    """The gate's policy, and the Mitigator's attempt at what it admits."""
+    mitigation = settings.mitigation
+    # Every write that performs a mitigation, and the plans they are written
+    # from, over the write tier - bound once, because the plan and the write it
+    # is handed back to are one collaboration.
+    writes = performing_writes_over(write)
+    # What puts a change back, bound once for the live walk's taking and a
+    # resumed walk's watch and put-back alike: two copies of it is how one came
+    # to be missing a collaborator the other had.
+    undo = an_undo_over(write)
+
+    return MitigationPorts(
         record_outcome=records.outcome,
         # The gate's question, answered by the autonomy policy rather than by
         # any agent - the Mitigator least of all, being the one it constrains.
@@ -500,8 +548,22 @@ def against(connections: Connections,
             # tier marks each with it. The process's own `Holding`, which the
             # write client reads.
             acting_for=holding.acting_for,
-            publisher=events_into(connections)
-        ),
+            publisher=publisher
+        )
+    )
+
+
+def _the_fix(read: ReadTier,
+             write: WriteTier,
+             holding: Holding,
+             records: Records,
+             recorder: Recorder,
+             *,
+             settings: Configuration,
+             vendors: Vendors,
+             models: Models) -> FixPorts:
+    """Code-Fix over both tiers, and the claim its answer is kept in."""
+    return FixPorts(
         # Both tiers, because proposing a fix is the one act that spans them:
         # the repository is read from the process that cannot write, and the
         # branch and the draft pull request come from the one that can (§13).
@@ -517,8 +579,39 @@ def against(connections: Connections,
                                    conversations_through(models.agents),
                                    model=vendors.model_settings.judge_model,
                                    effort=settings.postmortem.judge_effort)),
+        what_argus_did=records.what_argus_did,
+        claimed_fix=records.claimed_fix,
+        claim_fix=records.claim_fix,
+        last_try=holding.on_its_last_try
+    )
+
+
+def _the_closing(connections: Connections,
+                 read: ReadTier,
+                 holding: Holding,
+                 thresholds: AnomalyThresholds,
+                 records: Records,
+                 recorder: Recorder,
+                 *,
+                 settings: Configuration,
+                 vendors: Vendors,
+                 models: Models) -> ClosingPorts:
+    """What files an incident that is over, and the two writers of it."""
+    # The record as the two write-ups read it, each through a port of its own.
+    history = HistoryOnRecord(connections)
+    # Built once rather than per postmortem: which provider answers which
+    # question is a fact about the deployment, and the only thing that differs
+    # between two incidents is which incident is being written up.
+    sources = the_sources_for(settings, vendors, connections, read, thresholds)
+    # The grounding judge both writers are read by, at the judges' model and
+    # its own provider.
+    judging = partial(build_llm_client,
+                      models.grounding_judge,
+                      policy=judge_policy(vendors.model_settings.judge_model,
+                                          settings.postmortem.judge_effort))
+
+    return ClosingPorts(
         actions_taken=records.actions_taken,
-        recall_similar=_recalling(memory, store),
         # Filed whether or not this deployment searches memory: the store is a
         # view of the rows, and memory switched on later delivers them all.
         remember_incident=records.memory,
@@ -568,20 +661,27 @@ def against(connections: Connections,
             recorder=recorder,
             # As the postmortem's: on a run's last try only.
             last_try=holding.on_its_last_try),
-        record_synopsis=records.synopsis,
+        record_synopsis=records.synopsis
+    )
+
+
+def _the_walk(connections: Connections,
+              holding: Holding,
+              records: Records,
+              recorder: Recorder,
+              publisher: Publisher,
+              *,
+              settings: Configuration) -> WalkPorts:
+    """What every step runs inside, and what several of them share."""
+    return WalkPorts(
         transition_incident=records.transition,
         discard_the_interrupted_step=records.discard_the_interrupted_step,
-        publisher=events_into(connections),
+        publisher=publisher,
         recorder=recorder,
         ended_by_a_person=ended_by_a_person_via(connections),
         still_held=still_held_via(connections, holding),
-        wait_for_people=waiting_for_people_via(connections, events_into(connections)),
+        wait_for_people=waiting_for_people_via(connections, publisher),
         leads_of=records.leads,
-        record_weighing=records.weighing,
-        what_argus_did=records.what_argus_did,
-        claimed_fix=records.claimed_fix,
-        claim_fix=records.claim_fix,
-        last_try=holding.on_its_last_try,
         max_rounds=settings.investigation.investigation_max_rounds
     )
 

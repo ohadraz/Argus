@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager, nullcontext, suppress
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import MagicMock, create_autospec
@@ -72,7 +72,14 @@ from mitigation_contract import (
     WhatArgusDid,
 )
 from orchestrator.walk import ports
-from orchestrator.walk.collaborators import Collaborators
+from orchestrator.walk.collaborators import (
+    ClosingPorts,
+    Collaborators,
+    FixPorts,
+    InvestigationPorts,
+    MitigationPorts,
+    WalkPorts,
+)
 from orchestrator.walk.graph import (
     CODEFIX_NODE,
     INVESTIGATOR_NODE,
@@ -137,46 +144,56 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
     not name cannot be what made it pass.
     """
     return Collaborators(
-        investigate=_an_investigation_offering(a_candidate_blaming(SOME_FLAG)),
-        max_rounds=SOME_ROUND_BUDGET,
-        record_hypothesis=lambda dont_care_hypothesis: None,
-        fetch_flag_changes=_a_provider_reporting(_an_enabling_of(SOME_FLAG)),
-        fetch_deployments=lambda **dont_care_question: [],
-        fetch_dependencies=lambda dont_care_service: [],
-        record_outcome=lambda *dont_care_args, **dont_care_keywords: None,
-        admit=admit,
-        attempts_per_subject=EVERY_ATTEMPT_A_WALK_MAKES,
-        attempts=Attempts(
-            ledger=_a_ledger_claiming(DONT_CARE_ACTION_ID),
-            take=_an_action_that(Verdict.CONFIRMED),
-            plan=lambda dont_care_action, /, **dont_care_keywords: None,
-            estate=_a_resumption_nothing_reaches(),
-            acting_for=lambda dont_care_action_id: nullcontext(),
-            publisher=nobody
+        investigation=InvestigationPorts(
+            investigate=_an_investigation_offering(a_candidate_blaming(SOME_FLAG)),
+            recall_similar=lambda dont_care_description, dont_care_service: [],
+            record_hypothesis=lambda dont_care_hypothesis: None,
+            fetch_flag_changes=_a_provider_reporting(_an_enabling_of(SOME_FLAG)),
+            fetch_deployments=lambda **dont_care_question: [],
+            fetch_dependencies=lambda dont_care_service: [],
+            record_weighing=lambda dont_care_lead, /: None
         ),
-        propose_fix=lambda dont_care_hypothesis, dont_care_incident_id, **dont_care_keywords: (
-            ProposedFix(pull_request=None, explanation=None)),
-        actions_taken=lambda dont_care_incident: [],
-        recall_similar=lambda dont_care_description, dont_care_service: [],
-        remember_incident=lambda dont_care_record: None,
-        write_postmortem=lambda dont_care_incident: _a_document(),
-        record_postmortem=lambda dont_care_incident, dont_care_document: None,
-        write_synopsis=lambda dont_care_incident: _a_synopsis(),
-        record_synopsis=lambda dont_care_incident, dont_care_synopsis: None,
-        transition_incident=transition_incident,
-        discard_the_interrupted_step=(
-            lambda dont_care_incident_id, dont_care_step, dont_care_saying, /: False),
-        publisher=nobody,
-        recorder=records_nothing,
-        ended_by_a_person=nobody_ended_the_incident(),
-        still_held=lambda: True,
-        wait_for_people=lambda dont_care_incident_id, /: False,
-        leads_of=lambda dont_care_incident_id, /: [],
-        what_argus_did=lambda dont_care_incident_id, /: [],
-        claimed_fix=lambda dont_care_incident_id, /: None,
-        claim_fix=lambda dont_care_incident_id, fix, /, **dont_care_keywords: fix,
-        last_try=lambda: False,
-        record_weighing=lambda dont_care_lead, /: None
+        mitigation=MitigationPorts(
+            admit=admit,
+            attempts_per_subject=EVERY_ATTEMPT_A_WALK_MAKES,
+            record_outcome=lambda *dont_care_args, **dont_care_keywords: None,
+            attempts=Attempts(
+                ledger=_a_ledger_claiming(DONT_CARE_ACTION_ID),
+                take=_an_action_that(Verdict.CONFIRMED),
+                plan=lambda dont_care_action, /, **dont_care_keywords: None,
+                estate=_a_resumption_nothing_reaches(),
+                acting_for=lambda dont_care_action_id: nullcontext(),
+                publisher=nobody
+            )
+        ),
+        fix=FixPorts(
+            propose_fix=lambda dont_care_hypothesis, dont_care_incident_id, **dont_care_keywords: (
+                ProposedFix(pull_request=None, explanation=None)),
+            what_argus_did=lambda dont_care_incident_id, /: [],
+            claimed_fix=lambda dont_care_incident_id, /: None,
+            claim_fix=lambda dont_care_incident_id, fix, /, **dont_care_keywords: fix,
+            last_try=lambda: False
+        ),
+        closing=ClosingPorts(
+            actions_taken=lambda dont_care_incident: [],
+            remember_incident=lambda dont_care_record: None,
+            write_postmortem=lambda dont_care_incident: _a_document(),
+            record_postmortem=lambda dont_care_incident, dont_care_document: None,
+            write_synopsis=lambda dont_care_incident: _a_synopsis(),
+            record_synopsis=lambda dont_care_incident, dont_care_synopsis: None
+        ),
+        walk=WalkPorts(
+            transition_incident=transition_incident,
+            discard_the_interrupted_step=(
+                lambda dont_care_incident_id, dont_care_step, dont_care_saying, /: False),
+            ended_by_a_person=nobody_ended_the_incident(),
+            still_held=lambda: True,
+            wait_for_people=lambda dont_care_incident_id, /: False,
+            publisher=nobody,
+            recorder=records_nothing,
+            leads_of=lambda dont_care_incident_id, /: [],
+            max_rounds=SOME_ROUND_BUDGET
+        )
     )
 
 
@@ -214,7 +231,7 @@ def test_the_change_the_agent_tells_of_is_put_on_the_claim_the_walk_holds(
 
     Scenario() \
         .given(
-            a_walk_recording_its_claims := replace(
+            a_walk_recording_its_claims := _with(
                 collaborators, attempts=_attempts_with(collaborators, ledger=ledger)
             )
         ) \
@@ -241,7 +258,7 @@ def test_the_action_is_taken_acting_for_the_row_its_claim_wrote(
 
     Scenario() \
         .given(
-            a_walk_acting_for_its_claims := replace(
+            a_walk_acting_for_its_claims := _with(
                 collaborators,
                 attempts=_attempts_with(collaborators,
                                         ledger=_a_ledger_claiming(some_action_id),
@@ -266,7 +283,7 @@ def test_what_the_action_files_reaches_the_walk_s_recorder_under_the_incident(
 
     Scenario() \
         .given(
-            a_walk_keeping_receipts := replace(
+            a_walk_keeping_receipts := _with(
                 collaborators,
                 attempts=_attempts_with(collaborators, take=_an_action_filing_a_receipt()),
                 recorder=receipts.take
@@ -287,7 +304,7 @@ def test_an_investigation_that_names_no_cause_reaches_a_human(
     # one somebody has to read about.
     Scenario() \
         .given(
-            an_investigation_finding_nothing := replace(
+            an_investigation_finding_nothing := _with(
                 collaborators,
                 investigate=_an_investigation_offering(
                     an_undetermined_hypothesis(DONT_CARE_INCIDENT_ID)
@@ -312,7 +329,7 @@ def test_a_refuted_action_is_followed_by_the_next_explanation(
     # second attempt is a whole attempt, gate included.
     Scenario() \
         .given(
-            a_first_answer_that_does_not_hold := replace(
+            a_first_answer_that_does_not_hold := _with(
                 collaborators,
                 investigate=_an_investigation_offering(
                     a_candidate_blaming(SOME_FLAG), a_candidate_blaming(SOME_OTHER_FLAG)
@@ -351,7 +368,7 @@ def test_a_walk_with_no_action_left_to_try_ends_at_code_fix_and_a_human(
     # either, a person.
     Scenario() \
         .given(
-            a_provider_reporting_nothing_relevant := replace(
+            a_provider_reporting_nothing_relevant := _with(
                 collaborators, fetch_flag_changes=_a_provider_reporting()
             )
         ) \
@@ -379,7 +396,7 @@ def test_a_last_candidate_on_a_platform_that_does_not_answer_is_escalated_and_wr
     # goes on to be remembered and written up, as every other escalation does.
     Scenario() \
         .given(
-            a_platform_that_does_not_answer := replace(
+            a_platform_that_does_not_answer := _with(
                 collaborators,
                 attempts=_attempts_with(collaborators,
                                         take=_an_action_that(Verdict.PLATFORM_UNREACHABLE))
@@ -410,7 +427,7 @@ def test_a_round_naming_only_what_was_refuted_ends_at_code_fix_and_a_human(
     # spent list, and when Code-Fix has none either, a person.
     Scenario() \
         .given(
-            a_walk_given_the_same_answer_twice := replace(
+            a_walk_given_the_same_answer_twice := _with(
                 collaborators,
                 attempts=_attempts_with(collaborators, take=_an_action_that(Verdict.REFUTED))
             )
@@ -443,7 +460,7 @@ def test_an_incident_nobody_wants_any_more_leaves_the_graph_at_once(
     # that.
     Scenario() \
         .given(
-            an_incident_withdrawn := replace(
+            an_incident_withdrawn := _with(
                 collaborators,
                 ended_by_a_person=a_person_ended_the_incident(IncidentStatus.WITHDRAWN)
             )
@@ -466,7 +483,7 @@ def test_the_investigation_is_handed_the_walks_own_question(
 
     Scenario() \
         .given(
-            a_traced_walk := replace(
+            a_traced_walk := _with(
                 collaborators,
                 investigate=_an_investigation_whose_question_is_traced(asked, reached),
                 ended_by_a_person=_a_question_counting_its_asks(asked)
@@ -486,7 +503,7 @@ def test_an_investigation_whose_run_was_taken_back_stops_at_its_next_turn(
     # left in its budget has been paid for.
     Scenario() \
         .given(
-            a_walk_whose_run_was_taken_back := replace(
+            a_walk_whose_run_was_taken_back := _with(
                 collaborators,
                 investigate=_an_investigation_asking_between_its_turns(),
                 still_held=lambda: False
@@ -511,7 +528,7 @@ def test_code_fix_is_handed_the_walks_own_question(
 
     Scenario() \
         .given(
-            a_traced_walk := replace(
+            a_traced_walk := _with(
                 collaborators,
                 propose_fix=_a_fix_channel_whose_question_is_traced(asked, reached),
                 ended_by_a_person=_a_question_counting_its_asks(asked)
@@ -533,7 +550,7 @@ def test_the_investigation_is_handed_what_people_told_the_incident(
 
     Scenario() \
         .given(
-            a_walk_with_a_thread := replace(
+            a_walk_with_a_thread := _with(
                 collaborators,
                 investigate=_an_investigation_noting_what_it_was_told(told),
                 leads_of=lambda dont_care_incident_id, /: some_leads
@@ -554,7 +571,7 @@ def test_code_fix_is_handed_what_people_told_the_incident(
 
     Scenario() \
         .given(
-            a_walk_with_a_thread := replace(
+            a_walk_with_a_thread := _with(
                 collaborators,
                 propose_fix=_a_fix_channel_noting_what_it_was_told(told),
                 leads_of=lambda dont_care_incident_id, /: some_leads
@@ -580,7 +597,7 @@ def test_code_fix_is_handed_what_argus_did(
 
     Scenario() \
         .given(
-            a_walk_with_a_record := replace(
+            a_walk_with_a_record := _with(
                 collaborators,
                 propose_fix=_a_fix_channel_noting_what_argus_did(handed),
                 what_argus_did=lambda dont_care_incident_id, /: some_done
@@ -603,7 +620,7 @@ def test_every_step_takes_back_what_it_wrote_interrupted_before_it_runs(
 
     Scenario() \
         .given(
-            a_walk_noting_its_discards := replace(
+            a_walk_noting_its_discards := _with(
                 collaborators,
                 discard_the_interrupted_step=_a_discard_noting(discarded)
             )
@@ -642,7 +659,7 @@ def test_a_step_run_again_from_its_checkpoint_takes_back_the_step_its_interrupti
 
     Scenario() \
         .given(
-            a_walk_whose_write_up_fails_once := replace(
+            a_walk_whose_write_up_fails_once := _with(
                 collaborators,
                 write_postmortem=_a_postmortem_failing_once(written),
                 discard_the_interrupted_step=_a_discard_noting_the_step(asked_at)
@@ -667,7 +684,7 @@ def test_a_code_fix_step_run_again_is_handed_the_fix_it_claimed_when_interrupted
 
     Scenario() \
         .given(
-            a_walk_whose_code_fix_stops_once_it_has_claimed := replace(
+            a_walk_whose_code_fix_stops_once_it_has_claimed := _with(
                 collaborators,
                 propose_fix=_code_fix_stopping_once_it_has_claimed(handed),
                 claimed_fix=lambda incident_id, /: claims.get(incident_id),
@@ -693,7 +710,7 @@ def test_an_incident_whose_fix_a_newer_argus_claimed_is_still_written_up_on_its_
 
     Scenario() \
         .given(
-            a_walk_on_its_last_try := replace(
+            a_walk_on_its_last_try := _with(
                 collaborators,
                 propose_fix=_a_fix_channel_that_met_a_newer_claim(),
                 record_postmortem=lambda incident_id, dont_care_document: recorded.append(
@@ -731,7 +748,7 @@ def test_every_candidate_and_every_line_a_walk_writes_belongs_to_a_step(
 
     Scenario() \
         .given(
-            a_walk_noting_its_steps := replace(
+            a_walk_noting_its_steps := _with(
                 collaborators,
                 record_hypothesis=lambda dont_care_hypothesis, /: formed_in.append(
                     the_current_step()),
@@ -760,7 +777,7 @@ def test_every_lead_the_investigation_weighed_is_kept(
 
     Scenario() \
         .given(
-            a_walk_that_weighs := replace(
+            a_walk_that_weighs := _with(
                 collaborators,
                 investigate=_an_investigation_weighing(some_weighed),
                 record_weighing=lambda lead, /: kept.append(lead)
@@ -782,7 +799,7 @@ def test_an_incident_resolved_before_its_walk_is_written_up_and_nothing_else(
 
     Scenario() \
         .given(
-            an_incident_resolved := replace(
+            an_incident_resolved := _with(
                 collaborators,
                 ended_by_a_person=a_person_ended_the_incident(IncidentStatus.RESOLVED),
                 record_postmortem=lambda incident_id, dont_care_document: recorded.append(
@@ -809,7 +826,7 @@ def test_an_incident_resolved_after_an_action_skips_code_fix_and_is_written_up(
 
     Scenario() \
         .given(
-            a_walk_resolved_once_it_acted := replace(
+            a_walk_resolved_once_it_acted := _with(
                 collaborators,
                 attempts=_attempts_with(
                     collaborators, take=_an_action_noting_it_landed(acted, Verdict.CONFIRMED)
@@ -847,7 +864,7 @@ def test_an_incident_resolved_mid_investigation_is_investigated_to_its_answer(
 
     Scenario() \
         .given(
-            a_walk_resolved_mid_investigation := replace(
+            a_walk_resolved_mid_investigation := _with(
                 collaborators,
                 investigate=_an_investigation_resolved_between_its_turns(pressed, went_on),
                 ended_by_a_person=_resolved_once_pressed(pressed),
@@ -877,7 +894,7 @@ def test_a_person_answering_while_the_walk_waits_ends_it_before_code_fix(
 
     Scenario() \
         .given(
-            a_walk_answered_while_waiting := replace(
+            a_walk_answered_while_waiting := _with(
                 collaborators,
                 attempts=_attempts_with(
                     collaborators, take=_an_action_noting_it_landed(acted, Verdict.CONFIRMED)
@@ -908,7 +925,7 @@ def test_nothing_is_waited_for_once_the_postmortem_is_written(
 
     Scenario() \
         .given(
-            a_walk_noting_what_happened := replace(
+            a_walk_noting_what_happened := _with(
                 collaborators,
                 wait_for_people=_a_wait_noting(happened),
                 write_postmortem=_a_postmortem_noting(happened)
@@ -930,7 +947,7 @@ def test_an_action_nothing_could_confirm_is_recommended_rather_than_taken(
     # the flag back, so the fault behind it is the only thing anybody gets.
     Scenario() \
         .given(
-            a_cause_only_next_week_could_confirm := replace(
+            a_cause_only_next_week_could_confirm := _with(
                 collaborators,
                 investigate=_an_investigation_offering(
                     a_candidate_blaming(
@@ -966,7 +983,7 @@ def test_a_corruption_a_deployment_left_behind_is_recommended_a_rollback(
 
     Scenario() \
         .given(
-            a_deployment_behind_the_damage := replace(
+            a_deployment_behind_the_damage := _with(
                 collaborators,
                 investigate=_an_investigation_offering(
                     a_corruption_blamed_on(DONT_CARE_INCIDENT_ID,
@@ -1003,7 +1020,7 @@ def test_a_mode_nothing_answers_goes_to_code_fix_past_a_rollback_it_could_have_t
 
     Scenario() \
         .given(
-            a_rollback_within_reach := replace(
+            a_rollback_within_reach := _with(
                 collaborators,
                 investigate=_an_investigation_offering(
                     a_candidate_blaming(
@@ -1042,7 +1059,7 @@ def test_a_resumed_mitigation_nobody_can_account_for_leaves_the_incident_escalat
     # escalated with the sentence a person reads.
     Scenario() \
         .given(
-            a_walk_resuming_a_claim_nobody_can_account_for := replace(
+            a_walk_resuming_a_claim_nobody_can_account_for := _with(
                 collaborators,
                 attempts=_attempts_with(collaborators, ledger=_a_ledger_holding(
                     ClaimedAction(action_id=DONT_CARE_ACTION_ID, outcome=None,
@@ -1479,10 +1496,33 @@ def _one_claim_was_moved_on_to_performed_carrying_a_way_back_for(
     return assertion
 
 
+def _with(collaborators: Collaborators, **instead: Any) -> Collaborators:
+    """`collaborators`, with what a case hands instead put in the one record that
+    holds each name. A name none holds is refused, since a case would otherwise
+    go on with the stand-in it meant to replace."""
+    held_in = {
+        port.name: record.name
+        for record in fields(collaborators)
+        for port in fields(getattr(collaborators, record.name))
+    }
+    held_by_none = sorted(instead.keys() - held_in.keys())
+
+    if held_by_none:
+        raise AssertionError(f"Expected every collaborator a case replaces to be in one of "
+                             f"the walk's records, and none holds {held_by_none}")
+
+    for name, stand_in in instead.items():
+        record = getattr(collaborators, held_in[name])
+        collaborators = replace(collaborators,
+                                **{held_in[name]: replace(record, **{name: stand_in})})
+
+    return collaborators
+
+
 def _attempts_with(collaborators: Collaborators, **instead: Any) -> Attempts:
     """The attempts `collaborators` were built with, with what a case hands
     instead."""
-    return replace(cast(Attempts, collaborators.attempts), **instead)
+    return replace(cast(Attempts, collaborators.mitigation.attempts), **instead)
 
 
 def _a_ledger_claiming(action_id: str) -> MagicMock:

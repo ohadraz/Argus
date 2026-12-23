@@ -30,6 +30,8 @@ worker = [
     # handed to the walk's agents.
     "argus-evidence_contract",
     "argus-target_repository",
+    # Where the walk and the attempt publish is one publisher, built here.
+    "argus-incident_events",
     "argus-incident_record",
     "argus-incident_memory",
     "argus-vector_store_qdrant",
@@ -140,6 +142,7 @@ argus-postgres = { workspace = true }
 argus-telemetry = { workspace = true }
 argus-agent_runtime = { workspace = true }
 argus-orchestrator = { workspace = true }
+argus-incident_events = { workspace = true }
 argus-incident_record = { workspace = true }
 argus-incident_memory = { workspace = true }
 argus-vector_store_qdrant = { workspace = true }

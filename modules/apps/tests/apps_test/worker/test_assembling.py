@@ -4,8 +4,8 @@
 had, so it is the only place a graph could quietly acquire one. Two properties
 of it keep the walk testable without infrastructure, and neither is visible from
 inside a node: assembling touches nothing, and every collaborator bound here is
-bound *whole*. That nothing on the record has a default a forgetful test could
-fall through to is the record's own, and is held where it is declared
+bound *whole*. That nothing on the records has a default a forgetful test could
+fall through to is the records' own, and is held where they are declared
 (`test_collaborators`).
 
 The second is the one no type checker does for us. A collaborator is bound with
@@ -272,7 +272,7 @@ def test_both_writers_are_read_by_the_grounding_judge_under_the_judges_model_and
                               models=models)) \
         .then(
             _read_by_the_grounding_judge_under(
-                writer,
+                "closing", writer,
                 judge_policy(vendors.model_settings.judge_model,
                              settings.postmortem.judge_effort),
                 models.grounding_judge)
@@ -312,9 +312,14 @@ def test_code_fix_s_explanation_is_judged_through_the_agents_provider_under_its_
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("agent", ["investigate", "propose_fix", "write_postmortem",
-                                   "write_synopsis"])
-def test_every_agent_is_answered_by_the_provider_the_process_chose(agent: str) -> None:
+@pytest.mark.parametrize(("record", "agent"), [
+    pytest.param("investigation", "investigate", id="investigate"),
+    pytest.param("fix", "propose_fix", id="propose_fix"),
+    pytest.param("closing", "write_postmortem", id="write_postmortem"),
+    pytest.param("closing", "write_synopsis", id="write_synopsis")
+])
+def test_every_agent_is_answered_by_the_provider_the_process_chose(record: str,
+                                                                   agent: str) -> None:
     # Which provider answers is chosen once, where the process starts, and no
     # agent has a default of its own to fall back on - so an agent bound
     # without it would not start, and one bound with the grounding judge's
@@ -333,7 +338,7 @@ def test_every_agent_is_answered_by_the_provider_the_process_chose(agent: str) -
                               vendors=Vendors.read(as_handed),
                               models=models)) \
         .then(
-            _answered_by(agent, models.agents)
+            _answered_by(record, agent, models.agents)
         )
 
 
@@ -371,7 +376,7 @@ def test_a_process_that_searches_no_memory_still_files_what_was_tried() -> None:
                                      vendors=Vendors.read(as_handed),
                                      models=_models_that_must_not_be_asked())
         ) \
-        .when(attempting(lambda: collaborators.remember_incident(_a_record()))) \
+        .when(attempting(lambda: collaborators.closing.remember_incident(_a_record()))) \
         .then(an_error_was_raised(_TheDatabaseWasReached))
 
 
@@ -395,6 +400,24 @@ def test_the_action_a_walk_acts_for_is_held_by_the_process_holding_its_run() -> 
         ) \
         .when(lambda: _the_action_held_while(collaborators, some_action_id, holding)) \
         .then(the_answer_was(some_action_id))
+
+
+@pytest.mark.unit
+def test_an_attempt_at_a_mitigation_publishes_where_the_walk_does() -> None:
+    # Handed to two parts of the walk, and the one publisher: an attempt bound
+    # to one of its own could tell its part of the incident somewhere the rest
+    # of the account is not.
+    Scenario() \
+        .given(no_connections := _connections_that_must_not_be_opened()) \
+        .when(lambda: against(no_connections,
+                              _a_read_tier_that_must_not_be_reached(),
+                              _a_write_tier_that_must_not_be_reached(),
+                              None,
+                              Holding(),
+                              settings=Configuration.read(as_handed),
+                              vendors=Vendors.read(as_handed),
+                              models=_models_that_must_not_be_asked())) \
+        .then(_an_attempt_publishes_where_the_walk_does())
 
 
 @pytest.mark.unit
@@ -534,7 +557,7 @@ def _the_action_held_while(collaborators: Collaborators,
 def _the_attempts_of(collaborators: Collaborators) -> Attempts:
     """The Mitigator's attempts the walk was assembled with, as the root built
     them - the walk names only the port."""
-    return cast(Attempts, collaborators.attempts)
+    return cast(Attempts, collaborators.mitigation.attempts)
 
 
 def _what_is_held_inside(held: AbstractContextManager[Any]) -> Any:
@@ -591,7 +614,8 @@ def _a_write_tier_answering_nothing_changed() -> Any:
 
 def _the_changes_read_through(collaborators: Collaborators) -> None:
     """The Investigator's change channel, as assembled, asked about one window."""
-    fetch_change_events = getattr(collaborators.investigate, "keywords", {})["fetch_change_events"]
+    investigate = collaborators.investigation.investigate
+    fetch_change_events = getattr(investigate, "keywords", {})["fetch_change_events"]
     fetch_change_events(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)
 
 
@@ -648,18 +672,40 @@ def _a_record() -> RememberedIncident:
 
 
 def _every_collaborator_was_supplied() -> Assertion[Collaborators]:
-    """That the record came back whole.
+    """That every record came back whole.
+
+    Looked for inside each of the records, since that is where the collaborators
+    are: the records themselves are always there.
 
     A frozen dataclass with no defaults cannot be built short, so this is really
     an assertion that `against` returned at all - which, given the source it was
     handed, is the assertion that it reached for nothing.
     """
     def assertion(collaborators: Collaborators) -> bool:
-        missing = [field.name for field in dataclasses.fields(collaborators)
-                   if getattr(collaborators, field.name) is None]
+        records = {record.name: getattr(collaborators, record.name)
+                   for record in dataclasses.fields(collaborators)}
+        missing = [f"{name}.{field.name}" for name, record in records.items()
+                   for field in dataclasses.fields(record)
+                   if getattr(record, field.name) is None]
 
         if missing:
             raise AssertionError(f"Assembled without {sorted(missing)}")
+
+        return True
+
+    return assertion
+
+
+def _an_attempt_publishes_where_the_walk_does() -> Assertion[Collaborators]:
+    """By identity: two publishers built alike are still two."""
+    def assertion(collaborators: Collaborators) -> bool:
+        attempts_publisher = _the_attempts_of(collaborators).publisher
+        walks_publisher = collaborators.walk.publisher
+
+        if attempts_publisher is not walks_publisher:
+            raise AssertionError(
+                f"Expected an attempt to publish through the walk's own publisher "
+                f"[{walks_publisher}], got [{attempts_publisher}].")
 
         return True
 
@@ -732,7 +778,7 @@ def _reading_the_deploy_history_needs_only(
     def assertion(collaborators: Collaborators) -> bool:
         _nothing_beyond(
             supplied,
-            _still_required_of(collaborators.fetch_deployments),
+            _still_required_of(collaborators.investigation.fetch_deployments),
             "read what was deployed"
         )
 
@@ -745,7 +791,7 @@ def _investigating_needs_only(supplied: frozenset[str]) -> Assertion[Collaborato
     def assertion(collaborators: Collaborators) -> bool:
         _nothing_beyond(
             supplied,
-            _still_required_of(collaborators.investigate),
+            _still_required_of(collaborators.investigation.investigate),
             "investigate"
         )
 
@@ -762,7 +808,8 @@ def _the_postmortem_is_asked_under(expected: ModelPolicy) -> Assertion[Collabora
     answers in the same shape as one asked with it.
     """
     def assertion(collaborators: Collaborators) -> bool:
-        client_for = getattr(collaborators.write_postmortem, "keywords", {}).get("client_for")
+        write_postmortem = collaborators.closing.write_postmortem
+        client_for = getattr(write_postmortem, "keywords", {}).get("client_for")
         policy = getattr(client_for, "keywords", {}).get("policy")
 
         if policy != expected:
@@ -797,13 +844,14 @@ def _a_provider_that_must_not_be_asked(whose: str) -> ModelProvider:
     return provider
 
 
-def _read_by_the_grounding_judge_under(writer: str, policy: ModelPolicy,
+def _read_by_the_grounding_judge_under(record: str, writer: str, policy: ModelPolicy,
                                        provider: ModelProvider) -> Assertion[Collaborators]:
-    """The policy and the provider the grounding judge of `writer` is built
-    with, read off the binding - where alone they can be seen, as the
-    postmortem's own model's are."""
+    """The policy and the provider the grounding judge of `writer`, a field of
+    `record`, is built with, read off the binding - where alone they can be
+    seen, as the postmortem's own model's are."""
     def assertion(collaborators: Collaborators) -> bool:
-        judge_for = getattr(getattr(collaborators, writer), "keywords", {}).get("judge_for")
+        binding = getattr(getattr(collaborators, record), writer)
+        judge_for = getattr(binding, "keywords", {}).get("judge_for")
         bound = getattr(judge_for, "keywords", {})
         reached = next(iter(getattr(judge_for, "args", ())), None)
 
@@ -824,7 +872,7 @@ def _the_explanation_judged_under(policy: ModelPolicy,
     judge's are: the judge is built per incident, inside the walk, over the
     conversations its provider answers."""
     def assertion(collaborators: Collaborators) -> bool:
-        judge = getattr(collaborators.propose_fix, "keywords", {}).get("judge")
+        judge = getattr(collaborators.fix.propose_fix, "keywords", {}).get("judge")
         bound = getattr(judge, "keywords", {})
         conversations = next(iter(getattr(judge, "args", ())), None)
         client_for = getattr(conversations, "keywords", {}).get("client_for")
@@ -840,15 +888,17 @@ def _the_explanation_judged_under(policy: ModelPolicy,
     return assertion
 
 
-def _answered_by(agent: str, provider: ModelProvider) -> Assertion[Collaborators]:
-    """The provider `agent`'s model is built over, read off the binding.
+def _answered_by(record: str, agent: str,
+                 provider: ModelProvider) -> Assertion[Collaborators]:
+    """The provider the model of `agent`, a field of `record`, is built over,
+    read off the binding.
 
     The two agents with a loop are handed a factory of conversations, whose
     client comes from a factory bound to the provider; the two writers are
     handed the client factory itself.
     """
     def assertion(collaborators: Collaborators) -> bool:
-        bound = getattr(getattr(collaborators, agent), "keywords", {})
+        bound = getattr(getattr(getattr(collaborators, record), agent), "keywords", {})
         conversations = bound.get("conversations")
         client_for = (getattr(conversations, "keywords", {}).get("client_for")
                       if conversations is not None else bound.get("client_for"))

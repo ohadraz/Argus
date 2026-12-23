@@ -30,7 +30,14 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START
 from langgraph.graph.state import CompiledStateGraph
-from orchestrator.walk.collaborators import Collaborators
+from orchestrator.walk.collaborators import (
+    ClosingPorts,
+    Collaborators,
+    FixPorts,
+    InvestigationPorts,
+    MitigationPorts,
+    WalkPorts,
+)
 from orchestrator.walk.graph import (
     CODEFIX_NODE,
     INVESTIGATOR_NODE,
@@ -241,14 +248,26 @@ def _a_graph_over_stand_ins(
     deployment hands the graph, and that assembling it reaches nothing, is the
     worker's root's to show (`apps_test.worker.test_assembling`).
     """
+    return build_graph(checkpointer or MemorySaver(), Collaborators(
+        investigation=_never_asked_anything(InvestigationPorts),
+        mitigation=_never_asked_anything(MitigationPorts,
+                                         attempts_per_subject=DONT_CARE_ATTEMPTS),
+        fix=_never_asked_anything(FixPorts),
+        closing=_never_asked_anything(ClosingPorts),
+        walk=_never_asked_anything(WalkPorts, max_rounds=DONT_CARE_ROUNDS)
+    ))
+
+
+def _never_asked_anything[
+    Ports: InvestigationPorts | MitigationPorts | FixPorts | ClosingPorts | WalkPorts
+](record: type[Ports], **numbers: int) -> Ports:
+    """One of the walk's records, each collaborator in it a call that fails if
+    it is made, but for the `numbers`, which are no call at all."""
     stood_in: dict[str, Any] = {
-        field.name: _never_asked(field.name) for field in dataclasses.fields(Collaborators)
+        field.name: _never_asked(field.name) for field in dataclasses.fields(record)
     }
 
-    return build_graph(checkpointer or MemorySaver(), Collaborators(**(stood_in | {
-        "max_rounds": DONT_CARE_ROUNDS,
-        "attempts_per_subject": DONT_CARE_ATTEMPTS
-    })))
+    return record(**(stood_in | numbers))
 
 
 def _saved_with_the_status_elsewhere(walk: IncidentState,
