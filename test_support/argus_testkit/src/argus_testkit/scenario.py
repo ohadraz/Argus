@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, overload
 
 from argus_testkit.assertions import Assertion
 
@@ -98,7 +98,19 @@ def calling(step: Callable[[], Any]) -> _Calling:
     return _Calling(step)
 
 
-def attempting(step: Callable[[], Any]) -> Callable[[], Exception | None]:
+@overload
+def attempting(step: Callable[[], Any]) -> Callable[[], Exception | None]: ...
+
+
+@overload
+def attempting[E: BaseException](
+    step: Callable[[], Any], *, even: type[E]
+) -> Callable[[], Exception | E | None]: ...
+
+
+def attempting(
+    step: Callable[[], Any], *, even: type[BaseException] | None = None
+) -> Callable[[], BaseException | None]:
     """Turns a step expected to fail into one that yields its failure.
 
     `when` hands its result to `then`, so an exception escaping `when` never
@@ -106,13 +118,20 @@ def attempting(step: Callable[[], Any]) -> Callable[[], Exception | None]:
     opt-in: a scenario whose `when` was not supposed to fail still reports the
     real traceback, not an assertion message three lines later.
 
+    `even` names one class to catch as well, for a failure that is not an
+    `Exception` because no handler of failures may take it for one. Named by
+    the case, so whatever it does not name - an interrupt, above all - still
+    stops the run.
+
     Returns `None` when the step unexpectedly succeeded, which
     `an_error_was_raised` reports as the failure it is.
     """
-    def attempt() -> Exception | None:
+    caught = (Exception,) if even is None else (Exception, even)
+
+    def attempt() -> BaseException | None:
         try:
             step()
-        except Exception as error:
+        except caught as error:
             return error
 
         return None

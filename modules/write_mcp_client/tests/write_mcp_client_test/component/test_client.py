@@ -693,7 +693,8 @@ def test_a_platform_write_made_while_no_action_is_taken_is_refused_and_changes_n
     # a read, and is answered.
     Scenario() \
         .when(attempting(
-            _asking_the_server_as(the_server_s_endpoint, THE_RUN_HELD, _rolling_back)
+            _asking_the_server_as(the_server_s_endpoint, THE_RUN_HELD, _rolling_back),
+            even=RunLost
         )) \
         .then(all_of(
             an_error_was_raised(ChangeRefused),
@@ -801,7 +802,8 @@ def test_a_change_for_a_claim_the_run_moved_past_arrives_as_a_lost_run_and_chang
         ) \
         .when(attempting(
             _asking_the_server_as(the_server_s_endpoint, A_CLAIM_THE_RUN_MOVED_PAST,
-                                  lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier))
+                                  lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier)),
+            even=RunLost
         )) \
         .then(all_of(
             an_error_was_raised(RunLost),
@@ -825,7 +827,8 @@ def test_a_change_made_while_no_run_is_held_is_refused_and_changes_nothing(
                 the_server_s_endpoint,
                 None,
                 lambda tier: _setting(SOME_FLAG, enabled=False, tier=tier)
-            )
+            ),
+            even=RunLost
         )) \
         .then(all_of(
             an_error_was_raised(ChangeRefused),
@@ -975,8 +978,10 @@ def _the_platform_was_never_rolled_back(
     return assertion
 
 
-def _it_did_not_come_back_as(excluded: type[Exception]) -> Assertion[Exception | None]:
-    def assertion(raised: Exception | None) -> bool:
+def _it_did_not_come_back_as(
+    excluded: type[BaseException]
+) -> Assertion[BaseException | None]:
+    def assertion(raised: BaseException | None) -> bool:
         if isinstance(raised, excluded):
             raise AssertionError(
                 f"Expected the call not to raise {excluded.__name__}, and it did: "

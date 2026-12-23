@@ -132,7 +132,8 @@ def test_an_incident_whose_run_was_taken_back_is_not_answered_but_told_lost() ->
         .when(attempting(
             lambda: wanted_until_a_person_ends_it(nobody_ended_it, taken_back)(
                 DONT_CARE_INCIDENT_ID
-            )
+            ),
+            even=RunLost
         )) \
         .then(
             an_error_was_raised(RunLost)

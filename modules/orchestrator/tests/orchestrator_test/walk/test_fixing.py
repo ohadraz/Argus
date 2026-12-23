@@ -176,7 +176,8 @@ def test_a_proposal_stopped_because_the_run_was_lost_is_not_said_as_a_failed_fix
             )
         ) \
         .when(attempting(
-            lambda: codefix_node(an_incident_being_fixed, an_agent_told_the_run_was_lost)
+            lambda: codefix_node(an_incident_being_fixed, an_agent_told_the_run_was_lost),
+            even=RunLost
         )) \
         .then(
             an_error_was_raised(RunLost)
@@ -1225,7 +1226,7 @@ def _an_agent_holding_back(explaining: str = "an explanation") -> ProposeFix:
     return propose
 
 
-def _an_agent_that_fails(failure: Exception) -> ProposeFix:
+def _an_agent_that_fails(failure: BaseException) -> ProposeFix:
     """Code-Fix, unable to propose at all.
 
     The failure is an arbitrary exception rather than a named type: what opens a

@@ -2435,7 +2435,8 @@ def test_a_restore_refused_because_the_run_was_lost_is_raised_rather_than_answer
             the_run_was_lost := _a_collaborator_raising(spec, RunLost(dont_care_why))
         ) \
         .when(attempting(
-            lambda: kind.undo(a_descriptor(), the_way_back(**{write: the_run_was_lost}))
+            lambda: kind.undo(a_descriptor(), the_way_back(**{write: the_run_was_lost})),
+            even=RunLost
         )) \
         .then(
             an_error_was_raised(RunLost)
@@ -3043,7 +3044,7 @@ def _the_restorer_was_not_asked(restore: MagicMock, which: str) -> Assertion[Und
     return assertion
 
 
-def _a_collaborator_raising(spec: type, failure: Exception | None = None) -> MagicMock:
+def _a_collaborator_raising(spec: type, failure: BaseException | None = None) -> MagicMock:
     """`spec`, raising `failure` - a platform that would not answer, by default."""
     collaborator: MagicMock = create_autospec(spec, instance=True)
     collaborator.side_effect = (

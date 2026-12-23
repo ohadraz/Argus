@@ -2851,7 +2851,7 @@ def test_a_change_told_as_made_whose_read_found_the_run_lost_stops_the_attempt(
             admission=_the_admission_of(an_attempt),
             planned=DONT_CARE_PLAN,
             refused=None
-        ))) \
+        ), even=RunLost)) \
         .then(all_of(
             an_error_was_raised(RunLost),
             nothing_was_settled(ledger)

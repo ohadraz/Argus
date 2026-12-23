@@ -128,7 +128,7 @@ def test_a_publisher_told_the_run_was_lost_is_not_swallowed() -> None:
         .when(attempting(lambda: publish(
             AgentInvoked(incident_id=new_id(), agent=Actor.INVESTIGATOR),
             publisher=_a_publisher_told_the_run_was_lost()
-        ))) \
+        ), even=RunLost)) \
         .then(
             an_error_was_raised(RunLost)
         )

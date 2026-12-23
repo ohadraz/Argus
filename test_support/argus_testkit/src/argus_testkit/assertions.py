@@ -70,11 +70,11 @@ def eventually[T](assertion: Assertion[T],
     return eventually_assertion
 
 
-def an_error_was_raised(expected_type: type[Exception]) -> Assertion[Exception | None]:
+def an_error_was_raised(expected_type: type[BaseException]) -> Assertion[BaseException | None]:
     """Subclasses count. An error taxonomy exists so a caller can catch a
     family, and a test naming the base should accept any member of it.
     """
-    def assertion(error: Exception | None) -> bool:
+    def assertion(error: BaseException | None) -> bool:
         if error is None:
             raise AssertionError(
                 f"Expected [{expected_type.__name__}] to be raised, but nothing was."
@@ -90,7 +90,7 @@ def an_error_was_raised(expected_type: type[Exception]) -> Assertion[Exception |
     return assertion
 
 
-def the_error_mentioned(wanted: str) -> Assertion[Exception | None]:
+def the_error_mentioned(wanted: str) -> Assertion[BaseException | None]:
     """Asserts that the error raised named `wanted` somewhere in its message.
 
     Paired with `an_error_was_raised` rather than replacing it. A type on its
@@ -103,7 +103,7 @@ def the_error_mentioned(wanted: str) -> Assertion[Exception | None]:
     belongs to whoever raised it and may be reworded tomorrow. What a test is
     entitled to rely on is that the subject was named at all.
     """
-    def assertion(error: Exception | None) -> bool:
+    def assertion(error: BaseException | None) -> bool:
         if error is None:
             raise AssertionError(
                 f"Expected an error mentioning [{wanted}], but nothing was raised."
@@ -139,7 +139,7 @@ def the_answer_was[T](expected: T) -> Assertion[T]:
     return assertion
 
 
-def the_same_error_reached_the_caller(failure: Exception) -> Assertion[Exception | None]:
+def the_same_error_reached_the_caller(failure: BaseException) -> Assertion[BaseException | None]:
     """Asserts that the very exception raised below arrived above untouched.
 
     Identity, not equality, and not merely type: two exceptions of one class
@@ -149,7 +149,7 @@ def the_same_error_reached_the_caller(failure: Exception) -> Assertion[Exception
     nothing in between reshaped it - which is what lets the caller above
     distinguish the failures it has to act on differently.
     """
-    def assertion(raised: Exception | None) -> bool:
+    def assertion(raised: BaseException | None) -> bool:
         if raised is not failure:
             raise AssertionError(
                 f"Expected [{failure!r}] to reach the caller, got [{raised!r}]."

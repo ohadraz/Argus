@@ -368,7 +368,7 @@ def test_a_call_sent_and_never_answered_reaches_the_caller_as_an_outcome_nobody_
 @pytest.mark.unit
 @pytest.mark.parametrize("a_failure", EVERY_FAILURE_THAT_IS_NOT_THE_TIER_S_ANSWER)
 def test_a_failure_that_is_not_the_tier_s_answer_reaches_the_caller_as_it_came(
-    a_failure: Callable[[], Exception]
+    a_failure: Callable[[], BaseException]
 ) -> None:
     # A lost run stops the walk, and a tier nobody reached passes over every
     # action: neither is a refusal, and read as one the walk would try the next
@@ -380,7 +380,8 @@ def test_a_failure_that_is_not_the_tier_s_answer_reaches_the_caller_as_it_came(
             session := _a_session_raising(failure)
         ) \
         .when(
-            attempting(lambda: WriteTier(session).restart_service(DONT_CARE_SERVICE))
+            attempting(lambda: WriteTier(session).restart_service(DONT_CARE_SERVICE),
+                       even=RunLost)
         ) \
         .then(
             the_same_error_reached_the_caller(failure)
@@ -444,7 +445,7 @@ def _a_session_answering_anything() -> Any:
     return create_autospec(McpClient, instance=True)
 
 
-def _a_session_raising(failure: Exception) -> Any:
+def _a_session_raising(failure: BaseException) -> Any:
     """A session whose every call fails with `failure`, as the transport
     raises it."""
     session = create_autospec(McpClient, instance=True)

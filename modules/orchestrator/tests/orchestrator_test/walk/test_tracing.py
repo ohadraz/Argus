@@ -25,6 +25,7 @@ from argus_testkit import (
     the_answer_was,
     the_same_error_reached_the_caller,
 )
+from core import RunLost
 from core.models import Alert, IncidentStatus
 from core.telemetry import (
     ARGUS_AGENT,
@@ -146,6 +147,31 @@ def test_a_step_that_failed_is_an_error_span_and_fails_as_it_did() -> None:
         )
 
 
+@pytest.mark.unit
+def test_a_step_stopped_by_a_lost_run_is_an_error_span_and_stops_as_it_did() -> None:
+    # Not a failure the walk handles, and still what ended the step: a span with
+    # nothing said on it would read as a step that went well.
+    a_lost_run = RunLost("a newer claim holds this run")
+
+    Scenario() \
+        .given(
+            observed := observing()
+        ) \
+        .when(
+            attempting(
+                lambda: traced("mitigation", Actor.MITIGATION, _a_node_raising(a_lost_run),
+                               tracer=observed.tracer)(_a_state()),
+                even=RunLost
+            )
+        ) \
+        .then(
+            all_of(
+                the_same_error_reached_the_caller(a_lost_run),
+                _the_step_failed_with(observed, "RunLost")
+            )
+        )
+
+
 def _a_state() -> IncidentState:
     return an_incident_state(DONT_CARE_ALERT, IncidentStatus.INVESTIGATING,
                              incident_id=SOME_INCIDENT_ID)
@@ -163,7 +189,7 @@ def _a_node_reading_its_span(_state: IncidentState) -> int:
     return trace.get_current_span().get_span_context().span_id
 
 
-def _a_node_raising(failure: Exception) -> Any:
+def _a_node_raising(failure: BaseException) -> Any:
     def node(_state: IncidentState) -> None:
         raise failure
 
@@ -206,8 +232,9 @@ def _the_work_ran_inside_the_step(observed: Observed) -> Assertion[int]:
     return assertion
 
 
-def _the_step_failed_with(observed: Observed, error_type: str) -> Assertion[Exception | None]:
-    def assertion(_raised: Exception | None) -> bool:
+def _the_step_failed_with(observed: Observed,
+                          error_type: str) -> Assertion[BaseException | None]:
+    def assertion(_raised: BaseException | None) -> bool:
         span = observed.only_span()
         said = (span.status.status_code, (span.attributes or {}).get(ERROR_TYPE))
 

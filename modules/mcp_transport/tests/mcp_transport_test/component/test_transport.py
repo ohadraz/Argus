@@ -1592,6 +1592,34 @@ def test_a_refused_tool_call_is_an_error_span_naming_what_was_raised(
 
 
 @pytest.mark.component
+def test_a_tool_call_refused_as_a_lost_run_is_an_error_span_and_is_measured(
+    running_double: RunningDouble
+) -> None:
+    # The walk stops on it rather than handling it, and the call was made all
+    # the same: what it said and how long it took are the trace's to keep.
+    some_seconds_taken = 0.25
+
+    Scenario() \
+        .given(
+            observed := observing()
+        ) \
+        .when(
+            attempting(
+                lambda: _asking_while_observed(running_double, observed, "refuse_as_lost_run",
+                                               clock=_a_clock_reading(0.0, some_seconds_taken)),
+                even=RunLost
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(RunLost),
+                _the_tool_call_failed_with(observed, "RunLost"),
+                _one_duration_of(observed, some_seconds_taken, for_tool="refuse_as_lost_run")
+            )
+        )
+
+
+@pytest.mark.component
 def test_a_tool_call_is_measured_for_how_long_it_took(
     running_double: RunningDouble
 ) -> None:
@@ -1779,7 +1807,7 @@ class _Attempt(NamedTuple):
 def _refusing_once_and_counting(client: McpClient) -> _Attempt:
     try:
         client.call("refuse", SOMETHING.validate_python, asking=Asking.READ)
-    except Exception as refusal:
+    except (Exception, RunLost) as refusal:
         return _Attempt(
             raised=refusal,
             asked=client.call("times_refused", A_COUNT.validate_python, asking=Asking.READ)
@@ -1813,7 +1841,7 @@ def _failing_at(tool: str) -> Callable[[McpClient], _Attempt]:
 def _refusing_as_a_lost_run_and_counting(client: McpClient) -> _Attempt:
     try:
         client.call("refuse_as_lost_run", SOMETHING.validate_python, asking=Asking.READ)
-    except Exception as refusal:
+    except (Exception, RunLost) as refusal:
         return _Attempt(
             raised=refusal,
             asked=client.call("times_refused", A_COUNT.validate_python, asking=Asking.READ)
@@ -2078,7 +2106,7 @@ def _on_a_daemon_thread(call: Callable[[], object]) -> _Attempt:
     def call_and_report() -> None:
         try:
             answered.put(_Attempt(answer=call()))
-        except Exception as failed:
+        except (Exception, RunLost) as failed:
             answered.put(_Attempt(raised=failed))
 
     threading.Thread(target=call_and_report, daemon=True).start()
@@ -2882,8 +2910,9 @@ def _the_tool_call_was_made_under(observed: Observed, asked_by: str) -> Assertio
     return assertion
 
 
-def _the_tool_call_failed_with(observed: Observed, error_type: str) -> Assertion[Exception | None]:
-    def assertion(_raised: Exception | None) -> bool:
+def _the_tool_call_failed_with(observed: Observed,
+                               error_type: str) -> Assertion[BaseException | None]:
+    def assertion(_raised: BaseException | None) -> bool:
         span = _the_tool_call_span(observed)
         said = (span.status.status_code, (span.attributes or {}).get(ERROR_TYPE))
 

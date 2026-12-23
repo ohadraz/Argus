@@ -1276,7 +1276,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_of_a_lost_run_stops_the_att
         .when(attempting(lambda: Attempts(**stand_ins(take=take)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
             still_wanted=wanted_throughout, replay=_receipts_nobody_keeps(an_attempt)
-        ))) \
+        ), even=RunLost)) \
         .then(all_of(
             an_error_was_raised(RunLost),
             nothing_was_settled(ledger)
@@ -1669,7 +1669,7 @@ def test_a_put_back_that_could_not_be_put_on_the_claim_of_a_lost_run_stops_the_a
         .when(attempting(lambda: Attempts(**stand_ins(take=take)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
             still_wanted=wanted_throughout, replay=_receipts_nobody_keeps(an_attempt)
-        ))) \
+        ), even=RunLost)) \
         .then(all_of(
             an_error_was_raised(RunLost),
             nothing_was_settled(ledger)

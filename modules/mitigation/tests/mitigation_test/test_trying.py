@@ -448,7 +448,8 @@ def test_an_action_refused_because_the_run_was_lost_is_raised_rather_than_escala
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
                 **_taken_with(),
                 writes=the_writes(set_state=set_state)
-            )
+            ),
+            even=RunLost
         )) \
         .then(
             an_error_was_raised(RunLost)
@@ -2346,7 +2347,7 @@ def _a_scaler_finding_it_changed_since(finding: str,
     return scale_out
 
 
-def _a_collaborator_raising(spec: type, failure: Exception) -> MagicMock:
+def _a_collaborator_raising(spec: type, failure: BaseException) -> MagicMock:
     """`spec`, raising `failure` however it is asked."""
     collaborator: MagicMock = create_autospec(spec, instance=True)
     collaborator.side_effect = failure
@@ -3301,7 +3302,7 @@ def test_a_put_back_owed_on_the_claim_of_a_lost_run_stops_the_attempt_before_it_
             kinds=_every_action_is(
                 _a_kind_that_did(DONT_CARE_WHAT_IT_DID, an_undo_descriptor_for(DONT_CARE_FLAG))
             )
-        ))) \
+        ), even=RunLost)) \
         .then(all_of(
             an_error_was_raised(RunLost),
             _the_undo_was_never_asked(undo)
@@ -3525,7 +3526,8 @@ def test_a_read_refused_because_the_run_was_lost_is_raised_rather_than_said() ->
         .when(attempting(
             lambda: whether_it_was_made(_a_scale_out_of(SOME_APPLICATION),
                                         a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
-                                        writes=the_writes(whether_scale_out_was_made=reading))
+                                        writes=the_writes(whether_scale_out_was_made=reading)),
+            even=RunLost
         )) \
         .then(
             an_error_was_raised(RunLost)
@@ -3572,7 +3574,7 @@ def _a_made_read_answering(answer: Made[ReplicaUndo] | NotMade[ReplicaUndo]) -> 
     return reading
 
 
-def _a_made_read_raising(failure: Exception) -> MagicMock:
+def _a_made_read_raising(failure: BaseException) -> MagicMock:
     """The write tier's read of whether a scale-out was made, raising `failure`
     as the tier's client raises it."""
     return _a_collaborator_raising(WhetherAScaleOutWasMade, failure)

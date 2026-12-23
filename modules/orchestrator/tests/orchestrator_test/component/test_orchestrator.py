@@ -510,7 +510,8 @@ def test_an_investigation_whose_run_was_taken_back_stops_at_its_next_turn(
             )
         ) \
         .when(attempting(
-            lambda: _the_walk_of(_an_incident_just_alerted(), a_walk_whose_run_was_taken_back)
+            lambda: _the_walk_of(_an_incident_just_alerted(), a_walk_whose_run_was_taken_back),
+            even=RunLost
         )) \
         .then(
             an_error_was_raised(RunLost)
@@ -1197,7 +1198,7 @@ def _a_postmortem_failing_once(written: list[bool]) -> ports.WritePostmortem:
 
 def _the_walk_resumed_after_it_stopped(incident: IncidentState,
                                        collaborators: Collaborators,
-                                       stopped_by: type[Exception] = RuntimeError
+                                       stopped_by: type[BaseException] = RuntimeError
                                        ) -> list[str]:
     """One incident through the compiled graph until a step raises
     `stopped_by`, then walked again on its own thread from the checkpoint it

@@ -50,7 +50,8 @@ def test_a_change_for_a_claim_the_run_moved_past_is_refused_as_a_lost_run(
                 stale := _a_claim_the_run_was_taken_back_from()
             ) \
             .when(attempting(
-                lambda: _writing_a_branch_holding(holding, stale, write)
+                lambda: _writing_a_branch_holding(holding, stale, write),
+                even=RunLost
             )) \
             .then(all_of(
                 an_error_was_raised(RunLost),

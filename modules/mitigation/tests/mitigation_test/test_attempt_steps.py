@@ -165,7 +165,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_of_a_lost_run_is_never_anno
             candidate_number=an_attempt.hypothesis.number,
             action=an_attempt.action,
             alerting_service=an_attempt.alert.service
-        ))) \
+        ), even=RunLost)) \
         .then(all_of(
             an_error_was_raised(RunLost),
             _nothing_was_logged(caplog),
@@ -299,7 +299,7 @@ def test_a_put_back_that_could_not_be_put_on_the_claim_of_a_lost_run_is_raised_t
             ledger, SOME_FINDING,
             incident_id=an_attempt.incident_id,
             hypothesis_id=an_attempt.hypothesis.id
-        ))) \
+        ), even=RunLost)) \
         .then(all_of(
             an_error_was_raised(RunLost),
             _nothing_was_logged(caplog)

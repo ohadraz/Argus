@@ -185,7 +185,7 @@ def test_a_lost_run_is_raised_and_not_said_as_a_filing_that_failed() -> None:
                     _an_action("new-checkout-flow", Verdict.REFUTED)
                 ),
                 remember=_a_filing_told_the_run_was_lost(),
-                publisher=published.take))
+                publisher=published.take), even=RunLost)
         ) \
         .then(
             all_of(
