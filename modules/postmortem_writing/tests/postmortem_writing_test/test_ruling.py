@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
-from core.models import RetrievalChannel
+from investigation_contract import RetrievalChannel
 from postmortem_contract import TimelineEntry
 from postmortem_writing.answer import (
     SubmittedPostmortem,

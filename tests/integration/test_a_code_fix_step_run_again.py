@@ -28,14 +28,17 @@ import pytest
 from agent_runtime import ToolDefinition, conversations_through
 from argus_testkit import Assertion, Scenario, all_of, calling
 from codefix_agent import FixSettings, propose_fix
-from core import Fence, Holding, get_settings, utc_now
-from core.models import Alert, CodeOutsideThePatch, FailureMode, Hypothesis, ProposedFix
+from core import Fence, Holding, utc_now
+from core.models import Alert
+from fix_contract import CodeOutsideThePatch, ProposedFix
 from incident_record.publishing import events_into_connection
 from incident_record.repository import incidents, runs
+from investigation_contract import FailureMode, Hypothesis
 from llm_anthropic import AnthropicSettings
 from mcp_transport import WriteMcpEndpoint
 from orchestrator.records import Records
 from postgres import connect_from_env
+from target_repository import RepositorySettings
 from write_mcp_client import WriteTier, write_mcp
 
 from tests.framework.code_host import the_head_of
@@ -99,7 +102,7 @@ def _code_fix_for(incident_id: str, records: Records, write: WriteTier) -> Propo
         _a_hypothesis_about(incident_id),
         incident_id,
         settings=FixSettings(),
-        repository=get_settings(),
+        repository=RepositorySettings(),
         model=AnthropicSettings().codefix_model,
         read_tier_tools=_nothing_served,
         search=_nothing_found,
@@ -240,4 +243,4 @@ def _one_branch_was_written_for_it(github_double: httpx2.Client,
 
 def _the_base_branch() -> str:
     """The branch the fix is cut from, as this deployment names it."""
-    return get_settings().deployed_branch
+    return RepositorySettings().deployed_branch

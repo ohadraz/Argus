@@ -17,10 +17,10 @@ from typing import Final
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import utc_now
-from core.models import FailureMode, Hypothesis
 from incident_events import ActionTaken, IncidentEvent, Publisher, VerdictReached
 from incident_record import AttemptsOnRecord, events_into_connection
 from incident_record.repository import events, hypotheses, taken_actions
+from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import (
     REVERT_FEATURE_FLAG,
     ActionProgress,

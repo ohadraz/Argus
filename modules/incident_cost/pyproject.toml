@@ -3,8 +3,8 @@ name = "argus-incident_cost"
 version = "0.1.0"
 requires-python = ">=3.14"
 
-# What an incident cost, in money: the ports the money is read through, the loss
-# and the pricing of the response. It depends on nothing in this workspace, so
+# What an incident cost, in money: the ports the money is read through, a day's
+# exchange rates, the loss and the pricing of the response. It depends on nothing in this workspace, so
 # whatever writes about the cost - the postmortem, the walk that gathers its
 # sources - installs no agent to reach the arithmetic.
 dependencies = [

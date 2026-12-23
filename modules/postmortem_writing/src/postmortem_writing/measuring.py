@@ -45,7 +45,7 @@ from typing import NamedTuple
 
 from anomaly import AnomalyThresholds, find_back_to_normal, find_recovery
 from core import parse_iso, to_iso
-from core.models import MetricBucket, SeriesQuery, Unit
+from evidence_contract import MetricBucket, SeriesQuery, Unit
 from incident_cost import RateTable, estimate_loss
 from pydantic import BaseModel, Field
 

@@ -10,8 +10,8 @@ each is handed its value by the worker's root.
 
 from __future__ import annotations
 
+from agent_runtime import DEFAULT_EFFORT, Reasoning
 from core import DeclaredSettings
-from core.models import DEFAULT_EFFORT, Reasoning
 from pydantic import Field
 
 

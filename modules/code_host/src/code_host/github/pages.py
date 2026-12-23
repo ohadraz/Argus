@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from core.models import RevisionSource
+from evidence_contract import RevisionSource
 
 from code_host.naming import owner_and_name, the_parts_of
 

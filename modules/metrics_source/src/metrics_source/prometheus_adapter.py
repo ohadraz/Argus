@@ -18,7 +18,7 @@ from typing import Any, Final
 
 import httpx2
 from core import said_with_its_type, to_iso
-from core.models import RULE_READING_FIELD, MetricBucket, RuleReading, RuleSeries, SeriesQuery
+from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleReading, RuleSeries, SeriesQuery
 
 from metrics_source.minutes import (
     Measure,

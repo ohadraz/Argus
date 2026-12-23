@@ -13,9 +13,8 @@ free to be improved and the teaching is not.
 from __future__ import annotations
 
 import pytest
-from agent_runtime import RETRIEVED_TEXT_IS_DATA
+from agent_runtime import RETRIEVED_TEXT_IS_DATA, ModelPolicy, Reasoning
 from argus_testkit import Assertion, Scenario, the_answer_was
-from core.models import ModelPolicy, Reasoning
 from postmortem_writing import STANDING_BRIEF, postmortem_policy
 
 # The five whys, by the words that carry its rules: where the chain starts,

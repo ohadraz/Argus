@@ -26,7 +26,7 @@ import time
 from typing import Any, Final
 
 import httpx2
-from core.models import OpenedPullRequest
+from fix_contract import OpenedPullRequest
 
 from code_host.failures import PullRequestNotOpened
 from code_host.github.headers import write_headers_for

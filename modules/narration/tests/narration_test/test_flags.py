@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core.models import FlagChange, flag_state_name
+from evidence_contract import FlagChange, flag_state_name
 from narration.flags import FlagToggleRow, a_flag_history, said_as_a_state
 
 SOME_MOMENT = "2026-08-30T10:05:00Z"

@@ -13,7 +13,7 @@ from functools import partial
 from typing import Any, Final, Literal
 
 from core import was_lost
-from core.models import AlarmClaim, Alert, Hypothesis
+from core.models import AlarmClaim, Alert
 from core.replay import Replay
 from core.still_wanted import StillWanted
 from incident_events import (
@@ -23,6 +23,7 @@ from incident_events import (
     VerdictReached,
     publish,
 )
+from investigation_contract import Hypothesis
 from mitigation_contract import (
     Action,
     ActionProgress,

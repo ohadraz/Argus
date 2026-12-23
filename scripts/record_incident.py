@@ -80,8 +80,9 @@ from anthropic_double.recordings import (
 )
 from codefix_agent import SUBMIT_FIX
 from core import to_iso, utc_now
-from core.models import FixOutcome, IncidentStatus
+from core.models import IncidentStatus
 from executive_synopsis import OVERVIEW_TOOL_NAME
+from fix_contract import FixOutcome
 from incident_events import (
     ActionRecommended,
     ActionRefused,

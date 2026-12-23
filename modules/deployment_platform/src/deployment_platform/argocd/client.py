@@ -27,7 +27,7 @@ from typing import Any, Final, assert_never
 
 import httpx2
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME, AdapterSettings
-from core.models import PodPlacement, RolloutProgress
+from evidence_contract import PodPlacement, RolloutProgress
 from http_applying import known_not_applied, the_date_on
 
 from deployment_platform.argocd.server import (

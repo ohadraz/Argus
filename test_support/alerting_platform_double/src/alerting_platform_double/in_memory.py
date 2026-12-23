@@ -10,7 +10,7 @@ beside the series it is the unit of.
 from __future__ import annotations
 
 from alerting_platform import AlertRuleUnreadable, RuleEvaluation
-from core.models import RuleSeries
+from evidence_contract import RuleSeries
 
 from alerting_platform_double.state import AlertingState
 

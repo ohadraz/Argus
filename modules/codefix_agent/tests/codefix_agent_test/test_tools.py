@@ -41,7 +41,7 @@ from codefix_agent.tools import (
     the_answer_to,
     tools_for,
 )
-from core.models import CodeSearch
+from target_repository import CodeSearch
 
 # A file the model asks to read, what it searches for, by text and by meaning,
 # and the commit it is read at - which no case is about.

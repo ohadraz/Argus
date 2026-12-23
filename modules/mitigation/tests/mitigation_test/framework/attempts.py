@@ -19,7 +19,8 @@ from typing import Any, cast
 from unittest.mock import MagicMock, create_autospec
 
 from core import RunLost
-from core.models import Alert, Evidence, FailureMode, Hypothesis
+from core.models import Alert
+from investigation_contract import Evidence, FailureMode, Hypothesis
 from mitigation import AttemptFor, ChangeMade, Resuming, ports
 from mitigation.autonomy import Admitted
 from mitigation_contract import (

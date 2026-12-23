@@ -23,10 +23,11 @@ here because this is where a caller reasoning about mitigation looks for them.
 
 from __future__ import annotations
 
-from core.models import Circumstances, Hypothesis
+from investigation_contract import Hypothesis
 from mitigation_contract import (
     REVERT_FEATURE_FLAG,
     Action,
+    Circumstances,
     Outcome,
     RevertFeatureFlag,
     Undone,

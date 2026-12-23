@@ -15,7 +15,7 @@ the read tier. Where a server is reached is a fact about a deployment, and nothi
 this door has any business reading it. `InvestigationSettings` is a door
 for the same caller: how far an investigation may go and how hard its model
 thinks are a deployment's to say, and the composition root is what says it -
-handing over beside them the windows it reads (`core.Settings`) and the model
+handing over beside them the windows it reads (`evidence_contract.EvidenceWindows`) and the model
 that answers it, which are not this package's to declare.
 
 `BRIEF` and `investigator_tools` are doors for one reason and one caller: what
@@ -31,7 +31,7 @@ new pool. Nothing may read these to reproduce what the loop sends;
 
 from __future__ import annotations
 
-from core.models import Findings, Reading
+from investigation_contract import Findings, Reading
 
 from investigation_agent.budget import InvestigationSettings
 from investigation_agent.investigation import (

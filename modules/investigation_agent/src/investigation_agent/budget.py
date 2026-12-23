@@ -3,9 +3,8 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-from agent_runtime import Bound, Budget
+from agent_runtime import DEFAULT_EFFORT, Bound, Budget, Reasoning
 from core import DeclaredSettings
-from core.models import DEFAULT_EFFORT, Reasoning
 from pydantic import Field
 
 
@@ -18,9 +17,9 @@ class InvestigationSettings(DeclaredSettings):
     investigates, installs this package. Declared here rather than beside the
     windows because this is the lower of the two modules that read it -
     `tools.windows` imports from here, never the other way about. The windows a
-    channel reaches for when the model names none are the kernel's
-    (`core.Settings`), since the read tier serves the same ones; which
-    model answers is the provider's. Both arrive as parameters.
+    channel reaches for when the model names none are the evidence's
+    (`evidence_contract.EvidenceWindows`), since the read tier serves the same
+    ones; which model answers is the provider's. Both arrive as parameters.
 
     The three bounds fail differently and none implies the others; the
     reasoning is on `Budget` below, which enforces them.

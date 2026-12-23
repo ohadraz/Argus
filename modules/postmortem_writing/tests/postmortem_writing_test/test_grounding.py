@@ -32,7 +32,9 @@ from agent_runtime import (
     Ask,
     FlaggedClaim,
     LLMClient,
+    ModelPolicy,
     ModelUnavailable,
+    Reasoning,
     ToolCall,
     Transcript,
     Turn,
@@ -47,7 +49,6 @@ from argus_testkit import (
     the_answer_was,
     the_same_error_reached_the_caller,
 )
-from core.models import ModelPolicy, Reasoning
 from postmortem_writing.answer import WENT_WRONG_FIELD
 from postmortem_writing.grounding import (
     JUDGE_BRIEF,

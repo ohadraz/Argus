@@ -29,11 +29,10 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from agent_runtime import Ask, ToolDefinition, Transcript, Turn
+from agent_runtime import Ask, ModelPolicy, Reasoning, ToolDefinition, Transcript, Turn
 from agent_runtime.client import LLMClient, ModelProvider
 from agent_runtime.conversing import a_conversation_recorded_for, conversations_through
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core.models import ModelPolicy, Reasoning
 from core.replay import CallType, Replay
 
 from agent_runtime_test.framework.llm import a_turn_that_said

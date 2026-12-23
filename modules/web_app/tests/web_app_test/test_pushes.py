@@ -24,9 +24,8 @@ from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting, calling
-from core import Settings
-from core.models import CodeSearch
 from push_source import Pushed, PushSource, PushUnverified
+from target_repository import CodeSearch, RepositorySettings
 from web_app.pushes import (
     WatchedRepository,
     Watermark,
@@ -386,5 +385,5 @@ def a_watched_repository(repository: str = THE_REPOSITORY,
     """
     return WatchedRepository(
         repository=repository,
-        target=as_handed(Settings)(deployed_branch=base_branch, code_search=code_search)
+        target=as_handed(RepositorySettings)(deployed_branch=base_branch, code_search=code_search)
     )

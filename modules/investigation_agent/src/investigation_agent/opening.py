@@ -19,20 +19,17 @@ from collections.abc import Sequence
 from typing import Final, Protocol
 
 from agent_runtime import fenced
+from conversation_contract import ThreadMessage, labelled
 from core import parse_iso, to_iso
-from core.models import (
+from core.models import AlarmClaim, Alert
+from evidence_contract import (
     RULE_READING_FIELD,
-    AlarmClaim,
-    Alert,
-    HowTheMinuteIsKnown,
     MetricBucket,
     PodPlacement,
-    Reading,
     RecordedPlacement,
     RuleReading,
-    ThreadMessage,
-    labelled,
 )
+from investigation_contract import HowTheMinuteIsKnown, Reading
 from mitigation_contract import Attempt
 from narration import what_was_tried
 

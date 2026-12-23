@@ -29,7 +29,7 @@ from collections.abc import Iterator, Mapping
 from typing import Final, NamedTuple
 
 from core import is_a_test_file
-from core.models import CodeOutsideThePatch, CodeUse
+from fix_contract import CodeOutsideThePatch, CodeUse
 
 PYTHON_SUFFIX: Final = ".py"
 

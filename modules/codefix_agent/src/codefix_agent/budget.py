@@ -2,7 +2,7 @@
 
 The settings a deployment decides about a fix, and the arithmetic that holds the
 loop to them. Which branch is read and which searches are offered are the target
-repository's (`core.Settings`), and which model writes the fix is
+repository's (`target_repository.RepositorySettings`), and which model writes the fix is
 the provider's catalogue's: each reaches the loop as a parameter of its own.
 """
 
@@ -11,9 +11,8 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-from agent_runtime import Budget
+from agent_runtime import DEFAULT_EFFORT, Budget, Reasoning
 from core import DeclaredSettings
-from core.models import DEFAULT_EFFORT, Reasoning
 from pydantic import Field
 
 

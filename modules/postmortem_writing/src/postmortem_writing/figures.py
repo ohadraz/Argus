@@ -30,7 +30,7 @@ from enum import StrEnum
 from typing import Final
 
 from core import parse_iso, to_iso
-from core.models import HUNK_HEADER, PATCH_LINE_INDENT, Quantile, Unit
+from evidence_contract import HUNK_HEADER, PATCH_LINE_INDENT, Quantile, Unit
 from narration import (
     A_DAY_SAID,
     level_given_in,

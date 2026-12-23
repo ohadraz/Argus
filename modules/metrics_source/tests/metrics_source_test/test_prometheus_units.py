@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import Unit
+from evidence_contract import Unit
 from metrics_source.prometheus_units import the_unit_its_name_carries
 
 

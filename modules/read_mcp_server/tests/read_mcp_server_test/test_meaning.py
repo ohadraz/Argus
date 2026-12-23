@@ -25,7 +25,6 @@ from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
-from core import Settings
 from core.vector_store import (
     VectorQueryRefused,
     VectorStoreUnavailable,
@@ -43,6 +42,7 @@ from read_mcp_server.meaning import (
 from repository_index.chunking import Chunk
 from repository_index.indexing import Embedder
 from repository_index.store import Found
+from target_repository import RepositorySettings
 
 THE_COMMIT_DEPLOYED = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"
 AN_EARLIER_COMMIT = "3f1b9d2c8a7e6f5d4c3b2a1908f7e6d5c4b3a291"
@@ -927,8 +927,8 @@ def an_embedder_answering(vector: list[float]) -> Any:
     return create_autospec(Embedder, instance=True, return_value=[vector])
 
 
-def some_settings(source_paths: str = "") -> Settings:
+def some_settings(source_paths: str = "") -> RepositorySettings:
     """The repository's settings, which this tool shares with substring
     search - so a file one channel will not answer from is a file the other
     will not either."""
-    return as_handed(Settings)(service_source_paths=source_paths)
+    return as_handed(RepositorySettings)(service_source_paths=source_paths)

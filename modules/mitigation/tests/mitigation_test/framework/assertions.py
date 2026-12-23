@@ -5,9 +5,9 @@ from typing import Any, cast
 from unittest.mock import MagicMock
 
 from argus_testkit import Assertion, Kept
-from core.models import Actor, Hypothesis
 from core.replay import CallType, Replay, ReplayEntry
-from incident_events import ActionTaken, AgentInvoked, IncidentEvent
+from incident_events import ActionTaken, Actor, AgentInvoked, IncidentEvent
+from investigation_contract import Hypothesis
 from mitigation import Action, AttemptAnswer, Course, HandedOver, Reached, Resuming
 from mitigation.autonomy import Admitted
 from mitigation_contract import ActionProgress, Outcome, Planned, UndoDescriptor, Verdict

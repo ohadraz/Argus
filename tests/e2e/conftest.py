@@ -15,12 +15,12 @@ from typing import Any, Final
 import httpx2
 import pytest
 from anthropic_double.server import DEFAULT_BASE_URL as ANTHROPIC_DOUBLE_BASE_URL
-from core import get_settings
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_record.repository import incidents
 from incident_record.repository.runs import RunState
 from postgres import connect_from_env
 from slack_double.server import DEFAULT_BASE_URL as SLACK_DOUBLE_BASE_URL
+from target_repository import RepositorySettings
 
 from tests.e2e.framework.argus import (
     ARGUS_WEB_BASE_URL,
@@ -98,7 +98,7 @@ def the_divergence_report() -> _DivergenceReport:
     own keeps every mode's lines. Never fails the session: a report that cannot
     be begun is said as a warning, and the cases run as they would without it.
     """
-    mode = get_settings().code_search.value
+    mode = RepositorySettings().code_search.value
     path = _THE_REPORTS / f"divergence-{mode}.jsonl"
 
     try:

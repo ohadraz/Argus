@@ -17,8 +17,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from agent_runtime import RETRIEVED_TEXT_IS_DATA
-from core.models import ModelPolicy, Reasoning
+from agent_runtime import RETRIEVED_TEXT_IS_DATA, ModelPolicy, Reasoning
 
 from postmortem_writing.answer import (
     CAUSAL_CHAIN_FIELD,

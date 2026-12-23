@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from typing import Final
 
-from core.models import OpenedPullRequest
+from fix_contract import OpenedPullRequest
 
 from postmortem_writing.answer import SubmittedPostmortem
 

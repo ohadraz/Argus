@@ -27,8 +27,9 @@ import pytest
 from agent_runtime import Budget, conversations_through
 from anthropic_double.server import DEFAULT_BASE_URL
 from argus_testkit import Assertion, Scenario, all_of, calling
-from core import get_settings, utc_now
+from core import utc_now
 from core.models import Alert
+from evidence_contract import EvidenceWindows
 from incident_record.publishing import calls_into
 from incident_record.repository import incidents, replay
 from investigation_agent import investigate
@@ -94,7 +95,7 @@ def test_the_budget_charged_what_the_incident_is_shown_to_have_spent(
                     fetch_rollout=no_rollout_was_read,
                     fetch_placements=pods_that_never_moved,
                     settings=InvestigationSettings(),
-                    windows=get_settings(),
+                    windows=EvidenceWindows(),
                     model=AnthropicSettings().investigation_model,
                     thresholds=the_configured_thresholds(),
                     read_tier_tools=what_the_read_tier_offers_the_investigator,

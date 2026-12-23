@@ -15,11 +15,12 @@ from typing import Any, Final
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
-from core.models import Actor, Alert, FailureMode, Hypothesis, IncidentStatus, RunState
-from incident_events import AgentInvoked, IncidentEvent
+from core.models import Alert, IncidentStatus
+from incident_events import Actor, AgentInvoked, IncidentEvent
 from incident_record import incident_reads_on, incident_reads_over
 from incident_record.repository import events, hypotheses, runs
-from postgres import connect_from_env
+from investigation_contract import FailureMode, Hypothesis
+from postgres import RunState, connect_from_env
 
 from incident_record_test.framework.builders import an_incident_created_for
 from incident_record_test.framework.opening import (

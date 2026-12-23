@@ -26,7 +26,7 @@ from math import isclose
 
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, the_answer_was
-from core.models import MetricBucket, RuleLine, RuleReading, SeriesQuery, Unit
+from evidence_contract import MetricBucket, RuleLine, RuleReading, SeriesQuery, Unit
 from incident_cost import Revenue
 from mitigation_contract import Verdict
 from postmortem_writing import EngagedResponder, IncidentEvidence

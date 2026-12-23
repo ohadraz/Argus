@@ -18,7 +18,8 @@ from enum import Enum, auto
 from typing import Final
 
 from core import parse_iso, to_iso
-from core.models import ChangeEvent, DeploymentComparison, FailureMode
+from evidence_contract import ChangeEvent, DeploymentComparison
+from investigation_contract import FailureMode
 from mitigation_contract import Verdict
 from narration import (
     for_the_candidate,

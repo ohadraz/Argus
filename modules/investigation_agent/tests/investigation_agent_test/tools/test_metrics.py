@@ -14,7 +14,7 @@ from unittest.mock import Mock, call, create_autospec
 import pytest
 from agent_runtime import ToolDefinition, ToolResult
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import MetricBucket
+from evidence_contract import MetricBucket
 from investigation_agent.retrieval import MetricsFetcher
 from investigation_agent.tools import METRICS_TOOL
 from investigation_agent.tools.metrics import metrics_tool

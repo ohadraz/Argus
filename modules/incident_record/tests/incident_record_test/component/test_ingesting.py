@@ -19,8 +19,9 @@ from unittest.mock import Mock, create_autospec
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, calling
+from conversation_contract import ThreadMessage
 from core import utc_now
-from core.models import Alert, ThreadMessage, a_chat_message
+from core.models import Alert, a_chat_message
 from incident_events import PersonWrote
 from incident_record.ingesting import ingest_a_message
 from incident_record.repository import conversation, events, incidents

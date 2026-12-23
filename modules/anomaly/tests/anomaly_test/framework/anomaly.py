@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 from anomaly import AnomalySettings, AnomalyThresholds
 from core import to_iso_minute
-from core.models import MetricBucket, RuleLine, RuleReading, WorseWhen
+from evidence_contract import MetricBucket, RuleLine, RuleReading, WorseWhen
 
 # Where these suites draw the algorithm's lines: the numbers the environment
 # carries by default. Every expectation in these suites is arithmetic on them.

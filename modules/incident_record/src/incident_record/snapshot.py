@@ -15,11 +15,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from core.models import CHAT_THREAD, Hypothesis, Incident, RecordedReference, ThreadMessage
+from conversation_contract import ThreadMessage
+from core.models import CHAT_THREAD, RecordedReference
 from incident_events import IncidentEvent
+from investigation_contract import Hypothesis
 from mitigation_contract import TakenAction
 from postgres import UnitOfWork
 
+from incident_record.incident import Incident
 from incident_record.incident_names import incident_names_on
 from incident_record.incident_reads import incident_reads_on
 

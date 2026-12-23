@@ -10,7 +10,8 @@ from uuid import UUID
 
 from alert_source import AlertSource, AlertUnreadable, OnlyResolved
 from chat_platform import ChatDeliveryUnreadable, ChatDeliveryUnverified, ChatPlatformReads
-from core.models import IncidentStatus, ReadPagesLife, Reference, Report, ReportChannel
+from conversation_contract import Report, ReportChannel
+from core.models import IncidentStatus, Reference
 from core.stored import NewerShape, RowUnreadable
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request, Response
@@ -25,6 +26,7 @@ from incident_record import (
     NoSuchIncident,
     NotAccepted,
     PersonsEnding,
+    ReadPagesLife,
     Refused,
     accept_offer,
     at_a_persons_word_over,

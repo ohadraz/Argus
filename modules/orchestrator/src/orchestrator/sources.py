@@ -30,13 +30,8 @@ from functools import partial
 
 from anomaly import AnomalyThresholds
 from core import DeclaredSettings, to_iso
-from core.models import (
-    NOTIFICATION_KEY,
-    ON_CALL_INCIDENT,
-    AlertRuleStanding,
-    MetricBucket,
-    Reference,
-)
+from core.models import NOTIFICATION_KEY, ON_CALL_INCIDENT, Reference
+from evidence_contract import AlertRuleStanding, MetricBucket
 from exchange_rate_source import PublishedRatesRead
 from incident_cost import MoneySources, PayBand, RateTable
 from incident_record import incident_names_on, incident_reads_on, rates_cache_on
@@ -110,7 +105,7 @@ def the_real_sources(settings: CostSettings,
     `settings` here is Argus's own: the currency it reports in and the working
     year. `metrics_window_minutes` is the window the read tier serves, and
     `metrics_reporting_lag_minutes` how long after a minute ends the metrics
-    source reports it - each declared elsewhere (`core.Settings`,
+    source reports it - each declared elsewhere (`evidence_contract.EvidenceWindows`,
     `mitigation.MitigationSettings`) and handed in by the root.
 
     The read tier arrives as the tier somebody already holds, not as an address

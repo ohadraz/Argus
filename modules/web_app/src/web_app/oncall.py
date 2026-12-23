@@ -18,15 +18,9 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
-from core.models import (
-    ON_CALL_INCIDENT,
-    Lifespan,
-    ReadPagesLife,
-    Reference,
-    Report,
-    ReportChannel,
-)
-from incident_record import PersonsEnding
+from conversation_contract import Report, ReportChannel
+from core.models import ON_CALL_INCIDENT, Lifespan, Reference
+from incident_record import PersonsEnding, ReadPagesLife
 from oncall_source.platform import (
     Merged,
     OnCallPlatform,

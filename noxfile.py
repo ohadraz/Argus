@@ -195,7 +195,7 @@ def with_dependents(changed: Collection[str]) -> list[str]:
             if module in touched or everything_a_suite_installs(module) & touched]
 
 
-# Every value `CODE_SEARCH` takes - `core.models.CodeSearch`, spelled out
+# Every value `CODE_SEARCH` takes - `target_repository.CodeSearch`, spelled out
 # rather than imported. This file is read before anything is installed, and a
 # task runner that cannot list its own sessions until the workspace resolves is
 # the one thing that cannot be used to fix a workspace that does not.
@@ -763,10 +763,12 @@ def guard_layering(session: nox.Session) -> None:
     Fails if a module imports something its layer may not know about, or a
     package's modules import one another in a circle, per the import-linter
     contracts in the root `pyproject.toml`: no cycle among the siblings inside
-    any package, the kernel depends on nothing here, the chat platform and
-    telemetry know only the kernel, the incident record knows only the kernel,
-    the events, the actions, the postmortem and the database, long-term memory holds
-    records rather than reading the incident record, the postmortem's rendering
+    any package, the kernel depends on nothing here, each contract package knows
+    the kernel and the contracts it is made of and nothing else, the chat
+    platform and telemetry know only the kernel, the incident record knows only
+    the kernel, the events, the contracts, the rates and the database, long-term
+    memory holds records rather than reading the incident record, the
+    postmortem's rendering
     works from values it is handed, the page serves HTML without installing an
     agent, a process's root (`apps`) is the only importer of an adapter, of
     telemetry and of a root, only two roots build the vector store's writing

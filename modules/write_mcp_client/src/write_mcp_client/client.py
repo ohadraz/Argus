@@ -6,7 +6,8 @@ from types import TracebackType
 from typing import Any, Final, Self
 
 from core import Holding, to_iso
-from core.models import FlagChange, OpenedPullRequest
+from evidence_contract import FlagChange
+from fix_contract import OpenedPullRequest
 from mcp_transport import (
     Asking,
     LostAfterSending,

@@ -8,12 +8,14 @@ requires-python = ">=3.14"
 # would be something no suite holds it to.
 dependencies = [
     "argus-core",
+    "argus-evidence_contract",
     "argus-metrics_source",
 ]
 
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-evidence_contract = { workspace = true }
 argus-metrics_source = { workspace = true }
 
 

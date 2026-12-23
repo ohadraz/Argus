@@ -8,7 +8,6 @@ dependencies = [
     # by too - so its figures are written, and its claims judged, as the
     # write-up's are.
     "argus-agent_runtime",
-    "argus-core",
     "argus-postmortem_contract",
     "argus-postmortem_writing",
     # The bands the response is priced at, and the pricing.
@@ -22,12 +21,13 @@ dependencies = [
 [dependency-groups]
 dev = [
     "argus-argus_testkit",
+    "argus-fix_contract",
 ]
 
 
 [tool.uv.sources]
 argus-agent_runtime = { workspace = true }
-argus-core = { workspace = true }
+argus-fix_contract = { workspace = true }
 argus-postmortem_contract = { workspace = true }
 argus-postmortem_writing = { workspace = true }
 argus-argus_testkit = { workspace = true }

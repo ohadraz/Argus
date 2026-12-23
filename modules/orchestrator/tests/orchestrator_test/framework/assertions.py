@@ -4,9 +4,8 @@ from typing import cast
 from unittest.mock import MagicMock, call
 
 from argus_testkit import Assertion, Kept
-from core.models import Actor
 from core.replay import CallType, Replay, ReplayEntry
-from incident_events import AgentInvoked, IncidentEvent
+from incident_events import Actor, AgentInvoked, IncidentEvent
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.state import Ending, IncidentState
 from pydantic import BaseModel

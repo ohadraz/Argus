@@ -24,7 +24,6 @@ import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, as_handed, attempting
 from argus_testkit.collecting import Kept
-from core.models import PublishedRates, RatesUnavailable
 from exchange_rate_source.frankfurter import (
     BASE,
     PUBLISHED_ON,
@@ -33,6 +32,7 @@ from exchange_rate_source.frankfurter import (
     FrankfurterSettings,
     rates_published_for,
 )
+from incident_cost import PublishedRates, RatesUnavailable
 
 from exchange_rate_source_test.framework.frankfurter_world import a_published_table
 

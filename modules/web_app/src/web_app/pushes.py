@@ -24,9 +24,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final, Protocol
 
-from core import Settings
-from core.models import CodeSearch
 from push_source import PushSource
+from target_repository import CodeSearch, RepositorySettings
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +58,7 @@ class WatchedRepository:
     """
 
     repository: str
-    target: Settings
+    target: RepositorySettings
 
 
 class Watermark(Protocol):

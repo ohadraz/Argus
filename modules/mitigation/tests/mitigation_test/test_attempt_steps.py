@@ -27,8 +27,9 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost
-from core.models import AlarmClaim, Hypothesis
+from core.models import AlarmClaim
 from incident_events import ActionTaken, IncidentEvent, nobody
+from investigation_contract import Hypothesis
 from mitigation import AttemptFor, AttemptLedger
 from mitigation.attempt_steps import (
     the_change_was_made,

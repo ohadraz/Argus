@@ -3,7 +3,7 @@ the incident got lucky - each present, empty or not, so a reader weighs one
 against the others.
 
 And the lesson on detection, which code writes from what was measured: said
-here as the brief says it (`core.models.the_detection_lesson_said`),
+here as the brief says it (`evidence_contract.the_detection_lesson_said`),
 first in the list it belongs in - within what the rule spends before it can
 fire, it went well; beyond it, wrong by the rest.
 """

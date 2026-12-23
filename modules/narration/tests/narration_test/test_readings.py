@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import ChangeKind, ChannelReading
+from evidence_contract import ChangeKind
+from investigation_contract import ChannelReading
 from narration import changes_not_listed, no_logs_listed
 
 # What is said of each reading, as a clause after the kind of change it was.

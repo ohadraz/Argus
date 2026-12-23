@@ -20,11 +20,12 @@ from datetime import UTC, datetime
 
 from core import new_id
 from core.embedding import Embedder
-from core.models import Alert, Evidence, FailureMode, Hypothesis
+from core.models import Alert
 from core.vector_store import VectorIndex
 from incident_memory.filing import file
 from incident_memory.keeping import Keeper, kept_in
 from incident_memory.records import RememberedIncident
+from investigation_contract import Evidence, FailureMode, Hypothesis
 from mitigation_contract import (
     REVERT_FEATURE_FLAG,
     ActionIdentity,

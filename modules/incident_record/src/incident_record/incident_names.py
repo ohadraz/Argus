@@ -17,10 +17,11 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Protocol
 
-from core.models import IncidentStanding, RecordedReference, Reference
+from core.models import RecordedReference, Reference
 from postgres import Connections, UnitOfWork, unit_of_work
 from postgres.driver import driver_of
 
+from incident_record.incident import IncidentStanding
 from incident_record.repository import references
 
 

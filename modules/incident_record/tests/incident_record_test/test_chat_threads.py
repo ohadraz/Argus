@@ -21,22 +21,13 @@ from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario
-from core.models import (
-    CHAT_THREAD,
-    IncidentStanding,
-    IncidentStatus,
-    Meaning,
-    Offer,
-    OfferedEnding,
-    Reference,
-    ThreadMessage,
-    a_chat_message,
-    a_chat_thread,
-)
+from conversation_contract import Meaning, Offer, OfferedEnding, ThreadMessage
+from core.models import CHAT_THREAD, IncidentStatus, Reference, a_chat_message, a_chat_thread
 from incident_record import (
     Accepted,
     IncidentConversation,
     IncidentNames,
+    IncidentStanding,
     NotAccepted,
     NotAcceptedBecause,
     accept_offer,

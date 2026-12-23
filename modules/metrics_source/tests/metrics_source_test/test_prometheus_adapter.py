@@ -29,7 +29,7 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import to_iso
-from core.models import MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery, Unit
+from evidence_contract import MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery, Unit
 from metrics_source.minutes import Measure, MetricsUnavailable, SeriesKind
 from metrics_source.prometheus_adapter import (
     A_MINUTE_STEP,

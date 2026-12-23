@@ -49,8 +49,8 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import RunLost
-from core.models import RolloutProgress
 from core.replay import CallType, Replay, ReplayEntry
+from evidence_contract import RolloutProgress
 from mitigation import UndoAttempt, Undone
 from mitigation.kinds import (
     ActionKind,

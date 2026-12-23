@@ -25,7 +25,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from core.models import Ownership, ServiceDependency
+from evidence_contract import Ownership, ServiceDependency
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 from service_register import RegistryUnavailable
 from service_register.target_service import (

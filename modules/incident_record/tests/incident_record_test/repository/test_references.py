@@ -34,14 +34,13 @@ from core.models import (
     NOTIFICATION_KEY,
     ON_CALL_INCIDENT,
     Alert,
-    Incident,
-    IncidentStanding,
     IncidentStatus,
     RecordedReference,
     Reference,
     a_chat_thread,
 )
 from core.stored import NewerShape
+from incident_record import Incident, IncidentStanding
 from incident_record.repository import incidents, references
 from postgres import connect_from_env
 

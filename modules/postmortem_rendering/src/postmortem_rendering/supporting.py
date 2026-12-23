@@ -11,14 +11,9 @@ import re
 from typing import Final
 
 from core import parse_iso
-from core.models import (
-    NOTHING_RECORDED_AFTER_IT_WAS_OPENED,
-    PATCH_LINE_INDENT,
-    ChangeEvent,
-    ChangeKind,
-    ChannelReading,
-    RevisionSource,
-)
+from evidence_contract import PATCH_LINE_INDENT, ChangeEvent, ChangeKind, RevisionSource
+from fix_contract import NOTHING_RECORDED_AFTER_IT_WAS_OPENED
+from investigation_contract import ChannelReading
 from narration import A_REVISION, changes_not_listed, no_logs_listed, said_short, the_short_forms
 from postmortem_contract import CitedChange, CitedEvidence, PostmortemDocument
 from pydantic import BaseModel, ConfigDict

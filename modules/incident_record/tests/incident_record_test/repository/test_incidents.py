@@ -19,7 +19,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import utc_now
-from core.models import ALERT_FIRING, Alert, Incident, IncidentStanding, IncidentStatus, Reference
+from core.models import ALERT_FIRING, Alert, IncidentStatus, Reference
 from core.stored import (
     ALERT,
     FIRST_SHAPE,
@@ -30,6 +30,7 @@ from core.stored import (
     Stored,
 )
 from core.telemetry import ARGUS_INCIDENT_ID
+from incident_record import Incident, IncidentStanding
 from incident_record.repository import incidents, references
 from postgres import connect_from_env
 

@@ -7,9 +7,10 @@ requires-python = ">=3.14"
 # ended, and the signals both are judged on. The investigator, the Mitigator,
 # the walk and the write-up all judge minutes the same way, and none may know
 # another - so the arithmetic is a package of its own that knows only the
-# kernel, for the minute buckets it reads.
+# kernel and `evidence_contract`, for the minute buckets it reads.
 dependencies = [
     "argus-core",
+    "argus-evidence_contract",
 ]
 
 
@@ -23,6 +24,7 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-evidence_contract = { workspace = true }
 argus-argus_testkit = { workspace = true }
 
 

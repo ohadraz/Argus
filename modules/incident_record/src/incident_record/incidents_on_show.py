@@ -13,10 +13,10 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from core.models import Incident
 from postgres import UnitOfWork
 from postgres.driver import driver_of
 
+from incident_record.incident import Incident
 from incident_record.repository import incidents
 
 

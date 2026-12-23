@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import ClassVar, Literal
 
 from core import UuidStr
-from core.models import FlagChange, RecordedPlacement, ServiceDependency
+from evidence_contract import FlagChange, RecordedPlacement, ServiceDependency
 from mitigation_contract import ActionType, Platform, Refusal, Undone, Verdict
 
 from incident_events.event import Event

@@ -16,18 +16,18 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from core import parse_iso
-from core.models import (
-    Alert,
-    ChangeEvent,
-    Circumstances,
-    DeploymentChanges,
-    EstablishedOnset,
-    FlagChange,
-    Hypothesis,
-    RecordedPlacement,
-)
+from core.models import Alert
+from evidence_contract import ChangeEvent, DeploymentChanges, FlagChange, RecordedPlacement
+from investigation_contract import EstablishedOnset, Hypothesis
 from mitigation import propose_action
-from mitigation_contract import Attempt, Platform, WhatWouldBeTried, the_identity_of, the_kind
+from mitigation_contract import (
+    Attempt,
+    Circumstances,
+    Platform,
+    WhatWouldBeTried,
+    the_identity_of,
+    the_kind,
+)
 
 
 def the_circumstances(alert: Alert,

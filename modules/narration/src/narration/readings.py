@@ -6,7 +6,8 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Final
 
-from core.models import ChangeKind, ChannelReading
+from evidence_contract import ChangeKind
+from investigation_contract import ChannelReading
 
 # Said in place of the log messages, by what came of reading them.
 _NO_LOG_MESSAGES: Final[dict[ChannelReading, str]] = {

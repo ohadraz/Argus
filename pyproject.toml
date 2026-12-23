@@ -162,8 +162,7 @@ markers = [
 #
 # The arrow at the bottom of this system points one way: the kernel knows
 # nothing about anybody, the incident record knows only the kernel, the events,
-# the actions, the postmortem and the database, and the page knows only what it
-# reads from. That claim has been written in `CLAUDE.md` since
+# the contracts and the database, and the page knows only what it reads from. That claim has been written in `CLAUDE.md` since
 # before it was true - `incident_record` declared a dependency on an agent for
 # months, which is precisely the failure a documented invariant nobody checks
 # produces. These contracts are the check.
@@ -196,11 +195,14 @@ root_packages = [
     "code_host",
     "codefix_agent",
     "communication",
+    "conversation_contract",
     "core",
     "deployment_platform",
     "embedding_fastembed",
+    "evidence_contract",
     "exchange_rate_source",
     "executive_synopsis",
+    "fix_contract",
     "flag_provider",
     "http_applying",
     "incident_cost",
@@ -208,6 +210,7 @@ root_packages = [
     "incident_memory",
     "incident_record",
     "investigation_agent",
+    "investigation_contract",
     "llm_anthropic",
     "log_source",
     "mcp_transport",
@@ -229,6 +232,7 @@ root_packages = [
     "repository_index",
     "revenue_source",
     "service_register",
+    "target_repository",
     "telemetry",
     "vector_store_qdrant",
     "web_app",
@@ -275,60 +279,120 @@ forbidden_modules = ["*"]
 # `incident_record` contract below writes its own.
 
 [[tool.importlinter.contracts]]
-name = "incident_events is what Argus says about its work and knows only the kernel and the actions"
+name = "fix_contract depends on nothing in this workspace"
+type = "forbidden"
+source_modules = ["fix_contract"]
+forbidden_modules = ["*"]
+# What a fix is, as claimed, proposed and opened. Code-Fix, the walk, both
+# tiers, the code host's port, the record and every reader of an incident
+# install this, so whatever it imported all of them would. Its values are
+# strings, numbers and one another, so it names not even the kernel.
+
+[[tool.importlinter.contracts]]
+name = "evidence_contract, conversation_contract and target_repository know only the kernel"
+type = "forbidden"
+source_modules = ["conversation_contract", "evidence_contract", "target_repository"]
+forbidden_modules = ["*"]
+# What the read tier hands its callers, what people say to Argus about an
+# incident, and the Target Service's repository as Argus reads it. The ports,
+# the servers, the agents, the record and every reader of an incident install
+# them, so whatever they import all of those install: the kernel, for how a
+# timestamp is read, the incident's own vocabulary and the base settings are
+# declared on - and nothing else, the vendors' adapters and the agents least of
+# all. Which of the kernel's modules they may reach is the front-door contract's
+# to say.
+ignore_imports = [
+    "conversation_contract.** -> core",
+    "conversation_contract.** -> core.models",
+    "evidence_contract.** -> core",
+    "target_repository.** -> core",
+]
+unmatched_ignore_imports_alerting = "warn"
+
+[[tool.importlinter.contracts]]
+name = "investigation_contract is what an investigation concludes and knows the kernel, the evidence and the conversation"
+type = "forbidden"
+source_modules = ["investigation_contract"]
+forbidden_modules = ["*"]
+# The Investigator, the walk, the Mitigator, Code-Fix, the record, the memory
+# and every reader of an incident install this, so whatever it imports all of
+# them install. The kernel, for the id a hypothesis is known by, and the two
+# contracts whose values a round's findings carry - the deployments it looked
+# into and where the pods ran, and the leads a person wrote. The Investigator
+# here would be an agent the page installed to say what was concluded.
+ignore_imports = [
+    "investigation_contract.** -> core",
+    "investigation_contract.** -> conversation_contract",
+    "investigation_contract.** -> evidence_contract",
+]
+unmatched_ignore_imports_alerting = "warn"
+
+[[tool.importlinter.contracts]]
+name = "incident_events is what Argus says about its work and knows only the kernel and the contracts its events carry"
 type = "forbidden"
 source_modules = ["incident_events"]
 forbidden_modules = ["*"]
 # Every part of Argus that narrates installs this, and so does every reader of
 # the story - the record, the page, the thread - so whatever it imports all of
-# them install. The kernel and the actions, for the values an event
+# them install. The kernel and the contracts, for the values an event
 # carries, and nothing else: an agent here would be an agent the page installed
 # to tell a story. Which of the kernel's modules it may reach is the front-door
 # contract's to say.
 ignore_imports = [
     "incident_events.** -> core",
     "incident_events.** -> core.**",
+    "incident_events.** -> conversation_contract",
+    "incident_events.** -> evidence_contract",
+    "incident_events.** -> fix_contract",
+    "incident_events.** -> investigation_contract",
     "incident_events.** -> mitigation_contract",
 ]
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "postmortem_contract is what a postmortem says and knows only the kernel and the actions"
+name = "postmortem_contract is what a postmortem says and knows only the kernel and the contracts its sections carry"
 type = "forbidden"
 source_modules = ["postmortem_contract"]
 forbidden_modules = ["*"]
 # The writer that produces a postmortem installs this, and so does every reader
 # of one - the record, the walk, the renderers, the page - so whatever it
-# imports all of them install. The kernel and the actions, for the
-# values a section names - a verdict, a refusal - and nothing else: the writer
-# here would be an agent the page installed to show a document. Which of the
-# kernel's modules it may reach is the front-door contract's to say.
+# imports all of them install. The kernel by its own name and the contracts, for
+# the values a section names - a verdict, a change, a lead's weighing - and
+# nothing else: the writer here would be an agent the page installed to show a
+# document.
 ignore_imports = [
     "postmortem_contract.** -> core",
-    "postmortem_contract.** -> core.**",
+    "postmortem_contract.** -> conversation_contract",
+    "postmortem_contract.** -> evidence_contract",
+    "postmortem_contract.** -> fix_contract",
+    "postmortem_contract.** -> investigation_contract",
     "postmortem_contract.** -> mitigation_contract",
 ]
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "mitigation_contract is what Argus does to a service and knows only the kernel"
+name = "mitigation_contract is what Argus does to a service and knows only the kernel, the evidence and the investigation"
 type = "forbidden"
 source_modules = ["mitigation_contract"]
 forbidden_modules = ["*"]
 # The walk, the Mitigator, the write tier and its adapters, the record, the
 # memory, the events and every reader of an incident install this, so whatever
 # it imports all of them install. The kernel, for the values an action carries,
-# and nothing else: the Mitigator here would be an agent the page installed to
+# the investigation's contract, for the hypothesis a candidate names, and the
+# evidence's, for the circumstances an action is worked out from - and nothing
+# else: the Mitigator here would be an agent the page installed to
 # say what was done. Which of the kernel's modules it may reach is the
 # front-door contract's to say.
 ignore_imports = [
     "mitigation_contract.** -> core",
     "mitigation_contract.** -> core.**",
+    "mitigation_contract.** -> evidence_contract",
+    "mitigation_contract.** -> investigation_contract",
 ]
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "incident_record knows only the kernel, the events, the actions, the postmortem and the database"
+name = "incident_record knows only the kernel, the events, the contracts, the rates and the database"
 type = "forbidden"
 source_modules = ["incident_record"]
 forbidden_modules = ["*"]
@@ -339,6 +403,14 @@ ignore_imports = [
     "incident_record.** -> incident_events",
     # What Argus did to a service, which the record keeps and reads back.
     "incident_record.** -> mitigation_contract",
+    # What an investigation concluded, what people said and the fix Code-Fix
+    # claimed, each kept and read back in its own contract's shape.
+    "incident_record.** -> investigation_contract",
+    "incident_record.** -> conversation_contract",
+    "incident_record.** -> fix_contract",
+    # A day's exchange rates, which the record keeps for the days no source
+    # answers.
+    "incident_record.** -> incident_cost",
     # The postmortem and its synopsis as written, which the record keeps and
     # reads back - the shape, never the writer.
     "incident_record.** -> postmortem_contract",
@@ -369,21 +441,20 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "anomaly reads a window of minutes and knows only the kernel"
+name = "anomaly reads a window of minutes and knows only the kernel and the evidence"
 type = "forbidden"
 source_modules = ["anomaly"]
 forbidden_modules = ["*"]
 # The investigator, the Mitigator, the walk and the write-up all judge minutes
-# by this, so whatever it imports each of them installs. The kernel, for the
-# minute buckets and the rule's readings it is handed, how a timestamp is read,
-# and the base its own settings (`AnomalySettings`) are declared on
-# (`core.DeclaredSettings`) - and nothing else: an agent here would be an agent
-# every other one installed to tell when an incident began. Which of the
-# kernel's modules it may reach is the front-door contract's to say, not this
-# one's.
+# by this, so whatever it imports each of them installs. The evidence's
+# contract, for the minute buckets and the rule's readings it is handed, and the
+# kernel by its own name, for how a timestamp is read and the base its settings
+# (`AnomalySettings`) are declared on (`core.DeclaredSettings`) - and nothing
+# else: an agent here would be an agent every other one installed to tell when
+# an incident began.
 ignore_imports = [
     "anomaly.** -> core",
-    "anomaly.** -> core.**",
+    "anomaly.** -> evidence_contract",
 ]
 unmatched_ignore_imports_alerting = "warn"
 
@@ -424,17 +495,17 @@ type = "forbidden"
 source_modules = ["*"]
 forbidden_modules = ["core.**"]
 # Direct imports only. Without this the contract would fail on every chain that
-# merely passes through the kernel - a caller reaching `core.config`,
-# which reaches `core.models.code_search` - and would be a rule about what the
-# kernel does internally rather than about how it is addressed from outside.
+# merely passes through the kernel - a caller reaching `core.models`, which
+# reaches `core.models.alert` - and would be a rule about what the kernel does
+# internally rather than about how it is addressed from outside.
 allow_indirect_imports = true
 # The front doors, and the whole of what may be named. Everything else under
 # `core` is internal by default, so a module added to the kernel tomorrow
 # is unreachable by path on the day it exists, and making it public is a line
 # somebody had to write here.
 #
-# The kernel reaching into itself is the first allowance: `config` names
-# `models.code_search`, and a package that had to go through its own front door
+# The kernel reaching into itself is the first allowance: `models.alert` names
+# `models.reference`, and a package that had to go through its own front door
 # would import itself while still importing.
 ignore_imports = [
     "core.** -> core.**",
@@ -448,7 +519,6 @@ ignore_imports = [
     # two agents and by the Mitigator, which asks a model nothing and so
     # installs no agent runtime to ask it.
     "** -> core.still_wanted",
-    "** -> core.source_scope",
     # The embedder's port, and a door for everyone, like the vector store's: it
     # imports no third party, so naming it installs nothing. The model behind
     # it is `embedding_fastembed`'s, and only a process's root builds one.
@@ -492,8 +562,8 @@ name = "incident_memory holds records rather than reading the incident record"
 type = "forbidden"
 source_modules = ["incident_memory"]
 forbidden_modules = ["*"]
-# The kernel and the actions, and nothing else - in particular not
-# `incident_record`. What a past incident tried is composed from actions handed
+# The kernel, the actions and the investigation's conclusions, and nothing else -
+# in particular not `incident_record`. What a past incident tried is composed from actions handed
 # to it, the way `narration` renders events handed to it: the walk already holds a
 # repository, and a second module opening its own connection to the same rows
 # would put the question of which incident's actions these are in two places.
@@ -510,6 +580,7 @@ forbidden_modules = ["*"]
 ignore_imports = [
     "incident_memory.** -> core.**",
     "incident_memory.settings -> core",
+    "incident_memory.** -> investigation_contract",
     "incident_memory.** -> mitigation_contract",
     "incident_memory.** -> postgres",
     "incident_memory.filing -> postgres.driver",
@@ -568,9 +639,11 @@ name = "postmortem_rendering says what a postmortem says from values it is hande
 type = "forbidden"
 source_modules = ["postmortem_rendering"]
 forbidden_modules = ["*"]
-# The kernel, the events, the postmortem and the narration, and nothing else -
-# the events for the timeline and whether Argus handed the incident over, the
-# postmortem for the document and synopsis it renders. The page and the
+# The kernel, the events, the postmortem, the contracts its sections carry and
+# the narration, and nothing else - the events for the timeline and whether
+# Argus handed the incident over, the postmortem for the document and synopsis
+# it renders, and the evidence's, the investigation's and the fix's contracts
+# for the values in them. The page and the
 # Communicator both read this, so whatever it imports both install: an agent
 # here is one the web process may not have and the Communicator may not name,
 # and the incident record here is a second module opening a connection to rows
@@ -578,6 +651,9 @@ forbidden_modules = ["*"]
 ignore_imports = [
     "postmortem_rendering.** -> core",
     "postmortem_rendering.** -> core.**",
+    "postmortem_rendering.** -> evidence_contract",
+    "postmortem_rendering.** -> fix_contract",
+    "postmortem_rendering.** -> investigation_contract",
     "postmortem_rendering.** -> incident_events",
     "postmortem_rendering.** -> postmortem_contract",
     "postmortem_rendering.** -> narration",
@@ -601,6 +677,14 @@ ignore_imports = [
     "web_app.** -> incident_events",
     # What Argus did to a service, which the page tells of.
     "web_app.** -> mitigation_contract",
+    # What changed on the service, what was concluded of it and what people
+    # said, which the page tells of too - and a person's ending, which it takes.
+    "web_app.** -> conversation_contract",
+    "web_app.** -> evidence_contract",
+    "web_app.** -> investigation_contract",
+    # Which branch is deployed and whether an index is kept, which decide
+    # whether a push is news.
+    "web_app.** -> target_repository",
     # The postmortem's words for a candidate that was never tried, which the
     # page says it in too.
     "web_app.** -> postmortem_contract",
@@ -798,9 +882,11 @@ type = "independence"
 # The five delegates of the multi-agent system, and the Intent Reader, which no walk
 # delegates to but which is a part of Argus all the same. What they share is the
 # kernel, the agent runtime, the incident record, the events they say
-# (`incident_events`), what an action is (`mitigation_contract`) and how a
-# window of minutes is read (`anomaly`), and
-# anything two of them both need belongs there - which is the rule `CLAUDE.md`
+# (`incident_events`), the contracts - what the evidence is, what was concluded
+# from it, what an action is, what people said, what a fix is
+# (`evidence_contract`, `investigation_contract`, `mitigation_contract`,
+# `conversation_contract`, `fix_contract`) - and how a window of minutes is read
+# (`anomaly`), and anything two of them both need belongs there - which is the rule `CLAUDE.md`
 # has stated all along and nothing enforced, so the first agent-to-agent edge
 # arrived and no build failed. A human found it in review.
 #

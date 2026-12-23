@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Final, Protocol
 
-from core.models import Report
+from conversation_contract import Report
 from opentelemetry.trace import SpanKind, Tracer
 from postgres import Connections
 

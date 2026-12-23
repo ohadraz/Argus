@@ -12,9 +12,10 @@ import logging
 from collections.abc import Callable
 from typing import Any, Final
 
-from core.models import IncidentStatus, Meaning
+from conversation_contract import Meaning
+from core.models import IncidentStatus
 from incident_events import StatusChanged
-from incident_record import EndedByAPerson, WaitForPeople
+from incident_record import EndedByAPerson, WaitForPeople, accepts_what_was_asked
 
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.discarding import Discard
@@ -262,6 +263,6 @@ def _takes_an_ending_away(before: IncidentStatus, after: IncidentStatus) -> bool
     """Whether moving from `before` to `after` refuses an ending a person could
     have been offered at `before` - a withdrawal once a mitigation held, a
     resolution once the alarm was disproven."""
-    return any(before.accepts_what_was_asked(meaning)
-               and not after.accepts_what_was_asked(meaning)
+    return any(accepts_what_was_asked(before, meaning)
+               and not accepts_what_was_asked(after, meaning)
                for meaning in Meaning)

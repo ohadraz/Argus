@@ -20,8 +20,9 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Final, Protocol
 
+from conversation_contract import Meaning, ThreadMessage
 from core import sleep_on_the_clock, utc_now
-from core.models import IncidentStatus, Reference, ThreadMessage
+from core.models import IncidentStatus, Reference
 from incident_events import OfferExpired, Publisher, publish
 from postgres import Connections, unit_of_work
 from postgres.driver import driver_of
@@ -52,6 +53,27 @@ class WaitForPeople(Protocol):
     """
 
     def __call__(self, incident_id: str, /) -> bool: ...
+
+
+def accepts_what_was_asked(status: IncidentStatus, meaning: Meaning) -> bool:
+    """Whether the ending a person's message asked for could still come of an
+    incident at `status`.
+
+    A message read as the incident being over asks `accepts_resolution`'s
+    question, one read as a request to stand down asks `accepts_withdrawal`'s,
+    and one that asks for no ending is accepted nowhere. Here rather than at
+    either caller, because the agent deciding whether to offer and the walk
+    deciding whether to wait on the offer must give the same answer: an offer
+    made where the walk would not wait is a button pressed after Argus moved on,
+    and a wait where nothing was offered is five minutes spent on nobody.
+    """
+    match meaning:
+        case Meaning.RESOLVE:
+            return status.accepts_resolution()
+        case Meaning.WITHDRAW:
+            return status.accepts_withdrawal()
+        case _:
+            return False
 
 
 def waiting_for_people(messages_of: Callable[[str], list[ThreadMessage]],
@@ -145,7 +167,7 @@ def _unanswered(written: list[ThreadMessage], status: IncidentStatus) -> list[Th
     """
     return [message for message in written
             if not (message.meaning is not None
-                    and not status.accepts_what_was_asked(message.meaning))
+                    and not accepts_what_was_asked(status, message.meaning))
             and not (message.offer is not None and message.offer.expired)]
 
 

@@ -25,7 +25,7 @@ from argus_testkit import (
     the_answer_was,
     the_same_error_reached_the_caller,
 )
-from core.models import Actor, Alert, IncidentStatus
+from core.models import Alert, IncidentStatus
 from core.telemetry import (
     ARGUS_AGENT,
     ARGUS_INCIDENT_ID,
@@ -33,6 +33,7 @@ from core.telemetry import (
     ERROR_TYPE,
     GEN_AI_AGENT_NAME,
 )
+from incident_events import Actor
 from opentelemetry import baggage, trace
 from opentelemetry.trace import StatusCode
 from orchestrator.walk.state import IncidentState

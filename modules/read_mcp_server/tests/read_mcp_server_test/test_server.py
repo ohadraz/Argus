@@ -37,11 +37,10 @@ from argus_testkit import (
     the_answer_was,
 )
 from code_host import CodeHostReads, RepositoryUnreadable
-from core import Settings
 from core.embedding import Embedder
-from core.models import CodeSearch
 from core.vector_store import VectorSearch, VectorStoreUnreachable
 from deployment_platform import DeploymentPlatformReads, PlatformUnreachable
+from evidence_contract import EvidenceWindows
 from flag_provider import FlagProviderReads, FlagProviderUnavailable
 from log_source import LogSource, LogsUnavailable
 from mcp.client import Client
@@ -57,6 +56,7 @@ from read_mcp_server.rollouts import RolloutUnreadable
 from read_mcp_server.server import build_server
 from repository_index.building import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
+from target_repository import CodeSearch, RepositorySettings
 
 SEARCHING_BY_GREP_ALONE = CodeSearch.GREP
 SEARCHING_BOTH_WAYS = CodeSearch.BOTH
@@ -626,10 +626,10 @@ def _a_read_tier(mode: CodeSearch,
     return build_server(
         as_handed(ReadMcpEndpoint)(read_mcp_host="127.0.0.1",
                                    read_mcp_port=8090),
-        as_handed(Settings)(log_initial_lookback_minutes=5,
-                            log_initial_lookahead_minutes=5,
-                            log_max_window_minutes=60,
-                            metrics_window_minutes=120),
+        as_handed(EvidenceWindows)(log_initial_lookback_minutes=5,
+                                   log_initial_lookahead_minutes=5,
+                                   log_max_window_minutes=60,
+                                   metrics_window_minutes=120),
         logs if logs is not None else create_autospec(LogSource, instance=True),
         metrics if metrics is not None else create_autospec(MetricsSource, instance=True),
         flags if flags is not None else _a_flag_provider(),
@@ -638,7 +638,7 @@ def _a_read_tier(mode: CodeSearch,
         code if code is not None else _a_code_host(),
         register if register is not None else create_autospec(ServiceRegister,
                                                               instance=True),
-        as_handed(Settings)(service_source_paths="src", code_search=mode),
+        as_handed(RepositorySettings)(service_source_paths="src", code_search=mode),
         as_handed(IndexSettings)(repository_index_collection=DONT_CARE_COLLECTION,
                                  repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
                                  repository_index_max_lines=DONT_CARE_MAX_LINES,

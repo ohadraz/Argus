@@ -10,8 +10,9 @@ accepted answer's candidates are said is no part of the onset.
 
 from __future__ import annotations
 
-from core.models import Alert, Hypothesis
+from core.models import Alert
 from incident_events import HypothesisFormed, Narrator
+from investigation_contract import Hypothesis
 
 
 def undetermined_hypothesis(alert: Alert,

@@ -7,8 +7,8 @@ how much effort each earns is Argus's.
 
 from __future__ import annotations
 
+from agent_runtime import Reasoning
 from core import DeclaredSettings
-from core.models import Reasoning
 from pydantic import Field
 
 

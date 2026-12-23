@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
-from core.models import Circumstances, Hypothesis, ServiceDependency
+from evidence_contract import ServiceDependency
 from incident_events import (
     ActionRecommended,
     ActionRefused,
@@ -13,10 +13,12 @@ from incident_events import (
     nobody,
     publish,
 )
+from investigation_contract import Hypothesis
 from mitigation import why_nothing_was_proposed
 from mitigation_contract import (
     Action,
     Attempt,
+    Circumstances,
     Refusal,
     the_identity_of,
     the_kind,

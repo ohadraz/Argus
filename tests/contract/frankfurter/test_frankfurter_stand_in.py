@@ -31,11 +31,11 @@ from argus_testkit import (
     as_handed,
     attempting,
 )
-from core.models import PublishedRates, RatesUnavailable
 from exchange_rate_source.frankfurter import (
     FrankfurterSettings,
     rates_published_for,
 )
+from incident_cost import PublishedRates, RatesUnavailable
 
 # Where each half answers. The real one is the public service; the stand-in is
 # wherever Argus itself is configured to read rates from.

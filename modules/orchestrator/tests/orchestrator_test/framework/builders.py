@@ -6,27 +6,25 @@ from datetime import UTC, datetime, timedelta
 from typing import cast
 from unittest.mock import MagicMock
 
+from conversation_contract import Meaning, ThreadMessage, Weighing
 from core import new_id
-from core.models import (
-    Alert,
+from core.models import Alert, IncidentStatus, a_chat_message
+from evidence_contract import (
     ChangeEvent,
     ChangeKind,
+    Ownership,
+    PodPlacement,
+    RecordedPlacement,
+    ServiceDependency,
+)
+from incident_record.ending import EndedByAPerson
+from investigation_contract import (
     EstablishedOnset,
     Evidence,
     FailureMode,
     HowTheMinuteIsKnown,
     Hypothesis,
-    IncidentStatus,
-    Meaning,
-    Ownership,
-    PodPlacement,
-    RecordedPlacement,
-    ServiceDependency,
-    ThreadMessage,
-    Weighing,
-    a_chat_message,
 )
-from incident_record.ending import EndedByAPerson
 from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
     PIN_TO_ACCELERATOR,

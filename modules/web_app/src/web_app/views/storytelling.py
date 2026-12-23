@@ -23,17 +23,16 @@ from datetime import datetime
 from hashlib import sha256
 
 from core import UuidStr, to_iso, utc_now
-from core.models import (
-    Alert,
+from core.models import Alert, IncidentStatus
+from evidence_contract import (
     ChangeEvent,
     ChangeIdentity,
     FlagChange,
-    Incident,
-    IncidentStatus,
     as_a_change,
     the_identity_of_change,
 )
 from incident_events import ChangesRetrieved, IncidentEvent, StatusChanged
+from incident_record import Incident
 from narration import (
     BucketRow,
     FlagToggleRow,

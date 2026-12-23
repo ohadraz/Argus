@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Final
 
 from agent_runtime import Ask, ToolDefinition, Transcript
-from core.models import Meaning
+from conversation_contract import Meaning
 
 # The tool's name and its one field, named once. Both ends of the exchange use
 # them - the definition offered to the model, and `classifying` taking the call

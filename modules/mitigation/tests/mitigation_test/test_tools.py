@@ -39,8 +39,8 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import to_iso
-from core.models import ChangeEvent, FlagChange, FlagHistory
 from core.replay import CallType, Replay, ReplayEntry
+from evidence_contract import ChangeEvent, FlagChange, FlagHistory
 from mcp_transport import McpClient
 from mitigation.tools import (
     DeploymentsBetween,

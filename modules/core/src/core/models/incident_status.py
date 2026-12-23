@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from core.models.meaning import Meaning
-
 
 class IncidentStatus(StrEnum):
     # Argus has the alert and has committed to handling it, and nothing is
@@ -161,24 +159,3 @@ class IncidentStatus(StrEnum):
         asking the same question, and it is this one.
         """
         return not self.is_terminal()
-
-    def accepts_what_was_asked(self, meaning: Meaning) -> bool:
-        """Whether the ending a person's message asked for could still come of
-        it from here.
-
-        A message read as the incident being over asks `accepts_resolution`'s
-        question, one read as a request to stand down asks
-        `accepts_withdrawal`'s, and one that asks for no ending is accepted
-        nowhere. Here rather than at either caller, because the agent deciding
-        whether to offer and the walk deciding whether to wait on the offer
-        must give the same answer: an offer made where the walk would not wait
-        is a button pressed after Argus moved on, and a wait where nothing was
-        offered is five minutes spent on nobody.
-        """
-        match meaning:
-            case Meaning.RESOLVE:
-                return self.accepts_resolution()
-            case Meaning.WITHDRAW:
-                return self.accepts_withdrawal()
-            case _:
-                return False

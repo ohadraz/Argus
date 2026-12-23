@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from conversation_contract import Meaning, ThreadMessage, Weighing
 from core import new_id
-from core.models import Meaning, ThreadMessage, Weighing, a_chat_message
+from core.models import a_chat_message
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.

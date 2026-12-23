@@ -5,6 +5,7 @@ requires-python = ">=3.14"
 
 dependencies = [
     "argus-core",
+    "argus-incident_cost",
     "httpx2>=2.12",
 ]
 
@@ -18,6 +19,7 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-incident_cost = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-exchange_rate_source_double = { workspace = true }
 

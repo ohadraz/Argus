@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
-from core.models import RuleSeries, Unit
+from evidence_contract import RuleSeries, Unit
 from pydantic import BaseModel, ConfigDict, Field
 
 

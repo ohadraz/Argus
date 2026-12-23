@@ -15,17 +15,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from core.models import (
-    ChangeEvent,
-    ChannelReading,
-    CodeUse,
-    DeploymentComparison,
-    FileAsItRan,
-    FileRead,
-    OpenedPullRequest,
-    ServiceDependency,
-    ThreadMessage,
-)
+from conversation_contract import ThreadMessage
+from evidence_contract import ChangeEvent, DeploymentComparison, FileRead, ServiceDependency
+from fix_contract import CodeUse, FileAsItRan, OpenedPullRequest
+from investigation_contract import ChannelReading
 from mitigation_contract import ActionProgress, Refusal, Verdict
 from postmortem_contract import FirstTold, TimelineEntry
 from pydantic import BaseModel

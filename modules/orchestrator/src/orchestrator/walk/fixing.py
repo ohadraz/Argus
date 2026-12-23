@@ -8,15 +8,10 @@ from datetime import datetime
 from functools import partial
 
 from codefix_agent import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
+from conversation_contract import ThreadMessage
 from core import parse_iso, said_in_its_words, utc_now, was_lost
-from core.models import (
-    ChangeKind,
-    ClaimedFix,
-    FixOutcome,
-    OpenedPullRequest,
-    ProposedFix,
-    ThreadMessage,
-)
+from evidence_contract import ChangeKind
+from fix_contract import ClaimedFix, FixOutcome, OpenedPullRequest, ProposedFix
 from incident_events import FixAttempted, Narrator, Publisher, nobody
 from incident_record import IsStillWanted
 from mitigation_contract import WhatArgusDid

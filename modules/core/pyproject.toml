@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.14"
 
 # What every module gets by depending on the kernel at all - and no more than
-# that: the settings it is configured by and the models two modules both name.
+# that: the base its settings are declared on and the incident's own vocabulary.
 # No driver, no SDK, no server, not even the telemetry API - each lives in the
 # package that speaks it, taken by the modules that need it.
 dependencies = [

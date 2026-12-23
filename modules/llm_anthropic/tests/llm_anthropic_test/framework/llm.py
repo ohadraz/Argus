@@ -19,9 +19,9 @@ from __future__ import annotations
 from unittest.mock import MagicMock, Mock
 
 import anthropic
+from agent_runtime import ModelPolicy
 from anthropic.types import TextBlock
 from argus_testkit import as_handed
-from core.models import ModelPolicy
 from llm_anthropic import (
     END_TURN_STOP_REASON,
     MODEL,

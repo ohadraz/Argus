@@ -20,23 +20,12 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
+from conversation_contract import Meaning, Report, ReportChannel, Standing
 from core import new_id
-from core.models import (
-    DeploymentChanges,
-    FileRead,
-    FixOutcome,
-    IncidentStatus,
-    Meaning,
-    PodPlacement,
-    RecordedPlacement,
-    Reference,
-    Report,
-    ReportChannel,
-    RetrievalChannel,
-    Side,
-    Standing,
-)
+from core.models import IncidentStatus, Reference
 from core.stored import FIRST_SHAPE, SHIPPED, NewerShape, Shapes, Stored, Upcaster
+from evidence_contract import DeploymentChanges, FileRead, PodPlacement, RecordedPlacement, Side
+from fix_contract import FixOutcome
 from incident_events import (
     ActionRefused,
     CandidateSelected,
@@ -64,6 +53,7 @@ from incident_events import (
     parse_stored_event,
     the_escalations,
 )
+from investigation_contract import RetrievalChannel
 from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
     PIN_AUTOSCALER,

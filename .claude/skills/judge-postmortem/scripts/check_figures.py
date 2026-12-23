@@ -54,7 +54,7 @@ from pathlib import Path
 from statistics import median, median_high, median_low
 
 from anomaly import AnomalySettings, AnomalyThresholds, find_back_to_normal, find_onset
-from core.models import MetricBucket
+from evidence_contract import MetricBucket
 
 A_MINUTE = timedelta(minutes=1)
 AN_HOUR = timedelta(hours=1)

@@ -24,28 +24,26 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Final, NamedTuple, assert_never
 
+from conversation_contract import Meaning, Report
 from core import to_iso
-from core.models import (
+from core.models import IncidentStatus
+from evidence_contract import (
     RULE_READING_FIELD,
-    Actor,
     ChangeEvent,
     ChangeKind,
     DeploymentComparison,
-    FixOutcome,
     FlagChange,
-    IncidentStatus,
-    Meaning,
     PodPlacement,
     RecordedPlacement,
-    Report,
-    RetrievalChannel,
     RolloutAccount,
     flag_state_name,
 )
+from fix_contract import FixOutcome
 from incident_events import (
     ActionRecommended,
     ActionRefused,
     ActionTaken,
+    Actor,
     AgentInvoked,
     AlarmDisproven,
     AlertAcknowledged,
@@ -92,6 +90,7 @@ from incident_events import (
     VerdictReached,
     WithdrawalOffered,
 )
+from investigation_contract import RetrievalChannel
 from mitigation_contract import ActionType, Refusal, Verdict, whose_open_change, why_it_was_refused
 from pydantic import BaseModel, Field
 

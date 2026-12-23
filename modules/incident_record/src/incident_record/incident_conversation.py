@@ -20,7 +20,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol, assert_never
 
-from core.models import FailedSoFar, IncidentStatus, OfferedEnding, Reference, ThreadMessage
+from conversation_contract import FailedSoFar, OfferedEnding, ThreadMessage
+from core.models import IncidentStatus, Reference
 from incident_events import (
     MessageUnderstood,
     Offered,

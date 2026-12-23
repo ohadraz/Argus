@@ -24,7 +24,7 @@ from unittest.mock import Mock, call, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_same_error_reached_the_caller
-from core.models import ChangeEvent, ChangeKind, FlagChange
+from evidence_contract import ChangeEvent, ChangeKind, FlagChange
 from investigation_agent.retrieval import DeployHistory, FlagHistory, changes_from
 
 A_SERVICE = "kukibuki-service"

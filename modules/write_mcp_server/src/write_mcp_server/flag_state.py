@@ -27,7 +27,7 @@ from collections.abc import Iterable
 from datetime import datetime
 
 from core import parse_iso
-from core.models import FlagChange, flag_state_name
+from evidence_contract import FlagChange, flag_state_name
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
 from mitigation_contract import (
     ChangeFound,

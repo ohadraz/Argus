@@ -31,6 +31,7 @@ from agent_runtime import (
     Conversations,
     Ended,
     Exchange,
+    ModelPolicy,
     ModelRefused,
     OutOfTime,
     ToolCall,
@@ -48,21 +49,8 @@ from anomaly import (
     earliest_bucket_is_anomalous,
     has_a_reading_since,
 )
-from core import Settings, parse_iso, said_in_its_words, to_iso
-from core.models import (
-    Alert,
-    EstablishedOnset,
-    Evidence,
-    FailureMode,
-    Findings,
-    HowTheMinuteIsKnown,
-    Hypothesis,
+from conversation_contract import (
     Leads,
-    MetricBucket,
-    ModelPolicy,
-    Reading,
-    RecordedPlacement,
-    RetrievalChannel,
     Standing,
     ThreadMessage,
     Weighing,
@@ -70,6 +58,8 @@ from core.models import (
     no_leads,
     not_yet_shown,
 )
+from core import parse_iso, said_in_its_words, to_iso
+from core.models import Alert
 
 # `records_nothing` is aliased because `events` and `replay` each call their
 # no-op sink `nobody`, correctly and for the same reason - and this module
@@ -77,6 +67,7 @@ from core.models import (
 from core.replay import CallType, Recorder, Replay
 from core.replay import nobody as records_nothing
 from core.still_wanted import StillWanted, wanted_throughout
+from evidence_contract import EvidenceWindows, MetricBucket, RecordedPlacement
 from incident_events import (
     ChannelsUnread,
     MetricsRetrieved,
@@ -86,6 +77,16 @@ from incident_events import (
     RetrievalRequested,
     RetrievalUnanswered,
     nobody,
+)
+from investigation_contract import (
+    EstablishedOnset,
+    Evidence,
+    FailureMode,
+    Findings,
+    HowTheMinuteIsKnown,
+    Hypothesis,
+    Reading,
+    RetrievalChannel,
 )
 from mitigation_contract import Attempt
 from pydantic import ValidationError
@@ -284,7 +285,7 @@ def investigate(
     fetch_placements: PlacementFetcher,
     *,
     settings: InvestigationSettings,
-    windows: Settings,
+    windows: EvidenceWindows,
     model: str,
     thresholds: AnomalyThresholds,
     read_tier_tools: ReadTierTools,
@@ -350,7 +351,7 @@ def investigate(
 
     `windows` is how wide a channel's default window is and how wide any may
     be: the read tier serves the same windows, and both read them from the one
-    declaration (`core.Settings`).
+    declaration (`evidence_contract.EvidenceWindows`).
 
     `still_wanted` is asked before every turn, which is the one place a
     withdrawn incident can be noticed without discarding an answer already paid

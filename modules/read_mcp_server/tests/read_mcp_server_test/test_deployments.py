@@ -43,8 +43,8 @@ from code_host import (
     RepositoryUnreadable,
     SourceDifference,
 )
-from core.models import DeploymentChanges, DeploymentComparison
 from deployment_platform import DeploymentPlatformReads, DeploymentRecord
+from evidence_contract import DeploymentChanges, DeploymentComparison
 from read_mcp_server.deployments import (
     MOST_FILES_NAMED,
     MOST_PATCH_LINES_ALL_TOLD,

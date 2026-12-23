@@ -34,7 +34,8 @@ from __future__ import annotations
 from typing import Final
 
 from code_host import ChangedFile, CodeHostReads, Relation, SourceDifference
-from core.models import (
+from deployment_platform import DeploymentPlatformReads
+from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
     DeploymentComparison,
@@ -42,7 +43,6 @@ from core.models import (
     NoDiff,
     Side,
 )
-from deployment_platform import DeploymentPlatformReads
 
 from read_mcp_server.deploy_history import the_revisions_deployed
 

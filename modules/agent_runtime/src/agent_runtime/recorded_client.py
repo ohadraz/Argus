@@ -22,10 +22,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.models import DEFAULT_MAX_OUTPUT_TOKENS
 from core.replay import ADDED_KEY, CONTINUES_KEY, TRANSCRIPT_KEY, CallType, Replay
 
 from agent_runtime.client import LLMClient, ModelDidNotAnswer
+from agent_runtime.model_policy import DEFAULT_MAX_OUTPUT_TOKENS
 from agent_runtime.tool_definition import ToolDefinition
 from agent_runtime.transcript import Transcript
 from agent_runtime.turn import Turn

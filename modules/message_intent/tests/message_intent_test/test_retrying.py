@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from agent_runtime import ModelUnavailable, RequestRejected
 from argus_testkit import Scenario, the_answer_was
-from core.models import FailedSoFar
+from conversation_contract import FailedSoFar
 from core.stored import NewerShape, RowUnreadable
 from message_intent.retrying import (
     A_WAIT,

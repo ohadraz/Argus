@@ -20,10 +20,10 @@ from functools import partial
 
 import pytest
 from argus_testkit import Scenario, an_error_was_raised, as_handed, attempting, the_answer_was
-from core.models import PublishedRates, RatesUnavailable
 from exchange_rate_source import PublishedRatesRead
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
 from exchange_rate_source_double import HeldRate, HeldTable, InMemoryRates, RatesState
+from incident_cost import PublishedRates, RatesUnavailable
 
 from exchange_rate_source_test.framework.frankfurter_world import (
     frankfurter_holding,

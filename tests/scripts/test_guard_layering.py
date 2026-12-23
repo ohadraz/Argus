@@ -818,9 +818,9 @@ THE_KERNEL_S_BASE = ("from pydantic_settings import BaseSettings",
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("reading", "refused_on"), [
-    pytest.param(("from core import get_settings",
-                  "lease = get_settings().run_lease_seconds"), [1, 2],
-                 id="the-kernel-s-settings"),
+    pytest.param(("from postgres import connect_from_env",
+                  "holding = connect_from_env()"), [1, 2],
+                 id="a-connection-opened"),
     pytest.param(("from postgres import Connections, connect_from_env",
                   "def take(connections: Connections = connect_from_env) -> None: ..."), [1, 2],
                  id="a-connection-as-a-default"),
@@ -964,9 +964,9 @@ def test_a_root_may_read_the_environment(module: str) -> None:
     Scenario() \
         .given(sources := {
             module: _a_module_reading(
-                "from core import get_settings",
+                "from postgres import connect_from_env",
                 "from chat_platform.slack import SlackSettings",
-                "settings, slack = get_settings(), SlackSettings()"),
+                "connection, slack = connect_from_env(), SlackSettings()"),
             SLACK_S_ADAPTER: _a_module_reading(*SLACK_S_SETTINGS),
             "core.config": _a_module_reading(*THE_KERNEL_S_BASE)
         }) \
@@ -975,14 +975,14 @@ def test_a_root_may_read_the_environment(module: str) -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("module", ["core.config", "postgres.db", "postgres.migrations.env"])
+@pytest.mark.parametrize("module", ["postgres.__init__", "postgres.db", "postgres.migrations.env"])
 def test_where_a_reader_is_defined_it_may_name_itself(module: str) -> None:
-    # The kernel defines one reader and the database the other, and nothing
+    # The database defines the one reader there is and exports it, and nothing
     # hands Alembic's own entry script a parameter.
     Scenario() \
         .given(sources := {module: _a_module_reading(
-            "from core.config import get_settings",
-            "url = get_settings().database_url")}) \
+            "from postgres.db import connect_from_env",
+            "connection = connect_from_env()")}) \
         .when(lambda: the_environment_read_outside_a_root(sources)) \
         .then(_the_reads_refused_are_on_lines([]))
 
@@ -1005,7 +1005,7 @@ def test_a_module_named_like_a_root_is_not_one() -> None:
     # `apps` and beneath it, and not a package whose name merely begins so.
     Scenario() \
         .given(sources := {"appsy.web": _a_module_reading(
-            "from core import get_settings")}) \
+            "from postgres import connect_from_env")}) \
         .when(lambda: the_environment_read_outside_a_root(sources)) \
         .then(_the_reads_refused_are_on_lines([1]))
 
@@ -1849,19 +1849,19 @@ NOTHING_ARGUS_S: dict[str, tuple[frozenset[str], str]] = {}
 # A reason covering the record's two names.
 BOTH_NAMES_JUSTIFIED = {THE_DEPLOYMENT_PORT: {
     "DeploymentRecord": (frozenset(THE_VENDOR_S_KEYS), DONT_CARE_WHY)}}
-# The kernel's front door, the kernel module behind it, and an adapter of
-# another package that imports a type through the door.
-THE_KERNEL_S_DOOR = "core.models.__init__"
-THE_KERNEL_S_METRICS = "core.models.metrics"
+# The evidence contract's front door, the module of it behind that, and an adapter
+# of another package that imports a type through the door.
+THE_EVIDENCE_S_DOOR = "evidence_contract.__init__"
+THE_EVIDENCE_S_METRICS = "evidence_contract.metrics"
 THE_METRICS_ADAPTER = "metrics_source.prometheus_adapter"
-# A kernel record whose fields that adapter keys its own tables by.
-A_KERNEL_RECORD = ("class MetricBucket:",
-                   "    error_rate: float",
-                   "    p95_ms: float")
-AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM = ("from core.models import MetricBucket",
+# An evidence record whose fields that adapter keys its own tables by.
+AN_EVIDENCE_RECORD = ("class MetricBucket:",
+                      "    error_rate: float",
+                      "    p95_ms: float")
+AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM = ("from evidence_contract import MetricBucket",
                                         "QUERIES = {'error_rate': 'rate(x[1m])',",
                                         "           'p95_ms': 'quantile(y)'}")
-THE_KERNEL_RECORD_S_FIELDS = ["error_rate", "p95_ms"]
+THE_EVIDENCE_RECORD_S_FIELDS = ["error_rate", "p95_ms"]
 # Argo CD's operation phases, as a `Literal` carries them.
 THE_VENDOR_S_PHASES = "Literal['Running', 'Succeeded']"
 AN_ADAPTER_SAYING_THE_PHASES = ("RUNNING = 'Running'",
@@ -1958,20 +1958,20 @@ def test_a_module_level_constant_that_is_no_literal_is_no_type() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("door", "re_export", "the_adapter_s_import"), [
-    pytest.param(THE_KERNEL_S_DOOR,
-                 ("from core.models.metrics import MetricBucket as MetricBucket",),
-                 ("from core.models import MetricBucket",),
-                 id="the-kernel-s-front-door"),
-    pytest.param(THE_KERNEL_S_DOOR,
+    pytest.param(THE_EVIDENCE_S_DOOR,
+                 ("from evidence_contract.metrics import MetricBucket as MetricBucket",),
+                 ("from evidence_contract import MetricBucket",),
+                 id="another-package-s-front-door"),
+    pytest.param(THE_EVIDENCE_S_DOOR,
                  ("from .metrics import MetricBucket as MetricBucket",),
-                 ("from core.models import MetricBucket",),
+                 ("from evidence_contract import MetricBucket",),
                  id="a-front-door-importing-relatively"),
-    pytest.param(THE_KERNEL_S_DOOR,
-                 ("from core.models.metrics import MetricBucket as MetricBucket",),
-                 ("def read() -> None:", "    from core.models import MetricBucket"),
+    pytest.param(THE_EVIDENCE_S_DOOR,
+                 ("from evidence_contract.metrics import MetricBucket as MetricBucket",),
+                 ("def read() -> None:", "    from evidence_contract import MetricBucket"),
                  id="an-import-inside-a-function"),
     pytest.param("metrics_source.prometheus_units",
-                 ("from core.models.metrics import MetricBucket as MetricBucket",),
+                 ("from evidence_contract.metrics import MetricBucket as MetricBucket",),
                  ("from metrics_source.prometheus_units import MetricBucket",),
                  id="a-sibling-adapter-s-module")
 ])
@@ -1984,20 +1984,21 @@ def test_a_type_an_adapter_imports_through_a_re_export_is_held_where_it_is_decla
     Scenario() \
         .given(sources := {
             door: _a_module_reading(*re_export),
-            THE_KERNEL_S_METRICS: _a_module_reading(*A_KERNEL_RECORD),
+            THE_EVIDENCE_S_METRICS: _a_module_reading(*AN_EVIDENCE_RECORD),
             THE_METRICS_ADAPTER: _a_module_reading(*the_adapter_s_import,
                                                    *AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM[1:])
         }) \
         .when(lambda: the_port_types_shaped_like_their_vendor(
             sources, NOTHING_JUSTIFIED, NOTHING_ARGUS_S)) \
         .then(_these_types_are_reported(
-            [(THE_KERNEL_S_METRICS, "MetricBucket", "prometheus", THE_KERNEL_RECORD_S_FIELDS)]))
+            [(THE_EVIDENCE_S_METRICS, "MetricBucket", "prometheus", THE_EVIDENCE_RECORD_S_FIELDS)]))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("saying_them", "reported"), [
     pytest.param("metrics_source.prometheus_units",
-                 [(THE_KERNEL_S_METRICS, "MetricBucket", "prometheus", THE_KERNEL_RECORD_S_FIELDS)],
+                 [(THE_EVIDENCE_S_METRICS, "MetricBucket", "prometheus",
+                   THE_EVIDENCE_RECORD_S_FIELDS)],
                  id="a-sibling-of-the-vendor-s-in-its-package"),
     pytest.param("alerting_platform.prometheus_rules", [],
                  id="a-module-of-the-vendor-s-in-another-package")
@@ -2010,8 +2011,9 @@ def test_a_type_an_adapter_imports_is_held_to_its_vendor_s_wire_across_its_packa
     # more.
     Scenario() \
         .given(sources := {
-            THE_KERNEL_S_METRICS: _a_module_reading(*A_KERNEL_RECORD),
-            THE_METRICS_ADAPTER: _a_module_reading("from core.models.metrics import MetricBucket"),
+            THE_EVIDENCE_S_METRICS: _a_module_reading(*AN_EVIDENCE_RECORD),
+            THE_METRICS_ADAPTER: _a_module_reading(
+                "from evidence_contract.metrics import MetricBucket"),
             saying_them: _a_module_reading(*AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM[1:])
         }) \
         .when(lambda: the_port_types_shaped_like_their_vendor(
@@ -2044,11 +2046,11 @@ def test_a_type_an_adapter_declares_is_not_held(imported_from: str) -> None:
 
 @pytest.mark.unit
 def test_a_type_no_adapter_imports_outside_a_port_is_not_held() -> None:
-    # The kernel's record that no adapter reads nor builds carries no
+    # An evidence record that no adapter reads nor builds carries no
     # vendor's answers, whatever its words.
     Scenario() \
         .given(sources := {
-            THE_KERNEL_S_METRICS: _a_module_reading(*A_KERNEL_RECORD),
+            THE_EVIDENCE_S_METRICS: _a_module_reading(*AN_EVIDENCE_RECORD),
             THE_METRICS_ADAPTER: _a_module_reading(*AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM[1:])
         }) \
         .when(lambda: the_port_types_shaped_like_their_vendor(
@@ -2062,14 +2064,14 @@ def test_words_an_adapter_lists_as_argus_s_own_pass() -> None:
     # the vendor; listed, they are not its wire.
     Scenario() \
         .given(sources := {
-            THE_KERNEL_S_METRICS: _a_module_reading(*A_KERNEL_RECORD),
+            THE_EVIDENCE_S_METRICS: _a_module_reading(*AN_EVIDENCE_RECORD),
             THE_METRICS_ADAPTER: _a_module_reading(
-                "from core.models.metrics import MetricBucket",
+                "from evidence_contract.metrics import MetricBucket",
                 *AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM[1:])
         }) \
         .when(lambda: the_port_types_shaped_like_their_vendor(
             sources, NOTHING_JUSTIFIED,
-            {THE_METRICS_ADAPTER: (frozenset(THE_KERNEL_RECORD_S_FIELDS), DONT_CARE_WHY)})) \
+            {THE_METRICS_ADAPTER: (frozenset(THE_EVIDENCE_RECORD_S_FIELDS), DONT_CARE_WHY)})) \
         .then(_these_types_are_reported([]))
 
 
@@ -2409,15 +2411,15 @@ def test_a_word_listed_as_argus_s_that_its_adapter_no_longer_hands_to_code_is_st
         .given(sources := {THE_METRICS_ADAPTER: _a_module_reading(*adapter)}) \
         .when(lambda: the_stale_own_words(
             sources,
-            {THE_METRICS_ADAPTER: (frozenset(THE_KERNEL_RECORD_S_FIELDS), DONT_CARE_WHY)})) \
+            {THE_METRICS_ADAPTER: (frozenset(THE_EVIDENCE_RECORD_S_FIELDS), DONT_CARE_WHY)})) \
         .then(_these_allowances_are_stale(
-            [f"{THE_METRICS_ADAPTER}: {word}" for word in THE_KERNEL_RECORD_S_FIELDS]))
+            [f"{THE_METRICS_ADAPTER}: {word}" for word in THE_EVIDENCE_RECORD_S_FIELDS]))
 
 
 @pytest.mark.unit
 def test_a_word_listed_as_argus_s_for_an_adapter_that_is_not_there_is_stale() -> None:
     Scenario() \
-        .given(sources := {THE_KERNEL_S_METRICS: _a_module_reading(*A_KERNEL_RECORD)}) \
+        .given(sources := {THE_EVIDENCE_S_METRICS: _a_module_reading(*AN_EVIDENCE_RECORD)}) \
         .when(lambda: the_stale_own_words(
             sources, {THE_METRICS_ADAPTER: (frozenset({"error_rate"}), DONT_CARE_WHY)})) \
         .then(_these_allowances_are_stale([f"{THE_METRICS_ADAPTER}: error_rate"]))
@@ -2430,7 +2432,7 @@ def test_a_word_listed_as_argus_s_its_adapter_still_says_is_not_stale() -> None:
             *AN_ADAPTER_KEYING_ITS_TABLES_BY_THEM)}) \
         .when(lambda: the_stale_own_words(
             sources,
-            {THE_METRICS_ADAPTER: (frozenset(THE_KERNEL_RECORD_S_FIELDS), DONT_CARE_WHY)})) \
+            {THE_METRICS_ADAPTER: (frozenset(THE_EVIDENCE_RECORD_S_FIELDS), DONT_CARE_WHY)})) \
         .then(_these_allowances_are_stale([]))
 
 
@@ -2636,7 +2638,7 @@ def test_the_kernel_declaring_a_third_party_beyond_its_own_is_refused(
                   "    serve()"), [],
                  id="the-clock-first-after-the-docstring"),
     pytest.param(("def main() -> None:",
-                  "    settings = get_settings()",
+                  "    settings = RunSettings()",
                   "    the_clock()"), ["apps.web"],
                  id="something-before-the-clock"),
     pytest.param(("def main() -> None:",

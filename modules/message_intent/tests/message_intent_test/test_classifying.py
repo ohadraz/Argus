@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 from agent_runtime import ToolCall, Turn
 from argus_testkit import Kept, Scenario, the_answer_was
-from core.models import Meaning
+from conversation_contract import Meaning
 from message_intent.classifying import classify
 from message_intent.prompting import MEANING_FIELD, SUBMIT_TOOL_NAME
 

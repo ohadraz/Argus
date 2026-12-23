@@ -14,9 +14,10 @@ from datetime import timedelta
 from typing import Final, NamedTuple
 
 from agent_runtime import ToolCall, ToolDefinition
-from core import Settings, parse_iso, to_iso
-from core.models import Reading, RetrievalChannel
+from core import parse_iso, to_iso
+from evidence_contract import EvidenceWindows
 from incident_events import LogsRetrieved, Narrator, RetrievalRequested
+from investigation_contract import Reading, RetrievalChannel
 
 from investigation_agent.budget import InvestigationSettings
 from investigation_agent.retrieval import LogFetcher
@@ -75,7 +76,7 @@ def read_logs(call: ToolCall,
               already_read: Sequence[Reading],
               narrator: Narrator,
               settings: InvestigationSettings,
-              windows: Settings) -> Served:
+              windows: EvidenceWindows) -> Served:
     """The log lines for the window the model named, or the default one.
 
     The default starts before the onset because that is where a cause lands -

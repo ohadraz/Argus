@@ -30,7 +30,7 @@ import re
 from collections.abc import Mapping
 from typing import Final
 
-from core.models import RetrievalChannel
+from investigation_contract import RetrievalChannel
 from postmortem_contract import TimelineEntry
 
 from postmortem_writing.answer import (

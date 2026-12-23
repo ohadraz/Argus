@@ -20,10 +20,17 @@ in `llm_anthropic`'s suite, where a provider that reaches a vendor can be built.
 from __future__ import annotations
 
 import pytest
-from agent_runtime import LLMClient, ToolDefinition, Transcript, Turn, build_llm_client
+from agent_runtime import (
+    LLMClient,
+    ModelPolicy,
+    Reasoning,
+    ToolDefinition,
+    Transcript,
+    Turn,
+    build_llm_client,
+)
 from agent_runtime.recorded_client import RecordedLLMClient
 from argus_testkit import Assertion, Scenario
-from core.models import ModelPolicy, Reasoning
 from core.replay import Replay
 
 from agent_runtime_test.framework.llm import a_turn_that_said

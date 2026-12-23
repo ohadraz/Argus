@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from typing import Final, Protocol
 
 from agent_runtime import FlaggedClaim, LLMClient
-from core.models import labelled
+from conversation_contract import labelled
 from postmortem_contract import (
     ActionItem,
     ActionItemStatus,

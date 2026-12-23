@@ -1,13 +1,14 @@
 """The shared kernel: what every module in this workspace is allowed to know.
 
-Two surfaces, and the split is deliberate. `core.models` holds the types
-two modules both name - a contract kept inside one of the parties is one the
-other installs an agent to read. Asking a model something is
-`agent_runtime`'s. What is exported here is the rest: how a process is configured, which claim of
-a run it holds, how an id is minted and how a timestamp is spelled - the
-vocabulary every module uses and none of them owns, HTTP's way of carrying a
-credential among it. Reaching the database is `postgres`'s. How a day, a level,
-a span, an amount of money or a revision is said in words is narration's.
+Two surfaces, and the split is deliberate. `core.models` holds the incident's
+own vocabulary, which every context names - the alert, the status, the
+references. A type one context owns and others read is in that context's
+contract package. Asking a model something is `agent_runtime`'s. What is
+exported here is the rest: how a process is configured, which claim of a run it
+holds, how an id is minted and how a timestamp is spelled - the vocabulary every
+module uses and none of them owns, HTTP's way of carrying a credential among it.
+Reaching the database is `postgres`'s. How a day, a level, a span, an amount of
+money or a revision is said in words is narration's.
 
 Configuration is declared, not handed down. `DeclaredSettings` is the base every
 module declares the environment variables it owns on - in the package every
@@ -15,8 +16,7 @@ process reading them installs, once each - and a process's root builds each and
 hands it to the library that declared it. `AdapterSettings` is that base for a
 vendor's adapter: its address, its credential, the names in its catalogue. What
 the kernel declares itself is `TelemetrySettings`, where every process's
-signals go, and `Settings`, the target repository's and the evidence windows'
-settings, which no one package owns. None of it names a vendor.
+signals go. None of it names a vendor.
 
 `replay` is not flattened into this namespace: it is a coherent surface under
 its own name, and its `nobody` - "record no call" - reads as that only beside
@@ -24,13 +24,7 @@ it. A bare `nobody` in the kernel's namespace would say nothing.
 """
 
 from core.clock import Clock, the_clock_named_by
-from core.config import (
-    AdapterSettings,
-    DeclaredSettings,
-    Settings,
-    TelemetrySettings,
-    get_settings,
-)
+from core.config import AdapterSettings, DeclaredSettings, TelemetrySettings
 from core.failures import said_in_its_words, said_with_its_type, where_out_of_shape
 from core.fencing import RUN_LOST_SQLSTATE, Fence, Holding, RunLost, was_lost
 from core.http_credentials import AUTHORIZATION_HEADER, BASIC_SCHEME, BEARER_SCHEME
@@ -57,10 +51,8 @@ __all__ = [
     "Fence",
     "Holding",
     "RunLost",
-    "Settings",
     "TelemetrySettings",
     "UuidStr",
-    "get_settings",
     "in_real_time",
     "is_a_test_file",
     "new_id",

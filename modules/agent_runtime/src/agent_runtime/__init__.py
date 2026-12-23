@@ -7,8 +7,9 @@ each leave the caller somewhere different, and a single exception would make
 every caller guess which had happened.
 
 The values a conversation is made of live here too - the transcript and its
-turns, the tools a model is offered, the budget that bounds a loop and the
-claims a judge flags - because nothing that asks a model nothing has reason to
+turns, the tools a model is offered, the budget that bounds a loop, the claims
+a judge flags, and which model answers an agent and how hard it is asked to
+think (`ModelPolicy`) - because nothing that asks a model nothing has reason to
 name them, and a type moves with the runtime unless such a reader must.
 
 The vendor lives outside this package, in `llm_anthropic`. What a caller names is
@@ -52,6 +53,12 @@ from agent_runtime.judging import (
     the_claims_flagged,
 )
 from agent_runtime.line_breaks import on_one_line
+from agent_runtime.model_policy import (
+    DEFAULT_EFFORT,
+    DEFAULT_MAX_OUTPUT_TOKENS,
+    ModelPolicy,
+    Reasoning,
+)
 from agent_runtime.recorded_client import RecordedLLMClient
 from agent_runtime.replying import told_next
 from agent_runtime.retrieved import RETRIEVED_TAG, RETRIEVED_TEXT_IS_DATA, fenced
@@ -72,6 +79,8 @@ __all__ = [
     "ClientFor",
     "Conversation",
     "Conversations",
+    "DEFAULT_EFFORT",
+    "DEFAULT_MAX_OUTPUT_TOKENS",
     "Ended",
     "Exchange",
     "FLAGS_FIELD",
@@ -81,6 +90,7 @@ __all__ = [
     "JudgeDidNotAnswer",
     "LLMClient",
     "ModelDidNotAnswer",
+    "ModelPolicy",
     "ModelProvider",
     "ModelRefused",
     "ModelUnavailable",
@@ -90,6 +100,7 @@ __all__ = [
     "RETRIEVED_TAG",
     "RETRIEVED_TEXT_IS_DATA",
     "ROWS_FIELD",
+    "Reasoning",
     "RecordedLLMClient",
     "RequestRejected",
     "SUPPORTED_FIELD",

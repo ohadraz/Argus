@@ -18,7 +18,8 @@ from typing import NamedTuple
 
 from agent_runtime import ToolCall, ToolResult, fenced
 from core import said_in_its_words
-from core.models import DeploymentChanges, Reading
+from evidence_contract import DeploymentChanges
+from investigation_contract import Reading
 
 
 class DeploymentRead(NamedTuple):

@@ -22,13 +22,15 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
+from conversation_contract import Meaning, Offer, ThreadMessage
 from core import new_id
-from core.models import IncidentStatus, Meaning, Offer, Reference, ThreadMessage
+from core.models import IncidentStatus, Reference
 from incident_events import OfferExpired
 from incident_record.ending import EndedByAPerson
 from incident_record.waiting import (
     HOW_LONG_A_PERSON_IS_WAITED_FOR,
     WaitForPeople,
+    accepts_what_was_asked,
     waiting_for_people,
 )
 
@@ -351,6 +353,34 @@ def test_carrying_on_without_an_answer_is_logged(caplog: pytest.LogCaptureFixtur
                                     "offers not confirmed in time", values={"offers": 1}))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(("meaning", "status", "accepted"), [
+    (Meaning.RESOLVE, IncidentStatus.MITIGATED, True),
+    (Meaning.RESOLVE, IncidentStatus.RESOLVED, False),
+    (Meaning.WITHDRAW, IncidentStatus.FIXING, True),
+    (Meaning.WITHDRAW, IncidentStatus.MITIGATED, False),
+    (Meaning.QUESTION, IncidentStatus.INVESTIGATING, False),
+    (Meaning.INFORMATION, IncidentStatus.INVESTIGATING, False),
+    (Meaning.OTHER, IncidentStatus.INVESTIGATING, False)
+])
+def test_what_a_person_asked_for_is_accepted_only_where_its_ending_still_is(
+        meaning: Meaning, status: IncidentStatus, *, accepted: bool) -> None:
+    # A message that asks for an ending asks the question that ending asks of
+    # the status - a resolution's of a mitigated incident gets a yes, a
+    # withdrawal's a no - and one that asks for no ending is accepted nowhere,
+    # so nothing is ever offered for it or waited on.
+    Scenario() \
+        .given(
+            status
+        ) \
+        .when(
+            lambda: accepts_what_was_asked(status, meaning)
+        ) \
+        .then(
+            _it_is_accepted(expected=accepted)
+        )
+
+
 def _a_wait(messages_of: Callable[[str], list[ThreadMessage]],
             clock: AClock,
             happened: list[object],
@@ -417,6 +447,19 @@ def _withdrawal_offered_on(incident_id: str, message: Reference, at: datetime) -
     return _understood(incident_id, message, Meaning.WITHDRAW, at).model_copy(update={
         "offer": Offer(ending=IncidentStatus.WITHDRAWN)
     })
+
+
+def _it_is_accepted(*, expected: bool) -> Assertion[bool]:
+    def assertion(accepts: object) -> bool:
+        if accepts is not expected:
+            raise AssertionError(
+                f"Expected what was asked {'' if expected else 'not '}to be accepted, "
+                f"got [{accepts!r}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _it_waited(clock: AClock) -> Assertion[object]:

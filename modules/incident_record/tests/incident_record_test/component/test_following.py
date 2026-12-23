@@ -13,8 +13,8 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, calling
 from core import utc_now
-from core.models import Actor, Alert
-from incident_events import AgentInvoked
+from core.models import Alert
+from incident_events import Actor, AgentInvoked
 from incident_record.following import has_passed, place_for
 from incident_record.repository import events, incidents
 from postgres import connect_from_env

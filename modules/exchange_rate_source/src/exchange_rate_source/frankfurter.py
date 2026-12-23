@@ -24,7 +24,7 @@ from typing import Any, Final
 
 import httpx2
 from core import AdapterSettings
-from core.models import PublishedRates, RatesUnavailable
+from incident_cost import PublishedRates, RatesUnavailable
 
 
 class FrankfurterSettings(AdapterSettings):

@@ -28,7 +28,8 @@ from agent_runtime import (
     ToolCall,
     Turn,
 )
-from core.models import Evidence, Standing
+from conversation_contract import Standing
+from investigation_contract import Evidence
 
 METRICS_TOOL = "get_metrics"
 LOGS_TOOL = "get_logs"

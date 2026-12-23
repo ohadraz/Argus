@@ -31,31 +31,27 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from codefix_agent.proposing import FixDeclined, FixNotAnswered, FixNotProposed, FixStopped
+from conversation_contract import Leads, ThreadMessage, no_leads
 from core import RunLost
-from core.models import (
-    Alert,
-    ChangeEvent,
-    ChangeKind,
+from core.models import Alert, IncidentStatus
+from core.still_wanted import StillWanted, wanted_throughout
+from core.stored import NewerShape
+from evidence_contract import ChangeEvent, ChangeKind
+from fix_contract import (
     ClaimedFix,
     ClaimFix,
     CodeUse,
     FileAsItRan,
     FixClaimed,
     FixOutcome,
-    Hypothesis,
-    IncidentStatus,
-    Leads,
     OpenedPullRequest,
     ProposedFix,
-    ThreadMessage,
     claimed_as_asked,
-    no_leads,
     nothing_claimed,
 )
-from core.still_wanted import StillWanted, wanted_throughout
-from core.stored import NewerShape
 from incident_events import FixAttempted, IncidentEvent
 from incident_record import IsStillWanted
+from investigation_contract import Hypothesis
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatArgusDid
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.fixing import codefix_node, route_after_codefix

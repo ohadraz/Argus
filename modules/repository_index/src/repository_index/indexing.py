@@ -33,7 +33,7 @@ from uuid import UUID
 # callers have always reached for it and the seam did not move when its
 # definition did - it was lifted once a second corpus wanted the same model.
 from core.embedding import Embedder, Fits
-from core.source_scope import belongs_to_the_service
+from target_repository import belongs_to_the_service
 
 from repository_index.chunking import Chunk, chunks_of, the_text_embedded
 

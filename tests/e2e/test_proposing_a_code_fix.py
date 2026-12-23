@@ -40,11 +40,12 @@ import httpx2
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
-from core import get_settings
-from core.models import FixOutcome, IncidentStatus
+from core.models import IncidentStatus
+from fix_contract import FixOutcome
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_events import FixAttempted
 from incident_record.repository import events
+from target_repository import RepositorySettings
 
 from tests.e2e.framework.argus import (
     DATABASE_URL,
@@ -181,7 +182,7 @@ def _it_is_a_draft_onto_the_deployed_branch() -> Assertion[httpx2.Response]:
             raise AssertionError("Code-Fix named no pull request to look for.")
 
         held = _the_proposal_numbered(proposal.number) or {}
-        deployed = get_settings().deployed_branch
+        deployed = RepositorySettings().deployed_branch
 
         if not held.get("draft"):
             raise AssertionError(

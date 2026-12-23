@@ -24,10 +24,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from agent_runtime import Ask, ToolCall, Turn
+from agent_runtime import Ask, ModelPolicy, Reasoning, ToolCall, Turn
 from argus_testkit import Assertion, Kept, Scenario, all_of, the_answer_was
 from core import to_iso
-from core.models import ModelPolicy, Reasoning
 from message_intent.answering import (
     ANSWER_FIELD,
     ANSWER_TOOL_NAME,

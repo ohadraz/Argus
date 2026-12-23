@@ -26,13 +26,16 @@ members = [
     "argus-code-host-double",
     "argus-codefix-agent",
     "argus-communication",
+    "argus-conversation-contract",
     "argus-core",
     "argus-deployment-platform",
     "argus-embedder-double",
     "argus-embedding-fastembed",
+    "argus-evidence-contract",
     "argus-exchange-rate-source",
     "argus-exchange-rate-source-double",
     "argus-executive-synopsis",
+    "argus-fix-contract",
     "argus-flag-provider",
     "argus-flag-provider-double",
     "argus-github-double",
@@ -42,6 +45,7 @@ members = [
     "argus-incident-memory",
     "argus-incident-record",
     "argus-investigation-agent",
+    "argus-investigation-contract",
     "argus-llm-anthropic",
     "argus-log-source",
     "argus-log-source-double",
@@ -74,6 +78,7 @@ members = [
     "argus-service-register",
     "argus-service-register-double",
     "argus-slack-double",
+    "argus-target-repository",
     "argus-target-service-double",
     "argus-telemetry",
     "argus-unleash-double",
@@ -229,6 +234,7 @@ version = "0.1.0"
 source = { editable = "modules/alerting_platform" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
     { name = "httpx2" },
     { name = "pydantic" },
 ]
@@ -242,6 +248,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "httpx2" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
@@ -258,13 +265,13 @@ version = "0.1.0"
 source = { editable = "test_support/alerting_platform_double" }
 dependencies = [
     { name = "argus-alerting-platform" },
-    { name = "argus-core" },
+    { name = "argus-evidence-contract" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "argus-alerting-platform", editable = "modules/alerting_platform" },
-    { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
 ]
 
 [[package]]
@@ -273,6 +280,7 @@ version = "0.1.0"
 source = { editable = "modules/anomaly" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
 ]
 
 [package.dev-dependencies]
@@ -281,7 +289,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "argus-core", editable = "modules/core" }]
+requires-dist = [
+    { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+]
 
 [package.metadata.requires-dev]
 dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
@@ -323,6 +334,7 @@ indexer = [
     { name = "argus-code-host" },
     { name = "argus-embedding-fastembed" },
     { name = "argus-repository-index" },
+    { name = "argus-target-repository" },
     { name = "argus-vector-store-qdrant" },
 ]
 intent-reader = [
@@ -336,6 +348,7 @@ read-mcp = [
     { name = "argus-code-host" },
     { name = "argus-deployment-platform" },
     { name = "argus-embedding-fastembed" },
+    { name = "argus-evidence-contract" },
     { name = "argus-flag-provider" },
     { name = "argus-log-source" },
     { name = "argus-mcp-transport" },
@@ -343,6 +356,7 @@ read-mcp = [
     { name = "argus-read-mcp-server" },
     { name = "argus-repository-index" },
     { name = "argus-service-register" },
+    { name = "argus-target-repository" },
     { name = "argus-vector-store-qdrant" },
 ]
 relay = [
@@ -360,6 +374,7 @@ web = [
     { name = "argus-code-host" },
     { name = "argus-oncall-source" },
     { name = "argus-push-source" },
+    { name = "argus-target-repository" },
     { name = "argus-web-app" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -368,6 +383,7 @@ worker = [
     { name = "argus-anomaly" },
     { name = "argus-codefix-agent" },
     { name = "argus-embedding-fastembed" },
+    { name = "argus-evidence-contract" },
     { name = "argus-exchange-rate-source" },
     { name = "argus-executive-synopsis" },
     { name = "argus-incident-cost" },
@@ -384,6 +400,7 @@ worker = [
     { name = "argus-postmortem-writing" },
     { name = "argus-read-mcp-client" },
     { name = "argus-revenue-source" },
+    { name = "argus-target-repository" },
     { name = "argus-vector-store-qdrant" },
     { name = "argus-write-mcp-client" },
     { name = "langgraph-checkpoint-postgres" },
@@ -427,6 +444,8 @@ requires-dist = [
     { name = "argus-embedding-fastembed", marker = "extra == 'indexer'", editable = "modules/embedding_fastembed" },
     { name = "argus-embedding-fastembed", marker = "extra == 'read-mcp'", editable = "modules/embedding_fastembed" },
     { name = "argus-embedding-fastembed", marker = "extra == 'worker'", editable = "modules/embedding_fastembed" },
+    { name = "argus-evidence-contract", marker = "extra == 'read-mcp'", editable = "modules/evidence_contract" },
+    { name = "argus-evidence-contract", marker = "extra == 'worker'", editable = "modules/evidence_contract" },
     { name = "argus-exchange-rate-source", marker = "extra == 'worker'", editable = "modules/exchange_rate_source" },
     { name = "argus-executive-synopsis", marker = "extra == 'worker'", editable = "modules/executive_synopsis" },
     { name = "argus-flag-provider", marker = "extra == 'read-mcp'", editable = "modules/flag_provider" },
@@ -462,6 +481,10 @@ requires-dist = [
     { name = "argus-repository-index", marker = "extra == 'read-mcp'", editable = "modules/repository_index" },
     { name = "argus-revenue-source", marker = "extra == 'worker'", editable = "modules/revenue_source" },
     { name = "argus-service-register", marker = "extra == 'read-mcp'", editable = "modules/service_register" },
+    { name = "argus-target-repository", marker = "extra == 'indexer'", editable = "modules/target_repository" },
+    { name = "argus-target-repository", marker = "extra == 'read-mcp'", editable = "modules/target_repository" },
+    { name = "argus-target-repository", marker = "extra == 'web'", editable = "modules/target_repository" },
+    { name = "argus-target-repository", marker = "extra == 'worker'", editable = "modules/target_repository" },
     { name = "argus-telemetry", editable = "modules/telemetry" },
     { name = "argus-vector-store-qdrant", marker = "extra == 'deliverer'", editable = "modules/vector_store_qdrant" },
     { name = "argus-vector-store-qdrant", marker = "extra == 'indexer'", editable = "modules/vector_store_qdrant" },
@@ -599,6 +622,8 @@ version = "0.1.0"
 source = { editable = "modules/code_host" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-fix-contract" },
     { name = "httpx2" },
 ]
 
@@ -613,6 +638,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "httpx2" },
 ]
 
@@ -630,13 +657,15 @@ version = "0.1.0"
 source = { editable = "test_support/code_host_double" }
 dependencies = [
     { name = "argus-code-host" },
-    { name = "argus-core" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-fix-contract" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "argus-code-host", editable = "modules/code_host" },
-    { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
 ]
 
 [[package]]
@@ -645,10 +674,14 @@ version = "0.1.0"
 source = { editable = "modules/codefix_agent" }
 dependencies = [
     { name = "argus-agent-runtime" },
+    { name = "argus-conversation-contract" },
     { name = "argus-core" },
+    { name = "argus-fix-contract" },
+    { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "argus-narration" },
     { name = "argus-read-mcp-client" },
+    { name = "argus-target-repository" },
     { name = "argus-write-mcp-client" },
 ]
 
@@ -660,10 +693,14 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-read-mcp-client", editable = "modules/read_mcp_client" },
+    { name = "argus-target-repository", editable = "modules/target_repository" },
     { name = "argus-write-mcp-client", editable = "modules/write_mcp_client" },
 ]
 
@@ -686,6 +723,10 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-conversation-contract" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-fix-contract" },
+    { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "argus-postgres-testkit" },
     { name = "argus-postmortem-contract" },
@@ -707,6 +748,10 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
@@ -714,6 +759,29 @@ dev = [
     { name = "httpx2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
+
+[[package]]
+name = "argus-conversation-contract"
+version = "0.1.0"
+source = { editable = "modules/conversation_contract" }
+dependencies = [
+    { name = "argus-core" },
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-core", editable = "modules/core" },
+    { name = "pydantic", specifier = ">=2.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
 
 [[package]]
 name = "argus-core"
@@ -744,6 +812,7 @@ version = "0.1.0"
 source = { editable = "modules/deployment_platform" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
     { name = "argus-http-applying" },
     { name = "argus-mitigation-contract" },
     { name = "httpx2" },
@@ -760,6 +829,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-http-applying", editable = "modules/http_applying" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "httpx2" },
@@ -810,11 +880,35 @@ dev = [
 ]
 
 [[package]]
+name = "argus-evidence-contract"
+version = "0.1.0"
+source = { editable = "modules/evidence_contract" }
+dependencies = [
+    { name = "argus-core" },
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-core", editable = "modules/core" },
+    { name = "pydantic", specifier = ">=2.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+
+[[package]]
 name = "argus-exchange-rate-source"
 version = "0.1.0"
 source = { editable = "modules/exchange_rate_source" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-incident-cost" },
     { name = "httpx2" },
 ]
 
@@ -827,6 +921,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "httpx2", specifier = ">=2.12" },
 ]
 
@@ -841,14 +936,14 @@ name = "argus-exchange-rate-source-double"
 version = "0.1.0"
 source = { editable = "test_support/exchange_rate_source_double" }
 dependencies = [
-    { name = "argus-core" },
     { name = "argus-exchange-rate-source" },
+    { name = "argus-incident-cost" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "argus-core", editable = "modules/core" },
     { name = "argus-exchange-rate-source", editable = "modules/exchange_rate_source" },
+    { name = "argus-incident-cost", editable = "modules/incident_cost" },
 ]
 
 [[package]]
@@ -857,7 +952,6 @@ version = "0.1.0"
 source = { editable = "modules/executive_synopsis" }
 dependencies = [
     { name = "argus-agent-runtime" },
-    { name = "argus-core" },
     { name = "argus-incident-cost" },
     { name = "argus-postmortem-contract" },
     { name = "argus-postmortem-writing" },
@@ -867,17 +961,39 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-fix-contract" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
-    { name = "argus-core", editable = "modules/core" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "argus-postmortem-writing", editable = "modules/postmortem_writing" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
+]
+
+[[package]]
+name = "argus-fix-contract"
+version = "0.1.0"
+source = { editable = "modules/fix_contract" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.0" }]
 
 [package.metadata.requires-dev]
 dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
@@ -888,6 +1004,7 @@ version = "0.1.0"
 source = { editable = "modules/flag_provider" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
     { name = "argus-http-applying" },
     { name = "argus-mitigation-contract" },
     { name = "httpx2" },
@@ -906,6 +1023,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-http-applying", editable = "modules/http_applying" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "httpx2" },
@@ -927,6 +1045,7 @@ version = "0.1.0"
 source = { editable = "test_support/flag_provider_double" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
     { name = "argus-flag-provider" },
     { name = "argus-mitigation-contract" },
 ]
@@ -934,6 +1053,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-flag-provider", editable = "modules/flag_provider" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
 ]
@@ -996,7 +1116,11 @@ name = "argus-incident-events"
 version = "0.1.0"
 source = { editable = "modules/incident_events" }
 dependencies = [
+    { name = "argus-conversation-contract" },
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-fix-contract" },
+    { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "pydantic" },
 ]
@@ -1008,7 +1132,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
@@ -1022,6 +1150,7 @@ version = "0.1.0"
 source = { editable = "modules/incident_memory" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "argus-postgres" },
     { name = "psycopg", extra = ["binary"] },
@@ -1038,6 +1167,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-postgres", editable = "modules/postgres" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.1" },
@@ -1056,8 +1186,12 @@ name = "argus-incident-record"
 version = "0.1.0"
 source = { editable = "modules/incident_record" }
 dependencies = [
+    { name = "argus-conversation-contract" },
     { name = "argus-core" },
+    { name = "argus-fix-contract" },
+    { name = "argus-incident-cost" },
     { name = "argus-incident-events" },
+    { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "argus-postgres" },
     { name = "argus-postmortem-contract" },
@@ -1069,14 +1203,19 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-evidence-contract" },
     { name = "argus-postgres-testkit" },
     { name = "opentelemetry-sdk" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
+    { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-postgres", editable = "modules/postgres" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
@@ -1088,6 +1227,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "opentelemetry-sdk", specifier = ">=1.45" },
 ]
@@ -1099,8 +1239,11 @@ source = { editable = "modules/investigation_agent" }
 dependencies = [
     { name = "argus-agent-runtime" },
     { name = "argus-anomaly" },
+    { name = "argus-conversation-contract" },
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
     { name = "argus-incident-events" },
+    { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "argus-narration" },
     { name = "argus-read-mcp-client" },
@@ -1115,11 +1258,41 @@ dev = [
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-anomaly", editable = "modules/anomaly" },
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-read-mcp-client", editable = "modules/read_mcp_client" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+
+[[package]]
+name = "argus-investigation-contract"
+version = "0.1.0"
+source = { editable = "modules/investigation_contract" }
+dependencies = [
+    { name = "argus-conversation-contract" },
+    { name = "argus-core" },
+    { name = "argus-evidence-contract" },
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
+    { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "pydantic", specifier = ">=2.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -1239,6 +1412,7 @@ version = "0.1.0"
 source = { editable = "modules/message_intent" }
 dependencies = [
     { name = "argus-agent-runtime" },
+    { name = "argus-conversation-contract" },
     { name = "argus-core" },
     { name = "argus-incident-events" },
     { name = "argus-incident-record" },
@@ -1254,6 +1428,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
     { name = "argus-incident-record", editable = "modules/incident_record" },
@@ -1270,6 +1445,7 @@ version = "0.1.0"
 source = { editable = "modules/metrics_source" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
     { name = "httpx2" },
 ]
 
@@ -1282,6 +1458,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "httpx2" },
 ]
 
@@ -1297,12 +1474,14 @@ version = "0.1.0"
 source = { editable = "test_support/metrics_source_double" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
     { name = "argus-metrics-source" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-metrics-source", editable = "modules/metrics_source" },
 ]
 
@@ -1313,7 +1492,9 @@ source = { editable = "modules/mitigation" }
 dependencies = [
     { name = "argus-anomaly" },
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
     { name = "argus-incident-events" },
+    { name = "argus-investigation-contract" },
     { name = "argus-mcp-transport" },
     { name = "argus-mitigation-contract" },
     { name = "argus-write-mcp-client" },
@@ -1328,7 +1509,9 @@ dev = [
 requires-dist = [
     { name = "argus-anomaly", editable = "modules/anomaly" },
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mcp-transport", editable = "modules/mcp_transport" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-write-mcp-client", editable = "modules/write_mcp_client" },
@@ -1343,6 +1526,8 @@ version = "0.1.0"
 source = { editable = "modules/mitigation_contract" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-investigation-contract" },
     { name = "pydantic" },
 ]
 
@@ -1354,6 +1539,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
 
@@ -1366,22 +1553,22 @@ version = "0.1.0"
 source = { editable = "test_support/model_provider_double" }
 dependencies = [
     { name = "argus-agent-runtime" },
-    { name = "argus-core" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
-    { name = "argus-core", editable = "modules/core" },
-]
+requires-dist = [{ name = "argus-agent-runtime", editable = "modules/agent_runtime" }]
 
 [[package]]
 name = "argus-narration"
 version = "0.1.0"
 source = { editable = "modules/narration" }
 dependencies = [
+    { name = "argus-conversation-contract" },
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-fix-contract" },
     { name = "argus-incident-events" },
+    { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "argus-postmortem-contract" },
     { name = "pydantic" },
@@ -1395,8 +1582,12 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "pydantic", specifier = ">=2.0" },
@@ -1466,14 +1657,18 @@ dependencies = [
     { name = "argus-agent-runtime" },
     { name = "argus-anomaly" },
     { name = "argus-codefix-agent" },
+    { name = "argus-conversation-contract" },
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
     { name = "argus-exchange-rate-source" },
     { name = "argus-executive-synopsis" },
+    { name = "argus-fix-contract" },
     { name = "argus-incident-cost" },
     { name = "argus-incident-events" },
     { name = "argus-incident-memory" },
     { name = "argus-incident-record" },
     { name = "argus-investigation-agent" },
+    { name = "argus-investigation-contract" },
     { name = "argus-mcp-transport" },
     { name = "argus-mitigation" },
     { name = "argus-mitigation-contract" },
@@ -1504,14 +1699,18 @@ requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-anomaly", editable = "modules/anomaly" },
     { name = "argus-codefix-agent", editable = "modules/codefix_agent" },
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-exchange-rate-source", editable = "modules/exchange_rate_source" },
     { name = "argus-executive-synopsis", editable = "modules/executive_synopsis" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
     { name = "argus-incident-memory", editable = "modules/incident_memory" },
     { name = "argus-incident-record", editable = "modules/incident_record" },
     { name = "argus-investigation-agent", editable = "modules/investigation_agent" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mcp-transport", editable = "modules/mcp_transport" },
     { name = "argus-mitigation", editable = "modules/mitigation" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
@@ -1656,7 +1855,11 @@ name = "argus-postmortem-contract"
 version = "0.1.0"
 source = { editable = "modules/postmortem_contract" }
 dependencies = [
+    { name = "argus-conversation-contract" },
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-fix-contract" },
+    { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "pydantic" },
 ]
@@ -1668,7 +1871,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
@@ -1682,7 +1889,10 @@ version = "0.1.0"
 source = { editable = "modules/postmortem_rendering" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-fix-contract" },
     { name = "argus-incident-events" },
+    { name = "argus-investigation-contract" },
     { name = "argus-narration" },
     { name = "argus-postmortem-contract" },
     { name = "fpdf2" },
@@ -1692,6 +1902,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-conversation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "pypdf" },
 ]
@@ -1699,7 +1910,10 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
     { name = "fpdf2", specifier = ">=2.8" },
@@ -1709,6 +1923,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "pypdf", specifier = ">=6.0" },
 ]
@@ -1720,9 +1935,13 @@ source = { editable = "modules/postmortem_writing" }
 dependencies = [
     { name = "argus-agent-runtime" },
     { name = "argus-anomaly" },
+    { name = "argus-conversation-contract" },
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-fix-contract" },
     { name = "argus-incident-cost" },
     { name = "argus-incident-events" },
+    { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "argus-narration" },
     { name = "argus-postmortem-contract" },
@@ -1737,9 +1956,13 @@ dev = [
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
     { name = "argus-anomaly", editable = "modules/anomaly" },
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
@@ -1788,7 +2011,8 @@ version = "0.1.0"
 source = { editable = "modules/read_mcp_client" }
 dependencies = [
     { name = "argus-agent-runtime" },
-    { name = "argus-core" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-fix-contract" },
     { name = "argus-mcp-transport" },
 ]
 
@@ -1797,6 +2021,7 @@ dev = [
     { name = "argus-apps", extra = ["read-mcp"] },
     { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
+    { name = "argus-core" },
     { name = "argus-postgres-testkit" },
     { name = "mcp-types" },
     { name = "uvicorn", extra = ["standard"] },
@@ -1805,7 +2030,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
-    { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-mcp-transport", editable = "modules/mcp_transport" },
 ]
 
@@ -1814,6 +2040,7 @@ dev = [
     { name = "argus-apps", extras = ["read-mcp"], editable = "modules/apps" },
     { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-core", editable = "modules/core" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "mcp-types", specifier = ">=2.3.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
@@ -1828,6 +2055,8 @@ dependencies = [
     { name = "argus-code-host" },
     { name = "argus-core" },
     { name = "argus-deployment-platform" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-fix-contract" },
     { name = "argus-flag-provider" },
     { name = "argus-log-source" },
     { name = "argus-mcp-transport" },
@@ -1835,6 +2064,7 @@ dependencies = [
     { name = "argus-postgres" },
     { name = "argus-repository-index" },
     { name = "argus-service-register" },
+    { name = "argus-target-repository" },
     { name = "mcp" },
 ]
 
@@ -1850,6 +2080,8 @@ requires-dist = [
     { name = "argus-code-host", editable = "modules/code_host" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-deployment-platform", editable = "modules/deployment_platform" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-flag-provider", editable = "modules/flag_provider" },
     { name = "argus-log-source", editable = "modules/log_source" },
     { name = "argus-mcp-transport", editable = "modules/mcp_transport" },
@@ -1857,6 +2089,7 @@ requires-dist = [
     { name = "argus-postgres", editable = "modules/postgres" },
     { name = "argus-repository-index", editable = "modules/repository_index" },
     { name = "argus-service-register", editable = "modules/service_register" },
+    { name = "argus-target-repository", editable = "modules/target_repository" },
     { name = "mcp", specifier = ">=2.3.0" },
 ]
 
@@ -1874,6 +2107,7 @@ dependencies = [
     { name = "argus-code-host" },
     { name = "argus-core" },
     { name = "argus-postgres" },
+    { name = "argus-target-repository" },
 ]
 
 [package.dev-dependencies]
@@ -1888,6 +2122,7 @@ requires-dist = [
     { name = "argus-code-host", editable = "modules/code_host" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-postgres", editable = "modules/postgres" },
+    { name = "argus-target-repository", editable = "modules/target_repository" },
 ]
 
 [package.metadata.requires-dev]
@@ -1941,6 +2176,7 @@ version = "0.1.0"
 source = { editable = "modules/service_register" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
     { name = "httpx2" },
 ]
 
@@ -1953,6 +2189,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "httpx2" },
 ]
 
@@ -1967,13 +2204,13 @@ name = "argus-service-register-double"
 version = "0.1.0"
 source = { editable = "test_support/service_register_double" }
 dependencies = [
-    { name = "argus-core" },
+    { name = "argus-evidence-contract" },
     { name = "argus-service-register" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-service-register", editable = "modules/service_register" },
 ]
 
@@ -1993,6 +2230,29 @@ requires-dist = [
     { name = "python-multipart", specifier = ">=0.0.9" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
+
+[[package]]
+name = "argus-target-repository"
+version = "0.1.0"
+source = { editable = "modules/target_repository" }
+dependencies = [
+    { name = "argus-core" },
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "argus-argus-testkit" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argus-core", editable = "modules/core" },
+    { name = "pydantic", specifier = ">=2.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
 
 [[package]]
 name = "argus-target-service-double"
@@ -2108,9 +2368,12 @@ source = { editable = "modules/web_app" }
 dependencies = [
     { name = "argus-alert-source" },
     { name = "argus-chat-platform" },
+    { name = "argus-conversation-contract" },
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
     { name = "argus-incident-events" },
     { name = "argus-incident-record" },
+    { name = "argus-investigation-contract" },
     { name = "argus-mitigation-contract" },
     { name = "argus-narration" },
     { name = "argus-oncall-source" },
@@ -2119,6 +2382,7 @@ dependencies = [
     { name = "argus-postmortem-rendering" },
     { name = "argus-push-source" },
     { name = "argus-repository-index" },
+    { name = "argus-target-repository" },
     { name = "fastapi" },
     { name = "jinja2" },
     { name = "markupsafe" },
@@ -2130,6 +2394,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-fix-contract" },
     { name = "argus-postgres", extra = ["migrations"] },
     { name = "argus-postgres-testkit" },
     { name = "html5lib" },
@@ -2142,9 +2407,12 @@ dev = [
 requires-dist = [
     { name = "argus-alert-source", editable = "modules/alert_source" },
     { name = "argus-chat-platform", editable = "modules/chat_platform" },
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
     { name = "argus-incident-record", editable = "modules/incident_record" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-oncall-source", editable = "modules/oncall_source" },
@@ -2153,6 +2421,7 @@ requires-dist = [
     { name = "argus-postmortem-rendering", editable = "modules/postmortem_rendering" },
     { name = "argus-push-source", editable = "modules/push_source" },
     { name = "argus-repository-index", editable = "modules/repository_index" },
+    { name = "argus-target-repository", editable = "modules/target_repository" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "markupsafe", specifier = ">=3.0" },
@@ -2164,6 +2433,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-postgres", extras = ["migrations"], editable = "modules/postgres" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "html5lib", specifier = ">=1.1" },
@@ -2271,6 +2541,8 @@ version = "0.1.0"
 source = { editable = "modules/write_mcp_client" }
 dependencies = [
     { name = "argus-core" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-fix-contract" },
     { name = "argus-mcp-transport" },
     { name = "argus-mitigation-contract" },
 ]
@@ -2288,6 +2560,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-core", editable = "modules/core" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-mcp-transport", editable = "modules/mcp_transport" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
 ]
@@ -2312,6 +2586,8 @@ dependencies = [
     { name = "argus-code-host" },
     { name = "argus-core" },
     { name = "argus-deployment-platform" },
+    { name = "argus-evidence-contract" },
+    { name = "argus-fix-contract" },
     { name = "argus-flag-provider" },
     { name = "argus-incident-record" },
     { name = "argus-mcp-transport" },
@@ -2333,6 +2609,8 @@ requires-dist = [
     { name = "argus-code-host", editable = "modules/code_host" },
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-deployment-platform", editable = "modules/deployment_platform" },
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-flag-provider", editable = "modules/flag_provider" },
     { name = "argus-incident-record", editable = "modules/incident_record" },
     { name = "argus-mcp-transport", editable = "modules/mcp_transport" },

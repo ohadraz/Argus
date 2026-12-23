@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from core.models import ChangeEvent
+from evidence_contract import ChangeEvent
 
 
 class ChangeSourceUnavailable(Exception):

@@ -11,7 +11,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
 
-from core.models import MetricBucket, RuleSeries, SeriesQuery, Unit
+from evidence_contract import MetricBucket, RuleSeries, SeriesQuery, Unit
 
 
 class MetricsSource(Protocol):

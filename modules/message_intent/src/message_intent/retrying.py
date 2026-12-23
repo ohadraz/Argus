@@ -36,7 +36,7 @@ from datetime import datetime, timedelta
 from typing import Final
 
 from agent_runtime import ModelUnavailable, RequestRejected
-from core.models import FailedSoFar
+from conversation_contract import FailedSoFar
 from core.stored import NewerShape
 
 # How long a message that failed waits before it is tried again.

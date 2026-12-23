@@ -14,19 +14,19 @@ from datetime import datetime, timedelta
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import parse_iso, to_iso
-from core.models import (
+from evidence_contract import (
     ChangeEvent,
     ChangeKind,
-    ChannelReading,
     DeploymentChanges,
     FileRead,
-    OpenedPullRequest,
     Ownership,
     ServiceDependency,
     Side,
     Unit,
 )
+from fix_contract import OpenedPullRequest
 from incident_events import CandidateSelected
+from investigation_contract import ChannelReading
 from mitigation_contract import ActionProgress, Refusal, Verdict, why_it_was_refused
 from narration import A_PERSON
 from postmortem_contract import (

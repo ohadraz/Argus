@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 from argus_testkit import Scenario, calling, the_answer_was
-from core.models import PublishedRates
+from incident_cost import PublishedRates
 from incident_record import rates_cache_on
 from postgres import connect_from_env
 

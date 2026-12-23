@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Final
 
 from agent_runtime import AsksUntilAnswered, LLMClient, Turn, ask_until_answered, the_call
-from core.models import Meaning
+from conversation_contract import Meaning
 
 from message_intent.prompting import (
     MEANING_FIELD,

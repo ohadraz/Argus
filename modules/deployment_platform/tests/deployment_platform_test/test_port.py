@@ -31,7 +31,6 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
-from core.models import PodPlacement, RolloutProgress
 from deployment_platform import (
     THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
     DeploymentPlatformError,
@@ -50,6 +49,7 @@ from deployment_platform.argocd.server import (
     MarkedObject,
     SyncOperations,
 )
+from evidence_contract import PodPlacement, RolloutProgress
 from mitigation_contract import (
     AcceleratorPinRestored,
     AutoscalingRestored,

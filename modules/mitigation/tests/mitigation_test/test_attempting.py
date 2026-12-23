@@ -45,19 +45,20 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost, utc_now
-from core.models import Actor, Hypothesis
 from core.replay import CallType, Replay, ReplayEntry
 from core.replay import nobody as records_nothing
 from core.still_wanted import wanted_throughout
 from incident_events import (
     ActionRefused,
     ActionTaken,
+    Actor,
     IncidentEvent,
     PlatformUnavailable,
     Publisher,
     VerdictReached,
     nobody,
 )
+from investigation_contract import Hypothesis
 from mitigation import (
     AttemptAnswer,
     AttemptFor,

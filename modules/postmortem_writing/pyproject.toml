@@ -9,6 +9,10 @@ dependencies = [
     "argus-agent_runtime",
     "argus-anomaly",
     "argus-core",
+    "argus-conversation_contract",
+    "argus-evidence_contract",
+    "argus-fix_contract",
+    "argus-investigation_contract",
     "argus-mitigation_contract",
     "argus-incident_events",
     "argus-postmortem_contract",
@@ -30,6 +34,10 @@ dev = [
 argus-agent_runtime = { workspace = true }
 argus-anomaly = { workspace = true }
 argus-core = { workspace = true }
+argus-conversation_contract = { workspace = true }
+argus-evidence_contract = { workspace = true }
+argus-fix_contract = { workspace = true }
+argus-investigation_contract = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 argus-incident_events = { workspace = true }
 argus-postmortem_contract = { workspace = true }

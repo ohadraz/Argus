@@ -14,10 +14,10 @@ from typing import Final
 
 from alerting_platform.grafana import Grafana, GrafanaSettings
 from code_host.github import GitHubReads, GitHubReadSettings
-from core import TelemetrySettings, get_settings, the_clock
-from core.models import MetricBucket, RuleSeries
+from core import TelemetrySettings, the_clock
 from deployment_platform.argocd import ArgoCdReads, ArgoCdReadSettings
 from embedding_fastembed import an_embedder
+from evidence_contract import EvidenceWindows, MetricBucket, RuleSeries
 from flag_provider.unleash import UnleashFrontend, UnleashFrontendSettings
 from log_source.target_service import TargetServiceLogSettings, target_service_logs
 from mcp_transport import ReadMcpEndpoint
@@ -28,6 +28,7 @@ from postgres import DatabaseSettings, open_pool
 from read_mcp_server.server import build_server
 from repository_index.building import IndexSettings
 from service_register.target_service import TargetServiceRegister, TargetServiceRegisterSettings
+from target_repository import RepositorySettings
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
 from vector_store_qdrant import SearchOpenedOnFirstUse
@@ -69,7 +70,7 @@ def main() -> None:
     """
 
     the_clock()
-    settings = get_settings()
+    repository = RepositorySettings()
 
     with (
         start_telemetry(TelemetrySettings(), _SERVICE,
@@ -80,9 +81,8 @@ def main() -> None:
 
         build_server(
             ReadMcpEndpoint(),
-            # The kernel's settings serve twice: as the windows a read derives
-            # and is bounded by, and as the repository the tier reads.
-            settings,
+            # The windows a read derives and is bounded by.
+            EvidenceWindows(),
             # The service's logs, built here for the same reason and handed on
             # as their port, so no tool names the address they are read from.
             target_service_logs(TargetServiceLogSettings()),
@@ -104,7 +104,8 @@ def main() -> None:
             # handed on as its port - holding no credential, since a register of
             # what calls what has none to give.
             TargetServiceRegister(TargetServiceRegisterSettings()),
-            settings,
+            # The repository the tier reads, and which ways of searching it.
+            repository,
             index,
             # The store's reading side, handed on as the port, which can only
             # search. It opens on first use, so a tier that never searches by
@@ -112,7 +113,7 @@ def main() -> None:
             # The collection is the one named for the recipe the index is built
             # with, which the catch-up loop works out from the same settings.
             SearchOpenedOnFirstUse(QdrantSettings().qdrant_url,
-                                   index.collection(settings.service_source_paths)),
+                                   index.collection(repository.service_source_paths)),
             # The model a question is embedded with, handed on as the port - the
             # one the index was built with. It loads on first use, so a tier that
             # never searches by meaning loads no model.

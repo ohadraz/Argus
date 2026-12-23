@@ -53,7 +53,7 @@ from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from typing import Final, NoReturn, final
 
-from core.models import ServiceDependency
+from evidence_contract import ServiceDependency
 from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
     PIN_AUTOSCALER,

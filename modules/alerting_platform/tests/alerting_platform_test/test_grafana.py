@@ -89,7 +89,7 @@ from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
-from core.models import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
+from evidence_contract import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
 
 from alerting_platform_test.framework import FIRING, NO_DATA
 

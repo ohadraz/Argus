@@ -13,22 +13,20 @@ from collections.abc import Callable
 from typing import NamedTuple
 from unittest.mock import Mock, create_autospec
 
-from agent_runtime import Conversation, Conversations, ToolDefinition
+from agent_runtime import Conversation, Conversations, ModelPolicy, ToolDefinition
 from argus_testkit import dont_care_sleep, raising, returning
-from core import Settings, new_id
-from core.models import (
-    Alert,
-    ChangeEvent,
-    EstablishedOnset,
-    Leads,
-    MetricBucket,
-    ModelPolicy,
-    PodPlacement,
-    ServiceDependency,
-    no_leads,
-)
+from conversation_contract import Leads, no_leads
+from core import new_id
+from core.models import Alert
 from core.replay import Recorder
 from core.still_wanted import StillWanted, wanted_throughout
+from evidence_contract import (
+    ChangeEvent,
+    EvidenceWindows,
+    MetricBucket,
+    PodPlacement,
+    ServiceDependency,
+)
 from incident_events import Publisher, nobody
 from investigation_agent import Findings, Reading, investigate
 from investigation_agent.budget import Budget, InvestigationSettings
@@ -43,6 +41,7 @@ from investigation_agent.retrieval import (
     RolloutFetcher,
 )
 from investigation_agent.tools.offer import ReadTierTools
+from investigation_contract import EstablishedOnset
 from mitigation_contract import Attempt
 
 from investigation_agent_test.framework.builders.budget import a_budget
@@ -76,7 +75,7 @@ class Investigation(NamedTuple):
                     already_read: list[Reading] | None = None,
                     publisher: Publisher = nobody,
                     settings: InvestigationSettings | None = None,
-                    windows: Settings | None = None,
+                    windows: EvidenceWindows | None = None,
                     model: str = SOME_MODEL,
                     conversations: Conversations | None = None,
                     still_wanted: StillWanted = wanted_throughout,

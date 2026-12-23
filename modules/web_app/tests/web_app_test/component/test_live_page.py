@@ -15,14 +15,9 @@ import psycopg
 import pytest
 from argus_testkit import Scenario, all_of, calling
 from core import utc_now
-from core.models import (
-    Alert,
-    FailureMode,
-    FixOutcome,
-    IncidentStatus,
-    MetricBucket,
-    RuleReading,
-)
+from core.models import Alert, IncidentStatus
+from evidence_contract import MetricBucket, RuleReading
+from fix_contract import FixOutcome
 from incident_events import (
     AlertAcknowledged,
     FixAttempted,
@@ -33,6 +28,7 @@ from incident_events import (
     OnsetDetected,
 )
 from incident_record.repository import events, incidents
+from investigation_contract import FailureMode
 from postgres import connect_from_env
 
 from web_app_test.framework.assertions import (

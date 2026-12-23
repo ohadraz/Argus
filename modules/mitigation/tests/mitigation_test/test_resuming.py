@@ -32,11 +32,12 @@ from argus_testkit import (
     calling,
 )
 from core import RunLost, utc_now
-from core.models import Actor, AlarmClaim, Hypothesis
+from core.models import AlarmClaim
 from core.replay import Recorder, Replay, ReplayEntry
 from core.replay import nobody as records_nothing
 from core.still_wanted import StillWanted
-from incident_events import ActionTaken, IncidentEvent, MitigationResumed, Publisher, nobody
+from incident_events import ActionTaken, Actor, IncidentEvent, MitigationResumed, Publisher, nobody
+from investigation_contract import Hypothesis
 from mitigation import (
     AttemptAnswer,
     AttemptFor,

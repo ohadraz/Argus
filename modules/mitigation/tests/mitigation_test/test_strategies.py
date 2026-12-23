@@ -13,19 +13,17 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario
-from core.models import (
+from evidence_contract import (
     ChangeEvent,
     ChangeKind,
-    Circumstances,
     DeploymentChanges,
-    FailureMode,
     FileRead,
     FlagChange,
-    Hypothesis,
     PodPlacement,
     RecordedPlacement,
     Side,
 )
+from investigation_contract import FailureMode, Hypothesis
 from mitigation import (
     Action,
     MitigationStrategy,
@@ -44,6 +42,7 @@ from mitigation_contract import (
     REVERT_FEATURE_FLAG,
     ROLL_BACK_DEPLOYMENT,
     ActionType,
+    Circumstances,
     DiscardCacheEntries,
     PinToAccelerator,
     Refusal,

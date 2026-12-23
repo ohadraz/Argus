@@ -38,16 +38,16 @@ from argocd_double import (
 )
 from argus_testkit.assertions import Assertion, all_of, the_answer_was
 from argus_testkit.scenario import Scenario, calling
-from core import get_settings, parse_iso
-from core.models import (
+from core import parse_iso
+from evidence_contract import (
     ChangeEvent,
-    CodeOutsideThePatch,
-    CodeUse,
+    EvidenceWindows,
     MetricBucket,
     PodPlacement,
     RuleLine,
     RuleReading,
 )
+from fix_contract import CodeOutsideThePatch, CodeUse
 from mcp_transport import ReadMcpEndpoint
 from read_mcp_client import ReadTier, read_mcp
 
@@ -640,7 +640,7 @@ def _a_window_anchored_on(onset: str) -> tuple[str, str]:
     Back by the configured lookback, which is what has to contain the cause;
     forward by the lookahead, which contains the symptoms already seen.
     """
-    settings = get_settings()
+    settings = EvidenceWindows()
     onset_minute = parse_iso(onset)
 
     return (
@@ -657,7 +657,7 @@ def _error_rate_above(threshold: float) -> Callable[[MetricBucket], bool]:
 
 
 def _an_alert_time_within_window_after(onset: datetime) -> str:
-    settings = get_settings()
+    settings = EvidenceWindows()
 
     return an_iso_minute(onset + timedelta(minutes=settings.log_initial_lookback_minutes // 2))
 

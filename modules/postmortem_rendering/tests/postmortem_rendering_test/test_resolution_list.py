@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import OpenedPullRequest
+from fix_contract import OpenedPullRequest
 from mitigation_contract import Refusal
 from postmortem_contract import NOT_JUDGED, ResolutionStep
 from postmortem_rendering.resolution import ReportedResolution

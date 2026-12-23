@@ -20,7 +20,7 @@ import psycopg
 from anomaly import has_recovered_since
 from argus_testkit import Assertion, eventually
 from core import AUTHORIZATION_HEADER
-from core.models import MetricBucket
+from evidence_contract import MetricBucket
 from flag_provider.unleash import UnleashSettings
 
 from tests.e2e.framework.argus import REQUEST_TIMEOUT_SECONDS, TARGET_SERVICE_BASE_URL

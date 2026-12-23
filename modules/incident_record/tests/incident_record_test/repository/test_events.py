@@ -28,9 +28,10 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import Fence, utc_now
-from core.models import Actor, Alert, RetrievalChannel
+from core.models import Alert
 from core.stored import SHIPPED, NewerShape, RowUnreadable, Shapes, Stored
 from incident_events import (
+    Actor,
     AgentInvoked,
     IncidentEvent,
     LogsRetrieved,
@@ -40,6 +41,7 @@ from incident_events import (
 )
 from incident_record import within_step
 from incident_record.repository import events, incidents, runs
+from investigation_contract import RetrievalChannel
 from postgres import connect_from_env
 
 from incident_record_test.framework import (

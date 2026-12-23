@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from core.models import PublishedRates
+from incident_cost import PublishedRates
 from postgres import UnitOfWork
 from postgres.driver import driver_of
 

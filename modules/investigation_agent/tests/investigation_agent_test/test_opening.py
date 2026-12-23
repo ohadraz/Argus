@@ -14,23 +14,12 @@ from datetime import timedelta
 import pytest
 from agent_runtime import RETRIEVED_TAG, fenced
 from argus_testkit import Assertion, Scenario, all_of
+from conversation_contract import Standing, ThreadMessage, Weighing
 from core import parse_iso, to_iso, to_iso_minute
-from core.models import (
-    AlarmClaim,
-    EstablishedOnset,
-    HowTheMinuteIsKnown,
-    MetricBucket,
-    PodPlacement,
-    Reading,
-    RecordedPlacement,
-    RetrievalChannel,
-    RuleReading,
-    Standing,
-    ThreadMessage,
-    Weighing,
-    WorseWhen,
-)
+from core.models import AlarmClaim
+from evidence_contract import MetricBucket, PodPlacement, RecordedPlacement, RuleReading, WorseWhen
 from investigation_agent.opening import the_opening_message
+from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown, Reading, RetrievalChannel
 from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
     PIN_AUTOSCALER,

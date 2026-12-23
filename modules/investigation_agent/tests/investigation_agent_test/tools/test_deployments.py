@@ -33,7 +33,7 @@ import pytest
 from agent_runtime import RETRIEVED_TAG, ToolCall, fenced
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import new_id
-from core.models import DeploymentChanges, DeploymentComparison, FileRead, Side
+from evidence_contract import DeploymentChanges, DeploymentComparison, FileRead, Side
 from incident_events import DeploymentChangesRead, IncidentEvent, Narrator
 from investigation_agent.retrieval import DeploymentDiffFetcher
 from investigation_agent.tools.deployments import (

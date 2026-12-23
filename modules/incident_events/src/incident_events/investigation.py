@@ -9,21 +9,19 @@ from __future__ import annotations
 
 from typing import Any, ClassVar, Literal
 
+from conversation_contract import Standing
 from core import UuidStr
-from core.models import (
+from core.models import Reference
+from evidence_contract import (
     ChangeEvent,
     DeploymentComparison,
-    Evidence,
-    FailureMode,
     FileRead,
     MetricBucket,
-    Reference,
-    RetrievalChannel,
     RolloutAccount,
     ServiceDependency,
     Side,
-    Standing,
 )
+from investigation_contract import Evidence, FailureMode, RetrievalChannel
 from pydantic import model_validator
 
 from incident_events.event import Event

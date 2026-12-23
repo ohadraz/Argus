@@ -10,9 +10,9 @@ from functools import partial
 from typing import Any, Final, Protocol
 
 from core import parse_iso, said_in_its_words, was_lost
-from core.models import Actor
 from incident_events import (
     ActionTaken,
+    Actor,
     AgentInvoked,
     MitigationResumed,
     publish,

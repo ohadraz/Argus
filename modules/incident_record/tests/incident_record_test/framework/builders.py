@@ -9,25 +9,15 @@ from decimal import Decimal
 from typing import TypedDict, Unpack
 
 import psycopg
+from conversation_contract import Meaning, Standing, ThreadMessage, Weighing
 from core import utc_now
-from core.models import (
-    NOTIFICATION_KEY,
-    Alert,
-    ChangeEvent,
-    ChangeKind,
-    ChannelReading,
-    Meaning,
-    OpenedPullRequest,
-    Reference,
-    RevisionSource,
-    Standing,
-    ThreadMessage,
-    Weighing,
-    a_chat_message,
-)
+from core.models import NOTIFICATION_KEY, Alert, Reference, a_chat_message
+from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
+from fix_contract import OpenedPullRequest
 from incident_events import MessageUnderstood
 from incident_record import ingest_a_message
 from incident_record.repository import incidents
+from investigation_contract import ChannelReading
 from postgres import connect_from_env
 from postmortem_contract import (
     ActionItem,

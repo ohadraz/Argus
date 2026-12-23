@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core.models import OpenedPullRequest
+from fix_contract import OpenedPullRequest
 from postmortem_contract import ActionItemType, Lessons
 from postmortem_writing.answer import (
     SubmittedFactor,

@@ -35,8 +35,8 @@ from codefix_agent.tools import (
     SEARCH_BY_MEANING_TOOL,
     SEARCH_TOOL,
 )
-from core.models import CodeSearch
 from llm_anthropic import to_tool
+from target_repository import CodeSearch
 
 from tests.framework.read_tier import what_the_read_tier_offers
 

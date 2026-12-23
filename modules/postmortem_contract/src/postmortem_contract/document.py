@@ -22,8 +22,10 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
+from conversation_contract import Weighing
 from core import UuidStr
-from core.models import ChannelReading, OpenedPullRequest, Weighing
+from fix_contract import OpenedPullRequest
+from investigation_contract import ChannelReading
 from pydantic import BaseModel
 
 from postmortem_contract.sections import (

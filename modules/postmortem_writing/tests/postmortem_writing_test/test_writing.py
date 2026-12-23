@@ -35,18 +35,11 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from agent_runtime import FlaggedClaim, LLMClient
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
+from conversation_contract import Standing, Weighing
 from core import to_iso
-from core.models import (
-    ChangeEvent,
-    ChangeKind,
-    ChannelReading,
-    CodeUse,
-    FailureMode,
-    FileAsItRan,
-    OpenedPullRequest,
-    Standing,
-    Weighing,
-)
+from evidence_contract import ChangeEvent, ChangeKind
+from fix_contract import CodeUse, FileAsItRan, OpenedPullRequest
+from investigation_contract import ChannelReading, FailureMode
 from mitigation_contract import Verdict
 from postmortem_contract import (
     ActionItem,

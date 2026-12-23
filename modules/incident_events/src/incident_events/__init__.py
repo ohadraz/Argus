@@ -8,13 +8,15 @@ an account that could change the outcome would be a participant.
 
 Each event is its own type rather than a `kind` with a bag of fields, because a
 reader has to be able to hold one and know what it is holding. `kind` is on
-each of them all the same - it is what a stored row is read back by.
+each of them all the same - it is what a stored row is read back by. Which part
+of Argus did the thing a line accounts for is `Actor`.
 
 The events are kept per context - lifecycle, investigation, mitigation, fix,
 write-up, memory, conversation - none knowing another, and assembled into one
 union in `stream`. A caller names this package and nothing under it.
 """
 
+from incident_events.actor import Actor
 from incident_events.conversation import (
     CommunicationFailed,
     MessageUnderstood,
@@ -84,6 +86,7 @@ __all__ = [
     "ActionRecommended",
     "ActionRefused",
     "ActionTaken",
+    "Actor",
     "AgentInvoked",
     "AlarmDisproven",
     "AlertAcknowledged",

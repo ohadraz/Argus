@@ -13,7 +13,7 @@ from anomaly.departing import (
     signals_judged_in,
 )
 from argus_testkit import Assertion, Scenario, the_answer_was
-from core.models import MetricBucket
+from evidence_contract import MetricBucket
 
 from anomaly_test.framework.anomaly import (
     CALM_ERROR_RATE,

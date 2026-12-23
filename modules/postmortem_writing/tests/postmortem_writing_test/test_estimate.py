@@ -15,7 +15,7 @@ from math import isclose
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
-from core.models import MetricBucket, RuleLine, RuleReading, WorseWhen
+from evidence_contract import MetricBucket, RuleLine, RuleReading, WorseWhen
 from postmortem_writing.estimate import (
     DemandLevels,
     ErrorRates,

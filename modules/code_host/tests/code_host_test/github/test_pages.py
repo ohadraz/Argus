@@ -16,7 +16,7 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from code_host.github.pages import where_to_read
-from core.models import RevisionSource
+from evidence_contract import RevisionSource
 
 SOME_REVISION = "7c3ca00c7528df68d533f6e87acd4f23a55ab342"
 

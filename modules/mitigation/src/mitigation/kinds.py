@@ -24,8 +24,8 @@ from functools import partial
 from typing import Any, NamedTuple, Protocol, assert_never
 
 from core import said_in_its_words, was_lost
-from core.models import flag_state_name
 from core.replay import Replay, receipted
+from evidence_contract import flag_state_name
 from mitigation_contract import (
     AcceleratorPinUndo,
     AutoscalerUndo,

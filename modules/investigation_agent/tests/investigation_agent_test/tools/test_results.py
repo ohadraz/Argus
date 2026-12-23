@@ -13,7 +13,6 @@ from __future__ import annotations
 import pytest
 from agent_runtime import RETRIEVED_TAG, ToolCall, fenced
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import Reading, RetrievalChannel
 from investigation_agent.tools.results import (
     Served,
     Unanswered,
@@ -21,6 +20,7 @@ from investigation_agent.tools.results import (
     could_not_be_read,
     served,
 )
+from investigation_contract import Reading, RetrievalChannel
 
 DONT_CARE_CALL = ToolCall(id="toolu_dont_care", name="dont_care_tool", arguments={})
 DONT_CARE_READING = Reading(channel=RetrievalChannel.LOGS)

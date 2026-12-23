@@ -14,8 +14,9 @@ from argus_testkit import (
     calling,
 )
 from core import utc_now
-from core.models import Alert, ClaimedFix, ProposedFix
+from core.models import Alert
 from core.stored import FIX_CLAIM, NewerShape, Shapes, Stored
+from fix_contract import ClaimedFix, ProposedFix
 from incident_record.repository import fix_claims
 from postgres import connect_from_env
 

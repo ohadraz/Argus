@@ -32,7 +32,8 @@ from code_host.github.pull_requests import (
     TITLE_FIELD,
 )
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
-from core.models import OpenedPullRequest, RevisionSource
+from evidence_contract import RevisionSource
+from fix_contract import OpenedPullRequest
 
 from code_host_test.framework.settings import some_repository_settings, some_settings
 

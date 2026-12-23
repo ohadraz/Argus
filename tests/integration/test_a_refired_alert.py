@@ -53,7 +53,7 @@ from apps.web import the_app_for
 from argus_testkit import Assertion, Scenario, all_of
 from chat_platform.slack import SlackSettings
 from code_host.github import GitHubRepositorySettings
-from core import get_settings, utc_now
+from core import utc_now
 from core.models import NOTIFICATION_KEY, IncidentStatus
 from fastapi.testclient import TestClient
 from incident_record.repository import incidents, references
@@ -62,6 +62,7 @@ from oncall_source.pagerduty_settings import PagerDutyDeliverySettings
 from oncall_source.platform import OnCallPlatform, ResolvedByAPerson
 from postgres import DatabaseSettings, connect_from_env
 from push_source.github import GitHubPushSettings
+from target_repository import RepositorySettings
 from web_app.app import oncall_platform_of
 
 from tests.framework.grafana import (
@@ -75,7 +76,7 @@ from tests.framework.grafana import (
 )
 
 # The web process's application, as its root builds it.
-app = the_app_for(get_settings(),
+app = the_app_for(RepositorySettings(),
                   database=DatabaseSettings(),
                   repository=GitHubRepositorySettings(),
                   pushes=GitHubPushSettings(),

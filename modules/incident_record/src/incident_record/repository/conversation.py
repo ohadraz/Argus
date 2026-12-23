@@ -16,17 +16,16 @@ from datetime import datetime
 from typing import Any, Final, LiteralString
 
 import psycopg
-from core.models import (
+from conversation_contract import (
     FailedSoFar,
-    IncidentStatus,
     Meaning,
     Offer,
     OfferedEnding,
-    Reference,
     Standing,
     ThreadMessage,
     Weighing,
 )
+from core.models import IncidentStatus, Reference
 from core.stored import the_word
 
 _COLUMNS = ("incident_id, source, kind, value, person_id, person_name, text, written_at, "

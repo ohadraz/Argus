@@ -41,8 +41,8 @@ a revision and a moment.
 from __future__ import annotations
 
 from code_host import CodeHostReads
-from core.models import RolloutAccount, RolloutProgress
 from deployment_platform import DeploymentPlatformError, DeploymentPlatformReads
+from evidence_contract import RolloutAccount, RolloutProgress
 
 from read_mcp_server.deploy_history import the_revisions_deployed
 

@@ -29,7 +29,6 @@ import logging
 import re
 from typing import Final, Protocol
 
-from core import Settings
 from core.vector_store import (
     VectorSearch,
     VectorStoreUnavailable,
@@ -40,6 +39,7 @@ from repository_index import records
 from repository_index.freshness import Freshness
 from repository_index.indexing import Embedder
 from repository_index.store import Found, nearest
+from target_repository import RepositorySettings
 
 logger = logging.getLogger(__name__)
 
@@ -217,7 +217,7 @@ def the_commit_indexed_for(repository: str,
 def search_repository_by_meaning(description: str,
                                  ref: str,
                                  *,
-                                 settings: Settings,
+                                 settings: RepositorySettings,
                                  embed: Embedder,
                                  find: NearestPassages,
                                  head_of: HeadOf,

@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Final
 
 from agent_runtime import ToolDefinition
-from core.models import Standing
+from conversation_contract import Standing
 
 from investigation_agent.tools.answer import ANSWER_TOOL
 

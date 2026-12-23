@@ -37,19 +37,9 @@ from chat_platform import (
     Pressed,
     Written,
 )
+from conversation_contract import Meaning, OfferedEnding, Report, ReportChannel, ThreadMessage
 from core import utc_now
-from core.models import (
-    Alert,
-    IncidentStatus,
-    Meaning,
-    OfferedEnding,
-    Reference,
-    Report,
-    ReportChannel,
-    ThreadMessage,
-    a_chat_message,
-    a_chat_thread,
-)
+from core.models import Alert, IncidentStatus, Reference, a_chat_message, a_chat_thread
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi.testclient import TestClient
 from incident_events import PersonWrote, StatusChanged

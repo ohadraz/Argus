@@ -15,12 +15,13 @@ from functools import partial
 from typing import Final
 
 from code_host.github import GitHubReads, GitHubReadSettings
-from core import TelemetrySettings, get_settings, the_clock
+from core import TelemetrySettings, the_clock
 from embedding_fastembed import a_fit_check, an_embedder
 from postgres import DatabaseSettings, open_pool
 from repository_index.building import IndexSettings, index_repository
 from repository_index.catching_up import catch_up, catch_up_forever
 from repository_index.records import get
+from target_repository import RepositorySettings
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
 from vector_store_qdrant.indexing import the_index_at
@@ -63,7 +64,7 @@ def main(argv: list[str] | None = None) -> None:
     once = parser.parse_args(argv).once
 
     index_settings = IndexSettings()
-    repository_settings = get_settings()
+    repository_settings = RepositorySettings()
     service_source_paths = repository_settings.service_source_paths
 
     # Started before anything is decided, so that a process which decides to do

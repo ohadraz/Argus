@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from core.models import PublishedRates
+from incident_cost import PublishedRates
 
 # The most recent table the source has, quoted against the base it is handed,
 # or `RatesUnavailable` where it could not be read. Which adapter answers is the

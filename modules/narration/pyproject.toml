@@ -4,6 +4,10 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
     "argus-core",
+    "argus-conversation_contract",
+    "argus-evidence_contract",
+    "argus-fix_contract",
+    "argus-investigation_contract",
     "argus-mitigation_contract",
     "argus-incident_events",
     "argus-postmortem_contract",
@@ -20,6 +24,10 @@ dev = [
 [tool.uv.sources]
 argus-anomaly = { workspace = true }
 argus-core = { workspace = true }
+argus-conversation_contract = { workspace = true }
+argus-evidence_contract = { workspace = true }
+argus-fix_contract = { workspace = true }
+argus-investigation_contract = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 argus-incident_events = { workspace = true }
 argus-postmortem_contract = { workspace = true }

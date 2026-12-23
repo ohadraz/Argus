@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from typing import Final
 
-from core.models import Unit
+from evidence_contract import Unit
 
 # Each base-unit suffix the convention lists, and the unit it names.
 _UNIT_OF_A_SUFFIX: Final = {

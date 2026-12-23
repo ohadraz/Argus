@@ -4,6 +4,9 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
     "argus-core",
+    "argus-evidence_contract",
+    "argus-fix_contract",
+    "argus-target_repository",
     "argus-postgres",
     # The alerting platform's port. Its adapter is built by the process's root
     # (`apps.read_mcp`) and handed on.
@@ -33,6 +36,9 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-evidence_contract = { workspace = true }
+argus-fix_contract = { workspace = true }
+argus-target_repository = { workspace = true }
 argus-postgres = { workspace = true }
 argus-mcp_transport = { workspace = true }
 argus-alerting_platform = { workspace = true }

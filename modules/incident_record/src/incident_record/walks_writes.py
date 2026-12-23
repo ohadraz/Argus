@@ -18,7 +18,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
-from core.models import ClaimedFix, Hypothesis, IncidentStatus, Reference, Weighing
+from conversation_contract import Weighing
+from core.models import IncidentStatus, Reference
+from fix_contract import ClaimedFix
+from investigation_contract import Hypothesis
 from mitigation_contract import Undone
 from postgres import UnitOfWork
 from postgres.driver import driver_of

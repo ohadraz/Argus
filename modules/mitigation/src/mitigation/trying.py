@@ -18,9 +18,9 @@ from typing import Any, Protocol, TypeIs, assert_never
 
 from anomaly import AnomalyThresholds
 from core import said_in_its_words, sleep_on_the_clock, utc_now, was_lost
-from core.models import AlertRuleStanding, MetricBucket
 from core.replay import Replay, receipted
 from core.still_wanted import StillWanted, wanted_throughout
+from evidence_contract import AlertRuleStanding, MetricBucket
 from incident_events import Publisher, nobody
 from mitigation_contract import (
     ActionType,

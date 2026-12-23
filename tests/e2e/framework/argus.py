@@ -35,9 +35,10 @@ from anthropic_double.recordings import RECORDINGS_DIR, load, load_arrival
 from anthropic_double.server import DEFAULT_BASE_URL as ANTHROPIC_DOUBLE_BASE_URL
 from argus_testkit import Assertion, all_of
 from codefix_agent.prompting import FILES_FIELD, SUBMIT_FIX
-from core import get_settings, parse_iso, to_iso, utc_now
-from core.models import FailureMode, FixOutcome, IncidentStatus
+from core import parse_iso, to_iso, utc_now
+from core.models import IncidentStatus
 from core.replay import CallType
+from fix_contract import FixOutcome
 from incident_events import ActionTaken, ChangesRetrieved, FixAttempted, StatusChanged
 from incident_record.repository import (
     events,
@@ -54,6 +55,7 @@ from investigation_agent.tools.answer import ANSWER_TOOL
 from investigation_agent.tools.changes import CHANGES_TOOL
 from investigation_agent.tools.logs import LOGS_TOOL
 from investigation_agent.tools.metrics import METRICS_TOOL
+from investigation_contract import FailureMode
 from llm_anthropic import (
     CONTENT_KEY,
     INPUT_KEY,
@@ -70,6 +72,7 @@ from postgres import DatabaseSettings
 from postmortem_writing.answer import SUBMIT_TOOL_NAME
 from pydantic import JsonValue
 from repository_index.building import IndexSettings
+from target_repository import RepositorySettings
 
 from tests.e2e.framework.builders import a_link_to_the_rule
 from tests.framework.assertions import (
@@ -257,7 +260,7 @@ def stored_as(recording: str) -> str:
     and the index pass, the read tier, the worker and this process all answer
     to that one setting.
     """
-    return f"{get_settings().code_search.value}-{recording}"
+    return f"{RepositorySettings().code_search.value}-{recording}"
 
 
 def grounding_judged_as(stored: str) -> str:

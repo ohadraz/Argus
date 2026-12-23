@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator, Sequence
 from statistics import median
 from typing import NamedTuple
 
-from core.models import RULE_READING_FIELD, MetricBucket, RuleReading
+from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleReading
 
 # Five of a bucket's series are judged here - the error rate, the median, the
 # 95th, the 99th and the memory in use - and the rest are retrieved without being

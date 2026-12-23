@@ -8,12 +8,7 @@ from __future__ import annotations
 
 from typing import ClassVar, Literal
 
-from core.models import (
-    CodeUse,
-    FileAsItRan,
-    FixOutcome,
-    OpenedPullRequest,
-)
+from fix_contract import CodeUse, FileAsItRan, FixOutcome, OpenedPullRequest
 
 from incident_events.event import Event
 

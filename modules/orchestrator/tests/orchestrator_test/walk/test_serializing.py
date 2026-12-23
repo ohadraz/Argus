@@ -1,0 +1,375 @@
+"""How a walk's saved state is read back, whichever release saved it.
+
+A type is saved under the module it was in, so one that has moved since is
+saved under a module that is no longer there. The cases stand one there by
+renaming the module inside what was saved - nothing else about a saved state
+says which release wrote it - and read the state back as LangGraph does: each
+field on its own, and the state built from all of them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from dataclasses import fields, is_dataclass
+from datetime import UTC, datetime
+from enum import Enum
+
+import pytest
+from argus_testkit import Assertion, Scenario
+from core.models import AlarmClaim, Alert, IncidentStatus, Reference
+from evidence_contract import (
+    ChangeEvent,
+    ChangeKind,
+    DeploymentChanges,
+    DeploymentComparison,
+    FileRead,
+    FlagChange,
+    NoDiff,
+    PodPlacement,
+    RecordedPlacement,
+    RevisionSource,
+    ServiceDependency,
+    Side,
+)
+from investigation_contract import (
+    Disproof,
+    EstablishedOnset,
+    Evidence,
+    FailureMode,
+    HowTheMinuteIsKnown,
+    Hypothesis,
+    Reading,
+    RetrievalChannel,
+)
+from mitigation_contract import (
+    RESTART_SERVICE,
+    Action,
+    ActionIdentity,
+    Attempt,
+    DiscardCacheEntries,
+    FlagUndo,
+    PinAutoscaler,
+    PinToAccelerator,
+    RestartService,
+    RevertFeatureFlag,
+    RollBackDeployment,
+    ScaleOut,
+)
+from orchestrator.walk.serializing import the_types_a_walk_saves, the_walks_serializer
+from orchestrator.walk.state import (
+    ActionInFlight,
+    CandidateCursor,
+    Confirmed,
+    Disproven,
+    Ending,
+    Escalated,
+    IncidentState,
+    NoMitigationForTheMode,
+    NothingWorthTrying,
+    Recommended,
+    RoundEvidence,
+    WhatWasLearnt,
+)
+from pydantic import BaseModel
+
+SOME_INCIDENT_ID = "some-incident"
+SOME_SERVICE = "some-service"
+SOME_APPLICATION = "some-application"
+SOME_FLAG = "some-flag"
+SOME_PATH = "src/some_module.py"
+SOME_MOMENT = datetime(2026, 12, 23, 9, 30, tzinfo=UTC)
+SOME_MINUTE = SOME_MOMENT.isoformat()
+
+SOME_REVERT = RevertFeatureFlag(
+    flag=SOME_FLAG,
+    enabled=False,
+    undo_descriptor=FlagUndo(flag=SOME_FLAG, was_enabled=True, environment="some-environment",
+                             written_at=SOME_MOMENT)
+)
+
+# Every action a walk can hold, and every ending: one of each, so that a state
+# holding them between them holds every type a walk can save.
+EVERY_ACTION: Sequence[Action] = (
+    SOME_REVERT,
+    RollBackDeployment(application=SOME_APPLICATION),
+    RestartService(service=SOME_SERVICE),
+    ScaleOut(application=SOME_APPLICATION),
+    PinAutoscaler(application=SOME_APPLICATION),
+    PinToAccelerator(application=SOME_APPLICATION, accelerator="some-card"),
+    DiscardCacheEntries(service=SOME_SERVICE, keys=("some-key", "another-key"))
+)
+EVERY_ENDING: Sequence[Ending] = (
+    Disproven(disproof=Disproof(signals_judged=("some-signal",), earliest_minute=SOME_MINUTE,
+                                latest_minute=SOME_MINUTE, minutes_judged=1)),
+    NothingWorthTrying(),
+    Confirmed(),
+    Recommended(action=SOME_REVERT),
+    NoMitigationForTheMode(somebody_elses_fault_for="some-hypothesis"),
+    Escalated()
+)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("moved", [
+    pytest.param(ChangeKind, id="what-kind-of-change"),
+    pytest.param(DeploymentComparison, id="what-a-deployment-was-compared-with"),
+    pytest.param(NoDiff, id="why-a-file-has-no-diff"),
+    pytest.param(FailureMode, id="the-failure-mode"),
+    pytest.param(HowTheMinuteIsKnown, id="how-the-minute-is-known"),
+    pytest.param(RetrievalChannel, id="the-channel-read"),
+    pytest.param(IncidentStatus, id="the-status"),
+    pytest.param(AlarmClaim, id="what-the-alarm-claims")
+])
+def test_a_walk_saved_before_one_of_its_types_moved_comes_back_as_it_was(
+    moved: type[Enum]
+) -> None:
+    # An enum is saved as its own type wherever it sits, and LangGraph reads one
+    # whose module is gone as nothing at all - a hypothesis with a confidence and
+    # no cause, which the state refuses.
+    Scenario() \
+        .given(a_walk := _a_walk_holding_everything()) \
+        .when(lambda: _saved_and_read_back(a_walk, gone={moved.__module__})) \
+        .then(_it_is_the_walk(a_walk))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("action", "ending"), [
+    *(pytest.param(action, EVERY_ENDING[0], id=action.action_type) for action in EVERY_ACTION),
+    *(pytest.param(SOME_REVERT, ending, id=ending.kind) for ending in EVERY_ENDING)
+])
+def test_a_walk_saved_with_every_type_it_holds_elsewhere_comes_back_as_it_was(
+    action: Action, ending: Ending
+) -> None:
+    # Whatever has moved since, all of it at once: each value comes back as the
+    # plain one it was saved as, and the state makes each the type it is.
+    Scenario() \
+        .given(a_walk := _a_walk_holding_everything(action, ending)) \
+        .when(lambda: _saved_and_read_back(
+            a_walk, gone={module for module, _ in the_types_a_walk_saves()}
+        )) \
+        .then(_it_is_the_walk(a_walk))
+
+
+@pytest.mark.unit
+def test_a_walk_this_release_saved_comes_back_as_it_was() -> None:
+    nothing_gone: set[str] = set()
+
+    Scenario() \
+        .given(a_walk := _a_walk_holding_everything()) \
+        .when(lambda: _saved_and_read_back(a_walk, gone=nothing_gone)) \
+        .then(_it_is_the_walk(a_walk))
+
+
+@pytest.mark.unit
+def test_the_types_a_walk_saves_are_every_model_and_enum_it_can_hold() -> None:
+    # Held against states that between them hold everything: a type missing from
+    # the list is read as a plain value with a warning, and one held by none of
+    # these states is one the cases above say nothing of.
+    Scenario() \
+        .given(every_walk := [
+            *(_a_walk_holding_everything(action=action) for action in EVERY_ACTION),
+            *(_a_walk_holding_everything(ending=ending) for ending in EVERY_ENDING)
+        ]) \
+        .when(the_types_a_walk_saves) \
+        .then(_they_are_the_types_of_everything_in(every_walk))
+
+
+def _a_walk_holding_everything(action: Action = SOME_REVERT,
+                               ending: Ending = EVERY_ENDING[0]) -> IncidentState:
+    """A walk's state with every field holding something, and every value of
+    each enum that has a place to hold them all."""
+    return IncidentState(
+        incident_id=SOME_INCIDENT_ID,
+        alert=Alert(
+            service=SOME_SERVICE,
+            alert_name="some-alert",
+            severity="some-severity",
+            summary="some summary",
+            started_at=SOME_MOMENT,
+            stated_onset=SOME_MOMENT,
+            claim=AlarmClaim.ITS_OWN_FINDING,
+            stale_entry_keys=("some-key",),
+            stale_entries_found=1,
+            rule="some-rule",
+            references=(Reference(source="some-source", kind="some-kind", value="some-value"),)
+        ),
+        status=IncidentStatus.MITIGATING,
+        cursor=CandidateCursor(
+            hypothesis=_a_hypothesis(FailureMode.FEATURE_FLAG_TOGGLE),
+            candidates=[_a_hypothesis(mode) for mode in FailureMode],
+            candidate_index=1
+        ),
+        evidence=_evidence_of_everything(),
+        history=_everything_learnt(),
+        action=ActionInFlight(proposed_action=action, acted_at=SOME_MOMENT,
+                              action_because="some reason"),
+        ending=ending,
+        fix_found=True,
+        steps=1
+    )
+
+
+def _a_hypothesis(mode: FailureMode) -> Hypothesis:
+    return Hypothesis(
+        incident_id=SOME_INCIDENT_ID,
+        summary="some summary",
+        failure_mode=mode,
+        confidence=0.5,
+        supporting_evidence=[Evidence(claim="some claim", at=SOME_MOMENT)],
+        subject=SOME_FLAG,
+        from_state="OFF",
+        to_state="ON",
+        rank=1,
+        number=1,
+        faulting_service=SOME_SERVICE,
+        tested=True,
+        result="some result"
+    )
+
+
+def _evidence_of_everything() -> RoundEvidence:
+    return RoundEvidence(
+        flag_changes=[FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=SOME_MINUTE,
+                                 actor="some-person", made_by_argus=False)],
+        deployments=[
+            ChangeEvent(
+                kind=kind,
+                occurred_at=SOME_MINUTE,
+                reference="some-revision",
+                summary="some summary",
+                actor="some-person",
+                revision_source=RevisionSource(
+                    repository="some/repository",
+                    repository_address="https://some.host/some/repository",
+                    revision_address="https://some.host/some/repository/some-revision",
+                    files_address="https://some.host/some/repository/files",
+                    directory="some-directory",
+                    directory_address="https://some.host/some/repository/some-directory"
+                )
+            ) for kind in ChangeKind
+        ],
+        placement=RecordedPlacement(
+            onset=SOME_MOMENT,
+            pods=(PodPlacement(pod="some-pod", node="some-node", accelerator="some-card",
+                               started_at=SOME_MOMENT),),
+            against_the_alarm=True
+        ),
+        dependencies=[ServiceDependency(name="some-dependency", purpose="some purpose",
+                                        host="some-host", owner="some-team",
+                                        ownership="internal")],
+        readings_cover_the_incident=False
+    )
+
+
+def _everything_learnt() -> WhatWasLearnt:
+    return WhatWasLearnt(
+        attempts=[Attempt(
+            identity=ActionIdentity(action_type=RESTART_SERVICE, subject=SOME_SERVICE),
+            enabled=True,
+            occurred_at=SOME_MINUTE,
+            refuted_because="some reason"
+        )],
+        already_read=[Reading(channel, window_start=SOME_MINUTE, window_end=SOME_MINUTE,
+                              containing="some text") for channel in RetrievalChannel],
+        deployment_changes={
+            comparison.value: DeploymentChanges(
+                opening=["some opening line"],
+                sides=[Side(sentence="some sentence", files=[
+                    FileRead(path=SOME_PATH, status="modified", patch=["+some line"]),
+                    FileRead(path=SOME_PATH, status="copied", no_diff=NoDiff.COPY,
+                             copied_from="src/another_module.py"),
+                    FileRead(path=SOME_PATH, status="added", no_diff=NoDiff.NONE_CARRIED)
+                ])],
+                notices=["some notice"],
+                lists_every_file=False,
+                comparison=comparison
+            ) for comparison in DeploymentComparison
+        },
+        onset=EstablishedOnset(minute=SOME_MINUTE,
+                               how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT),
+        rounds=1,
+        attempts_handed=1,
+        candidates_formed=1,
+        unreachable_platforms=["cache", "flag-provider"]
+    )
+
+
+def _saved_and_read_back(walk: IncidentState, *, gone: Collection[str]) -> IncidentState:
+    """The walk as a worker resuming it holds it, saved by a release that had
+    each of the modules `gone` where this one has nothing.
+
+    A field at a time and the state built from them, as LangGraph saves a graph's
+    channels and hands a node its state. A module gone is its name struck out in
+    what was saved, at the same length, since what is around it says how long it
+    is."""
+    serializer = the_walks_serializer()
+    read: dict[str, object] = {}
+
+    for field in IncidentState.model_fields:
+        kind, saved = serializer.dumps_typed(getattr(walk, field))
+
+        for module in gone:
+            saved = saved.replace(module.encode(), b"x" * len(module))
+
+        read[field] = serializer.loads_typed((kind, saved))
+
+    return IncidentState.model_validate(read)
+
+
+def _it_is_the_walk(expected: IncidentState) -> Assertion[IncidentState]:
+    """That everything the walk held came back, each value of its own type.
+
+    By how each is written as well as by its value: an enum's bare word equals
+    the member it spells."""
+    def assertion(read: IncidentState) -> bool:
+        wrong = {
+            field: (getattr(expected, field), getattr(read, field))
+            for field in IncidentState.model_fields
+            if getattr(read, field) != getattr(expected, field)
+            or repr(getattr(read, field)) != repr(getattr(expected, field))
+        }
+
+        if wrong:
+            raise AssertionError(f"Expected the walk back as it was saved, and these fields "
+                                 f"differed (expected, got): {wrong}")
+
+        return True
+
+    return assertion
+
+
+def _they_are_the_types_of_everything_in(
+    walks: Sequence[IncidentState]
+) -> Assertion[frozenset[tuple[str, str]]]:
+    def assertion(listed: frozenset[tuple[str, str]]) -> bool:
+        held = {(type(value).__module__, type(value).__name__)
+                for walk in walks for value in _everything_in(walk)}
+
+        if listed != held:
+            raise AssertionError(f"Expected every type the walks hold listed and no other: "
+                                 f"[{sorted(held - listed)}] held and not listed, "
+                                 f"[{sorted(listed - held)}] listed and held by none.")
+
+        return True
+
+    return assertion
+
+
+def _everything_in(value: object) -> Iterator[BaseModel | Enum]:
+    """Every model and enum in `value`, itself among them, however deep."""
+    if isinstance(value, BaseModel | Enum):
+        yield value
+
+    if isinstance(value, BaseModel):
+        held: list[object] = [getattr(value, field) for field in type(value).model_fields]
+    elif is_dataclass(value):
+        held = [getattr(value, field.name) for field in fields(value)]
+    elif isinstance(value, Mapping):
+        held = list(value.values())
+    elif isinstance(value, list | tuple):
+        held = list(value)
+    else:
+        return
+
+    for one in held:
+        yield from _everything_in(one)

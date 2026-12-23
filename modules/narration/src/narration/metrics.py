@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from itertools import pairwise
 
-from core.models import MetricBucket
+from evidence_contract import MetricBucket
 from pydantic import BaseModel
 
 from narration.clock import a_minute

@@ -41,7 +41,6 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
-from core.models import PodPlacement, RolloutProgress
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
@@ -64,6 +63,7 @@ from deployment_platform.argocd.server import (
     SyncRun,
 )
 from deployment_platform.argocd.server import HistoryEntry as AnEntryRead
+from evidence_contract import PodPlacement, RolloutProgress
 
 from deployment_platform_test.framework import (
     ApplicationState,

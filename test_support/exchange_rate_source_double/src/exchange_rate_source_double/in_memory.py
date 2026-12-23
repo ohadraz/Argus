@@ -9,7 +9,7 @@ quote and for a source nothing reaches.
 
 from __future__ import annotations
 
-from core.models import PublishedRates, RatesUnavailable
+from incident_cost import PublishedRates, RatesUnavailable
 
 from exchange_rate_source_double.state import HeldTable, RatesState
 

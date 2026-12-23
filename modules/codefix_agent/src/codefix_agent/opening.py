@@ -20,10 +20,12 @@ from collections.abc import Sequence
 from typing import Final
 
 from agent_runtime import fenced
-from core import Settings, to_iso
-from core.models import CodeSearch, FailureMode, Hypothesis, ThreadMessage
+from conversation_contract import ThreadMessage
+from core import to_iso
+from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import WhatArgusDid
 from narration import what_was_done
+from target_repository import CodeSearch, RepositorySettings
 
 from codefix_agent.naming import files_named_in
 from codefix_agent.prompting import SUBMIT_TOOL_NAME
@@ -76,7 +78,7 @@ def what_it_concluded(hypothesis: Hypothesis | None) -> str:
 
 
 def the_opening_message(hypothesis: Hypothesis | None,
-                        repository: Settings,
+                        repository: RepositorySettings,
                         index_notice: IndexNotice,
                         list_files: FileLister,
                         leads: Sequence[ThreadMessage] = (),
@@ -261,7 +263,7 @@ def _and_what_it_rests_on(hypothesis: Hypothesis | None) -> list[str]:
     ]
 
 
-def _how_to_start_looking(repository: Settings) -> str:
+def _how_to_start_looking(repository: RepositorySettings) -> str:
     """Which search to reach for when the conclusion names no file to open.
 
     A fallback rather than an opening move. It said "start by searching" once,
@@ -408,7 +410,7 @@ def whether_it_holds_what_ran(read_at: str,
         return None
 
 
-def _whether_it_contains_what_ran(repository: Settings,
+def _whether_it_contains_what_ran(repository: RepositorySettings,
                                   deployed: str | None,
                                   *,
                                   holds_what_ran: bool | None) -> list[str]:
@@ -439,7 +441,7 @@ def _whether_it_contains_what_ran(repository: Settings,
     ]
 
 
-def _what_is_known_about_the_index(repository: Settings,
+def _what_is_known_about_the_index(repository: RepositorySettings,
                                    read_at: str,
                                    index_notice: IndexNotice) -> list[str]:
     """What the model has to know about searching by meaning before it does.

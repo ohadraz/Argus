@@ -10,8 +10,9 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, the_answer_was
 from core import new_id
-from core.models import DeploymentComparison, RetrievalChannel
+from evidence_contract import DeploymentComparison
 from incident_events import DeploymentChangesRead, LogsRetrieved, RetrievalRequested
+from investigation_contract import RetrievalChannel
 
 from incident_events_test.framework.assertions import it_carries, it_was_refused
 from incident_events_test.framework.events import SOME_WINDOW_END, SOME_WINDOW_START

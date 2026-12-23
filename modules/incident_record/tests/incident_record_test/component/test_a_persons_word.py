@@ -19,8 +19,9 @@ from typing import Final
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
+from conversation_contract import Report, ReportChannel
 from core import utc_now
-from core.models import Alert, IncidentStatus, Report, ReportChannel
+from core.models import Alert, IncidentStatus
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import (
     AtAPersonsWord,

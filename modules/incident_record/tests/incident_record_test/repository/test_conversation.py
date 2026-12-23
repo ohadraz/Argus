@@ -25,17 +25,8 @@ from argus_testkit import (
     attempting,
     calling,
 )
-from core.models import (
-    Alert,
-    FailedSoFar,
-    IncidentStatus,
-    Meaning,
-    Offer,
-    Standing,
-    ThreadMessage,
-    Weighing,
-    a_chat_message,
-)
+from conversation_contract import FailedSoFar, Meaning, Offer, Standing, ThreadMessage, Weighing
+from core.models import Alert, IncidentStatus, a_chat_message
 from core.stored import NewerShape
 from incident_record.repository import conversation
 from postgres import connect_from_env

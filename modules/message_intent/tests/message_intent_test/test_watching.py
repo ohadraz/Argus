@@ -54,17 +54,11 @@ from argus_testkit import (
     the_answer_was,
     these_were_collected,
 )
+from conversation_contract import FailedSoFar, ThreadMessage
 from core import new_id
-from core.models import (
-    FailedSoFar,
-    IncidentStanding,
-    IncidentStatus,
-    Reference,
-    ThreadMessage,
-    a_chat_message,
-)
+from core.models import IncidentStatus, Reference, a_chat_message
 from core.stored import NewerShape
-from incident_record import IncidentReads
+from incident_record import IncidentReads, IncidentStanding
 from message_intent.retrying import LONGEST_TRIED, MOST_COUNTED_FAILURES, tried_again_at
 from message_intent.watching import (
     KeepFailure,

@@ -8,6 +8,7 @@ requires-python = ">=3.14"
 # port would be something no suite holds it to.
 dependencies = [
     "argus-core",
+    "argus-evidence_contract",
     "argus-flag_provider",
     "argus-mitigation_contract",
 ]
@@ -15,6 +16,7 @@ dependencies = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-evidence_contract = { workspace = true }
 argus-flag_provider = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 

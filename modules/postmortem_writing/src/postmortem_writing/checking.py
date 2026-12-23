@@ -51,7 +51,8 @@ from itertools import pairwise
 from typing import Final
 
 from agent_runtime import Turn, the_calls
-from core.models import CodeUse, ThreadMessage, labelled
+from conversation_contract import ThreadMessage, labelled
+from fix_contract import CodeUse
 from narration import A_REVISION, the_revision_named
 from postmortem_contract import TimelineEntry
 from pydantic import BaseModel

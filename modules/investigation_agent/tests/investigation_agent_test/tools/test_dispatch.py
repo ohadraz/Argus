@@ -34,8 +34,8 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from core.models import DeploymentChanges, FileRead, RetrievalChannel, Side
 from core.replay import CallType, Replay, ReplayEntry
+from evidence_contract import DeploymentChanges, FileRead, Side
 from incident_events import (
     IncidentEvent,
     LogsRetrieved,
@@ -53,6 +53,7 @@ from investigation_agent.retrieval import (
     RolloutFetcher,
 )
 from investigation_agent.tools import DEPLOYMENT_DIFF_TOOL, LOGS_TOOL, METRICS_TOOL, Dispatcher
+from investigation_contract import RetrievalChannel
 
 from investigation_agent_test.framework.assertions.tool_results import (
     the_result_answers,

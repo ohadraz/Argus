@@ -6,11 +6,16 @@ requires-python = ">=3.14"
 # What a postmortem says once it is written: the document, its
 # sections, and the executive synopsis written from it. The writer that
 # produces one, the record that keeps it, the walk that carries it and the
-# renderers that show it all name these, so it knows only the kernel and
-# `mitigation_contract` - a shape kept inside the writer would be one every
-# reader installs an agent to read.
+# renderers that show it all name these, so it knows only the kernel and the
+# contracts whose values a section carries: the evidence's, the
+# investigation's, the mitigation's, the fix's and the conversation's - a shape
+# kept inside the writer would be one every reader installs an agent to read.
 dependencies = [
     "argus-core",
+    "argus-conversation_contract",
+    "argus-evidence_contract",
+    "argus-fix_contract",
+    "argus-investigation_contract",
     "argus-mitigation_contract",
     "pydantic>=2.0",
 ]
@@ -26,6 +31,10 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-conversation_contract = { workspace = true }
+argus-evidence_contract = { workspace = true }
+argus-fix_contract = { workspace = true }
+argus-investigation_contract = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 argus-argus_testkit = { workspace = true }
 

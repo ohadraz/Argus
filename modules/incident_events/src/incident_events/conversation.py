@@ -10,10 +10,8 @@ from __future__ import annotations
 
 from typing import ClassVar, Literal
 
-from core.models import (
-    Meaning,
-    Reference,
-)
+from conversation_contract import Meaning
+from core.models import Reference
 
 from incident_events.event import Event
 

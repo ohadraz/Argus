@@ -20,9 +20,8 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost, new_id
-from core.models import Actor
 from core.telemetry import ARGUS_INCIDENT_ID
-from incident_events import AgentInvoked, IncidentEvent, Narrator, Publisher, publish
+from incident_events import Actor, AgentInvoked, IncidentEvent, Narrator, Publisher, publish
 
 
 @pytest.mark.unit

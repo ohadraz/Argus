@@ -25,7 +25,8 @@ from collections.abc import Mapping
 from typing import Protocol, assert_never
 
 from chat_platform import ChatPlatformReads, Handshake, Irrelevant, Pressed, Written
-from core.models import IncidentStatus, Reference, Report, ReportChannel
+from conversation_contract import Report, ReportChannel
+from core.models import IncidentStatus, Reference
 from incident_record import Accepted, EndedAsSaid, NotAccepted, NotAcceptedBecause, PersonsEnding
 
 logger = logging.getLogger(__name__)

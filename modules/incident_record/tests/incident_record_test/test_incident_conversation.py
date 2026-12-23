@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
-from core.models import FailedSoFar, Meaning, ThreadMessage
+from conversation_contract import FailedSoFar, Meaning, ThreadMessage
 from incident_record import incident_conversation_on, incident_conversation_over
 from postgres import connect_from_env
 

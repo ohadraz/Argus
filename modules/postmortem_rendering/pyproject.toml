@@ -4,6 +4,9 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
     "argus-core",
+    "argus-evidence_contract",
+    "argus-fix_contract",
+    "argus-investigation_contract",
     "argus-incident_events",
     "argus-postmortem_contract",
     "argus-narration",
@@ -14,12 +17,17 @@ dependencies = [
 [dependency-groups]
 dev = [
     "argus-argus_testkit",
+    "argus-conversation_contract",
     "argus-mitigation_contract",
     "pypdf>=6.0",
 ]
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-evidence_contract = { workspace = true }
+argus-fix_contract = { workspace = true }
+argus-investigation_contract = { workspace = true }
+argus-conversation_contract = { workspace = true }
 argus-incident_events = { workspace = true }
 argus-postmortem_contract = { workspace = true }
 argus-narration = { workspace = true }

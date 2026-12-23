@@ -23,6 +23,7 @@ from collections import deque
 from agent_runtime import (
     AnswerTruncated,
     LLMClient,
+    ModelPolicy,
     ModelRefused,
     ModelUnavailable,
     OutOfTime,
@@ -32,7 +33,6 @@ from agent_runtime import (
     Turn,
     TurnPaused,
 )
-from core.models import ModelPolicy
 
 from model_provider_double.state import (
     Answer,

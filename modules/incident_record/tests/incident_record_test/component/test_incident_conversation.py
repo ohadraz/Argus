@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, calling
+from conversation_contract import Meaning, OfferedEnding
 from core import new_id
-from core.models import IncidentStatus, Meaning, OfferedEnding
+from core.models import IncidentStatus
 from incident_events import (
     MessageUnderstood,
     Offered,

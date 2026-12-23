@@ -12,7 +12,7 @@ from anomaly import (
 )
 from argus_testkit import Assertion, Scenario, the_answer_was
 from core import parse_iso, to_iso_minute
-from core.models import MetricBucket, RuleLine
+from evidence_contract import MetricBucket, RuleLine
 
 from anomaly_test.framework.anomaly import (
     CALM_ERROR_RATE,

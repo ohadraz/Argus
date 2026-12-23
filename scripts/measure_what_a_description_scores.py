@@ -28,7 +28,6 @@ import json
 import re
 from pathlib import Path
 
-from core import get_settings
 from embedding_fastembed import an_embedder
 from llm_anthropic import CONTENT_KEY, INPUT_KEY, NAME_KEY, TOOL_USE_TYPE, TYPE_FIELD
 from qdrant_client import QdrantClient
@@ -41,6 +40,7 @@ from read_mcp_server.meaning import (
 from repository_index.building import IndexSettings
 from repository_index.indexing import Embedder
 from repository_index.store import Found
+from target_repository import RepositorySettings
 from vector_store_qdrant import SearchOpenedOnFirstUse
 from vector_store_qdrant.settings import QdrantSettings
 
@@ -222,7 +222,7 @@ def _swept(answered: list[float], unanswered: list[float], passages: int) -> Non
 def main() -> None:
     """Scores what the shop answers and what nothing answers, and compares them."""
     settings = IndexSettings()
-    collection = settings.collection(get_settings().service_source_paths)
+    collection = settings.collection(RepositorySettings().service_source_paths)
     store_at = QdrantSettings().qdrant_url
     embed = an_embedder(settings.repository_index_embedding_model)
     find = passages_in(

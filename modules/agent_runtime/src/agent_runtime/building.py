@@ -12,10 +12,10 @@ already has.
 
 from __future__ import annotations
 
-from core.models import ModelPolicy
 from core.replay import Replay
 
 from agent_runtime.client import LLMClient, ModelProvider
+from agent_runtime.model_policy import ModelPolicy
 from agent_runtime.recorded_client import RecordedLLMClient
 from agent_runtime.traced_client import TracedLLMClient
 

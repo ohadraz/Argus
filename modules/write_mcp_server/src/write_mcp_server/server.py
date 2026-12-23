@@ -28,8 +28,9 @@ from typing import Any
 from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
 from core import parse_iso
-from core.models import FlagChange, OpenedPullRequest
 from deployment_platform import DeploymentPlatformWrites, Mark
+from evidence_contract import FlagChange
+from fix_contract import OpenedPullRequest
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites
 from mcp.server.mcpserver import Context
 from mcp_transport import WriteMcpEndpoint

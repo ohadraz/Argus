@@ -30,7 +30,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import to_iso
-from core.models import FlagChange
+from evidence_contract import FlagChange
 from flag_provider import (
     FlagProviderReads,
     FlagProviderUnavailable,

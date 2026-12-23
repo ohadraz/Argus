@@ -27,19 +27,11 @@ from typing import Any, Final, NamedTuple
 
 from agent_runtime import Ask, ToolDefinition, Transcript, Turn, fenced, sent_back
 from anomaly import the_end_of_the_onset
+from conversation_contract import ThreadMessage, labelled
 from core import parse_iso, to_iso
-from core.models import (
-    NOTHING_RECORDED_AFTER_IT_WAS_OPENED,
-    ChangeEvent,
-    ChannelReading,
-    DeploymentComparison,
-    FailureMode,
-    OpenedPullRequest,
-    SeriesQuery,
-    ThreadMessage,
-    Unit,
-    labelled,
-)
+from evidence_contract import ChangeEvent, DeploymentComparison, SeriesQuery, Unit
+from fix_contract import NOTHING_RECORDED_AFTER_IT_WAS_OPENED, OpenedPullRequest
+from investigation_contract import ChannelReading, FailureMode
 from narration import (
     A_REVISION,
     NOT_TOLD_APART,

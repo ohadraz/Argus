@@ -44,15 +44,8 @@ from chat_platform import (
     Pressed,
     Written,
 )
-from core.models import (
-    IncidentStatus,
-    OfferedEnding,
-    Reference,
-    Report,
-    ReportChannel,
-    a_chat_message,
-    a_chat_thread,
-)
+from conversation_contract import OfferedEnding, Report, ReportChannel
+from core.models import IncidentStatus, Reference, a_chat_message, a_chat_thread
 from incident_record import (
     Accepted,
     EndedAsSaid,

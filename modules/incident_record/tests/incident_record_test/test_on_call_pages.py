@@ -26,15 +26,13 @@ from unittest.mock import Mock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
-from core.models import (
-    NOTIFICATION_KEY,
-    ON_CALL_INCIDENT,
+from core.models import NOTIFICATION_KEY, ON_CALL_INCIDENT, IncidentStatus, Lifespan
+from incident_record import (
+    IncidentNames,
     IncidentStanding,
-    IncidentStatus,
-    Lifespan,
     ReadPagesLife,
+    incidents_a_page_is_about,
 )
-from incident_record import IncidentNames, incidents_a_page_is_about
 
 SOME_PAGE = "Q2FJZEW25HFSAW"
 SOME_ARGUS_INCIDENT = "4c1e2a50-0000-4000-8000-000000000001"

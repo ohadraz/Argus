@@ -20,8 +20,9 @@ import logging
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
+from conversation_contract import Report, ReportChannel
 from core import utc_now
-from core.models import Alert, IncidentStatus, Report, ReportChannel
+from core.models import Alert, IncidentStatus
 from incident_events import IncidentEvent, Publisher, StatusChanged
 from incident_record import PublisherFor
 from incident_record.repository import incidents

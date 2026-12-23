@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, the_answer_was
-from core.models import Alert, Incident
-from incident_record import CurrentIncidentUnreadable, incidents_on_show_on
+from core.models import Alert
+from incident_record import CurrentIncidentUnreadable, Incident, incidents_on_show_on
 from postgres import connect_from_env
 
 from incident_record_test.framework.builders import (

@@ -47,26 +47,22 @@ from communication.saying import (
     a_chat_destination,
     a_destination_per_register,
 )
+from conversation_contract import Report, ReportChannel
 from core import new_id, to_iso, utc_now
 from core.models import (
     CHAT_RESOLUTION_OFFER,
     CHAT_THREAD,
     Alert,
-    ChangeEvent,
-    ChangeKind,
-    FixOutcome,
     IncidentStatus,
-    OpenedPullRequest,
     Reference,
-    Report,
-    ReportChannel,
-    RevisionSource,
     a_chat_message,
     a_chat_resolution_offer,
     a_chat_withdrawal_offer,
     the_place_of,
 )
 from core.stored import EXECUTIVE_SYNOPSIS, SHIPPED
+from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
+from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import (
     ActionTaken,
     ChangesRetrieved,

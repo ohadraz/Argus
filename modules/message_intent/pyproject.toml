@@ -9,6 +9,7 @@ dependencies = [
     # handed in as the port.
     "argus-agent_runtime",
     "argus-core",
+    "argus-conversation_contract",
     "argus-incident_events",
     "argus-postgres",
     "argus-incident_record",
@@ -27,6 +28,7 @@ dev = [
 [tool.uv.sources]
 argus-agent_runtime = { workspace = true }
 argus-core = { workspace = true }
+argus-conversation_contract = { workspace = true }
 argus-incident_events = { workspace = true }
 argus-postgres = { workspace = true }
 argus-incident_record = { workspace = true }

@@ -29,6 +29,7 @@ from agent_runtime import (
     Ask,
     Exchange,
     ModelDidNotAnswer,
+    ModelPolicy,
     ModelProvider,
     ModelRefused,
     ModelUnavailable,
@@ -50,7 +51,6 @@ from argus_testkit import (
     calling,
     the_answer_was,
 )
-from core.models import ModelPolicy
 from llm_anthropic import GEN_AI_PROVIDER_ANTHROPIC, MODEL, AnthropicProvider, AnthropicSettings
 from model_provider_double import (
     Answer,

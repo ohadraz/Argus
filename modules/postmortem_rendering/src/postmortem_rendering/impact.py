@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from typing import Final
 
-from core.models import AlarmClaim, Alert, Unit
+from core.models import AlarmClaim, Alert
+from evidence_contract import Unit
 from narration import (
     NOT_TOLD_APART,
     level_said_in,

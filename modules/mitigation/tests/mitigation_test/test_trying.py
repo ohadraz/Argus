@@ -21,9 +21,9 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost, new_id, to_iso_minute
-from core.models import AlertRuleStanding, MetricBucket
 from core.replay import CallType, Replay, ReplayEntry
 from core.still_wanted import StillWanted, wanted_throughout
+from evidence_contract import AlertRuleStanding, MetricBucket
 from incident_events import IncidentEvent
 from mitigation import (
     Action,

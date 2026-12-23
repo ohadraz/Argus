@@ -24,9 +24,8 @@ from decimal import Decimal
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from argus_testkit.collecting import Kept
-from core.models import PublishedRates, RatesUnavailable
 from exchange_rate_source import PublishedRatesRead
-from incident_cost import RateTable
+from incident_cost import PublishedRates, RatesUnavailable, RateTable
 from orchestrator.rates import HeldRates, todays_rates
 
 SOME_BASE_CURRENCY = "usd"

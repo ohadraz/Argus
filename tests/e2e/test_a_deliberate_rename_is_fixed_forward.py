@@ -47,10 +47,12 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
 from core import utc_now
-from core.models import FailureMode, FixOutcome, IncidentStatus
+from core.models import IncidentStatus
+from fix_contract import FixOutcome
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_events import ActionTaken, FixAttempted
 from incident_record.repository import events
+from investigation_contract import FailureMode
 
 from tests.e2e.framework.argus import (
     DATABASE_URL,

@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 import pytest
-from agent_runtime import build_llm_client
+from agent_runtime import ModelPolicy, build_llm_client
 from argus_testkit.assertions import Assertion, at_least
 from argus_testkit.scenario import Scenario
-from core.models import Meaning, ModelPolicy
+from conversation_contract import Meaning
 from llm_anthropic import AnthropicSettings, to_tool
 from message_intent.classifying import classify
 from message_intent.prompting import SUBMIT_MEANING, opening_ask

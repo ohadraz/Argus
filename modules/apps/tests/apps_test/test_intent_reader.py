@@ -9,9 +9,9 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from agent_runtime import ModelPolicy, Reasoning
 from apps.intent_reader import the_models_for
 from argus_testkit import Assertion, Scenario, all_of, as_handed
-from core.models import ModelPolicy, Reasoning
 from llm_anthropic import AnthropicProvider, AnthropicSettings
 from message_intent.answering import answering_policy
 from message_intent.settings import IntentSettings

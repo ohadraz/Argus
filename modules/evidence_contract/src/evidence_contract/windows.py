@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+from typing import Self
+
+from core import DeclaredSettings
+from pydantic import Field, model_validator
+
+
+class EvidenceWindows(DeclaredSettings):
+    """How wide a window of evidence is, by default and at most.
+
+    The log windows a read derives for itself and the ceiling on any, the one
+    span metrics are summarised over, and how far back changes are looked for.
+    The read tier serves them and the Investigator asks for them, so they are
+    the contract between the two, and the three relationships between them
+    (`_windows_must_be_consistent`) are checked in one place, since no field can
+    check them alone. A reader of these is handed this class, by its process's
+    root, as a parameter of whatever uses it.
+    """
+
+    log_initial_lookback_minutes: int = Field(default=30)
+    log_initial_lookahead_minutes: int = Field(default=10)
+    # Ceiling on any log window. Widening is how a reasoning caller reaches an
+    # onset that predates its window; this stops that widening from degenerating
+    # into a full-log dump.
+    log_max_window_minutes: int = Field(default=180)
+
+    # Metrics are pre-aggregated - one minute is four numbers - so the summary
+    # is fetched at one fixed, wide span rather than iterating. Expected to be
+    # wider than the log ceiling: seeing an onset Argus cannot afford to read
+    # logs for is a useful answer ("onset predates my log budget"), where not
+    # seeing it at all is a silent miss.
+    metrics_window_minutes: int = Field(default=360)
+
+    # How far back to look for changes. Wide on purpose, and far wider than
+    # any log window: a cause precedes its symptoms by an unbounded lag - a
+    # flag toggled at 09:00 that only breaks under the 14:00 peak - and
+    # changes are sparse, so a day of them is a handful of rows where a day of
+    # logs is millions of lines.
+    change_lookback_minutes: int = Field(default=1440, gt=0)
+
+    @model_validator(mode="after")
+    def _windows_must_be_consistent(self) -> Self:
+        """Rejects a configuration whose windows contradict each other.
+
+        Three relationships have to hold for retrieval to make sense, and
+        none of them is enforced by the individual fields:
+
+        - The log ceiling must admit the window the server derives itself.
+          Otherwise `get_log_lines` hands out a 40-minute derived window while
+          refusing a 40-minute explicit one - the derived path does no
+          clamping, so nothing else would catch it.
+        - The metrics span must exceed that ceiling. Metrics exist to locate an
+          onset the log budget may not reach; a metrics window no wider than
+          the logs' can only ever confirm what the logs already showed.
+        - The change lookback must exceed it too, for the same reason. The
+          change channel exists to surface a cause the log window cannot
+          reach; no wider than the ceiling, it can only repeat what the logs
+          already carried.
+        """
+        derived_log_window_minutes = (
+            self.log_initial_lookback_minutes + self.log_initial_lookahead_minutes
+        )
+
+        if self.log_max_window_minutes < derived_log_window_minutes:
+            raise ValueError(
+                f"log_max_window_minutes ({self.log_max_window_minutes}) must be at least the "
+                f"derived log window of {derived_log_window_minutes} minutes "
+                f"(log_initial_lookback_minutes + log_initial_lookahead_minutes)"
+            )
+
+        if self.metrics_window_minutes <= self.log_max_window_minutes:
+            raise ValueError(
+                f"metrics_window_minutes ({self.metrics_window_minutes}) must be wider than "
+                f"log_max_window_minutes ({self.log_max_window_minutes})"
+            )
+
+        if self.change_lookback_minutes <= self.log_max_window_minutes:
+            raise ValueError(
+                f"change_lookback_minutes ({self.change_lookback_minutes}) must be wider than "
+                f"log_max_window_minutes ({self.log_max_window_minutes})"
+            )
+
+        return self

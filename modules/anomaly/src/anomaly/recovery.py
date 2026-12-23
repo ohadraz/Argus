@@ -13,7 +13,7 @@ from math import inf
 from statistics import median
 
 from core import parse_iso
-from core.models import MetricBucket
+from evidence_contract import MetricBucket
 
 from anomaly.departing import (
     THE_QUIETEST_MINUTES,

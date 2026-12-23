@@ -10,12 +10,12 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from core import utc_now
-from core.models import Actor
 from core.replay import Replay
 from core.still_wanted import StillWanted
 from incident_events import (
     ActionRefused,
     ActionTaken,
+    Actor,
     AgentInvoked,
     Publisher,
     publish,

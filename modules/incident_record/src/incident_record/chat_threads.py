@@ -17,7 +17,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
-from core.models import CHAT_THREAD, OfferedEnding, Reference
+from conversation_contract import OfferedEnding
+from core.models import CHAT_THREAD, Reference
 
 from incident_record.incident_conversation import IncidentConversation
 from incident_record.incident_names import IncidentNames

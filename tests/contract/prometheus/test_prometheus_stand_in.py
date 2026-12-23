@@ -39,7 +39,7 @@ from datetime import UTC, datetime, timedelta
 import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, as_handed
-from core.models import MetricBucket, RuleSeries, SeriesQuery, WorseWhen
+from evidence_contract import MetricBucket, RuleSeries, SeriesQuery, WorseWhen
 from log_source.target_service import TargetServiceLogSettings
 from metrics_source.prometheus_adapter import buckets_between
 from metrics_source.prometheus_settings import PrometheusSettings

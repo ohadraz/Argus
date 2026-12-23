@@ -4,7 +4,8 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
-from core import Settings, parse_iso, utc_now
+from core import parse_iso, utc_now
+from evidence_contract import EvidenceWindows
 
 
 class ResolvedWindow(NamedTuple):
@@ -76,7 +77,7 @@ def resolve_log_window(alert_time: str | None = None,
                        window_start: str | None = None,
                        window_end: str | None = None,
                        *,
-                       settings: Settings,
+                       settings: EvidenceWindows,
                        now: Callable[[], datetime] = utc_now) -> ResolvedWindow:
     """The window a `get_log_lines` call runs against.
 
@@ -100,7 +101,7 @@ def resolve_metrics_window(alert_time: str | None = None,
                            window_start: str | None = None,
                            window_end: str | None = None,
                            *,
-                           settings: Settings,
+                           settings: EvidenceWindows,
                            now: Callable[[], datetime] = utc_now) -> ResolvedWindow:
     """The window a `get_metrics_summary` call runs against.
 

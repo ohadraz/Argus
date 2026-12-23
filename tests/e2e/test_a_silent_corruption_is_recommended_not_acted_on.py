@@ -29,8 +29,9 @@ from __future__ import annotations
 import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
-from core.models import FailureMode, IncidentStatus
+from core.models import IncidentStatus
 from incident_events import ActionRecommended
+from investigation_contract import FailureMode
 from mitigation_contract import ROLL_BACK_DEPLOYMENT
 
 from tests.e2e.framework.argus import (

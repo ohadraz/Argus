@@ -30,7 +30,7 @@ from typing import Final
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import MetricBucket, RuleReading
+from evidence_contract import MetricBucket, RuleReading
 from narration.metrics import BucketRow, a_bucket_row, in_minute_order
 
 THE_RATE_A_MINUTE_IS_MARKED_AT = 0.05

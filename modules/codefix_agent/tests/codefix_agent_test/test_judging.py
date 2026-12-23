@@ -30,8 +30,10 @@ from agent_runtime import (
     Conversation,
     Conversations,
     FlaggedClaim,
+    ModelPolicy,
     ModelUnavailable,
     OutOfTime,
+    Reasoning,
     ToolCall,
     Turn,
     fenced,
@@ -62,8 +64,9 @@ from codefix_agent.tools import (
     SEARCH_BY_MEANING_TOOL,
     SEARCH_TOOL,
 )
+from conversation_contract import Standing, ThreadMessage, Weighing
 from core import new_id, to_iso
-from core.models import ModelPolicy, Reasoning, Standing, ThreadMessage, Weighing, a_chat_message
+from core.models import a_chat_message
 from core.replay import Recorder
 
 # Two paragraphs, as an opening is: a record cutting it short at its first line

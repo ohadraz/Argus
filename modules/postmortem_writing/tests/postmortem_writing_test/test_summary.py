@@ -17,7 +17,8 @@ from decimal import Decimal
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import to_iso
-from core.models import OpenedPullRequest, Quantile, Unit
+from evidence_contract import Quantile, Unit
+from fix_contract import OpenedPullRequest
 from mitigation_contract import ActionProgress, Verdict
 from narration import level_said_in, said_as_money
 from postmortem_writing.estimate import ErrorRates, LatencyLevels, RuleSeriesLevels

@@ -28,16 +28,10 @@ from unittest.mock import MagicMock
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
-from core.models import (
-    Alert,
-    FailureMode,
-    FlagChange,
-    Hypothesis,
-    IncidentStatus,
-    Ownership,
-    ServiceDependency,
-)
+from core.models import Alert, IncidentStatus
+from evidence_contract import FlagChange, Ownership, ServiceDependency
 from incident_events import ActionRecommended, ActionRefused, IncidentEvent
+from investigation_contract import FailureMode, Hypothesis
 from mitigation.autonomy import admit
 from mitigation_contract import (
     RESTART_SERVICE,

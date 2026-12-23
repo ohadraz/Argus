@@ -11,7 +11,8 @@ from decimal import Decimal
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core.models import AlarmClaim, Alert, Unit, WorseWhen
+from core.models import AlarmClaim, Alert
+from evidence_contract import Unit, WorseWhen
 from postmortem_contract import (
     CitedEvidence,
     Detection,

@@ -320,7 +320,7 @@ def test_the_field_every_query_filters_by_is_indexed(store: QdrantIndex,
 
 @pytest.mark.unit
 def test_a_scope_is_asked_as_the_paths_starting_with_any_of_its_directories() -> None:
-    # Read as `core.source_scope` reads it - space after a comma included - so
+    # Read as `target_repository` reads it - space after a comma included - so
     # a passage the substring channel answers from is one the index offers.
     Scenario() \
         .given(the_service_lives_in := f"{SOME_SERVICE_DIRECTORY}, {SOME_TESTS_DIRECTORY}") \

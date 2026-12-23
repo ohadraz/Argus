@@ -24,7 +24,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
-from core.models import OpenedPullRequest, RevisionSource
+from evidence_contract import RevisionSource
+from fix_contract import OpenedPullRequest
 
 
 class Relation(StrEnum):

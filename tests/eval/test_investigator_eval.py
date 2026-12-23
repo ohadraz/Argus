@@ -8,41 +8,38 @@ from datetime import UTC, datetime, timedelta
 from fractions import Fraction
 
 import pytest
-from agent_runtime import Conversation, ToolCall, ToolDefinition, Transcript, Turn, build_llm_client
+from agent_runtime import (
+    Conversation,
+    ModelPolicy,
+    ToolCall,
+    ToolDefinition,
+    Transcript,
+    Turn,
+    build_llm_client,
+)
 from argus_testkit.assertions import Assertion, all_of, at_least
 from argus_testkit.scenario import Scenario
-from core import get_settings, new_id, parse_iso, to_iso
-from core.models import (
-    AlarmClaim,
-    Alert,
+from conversation_contract import Leads, Meaning, Standing, ThreadMessage
+from core import new_id, parse_iso, to_iso
+from core.models import AlarmClaim, Alert, a_chat_message
+from core.replay import Recorder
+from evidence_contract import (
     ChangeEvent,
     ChangeKind,
     DeploymentChanges,
-    EstablishedOnset,
-    FailureMode,
+    EvidenceWindows,
     FlagChange,
-    HowTheMinuteIsKnown,
-    Hypothesis,
-    Leads,
-    Meaning,
     MetricBucket,
-    ModelPolicy,
     Ownership,
     PodPlacement,
-    Reading,
-    RetrievalChannel,
     RolloutAccount,
     RolloutProgress,
     RuleLine,
     RuleReading,
     ServiceDependency,
-    Standing,
-    ThreadMessage,
-    a_chat_message,
     as_a_change,
     the_changed_file_it_names,
 )
-from core.replay import Recorder
 from investigation_agent import (
     BRIEF,
     ONE_TURN_LEFT,
@@ -54,6 +51,14 @@ from investigation_agent import (
 from investigation_agent.budget import Bound, Budget, InvestigationSettings
 from investigation_agent.retrieval import LogFetcher, MetricsFetcher
 from investigation_agent.tools import ANSWER_TOOL, LOGS_TOOL
+from investigation_contract import (
+    EstablishedOnset,
+    FailureMode,
+    HowTheMinuteIsKnown,
+    Hypothesis,
+    Reading,
+    RetrievalChannel,
+)
 from llm_anthropic import (
     AnthropicProvider,
     AnthropicSettings,
@@ -2936,7 +2941,7 @@ def an_incident_where_reverting_the_feature_did_not_help() -> Incident:
                                       enabled=False, actor=THE_NAME_ARGUS_WRITES_AS)
     put_back = a_flag_switched_at(THE_MINUTE_ARGUS_PUT_IT_BACK, THE_FEATURE_FLAG,
                                   enabled=True, actor=THE_NAME_ARGUS_WRITES_AS)
-    settings = get_settings()
+    settings = EvidenceWindows()
     # When the first round's alert fired, which ended its default log window
     # (`read_logs`): the revert and the put-back came after it, so the first
     # round's reading holds neither.
@@ -3661,7 +3666,7 @@ def _the_default_log_window_opens_at() -> str:
     of it would keep passing after the setting moved while measuring something
     else.
     """
-    lookback = get_settings().log_initial_lookback_minutes
+    lookback = EvidenceWindows().log_initial_lookback_minutes
 
     return _minute(-lookback)
 
@@ -3733,7 +3738,7 @@ def _the_real_model_investigates_repeatedly(incident: Incident,
             # whichever run asked first.
             leads=_the_thread_of(incident),
             settings=InvestigationSettings(),
-            windows=get_settings(),
+            windows=EvidenceWindows(),
             model=AnthropicSettings().investigation_model,
             thresholds=the_configured_thresholds(),
             read_tier_tools=what_the_read_tier_offers_the_investigator,
@@ -3808,7 +3813,7 @@ def _the_real_model_answers_its_last_call(incident: Incident) -> list[LastCalled
             fetch_placements=_the_placement_of(incident),
             leads=_the_thread_of(incident),
             settings=InvestigationSettings(),
-            windows=get_settings(),
+            windows=EvidenceWindows(),
             model=AnthropicSettings().investigation_model,
             thresholds=the_configured_thresholds(),
             read_tier_tools=what_the_read_tier_offers_the_investigator,
@@ -4015,7 +4020,7 @@ def the_setup_under_test() -> Setup:
     less than no pool, because it reads as evidence.
     """
     settings = InvestigationSettings()
-    windows = get_settings()
+    windows = EvidenceWindows()
     thresholds = the_configured_thresholds()
 
     return Setup(

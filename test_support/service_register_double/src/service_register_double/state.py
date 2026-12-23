@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from core.models import ServiceDependency
+from evidence_contract import ServiceDependency
 
 
 @dataclass(frozen=True)

@@ -13,7 +13,7 @@ from __future__ import annotations
 import pytest
 from agent_runtime import ToolDefinition
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core.models import Standing
+from conversation_contract import Standing
 from investigation_agent.tools.weighing import (
     LEAD_ARG,
     REASON_ARG,

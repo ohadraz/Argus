@@ -28,20 +28,23 @@ from datetime import UTC, datetime
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import (
-    Alert,
+from core.models import Alert
+from evidence_contract import (
     ChangeEvent,
-    Circumstances,
     DeploymentChanges,
-    EstablishedOnset,
     FileRead,
     FlagChange,
-    HowTheMinuteIsKnown,
-    Hypothesis,
     RecordedPlacement,
     Side,
 )
-from mitigation_contract import DEPLOYMENT_PLATFORM, ActionIdentity, Attempt, WhatWouldBeTried
+from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown, Hypothesis
+from mitigation_contract import (
+    DEPLOYMENT_PLATFORM,
+    ActionIdentity,
+    Attempt,
+    Circumstances,
+    WhatWouldBeTried,
+)
 from orchestrator.walk.candidates import (
     the_circumstances,
     the_next_worth_trying,

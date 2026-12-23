@@ -35,13 +35,9 @@ from functools import partial
 from typing import Final, NoReturn, Protocol
 
 from agent_runtime import LLMClient
+from conversation_contract import FailedSoFar, ThreadMessage
 from core import utc_now
-from core.models import (
-    FailedSoFar,
-    IncidentStatus,
-    Reference,
-    ThreadMessage,
-)
+from core.models import IncidentStatus, Reference
 from core.replay import Replay
 from incident_events import IncidentEvent
 from incident_record import (

@@ -17,10 +17,19 @@ which installs no on-call port here.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Protocol
 
-from core.models import NOTIFICATION_KEY, ON_CALL_INCIDENT, ReadPagesLife
+from core.models import NOTIFICATION_KEY, ON_CALL_INCIDENT, Lifespan
 
 from incident_record.incident_names import IncidentNames
+
+
+class ReadPagesLife(Protocol):
+    """When an on-call platform's page was open, read only when it is asked
+    for: the read is a call to the platform, made only where an incident holds
+    one of the page's keys."""
+
+    def __call__(self) -> Lifespan: ...
 
 
 def incidents_a_page_is_about(names: IncidentNames,

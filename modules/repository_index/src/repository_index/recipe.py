@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from core.source_scope import SCOPE_SEPARATOR, the_prefixes_of
+from target_repository import SCOPE_SEPARATOR, the_prefixes_of
 
 # How `chunking` cuts a file and heads each passage, as one version: a class
 # into its methods, every passage within the embedder's window, each embedded
@@ -38,7 +38,7 @@ def built_with(*,
     is filed under, and a person listing either is asking which model and
     which cut.
 
-    The scope as the index reads it (`core.source_scope.the_prefixes_of`),
+    The scope as the index reads it (`target_repository.the_prefixes_of`),
     sorted, rather than as it was written: the same directories listed in
     another order, or with other spacing, admit the same files, and spelled as
     written they would be another recipe and a whole index built again.

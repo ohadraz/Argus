@@ -28,12 +28,15 @@ import anthropic
 import httpx2
 import pytest
 from agent_runtime import (
+    DEFAULT_MAX_OUTPUT_TOKENS,
     AnswerTruncated,
     Ask,
     ModelDidNotAnswer,
+    ModelPolicy,
     ModelRefused,
     ModelUnavailable,
     OutOfTime,
+    Reasoning,
     RequestRejected,
     ToolDefinition,
     Turn,
@@ -52,7 +55,6 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from core.models import DEFAULT_MAX_OUTPUT_TOKENS, ModelPolicy, Reasoning
 from llm_anthropic import (
     API_ERROR_TYPE,
     ASSISTANT_ROLE,

@@ -24,38 +24,29 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from anomaly import THE_JUDGED_SIGNALS
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from conversation_contract import Meaning, Report, ReportChannel, Standing
 from core import new_id, to_iso
-from core.models import (
+from core.models import Alert, IncidentStatus, Reference
+from evidence_contract import (
     RULE_READING_FIELD,
-    Actor,
-    Alert,
     ChangeEvent,
     ChangeKind,
     DeploymentComparison,
-    Evidence,
-    FailureMode,
-    FixOutcome,
     FlagChange,
-    IncidentStatus,
-    Meaning,
     MetricBucket,
-    OpenedPullRequest,
     Ownership,
     PodPlacement,
     RecordedPlacement,
-    Reference,
-    Report,
-    ReportChannel,
-    RetrievalChannel,
     RolloutAccount,
     RolloutProgress,
     ServiceDependency,
-    Standing,
 )
+from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import (
     ActionRecommended,
     ActionRefused,
     ActionTaken,
+    Actor,
     AgentInvoked,
     AlarmDisproven,
     AlertAcknowledged,
@@ -101,6 +92,7 @@ from incident_events import (
     VerdictReached,
     WithdrawalOffered,
 )
+from investigation_contract import Evidence, FailureMode, RetrievalChannel
 from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
     DISCARD_CACHE_ENTRIES,

@@ -32,9 +32,11 @@ one of its fields could not hold before, so an older reader waits rather than
 misreads: one that ignored a field it does not know would read a narrowed log
 read as a whole one, and say so, and one handed a value it does not know would
 pass the row over as one nobody can read. A walk's saved state is no row and is
-brought up by no step, and is made mostly of the kernel's models and
-`mitigation_contract`'s: a field or a value added to one it holds raises its
-number as well (the orchestrator's `WALK_STATE_SHAPE`).
+brought up by no step, and is made mostly of the kernel's models and the
+contract packages' (`evidence_contract`, `investigation_contract` and
+`mitigation_contract`): a field or a value added to one it holds raises its
+number as well (the orchestrator's `WALK_STATE_SHAPE`), and so does moving one
+to another module.
 """
 
 from __future__ import annotations

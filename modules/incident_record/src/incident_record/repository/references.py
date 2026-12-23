@@ -18,9 +18,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 import psycopg
-from core.models import IncidentStanding, RecordedReference, Reference
+from core.models import RecordedReference, Reference
 from psycopg.rows import dict_row
 
+from incident_record.incident import IncidentStanding
 from incident_record.repository.rows import where_it_stands
 
 _GIVE_A_NAME = (

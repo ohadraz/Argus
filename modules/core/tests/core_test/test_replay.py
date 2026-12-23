@@ -42,7 +42,6 @@ from argus_testkit import (
     the_error_mentioned,
     the_same_error_reached_the_caller,
 )
-from core.models import CodeOutsideThePatch
 from core.replay import (
     ADDED_KEY,
     CONTINUES_KEY,
@@ -54,7 +53,7 @@ from core.replay import (
     the_transcript_of,
 )
 from core.telemetry import ARGUS_INCIDENT_ID
-from pydantic import JsonValue, ValidationError
+from pydantic import BaseModel, JsonValue, ValidationError
 
 from core_test.framework.replay import (
     a_recorder_that_keeps_what_it_is_given,
@@ -77,6 +76,14 @@ SOME_OTHER_EXCHANGE: JsonValue = {"text": "checking the logs first"}
 A_THIRD_EXCHANGE: JsonValue = {"text": "22:14 flag switched"}
 SOME_ENTRY_ID = "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c"
 SOME_OTHER_ENTRY_ID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+
+
+
+class _AnAnswer(BaseModel):
+    """What a tool may answer with or be handed that is no plain value: a model
+    of the package that owns it, which nothing here knows."""
+
+    found: dict[str, list[str]]
 
 
 @pytest.mark.unit
@@ -202,7 +209,7 @@ def test_a_call_made_by_keyword_files_that_argument_by_its_keyword() -> None:
 @pytest.mark.unit
 def test_a_call_answering_with_a_model_is_kept_as_its_json() -> None:
     # The log holds JSON: a model kept as itself is a row nothing can write.
-    some_answer = CodeOutsideThePatch(uses=[], defined={SOME_PATH: ["average_spend"]})
+    some_answer = _AnAnswer(found={SOME_PATH: ["average_spend"]})
     receipts: Kept[ReplayEntry] = Kept()
 
     Scenario() \
@@ -225,8 +232,8 @@ def test_a_call_answering_with_a_list_of_models_is_kept_as_their_json() -> None:
     # A metrics read answers with minutes, each a model: kept as a list of
     # models, the row is one the log cannot write, and the receipt is lost to
     # a warning nobody reads.
-    some_answer = [CodeOutsideThePatch(uses=[], defined={SOME_PATH: ["average_spend"]}),
-                   CodeOutsideThePatch(uses=[], defined={SOME_PATH: ["spend_summary"]})]
+    some_answer = [_AnAnswer(found={SOME_PATH: ["average_spend"]}),
+                   _AnAnswer(found={SOME_PATH: ["spend_summary"]})]
     receipts: Kept[ReplayEntry] = Kept()
 
     Scenario() \
@@ -249,7 +256,7 @@ def test_a_call_answering_with_a_list_of_models_is_kept_as_their_json() -> None:
 def test_a_call_handed_a_model_files_that_argument_as_its_json() -> None:
     # A write is handed the plan its claim carries, which is a model: filed as
     # itself, the request is one the log cannot write either.
-    some_argument = CodeOutsideThePatch(uses=[], defined={SOME_PATH: ["average_spend"]})
+    some_argument = _AnAnswer(found={SOME_PATH: ["average_spend"]})
     receipts: Kept[ReplayEntry] = Kept()
 
     Scenario() \

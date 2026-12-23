@@ -8,7 +8,7 @@ for. One question, so one type.
 
 from __future__ import annotations
 
-from core.models import Hypothesis
+from investigation_contract import Hypothesis
 from pydantic import BaseModel
 
 from mitigation_contract.action import ActionIdentity

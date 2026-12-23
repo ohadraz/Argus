@@ -9,8 +9,8 @@ of the two made them.
 from __future__ import annotations
 
 from argus_testkit import Assertion
-from core.models import Findings
 from incident_events import AnchoredOnTheAlarm, HypothesisFormed, IncidentEvent, OnsetDetected
+from investigation_contract import Findings
 
 
 def the_alarm_was_disproven_over(signals: tuple[str, ...]) -> Assertion[Findings]:

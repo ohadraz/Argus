@@ -7,12 +7,13 @@ from types import MappingProxyType
 from typing import Any, Final
 
 import psycopg
-from core.models import Alert, Incident, IncidentStanding, IncidentStatus
+from core.models import Alert, IncidentStatus
 from core.stored import ALERT, SHIPPED, Shapes, Unreadable, up_to_date
 from core.telemetry import ARGUS_INCIDENT_ID
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from incident_record.incident import Incident, IncidentStanding
 from incident_record.repository.advisory_locks import AdvisoryLock
 from incident_record.repository.rows import (
     reading_what_was_stored,

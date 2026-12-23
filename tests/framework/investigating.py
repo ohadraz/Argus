@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 
 from agent_runtime import ToolDefinition
 from anomaly import AnomalySettings, AnomalyThresholds
-from core.models import (
+from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
     MetricBucket,

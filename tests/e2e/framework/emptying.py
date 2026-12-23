@@ -17,9 +17,7 @@ from __future__ import annotations
 import time
 
 from code_host.github import GitHubReads, GitHubReadSettings
-from core import get_settings
 from core.embedding import collection_for
-from core.models import CodeSearch
 from incident_memory.filing import UnreadableRecord, get_undelivered
 from incident_memory.settings import IncidentMemorySettings
 from mitigation import MitigationSettings
@@ -29,6 +27,7 @@ from psycopg.errors import DeadlockDetected, LockNotAvailable
 from qdrant_client import QdrantClient
 from repository_index.building import IndexSettings
 from repository_index.records import get as the_index_recorded_for
+from target_repository import CodeSearch, RepositorySettings
 from vector_store_qdrant.settings import QdrantSettings
 
 from tests.e2e.framework.argus import INVESTIGATION_TIMEOUT_SECONDS, THE_INDEX_CATCHES_UP_SECONDS
@@ -242,7 +241,7 @@ def the_index_describes_what_is_deployed() -> None:
     records no row, and waiting for one would fail on a mechanism that stack
     does not have - as Code-Fix asks nothing of it there either.
     """
-    settings = get_settings()
+    settings = RepositorySettings()
 
     if settings.code_search is CodeSearch.GREP:
         return

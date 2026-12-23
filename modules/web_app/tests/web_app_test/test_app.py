@@ -23,12 +23,12 @@ from argus_testkit import (
     attempting,
     the_error_mentioned,
 )
-from core import Settings
-from core.models import Alert, CodeSearch
+from core.models import Alert
 from jinja2 import UndefinedError
 from postgres import Connections, DatabaseSettings, connect_from_env
 from postgres.driver import driver_of
 from push_source import PushSource
+from target_repository import CodeSearch, RepositorySettings
 from web_app.app import a_moment_of, an_app, templates
 from web_app.pushes import WatchedRepository
 
@@ -59,9 +59,11 @@ def test_an_app_told_to_hear_unnamed_a_sender_it_was_not_handed_is_refused() -> 
         .given(senders_heard := {SOME_SENDER: AlertsAsArgusWritesThem()}) \
         .when(attempting(lambda: an_app(
             database=as_handed(DatabaseSettings)(database_host="dont-care"),
-            watched=WatchedRepository(repository="dont-care/repository",
-                                      target=as_handed(Settings)(deployed_branch="dont-care-branch",
-                                                                 code_search=CodeSearch.BOTH)),
+            watched=WatchedRepository(
+                repository="dont-care/repository",
+                target=as_handed(RepositorySettings)(deployed_branch="dont-care-branch",
+                                                     code_search=CodeSearch.BOTH)
+            ),
             alert_sources=senders_heard,
             the_unnamed_senders_name=SOME_OTHER_SENDER,
             push_source=create_autospec(PushSource, instance=True),

@@ -83,7 +83,7 @@ from alerting_platform.grafana import (
 )
 from alerting_platform_double import AlertingState
 from argus_testkit import as_handed
-from core.models import RuleSeries, Unit
+from evidence_contract import RuleSeries, Unit
 
 # Where the stand-in is addressed. Nothing listens there: `get` answers.
 _BASE_URL: Final = "http://grafana.invalid"

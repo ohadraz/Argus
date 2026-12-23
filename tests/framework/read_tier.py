@@ -22,11 +22,10 @@ from agent_runtime import ToolDefinition
 from alerting_platform import AlertingPlatform
 from argus_testkit import as_handed
 from code_host import CodeHostReads
-from core import Settings
 from core.embedding import Embedder
-from core.models import CodeSearch
 from core.vector_store import VectorSearch
 from deployment_platform import DeploymentPlatformReads
+from evidence_contract import EvidenceWindows
 from flag_provider import FlagProviderReads
 from log_source import LogSource
 from mcp.server.mcpserver import MCPServer
@@ -37,6 +36,7 @@ from read_mcp_client import offered
 from read_mcp_server.server import build_server
 from repository_index.building import IndexSettings
 from service_register import ServiceRegister
+from target_repository import CodeSearch, RepositorySettings
 
 SEARCHING_BY_GREP_ALONE = CodeSearch.GREP
 
@@ -71,24 +71,22 @@ def _a_read_tier(mode: CodeSearch) -> MCPServer:
     """One deployment's read tier, reaching nothing."""
     # Windows that agree with each other, as the settings refuse any that do
     # not: the metrics span wider than the log ceiling.
-    target = as_handed(Settings)(log_initial_lookback_minutes=5,
-                                 log_initial_lookahead_minutes=5,
-                                 log_max_window_minutes=60,
-                                 metrics_window_minutes=120,
-                                 service_source_paths=DONT_CARE_SCOPE,
-                                 code_search=mode)
+    windows = as_handed(EvidenceWindows)(log_initial_lookback_minutes=5,
+                                         log_initial_lookahead_minutes=5,
+                                         log_max_window_minutes=60,
+                                         metrics_window_minutes=120)
 
     return build_server(
         as_handed(ReadMcpEndpoint)(read_mcp_host="127.0.0.1",
                                    read_mcp_port=8090),
-        target,
+        windows,
         create_autospec(LogSource, instance=True),
         create_autospec(MetricsSource, instance=True),
         create_autospec(FlagProviderReads, instance=True),
         create_autospec(DeploymentPlatformReads, instance=True),
         create_autospec(CodeHostReads, instance=True),
         create_autospec(ServiceRegister, instance=True),
-        target,
+        as_handed(RepositorySettings)(service_source_paths=DONT_CARE_SCOPE, code_search=mode),
         as_handed(IndexSettings)(repository_index_collection=DONT_CARE_COLLECTION,
                                  repository_index_embedding_model=DONT_CARE_EMBEDDING_MODEL,
                                  repository_index_max_lines=DONT_CARE_MAX_LINES,

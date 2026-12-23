@@ -15,7 +15,8 @@ from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core.models import ChannelReading, OpenedPullRequest
+from fix_contract import OpenedPullRequest
+from investigation_contract import ChannelReading
 from narration import said_as_a_day, said_as_a_time
 from postmortem_contract import (
     ActionItem,

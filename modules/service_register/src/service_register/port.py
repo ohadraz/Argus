@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from core.models import ServiceDependency
+from evidence_contract import ServiceDependency
 
 
 class RegistryUnavailable(Exception):

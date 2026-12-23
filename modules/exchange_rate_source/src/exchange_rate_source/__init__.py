@@ -3,7 +3,7 @@
 The front door is the port, `PublishedRatesRead`; the adapter, `frankfurter`, is
 imported by a process's root by its own name, as every adapter is. What a table
 *is* - `PublishedRates`, and the `RatesUnavailable` that stands for having none
-- lives in `core.models.rates`, because the repository that holds a table and
+- lives in `incident_cost`, because the repository that holds a table and
 the walk that chooses between a held one and a fresh one both name it, and
 neither should install an HTTP client to say so.
 """

@@ -45,7 +45,7 @@ CANDIDATE_PREFIX: Final = "C"
 ACTION_PREFIX: Final = "M"
 # What the metrics show of a cause confirmed to be the load, measured by Argus:
 # `R1`, R for its rows - not "reading", which is already a retrieval
-# (`core.models.Reading`).
+# (`investigation_contract.Reading`).
 CAUSE_MEASURED_PREFIX: Final = "R"
 
 

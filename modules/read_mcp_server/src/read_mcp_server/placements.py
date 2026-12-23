@@ -14,8 +14,8 @@ the reading.
 
 from __future__ import annotations
 
-from core.models import PodPlacement
 from deployment_platform import DeploymentPlatformError, DeploymentPlatformReads
+from evidence_contract import PodPlacement
 
 
 class PlacementUnreadable(Exception):

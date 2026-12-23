@@ -34,9 +34,10 @@ from typing import Final
 
 from alembic import op
 from core import RUN_LOST_SQLSTATE
-from core.models import ALERT_FIRING, CHAT_THREAD, NOTIFICATION_KEY, ON_CALL_INCIDENT, RunState
+from core.models import ALERT_FIRING, CHAT_THREAD, NOTIFICATION_KEY, ON_CALL_INCIDENT
 from postgres.fencing import A_WORKER, THE_FENCE
 from postgres.roles import ProcessRole
+from postgres.run_state import RunState
 
 revision: str = "001"
 down_revision: str | None = None
@@ -758,7 +759,7 @@ CREATE TABLE IF NOT EXISTS thread_message (
     -- wait counts a person's five minutes from it.
     written_at TIMESTAMPTZ NOT NULL,
     -- What the intent reader understood the message to mean, one of
-    -- `core.models.Meaning`. Null until it has, which is what the
+    -- `conversation_contract.Meaning`. Null until it has, which is what the
     -- intent reader finds its work by and what the wait holds a walk for.
     meaning TEXT,
     -- A question understood and not yet answered: set in the write that keeps
@@ -788,7 +789,7 @@ CREATE TABLE IF NOT EXISTS thread_message (
     -- pressing it: a press changes nothing, and the walk is held no longer.
     offer_expired BOOLEAN NOT NULL DEFAULT false,
     -- What the Investigator last made of a lead - a message understood as
-    -- information - one of `core.models.Standing`, and why. Null until
+    -- information - one of `investigation_contract.Standing`, and why. Null until
     -- an investigation has weighed it; a later weighing replaces an earlier,
     -- and the event log keeps every one.
     standing TEXT,

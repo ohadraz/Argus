@@ -39,8 +39,8 @@ from pathlib import Path
 from typing import Final
 
 import httpx2
-from core import get_settings
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
+from target_repository import RepositorySettings
 
 from tests.e2e.framework.argus import REQUEST_TIMEOUT_SECONDS
 
@@ -111,7 +111,7 @@ def the_deployment_was_staged(pair: DeploymentPair) -> Callable[[], bool]:
         if pair.on_main:
             httpx2.post(
                 f"{GITHUB_DOUBLE_BASE_URL}/double-control/stage-head",
-                json={"branch": get_settings().deployed_branch, "parents": [pair.after]},
+                json={"branch": RepositorySettings().deployed_branch, "parents": [pair.after]},
                 timeout=REQUEST_TIMEOUT_SECONDS
             ).raise_for_status()
 

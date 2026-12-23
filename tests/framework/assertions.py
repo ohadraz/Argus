@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from argus_testkit.assertions import Assertion
 from core import UuidStr
-from core.models import FailureMode, Hypothesis
+from investigation_contract import FailureMode, Hypothesis
 
 
 def the_cause_was_identified_as(expected_cause: FailureMode) -> Assertion[Hypothesis]:

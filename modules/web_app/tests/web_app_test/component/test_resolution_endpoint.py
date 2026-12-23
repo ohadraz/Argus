@@ -14,8 +14,9 @@ from http import HTTPStatus as HttpStatus
 import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
+from conversation_contract import Report, ReportChannel
 from core import utc_now
-from core.models import Alert, IncidentStatus, Report, ReportChannel
+from core.models import Alert, IncidentStatus
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi.testclient import TestClient
 from incident_events import StatusChanged

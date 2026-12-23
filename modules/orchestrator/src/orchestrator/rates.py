@@ -25,9 +25,8 @@ import logging
 from collections.abc import Callable
 from datetime import date
 
-from core.models import PublishedRates, RatesUnavailable
 from exchange_rate_source import PublishedRatesRead
-from incident_cost import RateTable
+from incident_cost import PublishedRates, RatesUnavailable, RateTable
 
 logger = logging.getLogger(__name__)
 

@@ -27,7 +27,7 @@ from __future__ import annotations
 from typing import Final
 
 from agent_runtime import ToolCall
-from core.models import ChangeEvent, RolloutAccount
+from evidence_contract import ChangeEvent, RolloutAccount
 from incident_events import Narrator, RolloutRead
 
 from investigation_agent.retrieval import RolloutFetcher

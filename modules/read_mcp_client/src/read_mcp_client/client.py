@@ -5,10 +5,9 @@ from types import TracebackType
 from typing import Final, Self
 
 from agent_runtime import ToolDefinition
-from core.models import (
+from evidence_contract import (
     AlertRuleStanding,
     ChangeEvent,
-    CodeOutsideThePatch,
     DeploymentChanges,
     MetricBucket,
     PodPlacement,
@@ -16,6 +15,7 @@ from core.models import (
     RolloutProgress,
     ServiceDependency,
 )
+from fix_contract import CodeOutsideThePatch
 from mcp_transport import Asking, McpClient, ReadMcpEndpoint
 from pydantic import TypeAdapter
 

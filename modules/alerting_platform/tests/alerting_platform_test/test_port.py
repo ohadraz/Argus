@@ -20,7 +20,7 @@ from alerting_platform import AlertingPlatform, AlertRuleUnreadable, RuleEvaluat
 from alerting_platform.grafana import Grafana
 from alerting_platform_double import AlertingState, HeldRule, InMemoryAlertingPlatform
 from argus_testkit import Scenario, an_error_was_raised, attempting, the_answer_was
-from core.models import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
+from evidence_contract import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
 
 from alerting_platform_test.framework import GrafanaWorld, grafana_settings
 

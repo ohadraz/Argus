@@ -29,7 +29,6 @@ from unittest.mock import create_autospec
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
 from code_host import CodeHostReads
-from core.models import RolloutAccount, RolloutProgress
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
@@ -37,6 +36,7 @@ from deployment_platform import (
     PlatformRefused,
     PlatformUnreachable,
 )
+from evidence_contract import RolloutAccount, RolloutProgress
 from read_mcp_server.rollouts import (
     RolloutUnreadable,
     how_far_the_rollout_has_got,

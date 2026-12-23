@@ -44,10 +44,10 @@ import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
 from code_host.github import GitHubReadSettings
-from core import get_settings
 from core.models import IncidentStatus
 from incident_events import ActionTaken, FixAttempted
 from mitigation_contract import RESTART_SERVICE
+from target_repository import RepositorySettings
 
 from tests.e2e.framework.argus import (
     RECORDED_PRICING_SERVICE_DEGRADED,
@@ -295,7 +295,7 @@ def _what_the_branch_changed(branch: str) -> set[str]:
     says what the branch holds, which is the whole repository, and every file on
     it is present whether the fix touched it or not.
     """
-    deployed = get_settings().deployed_branch
+    deployed = RepositorySettings().deployed_branch
     response = httpx2.get(
         f"{GitHubReadSettings().github_api_url}/repos/"
         f"{GitHubReadSettings().github_repository}/compare/{deployed}...{branch}",

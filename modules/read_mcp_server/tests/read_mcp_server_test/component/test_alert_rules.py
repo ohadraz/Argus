@@ -63,7 +63,7 @@ from alerting_platform.grafana import (
 from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion
 from argus_testkit.scenario import Scenario
-from core.models import AlertRuleStanding, SeriesQuery, Unit
+from evidence_contract import AlertRuleStanding, SeriesQuery, Unit
 from metrics_source.prometheus_adapter import QUERIES, what_the_series_is
 from read_mcp_server.alert_rules import how_the_rule_stands
 

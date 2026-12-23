@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Final
 
-from core.models import MetricBucket
+from evidence_contract import MetricBucket
 
 from anomaly.departing import (
     THE_QUIETEST_MINUTES,

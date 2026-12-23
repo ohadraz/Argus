@@ -29,8 +29,10 @@ from datetime import UTC, datetime
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core import to_iso
-from core.models import Alert, Evidence, FailureMode, FlagChange, Hypothesis, IncidentStatus
+from core.models import Alert, IncidentStatus
+from evidence_contract import FlagChange
 from incident_events import CandidateSelected, IncidentEvent
+from investigation_contract import Evidence, FailureMode, Hypothesis
 from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
     Action,

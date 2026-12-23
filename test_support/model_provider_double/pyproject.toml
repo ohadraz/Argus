@@ -3,18 +3,16 @@ name = "argus-model_provider_double"
 version = "0.1.0"
 requires-python = ">=3.14"
 
-# The port it stands in for (`agent_runtime`'s), and the kernel's values it
-# answers in. Nothing else: it is held to that port by the port's own suite, and
-# anything it knew beyond it would be something no suite holds it to.
+# The port it stands in for, whose values it answers in (`agent_runtime`'s).
+# Nothing else: it is held to that port by the port's own suite, and anything it
+# knew beyond it would be something no suite holds it to.
 dependencies = [
     "argus-agent_runtime",
-    "argus-core",
 ]
 
 
 [tool.uv.sources]
 argus-agent_runtime = { workspace = true }
-argus-core = { workspace = true }
 
 
 [build-system]

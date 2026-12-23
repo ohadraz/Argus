@@ -13,7 +13,8 @@ from typing import Final
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import to_iso, utc_now
-from core.models import Alert, MetricBucket
+from core.models import Alert
+from evidence_contract import MetricBucket
 from incident_events import IncidentEvent, LogsRetrieved, MetricsRetrieved
 from incident_record.repository import events, incidents, postmortems
 from postgres import connect_from_env

@@ -56,7 +56,7 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import to_iso
-from core.models import FlagChange, flag_state_name
+from evidence_contract import FlagChange, flag_state_name
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
 from mitigation_contract import ChangeRefusalKind, ChangeRefused, FlagState, FlagUndo, Planned
 from write_mcp_server.flag_state import (

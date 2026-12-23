@@ -24,14 +24,19 @@ from datetime import timedelta
 from functools import partial
 from typing import Protocol
 
-from agent_runtime import ModelProvider, build_llm_client, conversations_through
+from agent_runtime import (
+    DEFAULT_MAX_OUTPUT_TOKENS,
+    ModelProvider,
+    build_llm_client,
+    conversations_through,
+)
 from anomaly import AnomalySettings, AnomalyThresholds
 from codefix_agent import FixSettings, explanation_judge_over, fixes_over
-from core import DeclaredSettings, Holding, Settings
+from core import DeclaredSettings, Holding
 from core.embedding import collection_for
-from core.models import DEFAULT_MAX_OUTPUT_TOKENS
 from core.vector_store import VectorSearch
 from embedding_fastembed import an_embedder
+from evidence_contract import EvidenceWindows
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
 from executive_synopsis import synopsis_policy
 from incident_memory.records import RememberedIncident
@@ -83,6 +88,7 @@ from postmortem_writing import PostmortemSettings, Sources, judge_policy, postmo
 from read_mcp_client import ReadTier
 from revenue_source.stripe_adapter import charges_between
 from revenue_source.stripe_settings import StripeSettings
+from target_repository import RepositorySettings
 from write_mcp_client import WriteTier
 
 _logger = logging.getLogger(__name__)
@@ -104,12 +110,13 @@ def _as_declared[S: DeclaredSettings](settings_class: type[S]) -> type[S]:
 
 @dataclass(frozen=True)
 class Vendors:
-    """Every vendor's settings a walk is built from, beside the kernel's: the
-    model provider's, and those of the four sources a postmortem reads.
+    """Every vendor's settings a walk is built from, beside the modules' own
+    (`Configuration`): the model provider's, and those of the four sources a
+    postmortem reads.
     Telemetry's backends are the process's and are read where it starts.
 
-    Read once, where the process starts (`read`), and handed to `against` with
-    the kernel's - so a test hands over the ones it means, and nothing below
+    Read once, where the process starts (`read`), and handed to `against`
+    beside them - so a test hands over the ones it means, and nothing below
     reads the environment. The vector store's is read only where memory is on
     (`the_store_for`).
     """
@@ -135,10 +142,9 @@ class Vendors:
 @dataclass(frozen=True)
 class Configuration:
     """Every module's settings a walk is built from, each as the package that
-    owns it declares it: the kernel's - the target repository and the evidence
-    windows - and the investigation's, Mitigation's, Code-Fix's, long-term
-    memory's, the anomaly rules', the postmortem's, its sources' and where
-    Argus's pages are reached.
+    owns it declares it: the target repository's, the evidence windows', the
+    investigation's, Mitigation's, Code-Fix's, long-term memory's, the anomaly
+    rules', the postmortem's, its sources' and where Argus's pages are reached.
 
     Read once, where the process starts (`read`), and handed to `against` -
     so a test hands over the ones it means, and nothing below reads the
@@ -146,7 +152,8 @@ class Configuration:
     and another uses is handed to the user as a parameter, here.
     """
 
-    kernel: Settings
+    repository: RepositorySettings
+    windows: EvidenceWindows
     investigation: InvestigationSettings
     mitigation: MitigationSettings
     fixes: FixSettings
@@ -161,7 +168,8 @@ class Configuration:
         """Each module's settings, as this process's environment says them - or,
         read through another class (`reading`), as that class reads them: a
         test's reads what the case hands it alone."""
-        return cls(kernel=reading(Settings)(),
+        return cls(repository=reading(RepositorySettings)(),
+                   windows=reading(EvidenceWindows)(),
                    investigation=reading(InvestigationSettings)(),
                    mitigation=reading(MitigationSettings)(),
                    fixes=reading(FixSettings)(),
@@ -373,7 +381,7 @@ def against(connections: Connections,
             settings=settings.investigation,
             # The windows the read tier serves, and the model the provider
             # answers the investigation with: neither is the agent's to declare.
-            windows=settings.kernel,
+            windows=settings.windows,
             model=vendors.model_settings.investigation_model,
             thresholds=thresholds,
             # The six channels, each over the tier that answers it. The change
@@ -478,7 +486,7 @@ def against(connections: Connections,
                     undo=undo
                 ),
                 settle=partial(settle_the_refutation, undo=undo),
-                metrics_window=timedelta(minutes=settings.kernel.metrics_window_minutes)
+                metrics_window=timedelta(minutes=settings.windows.metrics_window_minutes)
             ),
             # Which action the changes made inside it are for, so the write
             # tier marks each with it. The process's own `Holding`, which the
@@ -496,7 +504,7 @@ def against(connections: Connections,
         # judges' model and effort.
         propose_fix=fixes_over(read, write, settings.fixes,
                                conversations_through(models.agents), recorder,
-                               repository=settings.kernel,
+                               repository=settings.repository,
                                model=vendors.model_settings.codefix_model,
                                judge=explanation_judge_over(
                                    conversations_through(models.agents),
@@ -590,8 +598,8 @@ def the_sources_for(settings: Configuration,
     return the_real_sources(
         settings.costs, connections, read, thresholds,
         # The window the read tier serves, and how late the metrics source
-        # reports a minute - the kernel's and Mitigation's, handed on.
-        metrics_window_minutes=settings.kernel.metrics_window_minutes,
+        # reports a minute - the evidence windows' and Mitigation's, handed on.
+        metrics_window_minutes=settings.windows.metrics_window_minutes,
         metrics_reporting_lag_minutes=settings.mitigation.metrics_reporting_lag_minutes,
         # The worker reads the platform and never hears from it, so it holds
         # no webhook secret - an empty one refuses every delivery, and none

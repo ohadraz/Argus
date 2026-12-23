@@ -20,8 +20,9 @@ import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
 from core import parse_iso
-from core.models import FailureMode, IncidentStatus
+from core.models import IncidentStatus
 from incident_events import ActionTaken, AlertAcknowledged, AnchoredOnTheAlarm, OnsetDetected
+from investigation_contract import FailureMode
 from mitigation_contract import DISCARD_CACHE_ENTRIES
 
 from tests.e2e.framework.argus import (

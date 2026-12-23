@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from anomaly import AnomalyThresholds
-from core.models import AlertRuleStanding, MetricBucket
+from evidence_contract import AlertRuleStanding, MetricBucket
 from incident_cost import MoneySources
 from pydantic import BaseModel
 

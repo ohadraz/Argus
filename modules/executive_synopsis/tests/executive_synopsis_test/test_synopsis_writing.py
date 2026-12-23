@@ -15,10 +15,10 @@ from typing import Any
 import pytest
 from agent_runtime import LLMClient
 from argus_testkit import Assertion, Kept, Scenario
-from core.models import OpenedPullRequest
 from executive_synopsis.synopsis_conversation import Overview
 from executive_synopsis.synopsis_prompting import Paging
 from executive_synopsis.synopsis_writing import Overviewing, write_executive_synopsis
+from fix_contract import OpenedPullRequest
 from postmortem_contract import (
     ExecutiveSynopsisDocument,
     PostmortemDocument,

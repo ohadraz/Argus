@@ -18,7 +18,7 @@ import pytest
 from alerting_platform import AlertingPlatform, AlertRuleUnreadable, RuleEvaluation
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
 from argus_testkit.scenario import Scenario, attempting
-from core.models import AlertRuleStanding, RuleLine, RuleSeries, SeriesQuery, Unit
+from evidence_contract import AlertRuleStanding, RuleLine, RuleSeries, SeriesQuery, Unit
 from metrics_source import Measure, SeriesClassifier, SeriesKind
 from read_mcp_server.alert_rules import how_the_rule_stands
 

@@ -13,8 +13,7 @@ from typing import get_args
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
 from core import new_id
-from core.models import Actor
-from incident_events import AgentInvoked, IncidentEvent, LogsRetrieved
+from incident_events import Actor, AgentInvoked, IncidentEvent, LogsRetrieved
 
 from incident_events_test.framework.assertions import it_belongs_to
 from incident_events_test.framework.events import SOME_WINDOW_END, SOME_WINDOW_START

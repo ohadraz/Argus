@@ -30,10 +30,11 @@ from unittest.mock import MagicMock
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
-from core.models import Actor, Alert, FailureMode, Hypothesis, IncidentStatus
-from incident_events import StatusChanged
+from core.models import Alert, IncidentStatus
+from incident_events import Actor, StatusChanged
 from incident_record.ending import EndedByAPerson
 from incident_record.waiting import WaitForPeople
+from investigation_contract import FailureMode, Hypothesis
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.discarding import Discard, discards_nothing
 from orchestrator.walk.narrating import with_status

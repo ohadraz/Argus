@@ -7,10 +7,14 @@ requires-python = ">=3.14"
 # action, the verdict, what puts a change back, the plan, the refusals and the
 # row an action leaves. The walk, the Mitigator, the write tier, the adapters
 # that make a change, the record, the memory and every reader of an incident
-# name these, so it knows only the kernel - a shape kept inside one of them
-# would be one every other installs it to read.
+# name these, so it knows only the kernel and the two contracts an action is
+# chosen from - the investigation's, for the candidate it answers, and the
+# evidence's, for the circumstances it is worked out in. A shape kept inside one
+# of them would be one every other installs it to read.
 dependencies = [
     "argus-core",
+    "argus-evidence_contract",
+    "argus-investigation_contract",
     "pydantic>=2.0",
 ]
 
@@ -25,6 +29,8 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-evidence_contract = { workspace = true }
+argus-investigation_contract = { workspace = true }
 argus-argus_testkit = { workspace = true }
 
 

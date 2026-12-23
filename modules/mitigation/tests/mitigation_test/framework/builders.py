@@ -6,7 +6,8 @@ from functools import partial
 from unittest.mock import MagicMock, create_autospec
 
 from core import to_iso_minute
-from core.models import ChangeEvent, ChangeKind, FailureMode, FlagChange, Hypothesis, MetricBucket
+from evidence_contract import ChangeEvent, ChangeKind, FlagChange, MetricBucket
+from investigation_contract import FailureMode, Hypothesis
 from mitigation import Action, RevertFeatureFlag, StillWanted, UndoAttempt
 from mitigation.autonomy import Admitted, admit
 from mitigation.kinds import undo_change

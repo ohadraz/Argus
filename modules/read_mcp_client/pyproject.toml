@@ -3,7 +3,8 @@ name = "argus-read_mcp_client"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
-    "argus-core",
+    "argus-evidence_contract",
+    "argus-fix_contract",
     "argus-mcp_transport",
     # For `ToolDefinition`, which the tools the server lists are offered to a
     # model as.
@@ -22,6 +23,7 @@ dependencies = [
 dev = [
     "argus-postgres_testkit",
     "argus-argus_testkit",
+    "argus-core",
     # The deployment platform the server reads, and what serves it on a port.
     "argus-argocd_double",
     "uvicorn[standard]>=0.30",
@@ -37,6 +39,8 @@ dev = [
 [tool.uv.sources]
 argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
+argus-evidence_contract = { workspace = true }
+argus-fix_contract = { workspace = true }
 argus-mcp_transport = { workspace = true }
 argus-agent_runtime = { workspace = true }
 argus-argocd_double = { workspace = true }

@@ -8,7 +8,8 @@ from typing import Final, Protocol
 
 from anomaly import the_end_of_the_onset
 from core import DeclaredSettings, parse_iso, to_iso, utc_now
-from core.models import (
+from core.replay import Replay, receipted
+from evidence_contract import (
     AlertRuleStanding,
     ChangeEvent,
     FlagChange,
@@ -16,7 +17,6 @@ from core.models import (
     MetricBucket,
     RolloutProgress,
 )
-from core.replay import Replay, receipted
 from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,

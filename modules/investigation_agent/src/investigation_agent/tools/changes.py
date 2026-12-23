@@ -22,9 +22,10 @@ from typing import Final
 
 from agent_runtime import ToolCall, ToolDefinition
 from anomaly import the_end_of_the_onset
-from core import Settings, parse_iso, to_iso
-from core.models import Reading, RetrievalChannel
+from core import parse_iso, to_iso
+from evidence_contract import EvidenceWindows
 from incident_events import ChangesRetrieved, Narrator, RetrievalRequested
+from investigation_contract import Reading, RetrievalChannel
 
 from investigation_agent.retrieval import ChangeFetcher
 from investigation_agent.tools.results import (
@@ -67,7 +68,7 @@ def read_changes(call: ToolCall,
                  fetch_change_events: ChangeFetcher,
                  already_read: Sequence[Reading],
                  narrator: Narrator,
-                 windows: Settings) -> Served:
+                 windows: EvidenceWindows) -> Served:
     """The changes on the service over the window the model named, or the
     default one.
 

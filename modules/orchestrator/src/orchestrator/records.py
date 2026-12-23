@@ -21,7 +21,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from core.models import ClaimedFix, Hypothesis, IncidentStatus, ThreadMessage
+from conversation_contract import ThreadMessage
+from core.models import IncidentStatus
+from fix_contract import ClaimedFix
 from incident_events import (
     ExecutiveSynopsisWithheld,
     ExecutiveSynopsisWritten,
@@ -39,6 +41,7 @@ from incident_record import (
     the_current_step,
     the_walks_writes_on,
 )
+from investigation_contract import Hypothesis
 from mitigation_contract import (
     TakenAction,
     Verdict,

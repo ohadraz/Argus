@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Final
 
-from core.models import FlagChange, flag_state_name
+from evidence_contract import FlagChange, flag_state_name
 from pydantic import BaseModel
 
 from narration.clock import a_moment

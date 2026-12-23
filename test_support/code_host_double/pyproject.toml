@@ -7,14 +7,16 @@ requires-python = ">=3.14"
 # held to that port by the port's own suite, and anything it knew beyond the
 # port would be something no suite holds it to.
 dependencies = [
-    "argus-core",
     "argus-code_host",
+    "argus-evidence_contract",
+    "argus-fix_contract",
 ]
 
 
 [tool.uv.sources]
-argus-core = { workspace = true }
 argus-code_host = { workspace = true }
+argus-evidence_contract = { workspace = true }
+argus-fix_contract = { workspace = true }
 
 
 [build-system]

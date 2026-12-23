@@ -1,0 +1,110 @@
+"""What the read tier hands its callers.
+
+The ports the evidence is read through, the server that serves it, the client
+that asks for it, the agents that weigh it, the walk that carries it and every
+reader that tells of it have to agree about its shape, and a shape kept inside
+one of them is one the others install it to read. So it lives here, knowing
+only the kernel: a minute of the service's metrics, the rule that paged and the
+series it watches, a level's unit, a change - a deploy or a flag's toggle - and
+what a deployment changed, where the pods ran and how a rollout stands, what
+the service depends on, and the windows all of it is read over
+(`EvidenceWindows`), which the read tier serves and the Investigator asks for.
+A caller names this package and nothing under it.
+
+A walk's saved state holds these models, and is brought up by no step: a field
+or a value added to one it holds raises the orchestrator's `WALK_STATE_SHAPE`.
+"""
+
+from evidence_contract.alert_rule import (
+    AlertRuleStanding,
+)
+from evidence_contract.change_event import (
+    ChangeEvent,
+    ChangeIdentity,
+    ChangeKind,
+    RevisionSource,
+    as_a_change,
+    the_identity_of_change,
+)
+from evidence_contract.deployment_changes import (
+    HUNK_HEADER,
+    PATCH_LINE_INDENT,
+    WHAT_ENDS_A_FILE,
+    DeploymentChanges,
+    DeploymentComparison,
+    FileRead,
+    NoDiff,
+    Side,
+    the_changed_file_it_names,
+)
+from evidence_contract.flag_change import (
+    FlagChange,
+    FlagHistory,
+    flag_state_name,
+)
+from evidence_contract.metrics import (
+    RULE_READING_FIELD,
+    MetricBucket,
+    Quantile,
+    RuleLine,
+    RuleReading,
+    RuleSeries,
+    SeriesQuery,
+    WorseWhen,
+)
+from evidence_contract.placement import (
+    PodPlacement,
+    RecordedPlacement,
+)
+from evidence_contract.rollout import (
+    RolloutAccount,
+    RolloutProgress,
+)
+from evidence_contract.service_dependency import (
+    Ownership,
+    ServiceDependency,
+)
+from evidence_contract.unit import (
+    Unit,
+)
+from evidence_contract.windows import (
+    EvidenceWindows,
+)
+
+__all__ = [
+    "HUNK_HEADER",
+    "PATCH_LINE_INDENT",
+    "RULE_READING_FIELD",
+    "WHAT_ENDS_A_FILE",
+    "AlertRuleStanding",
+    "ChangeEvent",
+    "ChangeIdentity",
+    "ChangeKind",
+    "DeploymentChanges",
+    "DeploymentComparison",
+    "EvidenceWindows",
+    "FileRead",
+    "FlagChange",
+    "FlagHistory",
+    "MetricBucket",
+    "NoDiff",
+    "Ownership",
+    "PodPlacement",
+    "Quantile",
+    "RecordedPlacement",
+    "RevisionSource",
+    "RolloutAccount",
+    "RolloutProgress",
+    "RuleLine",
+    "RuleReading",
+    "RuleSeries",
+    "SeriesQuery",
+    "ServiceDependency",
+    "Side",
+    "Unit",
+    "WorseWhen",
+    "as_a_change",
+    "flag_state_name",
+    "the_changed_file_it_names",
+    "the_identity_of_change"
+]

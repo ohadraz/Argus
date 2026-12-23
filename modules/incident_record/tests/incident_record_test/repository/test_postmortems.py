@@ -16,10 +16,12 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
+from conversation_contract import Standing
 from core import utc_now
-from core.models import Alert, ChannelReading, Standing
+from core.models import Alert
 from core.stored import FIRST_SHAPE, POSTMORTEM, SHIPPED, RowUnreadable, Shapes, Stored
 from incident_record.repository import postmortems
+from investigation_contract import ChannelReading
 from postgres import connect_from_env
 from postmortem_contract import (
     Impact,

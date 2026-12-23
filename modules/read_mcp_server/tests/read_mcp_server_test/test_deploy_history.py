@@ -23,7 +23,6 @@ from argus_testkit import (
 )
 from code_host import CodeHostReads
 from core import parse_iso, to_iso
-from core.models import ChangeEvent, ChangeKind, RevisionSource
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
@@ -31,6 +30,7 @@ from deployment_platform import (
     PlatformRefused,
     PlatformUnreachable,
 )
+from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
 from read_mcp_server.change_source import ChangeSourceUnavailable
 from read_mcp_server.deploy_history import fetch_deploys, the_revisions_deployed
 

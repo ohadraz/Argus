@@ -25,7 +25,6 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from core.models import DEFAULT_MAX_OUTPUT_TOKENS
 from core.telemetry import (
     ARGUS_AGENT,
     ERROR_TYPE,
@@ -86,6 +85,7 @@ from agent_runtime.client import (
     ModelDidNotAnswer,
     ModelRefused,
 )
+from agent_runtime.model_policy import DEFAULT_MAX_OUTPUT_TOKENS
 from agent_runtime.tool_definition import ToolDefinition
 from agent_runtime.transcript import Ask, Exchange, Notice, ToolResults, Transcript
 from agent_runtime.turn import Turn

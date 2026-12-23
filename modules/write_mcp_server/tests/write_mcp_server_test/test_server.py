@@ -48,8 +48,9 @@ from argus_testkit import Assertion, Scenario, all_of, as_handed, the_answer_was
 from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
 from core import Fence, to_iso
-from core.models import FlagChange, OpenedPullRequest
 from deployment_platform import DeploymentPlatformWrites
+from evidence_contract import FlagChange
+from fix_contract import OpenedPullRequest
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites
 from mcp.client import Client
 from mcp.types import CallToolResult, RequestParamsMeta, TextContent

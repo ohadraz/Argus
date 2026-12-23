@@ -23,7 +23,8 @@ from argus_testkit import (
     attempting,
     the_error_mentioned,
 )
-from core.models import Alert, Disproof, FailureMode, Hypothesis, IncidentStatus
+from core.models import Alert, IncidentStatus
+from investigation_contract import Disproof, FailureMode, Hypothesis
 from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
     ActionIdentity,

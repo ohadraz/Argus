@@ -26,7 +26,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from core import to_iso_minute
-from core.models import MetricBucket
+from evidence_contract import MetricBucket
 
 # How many requests a minute's figures are measured over, and so how coarse the
 # error rate is: two hundred requests report 1.0% and 1.5% and nothing between.

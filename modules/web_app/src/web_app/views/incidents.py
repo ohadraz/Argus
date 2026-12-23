@@ -17,9 +17,10 @@ from types import MappingProxyType
 from typing import Final
 
 from core import UuidStr, to_iso, utc_now
-from core.models import Alert, FailureMode, Hypothesis, Incident, IncidentStatus
+from core.models import Alert, IncidentStatus
 from incident_events import IncidentEvent
-from incident_record import when_it_was_taken
+from incident_record import Incident, when_it_was_taken
+from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import TakenAction, Undone, Verdict
 from narration import (
     Finding,

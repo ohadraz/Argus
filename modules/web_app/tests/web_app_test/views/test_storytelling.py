@@ -26,20 +26,16 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id, to_iso
-from core.models import (
-    Alert,
+from core.models import Alert, IncidentStatus, Reference
+from evidence_contract import (
     ChangeEvent,
     ChangeKind,
-    FixOutcome,
     FlagChange,
-    Incident,
-    IncidentStatus,
     MetricBucket,
-    OpenedPullRequest,
-    Reference,
     RevisionSource,
     as_a_change,
 )
+from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import (
     ActionTaken,
     AlertAcknowledged,
@@ -55,6 +51,7 @@ from incident_events import (
     RecoveryChecked,
     StatusChanged,
 )
+from incident_record import Incident
 from mitigation_contract import REVERT_FEATURE_FLAG
 from narration import short_form
 from postmortem_rendering import Role, Run

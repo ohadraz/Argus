@@ -58,7 +58,7 @@ class StartsWithAnyOf:
 
     What the repository index's scope is: a deployment says which directories
     of a repository are the service, by prefix, and a passage outside them is
-    not answered from (`core.source_scope`).
+    not answered from (`target_repository`).
 
     A field holding a list meets it where any one of its items does.
 

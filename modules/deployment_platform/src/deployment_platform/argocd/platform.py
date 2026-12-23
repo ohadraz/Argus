@@ -10,7 +10,7 @@ each ask is put on the wire is the client's.
 from __future__ import annotations
 
 import httpx2
-from core.models import PodPlacement, RolloutProgress
+from evidence_contract import PodPlacement, RolloutProgress
 from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,

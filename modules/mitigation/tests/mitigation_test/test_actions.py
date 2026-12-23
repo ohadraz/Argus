@@ -4,8 +4,10 @@ from typing import cast
 
 import pytest
 from argus_testkit import Assertion, Scenario
-from core.models import Circumstances, FailureMode, FlagChange
+from evidence_contract import FlagChange
+from investigation_contract import FailureMode
 from mitigation import Action, RevertFeatureFlag, propose_action
+from mitigation_contract import Circumstances
 
 from mitigation_test.framework.assertions import nothing_was_proposed
 from mitigation_test.framework.builders import (

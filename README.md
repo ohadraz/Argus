@@ -41,7 +41,8 @@ The packages those processes are built from, by role:
 - **Ports, each named for its role with adapters named for the vendor** - `deployment_platform` (Argo CD), `flag_provider` (Unleash), `code_host` (GitHub), `chat_platform` (Slack), `oncall_source` (PagerDuty), `alert_source` and `alerting_platform` (Grafana), `push_source` (GitHub), `metrics_source` (Prometheus), `revenue_source` (Stripe), `exchange_rate_source` (Frankfurter), `pay_band_source` (BambooHR), `cache_store` (Redis), `log_source`, `service_register`, and the model, vector-store and embedding adapters `llm_anthropic`, `vector_store_qdrant`, `embedding_fastembed`.
 - **Records and memory** - `postgres` (connections and the Alembic schema), `incident_record`, `incident_memory`, `repository_index`.
 - **Saying and costing** - `narration`, `postmortem_rendering`, `incident_cost`.
-- **The kernel and shared plumbing** - `core` (domain models, the ports for the model, vector store and embedder, settings), `http_applying`, `telemetry`.
+- **The kernel and shared plumbing** - `core` (the primitives every module needs, the vector-store and embedding ports, the base settings are declared on), `http_applying`, `telemetry`.
+- **Contracts, each what one context's readers share** - `evidence_contract`, `investigation_contract`, `mitigation_contract`, `fix_contract`, `conversation_contract`, `postmortem_contract`, `incident_events`, and `target_repository`, the service's repository.
 
 What every module and test double is for, and the rule each boundary holds, is in [`docs/workspace-map.md`](docs/workspace-map.md). Component-by-component detail, the data model, the tool-integration strategy, and every locked-in design decision are in [`docs/spec-and-architecture.md`](docs/spec-and-architecture.md).
 

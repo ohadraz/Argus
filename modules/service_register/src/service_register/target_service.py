@@ -17,7 +17,7 @@ from urllib.parse import quote
 
 import httpx2
 from core import AdapterSettings
-from core.models import ServiceDependency
+from evidence_contract import ServiceDependency
 
 from service_register.port import RegistryUnavailable
 

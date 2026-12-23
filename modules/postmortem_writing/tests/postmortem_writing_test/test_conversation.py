@@ -56,17 +56,15 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import parse_iso, to_iso
-from core.models import (
+from evidence_contract import (
     ChangeEvent,
     ChangeKind,
-    CodeUse,
     DeploymentChanges,
-    FileAsItRan,
     FileRead,
-    OpenedPullRequest,
     RevisionSource,
     Side,
 )
+from fix_contract import CodeUse, FileAsItRan, OpenedPullRequest
 from mitigation_contract import Verdict
 from narration import said_as_a_span, short_form
 from postmortem_writing import DeploymentChangesRecord

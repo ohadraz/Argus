@@ -30,8 +30,10 @@ from agent_runtime import (
     Conversations,
     FlaggedClaim,
     ModelDidNotAnswer,
+    ModelPolicy,
     ModelRefused,
     OutOfTime,
+    Reasoning,
     ToolCall,
     ToolDefinition,
     ToolResults,
@@ -106,34 +108,26 @@ from codefix_agent.tools import (
     SEARCH_BY_MEANING_TOOL,
     SEARCH_TOOL,
 )
-from core import Settings, new_id, to_iso
-from core.models import (
-    ClaimedFix,
-    CodeOutsideThePatch,
-    CodeSearch,
-    CodeUse,
-    Evidence,
-    FailureMode,
-    FileAsItRan,
-    Hypothesis,
-    Leads,
-    Meaning,
-    ModelPolicy,
-    OpenedPullRequest,
-    ProposedFix,
-    Reasoning,
-    Standing,
-    ThreadMessage,
-    Weighing,
-    a_chat_message,
-    claimed_as_asked,
-)
+from conversation_contract import Leads, Meaning, Standing, ThreadMessage, Weighing
+from core import new_id, to_iso
+from core.models import a_chat_message
 from core.replay import CallType, Recorder, ReplayEntry
 from core.still_wanted import StillWanted
 from core.stored import NewerShape
+from fix_contract import (
+    ClaimedFix,
+    CodeOutsideThePatch,
+    CodeUse,
+    FileAsItRan,
+    OpenedPullRequest,
+    ProposedFix,
+    claimed_as_asked,
+)
+from investigation_contract import Evidence, FailureMode, Hypothesis
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatArgusDid
 from narration import what_was_done
 from read_mcp_client import ReadTier
+from target_repository import CodeSearch, RepositorySettings
 from write_mcp_client import WriteTier
 
 # The chat platform's name, as its adapter gives it - what a reader is
@@ -5735,7 +5729,7 @@ class _Configuration(TypedDict):
     takes it by - its own settings, the target repository's and the model."""
 
     settings: FixSettings
-    repository: Settings
+    repository: RepositorySettings
     model: str
 
 
@@ -5802,10 +5796,10 @@ def some_settings(max_tool_calls: int = 12,
 
 
 def some_repository(base_branch: str = SOME_DEPLOYED_BRANCH,
-                    retrieval: CodeSearch = CodeSearch.BOTH) -> Settings:
+                    retrieval: CodeSearch = CodeSearch.BOTH) -> RepositorySettings:
     """The target repository as a fix reads it: the branch it is cut from and
     the ways its code is searched (`a_configuration`)."""
-    return as_handed(Settings)(deployed_branch=base_branch, code_search=retrieval)
+    return as_handed(RepositorySettings)(deployed_branch=base_branch, code_search=retrieval)
 
 
 # ---- what it is bound over ----

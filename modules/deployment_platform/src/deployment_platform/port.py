@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Protocol
 
-from core.models import PodPlacement, RolloutProgress
+from evidence_contract import PodPlacement, RolloutProgress
 from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,

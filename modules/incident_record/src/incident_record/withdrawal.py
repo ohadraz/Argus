@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import logging
 
-from core.models import IncidentStatus, Report
+from conversation_contract import Report
+from core.models import IncidentStatus
 from incident_events import StatusChanged
 from postgres import Connections, unit_of_work
 from postgres.driver import driver_of

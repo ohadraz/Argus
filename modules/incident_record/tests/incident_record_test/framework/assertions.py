@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from argus_testkit import Assertion
-from core.models import IncidentStatus, ThreadMessage
+from conversation_contract import ThreadMessage
+from core.models import IncidentStatus
 from incident_record import incident_conversation_over
 from postgres import connect_from_env
 from pydantic import BaseModel

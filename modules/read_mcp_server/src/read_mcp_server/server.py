@@ -19,13 +19,14 @@ from typing import Annotated
 
 from alerting_platform import AlertingPlatform, AlertRuleUnreadable
 from code_host import CodeHostReads, RepositoryUnreadable
-from core import Settings
 from core.embedding import Embedder
-from core.models import (
+from core.vector_store import VectorSearch
+from deployment_platform import DeploymentPlatformReads
+from evidence_contract import (
     AlertRuleStanding,
     ChangeEvent,
-    CodeOutsideThePatch,
     DeploymentChanges,
+    EvidenceWindows,
     MetricBucket,
     PodPlacement,
     RolloutAccount,
@@ -33,8 +34,7 @@ from core.models import (
     RuleSeries,
     ServiceDependency,
 )
-from core.vector_store import VectorSearch
-from deployment_platform import DeploymentPlatformReads
+from fix_contract import CodeOutsideThePatch
 from flag_provider import FlagProviderReads, FlagProviderUnavailable
 from log_source import LogSource, LogsUnavailable
 from mcp_transport import ReadMcpEndpoint, TracedMCPServer
@@ -43,6 +43,7 @@ from postgres import Connections
 from pydantic import Field
 from repository_index.building import IndexSettings
 from service_register import RegistryUnavailable, ServiceRegister
+from target_repository import RepositorySettings
 
 from read_mcp_server import (
     alert_rules,
@@ -81,14 +82,14 @@ _ANTICIPATED: tuple[type[Exception], ...] = (
 
 
 def build_server(endpoint: ReadMcpEndpoint,
-                 retrieval_settings: Settings,
+                 retrieval_settings: EvidenceWindows,
                  logs: LogSource,
                  metrics: MetricsSource,
                  flags: FlagProviderReads,
                  platform: DeploymentPlatformReads,
                  code: CodeHostReads,
                  register: ServiceRegister,
-                 repository_settings: Settings,
+                 repository_settings: RepositorySettings,
                  index_settings: IndexSettings,
                  passages: VectorSearch,
                  embed: Embedder,
@@ -142,7 +143,7 @@ def build_server(endpoint: ReadMcpEndpoint,
 
 
 def _register_telemetry(mcp: TracedMCPServer,
-                        retrieval_settings: Settings,
+                        retrieval_settings: EvidenceWindows,
                         logs: LogSource,
                         metrics: MetricsSource,
                         flags: FlagProviderReads,
@@ -285,7 +286,7 @@ def _register_telemetry(mcp: TracedMCPServer,
 
 
 def _register_repository(mcp: TracedMCPServer,
-                         repository_settings: Settings,
+                         repository_settings: RepositorySettings,
                          platform: DeploymentPlatformReads,
                          code: CodeHostReads) -> None:
     """Registers the tools that read the service's source: searched, listed,
@@ -365,7 +366,7 @@ def _register_repository(mcp: TracedMCPServer,
 def _register_rollouts_and_code(mcp: TracedMCPServer,
                                 platform: DeploymentPlatformReads,
                                 code: CodeHostReads,
-                                repository_settings: Settings,
+                                repository_settings: RepositorySettings,
                                 rules: AlertingPlatform,
                                 classify: SeriesClassifier,
                                 register: ServiceRegister) -> None:
@@ -522,7 +523,7 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
 
 def _register_meaning(mcp: TracedMCPServer,
                       index_settings: IndexSettings,
-                      repository_settings: Settings,
+                      repository_settings: RepositorySettings,
                       passages: VectorSearch,
                       embed: Embedder,
                       code: CodeHostReads,

@@ -24,7 +24,7 @@ from typing import Final, NamedTuple
 
 from anomaly import is_within_its_own_noise
 from core import parse_iso
-from core.models import MetricBucket, Quantile, WorseWhen
+from evidence_contract import MetricBucket, Quantile, WorseWhen
 from pydantic import BaseModel
 
 # The hour before the incident the calm level of the error rate and the rule's

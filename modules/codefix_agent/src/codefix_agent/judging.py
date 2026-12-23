@@ -56,11 +56,13 @@ from agent_runtime import (
     Conversations,
     FlaggedClaim,
     JudgeDidNotAnswer,
+    ModelPolicy,
+    Reasoning,
     Transcript,
     is_quoted_in,
     the_claims_flagged,
 )
-from core.models import ModelPolicy, Reasoning, ThreadMessage
+from conversation_contract import ThreadMessage
 from core.replay import Recorder
 
 from codefix_agent.opening import a_lead_as_handed

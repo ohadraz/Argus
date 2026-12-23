@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, calling, the_answer_was
-from core.models import NOTIFICATION_KEY, Alert, IncidentStanding
-from incident_record import incident_names_on
+from core.models import NOTIFICATION_KEY, Alert
+from incident_record import IncidentStanding, incident_names_on
 from postgres import connect_from_env
 
 from incident_record_test.framework.builders import a_key, an_incident_created_for

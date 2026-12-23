@@ -38,7 +38,7 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import to_iso
-from core.models import AlertRuleStanding, MetricBucket, SeriesQuery
+from evidence_contract import AlertRuleStanding, MetricBucket, SeriesQuery
 from mcp.shared.exceptions import MCPError
 from mcp.types import REQUEST_TIMEOUT
 from mcp_transport import McpClient, McpToolError, McpUnreachable

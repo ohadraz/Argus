@@ -12,10 +12,10 @@ for a reason the failure does not name.
 
 from __future__ import annotations
 
+from agent_runtime import Reasoning
 from anomaly import AnomalyThresholds
 from argus_testkit import as_handed
-from core import Settings
-from core.models import Reasoning
+from evidence_contract import EvidenceWindows
 from investigation_agent.budget import InvestigationSettings
 
 A_LOOKBACK_IN_MINUTES = 30
@@ -86,14 +86,14 @@ def some_evidence_windows(
     log_ceiling_minutes: int = A_LOG_CEILING_IN_MINUTES,
     metrics_window_minutes: int = A_METRICS_WINDOW_IN_MINUTES,
     change_lookback_minutes: int = A_CHANGE_LOOKBACK_IN_MINUTES
-) -> Settings:
+) -> EvidenceWindows:
     """How wide an investigation may look, by default and at most.
 
     Not `some_windows` - `model.py` already has one of those, and it is a list
     of window arguments a scripted model asks with. Two different things, and
     one suite imports both.
     """
-    return as_handed(Settings)(
+    return as_handed(EvidenceWindows)(
         log_initial_lookback_minutes=lookback_minutes,
         log_initial_lookahead_minutes=lookahead_minutes,
         log_max_window_minutes=log_ceiling_minutes,

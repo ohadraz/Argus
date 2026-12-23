@@ -20,7 +20,7 @@ from http import HTTPStatus
 from typing import Any, Final
 
 import httpx2
-from core.models import ServiceDependency
+from evidence_contract import ServiceDependency
 from service_register.target_service import (
     DEPENDENCIES_FIELD,
     HOST_FIELD,

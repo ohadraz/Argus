@@ -18,14 +18,9 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from communication.offers import OfferFacts, nothing_offered, the_offers_in
+from conversation_contract import Meaning
 from core import new_id
-from core.models import (
-    CHAT_RESOLUTION_OFFER,
-    CHAT_WITHDRAWAL_OFFER,
-    IncidentStatus,
-    Meaning,
-    Reference,
-)
+from core.models import CHAT_RESOLUTION_OFFER, CHAT_WITHDRAWAL_OFFER, IncidentStatus, Reference
 from incident_events import (
     IncidentEvent,
     MessageUnderstood,

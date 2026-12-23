@@ -5,6 +5,7 @@ requires-python = ">=3.14"
 
 dependencies = [
     "argus-core",
+    "argus-investigation_contract",
     "argus-mitigation_contract",
     # The database's front door, which the row a walk files its record in is
     # written and read through - a unit of work handed in, and the driver
@@ -39,6 +40,7 @@ dev = [
 [tool.uv.sources]
 argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
+argus-investigation_contract = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 argus-postgres = { workspace = true }
 argus-vector_store_qdrant = { workspace = true }

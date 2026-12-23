@@ -43,47 +43,30 @@ from anomaly import AnomalyThresholds
 from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
 from argus_testkit.assertions import an_error_was_raised
 from argus_testkit.scenario import attempting
+from conversation_contract import Meaning, Report, ReportChannel, Standing, ThreadMessage, Weighing
 from core import new_id, parse_iso, to_iso, utc_now
-from core.models import (
-    CHAT_THREAD,
-    Actor,
-    Alert,
+from core.models import CHAT_THREAD, Alert, IncidentStatus, Reference, a_chat_message, a_chat_thread
+from core.replay import CallType, Replay
+from evidence_contract import (
     ChangeEvent,
     ChangeKind,
-    ChannelReading,
-    CodeUse,
     DeploymentChanges,
     DeploymentComparison,
-    FailureMode,
-    FileAsItRan,
     FileRead,
-    FixOutcome,
     FlagChange,
-    Hypothesis,
-    IncidentStatus,
-    Meaning,
-    OpenedPullRequest,
     Ownership,
-    Reference,
-    Report,
-    ReportChannel,
-    RetrievalChannel,
     ServiceDependency,
     Side,
-    Standing,
-    ThreadMessage,
-    Weighing,
-    a_chat_message,
-    a_chat_thread,
     as_a_change,
 )
-from core.replay import CallType, Replay
 from executive_synopsis import OVERVIEW_FIELD
+from fix_contract import CodeUse, FileAsItRan, FixOutcome, OpenedPullRequest
 from incident_cost import MoneySources
 from incident_events import (
     ActionRecommended,
     ActionRefused,
     ActionTaken,
+    Actor,
     AgentInvoked,
     AlertAcknowledged,
     AnchoredOnTheAlarm,
@@ -121,6 +104,7 @@ from incident_record.repository import (
     replay,
     taken_actions,
 )
+from investigation_contract import ChannelReading, FailureMode, Hypothesis, RetrievalChannel
 from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
     PIN_TO_ACCELERATOR,

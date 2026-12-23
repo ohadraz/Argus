@@ -27,8 +27,8 @@ from anomaly import (
     minutes_a_recovery_must_hold,
 )
 from core import said_in_its_words, to_iso_minute
-from core.models import AlertRuleStanding, MetricBucket
 from core.still_wanted import StillWanted
+from evidence_contract import AlertRuleStanding, MetricBucket
 from incident_events import (
     AwaitingRecovery,
     Publisher,

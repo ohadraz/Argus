@@ -48,12 +48,13 @@ from typing import Any, Final
 
 import httpx2
 import uvicorn
-from agent_runtime import build_llm_client
+from agent_runtime import ModelPolicy, build_llm_client
 from anthropic_double.recordings import RECORDINGS_DIR
 from anthropic_double.server import app as the_double
 from chat_platform.slack_deliveries import SLACK
+from conversation_contract import Meaning
 from core import utc_now
-from core.models import Meaning, ModelPolicy, a_chat_message
+from core.models import a_chat_message
 from incident_events import PersonWrote
 from incident_record.repository import events
 from llm_anthropic import TOOL_USE_TYPE, AnthropicProvider, AnthropicSettings

@@ -17,7 +17,7 @@ from argus_testkit import (
     calling,
     the_answer_was,
 )
-from core.models import Alert, FailureMode, Hypothesis
+from core.models import Alert
 from core.stored import (
     SHIPPED,
     UNDO_DESCRIPTOR,
@@ -28,6 +28,7 @@ from core.stored import (
 )
 from incident_record.repository import hypotheses, incidents, taken_actions
 from incident_record.repository.taken_actions import NoLongerOpen
+from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import (
     RESTART_SERVICE,
     REVERT_FEATURE_FLAG,

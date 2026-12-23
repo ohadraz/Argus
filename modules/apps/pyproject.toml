@@ -26,6 +26,10 @@ worker = [
     "argus-llm_anthropic",
     "argus-embedding_fastembed",
     "argus-orchestrator",
+    # The evidence windows and the target repository's settings, read here and
+    # handed to the walk's agents.
+    "argus-evidence_contract",
+    "argus-target_repository",
     "argus-incident_record",
     "argus-incident_memory",
     "argus-vector_store_qdrant",
@@ -53,6 +57,7 @@ worker = [
 ]
 web = [
     "argus-web_app",
+    "argus-target_repository",
     "argus-alert_source",
     "argus-push_source",
     # Which repository a push must be news of, read from the code host's
@@ -63,6 +68,8 @@ web = [
     "uvicorn[standard]>=0.30",
 ]
 read_mcp = [
+    "argus-evidence_contract",
+    "argus-target_repository",
     "argus-mcp_transport",
     "argus-repository_index",
     "argus-read_mcp_server",
@@ -90,6 +97,7 @@ deliverer = [
     "argus-vector_store_qdrant",
 ]
 indexer = [
+    "argus-target_repository",
     "argus-repository_index",
     "argus-embedding_fastembed",
     "argus-code_host",
@@ -126,6 +134,8 @@ dev = [
 [tool.uv.sources]
 argus-anomaly = { workspace = true }
 argus-core = { workspace = true }
+argus-evidence_contract = { workspace = true }
+argus-target_repository = { workspace = true }
 argus-postgres = { workspace = true }
 argus-telemetry = { workspace = true }
 argus-agent_runtime = { workspace = true }

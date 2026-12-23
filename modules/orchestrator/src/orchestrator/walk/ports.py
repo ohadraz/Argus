@@ -12,23 +12,8 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
-from core.models import (
-    Alert,
-    ChangeEvent,
-    ClaimedFix,
-    ClaimFix,
-    EstablishedOnset,
-    Findings,
-    FixClaimed,
-    FlagHistory,
-    Hypothesis,
-    IncidentStatus,
-    Leads,
-    ProposedFix,
-    Reading,
-    ServiceDependency,
-    ThreadMessage,
-)
+from conversation_contract import Leads, ThreadMessage
+from core.models import Alert, IncidentStatus
 
 # `records_nothing` is aliased because `events` and `replay` each call their
 # no-op sink `nobody`, correctly and for the same reason - and this module
@@ -36,8 +21,11 @@ from core.models import (
 from core.replay import Recorder, Replay
 from core.replay import nobody as records_nothing
 from core.still_wanted import StillWanted
+from evidence_contract import ChangeEvent, FlagHistory, ServiceDependency
+from fix_contract import ClaimedFix, ClaimFix, FixClaimed, ProposedFix
 from incident_events import IncidentEvent, Publisher, nobody
 from incident_memory.records import RememberedIncident
+from investigation_contract import EstablishedOnset, Findings, Hypothesis, Reading
 from mitigation import Action, AttemptAnswer, AttemptFor
 from mitigation.autonomy import Admitted
 from mitigation_contract import (

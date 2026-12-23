@@ -38,7 +38,6 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, eventually
 from code_host.github import GitHubReadSettings
-from core import get_settings
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from push_source.github import (
     AFTER_FIELD,
@@ -52,6 +51,7 @@ from push_source.github import (
 from repository_index.building import IndexSettings
 from repository_index.records import RepositoryIndex
 from repository_index.records import get as the_index_recorded_for
+from target_repository import RepositorySettings
 from web_app.pushes import BRANCH_REF_PREFIX
 
 from tests.e2e.framework.argus import (
@@ -215,8 +215,11 @@ def _what_the_index_records() -> RepositoryIndex | None:
     """The repository's row, with the mark of the recipe the stack's catch-up
     loop builds with - worked out from the same settings it reads."""
     with psycopg.connect(DATABASE_URL) as conn:
-        return the_index_recorded_for(conn, GitHubReadSettings().github_repository,
-                                      IndexSettings().recipe(get_settings().service_source_paths))
+        return the_index_recorded_for(
+            conn,
+            GitHubReadSettings().github_repository,
+            IndexSettings().recipe(RepositorySettings().service_source_paths)
+        )
 
 
 def _a_signed_push_of(sha: str) -> Callable[[], httpx2.Response]:
@@ -253,7 +256,7 @@ def _a_push_naming(sha: str) -> bytes:
     the raw body: a document re-serialized between the two is a different
     document, and a signature over it would verify nothing about what arrived.
     """
-    settings = get_settings()
+    settings = RepositorySettings()
 
     return json.dumps({
         REF_FIELD: f"{BRANCH_REF_PREFIX}{settings.deployed_branch}",
@@ -291,7 +294,7 @@ def _a_commit_the_deployed_branch_does_not_point_at() -> str:
 def _the_commit_the_deployed_branch_points_at() -> str:
     return str(
         _the_repository_answered(
-            "get", f"/git/ref/heads/{get_settings().deployed_branch}"
+            "get", f"/git/ref/heads/{RepositorySettings().deployed_branch}"
         )["object"]["sha"]
     )
 

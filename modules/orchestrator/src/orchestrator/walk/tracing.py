@@ -17,7 +17,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol
 
-from core.models import Actor
 from core.telemetry import (
     ARGUS_AGENT,
     ARGUS_INCIDENT_ID,
@@ -27,6 +26,7 @@ from core.telemetry import (
     GEN_AI_INVOKE_AGENT_OPERATION,
     GEN_AI_OPERATION_NAME,
 )
+from incident_events import Actor
 from opentelemetry import baggage, context, trace
 from opentelemetry.trace import Status, StatusCode, Tracer
 from opentelemetry.util.types import AttributeValue

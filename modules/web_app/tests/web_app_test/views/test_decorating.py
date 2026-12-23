@@ -19,7 +19,8 @@ import pytest
 import web_app
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id
-from core.models import FixOutcome, IncidentStatus, OpenedPullRequest
+from core.models import IncidentStatus
+from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import (
     ActionTaken,
     AnchoredOnTheAlarm,

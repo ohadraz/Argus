@@ -14,14 +14,8 @@ from datetime import timedelta
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
 from core import to_iso
-from core.models import (
-    ChangeEvent,
-    ChangeKind,
-    CodeUse,
-    DeploymentComparison,
-    FileAsItRan,
-    RevisionSource,
-)
+from evidence_contract import ChangeEvent, ChangeKind, DeploymentComparison, RevisionSource
+from fix_contract import CodeUse, FileAsItRan
 from postmortem_contract import CitedChange, CitedEvidence
 from postmortem_writing import DeploymentChangesRecord
 from postmortem_writing.citations import (

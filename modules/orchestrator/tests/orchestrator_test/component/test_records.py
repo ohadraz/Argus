@@ -29,18 +29,11 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
+from conversation_contract import Meaning, Standing, ThreadMessage, Weighing
 from core import utc_now
-from core.models import (
-    Actor,
-    Alert,
-    Hypothesis,
-    IncidentStatus,
-    Meaning,
-    Standing,
-    ThreadMessage,
-    Weighing,
-)
+from core.models import Alert, IncidentStatus
 from incident_events import (
+    Actor,
     ExecutiveSynopsisWithheld,
     ExecutiveSynopsisWritten,
     IncidentEvent,
@@ -62,6 +55,7 @@ from incident_record.repository import (
     synopses,
     taken_actions,
 )
+from investigation_contract import Hypothesis
 from mitigation_contract import (
     REVERT_FEATURE_FLAG,
     ActionIdentity,

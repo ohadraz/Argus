@@ -3,13 +3,16 @@
 The walk that takes an action, the Mitigator that makes it, the write tier that
 carries it, the record that keeps it, the memory that recalls it and every
 reader that tells of it have to agree about its shape, and a shape kept inside
-one of them is one the others install it to read. So it lives here, knowing
-only the kernel: the kinds of action and the verdict on one, what puts a change
-back and what putting it back did, the plan read before a change, a platform's
-refusal and the gate's, the row an action leaves and the claim a resumed walk
-reads back, and the candidate, the attempt and the record that name an action by
-its identity. Which actions Argus may take on its own is the Mitigator's policy
-and no part of this. A caller names this package and nothing under it.
+one of them is one the others install it to read. So it lives here, knowing the
+kernel, the evidence an action is worked out from (`evidence_contract`) and the
+hypothesis a candidate answers (`investigation_contract`): the circumstances a
+round established for an action, the kinds of action and the verdict on one,
+what puts a change back and what putting it back did, the plan read before a
+change, a platform's refusal and the gate's, the row an action leaves and the
+claim a resumed walk reads back, and the candidate, the attempt and the record
+that name an action by its identity. Which actions Argus may take on its own is
+the Mitigator's policy and no part of this. A caller names this package and
+nothing under it.
 
 A walk's saved state holds these models, and is brought up by no step: a field
 or a value added to one it holds raises the orchestrator's `WALK_STATE_SHAPE`,
@@ -74,6 +77,9 @@ from mitigation_contract.change_refusal import (
     an_exhausted_action,
     an_unreachable_platform,
     with_what_it_left,
+)
+from mitigation_contract.circumstances import (
+    Circumstances,
 )
 from mitigation_contract.claimed_action import (
     ClaimedAction,
@@ -145,6 +151,7 @@ __all__ = [
     "ChangeRefusal",
     "ChangeRefusalKind",
     "ChangeRefused",
+    "Circumstances",
     "ClaimAnswer",
     "Claimed",
     "ClaimedAction",

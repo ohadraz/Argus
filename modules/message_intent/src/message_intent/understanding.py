@@ -41,7 +41,8 @@ import logging
 from collections.abc import Callable, Sequence
 from typing import Final, Protocol
 
-from core.models import IncidentStatus, Meaning, Reference, ThreadMessage
+from conversation_contract import Meaning, ThreadMessage
+from core.models import IncidentStatus, Reference
 from core.stored import RowUnreadable
 from incident_events import (
     IncidentEvent,
@@ -51,6 +52,7 @@ from incident_events import (
     ResolutionOffered,
     WithdrawalOffered,
 )
+from incident_record import accepts_what_was_asked
 
 logger = logging.getLogger(__name__)
 
@@ -291,4 +293,4 @@ def _the_offer_for(meaning: Meaning
 def _still_accepts(status: IncidentStatus | None, meaning: Meaning) -> bool:
     """Whether the incident - if it can be found at all - can still end the way
     the message asked."""
-    return status is not None and status.accepts_what_was_asked(meaning)
+    return status is not None and accepts_what_was_asked(status, meaning)

@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import partial
 from typing import Protocol
 
-from core.models import (
+from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
     FlagChange,

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id
-from core.models import FixOutcome, OpenedPullRequest
+from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import FixAttempted, IncidentEvent
 
 from incident_events_test.framework.assertions import it_belongs_to, it_reports

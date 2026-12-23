@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from core import parse_iso
-from core.models import PodPlacement
+from evidence_contract import PodPlacement
 
 # Two pods of one service, one serving since long before the incident and one
 # the platform placed thirty seconds before the first minute that departed -

@@ -31,14 +31,8 @@ from typing import Protocol
 
 from anomaly import the_end_of_the_onset
 from core import parse_iso
-from core.models import (
-    Circumstances,
-    FailureMode,
-    FileRead,
-    FlagChange,
-    Hypothesis,
-    the_changed_file_it_names,
-)
+from evidence_contract import FileRead, FlagChange, the_changed_file_it_names
+from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
     PIN_AUTOSCALER,
@@ -49,6 +43,7 @@ from mitigation_contract import (
     SCALE_OUT,
     Action,
     ActionType,
+    Circumstances,
     DiscardCacheEntries,
     FlagUndo,
     PinAutoscaler,

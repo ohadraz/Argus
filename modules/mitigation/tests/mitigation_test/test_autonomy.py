@@ -39,7 +39,7 @@ from argus_testkit import (
     Scenario,
     attempting,
 )
-from core.models import Ownership, ServiceDependency
+from evidence_contract import Ownership, ServiceDependency
 from mitigation.autonomy import (
     GENERIC_MITIGATIONS,
     Admitted,

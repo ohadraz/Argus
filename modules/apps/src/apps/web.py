@@ -21,12 +21,13 @@ import uvicorn
 from alert_source.grafana import GrafanaAlerts
 from chat_platform.slack import SlackSettings, slack_from
 from code_host.github import GitHubRepositorySettings
-from core import Settings, TelemetrySettings, get_settings, the_clock
+from core import TelemetrySettings, the_clock
 from fastapi import FastAPI
 from oncall_source.pagerduty_adapter import pagerduty_from
 from oncall_source.pagerduty_settings import PagerDutyDeliverySettings
 from postgres import DatabaseSettings
 from push_source.github import GitHubPushes, GitHubPushSettings
+from target_repository import RepositorySettings
 from telemetry import start_telemetry
 from telemetry.langfuse import LangfuseSettings, to_langfuse
 from web_app.app import an_app
@@ -43,7 +44,7 @@ _SERVICE: Final = "argus-web"
 GRAFANA_ALERTS: Final = "grafana"
 
 
-def the_app_for(settings: Settings,
+def the_app_for(target: RepositorySettings,
                 *,
                 database: DatabaseSettings,
                 repository: GitHubRepositorySettings,
@@ -64,7 +65,7 @@ def the_app_for(settings: Settings,
     return an_app(
         database=database,
         watched=WatchedRepository(repository=repository.github_repository,
-                                  target=settings),
+                                  target=target),
         alert_sources={GRAFANA_ALERTS: GrafanaAlerts()},
         the_unnamed_senders_name=GRAFANA_ALERTS,
         push_source=GitHubPushes(pushes.github_webhook_secret),
@@ -90,11 +91,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--host", default="127.0.0.1", help="the interface to listen on")
     parser.add_argument("--port", type=int, default=8000, help="the port to listen on")
     listening = parser.parse_args(argv)
-    settings = get_settings()
+    target = RepositorySettings()
 
     with start_telemetry(TelemetrySettings(), _SERVICE,
                          also=to_langfuse(LangfuseSettings())):
-        app = the_app_for(settings,
+        app = the_app_for(target,
                           database=DatabaseSettings(),
                           repository=GitHubRepositorySettings(),
                           pushes=GitHubPushSettings(),

@@ -14,10 +14,10 @@ from collections.abc import Callable, Collection, Sequence
 from typing import NamedTuple
 
 from agent_runtime import ToolCall, ToolResult, served_by_name
-from core import Settings
-from core.models import DeploymentChanges, Reading, RetrievalChannel
 from core.replay import CallType, Replay
+from evidence_contract import DeploymentChanges, EvidenceWindows
 from incident_events import Narrator, ResultWithheld, RetrievalUnanswered, nobody
+from investigation_contract import Reading, RetrievalChannel
 
 from investigation_agent.budget import InvestigationSettings
 from investigation_agent.retrieval import (
@@ -101,7 +101,7 @@ class Dispatcher:
                  # Defaulted to the covered case so that every construction which
                  # does not say otherwise keeps the window it had.
                  *,
-                 windows: Settings,
+                 windows: EvidenceWindows,
                  readings_cover_the_incident: bool = True,
                  # The rule that paged, whose series a metrics read carries
                  # beside the five. `None` for an alert naming no rule, which is

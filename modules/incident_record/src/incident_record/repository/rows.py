@@ -20,8 +20,10 @@ from contextlib import contextmanager
 from typing import Any
 
 from core import said_with_its_type
-from core.models import IncidentStanding, IncidentStatus
+from core.models import IncidentStatus
 from core.stored import RowUnreadable, the_word
+
+from incident_record.incident import IncidentStanding
 
 
 class RowNotReturned(Exception):

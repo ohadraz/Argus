@@ -9,13 +9,10 @@ from __future__ import annotations
 
 from typing import ClassVar, Literal
 
-from core.models import (
-    Actor,
-    Alert,
-    IncidentStatus,
-    Report,
-)
+from conversation_contract import Report
+from core.models import Alert, IncidentStatus
 
+from incident_events.actor import Actor
 from incident_events.event import Event
 
 

@@ -35,6 +35,8 @@ from agent_runtime import (
     Ask,
     AsksUntilAnswered,
     LLMClient,
+    ModelPolicy,
+    Reasoning,
     ToolDefinition,
     Transcript,
     Turn,
@@ -42,7 +44,6 @@ from agent_runtime import (
     the_call,
 )
 from core import to_iso
-from core.models import ModelPolicy, Reasoning
 from narration import NarrationLine, said_as_a_day, said_as_a_time, said_in_full
 
 # The tool's name and its fields, named once: the definition offered to the

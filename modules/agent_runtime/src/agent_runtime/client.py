@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from core.models import ModelPolicy
 from core.replay import Replay
 
+from agent_runtime.model_policy import ModelPolicy
 from agent_runtime.tool_definition import ToolDefinition
 from agent_runtime.transcript import Transcript
 from agent_runtime.turn import Turn

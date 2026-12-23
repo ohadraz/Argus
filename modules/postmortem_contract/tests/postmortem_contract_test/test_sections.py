@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import Scenario, an_error_was_raised, attempting, the_answer_was
-from core.models import Unit
+from evidence_contract import Unit
 from mitigation_contract import Verdict
 from postmortem_contract import (
     CandidateConsidered,

@@ -34,7 +34,6 @@ from communication.offers import the_offers_in
 from communication.policy import Register
 from communication.relaying import Destination, Outcome, relay_once
 from core import new_id
-from core.models import RetrievalChannel
 from core.stored import Unreadable
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_events import (
@@ -43,6 +42,7 @@ from incident_events import (
     UnreadableEvent,
 )
 from incident_record.repository import events
+from investigation_contract import RetrievalChannel
 from narration import a_narration_line
 
 from communication_test.framework.assertions import it_said, the_lines_said_were

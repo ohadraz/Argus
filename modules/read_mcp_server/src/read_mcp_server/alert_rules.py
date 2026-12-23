@@ -19,7 +19,7 @@ the fallback, and past both the unit is unknown.
 from __future__ import annotations
 
 from alerting_platform import AlertingPlatform
-from core.models import AlertRuleStanding
+from evidence_contract import AlertRuleStanding
 from metrics_source import Measure, SeriesClassifier
 
 

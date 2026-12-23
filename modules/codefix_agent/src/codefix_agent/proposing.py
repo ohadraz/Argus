@@ -41,6 +41,7 @@ from agent_runtime import (
     Ended,
     Exchange,
     FlaggedClaim,
+    ModelPolicy,
     ModelRefused,
     OutOfTime,
     ToolCall,
@@ -53,33 +54,30 @@ from agent_runtime import (
     told_next,
     within_room,
 )
-from core import Settings, said_in_its_words, was_lost
-from core.models import (
-    ClaimedFix,
-    ClaimFix,
-    CodeOutsideThePatch,
-    CodeUse,
-    FixClaimed,
-    Hypothesis,
-    Leads,
-    ModelPolicy,
-    OpenedPullRequest,
-    ProposedFix,
-    ThreadMessage,
-    claimed_as_asked,
-    no_leads,
-    not_yet_shown,
-    nothing_claimed,
-)
+from conversation_contract import Leads, ThreadMessage, no_leads, not_yet_shown
+from core import said_in_its_words, was_lost
 
 # Aliased because `replay`'s no-op sink is called `nobody`, as `events`' is, and
 # this module has no use for the other one to be confused with.
 from core.replay import Recorder, Replay, receipted
 from core.replay import nobody as records_nothing
 from core.still_wanted import StillWanted, wanted_throughout
+from fix_contract import (
+    ClaimedFix,
+    ClaimFix,
+    CodeOutsideThePatch,
+    CodeUse,
+    FixClaimed,
+    OpenedPullRequest,
+    ProposedFix,
+    claimed_as_asked,
+    nothing_claimed,
+)
+from investigation_contract import Hypothesis
 from mitigation_contract import WhatArgusDid
 from pydantic import ValidationError
 from read_mcp_client import ReadTier
+from target_repository import RepositorySettings
 from write_mcp_client import WriteTier
 
 from codefix_agent.as_it_ran import the_files_as_they_ran, the_uses_as_they_ran
@@ -316,7 +314,7 @@ def fixes_over(read: ReadTier,
                conversations: Conversations,
                recorder: Recorder = records_nothing,
                *,
-               repository: Settings,
+               repository: RepositorySettings,
                model: str,
                judge: ExplanationJudgeFor) -> Fixer:
     """The fix channel, over each tier it needs.
@@ -368,7 +366,7 @@ def propose_fix(hypothesis: Hypothesis | None,
                 incident_id: str,
                 *,
                 settings: FixSettings,
-                repository: Settings,
+                repository: RepositorySettings,
                 model: str,
                 read_tier_tools: ReadTierTools,
                 search: SourceSearcher,
@@ -669,7 +667,7 @@ def _the_claim_proposed(fix: ClaimedFix,
 def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               *,
                               settings: FixSettings,
-                              repository: Settings,
+                              repository: RepositorySettings,
                               read_tier_tools: ReadTierTools,
                               search: SourceSearcher,
                               search_by_meaning: MeaningSearcher,

@@ -19,27 +19,12 @@ import httpx2
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
+from conversation_contract import Report, ReportChannel, Standing, Weighing
 from core import new_id, to_iso, utc_now
-from core.models import (
-    AlarmClaim,
-    Alert,
-    ChangeEvent,
-    ChangeKind,
-    ChannelReading,
-    Evidence,
-    FailureMode,
-    Hypothesis,
-    IncidentStatus,
-    MetricBucket,
-    OpenedPullRequest,
-    Reference,
-    Report,
-    ReportChannel,
-    RevisionSource,
-    Standing,
-    Weighing,
-)
+from core.models import AlarmClaim, Alert, IncidentStatus, Reference
+from evidence_contract import ChangeEvent, ChangeKind, MetricBucket, RevisionSource
 from fastapi.testclient import TestClient
+from fix_contract import OpenedPullRequest
 from incident_events import (
     ActionRefused,
     ChangesRetrieved,
@@ -58,6 +43,7 @@ from incident_record.repository import (
     synopses,
     taken_actions,
 )
+from investigation_contract import ChannelReading, Evidence, FailureMode, Hypothesis
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionType, FlagUndo, Refusal, Undone, Verdict
 from postgres import connect_from_env
 from postmortem_contract import (

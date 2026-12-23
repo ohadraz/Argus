@@ -10,8 +10,8 @@ from __future__ import annotations
 from datetime import datetime
 
 import psycopg
-from core.models import ClaimedFix
 from core.stored import FIX_CLAIM, SHIPPED, Shapes, up_to_date
+from fix_contract import ClaimedFix
 from psycopg.types.json import Jsonb
 
 from incident_record.repository.rows import the_row_returned

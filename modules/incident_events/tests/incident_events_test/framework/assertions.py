@@ -9,7 +9,7 @@ log, and is said once here.
 from __future__ import annotations
 
 from argus_testkit import Assertion
-from core.models import FixOutcome
+from fix_contract import FixOutcome
 from incident_events import IncidentEvent, LogsRetrieved
 from pydantic import ValidationError
 

@@ -20,7 +20,7 @@ from collections.abc import Callable
 import pytest
 from argus_testkit import Scenario, one_record_was_logged, the_answer_was
 from codefix_agent.as_it_ran import the_files_as_they_ran, the_uses_as_they_ran
-from core.models import CodeUse, FileAsItRan
+from fix_contract import CodeUse, FileAsItRan
 
 # The commit of the branch Code-Fix read every file at, and the revision that ran.
 SOME_COMMIT_READ = "8c1d4b07a2e95f3360d1c4e8b7a9f20e51d6c3a4"

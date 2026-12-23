@@ -20,8 +20,8 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import new_id, to_iso_minute
-from core.models import AlertRuleStanding, MetricBucket
 from core.still_wanted import StillWanted, wanted_throughout
+from evidence_contract import AlertRuleStanding, MetricBucket
 from incident_events import AwaitingRecovery, IncidentEvent, RecoveryChecked, RetrievalUnanswered
 from mcp_transport import McpToolError
 from mitigation import Verdict

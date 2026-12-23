@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from core.models import MetricBucket, SeriesQuery
+from evidence_contract import MetricBucket, SeriesQuery
 
 
 @dataclass(frozen=True)

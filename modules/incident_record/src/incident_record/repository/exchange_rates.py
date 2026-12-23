@@ -17,7 +17,7 @@ from datetime import date
 from decimal import Decimal
 
 import psycopg
-from core.models import PublishedRates
+from incident_cost import PublishedRates
 
 
 def record(conn: psycopg.Connection, rates: PublishedRates) -> None:

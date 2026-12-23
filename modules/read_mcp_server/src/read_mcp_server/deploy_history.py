@@ -14,12 +14,12 @@ from __future__ import annotations
 
 from code_host import CodeHostReads, owner_and_name
 from core import parse_iso
-from core.models import ChangeEvent, ChangeKind
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentRecord,
 )
+from evidence_contract import ChangeEvent, ChangeKind
 
 from read_mcp_server.change_source import ChangeSourceUnavailable
 

@@ -42,7 +42,7 @@ class IndexSettings(DeclaredSettings):
     it - and the two arrive at the same collection and the same mark only by
     reading the same declaration. Which directories of the repository are the
     service is part of the recipe too, and is the target repository's
-    (`core.Settings`): handed to `recipe` and `collection` by
+    (`target_repository.RepositorySettings`): handed to `recipe` and `collection` by
     whoever asks. Where the repository is and the credential that reads it are
     the code host's adapter's - a read credential alone, since building an index
     changes a repository in no way.

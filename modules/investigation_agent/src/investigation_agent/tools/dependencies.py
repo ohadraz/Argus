@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import Final
 
 from agent_runtime import ToolCall
-from core.models import ServiceDependency
+from evidence_contract import ServiceDependency
 from incident_events import Narrator, ServiceRegisterRead
 
 from investigation_agent.retrieval import DependencyFetcher

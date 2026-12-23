@@ -5,9 +5,10 @@ if a test reaches into the kernel by module path.
 
 Runs the import-linter contracts declared in the root `pyproject.toml` -
 `core` depends on nothing in this workspace, `incident_record` knows only
-the kernel, `web_app` serves HTML without installing an agent, and the kernel
-is reached through its front doors. The contracts are the check on a claim
-`CLAUDE.md` has made since before it was true.
+the kernel, the events, the contracts, the rates and the database, `web_app`
+serves HTML without installing an agent, and the kernel is reached through its
+front doors. The contracts are the check on a claim `CLAUDE.md` has made since
+before it was true.
 
 First it checks the contracts can see every module. `root_packages` is the one
 list import-linter takes no wildcard for, so a module missing from it is not
@@ -69,8 +70,8 @@ read an extra. So every module under `apps.<process>` imports only the
 workspace packages that extra, or the package's own dependencies, name.
 
 And it holds that only a process's root reads the environment, which is a name
-rather than an import: the kernel's settings, a connection to the database the
-environment names, `os.environ` and its kin, and any class built on `BaseSettings` - found by
+rather than an import: a connection to the database the environment names,
+`os.environ` and its kin, and any class built on `BaseSettings` - found by
 following class bases across the workspace - used anywhere that ships outside
 `apps`, with or without arguments, or handed on to be called. A library that
 read for itself would read what the root that started its process cannot see,
@@ -78,7 +79,7 @@ and a test wanting another value would have to change the environment to say
 so. Where each reader is defined is allowed, with its reason, and an allowance
 that no longer reads anything is reported. And no environment variable is
 declared by two settings classes, by the name pydantic-settings reads it under -
-a vendor's setting the kernel's settings declare too as much as two modules'
+a vendor's setting a module's settings declare too as much as two modules'
 own - since which one a deployment set is then a guess: each is declared once,
 by the package that owns it. A name it cannot work out is refused too, rather
 than guessed, since a check passing what it cannot read would pass anything.
@@ -278,20 +279,20 @@ VENDORS = {
 # word (`CD` in `ArgoCD`), a word with or without its capital, or a number.
 WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 
-# What reads the environment by name: the kernel's settings, a connection to the
-# database the environment names, and the environment itself. A process's root
-# reads them, once, and hands each library the part it reads; anywhere else one
-# is a service locator, reached through a default argument as often as through
-# a call.
-READS_THE_ENVIRONMENT = frozenset({"get_settings", "connect_from_env",
+# What reads the environment by name: a connection to the database the
+# environment names, and the environment itself. A process's root reads them,
+# once, and hands each library the part it reads; anywhere else one is a service
+# locator, reached through a default argument as often as through a call. A
+# settings class reads it too, and is found by its bases (below).
+READS_THE_ENVIRONMENT = frozenset({"connect_from_env",
                                    "environ", "environb", "getenv", "getenvb"})
 
 # What every class that reads its fields from the environment is built on,
 # directly or through another such class - the base every module declares its
-# settings on (`core.DeclaredSettings`), the kernel's own, the base for an
-# adapter's (`core.AdapterSettings`) and every module's and adapter's own. Using
-# one is reading the environment whatever it is handed: each field it is not
-# handed comes from there.
+# settings on (`core.DeclaredSettings`), the base for an adapter's
+# (`core.AdapterSettings`), the kernel's own (`core.TelemetrySettings`) and
+# every module's and adapter's own. Using one is reading the environment
+# whatever it is handed: each field it is not handed comes from there.
 READS_ITS_FIELDS_FROM_THE_ENVIRONMENT = "BaseSettings"
 
 # What a deployment's environment is written from, beside the code: the example
@@ -372,8 +373,6 @@ ANNOTATED = "Annotated"
 # Where the environment is read outside a root, and why each may. Each covers its
 # whole module, so one that no longer reads anything is reported as stale.
 READ_WHERE_DEFINED = {
-    "core.__init__": "the kernel's export list, which names `get_settings`",
-    "core.config": "defines `get_settings` and the settings it reads",
     "core.timestamps": "the clock the stack runs on, named once, on first use - which "
                        "each process's root makes first thing in `main`",
     "postgres.__init__": "the database's export list, which names `connect_from_env`",
@@ -496,13 +495,13 @@ SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, tuple[frozenset[str], str]]] = {
                              "git's words for a comparison: a base, a head and the files "
                              "between")
     },
-    "core.models.model_policy": {
+    "agent_runtime.model_policy": {
         "Reasoning": (frozenset({"low", "medium", "high"}),
                       "a five-step scale of Argus's own, mapped member by member onto the "
                       "model's effort; its lowest three are the plain words the vendor's "
                       "effort uses too")
     },
-    "core.models.placement": {
+    "evidence_contract.placement": {
         "PodPlacement": (frozenset({"pod", "node", "started_at"}),
                          "Kubernetes's nouns for where a workload runs - the pod, its node "
                          "and when it was created - which Argo CD only relays")
@@ -513,7 +512,7 @@ SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, tuple[frozenset[str], str]]] = {
                           "and the revision it applied - what any deployment platform names "
                           "one by")
     },
-    "core.models.unit": {
+    "evidence_contract.unit": {
         "Unit": (frozenset({"bytes", "percent", "seconds"}),
                  "units of measure, which every metrics platform spells as everybody does")
     },
@@ -2922,7 +2921,7 @@ def _the_name_referred_to(node: ast.expr) -> str | None:
 
 def _every_variable_is_declared_once() -> None:
     """Refuses each environment variable more than one settings class declares -
-    a vendor's setting the kernel's settings declare too among them - and each
+    a vendor's setting a module's settings declare too among them - and each
     name a settings class gives a variable that cannot be worked out, since a
     check passing what it cannot read would pass anything."""
     modules = _the_shipped_modules()

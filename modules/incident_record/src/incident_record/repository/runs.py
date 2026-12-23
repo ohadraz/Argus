@@ -23,11 +23,12 @@ from typing import Final
 import psycopg
 from core import Fence, UuidStr
 from core.models import IncidentStatus
-
-# Named here as well as in the kernel, where it lives because the schema's fence
-# spells `running` too: every reader of a run already has this module open.
-from core.models import RunState as RunState
 from core.stored import the_word
+
+# Named here as well as in the database's package, where it lives because the
+# schema's fence spells `running` too: every reader of a run already has this
+# module open.
+from postgres import RunState as RunState
 from psycopg.errors import LockNotAvailable
 from psycopg.rows import class_row, dict_row
 from pydantic import BaseModel

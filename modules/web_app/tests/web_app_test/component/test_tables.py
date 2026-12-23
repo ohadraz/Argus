@@ -16,7 +16,8 @@ from xml.etree.ElementTree import Element
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import to_iso, utc_now
-from core.models import Alert, ChangeEvent, ChangeKind, FlagChange, MetricBucket
+from core.models import Alert
+from evidence_contract import ChangeEvent, ChangeKind, FlagChange, MetricBucket
 from incident_events import (
     ChangesRetrieved,
     FlagChangesRetrieved,

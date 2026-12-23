@@ -21,7 +21,8 @@ from collections.abc import Callable
 
 import pytest
 from argus_testkit import Scenario, all_of, calling, eventually
-from core.models import FailureMode, IncidentStatus
+from core.models import IncidentStatus
+from investigation_contract import FailureMode
 
 from tests.e2e.framework.argus import (
     MITIGATION_TIMEOUT_SECONDS,

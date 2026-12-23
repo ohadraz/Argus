@@ -23,27 +23,20 @@ from datetime import datetime
 from typing import Final, NamedTuple, get_args
 
 from agent_runtime import LLMClient
+from conversation_contract import Meaning
 from core import parse_iso
-from core.models import (
-    Alert,
+from core.models import Alert, IncidentStatus, RecordedReference, Reference
+from core.replay import Recorder, Replay
+from core.replay import nobody as records_nothing
+from evidence_contract import (
     ChangeEvent,
     ChangeIdentity,
-    ChannelReading,
-    FixOutcome,
-    Hypothesis,
-    IncidentStatus,
-    Meaning,
-    OpenedPullRequest,
-    RecordedReference,
-    Reference,
-    RetrievalChannel,
     ServiceDependency,
     as_a_change,
     the_identity_of_change,
 )
-from core.replay import Recorder, Replay
-from core.replay import nobody as records_nothing
 from executive_synopsis import the_response_priced, write_executive_synopsis
+from fix_contract import FixOutcome, OpenedPullRequest
 from incident_cost import MoneySources
 from incident_events import (
     ActionRecommended,
@@ -74,6 +67,7 @@ from incident_events import (
     the_escalations,
 )
 from incident_record import incident_reads_on, the_snapshot_of, when_it_was_taken
+from investigation_contract import ChannelReading, Hypothesis, RetrievalChannel
 from mitigation_contract import (
     AcceleratorPinUndo,
     ActionIdentity,

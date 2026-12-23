@@ -18,17 +18,10 @@ from typing import NamedTuple
 
 from anomaly import AnomalyThresholds, find_onset, signals_judged_in
 from core import to_iso, to_iso_minute
-from core.models import (
-    AlarmClaim,
-    Alert,
-    Disproof,
-    EstablishedOnset,
-    Findings,
-    HowTheMinuteIsKnown,
-    MetricBucket,
-    WorseWhen,
-)
+from core.models import AlarmClaim, Alert
+from evidence_contract import MetricBucket, WorseWhen
 from incident_events import AnchoredOnTheAlarm, Narrator, OnsetDetected
+from investigation_contract import Disproof, EstablishedOnset, Findings, HowTheMinuteIsKnown
 
 from investigation_agent.candidates import say_formed, undetermined_hypothesis
 

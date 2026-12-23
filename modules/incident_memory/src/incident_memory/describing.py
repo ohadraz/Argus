@@ -13,7 +13,8 @@ set of alert names cannot show and a real service produces constantly.
 
 from __future__ import annotations
 
-from core.models import Alert, Hypothesis
+from core.models import Alert
+from investigation_contract import Hypothesis
 
 
 def what_it_looked_like(alert: Alert, hypothesis: Hypothesis | None) -> str:

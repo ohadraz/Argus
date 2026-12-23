@@ -19,13 +19,13 @@ from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
-from core.models import PodPlacement
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
     PlatformRefused,
     PlatformUnreachable,
 )
+from evidence_contract import PodPlacement
 from read_mcp_server.placements import PlacementUnreadable, where_the_service_runs
 
 SOME_SERVICE = "io-shop"

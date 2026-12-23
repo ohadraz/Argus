@@ -30,7 +30,8 @@ from code_host import (
     RepositoryUnreadable,
     SourceDifference,
 )
-from core.models import OpenedPullRequest, RevisionSource
+from evidence_contract import RevisionSource
+from fix_contract import OpenedPullRequest
 
 from code_host_double.state import RepositoryState
 

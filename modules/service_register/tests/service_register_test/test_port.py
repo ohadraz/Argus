@@ -24,7 +24,7 @@ from argus_testkit import (
     calling,
     the_answer_was,
 )
-from core.models import Ownership, ServiceDependency
+from evidence_contract import Ownership, ServiceDependency
 from service_register import RegistryUnavailable, ServiceRegister
 from service_register.target_service import TargetServiceRegister, TargetServiceRegisterSettings
 from service_register_double import HeldService, InMemoryRegister, RegisterState

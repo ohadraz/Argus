@@ -16,8 +16,8 @@ from typing import Any
 import pytest
 from agent_runtime import ToolDefinition
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core.models import FailureMode
 from investigation_agent.tools.answer import HYPOTHESES_ARG, answer_tool
+from investigation_contract import FailureMode
 
 type _Part = Callable[[ToolDefinition], dict[str, Any]]
 

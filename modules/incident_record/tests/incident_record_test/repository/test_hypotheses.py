@@ -15,10 +15,11 @@ from argus_testkit import (
     calling,
     the_answer_was,
 )
-from core.models import Alert, Evidence, FailureMode, Hypothesis
+from core.models import Alert
 from core.stored import EVIDENCE, NewerShape, RowUnreadable, Shapes, Stored
 from incident_record import within_step
 from incident_record.repository import hypotheses
+from investigation_contract import Evidence, FailureMode, Hypothesis
 from postgres import connect_from_env
 
 from incident_record_test.framework import no_column_is_empty, written_and_rolled_back

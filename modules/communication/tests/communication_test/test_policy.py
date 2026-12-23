@@ -22,23 +22,15 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Assertion, Scenario
 from communication.policy import Register, how_it_is_said
+from conversation_contract import Meaning, Standing
 from core import new_id, to_iso
-from core.models import (
-    Actor,
-    Alert,
-    FailureMode,
-    FixOutcome,
-    IncidentStatus,
-    Meaning,
-    OpenedPullRequest,
-    RetrievalChannel,
-    Standing,
-    a_chat_message,
-)
+from core.models import Alert, IncidentStatus, a_chat_message
+from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import (
     ActionRecommended,
     ActionRefused,
     ActionTaken,
+    Actor,
     AgentInvoked,
     AlarmDisproven,
     AlertAcknowledged,
@@ -76,6 +68,7 @@ from incident_events import (
     VerdictReached,
     WithdrawalOffered,
 )
+from investigation_contract import FailureMode, RetrievalChannel
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Refusal, Undone, Verdict
 
 AN_INCIDENT = new_id()

@@ -36,7 +36,7 @@ from typing import Any, Final, Protocol
 
 import httpx2
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME, AdapterSettings, where_out_of_shape
-from core.models import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
+from evidence_contract import RuleLine, RuleSeries, SeriesQuery, Unit, WorseWhen
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from alerting_platform.failures import AlertRuleUnreadable

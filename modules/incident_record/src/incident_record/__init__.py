@@ -9,7 +9,9 @@ connection its decision is written on - `following` is how a reader of the
 event log finds what it has not yet read and keeps its place - the relay's
 named `CHAT_RELAY` - and whether it `has_passed` an incident's first line, which
 a write-up asks before it reads the record, `waiting` is how
-a walk holds off its next step while a person is asked to confirm,
+a walk holds off its next step while a person is asked to confirm - and which
+ending a message asked for the incident still accepts, which whoever offers it
+asks too -
 `tracing` is how any later work on an incident continues the trace its alert
 arrived in, and `dating` is when an action was taken, as every reader says it.
 
@@ -30,7 +32,8 @@ reader of people's messages holds `IncidentConversation`, the walk holds
 `AttemptsOnRecord` - the ledger its port asks for, built over the walk's own
 fenced connections - the processes that walk runs and change the world for them
 hold `RunQueue`, and the source of exchange rates holds `RatesCache`. Each
-answers in domain values, and each is built on a unit of work its caller holds
+answers in domain values - the incident whole is `Incident`, and which one it is
+and where it stands `IncidentStanding` - and each is built on a unit of work its caller holds
 (`<role>_on`), so a writer's rows commit with the line it publishes beside them
 and a reader's several questions can be one moment - they are, inside
 `postgres.at_one_moment` - or, where a caller holds only where connections come
@@ -79,6 +82,7 @@ from incident_record.following import (
     has_passed,
     place_for,
 )
+from incident_record.incident import Incident, IncidentStanding
 from incident_record.incident_conversation import (
     IncidentConversation,
     incident_conversation_on,
@@ -97,7 +101,7 @@ from incident_record.incident_reads import (
 from incident_record.incidents_on_show import IncidentsOnShow, incidents_on_show_on
 from incident_record.ingesting import ingest_a_message
 from incident_record.intake import start_incident
-from incident_record.on_call_pages import incidents_a_page_is_about
+from incident_record.on_call_pages import ReadPagesLife, incidents_a_page_is_about
 from incident_record.publishing import (
     PublisherFor,
     acknowledge_alert,
@@ -114,7 +118,11 @@ from incident_record.resolution import resolve_incident
 from incident_record.run_queue import RunQueue, run_queue_on
 from incident_record.snapshot import IncidentSnapshot, the_snapshot_of
 from incident_record.tracing import inside_the_incidents_trace
-from incident_record.waiting import WaitForPeople, waiting_for_people_via
+from incident_record.waiting import (
+    WaitForPeople,
+    accepts_what_was_asked,
+    waiting_for_people_via,
+)
 from incident_record.walk_step import the_current_step, within_step
 from incident_record.walks_writes import TheWalksWrites, the_walks_writes_on
 from incident_record.withdrawal import withdraw_incident
@@ -129,10 +137,12 @@ __all__ = [
     "CurrentIncidentUnreadable",
     "EndedAsSaid",
     "EndedByAPerson",
+    "Incident",
     "IncidentConversation",
     "IncidentNames",
     "IncidentReads",
     "IncidentSnapshot",
+    "IncidentStanding",
     "IncidentsOnShow",
     "IsStillWanted",
     "NoLongerOpen",
@@ -143,6 +153,7 @@ __all__ = [
     "Place",
     "PublisherFor",
     "RatesCache",
+    "ReadPagesLife",
     "Refused",
     "Run",
     "RunQueue",
@@ -150,6 +161,7 @@ __all__ = [
     "TheWalksWrites",
     "WaitForPeople",
     "accept_offer",
+    "accepts_what_was_asked",
     "acknowledge_alert",
     "at_a_persons_word_over",
     "calls_into",

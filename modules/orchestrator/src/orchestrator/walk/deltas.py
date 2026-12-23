@@ -27,16 +27,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Final
 
-from core.models import (
+from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
-    EstablishedOnset,
     FlagChange,
-    Hypothesis,
-    Reading,
     RecordedPlacement,
     ServiceDependency,
 )
+from investigation_contract import EstablishedOnset, Hypothesis, Reading
 from mitigation_contract import Action, Attempt, Platform
 from pydantic import BaseModel, ConfigDict
 

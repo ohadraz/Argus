@@ -10,7 +10,7 @@ each answer a list of its own; and a register nothing reaches
 
 from __future__ import annotations
 
-from core.models import ServiceDependency
+from evidence_contract import ServiceDependency
 from service_register import RegistryUnavailable
 
 from service_register_double.state import RegisterState

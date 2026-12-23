@@ -54,7 +54,9 @@ import pytest
 from anomaly import find_onset, has_recovered_since
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
 from core import utc_now
-from core.models import FailureMode, IncidentStatus, MetricBucket
+from core.models import IncidentStatus
+from evidence_contract import MetricBucket
+from investigation_contract import FailureMode
 from mitigation import MitigationSettings
 
 from tests.e2e.framework.argus import (

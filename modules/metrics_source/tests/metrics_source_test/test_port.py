@@ -22,7 +22,7 @@ from typing import Protocol
 import pytest
 from argus_testkit import Scenario, an_error_was_raised, attempting, the_answer_was
 from core import to_iso
-from core.models import MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery
+from evidence_contract import MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery
 from metrics_source import Measure, MetricsSource, MetricsUnavailable, SeriesKind
 from metrics_source.prometheus_adapter import QUERIES, buckets_between, what_the_series_is
 from metrics_source_double import HeldSeries, InMemoryMetrics, MetricsState

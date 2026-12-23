@@ -20,8 +20,9 @@ from collections.abc import Callable
 from datetime import datetime
 
 import psycopg
+from conversation_contract import ThreadMessage
 from core import utc_now
-from core.models import Reference, ThreadMessage
+from core.models import Reference
 from incident_events import IncidentEvent, PersonWrote
 from postgres import Connections
 from postgres.driver import driver_of

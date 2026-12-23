@@ -10,9 +10,8 @@ model needs only where the figure goes.
 from __future__ import annotations
 
 import pytest
-from agent_runtime import Ask, Transcript
+from agent_runtime import Ask, ModelPolicy, Reasoning, Transcript
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core.models import ModelPolicy, Reasoning
 from executive_synopsis.synopsis_prompting import (
     LIKELY_ONLY_WHERE_THE_CAUSE_SAYS,
     NO_SIZE_IN_WORDS,

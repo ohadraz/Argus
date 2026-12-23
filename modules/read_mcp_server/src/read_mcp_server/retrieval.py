@@ -4,8 +4,8 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Protocol
 
-from core import Settings, parse_iso, to_iso, utc_now
-from core.models import ChangeEvent, MetricBucket, RuleSeries
+from core import parse_iso, to_iso, utc_now
+from evidence_contract import ChangeEvent, EvidenceWindows, MetricBucket, RuleSeries
 from log_source import LogSource
 from metrics_source import MetricsSource
 
@@ -42,7 +42,7 @@ def _format_bound(moment: datetime | None) -> str:
     return to_iso(moment) if moment is not None else "unbounded"
 
 
-def _clamp_notice(window: ResolvedWindow, settings: Settings) -> str:
+def _clamp_notice(window: ResolvedWindow, settings: EvidenceWindows) -> str:
     return (
         f"WARN argus-read-mcp: requested window exceeded the configured maximum of "
         f"{settings.log_max_window_minutes} minutes - clamped to "
@@ -68,7 +68,7 @@ def get_log_lines(alert_time: str | None = None,
                   window_end: str | None = None,
                   containing: str | None = None,
                   *,
-                  settings: Settings,
+                  settings: EvidenceWindows,
                   fetch: LogSource) -> list[str]:
     """Returns the Target Service's log lines for one window of an incident.
 
@@ -120,7 +120,7 @@ def get_metrics_summary(alert_time: str | None = None,
                         window_end: str | None = None,
                         rule: str | None = None,
                         *,
-                        settings: Settings,
+                        settings: EvidenceWindows,
                         source: MetricsSource,
                         series_of: SeriesTheRuleWatches,
                         now: Callable[[], datetime] = utc_now) -> list[MetricBucket]:

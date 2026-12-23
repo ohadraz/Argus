@@ -16,7 +16,7 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Final
 
-from core.models import OpenedPullRequest
+from fix_contract import OpenedPullRequest
 from narration import said_as_a_time
 from pydantic import BaseModel, ConfigDict
 

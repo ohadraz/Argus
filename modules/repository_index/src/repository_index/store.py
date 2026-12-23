@@ -21,7 +21,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final
 
-from core.source_scope import the_prefixes_of
 from core.vector_store import (
     Condition,
     Equals,
@@ -31,6 +30,7 @@ from core.vector_store import (
     VectorIndex,
     VectorSearch,
 )
+from target_repository import the_prefixes_of
 
 from repository_index.chunking import Chunk
 from repository_index.indexing import Point
@@ -153,7 +153,7 @@ def nearest(search: VectorSearch,
     nearest, and where those outside passages are nearer, a scope applied to
     them afterwards answers with fewer passages than there are in the service,
     and sometimes with none. `source_paths` is read as
-    `core.source_scope` reads it: empty scopes nothing.
+    `target_repository` reads it: empty scopes nothing.
 
     A store that has never been written to finds nothing, which is answered
     rather than raised: before the first index there is nothing to find, and

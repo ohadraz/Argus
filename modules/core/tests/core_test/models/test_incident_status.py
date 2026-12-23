@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario
-from core.models import Meaning
 from core.models.incident_status import IncidentStatus
 
 
@@ -258,34 +257,6 @@ def test_a_person_may_not_withdraw_an_incident_that_has_ended(ended: IncidentSta
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("meaning", "status", "accepted"), [
-    (Meaning.RESOLVE, IncidentStatus.MITIGATED, True),
-    (Meaning.RESOLVE, IncidentStatus.RESOLVED, False),
-    (Meaning.WITHDRAW, IncidentStatus.FIXING, True),
-    (Meaning.WITHDRAW, IncidentStatus.MITIGATED, False),
-    (Meaning.QUESTION, IncidentStatus.INVESTIGATING, False),
-    (Meaning.INFORMATION, IncidentStatus.INVESTIGATING, False),
-    (Meaning.OTHER, IncidentStatus.INVESTIGATING, False)
-])
-def test_what_a_person_asked_for_is_accepted_only_where_its_ending_still_is(
-        meaning: Meaning, status: IncidentStatus, *, accepted: bool) -> None:
-    # A message that asks for an ending asks the question that ending asks of
-    # the status - a resolution's of a mitigated incident gets a yes, a
-    # withdrawal's a no - and one that asks for no ending is accepted nowhere,
-    # so nothing is ever offered for it or waited on.
-    Scenario() \
-        .given(
-            status
-        ) \
-        .when(
-            lambda: status.accepts_what_was_asked(meaning)
-        ) \
-        .then(
-            _it_is_accepted(expected=accepted)
-        )
-
-
-@pytest.mark.unit
 @pytest.mark.parametrize("ending", [IncidentStatus.WITHDRAWN, IncidentStatus.RESOLVED])
 def test_a_person_writes_this_ending(ending: IncidentStatus) -> None:
     # The two endings written from outside the walk. Nothing the walk writes
@@ -327,19 +298,6 @@ def _a_person_wrote_it(*, expected: bool) -> Assertion[bool]:
             raise AssertionError(
                 f"Expected a status {"a person" if expected else "the walk"} writes, "
                 f"got [{written_by_a_person!r}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _it_is_accepted(*, expected: bool) -> Assertion[bool]:
-    def assertion(accepts: object) -> bool:
-        if accepts is not expected:
-            raise AssertionError(
-                f"Expected what was asked {'' if expected else 'not '}to be accepted, "
-                f"got [{accepts!r}]."
             )
 
         return True

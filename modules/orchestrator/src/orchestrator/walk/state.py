@@ -14,30 +14,33 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Final, Literal
 
-from core.models import (
-    Alert,
+from core.models import Alert, IncidentStatus
+from core.stored import FIRST_SHAPE
+from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
-    Disproof,
-    EstablishedOnset,
     FlagChange,
-    Hypothesis,
-    IncidentStatus,
-    Reading,
     RecordedPlacement,
     ServiceDependency,
 )
-from core.stored import FIRST_SHAPE
+from investigation_contract import Disproof, EstablishedOnset, Hypothesis, Reading
 from mitigation_contract import Action, Attempt, Platform
 from pydantic import BaseModel, ConfigDict, Field
 
 # The shape a walk's state is saved in, marked on the incident as its walk is
 # taken up (`incident.walk_shape`). One higher for every release that adds a
 # field to `IncidentState` or to anything it holds, defaulted or not, takes one
-# away, adds a value one of them could not hold before, or adds a step to the
-# walk or renames one. A worker of an older release would save the state back
-# without the field, read a default for the one taken away, fail the run at the
-# value, or find no step to run.
+# away, adds a value one of them could not hold before, moves a type it holds -
+# a model or an enum - to another module, or adds a step to the walk or renames
+# one. A worker of an older release would save the state back without the field,
+# read a default for the one taken away, fail the run at the value, look for the
+# type where that release does not have it, or find no step to run.
+#
+# A moved type raises it while a release that reads a saved type by its path
+# alone may still be running: every one before the walk had a serializer of its
+# own (`walk.serializing`), which reads a type its release has elsewhere as the
+# plain value it was saved as. The other way round a move costs nothing: this
+# release reads what an older one saved under a module that is gone.
 #
 # It guards an older worker from a newer state, and nothing guards a newer one
 # from an older: LangGraph rebuilds a saved state before anything here could
@@ -45,7 +48,7 @@ from pydantic import BaseModel, ConfigDict, Field
 # is meant to fail, a value is taken away only once no saved walk can hold it,
 # and a step is renamed or taken away only once no saved walk can be waiting at
 # it.
-WALK_STATE_SHAPE: Final = FIRST_SHAPE
+WALK_STATE_SHAPE: Final = FIRST_SHAPE + 1
 
 # Every group and every ending is checked afresh each time the state is built,
 # as a field of the state always was. A group arrives as an instance a node's

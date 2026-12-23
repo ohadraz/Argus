@@ -28,7 +28,9 @@ from agent_runtime import (
     Turn,
     the_call,
 )
-from core.models import ChangeKind, OpenedPullRequest, ThreadMessage
+from conversation_contract import ThreadMessage
+from evidence_contract import ChangeKind
+from fix_contract import OpenedPullRequest
 from narration import A_REVISION, the_short_forms
 from postmortem_contract import CitedChange, TimelineEntry
 

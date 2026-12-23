@@ -6,6 +6,8 @@ requires-python = ">=3.14"
 dependencies = [
     "argus-anomaly",
     "argus-core",
+    "argus-evidence_contract",
+    "argus-investigation_contract",
     "argus-mitigation_contract",
     "argus-incident_events",
     "argus-mcp_transport",
@@ -22,6 +24,8 @@ dev = [
 [tool.uv.sources]
 argus-anomaly = { workspace = true }
 argus-core = { workspace = true }
+argus-evidence_contract = { workspace = true }
+argus-investigation_contract = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 argus-incident_events = { workspace = true }
 argus-mcp_transport = { workspace = true }

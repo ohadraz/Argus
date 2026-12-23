@@ -24,36 +24,26 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, an_error_was_raised, attempting
+from conversation_contract import Leads, Standing, ThreadMessage, Weighing, no_leads
 from core import RunLost
-from core.models import (
-    Alert,
-    ClaimedFix,
-    ClaimFix,
-    EstablishedOnset,
-    Evidence,
-    FailureMode,
-    FixClaimed,
-    FlagChange,
-    FlagHistory,
-    Hypothesis,
-    IncidentStatus,
-    Leads,
-    ProposedFix,
-    Reading,
-    Standing,
-    ThreadMessage,
-    Weighing,
-    claimed_as_asked,
-    no_leads,
-    nothing_claimed,
-)
+from core.models import Alert, IncidentStatus
 from core.replay import CallType, Recorder, Replay, ReplayEntry
 from core.replay import nobody as records_nothing
 from core.still_wanted import StillWanted, wanted_throughout
 from core.stored import NewerShape
+from evidence_contract import FlagChange, FlagHistory
+from fix_contract import (
+    ClaimedFix,
+    ClaimFix,
+    FixClaimed,
+    ProposedFix,
+    claimed_as_asked,
+    nothing_claimed,
+)
 from incident_events import IncidentEvent, Publisher, StepRunAgain, nobody
 from incident_record import EndedByAPerson, WaitForPeople, the_current_step
 from investigation_agent import Findings
+from investigation_contract import EstablishedOnset, Evidence, FailureMode, Hypothesis, Reading
 from langgraph.checkpoint.memory import MemorySaver
 from mitigation import (
     Action,

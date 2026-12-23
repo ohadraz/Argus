@@ -44,11 +44,12 @@ from agent_runtime import (
     FlaggedClaim,
     JudgeDidNotAnswer,
     LLMClient,
+    ModelPolicy,
+    Reasoning,
     Transcript,
     is_quoted_in,
     the_claims_flagged,
 )
-from core.models import ModelPolicy, Reasoning
 
 from postmortem_writing.answer import WENT_WRONG_FIELD
 from postmortem_writing.prompting import WENT_WRONG_DESCRIPTION

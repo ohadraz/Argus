@@ -55,14 +55,9 @@ from argus_testkit import (
     one_record_was_logged,
     the_same_error_reached_the_caller,
 )
+from conversation_contract import Meaning, ThreadMessage
 from core import new_id
-from core.models import (
-    IncidentStatus,
-    Meaning,
-    Reference,
-    ThreadMessage,
-    a_chat_message,
-)
+from core.models import IncidentStatus, Reference, a_chat_message
 from core.stored import NewerShape, RowUnreadable
 from incident_events import (
     IncidentEvent,

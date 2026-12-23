@@ -4,6 +4,10 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
     "argus-core",
+    "argus-conversation_contract",
+    "argus-evidence_contract",
+    "argus-investigation_contract",
+    "argus-target_repository",
     "argus-mitigation_contract",
     "argus-incident_events",
     "argus-postmortem_contract",
@@ -48,6 +52,7 @@ dev = [
     "argus-postgres_testkit",
     "argus-postgres[migrations]",
     "argus-argus_testkit",
+    "argus-fix_contract",
     # What the app's spans are asserted through: an SDK's in-memory exporter.
     # Never a runtime dependency - the process's root installs the SDK.
     "opentelemetry-sdk>=1.45",
@@ -64,6 +69,11 @@ dev = [
 [tool.uv.sources]
 argus-postgres_testkit = { workspace = true }
 argus-core = { workspace = true }
+argus-conversation_contract = { workspace = true }
+argus-evidence_contract = { workspace = true }
+argus-investigation_contract = { workspace = true }
+argus-target_repository = { workspace = true }
+argus-fix_contract = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 argus-incident_events = { workspace = true }
 argus-postmortem_contract = { workspace = true }

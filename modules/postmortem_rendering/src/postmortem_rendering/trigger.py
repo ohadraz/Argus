@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from typing import Final, assert_never
 
-from core.models import Alert, ChangeKind, ChannelReading
+from core.models import Alert
+from evidence_contract import ChangeKind
+from investigation_contract import ChannelReading
 from postmortem_contract import CitedChange, NoTrigger, PostmortemDocument, Trigger, WhyNoTrigger
 from pydantic import BaseModel, ConfigDict
 

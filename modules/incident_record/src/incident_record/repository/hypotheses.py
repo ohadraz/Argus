@@ -4,8 +4,8 @@ import json
 from typing import Any, Final
 
 import psycopg
-from core.models import FailureMode, Hypothesis
 from core.stored import EVIDENCE, SHIPPED, Shapes, the_word, up_to_date
+from investigation_contract import FailureMode, Hypothesis
 from psycopg.rows import dict_row
 
 from incident_record.repository.rows import reading_what_was_stored

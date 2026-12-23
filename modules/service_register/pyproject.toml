@@ -3,11 +3,12 @@ name = "argus-service_register"
 version = "0.1.0"
 requires-python = ">=3.14"
 
-# The kernel, for the type a dependency is answered in and the base the
-# adapter declares its settings on, and the HTTP client the adapter asks the
-# register with.
+# The evidence's contract, for the type a dependency is answered in, the kernel,
+# for the base the adapter declares its settings on, and the HTTP client the
+# adapter asks the register with.
 dependencies = [
     "argus-core",
+    "argus-evidence_contract",
     "httpx2",
 ]
 
@@ -21,6 +22,7 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
+argus-evidence_contract = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-service_register_double = { workspace = true }
 
