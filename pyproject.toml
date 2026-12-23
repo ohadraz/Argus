@@ -167,10 +167,9 @@ markers = [
 # months, which is precisely the failure a documented invariant nobody checks
 # produces. These contracts are the check.
 #
-# The fourth says how the kernel is addressed rather than who may depend on it.
-# An empty `__init__.py` declares no surface, so twenty modules reached in by
-# module path and nothing in the kernel marked what was stable. The front doors
-# are now stated, and everything else under `core` is internal by default.
+# How a package is addressed, rather than who may depend on it, is not here:
+# `THE_DOORS` in `scripts/guard_layering.py` lists every module a package may be
+# reached by beside its `__init__`, and everything else is its package's own.
 #
 # `forbidden_modules = ["*"]` rather than a deny-list naming every other package.
 # A list would be a nineteenth module's free pass: absent from all three
@@ -299,8 +298,7 @@ forbidden_modules = ["*"]
 # them, so whatever they import all of those install: the kernel, for how a
 # timestamp is read, the incident's own vocabulary and the base settings are
 # declared on - and nothing else, the vendors' adapters and the agents least of
-# all. Which of the kernel's modules they may reach is the front-door contract's
-# to say.
+# all. Which of the kernel's modules they may reach is `THE_DOORS`'s to say.
 ignore_imports = [
     "conversation_contract.** -> core",
     "conversation_contract.** -> core.models",
@@ -336,8 +334,8 @@ forbidden_modules = ["*"]
 # the story - the record, the page, the thread - so whatever it imports all of
 # them install. The kernel and the contracts, for the values an event
 # carries, and nothing else: an agent here would be an agent the page installed
-# to tell a story. Which of the kernel's modules it may reach is the front-door
-# contract's to say.
+# to tell a story. Which of the kernel's modules it may reach is `THE_DOORS`'s to
+# say.
 ignore_imports = [
     "incident_events.** -> core",
     "incident_events.** -> core.**",
@@ -384,8 +382,8 @@ forbidden_modules = ["*"]
 # the investigation's contract, for the hypothesis a candidate names, and the
 # evidence's, for the circumstances an action is worked out from - and nothing
 # else: the Mitigator here would be an agent the page installed to
-# say what was done. Which of the kernel's modules it may reach is the
-# front-door contract's to say.
+# say what was done. Which of the kernel's modules it may reach is `THE_DOORS`'s
+# to say.
 ignore_imports = [
     "mitigation_contract.** -> core",
     "mitigation_contract.** -> core.**",
@@ -489,53 +487,6 @@ forbidden_modules = ["*"]
 ignore_imports = [
     "telemetry.** -> core",
     "telemetry.** -> core.telemetry",
-]
-unmatched_ignore_imports_alerting = "warn"
-
-[[tool.importlinter.contracts]]
-name = "the kernel is reached through its front doors, not by module path"
-type = "forbidden"
-source_modules = ["*"]
-forbidden_modules = ["core.**"]
-# Direct imports only. Without this the contract would fail on every chain that
-# merely passes through the kernel - a caller reaching `core.models`, which
-# reaches `core.models.alert` - and would be a rule about what the kernel does
-# internally rather than about how it is addressed from outside.
-allow_indirect_imports = true
-# The front doors, and the whole of what may be named. Everything else under
-# `core` is internal by default, so a module added to the kernel tomorrow
-# is unreachable by path on the day it exists, and making it public is a line
-# somebody had to write here.
-#
-# The kernel reaching into itself is the first allowance: `models.alert` names
-# `models.reference`, and a package that had to go through its own front door
-# would import itself while still importing.
-ignore_imports = [
-    "core.** -> core.**",
-    "** -> core.models",
-    "** -> core.replay",
-    # The names telemetry is spelled in. A door for everyone, because every
-    # process opens spans - the walk names the incident on its, the servers
-    # the tool on theirs - and a name spelled twice is a name that drifts.
-    "** -> core.telemetry",
-    # Whether anybody still wants an incident worked on, asked by the loops of
-    # two agents and by the Mitigator, which asks a model nothing and so
-    # installs no agent runtime to ask it.
-    "** -> core.still_wanted",
-    # The embedder's port, and a door for everyone, like the vector store's: it
-    # imports no third party, so naming it installs nothing. The model behind
-    # it is `embedding_fastembed`'s, and only a process's root builds one.
-    "** -> core.embedding",
-    # The vector store's ports, and a door for everyone: they import no third
-    # party, so naming one installs nothing. The walk types the store it holds
-    # by it, the read server the store it searches, and the corpora the store
-    # they write - and the vendor behind it is `vector_store_qdrant`'s alone.
-    "** -> core.vector_store",
-    # How a stored row is brought up to the shape it is read in, and what one
-    # that cannot be read is said to be. A door for everyone: every package
-    # that stores a model's dump - the incident record and the memory alike -
-    # reads it back through this.
-    "** -> core.stored",
 ]
 unmatched_ignore_imports_alerting = "warn"
 

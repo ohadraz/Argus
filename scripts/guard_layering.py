@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """
 Fails if a module imports something its layer is not allowed to know about, or
-if a test reaches into the kernel by module path.
+if anything reaches into another package past its doors.
 
 Runs the import-linter contracts declared in the root `pyproject.toml` -
 `core` depends on nothing in this workspace, `incident_record` knows only
-the kernel, the events, the contracts, the rates and the database, `web_app`
-serves HTML without installing an agent, and the kernel is reached through its
-front doors. The contracts are the check on a claim `CLAUDE.md` has made since
-before it was true.
+the kernel, the events, the contracts, the rates and the database, and `web_app`
+serves HTML without installing an agent. The contracts are the check on a claim
+`CLAUDE.md` has made since before it was true.
 
 First it checks the contracts can see every module. `root_packages` is the one
 list import-linter takes no wildcard for, so a module missing from it is not
@@ -18,12 +17,10 @@ through the file that prevents it.
 
 Then it checks the suites, which the contracts cannot. import-linter analyzes
 the packages named in `root_packages`, and a test package is not one of them -
-so the front-door rule would hold across every module in the workspace and be
-silently unenforced in the 113 files that had to be converted by hand. The same
-blindness let one agent's suite build a double out of another agent's code
-while the independence contract held, so both rules are carried over the suites
-here. Both read their membership from the contract that argues it rather than
-restating it: two lists of one thing is one of them going stale.
+which let one agent's suite build a double out of another agent's code while the
+independence contract held, so that rule is carried over the suites here. It
+reads its membership from the contract that argues it rather than restating it:
+two lists of one thing is one of them going stale.
 
 And it holds the walk to the half of its own contract that import-linter cannot
 see: no package that walks an incident reaches a vendor's SDK for a store the
@@ -90,18 +87,17 @@ they load - unless it is listed with what reads it instead: pydantic-settings
 ignores a variable nobody declares, so a misspelt one is a setting silently left
 at its default. Said and not refused until a run of CI has shown what it finds.
 
-And it says, without refusing anything yet, each module of another package a
-source file, a suite, a double or a script names by its path, where that is not
-one of the doors `THE_DOORS` lists with why: a package is reached through what
-its `__init__` offers. The packages held are those under `modules/`. What
+And it refuses each module of another package that a source file, a suite, a
+double or a script names by its path, where that is not one of the doors
+`THE_DOORS` lists with why: a package is reached through what its `__init__`
+offers. The packages held are those under `modules/`, the kernel with them. What
 `test_support/` holds is left out, since the testkits and the doubles offer
 their modules by path and always have, and so is `.claude/skills/`, whose
 judging scripts read into the prompts on purpose. A script rather than a
 contract, because import-linter reads `from incident_cost import responder_cost`
 as the module of that name where the package binds a function to it. A door
-nobody goes through is said too, and so is a package with no entry in
-`docs/workspace-map.md`, and an entry whose package is gone. Said and not
-refused until a run of CI has shown what they find.
+nobody goes through is refused too, and so is a package with no entry in
+`docs/workspace-map.md`, and an entry whose package is gone.
 
 And it holds the kernel to the two third parties it is written in - pydantic
 and its settings - both in what it imports and in what its configuration
@@ -162,7 +158,6 @@ CONFIGURATION = REPOSITORY / "pyproject.toml"
 
 KERNEL = "core"
 KERNEL_CONFIGURATION = MODULES / KERNEL / "pyproject.toml"
-FRONT_DOOR_CONTRACT = "the kernel is reached through its front doors, not by module path"
 INDEPENDENCE_CONTRACT = "an agent knows the kernel and its own sources, never another agent"
 WALK_CONTRACT = "the walk writes to no store the fence cannot reach"
 AUTONOMY_CONTRACT = "only the walk, the worker's root and the Mitigator reach the autonomy policy"
@@ -223,11 +218,6 @@ THE_KERNEL_S_THIRD_PARTIES = frozenset({"pydantic", "pydantic_core", "pydantic_s
 # Held apart from the imports because a dependency nothing imports is still
 # installed: what the kernel declares is what every module gets.
 THE_KERNEL_S_DEPENDENCIES = frozenset({"pydantic", "pydantic-settings"})
-
-# The kernel's own suite, exempt for the reason the kernel itself is: it tests
-# the modules behind the front doors, and a test that could only reach them
-# through one could not test them at all.
-THE_KERNELS_OWN_SUITE = "modules/core/tests"
 
 # The autonomy policy, and the one name in it that makes an admission.
 AUTONOMY = "mitigation.autonomy"
@@ -692,42 +682,12 @@ def _the_modules_the_contracts_see() -> set[str]:
         return set(tomllib.load(configuration)["tool"]["importlinter"]["root_packages"])
 
 
-def _the_front_doors() -> set[str]:
-    """Every kernel module anything may name: the kernel itself, and each
-    `** -> core.<module>` the contract allows.
-
-    The suites are held to the contract's own list, so that none is refused an
-    import the source tree is allowed. `THE_DOORS` names the same doors, each
-    with why.
-    """
-    for contract in _the_contracts():
-        if contract.get("name") != FRONT_DOOR_CONTRACT:
-            continue
-
-        allowances = contract.get("ignore_imports", [])
-
-        if not isinstance(allowances, list):
-            break
-
-        allowed = [str(allowance).partition("->") for allowance in allowances]
-
-        return {KERNEL} | {door.strip() for importer, _, door in allowed
-                           if importer.strip() == "**"}
-
-    print(
-        f"no contract named [{FRONT_DOOR_CONTRACT}] in pyproject.toml, so the "
-        "front doors cannot be read and the suites cannot be checked against them.",
-        file=sys.stderr
-    )
-    sys.exit(1)
-
-
 def _the_independent_modules() -> set[str]:
     """The packages the independence contract says know nothing of each other.
 
-    Read from the contract for the reason the front doors are: the contract is
-    where the membership is argued, and a second list here is the one that goes
-    stale the day a sixth agent is written.
+    Read from the contract because the contract is where the membership is
+    argued, and a second list here is the one that goes stale the day a sixth
+    agent is written.
     """
     for contract in _the_contracts():
         if contract.get("name") != INDEPENDENCE_CONTRACT:
@@ -751,7 +711,7 @@ def _the_independent_modules() -> set[str]:
 def _the_autonomy_contract() -> Mapping[str, Any]:
     """The autonomy contract as `pyproject.toml` declares it.
 
-    Read whole rather than restated here, for the reason the front doors are:
+    Read whole rather than restated here, for the reason the agents are:
     who may reach the policy is argued in the contract, and the suites are held
     to that one list of allowances.
     """
@@ -1115,7 +1075,7 @@ def _every_package_is_this_checkouts() -> None:
 
 
 def _every_suite_file() -> list[Path]:
-    """Every test file the front-door rule applies to.
+    """Every file that does not ship and is held to the packages' doors.
 
     `scripts/` and the doubles' and testkits' own code in `test_support/` are
     here too. Neither is a suite, but both are trees import-linter never sees -
@@ -1132,57 +1092,7 @@ def _every_suite_file() -> list[Path]:
             *sorted(REPOSITORY.glob("test_support/*/tests/**/*.py")),
             *sorted(REPOSITORY.glob("test_support/*/src/**/*.py"))
         ]
-        if THE_KERNELS_OWN_SUITE not in path.as_posix()
     ]
-
-
-def _the_paths_reached_into(path: Path, doors: set[str]) -> list[tuple[int, str]]:
-    """Every kernel module this file names that is not a front door.
-
-    Every import is walked rather than the top-level ones alone: a deferred
-    import inside a function reaches exactly as far as one at the top, and is
-    where the last of them hid when the source tree was converted.
-    """
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-    except SyntaxError:
-        return []  # not this guard's complaint; ruff and mypy both say so first
-
-    return [
-        (node.lineno, node.module)
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom)
-        and node.module is not None
-        and (node.module == KERNEL or node.module.startswith(f"{KERNEL}."))
-        and node.module not in doors
-    ]
-
-
-def _the_suites_use_the_front_doors(doors: set[str]) -> None:
-    """Refuses a suite that reaches past a front door into the kernel's insides.
-
-    The same rule the contract holds the source tree to, applied where the
-    contract cannot see. Reported with the file, the line and the doors there
-    are.
-    """
-    reached = [
-        (path, lineno, module)
-        for path in _every_suite_file()
-        for lineno, module in _the_paths_reached_into(path, doors)
-    ]
-
-    if reached:
-        print(
-            "these reach into the kernel by module path rather than through a "
-            "front door:\n"
-            + "\n".join(
-                f"  {path.relative_to(REPOSITORY).as_posix()}:{lineno} -> {module}"
-                for path, lineno, module in reached
-            )
-            + f"\nThe front doors are {', '.join(sorted(doors))}.",
-            file=sys.stderr
-        )
-        sys.exit(1)
 
 
 def the_modules_reached_past_their_doors(
@@ -1299,12 +1209,8 @@ def _the_names_bound_in(source: str) -> set[str]:
 
 
 def _every_package_is_reached_through_its_doors() -> None:
-    """Says each module of another package that a file names by its path and
-    that is no door, and each door nobody goes through.
-
-    Reported and never refused, until a run has shown what it finds: a gate
-    that fails the build lands only once it is known to pass.
-    """
+    """Refuses a file that names another package's module by its path where that
+    is no door, and a door nobody goes through."""
     paths = _the_shipped_modules()
     suites = {the_module_named_by(path.relative_to(REPOSITORY)): path
               for path in _every_suite_file()}
@@ -1316,22 +1222,26 @@ def _every_package_is_reached_through_its_doors() -> None:
 
     if reached:
         print(
-            "report only - these name another package's module by its path, which is no "
-            "door:\n"
+            "these name another package's module by its path, which is no door:\n"
             + "\n".join(
                 f"  {paths[importer].relative_to(REPOSITORY).as_posix()}:{lineno} -> {module}"
                 for importer, lineno, module in reached
             )
             + "\nTake the name from the package itself, which offers it in its `__init__`, or "
-              "say why the module is a door in `THE_DOORS` in scripts/guard_layering.py."
+              "say why the module is a door in `THE_DOORS` in scripts/guard_layering.py.",
+            file=sys.stderr
         )
 
     if unused:
         print(
-            "report only - nothing outside their package goes through these doors:\n"
+            "nothing outside their package goes through these doors:\n"
             + "\n".join(f"  {door}" for door in unused)
-            + "\nTake them out of `THE_DOORS` in scripts/guard_layering.py."
+            + "\nTake them out of `THE_DOORS` in scripts/guard_layering.py.",
+            file=sys.stderr
         )
+
+    if reached or unused:
+        sys.exit(1)
 
 
 def the_packages_without_an_entry(packages: Collection[str], the_map: str) -> list[str]:
@@ -1355,9 +1265,8 @@ def _the_packages_entered_in(the_map: str) -> set[str]:
 
 
 def _every_package_has_an_entry() -> None:
-    """Says each package the workspace map has no entry for, and each entry
-    whose package is gone. Reported and never refused, until a run has shown
-    what it finds."""
+    """Refuses a package the workspace map has no entry for, and an entry whose
+    package is gone."""
     packages = {
         f"{home}/{directory.name}"
         for home in THE_PACKAGES_HOMES
@@ -1371,17 +1280,22 @@ def _every_package_has_an_entry() -> None:
 
     if without_an_entry:
         print(
-            f"report only - these packages have no entry in {named}:\n"
+            f"these packages have no entry in {named}:\n"
             + "\n".join(f"  {package}" for package in without_an_entry)
             + "\nSay what each is for, what it holds and what it depends on, in a bullet "
-              "beginning with its directory."
+              "beginning with its directory.",
+            file=sys.stderr
         )
 
     if without_a_package:
         print(
-            f"report only - {named} has an entry for these, and there is no such package:\n"
-            + "\n".join(f"  {package}" for package in without_a_package)
+            f"{named} has an entry for these, and there is no such package:\n"
+            + "\n".join(f"  {package}" for package in without_a_package),
+            file=sys.stderr
         )
+
+    if without_an_entry or without_a_package:
+        sys.exit(1)
 
 
 def the_suites_reaching_past(contract: Mapping[str, Any],
@@ -1391,7 +1305,7 @@ def the_suites_reaching_past(contract: Mapping[str, Any],
 
     `contract` is the contract as `pyproject.toml` declares it, and `suites` each
     suite file's source keyed by its dotted name (`orchestrator_test.walk.test_gating`).
-    A suite is held to its own module's allowance, as the front-door rule holds
+    A suite is held to its own module's allowance, as the rule of the doors holds
     it: `orchestrator_test` to `orchestrator`'s, `apps_test.worker` to
     `apps.worker`'s, since a test of a module does what that module may. A suite
     of no module - the root `tests/`, `scripts/` - has no allowance at all. An
@@ -1477,9 +1391,8 @@ def _the_suites_keep_to_the_autonomy_contract() -> None:
     The contract's other half, applied where it cannot see: import-linter
     analyzes `root_packages`, and neither a test package nor a double is in it -
     so without this a suite of the web app, or a double, could import
-    `mitigation.autonomy` with every contract green. The files are the
-    front-door rule's; the kernel's own suite, which that rule exempts,
-    installs nothing the policy is in.
+    `mitigation.autonomy` with every contract green. The files are those held to
+    the packages' doors.
     """
     paths = {the_module_named_by(path.relative_to(REPOSITORY)): path
              for path in _every_suite_file()}
@@ -1556,7 +1469,7 @@ def the_admissions_made_outside_the_walk(sources: Mapping[str, str]) -> list[tup
     import autonomy`. A
     private name of the policy counts too, since the key is how an admission is
     built without `admit`. Every import is walked, deferred ones included, as
-    the front-door rule walks them.
+    the rule of the packages' doors walks them.
 
     Empty where only the walk admits, which is the whole of what passing means.
     """
@@ -3499,7 +3412,8 @@ def _every_root_reads_the_clock_first() -> None:
 
 
 def main() -> None:
-    """Checks the graph is whole, the suites behave, no repository commits, every
+    """Checks the graph is whole, every package has its entry in the map and is
+    reached through its doors, the suites behave, no repository commits, every
     vendor's SDK is spoken by its adapter alone and its name named by it alone,
     the database's driver by the store alone,
     no port carries its vendor's shape unexplained, the kernel installs its own
@@ -3508,9 +3422,8 @@ def main() -> None:
     installs, only a root reads the environment and every environment variable
     is declared by one settings class alone, by a name it can work out - then
     says, without refusing anything, each variable the configuration names and
-    no settings class declares, each module reached past its package's doors,
-    each door nobody uses and each package the map has no entry for - then checks
-    every root asks for the clock first, and runs every contract.
+    no settings class declares - then checks every root asks for the clock first,
+    and runs every contract.
 
     Those are checked before import-linter rather than after, because
     import-linter exits the process with its own status and anything after it
@@ -3523,7 +3436,8 @@ def main() -> None:
     _say_it_in_utf8()
     _every_package_is_this_checkouts()
     _every_module_is_analyzed()
-    _the_suites_use_the_front_doors(_the_front_doors())
+    _every_package_has_an_entry()
+    _every_package_is_reached_through_its_doors()
     _the_suites_keep_the_agents_apart(_the_independent_modules())
     _the_suites_keep_to_the_autonomy_contract()
     _no_repository_commits()
@@ -3542,8 +3456,6 @@ def main() -> None:
     _only_a_root_reads_the_environment()
     _every_variable_is_declared_once()
     _every_configured_variable_is_declared()
-    _every_package_is_reached_through_its_doors()
-    _every_package_has_an_entry()
     _every_root_reads_the_clock_first()
     # This repository's contracts by path: left to find its own, import-linter
     # reads the working directory's. With the packages already shown to be this

@@ -32,10 +32,10 @@ from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
+from core.embedding import Embedder
 from repository_index.chunking import the_text_embedded
 from repository_index.indexing import (
     Candidate,
-    Embedder,
     Point,
     candidates_for,
     points_of,

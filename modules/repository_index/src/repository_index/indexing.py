@@ -36,7 +36,6 @@ from repository_index.chunking import Chunk, chunks_of, the_text_embedded
 
 __all__ = [
     "Candidate",
-    "Embedder",
     "Point",
     "candidates_for",
     "points_of"

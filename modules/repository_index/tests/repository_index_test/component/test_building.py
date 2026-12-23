@@ -30,9 +30,9 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting, calling
 from code_host import CodeHostReads, RepositoryUnreadable
+from core.embedding import Embedder
 from repository_index.building import index_repository
 from repository_index.chunking import Chunk
-from repository_index.indexing import Embedder
 from repository_index.records import get
 from repository_index.store import chunks_held_for, ids_held_for
 from vector_store_qdrant.indexing import QdrantIndex

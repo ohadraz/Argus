@@ -773,13 +773,15 @@ def guard_layering(session: nox.Session) -> None:
     agent, a process's root (`apps`) is the only importer of an adapter, of
     telemetry and of a root, only two roots build the vector store's writing
     side, no root reaches another, the walk writes to no store the fence cannot
-    reach, no agent knows another agent, and the kernel is reached through its
-    front doors rather than by module path.
+    reach, and no agent knows another agent.
 
-    It also holds the suites to the last two rules, which the contracts cannot:
+    It also holds the suites to the last of those, which the contracts cannot:
     import-linter analyzes the packages named in `root_packages`, and a test
     package is not one of them - which is how one agent's suite came to build
     a double out of another agent's code while every contract held. And it
+    holds source and suites alike to each package's doors - its `__init__` and
+    the modules `THE_DOORS` lists with why - and every package to an entry in
+    `docs/workspace-map.md`. And it
     holds the walk to the SDK half of its own contract: no package that walks
     an incident reaches a vendor's store the fence cannot reach. And it holds
     every module to a vendor's SDK being imported by that vendor's adapter
