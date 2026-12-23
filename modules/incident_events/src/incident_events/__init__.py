@@ -48,7 +48,13 @@ from incident_events.investigation import (
     RolloutRead,
     ServiceRegisterRead,
 )
-from incident_events.lifecycle import AgentInvoked, AlertAcknowledged, StatusChanged, StepRunAgain
+from incident_events.lifecycle import (
+    THE_CLAIM_WAS_NOT_IN_THE_WINDOW,
+    AgentInvoked,
+    AlertAcknowledged,
+    StatusChanged,
+    StepRunAgain,
+)
 from incident_events.memory import (
     CandidatesReordered,
     IncidentRemembered,
@@ -91,6 +97,7 @@ __all__ = [
     "ASKING_THE_FLAG_PROVIDER",
     "KINDS_A_STEP_RUN_AGAIN_KEEPS",
     "KIND_KEPT_WHERE_IT_NAMES_A_MINUTE",
+    "THE_CLAIM_WAS_NOT_IN_THE_WINDOW",
     "ActionRecommended",
     "ActionRefused",
     "ActionTaken",

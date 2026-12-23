@@ -75,6 +75,7 @@ from incident_events import (
     SimilarIncidentsRecalled,
     StatusChanged,
     VerdictReached,
+    WithdrawalOffered,
 )
 from investigation_contract import ChannelReading, FailureMode, Hypothesis, RetrievalChannel
 from mitigation_contract import (
@@ -476,6 +477,36 @@ def test_a_line_read_again_by_a_wider_read_is_read_once() -> None:
 
 
 @pytest.mark.unit
+def test_the_log_lines_are_carried_in_the_order_each_was_first_read() -> None:
+    # Two lines of one minute have no other order than the one the read gave
+    # them, and a later read returning one of them again moves neither.
+    the_line_read_first = "2026-09-02T12:04:00Z WARN checkout: error rate at 30.00%"
+    the_line_read_second = "2026-09-02T12:04:00Z ERROR checkout: fallback unavailable"
+    a_line_only_the_later_read_returned = "2026-09-02T12:06:00Z ERROR checkout: gave up"
+
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(followed_by=[
+                LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID,
+                              window_start=SOME_WINDOW_START,
+                              window_end=SOME_WINDOW_END,
+                              lines=[the_line_read_first, the_line_read_second]),
+                LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID,
+                              window_start=SOME_WINDOW_START,
+                              window_end=SOME_WINDOW_END,
+                              lines=[the_line_read_first, a_line_only_the_later_read_returned])
+            ])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(
+            _carries_the_log_lines([the_line_read_first, the_line_read_second,
+                                    a_line_only_the_later_read_returned])
+        )
+
+
+@pytest.mark.unit
 def test_the_evidence_carries_where_the_furthest_read_of_the_logs_ended() -> None:
     # Where the lines stop is as often where the reading stopped as where the
     # service did, and nothing in a line says which. The furthest end of any
@@ -771,6 +802,37 @@ def test_a_change_two_reads_both_held_is_carried_once_where_it_was_first_read() 
 
 
 @pytest.mark.unit
+def test_changes_made_at_one_instant_are_carried_in_the_order_they_were_read() -> None:
+    # Their moments cannot order them, and a change is labelled by its place
+    # among the changes: placed any other way, a label would name another.
+    the_instant = "2026-09-02T11:49:52Z"
+    the_change_read_first = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
+                                        occurred_at=the_instant,
+                                        reference=SOME_FLAG,
+                                        summary="switched on")
+    the_change_read_second = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
+                                         occurred_at=the_instant,
+                                         reference=SOME_OTHER_FLAG,
+                                         summary="switched on")
+
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(followed_by=[
+                ChangesRetrieved(incident_id=DONT_CARE_INCIDENT_ID,
+                                 window_start=SOME_WINDOW_START,
+                                 window_end=SOME_WINDOW_END,
+                                 changes=[the_change_read_first, the_change_read_second])
+            ])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(
+            _carries_the_changes([the_change_read_first, the_change_read_second])
+        )
+
+
+@pytest.mark.unit
 def test_a_flag_change_only_the_walk_read_is_carried_once_in_its_place_in_time() -> None:
     # The walk acts on the flag history it reads over a window of its own, and a
     # write-up has to be able to cite the change Argus acted on - so a flag
@@ -835,6 +897,53 @@ def test_a_flag_change_only_the_walk_read_is_carried_as_the_walk_s_alone() -> No
         ) \
         .then(
             _carries_as_the_walk_s_alone([as_a_change(the_flip_only_the_walk_read)])
+        )
+
+
+@pytest.mark.unit
+def test_a_flag_change_two_of_the_walk_s_reads_held_is_carried_once() -> None:
+    # The walk reads the flag history again each round, and one change is one
+    # change however many of its own reads held it.
+    the_flip = FlagChange(flag=SOME_FLAG, enabled=True, occurred_at="2026-09-02T11:49:52Z")
+
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(followed_by=[
+                FlagChangesRetrieved(incident_id=DONT_CARE_INCIDENT_ID, changes=[the_flip]),
+                FlagChangesRetrieved(incident_id=DONT_CARE_INCIDENT_ID, changes=[the_flip])
+            ])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(all_of(
+            _carries_the_changes([as_a_change(the_flip)]),
+            _carries_as_the_walk_s_alone([as_a_change(the_flip)])
+        ))
+
+
+@pytest.mark.unit
+def test_the_changes_only_the_walk_read_are_carried_in_time_order() -> None:
+    # In the order they were made, as every change is, whichever the flag
+    # history gave first.
+    the_earlier_flip = FlagChange(flag=SOME_FLAG, enabled=True,
+                                  occurred_at="2026-09-02T11:20:00Z")
+    the_later_flip = FlagChange(flag=SOME_OTHER_FLAG, enabled=True,
+                                occurred_at="2026-09-02T11:49:52Z")
+
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(followed_by=[
+                FlagChangesRetrieved(incident_id=DONT_CARE_INCIDENT_ID,
+                                     changes=[the_later_flip, the_earlier_flip])
+            ])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(
+            _carries_as_the_walk_s_alone([as_a_change(the_earlier_flip),
+                                          as_a_change(the_later_flip)])
         )
 
 
@@ -1245,6 +1354,87 @@ def test_a_resolution_written_in_the_thread_is_said_as_the_report_it_was() -> No
 
 
 @pytest.mark.unit
+def test_a_withdrawal_written_in_the_thread_is_said_as_the_request_it_was() -> None:
+    # The other ending a person can ask for, said for the reason a resolution
+    # is: as something written and no more, it reads as one Argus passed over.
+    the_message = SOME_MESSAGE
+    some_words = "leave it to us"
+    some_name = "Some Person"
+    dont_care_person_id = "U-some-person"
+
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(followed_by=[
+                PersonWrote(incident_id=DONT_CARE_INCIDENT_ID, message=the_message,
+                            person_id=dont_care_person_id, text=some_words),
+                MessageUnderstood(incident_id=DONT_CARE_INCIDENT_ID, message=the_message,
+                                  meaning=Meaning.WITHDRAW),
+                WithdrawalOffered(incident_id=DONT_CARE_INCIDENT_ID, message=the_message,
+                                  person_id=dont_care_person_id, person_name=some_name,
+                                  said=some_words)
+            ])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(all_of(
+            _the_timeline_holds(some_name,
+                                f"Asked Argus to stand down in the thread: {some_words}"),
+            _no_line_of_the_timeline_says("to confirm")
+        ))
+
+
+@pytest.mark.unit
+def test_each_message_is_said_as_what_it_meant_by_the_person_who_wrote_it() -> None:
+    # Two people and two endings, after a question that bore on nothing and is
+    # not told: said by another's meaning or under another's name, a report is
+    # credited to somebody who never made it.
+    the_question, the_report, the_request = [
+        SOME_MESSAGE.model_copy(update={"value": value})
+        for value in ("the-question", "the-report", "the-request")
+    ]
+    the_words_of_the_report = "rolled it back, all fine"
+    the_words_of_the_request = "leave it to us"
+    the_one_reporting, the_one_requesting = "Some Person", "Another Person"
+    dont_care_person_id = "U-some-person"
+
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(followed_by=[
+                PersonWrote(incident_id=DONT_CARE_INCIDENT_ID, message=the_question,
+                            person_id=dont_care_person_id, text="is anyone looking at this"),
+                MessageUnderstood(incident_id=DONT_CARE_INCIDENT_ID, message=the_question,
+                                  meaning=Meaning.QUESTION),
+                PersonWrote(incident_id=DONT_CARE_INCIDENT_ID, message=the_report,
+                            person_id=dont_care_person_id, text=the_words_of_the_report),
+                MessageUnderstood(incident_id=DONT_CARE_INCIDENT_ID, message=the_report,
+                                  meaning=Meaning.RESOLVE),
+                ResolutionOffered(incident_id=DONT_CARE_INCIDENT_ID, message=the_report,
+                                  person_id=dont_care_person_id, person_name=the_one_reporting,
+                                  said=the_words_of_the_report),
+                PersonWrote(incident_id=DONT_CARE_INCIDENT_ID, message=the_request,
+                            person_id=dont_care_person_id, text=the_words_of_the_request),
+                MessageUnderstood(incident_id=DONT_CARE_INCIDENT_ID, message=the_request,
+                                  meaning=Meaning.WITHDRAW),
+                WithdrawalOffered(incident_id=DONT_CARE_INCIDENT_ID, message=the_request,
+                                  person_id=dont_care_person_id, person_name=the_one_requesting,
+                                  said=the_words_of_the_request)
+            ])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(all_of(
+            _the_timeline_holds(the_one_reporting,
+                                "Reported the incident resolved in the thread: "
+                                f"{the_words_of_the_report}"),
+            _the_timeline_holds(the_one_requesting,
+                                "Asked Argus to stand down in the thread: "
+                                f"{the_words_of_the_request}")
+        ))
+
+
+@pytest.mark.unit
 def test_the_offer_back_to_the_person_is_not_on_the_timeline() -> None:
     # The offer is how a report is confirmed: it says nothing the report and the
     # move it made do not.
@@ -1326,6 +1516,30 @@ def test_a_lead_the_investigation_weighed_is_on_the_timeline(standing: Standing)
                                 "Wrote in the incident's thread: the cache was flushed"),
             _says_people_wrote(expected=True)
         ))
+
+
+@pytest.mark.unit
+def test_a_message_nothing_understood_is_said_as_it_was_written() -> None:
+    # With no meaning on the account there is none to say it by: only that
+    # somebody wrote it, and what they wrote.
+    the_message = SOME_MESSAGE
+    some_words = "the cache was flushed"
+
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(followed_by=[
+                PersonWrote(incident_id=DONT_CARE_INCIDENT_ID, message=the_message,
+                            person_id="U-some-person", text=some_words),
+                LeadWeighed(incident_id=DONT_CARE_INCIDENT_ID, message=the_message,
+                            standing=Standing.SUPPORTED, reason="dont care")
+            ])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(
+            _the_timeline_holds("A person", f"Wrote in the incident's thread: {some_words}")
+        )
 
 
 @pytest.mark.unit
@@ -1731,16 +1945,18 @@ def test_a_recovery_recorded_twice_is_the_one_the_incident_ended_on() -> None:
     # what stands is the confirmation the incident actually ended on.
     an_earlier_recovery = "2026-09-02T12:06:00Z"
     the_recovery_it_ended_on = "2026-09-02T12:18:00Z"
+    dont_care_minute_of_the_first_look = "2026-09-02T12:09:00Z"
+    dont_care_minute_of_the_last_look = "2026-09-02T12:21:00Z"
 
     Scenario() \
         .given(
             an_incident := an_ended_incident(followed_by=[
                 RecoveryChecked(incident_id=DONT_CARE_INCIDENT_ID,
-                                minute="2026-09-02T12:09:00Z",
+                                minute=dont_care_minute_of_the_first_look,
                                 recovered=True,
                                 recovered_minute=an_earlier_recovery),
                 RecoveryChecked(incident_id=DONT_CARE_INCIDENT_ID,
-                                minute="2026-09-02T12:21:00Z",
+                                minute=dont_care_minute_of_the_last_look,
                                 recovered=True,
                                 recovered_minute=the_recovery_it_ended_on)
             ])
@@ -1994,6 +2210,22 @@ def test_of_two_actions_left_for_a_person_the_last_is_still_owed() -> None:
 
 
 @pytest.mark.unit
+def test_an_incident_that_left_no_action_for_a_person_recommends_none() -> None:
+    # Nothing, rather than an instruction with no words in it, which the
+    # document would list as something to do.
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident()
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).recommended_action
+        ) \
+        .then(
+            the_answer_was(None)
+        )
+
+
+@pytest.mark.unit
 def test_a_refusal_naming_the_service_that_failed_names_it_to_the_document() -> None:
     # The register's entry the gate found is the document's to name whom to
     # ask - read off the refusal, as everything here is read off the account.
@@ -2128,6 +2360,37 @@ def test_an_action_that_did_not_help_and_was_changed_since_is_said_to_be_left_as
                 "put back"
             )
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("outcome", "undone", "standing"), [
+    pytest.param(Verdict.REFUTED, Undone.LEFT_AS_FOUND,
+                 "left as found when it did not help: it had been changed from outside "
+                 "since Argus set it", id="left-as-found"),
+    pytest.param(Verdict.REFUTED, Undone.LEFT_STANDING,
+                 "left as somebody set it since Argus changed it, and the automated sync "
+                 "Argus suspended is still suspended: resuming it would overwrite them",
+                 id="left-standing"),
+    pytest.param(Verdict.CONFIRMED, None, "still in place", id="still-in-place")
+])
+def test_what_became_of_an_action_is_said_in_these_words(
+        outcome: Verdict, undone: Undone | None, standing: str) -> None:
+    # The whole sentence, because the write-up reads it and Code-Fix is told it
+    # in the same words: what each half says is what a responder acts on.
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(
+                _an_action_taken(ROLL_BACK_DEPLOYMENT, outcome, A_ROLLBACK_THAT_SUSPENDED_SYNC,
+                                 undone=undone)
+            )
+        ) \
+        .when(
+            lambda: [action.standing
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([standing])
+        )
 
 
 @pytest.mark.unit
@@ -2488,6 +2751,33 @@ def test_an_action_is_said_in_words() -> None:
 
 
 @pytest.mark.unit
+def test_an_action_of_a_kind_argus_no_longer_knows_keeps_its_tag() -> None:
+    # History is not rewritten: a kind since renamed has no words of its own,
+    # so the action is said by the tag it was recorded under and what it was
+    # done to.
+    some_retired_kind = "some-retired-action"
+    some_subject = "some-subject"
+
+    Scenario() \
+        .given(
+            an_attempt := _an_action_taken(REVERT_FEATURE_FLAG, Verdict.CONFIRMED,
+                                           FlagUndo(flag=some_subject, was_enabled=True),
+                                           subject=some_subject),
+            an_incident := an_ended_incident(
+                candidates=[an_attempt.candidate],
+                actions=[an_attempt.action.model_copy(update={"type": some_retired_kind})]
+            )
+        ) \
+        .when(
+            lambda: [action.action
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([f"{some_retired_kind} on {some_subject}"])
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("announced", [True, False], ids=["off-its-line", "off-its-row"])
 def test_a_pin_is_said_with_the_card_it_held_the_pods_to(*, announced: bool) -> None:
     # Said without it, an overview that also spoke of purchases held for
@@ -2824,19 +3114,23 @@ def test_of_two_fixes_proposed_the_last_is_the_one_carried() -> None:
     # was superseded.
     where_the_superseded_one_is = "https://github.invalid/ohadraz/io-shop/pull/7"
     where_the_one_that_stands_is = "https://github.invalid/ohadraz/io-shop/pull/8"
+    dont_care_number = 7
+    dont_care_branch = "argus/fix-abc"
 
     Scenario() \
         .given(
             an_incident := an_ended_incident(followed_by=[
                 FixAttempted(
                     incident_id=DONT_CARE_INCIDENT_ID, outcome=FixOutcome.PROPOSED,
-                    pull_request=OpenedPullRequest(number=7, url=where_the_superseded_one_is,
-                                                   branch="argus/fix-abc"),
+                    pull_request=OpenedPullRequest(number=dont_care_number,
+                                                   url=where_the_superseded_one_is,
+                                                   branch=dont_care_branch),
                     detail="dont care"),
                 FixAttempted(
                     incident_id=DONT_CARE_INCIDENT_ID, outcome=FixOutcome.PROPOSED,
-                    pull_request=OpenedPullRequest(number=8, url=where_the_one_that_stands_is,
-                                                   branch="argus/fix-def"),
+                    pull_request=OpenedPullRequest(number=dont_care_number,
+                                                   url=where_the_one_that_stands_is,
+                                                   branch=dont_care_branch),
                     detail="dont care")
             ])
         ) \
@@ -2870,6 +3164,23 @@ def test_an_incident_that_read_the_code_and_changed_nothing_carries_no_fix() -> 
         ) \
         .then(
             _carries_no_proposal()
+        )
+
+
+@pytest.mark.unit
+def test_an_incident_whose_code_was_never_read_carries_nothing_of_a_reading() -> None:
+    # No attempt is told from one that found nothing: a fact left empty rather
+    # than absent, or a "no" where nobody asked, would describe a reading there
+    # never was.
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident()
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(
+            _carries_nothing_of_a_reading_of_the_code()
         )
 
 
@@ -3079,6 +3390,24 @@ def test_the_evidence_carries_the_rule_that_paged() -> None:
         ) \
         .then(
             _carries_the_rule(some_rule)
+        )
+
+
+@pytest.mark.unit
+def test_the_evidence_names_what_was_alerted_and_on_which_service() -> None:
+    some_alert_name = "SomeAlertName"
+    some_service = "some-service"
+
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(
+                alert=an_alert(service=some_service, alert_name=some_alert_name))
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).alert_title
+        ) \
+        .then(
+            the_answer_was(f"{some_alert_name} on {some_service}")
         )
 
 
@@ -3847,6 +4176,36 @@ def _carries_what_code_fix_said(expected: str | None) -> Assertion[IncidentEvide
             raise AssertionError(
                 f"Expected what Code-Fix said of the code to be [{expected}], got "
                 f"[{evidence.fix_explanation}].")
+
+        return True
+
+    return assertion
+
+
+def _carries_nothing_of_a_reading_of_the_code() -> Assertion[IncidentEvidence]:
+    """Every fact about a reading of the code as it is where there was none:
+    absent where it would say something of the reading, false where it asks
+    whether the reading left something to do, and no files or uses."""
+    wanted: dict[str, object] = {
+        "fix_explanation": None,
+        "fix_branch_read": None,
+        "fix_holds_what_ran": None,
+        "fix_needs_code_outside": False,
+        "fix_unproposed": False,
+        "fix_branch_written": None,
+        "files_as_they_ran": [],
+        "uses_outside": []
+    }
+
+    def assertion(evidence: IncidentEvidence) -> bool:
+        wrong = {field: (expected, getattr(evidence, field))
+                 for field, expected in wanted.items()
+                 if getattr(evidence, field) != expected}
+
+        if wrong:
+            raise AssertionError(
+                f"Expected nothing of a reading of the code, {wanted}, and these "
+                f"differed (expected, got): {wrong}")
 
         return True
 

@@ -169,11 +169,6 @@ THE_PARTS_OF_ARGUS: Final = frozenset({_INVESTIGATOR, _MITIGATION, _CODEFIX, _CO
 # on with a line mid-sentence says it lowered, and must know it from a name.
 A_PERSON: Final = "A person"
 
-# Why an alarm was closed as disproven, said wherever the ending is - the move's
-# own line, the channel's announcement and the postmortem's head - in one set of
-# words, so a reader matching them reads one finding rather than two.
-THE_CLAIM_WAS_NOT_IN_THE_WINDOW: Final = "the alarm's own claim was not in the window"
-
 # Each signal a window is judged on, by the heading of its column in the walk
 # page's metrics table (`web_app`'s `evidence.html`). The rule's series as a
 # noun a sentence can end on, where the column heading drops the article.

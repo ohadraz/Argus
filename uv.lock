@@ -952,8 +952,10 @@ version = "0.1.0"
 source = { editable = "modules/executive_synopsis" }
 dependencies = [
     { name = "argus-agent-runtime" },
+    { name = "argus-core" },
     { name = "argus-incident-cost" },
     { name = "argus-postmortem-contract" },
+    { name = "argus-postmortem-rendering" },
     { name = "argus-postmortem-writing" },
     { name = "pydantic" },
 ]
@@ -961,14 +963,18 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-conversation-contract" },
     { name = "argus-fix-contract" },
+    { name = "argus-incident-events" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
+    { name = "argus-core", editable = "modules/core" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
+    { name = "argus-postmortem-rendering", editable = "modules/postmortem_rendering" },
     { name = "argus-postmortem-writing", editable = "modules/postmortem_writing" },
     { name = "pydantic", specifier = ">=2.0" },
 ]
@@ -976,7 +982,9 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-fix-contract", editable = "modules/fix_contract" },
+    { name = "argus-incident-events", editable = "modules/incident_events" },
 ]
 
 [[package]]
@@ -1661,7 +1669,6 @@ dependencies = [
     { name = "argus-core" },
     { name = "argus-evidence-contract" },
     { name = "argus-exchange-rate-source" },
-    { name = "argus-executive-synopsis" },
     { name = "argus-fix-contract" },
     { name = "argus-incident-cost" },
     { name = "argus-incident-events" },
@@ -1670,12 +1677,10 @@ dependencies = [
     { name = "argus-investigation-contract" },
     { name = "argus-mitigation" },
     { name = "argus-mitigation-contract" },
-    { name = "argus-narration" },
     { name = "argus-oncall-source" },
     { name = "argus-pay-band-source" },
     { name = "argus-postgres" },
     { name = "argus-postmortem-contract" },
-    { name = "argus-postmortem-rendering" },
     { name = "argus-postmortem-writing" },
     { name = "argus-read-mcp-client" },
     { name = "argus-revenue-source" },
@@ -1703,7 +1708,6 @@ requires-dist = [
     { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-exchange-rate-source", editable = "modules/exchange_rate_source" },
-    { name = "argus-executive-synopsis", editable = "modules/executive_synopsis" },
     { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-incident-cost", editable = "modules/incident_cost" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
@@ -1712,12 +1716,10 @@ requires-dist = [
     { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
     { name = "argus-mitigation", editable = "modules/mitigation" },
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
-    { name = "argus-narration", editable = "modules/narration" },
     { name = "argus-oncall-source", editable = "modules/oncall_source" },
     { name = "argus-pay-band-source", editable = "modules/pay_band_source" },
     { name = "argus-postgres", editable = "modules/postgres" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
-    { name = "argus-postmortem-rendering", editable = "modules/postmortem_rendering" },
     { name = "argus-postmortem-writing", editable = "modules/postmortem_writing" },
     { name = "argus-read-mcp-client", editable = "modules/read_mcp_client" },
     { name = "argus-revenue-source", editable = "modules/revenue_source" },

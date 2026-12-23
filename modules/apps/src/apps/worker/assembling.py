@@ -38,7 +38,7 @@ from core.vector_store import VectorSearch
 from embedding_fastembed import an_embedder
 from evidence_contract import EvidenceWindows
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
-from executive_synopsis import synopsis_policy
+from executive_synopsis import synopsis_policy, write_synopsis_for
 from incident_memory.records import RememberedIncident
 from incident_memory.settings import IncidentMemorySettings
 from incident_record import (
@@ -77,7 +77,6 @@ from narration import ArgusAddressSettings
 from oncall_source.pagerduty_adapter import pagerduty_from
 from oncall_source.pagerduty_settings import PagerDutySettings
 from orchestrator.first_told import waiting_to_have_told
-from orchestrator.gathering import write_synopsis_for
 from orchestrator.records import Records
 from orchestrator.sources import CostSettings, the_real_sources
 from orchestrator.walk.collaborators import Collaborators
@@ -358,6 +357,8 @@ def against(connections: Connections,
         recovery_fraction_of_the_rise=settings.anomaly.recovery_fraction_of_the_rise
     )
     records = Records(connections, events_into_connection)
+    # The record as the two write-ups read it, each through a port of its own.
+    history = HistoryOnRecord(connections)
     recorder = calls_into(connections)
     # Every write that performs a mitigation, and the plans they are written
     # from, over the write tier - bound once, because the plan and the write it
@@ -523,7 +524,7 @@ def against(connections: Connections,
         remember_incident=records.memory,
         write_postmortem=partial(
             write_postmortem_for,
-            history=HistoryOnRecord(connections),
+            history=history,
             sources=sources,
             # The postmortem's own model and effort, bound here because
             # this is where an agent is assembled. It is the cheapest of
@@ -554,7 +555,7 @@ def against(connections: Connections,
         # already worded - under no brief of the postmortem's.
         write_synopsis=partial(
             write_synopsis_for,
-            connections=connections,
+            incidents=history,
             money=sources.money,
             client_for=partial(
                 build_llm_client,

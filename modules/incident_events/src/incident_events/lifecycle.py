@@ -7,13 +7,19 @@ package names.
 
 from __future__ import annotations
 
-from typing import ClassVar, Literal
+from typing import ClassVar, Final, Literal
 
 from conversation_contract import Report
 from core.models import Alert, IncidentStatus
 
 from incident_events.actor import Actor
 from incident_events.event import Event
+
+# Why an alarm was closed as disproven, said wherever the ending is - the move's
+# own line (`StatusChanged`), the channel's announcement and the postmortem's
+# head - in one set of words, so a reader matching them reads one finding rather
+# than two.
+THE_CLAIM_WAS_NOT_IN_THE_WINDOW: Final = "the alarm's own claim was not in the window"
 
 
 class AlertAcknowledged(Event):

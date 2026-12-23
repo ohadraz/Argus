@@ -5,9 +5,10 @@ walk that carries it and the renderers that show it all have to agree about its
 shape, and a shape kept inside the writer is one the others install an agent to
 read. So it lives here, knowing only the kernel, the events and the contracts its
 parts carry values of: the document, its sections, and the executive synopsis,
-whose minutes by title are the document's. And what one is written from, for the
+whose minutes by title are the document's. And what each is written from, for the
 same reason: the incident read whole (`IncidentSnapshot`), which the record builds
-and the writer reads. A caller names this package and nothing under it.
+and the writer reads, and the incident written up (`WrittenUpIncident`), which the
+synopsis reads. A caller names this package and nothing under it.
 """
 
 from postmortem_contract.document import (
@@ -63,6 +64,7 @@ from postmortem_contract.synopsis import (
     SynopsisFigure,
     TitleCost,
 )
+from postmortem_contract.written_up import WrittenUpIncident
 
 __all__ = [
     "NOT_JUDGED",
@@ -110,6 +112,7 @@ __all__ = [
     "WhatBecame",
     "WhatBecameBroken",
     "WhyNoTrigger",
+    "WrittenUpIncident",
     "accounted_for",
     "within_what_was_accounted_for",
 ]

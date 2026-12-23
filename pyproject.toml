@@ -638,6 +638,21 @@ source_modules = ["postmortem_writing"]
 forbidden_modules = ["executive_synopsis"]
 
 [[tool.importlinter.contracts]]
+name = "the walk renders nothing: the synopsis, the rendering and the narration are not its to import"
+type = "forbidden"
+# The walk hands the synopsis's writer an incident's id, as it does the
+# postmortem's, and each reads the record through its own port and says it in
+# its own words. A walk that rendered a page, or the account's lines, would be a
+# second place deciding how a reader is told, and one that named the synopsis
+# would hand it values the synopsis has to read off the stored postmortem. What
+# the walk has to say it says in the events it publishes (`incident_events`),
+# the words of an ending among them. Direct imports alone: the Postmortem Writer
+# the walk installs narrates the timeline, and is the one whose words those are.
+allow_indirect_imports = "true"
+source_modules = ["orchestrator"]
+forbidden_modules = ["executive_synopsis", "narration", "postmortem_rendering"]
+
+[[tool.importlinter.contracts]]
 name = "postmortem_rendering says what a postmortem says from values it is handed"
 type = "forbidden"
 source_modules = ["postmortem_rendering"]
@@ -894,9 +909,11 @@ type = "independence"
 # arrived and no build failed. A human found it in review.
 #
 # `orchestrator` is deliberately absent rather than exempted. It is the thing
-# that delegates: importing all five is its whole job, and a contract naming it
-# would either be broken on the day it was written or would need an allowance
-# per agent, which is a list saying "except for the one case this is about".
+# that delegates: it hands work to all five and imports those it is neither
+# handed as a port nor reaches through the events it publishes, and a contract
+# naming it would either be broken on the day it was written or would need an
+# allowance per agent, which is a list saying "except for the one case this is
+# about".
 modules = [
     "codefix_agent",
     "communication",

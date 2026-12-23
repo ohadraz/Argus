@@ -48,7 +48,6 @@ from narration.metrics import BucketRow, a_bucket_row, in_minute_order
 from narration.money import said_as_money
 from narration.narrating import (
     A_PERSON,
-    THE_CLAIM_WAS_NOT_IN_THE_WINDOW,
     THE_PARTS_OF_ARGUS,
     CandidateLine,
     CandidateNamed,
@@ -93,7 +92,6 @@ __all__ = [
     "NOT_TOLD_APART",
     "NarrationLine",
     "ShownRevision",
-    "THE_CLAIM_WAS_NOT_IN_THE_WINDOW",
     "THE_PARTS_OF_ARGUS",
     "a_bucket_row",
     "a_candidate_cause",

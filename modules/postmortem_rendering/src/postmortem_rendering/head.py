@@ -16,7 +16,8 @@ from typing import Final
 from core.models import Alert
 from evidence_contract import ChangeKind
 from fix_contract import OpenedPullRequest
-from narration import THE_CLAIM_WAS_NOT_IN_THE_WINDOW, said_as_a_time
+from incident_events import THE_CLAIM_WAS_NOT_IN_THE_WINDOW
+from narration import said_as_a_time
 from postmortem_contract import (
     ActionItemStatus,
     ImpactExtent,

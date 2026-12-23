@@ -40,7 +40,8 @@ and a reader's several questions can be one moment - they are, inside
 from, over those (`<role>_over`), each call on a connection of its own. A reader
 of the whole incident at once takes `the_snapshot_of` it, every part read once,
 and `HistoryOnRecord` answers the Postmortem Writer's port with that and with
-what the incident spent.
+what the incident spent, and the executive synopsis's with the incident written
+up: its alert, its stored postmortem and its account.
 
 `repository` is this package's own: the tables, one module each, which the
 roles read and write. Nothing that ships outside the package imports it - a
