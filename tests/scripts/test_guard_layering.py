@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Seventeen rules. No package that walks an incident may reach a store the fence cannot
+Nineteen rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -39,7 +39,10 @@ No package may lack an entry in the workspace map, nor an entry its package. No
 module but the worker may catch a lost run by name, none may catch everything
 and keep it unless it is listed with who raises it instead, and none may catch
 every failure inside a block that holds a connection - reported, not yet
-refused - since each is a walk going on for a run another claim holds. And no
+refused - since each is a walk going on for a run another claim holds. No
+parameter may default to a function that does nothing, nor be given a default by
+a port unless it is listed with what takes its place - reported, not yet
+refused - since each is something a caller forgets with nothing said. And no
 process's root may import a workspace package its process does not install,
 which is an extra of `apps` - something import-linter cannot read at all. Their
 failure is silent, like every guard's: a rule that stopped matching passes every
@@ -61,6 +64,8 @@ from grimp import ImportGraph
 from scripts.guard_layering import (
     the_admissions_made_outside_the_walk,
     the_chains_to_a_store_the_fence_cannot_reach,
+    the_defaults_a_port_gives,
+    the_defaults_that_do_nothing,
     the_doors_nobody_uses,
     the_driver_spoken_past_the_store,
     the_entries_without_a_package,
@@ -81,6 +86,7 @@ from scripts.guard_layering import (
     the_stale_hand_overs,
     the_stale_justifications,
     the_stale_own_words,
+    the_stale_port_defaults,
     the_stale_readers,
     the_suites_reaching_past,
     the_variable_names_not_worked_out,
@@ -541,10 +547,10 @@ def test_a_relative_import_in_a_suite_resolves_within_the_suite_s_own_package() 
 @pytest.mark.unit
 def test_the_mitigator_s_front_door_is_not_the_policy() -> None:
     # The contract forbids the policy, not the package it sits in: any suite
-    # may take an action through the Mitigator's front door.
+    # may name an action by the Mitigator's front door.
     Scenario() \
         .given(suites := {A_SUITE_OF_THE_WEB_APP: _a_module_reading(
-            "from mitigation import take_action")}) \
+            "from mitigation import Action")}) \
         .when(lambda: the_suites_reaching_past(AN_AUTONOMY_CONTRACT, suites)) \
         .then(_these_suite_imports_are_refused([]))
 
@@ -3045,6 +3051,151 @@ def test_a_failure_caught_where_no_refusal_is_the_driver_s_passes(
         .given(sources := {A_STEP: _a_module_reading(*catching)}) \
         .when(lambda: the_failures_caught_holding_a_connection(sources)) \
         .then(the_answer_was([]))
+
+
+# A package offering a publisher that reaches nobody at its front door, and the
+# module that defines it.
+THE_EVENTS = "incident_events.publishing"
+A_PUBLISHER_THAT_DOES_NOTHING = ("def nobody(event) -> None:",
+                                 '    """The default: reaching no one."""')
+THE_EVENTS_FRONT_DOOR = "from incident_events.publishing import nobody"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("source", "reported"), [
+    pytest.param(("from incident_events import nobody",
+                  "def step(state, publisher=nobody): ..."),
+                 (2, "step(publisher=nobody)"), id="through-a-front-door"),
+    pytest.param(("from incident_events.publishing import nobody as quiet",
+                  "def step(state, *, publisher=quiet): ..."),
+                 (2, "step(publisher=quiet)"), id="under-another-name"),
+    pytest.param(("from incident_events import publishing",
+                  "def step(state, publisher=publishing.nobody): ..."),
+                 (2, "step(publisher=publishing.nobody)"), id="through-its-module"),
+    pytest.param(("def _wanted() -> bool: return True",
+                  "def step(state, still_wanted=_wanted): ..."),
+                 (2, "step(still_wanted=_wanted)"), id="answering-a-constant"),
+    pytest.param(("def _no_leads(incident_id) -> tuple: return ()",
+                  "def step(state, leads=_no_leads): ..."),
+                 (2, "step(leads=_no_leads)"), id="answering-an-empty-value"),
+    pytest.param(("def _untold(change) -> None: pass",
+                  "def step(state, told=_untold): ..."),
+                 (2, "step(told=_untold)"), id="a-pass"),
+    pytest.param(("def step(state, last_try=lambda: False): ...",),
+                 (1, "step(last_try=lambda: False)"), id="a-lambda"),
+    pytest.param(("from incident_events import nobody",
+                  "class Agent:",
+                  "    publisher: Publisher = nobody"),
+                 (3, "Agent(publisher=nobody)"), id="a-field"),
+    pytest.param(("from incident_events import nobody",
+                  "class Agent:",
+                  "    publisher: Publisher = field(default=nobody, repr=False)"),
+                 (3, "Agent(publisher=nobody)"), id="a-field-described")
+])
+def test_a_default_that_does_nothing_is_reported(source: tuple[str, ...],
+                                                 reported: tuple[int, str]) -> None:
+    # A collaborator a caller can forget, and neither mypy nor the run says so.
+    Scenario() \
+        .given(sources := {THE_EVENTS: _a_module_reading(*A_PUBLISHER_THAT_DOES_NOTHING),
+                           "incident_events.__init__": _a_module_reading(THE_EVENTS_FRONT_DOOR),
+                           A_STEP: _a_module_reading(*source)}) \
+        .when(lambda: the_defaults_that_do_nothing(sources)) \
+        .then(the_answer_was([(A_STEP, *reported)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("source", [
+    pytest.param(("from core import utc_now",
+                  "def step(state, now=utc_now): ..."), id="the-real-thing"),
+    pytest.param(("from time import sleep",
+                  "def step(state, sleep=sleep): ..."), id="from-outside-the-workspace"),
+    pytest.param(("def step(state, key=lambda each: each.at): ...",), id="a-lambda-that-reads"),
+    pytest.param(("def step(state, limit=3, leads=()): ...",), id="a-value"),
+    pytest.param(("from incident_events import nobody",
+                  "def step(state, publisher): publisher(nobody)"), id="named-and-no-default"),
+    pytest.param(("class Agent:",
+                  "    leads: list = field(default_factory=list)"), id="a-field-s-factory")
+])
+def test_a_default_that_does_something_passes(source: tuple[str, ...]) -> None:
+    Scenario() \
+        .given(sources := {"core.__init__": _a_module_reading("def utc_now():",
+                                                              "    return datetime.now(UTC)"),
+                           THE_EVENTS: _a_module_reading(*A_PUBLISHER_THAT_DOES_NOTHING),
+                           "incident_events.__init__": _a_module_reading(THE_EVENTS_FRONT_DOOR),
+                           A_STEP: _a_module_reading(*source)}) \
+        .when(lambda: the_defaults_that_do_nothing(sources)) \
+        .then(the_answer_was([]))
+
+
+# A module of ports, and the one parameter there that an allowance names.
+THE_PORTS = "orchestrator.walk.ports"
+A_PORT_S_BOUND = f"{THE_PORTS}.Asking.converse.within"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("declared", [
+    pytest.param("Protocol", id="a-protocol"),
+    pytest.param("typing.Protocol", id="by-its-module"),
+    pytest.param("Protocol[Answer]", id="a-generic-one")
+])
+@pytest.mark.parametrize("taking", [
+    pytest.param("self, said, within=None", id="none"),
+    pytest.param("self, said, within=...", id="left-to-the-adapter"),
+    pytest.param("self, said, *, within=30", id="a-value-by-keyword")
+])
+def test_a_default_a_port_gives_is_reported(declared: str, taking: str) -> None:
+    # Left out by a caller, it is left out with nobody told: the port is what
+    # mypy holds the call to.
+    Scenario() \
+        .given(sources := {THE_PORTS: _a_module_reading(f"class Asking({declared}):",
+                                                        f"    def converse({taking}): ...")}) \
+        .when(lambda: the_defaults_a_port_gives(sources, ())) \
+        .then(the_answer_was([(THE_PORTS, 2, "Asking.converse.within")]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("source", [
+    pytest.param(("class Asking(Protocol):",
+                  "    def converse(self, said, within): ..."), id="a-port-requiring-it"),
+    pytest.param(("class Asks(Client):",
+                  "    def converse(self, said, within=None): ..."), id="an-adapter"),
+    pytest.param(("def converse(said, within=None): ...",), id="a-function")
+])
+def test_a_port_that_requires_everything_and_what_is_no_port_pass(
+    source: tuple[str, ...]
+) -> None:
+    Scenario() \
+        .given(sources := {THE_PORTS: _a_module_reading(*source)}) \
+        .when(lambda: the_defaults_a_port_gives(sources, ())) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_a_default_listed_with_what_takes_its_place_passes() -> None:
+    # That one parameter alone, and not the method it is of.
+    Scenario() \
+        .given(sources := {THE_PORTS: _a_module_reading(
+            "class Asking(Protocol):",
+            "    def converse(self, said, within=None, judge=None): ...")}) \
+        .when(lambda: the_defaults_a_port_gives(sources, {A_PORT_S_BOUND})) \
+        .then(the_answer_was([(THE_PORTS, 2, "Asking.converse.judge")]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("source", "stale"), [
+    pytest.param(("class Asking(Protocol):",
+                  "    def converse(self, said, within=None): ..."), [], id="still-defaulted"),
+    pytest.param(("class Asking(Protocol):",
+                  "    def converse(self, said, within): ..."), [A_PORT_S_BOUND],
+                 id="required-now"),
+    pytest.param(("class Asking(Protocol): ...",), [A_PORT_S_BOUND], id="gone")
+])
+def test_an_allowance_for_a_default_no_port_gives_is_stale(source: tuple[str, ...],
+                                                           stale: list[str]) -> None:
+    Scenario() \
+        .given(sources := {THE_PORTS: _a_module_reading(*source)}) \
+        .when(lambda: the_stale_port_defaults(sources, {A_PORT_S_BOUND})) \
+        .then(_these_allowances_are_stale(stale))
 
 
 def _a_graph_with(*imports: tuple[str, str]) -> ImportGraph:

@@ -107,6 +107,12 @@ raise it again; and one that catches every failure inside a block holding a
 connection, where the refusal is still the driver's own error and an ordinary
 one. Said and not refused until a run of CI has shown what they find.
 
+And it says, without refusing anything yet, what a caller can forget to hand
+over with nothing said: a parameter or a field that defaults to a function which
+does nothing, and a parameter that a port gives any default. An option may
+default only where something real takes its place when it is left out, and
+`LEFT_TO_THE_PORT` says what that is. Said and not refused until none is left.
+
 And it holds the kernel to the two third parties it is written in - pydantic
 and its settings - both in what it imports and in what its configuration
 declares, since a dependency nothing imports is installed into every module
@@ -298,6 +304,15 @@ THE_REFUSAL_ARRIVES_AS = frozenset({"psycopg.Error", "psycopg.DatabaseError",
                                     "psycopg.errors.DatabaseError",
                                     "psycopg.errors.OperationalError",
                                     "psycopg.errors.PipelineAborted"})
+
+# The parameters a port may give a default, each by its module and its name there,
+# and what takes its place when a caller leaves it out. Reported stale the day it
+# has none.
+LEFT_TO_THE_PORT: Mapping[str, str] = {
+    "agent_runtime.client.Conversation.__call__.within": "the provider's own bound",
+    "agent_runtime.client.LLMClient.converse.max_tokens": "the provider's own policy",
+    "agent_runtime.client.LLMClient.converse.within": "the provider's own bound"
+}
 
 # Every module besides a package's `__init__` that another package may name, and
 # why. A door is that module alone, and `.*` any one module directly under it;
@@ -3624,6 +3639,209 @@ def _nothing_takes_a_lost_run_for_a_failure() -> None:
         )
 
 
+def the_defaults_that_do_nothing(sources: Mapping[str, str]) -> list[tuple[str, int, str]]:
+    """Every parameter, and every field of a class, that defaults to a function
+    which does nothing, as the module, the line and what is defaulted.
+
+    Such a default is a collaborator that can be forgotten with nothing said: a
+    publisher nobody hears, a recorder that records nothing. It does nothing if
+    its whole body is a constant, an empty value or no statement at all - a
+    lambda's, or that of a function of the workspace, followed through whatever
+    re-exports it.
+
+    What it does not see: a function that hands its argument back, a class whose
+    every method does nothing, and a `None` that the body then takes for one.
+    """
+    trees = _the_modules_of(sources)
+
+    return sorted(
+        (module, line, f"{of}({named}={ast.unparse(default)})")
+        for module, tree in trees.items()
+        for of, named, line, default in _the_defaults_in(tree)
+        if _does_nothing(default if isinstance(default, ast.Lambda)
+                         else _the_function_named(default, module, trees))
+    )
+
+
+def the_defaults_a_port_gives(
+    sources: Mapping[str, str], allowed: Collection[str] = frozenset(LEFT_TO_THE_PORT)
+) -> list[tuple[str, int, str]]:
+    """Every parameter a port's method gives a default, as the module, the line
+    and the parameter, `allowed` aside - each named by its module and its name
+    there.
+
+    A port is a class built on `Protocol`. What it defaults, a caller can leave
+    out with neither mypy nor the adapter saying so, `None` as much as a
+    function that does nothing.
+
+    What it does not see: a default on a constructor or a plain function, which
+    is no port's.
+    """
+    return sorted(
+        (module, line, f"{of}.{named}")
+        for module, tree in _the_modules_of(sources).items()
+        for port in ast.walk(tree)
+        if isinstance(port, ast.ClassDef) and _is_a_protocol(port)
+        for method in port.body
+        if isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef)
+        for of, named, line, _ in _the_parameters_defaulted_by(method, f"{port.name}.{method.name}")
+        if f"{module}.{of}.{named}" not in allowed
+    )
+
+
+def the_stale_port_defaults(sources: Mapping[str, str],
+                            allowed: Collection[str] = frozenset(LEFT_TO_THE_PORT)) -> list[str]:
+    """Every parameter a port may default that is not there, or has no default."""
+    defaulted = {f"{module}.{named}"
+                 for module, _, named in the_defaults_a_port_gives(sources, ())}
+
+    return sorted(set(allowed) - defaulted)
+
+
+def _the_modules_of(sources: Mapping[str, str]) -> dict[str, ast.Module]:
+    """Each module's syntax tree, but one that does not parse."""
+    return {module: tree for module, tree in _the_trees_of(sources).items()
+            if isinstance(tree, ast.Module)}
+
+
+def _the_defaults_in(tree: ast.Module) -> Iterator[tuple[str, str, int, ast.expr]]:
+    """Every default in a module: what it is of, the parameter or the field, the
+    line and the value - a field's written as it is or handed to `field`."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            yield from _the_parameters_defaulted_by(node, node.name)
+        elif isinstance(node, ast.ClassDef):
+            for each in node.body:
+                if (isinstance(each, ast.AnnAssign) and isinstance(each.target, ast.Name)
+                        and each.value is not None):
+                    yield (node.name, each.target.id, each.lineno,
+                           _the_default_a_field_is_given(each.value))
+
+
+def _the_parameters_defaulted_by(
+    function: ast.FunctionDef | ast.AsyncFunctionDef, of: str
+) -> Iterator[tuple[str, str, int, ast.expr]]:
+    """Each parameter of `function` with a default, as `_the_defaults_in` says it."""
+    taken = function.args
+    by_position = [*taken.posonlyargs, *taken.args]
+    defaulted = by_position[len(by_position) - len(taken.defaults):]
+
+    for parameter, default in (*zip(defaulted, taken.defaults, strict=True),
+                               *zip(taken.kwonlyargs, taken.kw_defaults, strict=True)):
+        if default is not None:
+            yield of, parameter.arg, parameter.lineno, default
+
+
+def _the_default_a_field_is_given(value: ast.expr) -> ast.expr:
+    """`nobody` for `field(default=nobody)`, and any other value as it is."""
+    if isinstance(value, ast.Call) and _the_name_referred_to(value.func) in {"field", "Field"}:
+        return next((said.value for said in value.keywords if said.arg == "default"), value)
+
+    return value
+
+
+def _the_function_named(expression: ast.expr, module: str, trees: Mapping[str, ast.Module],
+                        seen: frozenset[tuple[str, str]] = frozenset()
+                        ) -> ast.FunctionDef | None:
+    """The function of the workspace an expression in `module` names - defined at
+    the top of it, or imported there, followed to where it is defined - or `None`
+    where it names no such thing."""
+    dotted = _the_dotted_name_of(expression)
+
+    if dotted is None or (module, dotted) in seen:
+        return None
+
+    tree = trees[module]
+    defined = next((node for node in tree.body
+                    if isinstance(node, ast.FunctionDef) and node.name == dotted), None)
+
+    if defined is not None:
+        return defined
+
+    head, dot, rest = dotted.partition(".")
+    path, _, name = f"{_where_each_name_is_from(tree).get(head, head)}{dot}{rest}".rpartition(".")
+    offered_by = _the_module_at(path, trees)
+
+    return (None if offered_by is None
+            else _the_function_named(ast.Name(name), offered_by, trees, seen | {(module, dotted)}))
+
+
+def _does_nothing(function: ast.FunctionDef | ast.Lambda | None) -> bool:
+    """Whether a function's whole body is a constant, an empty value or nothing."""
+    if function is None:
+        return False
+
+    if isinstance(function, ast.Lambda):
+        return _is_empty(function.body)
+
+    return all(
+        isinstance(statement, ast.Pass)
+        or (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant))
+        or (isinstance(statement, ast.Return)
+            and (statement.value is None or _is_empty(statement.value)))
+        for statement in function.body
+    )
+
+
+def _is_empty(value: ast.expr) -> bool:
+    """Whether a value is a constant, or a collection of nothing."""
+    match value:
+        case ast.Constant():
+            return True
+        case ast.Tuple(elts=[]) | ast.List(elts=[]) | ast.Dict(keys=[]):
+            return True
+        case ast.Call(func=ast.Name(id="tuple" | "list" | "dict" | "set" | "frozenset"),
+                      args=[], keywords=[]):
+            return True
+        case _:
+            return False
+
+
+def _is_a_protocol(declared: ast.ClassDef) -> bool:
+    """Whether a class is built on `Protocol`, subscripted or not."""
+    return any(
+        _the_name_referred_to(base.value if isinstance(base, ast.Subscript) else base)
+        == "Protocol"
+        for base in declared.bases
+    )
+
+
+def _nothing_needed_can_be_left_out() -> None:
+    """Says each default that lets a caller forget what it should hand over: one
+    that does nothing, one a port gives, and an allowance for a port's that
+    nothing needs any more.
+
+    Reported and never refused, until every one it finds is gone: what it says is
+    what is still owed.
+    """
+    modules = _the_shipped_modules()
+    sources = {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
+
+    def where(found: list[tuple[str, int, str]]) -> str:
+        return "\n".join(f"  {modules[module].relative_to(REPOSITORY).as_posix()}:{line} {said}"
+                         for module, line, said in found)
+
+    idle = the_defaults_that_do_nothing(sources)
+    given = the_defaults_a_port_gives(sources)
+    stale = the_stale_port_defaults(sources)
+
+    if idle:
+        print(f"report only - these {len(idle)} default to a function that does nothing:\n"
+              f"{where(idle)}\n"
+              "Require it, and let the caller that means nothing say so.")
+
+    if given:
+        print(f"report only - these {len(given)} are given a default by a port:\n"
+              f"{where(given)}\n"
+              "Require it, or say in `LEFT_TO_THE_PORT` in scripts/guard_layering.py what "
+              "takes its place when it is left out.")
+
+    if stale:
+        print("report only - these may be given a default by a port, and are given none:\n"
+              + "\n".join(f"  {parameter}" for parameter in stale)
+              + "\nTake them out of `LEFT_TO_THE_PORT` in scripts/guard_layering.py.")
+
+
 def the_roots_reading_the_clock_late(sources: Mapping[str, str]) -> list[str]:
     """Every root whose entry point does anything before it asks for the clock,
     by module.
@@ -3681,9 +3899,9 @@ def main() -> None:
     installs, only a root reads the environment and every environment variable
     is declared by one settings class alone, by a name it can work out - then
     says, without refusing anything, each variable the configuration names and
-    no settings class declares and each place that could take a lost run for a
-    failure - then checks every root asks for the clock first, and runs every
-    contract.
+    no settings class declares, each place that could take a lost run for a
+    failure and each default that lets a caller forget what it should hand over
+    - then checks every root asks for the clock first, and runs every contract.
 
     Those are checked before import-linter rather than after, because
     import-linter exits the process with its own status and anything after it
@@ -3717,6 +3935,7 @@ def main() -> None:
     _every_variable_is_declared_once()
     _every_configured_variable_is_declared()
     _nothing_takes_a_lost_run_for_a_failure()
+    _nothing_needed_can_be_left_out()
     _every_root_reads_the_clock_first()
     # This repository's contracts by path: left to find its own, import-linter
     # reads the working directory's. With the packages already shown to be this
