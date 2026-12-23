@@ -154,6 +154,7 @@ from mitigation_test.framework.builders import (
     an_autoscaling_restorer_nobody_calls,
     an_undo_descriptor_for,
     nobody_can_say,
+    receipts_nobody_reads,
     somebody_changed_it,
     the_way_back,
     the_writes,
@@ -1300,10 +1301,12 @@ def test_an_action_arrives_as_its_own_kind_says() -> None:
         .given(a_split_fleet) \
         .when(lambda: {
             "a rollback": arrival_of(
-                RollBackDeployment(application=SOME_APPLICATION), rollouts=a_split_fleet
+                RollBackDeployment(application=SOME_APPLICATION),
+                rollouts=a_split_fleet, replay=receipts_nobody_reads()
             )(),
             "a flag": arrival_of(
-                an_action_setting(SOME_FLAG, enabled=True), rollouts=a_split_fleet
+                an_action_setting(SOME_FLAG, enabled=True),
+                rollouts=a_split_fleet, replay=receipts_nobody_reads()
             )()
         }) \
         .then(_each_kind_waits_for({
@@ -1610,7 +1613,9 @@ def test_a_change_is_put_back_by_the_kind_that_made_it(
     Scenario() \
         .given(descriptor := a_descriptor()) \
         .when(
-            lambda: undo_change(descriptor, the_way_back(**{write: restore}))
+            lambda: undo_change(descriptor,
+                                the_way_back(**{write: restore}),
+                                replay=receipts_nobody_reads())
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
@@ -3414,8 +3419,10 @@ def test_whether_a_change_is_still_argus_s_is_asked_by_the_kind_that_made_it(
             asking := _a_collaborator_answering(spec, the_answer)
         ) \
         .when(
-            lambda: still_argus_s(the_plan, the_plan.descriptor,
-                                  writes=the_writes(**{check: asking}))
+            lambda: still_argus_s(the_plan,
+                                  the_plan.descriptor,
+                                  writes=the_writes(**{check: asking}),
+                                  replay=receipts_nobody_reads())
         ) \
         .then(all_of(
             _asked_as_its_read_needs(asking, asked(the_plan, the_plan.descriptor)),

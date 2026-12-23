@@ -18,12 +18,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import cast
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, calling
 from core.models import IncidentStatus
-from core.replay import ReplayEntry
+from core.replay import Recorder, ReplayEntry
 from mitigation import AttemptAnswer, AttemptFor, Course, HandedOver, Reached
 from mitigation.autonomy import Admitted, admit
 from mitigation_contract import (
@@ -77,8 +77,10 @@ def test_the_attempt_is_handed_the_incident_s_candidate_and_action(
                 proposing=an_action_with_an_undo_descriptor()
             )
         ) \
-        .when(lambda: mitigation_node(an_action_taking_incident, attempts=attempts,
-                                      still_wanted=still_wanted)) \
+        .when(lambda: mitigation_node(an_action_taking_incident,
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(_the_attempt_was_for(_what_the_walk_knows_of(an_action_taking_incident,
                                                            incident_began=None),
                                    attempts))
@@ -96,8 +98,10 @@ def test_the_attempt_is_handed_the_minute_the_incident_was_dated_from(
             calling(lambda: _the_attempt_answers(attempts, _a_verdict(Verdict.CONFIRMED))),
             a_dated_incident := a_mitigating_incident_dated_from(SOME_ONSET)
         ) \
-        .when(lambda: mitigation_node(a_dated_incident, attempts=attempts,
-                                      still_wanted=still_wanted)) \
+        .when(lambda: mitigation_node(a_dated_incident,
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(_the_attempt_was_for(
             _what_the_walk_knows_of(a_dated_incident,
                                     incident_began=the_minute_stated(SOME_ONSET)),
@@ -120,8 +124,10 @@ def test_the_attempt_is_handed_the_admission_the_autonomy_policy_gives(
                 proposing=an_action_with_an_undo_descriptor()
             )
         ) \
-        .when(lambda: mitigation_node(an_action_taking_incident, attempts=attempts,
-                                      still_wanted=still_wanted)) \
+        .when(lambda: mitigation_node(an_action_taking_incident,
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(_the_attempt_was_handed_the_admission_of(an_action_with_an_undo_descriptor(),
                                                        attempts))
 
@@ -144,7 +150,9 @@ def test_the_attempt_is_handed_the_refusal_the_autonomy_policy_gives(
             )
         ) \
         .when(lambda: mitigation_node(an_incident_whose_register_vouches_for_nothing,
-                                      attempts=attempts, still_wanted=still_wanted)) \
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(_the_attempt_was_handed_the_refusal(
             _the_refusal_for(an_incident_whose_register_vouches_for_nothing), attempts
         ))
@@ -163,8 +171,10 @@ def test_the_attempt_asks_after_this_incident_when_it_asks_whether_it_is_still_w
                 proposing=an_action_with_an_undo_descriptor()
             )
         ) \
-        .when(lambda: mitigation_node(an_action_taking_incident, attempts=attempts,
-                                      still_wanted=still_wanted)) \
+        .when(lambda: mitigation_node(an_action_taking_incident,
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(_asking_the_attempt_s_question_asks_after(an_action_taking_incident,
                                                         attempts, still_wanted))
 
@@ -213,8 +223,10 @@ def test_a_verdict_reached_brings_the_walk_to_the_ending_it_brings(
                 proposing=an_action_with_an_undo_descriptor()
             )
         ) \
-        .when(lambda: mitigation_node(an_action_taking_incident, attempts=attempts,
-                                      still_wanted=still_wanted)) \
+        .when(lambda: mitigation_node(an_action_taking_incident,
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(all_of(
             the_ending_reported_is(ending),
             the_updates_carry("ending", ending)
@@ -238,8 +250,10 @@ def test_a_verdict_reached_tells_the_walk_why_it_did_not_help_and_when_it_was_ma
                 proposing=an_action_with_an_undo_descriptor()
             )
         ) \
-        .when(lambda: mitigation_node(an_action_taking_incident, attempts=attempts,
-                                      still_wanted=still_wanted)) \
+        .when(lambda: mitigation_node(an_action_taking_incident,
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(all_of(
             the_updates_carry("action_because", SOME_REASON_IT_DID_NOT_HELP),
             the_updates_carry("acted_at", SOME_MOMENT_IT_WAS_MADE)
@@ -263,8 +277,10 @@ def test_a_verdict_with_no_reason_and_no_change_says_so_outright(
                 proposing=an_action_with_an_undo_descriptor()
             )
         ) \
-        .when(lambda: mitigation_node(an_action_taking_incident, attempts=attempts,
-                                      still_wanted=still_wanted)) \
+        .when(lambda: mitigation_node(an_action_taking_incident,
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(all_of(
             the_updates_carry("action_because", None),
             the_updates_carry("acted_at", None)
@@ -290,7 +306,9 @@ def test_a_platform_the_attempt_found_unreachable_is_added_to_the_ones_the_walk_
             )
         ) \
         .when(lambda: mitigation_node(an_incident_that_already_lost_a_platform,
-                                      attempts=attempts, still_wanted=still_wanted)) \
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(the_updates_carry("unreachable_platforms",
                                 [FLAG_PROVIDER, DEPLOYMENT_PLATFORM]))
 
@@ -312,7 +330,9 @@ def test_a_verdict_that_found_every_platform_answering_says_nothing_about_any(
             )
         ) \
         .when(lambda: mitigation_node(an_incident_that_already_lost_a_platform,
-                                      attempts=attempts, still_wanted=still_wanted)) \
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(_nothing_was_said_about_unreachable_platforms())
 
 
@@ -330,8 +350,10 @@ def test_an_incident_handed_over_escalates_saying_why_and_nothing_else(
                 proposing=an_action_with_an_undo_descriptor()
             )
         ) \
-        .when(lambda: mitigation_node(an_action_taking_incident, attempts=attempts,
-                                      still_wanted=still_wanted)) \
+        .when(lambda: mitigation_node(an_action_taking_incident,
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(all_of(
             the_ending_reported_is(Escalated()),
             the_sentence_said_is(SOME_DETAIL),
@@ -358,8 +380,10 @@ def test_the_step_says_what_it_did_by_the_course_the_attempt_took(
                 proposing=an_action_with_an_undo_descriptor()
             )
         ) \
-        .when(lambda: mitigation_node(an_action_taking_incident, attempts=attempts,
-                                      still_wanted=still_wanted)) \
+        .when(lambda: mitigation_node(an_action_taking_incident,
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(_the_step_said_it_did(said_as))
 
 
@@ -373,8 +397,10 @@ def test_a_step_with_no_action_to_act_on_escalates_without_attempting_anything(
     # true would fail inside a state-changing step.
     Scenario() \
         .given(an_incident_with_nothing_proposed := a_mitigating_incident(proposing=None)) \
-        .when(lambda: mitigation_node(an_incident_with_nothing_proposed, attempts=attempts,
-                                      still_wanted=still_wanted)) \
+        .when(lambda: mitigation_node(an_incident_with_nothing_proposed,
+                                      attempts=attempts,
+                                      still_wanted=still_wanted,
+                                      recorder=_a_recorder_nobody_reads())) \
         .then(all_of(
             the_ending_reported_is(Escalated()),
             the_sentence_said_is("no action reached the mitigation step"),
@@ -414,6 +440,11 @@ def test_an_action_that_could_not_be_answered_for_reaches_a_human() -> None:
 
 def _the_attempt_answers(attempts: MagicMock, answer: AttemptAnswer) -> None:
     attempts.attempt.return_value = answer
+
+
+def _a_recorder_nobody_reads() -> MagicMock:
+    """Where the incident's receipts go, in a case about something else."""
+    return cast(MagicMock, create_autospec(Recorder, instance=True))
 
 
 def _a_verdict(verdict: Verdict,

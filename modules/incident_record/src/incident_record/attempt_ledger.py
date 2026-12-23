@@ -103,7 +103,7 @@ class AttemptsOnRecord:
               subject: str | None,
               at: datetime,
               *,
-              planned: Planned[Any] | None = None) -> ClaimAnswer:
+              planned: Planned[Any] | None) -> ClaimAnswer:
         """Claims the right to act on one candidate, or says whose it is - and
         says nothing about it: the agent is announced as called in once the
         claim is this attempt's."""

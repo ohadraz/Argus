@@ -520,7 +520,7 @@ def test_a_claim_won_answers_with_the_row_it_wrote() -> None:
         .when(
             lambda: ledger.claim(incident_id, hypothesis_id=a_candidate.id,
                                  action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                                 at=utc_now())
+                                 at=utc_now(), planned=None)
         ) \
         .then(
             _the_id_of_the_row_for(incident_id, a_candidate.id)
@@ -548,7 +548,7 @@ def test_a_claim_lost_to_an_earlier_attempt_answers_with_no_row() -> None:
         .when(
             lambda: ledger.claim(incident_id, hypothesis_id=a_candidate.id,
                                  action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                                 at=utc_now())
+                                 at=utc_now(), planned=None)
         ) \
         .then(
             _no_row_was_answered()
@@ -579,7 +579,7 @@ def test_a_claim_on_a_subject_another_incident_holds_open_answers_naming_it() ->
         .when(
             lambda: ledger.claim(incident_id, hypothesis_id=a_candidate.id,
                                  action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                                 at=utc_now())
+                                 at=utc_now(), planned=None)
         ) \
         .then(
             the_answer_was(SubjectOpen(open_in=holding_incident_id))

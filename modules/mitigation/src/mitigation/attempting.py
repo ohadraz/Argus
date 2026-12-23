@@ -62,9 +62,9 @@ class Attempts:
     reason with its line. It is the attempt's only writer, and writes nothing but
     an action's row and its candidate's result.
 
-    `take` and `plan` are the agent's own, bound to the tiers: the change an
-    action will make, worked out before the claim so the claim carries what the
-    write compares the estate with, and the action taken on it. `estate` is
+    `take` and `plan` are the `Mitigator`'s own: the change an action will make,
+    worked out before the claim so the claim carries what the write compares the
+    estate with, and the action taken on it. `estate` is
     what an attempt resumed after its worker died reads of the estate and
     carries on with; `resume_with` is what picks it up
     (`the_earlier_attempt_resumed`).
@@ -122,7 +122,7 @@ class Attempts:
         wait. `replay` is where the incident's receipts go (spec §4 principle
         6): every call the attempt makes - planning, taking, reading a resumed
         claim's estate, watching and putting back - keeps one under this
-        incident, and the agent is bound once for the process, so the attempt
+        incident, and the agent is built once for the process, so the attempt
         hands each of them the incident's receipts rather than leaving the agent
         to know which incident it acts for.
         """

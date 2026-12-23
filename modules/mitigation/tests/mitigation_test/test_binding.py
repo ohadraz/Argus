@@ -28,6 +28,8 @@ from mitigation import an_undo_over
 from mitigation_contract import AcceleratorPinUndo, DeploymentRef, DeploymentRollbackUndo, FlagUndo
 from write_mcp_client import WriteTier
 
+from mitigation_test.framework.builders import receipts_nobody_reads
+
 RESTORE_CONFIGURATION_TOOL = "restore_deployment"
 RESTORE_ACCELERATOR_PIN_TOOL = "restore_accelerator_pin"
 OTHERS_CHANGED_FLAG_TOOL = "was_flag_changed_by_others_since"
@@ -56,10 +58,11 @@ A_PIN_TO_A_CARD_TO_PUT_BACK = AcceleratorPinUndo(
 )
 
 # What either caller passes when it puts a change back: the record of the change
-# and nothing else. Which changes to undo, in what order, and where the answers
-# are written down belong to whoever holds the records - so anything still
-# required beyond this is a collaborator the binding was never given.
-WHAT_AN_UNDO_IS_GIVEN = frozenset({"undo_descriptor"})
+# and the receipts of its incident, and nothing else. Which changes to undo, in
+# what order, and where the answers are written down belong to whoever holds the
+# records - so anything still required beyond this is a collaborator the binding
+# was never given.
+WHAT_AN_UNDO_IS_GIVEN = frozenset({"undo_descriptor", "replay"})
 
 
 @pytest.mark.unit
@@ -90,7 +93,9 @@ def test_an_undo_puts_a_rolled_back_deployment_back_over_the_write_tier() -> Non
             write := _a_session_that_answers_nothing()
         ) \
         .when(
-            _asking(write, lambda tier: an_undo_over(tier)(A_ROLLBACK_TO_PUT_BACK))
+            _asking(write, lambda tier: an_undo_over(tier)(
+                A_ROLLBACK_TO_PUT_BACK, replay=receipts_nobody_reads()
+            ))
         ) \
         .then(
             _the_write_tier_was_asked_for(RESTORE_CONFIGURATION_TOOL)
@@ -107,7 +112,9 @@ def test_an_undo_puts_a_pin_to_a_card_back_over_the_write_tier() -> None:
             write := _a_session_that_answers_nothing()
         ) \
         .when(
-            _asking(write, lambda tier: an_undo_over(tier)(A_PIN_TO_A_CARD_TO_PUT_BACK))
+            _asking(write, lambda tier: an_undo_over(tier)(
+                A_PIN_TO_A_CARD_TO_PUT_BACK, replay=receipts_nobody_reads()
+            ))
         ) \
         .then(
             _the_write_tier_was_asked_for(RESTORE_ACCELERATOR_PIN_TOOL)
@@ -125,7 +132,9 @@ def test_an_undo_asks_the_write_tier_whether_anybody_else_changed_a_flag() -> No
             write := _a_session_answering(None)
         ) \
         .when(
-            _asking(write, lambda tier: an_undo_over(tier)(A_FLAG_TO_PUT_BACK))
+            _asking(write, lambda tier: an_undo_over(tier)(
+                A_FLAG_TO_PUT_BACK, replay=receipts_nobody_reads()
+            ))
         ) \
         .then(
             _the_write_tier_was_asked_for(OTHERS_CHANGED_FLAG_TOOL)

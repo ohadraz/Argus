@@ -24,6 +24,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, calling
 from core import utc_now
 from core.models import Alert, IncidentStatus
+from core.replay import Recorder
 from incident_events import (
     ActionTaken,
     AgentInvoked,
@@ -148,10 +149,13 @@ THE_REFUTATION: Final = Outcome(verdict=Verdict.REFUTED, detail=DONT_CARE_DETAIL
 
 
 def _an_agent_putting_its_refuted_change_back(look: RecoveryChecked) -> MagicMock:
-    """Makes the change, looks, sees it did not help, and puts it back."""
+    """Makes the change, looks, sees it did not help, and puts it back. The look
+    is said through the process's publisher, which the agent holds."""
+    publish = events_into(connect_from_env)
+
     def taking(dont_care_admitted: object, /, **keywords: Any) -> Outcome:
         keywords["change_made"](THE_WAY_BACK)
-        keywords["publisher"](look)
+        publish(look)
 
         return THE_REFUTATION
 
@@ -175,9 +179,11 @@ def _an_estate_that_puts_the_change_back() -> Resuming:
 def _an_agent_dying_with_its_put_back_owed(look: RecoveryChecked) -> MagicMock:
     """Makes the change, looks, sees it did not help, says so - and is never
     heard from again."""
+    publish = events_into(connect_from_env)
+
     def taking(dont_care_admitted: object, /, **keywords: Any) -> Outcome:
         keywords["change_made"](THE_WAY_BACK)
-        keywords["publisher"](look)
+        publish(look)
         keywords["put_back_owed"](SOME_FINDING)
 
         raise RuntimeError("the worker died")
@@ -232,7 +238,8 @@ def _the_mitigation_step(take: MagicMock,
 
     return stepped(with_status(
         partial(mitigation_node, attempts=attempts,
-                still_wanted=lambda dont_care_incident_id, /: True),
+                still_wanted=lambda dont_care_incident_id, /: True,
+                recorder=create_autospec(Recorder, instance=True)),
         max_rounds=DONT_CARE_ROUND_BUDGET,
         transition_incident=records.transition,
         ended_by_a_person=lambda dont_care_incident_id, /: None,

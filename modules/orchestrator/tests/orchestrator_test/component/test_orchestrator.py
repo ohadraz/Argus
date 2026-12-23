@@ -50,6 +50,7 @@ from mitigation import (
     AttemptLedger,
     Attempts,
     ChangeMade,
+    IncidentWaitedOn,
     Outcome,
     PutBackOwed,
     Resuming,
@@ -66,6 +67,7 @@ from mitigation_contract import (
     ClaimedAction,
     FlagUndo,
     NotMade,
+    Planned,
     RevertFeatureFlag,
     RollBackDeployment,
     UndoDescriptor,
@@ -1434,17 +1436,12 @@ def _actions_that(*verdicts: Verdict) -> TakeAction:
     def take(admitted: Admitted[Action],
              /,
              *,
-             plan: Any = None,
-             acted_from: datetime | None = None,
-             still_wanted: Any = None,
-             incident_id: str | None = None,
-             publisher: Publisher = nobody,
-             onset: datetime | None = None,
-             incident_began: str | None = None,
-             rule: str | None = None,
-             change_made: ChangeMade = lambda dont_care_undo_descriptor: None,
-             put_back_owed: PutBackOwed = lambda dont_care_because: None,
-             replay: Replay | None = None) -> Outcome:
+             plan: Planned[Any] | None,
+             acted_from: datetime,
+             waiting_on: IncidentWaitedOn,
+             change_made: ChangeMade,
+             put_back_owed: PutBackOwed,
+             replay: Replay) -> Outcome:
         # Only one kind of action leaves anything behind, and the stand-in
         # hands back exactly what the real one would - and tells of it as the
         # change is made, as the real one does.

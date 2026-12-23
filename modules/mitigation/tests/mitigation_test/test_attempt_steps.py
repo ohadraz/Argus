@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import cast
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -30,7 +30,7 @@ from core import RunLost
 from core.models import AlarmClaim
 from incident_events import ActionTaken, IncidentEvent, nobody
 from investigation_contract import Hypothesis
-from mitigation import AttemptFor, AttemptLedger
+from mitigation import AttemptFor, AttemptLedger, IncidentWaitedOn
 from mitigation.attempt_steps import (
     the_change_was_made,
     the_claim_is_told,
@@ -554,8 +554,7 @@ def test_the_minute_the_alert_dated_the_incident_to_reaches_the_agent(
         .given(
             an_attempt_its_alert_dated := _an_attempt_dated_at(SOME_ONSET_THE_ALERT_STATED)
         ) \
-        .when(lambda: what_the_wait_is_handed(an_attempt_its_alert_dated, still_wanted,
-                                              nobody)) \
+        .when(lambda: what_the_wait_is_handed(an_attempt_its_alert_dated, still_wanted)) \
         .then(_the_onset_handed_over_is(SOME_ONSET_THE_ALERT_STATED))
 
 
@@ -573,8 +572,7 @@ def test_an_incident_no_alert_dated_hands_over_no_minute(
                 proposing=an_action_with_an_undo_descriptor()
             )
         ) \
-        .when(lambda: what_the_wait_is_handed(an_attempt_nothing_dated, still_wanted,
-                                              nobody)) \
+        .when(lambda: what_the_wait_is_handed(an_attempt_nothing_dated, still_wanted)) \
         .then(_the_onset_handed_over_is(None))
 
 
@@ -592,8 +590,7 @@ def test_the_minute_the_investigation_dated_the_incident_from_reaches_the_agent(
         .given(
             an_attempt_the_investigation_dated := _an_attempt_begun_at(the_incident_began)
         ) \
-        .when(lambda: what_the_wait_is_handed(an_attempt_the_investigation_dated,
-                                              still_wanted, nobody)) \
+        .when(lambda: what_the_wait_is_handed(an_attempt_the_investigation_dated, still_wanted)) \
         .then(_the_beginning_handed_over_is(the_incident_began))
 
 
@@ -612,8 +609,7 @@ def test_the_rule_a_series_alert_names_is_handed_to_the_agent(
                 some_rule, AlarmClaim.A_SERIES_CONDITION
             )
         ) \
-        .when(lambda: what_the_wait_is_handed(an_attempt_paged_by_a_rule, still_wanted,
-                                              nobody)) \
+        .when(lambda: what_the_wait_is_handed(an_attempt_paged_by_a_rule, still_wanted)) \
         .then(_the_rule_handed_over_is(some_rule))
 
 
@@ -632,8 +628,7 @@ def test_a_finding_hands_the_agent_no_rule_to_wait_on(
                 some_check, AlarmClaim.ITS_OWN_FINDING
             )
         ) \
-        .when(lambda: what_the_wait_is_handed(an_attempt_a_check_found, still_wanted,
-                                              nobody)) \
+        .when(lambda: what_the_wait_is_handed(an_attempt_a_check_found, still_wanted)) \
         .then(_the_rule_handed_over_is(None))
 
 
@@ -669,15 +664,15 @@ def _an_attempt_paged_by(rule: str, claim: AlarmClaim) -> AttemptFor:
                    alert=attempt.alert.model_copy(update={"rule": rule, "claim": claim}))
 
 
-def _the_onset_handed_over_is(expected: datetime | None) -> Assertion[dict[str, Any]]:
+def _the_onset_handed_over_is(expected: datetime | None) -> Assertion[IncidentWaitedOn]:
     """What minute the wait was handed to judge the incident from.
 
     Read off what the wait is handed rather than from anything it decides,
     because handing it over is the whole of what the attempt does with it - the
     judgement itself belongs to the agent.
     """
-    def assertion(handed: dict[str, Any]) -> bool:
-        handed_over = handed.get("onset")
+    def assertion(waiting_on: IncidentWaitedOn) -> bool:
+        handed_over = waiting_on.onset
 
         if handed_over != expected:
             raise AssertionError(
@@ -691,10 +686,10 @@ def _the_onset_handed_over_is(expected: datetime | None) -> Assertion[dict[str, 
     return assertion
 
 
-def _the_beginning_handed_over_is(expected: str | None) -> Assertion[dict[str, Any]]:
+def _the_beginning_handed_over_is(expected: str | None) -> Assertion[IncidentWaitedOn]:
     """Which minute the wait was told the incident began in, or none."""
-    def assertion(handed: dict[str, Any]) -> bool:
-        handed_over = handed.get("incident_began")
+    def assertion(waiting_on: IncidentWaitedOn) -> bool:
+        handed_over = waiting_on.incident_began
 
         if handed_over != expected:
             raise AssertionError(
@@ -708,10 +703,10 @@ def _the_beginning_handed_over_is(expected: str | None) -> Assertion[dict[str, A
     return assertion
 
 
-def _the_rule_handed_over_is(expected: str | None) -> Assertion[dict[str, Any]]:
+def _the_rule_handed_over_is(expected: str | None) -> Assertion[IncidentWaitedOn]:
     """Which rule the wait was handed to judge the action by, or none."""
-    def assertion(handed: dict[str, Any]) -> bool:
-        handed_over = handed.get("rule")
+    def assertion(waiting_on: IncidentWaitedOn) -> bool:
+        handed_over = waiting_on.rule
 
         if handed_over != expected:
             raise AssertionError(

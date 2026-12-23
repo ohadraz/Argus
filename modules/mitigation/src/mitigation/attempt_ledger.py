@@ -72,7 +72,7 @@ class AttemptLedger(Protocol):
               # when the platform said what it was worked out from - `None` for an
               # action with nothing to plan, or a plan the tier refused. Written
               # with the claim and by nothing after.
-              planned: Planned[Any] | None = None) -> ClaimAnswer:
+              planned: Planned[Any] | None) -> ClaimAnswer:
         """Claims the right to act on one candidate, before anything is done.
 
         Answers `Claimed`, with the claim's id, where this attempt is the one

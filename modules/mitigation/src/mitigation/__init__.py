@@ -2,21 +2,27 @@
 
 Five modules carry the Mitigator behind one public name. `strategies.py` says which
 action answers which cause, `actions.py` chooses one without touching anything,
-`trying.py` performs one and acts on what the service did, `watching.py` waits
-to see what the service did, and `kinds.py` holds what differs between kinds of
-action - the write, the words, the wait and the way back. The split follows
-§13's gate: the Orchestrator has to be able to reach the choice without reaching
-the write.
+`trying.py` performs one and acts on what the service did (`Mitigator`),
+`watching.py` waits to see what the service did, and `kinds.py` holds what
+differs between kinds of action - the write, the words, the wait and the way
+back. The split follows §13's gate: the Orchestrator has to be able to reach the
+choice without reaching the write.
 
 Which kinds Argus may take unasked is the Mitigator's policy, kept apart from the
 rest of it. It lives in `mitigation.autonomy`, the policy the gate applies, and
-`take_action` accepts only what that policy admitted (`Admitted`). Only the walk
+`Mitigator.take` accepts only what that policy admitted (`Admitted`). Only the walk
 and the worker's root ask the policy for an admission: the layering guard
 refuses `admit`, or the key an admission is built with, named anywhere else
 here under any spelling, and an import contract holds who may import the policy
 at all. Both hold from outside the code they constrain, and the declared set is
 pinned by its own test, so nothing changed here can widen what Argus does on its
 own authority without failing the build.
+
+`Mitigator` is built once, by the worker's root, from everything it needs: the
+tiers' reads and writes, what puts a change back, where its wait is narrated and
+the settings it behaves by. None of them is defaulted, so one the root leaves out
+is a type error at the root's own line. What it is asked with is the incident's
+(`IncidentWaitedOn`).
 
 An attempt is the Mitigator's too: `attempting.py` plans the action the gate
 admitted, claims it, takes it and records what came of it, and
@@ -66,7 +72,7 @@ from mitigation.attempt_ledger import AttemptLedger
 from mitigation.attempt_steps import AttemptAnswer, AttemptFor, Course, HandedOver, Reached
 from mitigation.attempting import Attempts
 from mitigation.binding import an_undo_over
-from mitigation.kinds import Performed, arrival_of, performed_as_recorded, still_argus_s
+from mitigation.kinds import Performed, arrival_of, performed_as_recorded
 from mitigation.ports import (
     Resuming,
     SettleTheRefutation,
@@ -99,14 +105,11 @@ from mitigation.tools import (
 )
 from mitigation.trying import (
     ChangeMade,
+    IncidentWaitedOn,
+    Mitigator,
     NobodyCanSay,
     PutBackOwed,
     UndoChange,
-    plan_action,
-    settle_the_refutation,
-    take_action,
-    watch_what_was_performed,
-    whether_it_was_made,
 )
 
 __all__ = [
@@ -122,8 +125,10 @@ __all__ = [
     "DeploymentsBetween",
     "FlagChangesSince",
     "HandedOver",
+    "IncidentWaitedOn",
     "MitigationSettings",
     "MitigationStrategy",
+    "Mitigator",
     "NobodyCanSay",
     "Outcome",
     "Performed",
@@ -155,13 +160,7 @@ __all__ = [
     "fetch_recent_flag_changes",
     "performed_as_recorded",
     "performing_writes_over",
-    "plan_action",
     "propose_action",
-    "settle_the_refutation",
-    "still_argus_s",
-    "take_action",
-    "watch_what_was_performed",
-    "whether_it_was_made",
     "why_no_mitigation_answers",
     "why_nothing_was_proposed"
 ]

@@ -9,14 +9,19 @@ Mitigator asks a model nothing, so it installs no agent runtime to ask this.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from typing import Protocol
 
-# Asked between turns and before any change to the world; a loop that hears
-# "no" stops where it is and says it stopped.
-#
-# A bare callable already bound to its incident, because the agent asking must
-# not know which incident it is working on or who decides: the walk binds both.
-StillWanted = Callable[[], bool]
+
+class StillWanted(Protocol):
+    """Asked between turns and before any change to the world; a loop that hears
+    "no" stops where it is and says it stopped.
+
+    Already bound to its incident, and so asked with nothing, because the agent
+    asking must not know which incident it is working on or who decides: the
+    walk binds both.
+    """
+
+    def __call__(self) -> bool: ...
 
 
 def wanted_throughout() -> bool:

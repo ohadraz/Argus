@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any, Literal, TypedDict, Unpack, cast
 from unittest.mock import MagicMock, call, create_autospec
@@ -22,21 +23,20 @@ from argus_testkit import (
 )
 from core import RunLost, new_id, to_iso_minute
 from core.replay import CallType, Replay, ReplayEntry
-from core.still_wanted import StillWanted, wanted_throughout
+from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket
-from incident_events import IncidentEvent
+from incident_events import IncidentEvent, Narrator, Publisher, RecoveryChecked
 from mitigation import (
     Action,
     ChangeMade,
+    IncidentWaitedOn,
+    Mitigator,
     NobodyCanSay,
     Outcome,
+    PutBackOwed,
     UndoAttempt,
     Undone,
     Verdict,
-    settle_the_refutation,
-    take_action,
-    watch_what_was_performed,
-    whether_it_was_made,
 )
 from mitigation.kinds import ActionKind, KindOf, Performed, UndoableKind, UndoingKindOf
 from mitigation.receipting import (
@@ -67,7 +67,7 @@ from mitigation.tools import (
     WhetherAScaleOutWasMade,
     an_action_in_force_at_once,
 )
-from mitigation.trying import UndoChange, WatchTheService, plan_action
+from mitigation.trying import UndoChange, WatchTheService
 from mitigation.watching import Settled
 from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
@@ -113,8 +113,10 @@ from mitigation_test.framework.builders import (
     nobody_changed_it,
     nobody_wanted_it_before_it_was_taken,
     nobody_wants_it_any_more,
+    receipts_nobody_reads,
     somebody_changed_it,
     the_writes,
+    wanted_all_along,
 )
 
 _SOME_INCIDENT_ID = new_id()
@@ -159,8 +161,8 @@ _PUT_BACK = "put back"
 # plan - a restart, a discard - hands `None`, which is what such an action has.
 DONT_CARE_PLAN = a_plan_of(an_undo_descriptor_for(DONT_CARE_FLAG))
 
-# What the service is read through where the watch is stood in, or never
-# reached: nothing reads what it answers.
+# What the service is read through where a case keeps count of the looks:
+# nothing reads what it answers.
 DONT_CARE_METRICS = metrics_reading([])
 
 # Why a stood-in watch settled, where nothing reads it.
@@ -249,47 +251,104 @@ _MADE = "made"
 _LOOKED = "looked"
 
 
-class _TakenWith(TypedDict):
-    """What an action is taken with in every case beside the admission and the
-    writes - the incident, the publisher and the rest are named by the cases
-    that mean them."""
+class _Ports(TypedDict, total=False):
+    """Any of what a Mitigator is built from, named by a case that means it."""
 
     settings: MitigationSettings
     thresholds: AnomalyThresholds
-    plan: Planned[Any] | None
-    acted_from: datetime
     fetch_metrics: MetricsFetcher
+    read_rule: RuleReader
+    arrivals: ArrivalFor
+    writes: PerformingWrites
     undo: UndoChange
+    publisher: Publisher
     now: Clock
     sleep: Sleeper
+    kinds: KindOf
+    undoing_kinds: UndoingKindOf
+    watch_the_service: WatchTheService
+
+
+def _a_mitigator(**instead: Unpack[_Ports]) -> Mitigator:
+    """A Mitigator every one of whose ports is a stand-in nobody wired, but for
+    those a case names: this suite's settings and thresholds, a clock frozen at
+    `ACTION_TIME`, a sleeper that takes no time, and the kinds production has.
+    Built afresh at each call, so no case hears another's."""
+    built = Mitigator(settings=_some_mitigation_settings(), thresholds=_some_thresholds(),
+                      fetch_metrics=create_autospec(MetricsFetcher, instance=True,
+                                                    return_value=[]),
+                      read_rule=create_autospec(RuleReader, instance=True),
+                      arrivals=create_autospec(ArrivalFor, instance=True),
+                      writes=the_writes(), undo=an_undo_nobody_calls(),
+                      publisher=create_autospec(Publisher, instance=True),
+                      now=a_clock_frozen_at(ACTION_TIME), sleep=dont_care_sleep,
+                      watch_the_service=create_autospec(WatchTheService, instance=True))
+
+    return replace(built, **instead)
+
+
+class _Incident(TypedDict, total=False):
+    """Any of what the wait knows of its incident, named by a case that means it."""
+
+    incident_id: str
+    still_wanted: StillWanted
+    onset: datetime | None
+    incident_began: str | None
+    rule: str | None
+
+
+def _an_incident_waited_on(**instead: Unpack[_Incident]) -> IncidentWaitedOn:
+    """An incident wanted throughout, whose alert stated no onset and named no
+    rule and which nothing dated. A case names what it knows instead."""
+    known = IncidentWaitedOn(incident_id=_SOME_INCIDENT_ID, still_wanted=wanted_all_along(),
+                             onset=None, incident_began=None, rule=None)
+
+    return replace(known, **instead)
+
+
+class _AskedWith(TypedDict):
+    """What a Mitigator is asked to take an action with, beside the admission."""
+
+    plan: Planned[Any] | None
+    acted_from: datetime
+    waiting_on: IncidentWaitedOn
+    change_made: ChangeMade
+    put_back_owed: PutBackOwed
+    replay: Replay
 
 
 class _Instead(TypedDict, total=False):
-    """Any of `_TakenWith`, named by a case that takes the action with it instead."""
+    """Any of `_AskedWith`, named by a case that asks with it instead."""
 
-    settings: MitigationSettings
-    thresholds: AnomalyThresholds
     plan: Planned[Any] | None
     acted_from: datetime
-    fetch_metrics: MetricsFetcher
-    undo: UndoChange
-    now: Clock
-    sleep: Sleeper
+    waiting_on: IncidentWaitedOn
+    change_made: ChangeMade
+    put_back_owed: PutBackOwed
+    replay: Replay
 
 
-def _taken_with(**instead: Unpack[_Instead]) -> _TakenWith:
-    """What an action is taken with, as a case about something else needs it:
-    this suite's settings and thresholds, a plan and readings nothing reads,
-    the claim's moment `_CLAIMED_AT`, an undo nobody calls, a clock frozen
-    at `ACTION_TIME` and a sleeper that takes no time. A case names what it
-    takes the action with instead."""
-    built = _TakenWith(settings=_some_mitigation_settings(), thresholds=_some_thresholds(),
-                       plan=DONT_CARE_PLAN, acted_from=_CLAIMED_AT,
-                       fetch_metrics=DONT_CARE_METRICS, undo=an_undo_nobody_calls(),
-                       now=a_clock_frozen_at(ACTION_TIME), sleep=dont_care_sleep)
+def _asked_with(**instead: Unpack[_Instead]) -> _AskedWith:
+    """What taking an action is asked with, as a case about something else needs
+    it: a plan nothing reads, the claim's moment `_CLAIMED_AT`, an incident
+    wanted throughout, nobody listening for the change or its put-back, and
+    receipts nobody reads. A case names what it asks with instead."""
+    built = _AskedWith(plan=DONT_CARE_PLAN, acted_from=_CLAIMED_AT,
+                       waiting_on=_an_incident_waited_on(),
+                       change_made=_dont_care_change_made,
+                       put_back_owed=_dont_care_put_back_owed,
+                       replay=receipts_nobody_reads())
     built.update(instead)
 
     return built
+
+
+def _dont_care_change_made(dont_care_way_back: UndoDescriptor | None) -> None:
+    """Told of a change made, in a case about something else."""
+
+
+def _dont_care_put_back_owed(dont_care_because: str) -> None:
+    """Told of a change owed back, in a case about something else."""
 
 
 @pytest.mark.unit
@@ -298,15 +357,14 @@ def test_an_action_nobody_admitted_is_never_written() -> None:
     # policy admitted, and a bare action is not that, however well formed. The
     # type checker refuses the call - which is why it carries an ignore, and why
     # that ignore is reported as unused, and the typecheck fails, the day
-    # `take_action` accepts an action again - and a caller nothing type-checked
+    # `Mitigator.take` accepts an action again - and a caller nothing type-checked
     # is refused before anything reaches the tier.
     Scenario() \
         .given(writes := the_writes()) \
         .when(attempting(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=writes).take(
                 an_action_setting(DONT_CARE_FLAG, enabled=False),  # type: ignore[arg-type]
-                **_taken_with(),
-                writes=writes
+                **_asked_with()
             )
         )) \
         .then(all_of(
@@ -326,11 +384,11 @@ def test_an_action_withdrawn_before_it_was_taken_is_never_taken() -> None:
             set_state := _a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=some_old_state)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(set_state=set_state)).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
-                **_taken_with(),
-                writes=the_writes(set_state=set_state),
-                still_wanted=nobody_wanted_it_before_it_was_taken()
+                **_asked_with(waiting_on=_an_incident_waited_on(
+                                  still_wanted=nobody_wanted_it_before_it_was_taken()
+                              ))
             )
         ) \
         .then(all_of(
@@ -364,16 +422,17 @@ def test_the_change_is_told_as_made_before_the_service_is_first_looked_at() -> N
             )
         ) \
         .when(
-            lambda: take_action(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
-                **_taken_with(fetch_metrics=_each_look_kept_in(happened, DONT_CARE_METRICS)),
+            lambda: _a_mitigator(
+                fetch_metrics=_each_look_kept_in(happened, DONT_CARE_METRICS),
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(
                         DONT_CARE_FLAG, was_enabled=some_old_state
                     )
                 ),
-                change_made=_each_change_kept_in(happened),
-                watch=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
+                watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
+            ).take(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
+                **_asked_with(change_made=_each_change_kept_in(happened))
             )
         ) \
         .then(
@@ -394,17 +453,17 @@ def test_the_change_is_told_as_made_before_the_service_is_first_looked_at() -> N
         pytest.param(lambda: (_a_pin_of(SOME_APPLICATION),
                               the_writes(pin=_a_pinner_with_no_room_left(
                                   THE_AUTOSCALER_HAS_NO_ROOM_LEFT)),
-                              wanted_throughout),
+                              wanted_all_along()),
                      id="nowhere-left-to-go"),
         pytest.param(lambda: (_a_rollback_of(SOME_APPLICATION),
                               the_writes(roll_back=_a_roller_that_cannot_reach_the_platform(
                                   THE_PLATFORM_DID_NOT_ANSWER)),
-                              wanted_throughout),
+                              wanted_all_along()),
                      id="platform-unreachable"),
         pytest.param(lambda: (an_action_setting(DONT_CARE_FLAG, enabled=True),
                               the_writes(set_state=_a_flag_setter_that_cannot_write(
                                   DONT_CARE_REFUSAL)),
-                              wanted_throughout),
+                              wanted_all_along()),
                      id="write-refused")
     ]
 )
@@ -421,12 +480,10 @@ def test_an_attempt_that_ended_before_its_write_tells_of_no_change(
             the_attempt := an_attempt_ending_before_the_write()
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_attempt[1]).take(
                 an_admission_of(the_attempt[0]),
-                **_taken_with(),
-                writes=the_attempt[1],
-                still_wanted=the_attempt[2],
-                change_made=_each_change_kept_in(happened)
+                **_asked_with(change_made=_each_change_kept_in(happened),
+                              waiting_on=_an_incident_waited_on(still_wanted=the_attempt[2]))
             )
         ) \
         .then(
@@ -444,10 +501,9 @@ def test_an_action_refused_because_the_run_was_lost_is_raised_rather_than_escala
             set_state := _a_flag_setter_told_the_run_was_lost()
         ) \
         .when(attempting(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(set_state=set_state)).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                **_taken_with(),
-                writes=the_writes(set_state=set_state)
+                **_asked_with()
             ),
             even=RunLost
         )) \
@@ -490,12 +546,10 @@ def test_an_action_lost_after_it_was_sent_is_raised_to_the_walk_and_tells_of_no_
             the_attempt := an_action_lost_after_it_was_sent()
         ) \
         .when(attempting(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_attempt[2]).take(
                 # Never watched: the answer is lost before the wait begins.
                 an_admission_of(the_attempt[0]),
-                **_taken_with(plan=the_attempt[1]),
-                writes=the_attempt[2],
-                change_made=_each_change_kept_in(happened)
+                **_asked_with(plan=the_attempt[1], change_made=_each_change_kept_in(happened))
             )
         )) \
         .then(all_of(
@@ -519,12 +573,13 @@ def test_a_withdrawn_action_is_left_where_it_is_carrying_its_undo() -> None:
             set_state := _a_flag_setter_changing_from(some_flag, was_enabled=some_old_state)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(set_state=set_state),
+                                 watch_the_service=_a_watch_settling(Verdict.STOPPED)).take(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
-                **_taken_with(plan=some_plan),
-                writes=the_writes(set_state=set_state),
-                still_wanted=nobody_wants_it_any_more(),
-                watch=_a_watch_settling(Verdict.STOPPED)
+                **_asked_with(
+                    plan=some_plan,
+                    waiting_on=_an_incident_waited_on(still_wanted=nobody_wants_it_any_more())
+                )
             )
         ) \
         .then(all_of(
@@ -548,11 +603,11 @@ def test_a_refuted_action_is_undone_in_whichever_direction_it_went(
             set_state := _a_flag_setter_changing_from(some_flag, was_enabled=some_old_state)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=an_undo_putting_flags_back(set_state, nobody_changed_it()),
+                                 writes=the_writes(set_state=set_state),
+                                 watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
-                **_taken_with(undo=an_undo_putting_flags_back(set_state, nobody_changed_it())),
-                writes=the_writes(set_state=set_state),
-                watch=_a_watch_settling(Verdict.REFUTED)
+                **_asked_with()
             )
         ) \
         .then(
@@ -569,11 +624,10 @@ def test_a_confirmed_action_is_left_in_place() -> None:
                 DONT_CARE_FLAG, was_enabled=some_old_state)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(set_state=set_state),
+                                 watch_the_service=_a_watch_settling(Verdict.CONFIRMED)).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
-                **_taken_with(),
-                writes=the_writes(set_state=set_state),
-                watch=_a_watch_settling(Verdict.CONFIRMED)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -595,11 +649,11 @@ def test_an_undo_that_fails_escalates_carrying_both_facts() -> None:
             set_state := _a_flag_setter_that_cannot_put_it_back(some_flag, some_undo_failure)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=an_undo_putting_flags_back(set_state, nobody_changed_it()),
+                                 writes=the_writes(set_state=set_state),
+                                 watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action_setting(some_flag, enabled=False)),
-                **_taken_with(undo=an_undo_putting_flags_back(set_state, nobody_changed_it())),
-                writes=the_writes(set_state=set_state),
-                watch=_a_watch_settling(Verdict.REFUTED)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -624,12 +678,11 @@ def test_a_flag_changed_from_outside_is_left_as_found() -> None:
             set_state := _a_flag_setter_changing_from(some_flag, was_enabled=some_old_state)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=an_undo_putting_flags_back(set_state, somebody_changed_it()),
+                                 writes=the_writes(set_state=set_state),
+                                 watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
-                **_taken_with(plan=some_plan,
-                              undo=an_undo_putting_flags_back(set_state, somebody_changed_it())),
-                writes=the_writes(set_state=set_state),
-                watch=_a_watch_settling(Verdict.REFUTED)
+                **_asked_with(plan=some_plan)
             )
         ) \
         .then(all_of(
@@ -651,11 +704,11 @@ def test_a_flag_changed_from_outside_is_reported_rather_than_restored() -> None:
             set_state := _a_flag_setter_changing_from(some_flag, was_enabled=some_old_state)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=an_undo_putting_flags_back(set_state, somebody_changed_it()),
+                                 writes=the_writes(set_state=set_state),
+                                 watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
-                **_taken_with(undo=an_undo_putting_flags_back(set_state, somebody_changed_it())),
-                writes=the_writes(set_state=set_state),
-                watch=_a_watch_settling(Verdict.REFUTED)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -684,14 +737,15 @@ def test_a_change_left_standing_escalates_carrying_what_the_undo_said() -> None:
     Scenario() \
         .given(undo) \
         .when(
-            lambda: take_action(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                **_taken_with(undo=undo),
-                writes=the_writes(),
-                watch=_a_watch_settling(Verdict.REFUTED),
+            lambda: _a_mitigator(
+                undo=undo,
+                watch_the_service=_a_watch_settling(Verdict.REFUTED),
                 kinds=_every_action_is(
                     _a_kind_that_did(DONT_CARE_WHAT_IT_DID, an_undo_descriptor_for(DONT_CARE_FLAG))
                 )
+            ).take(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -713,11 +767,11 @@ def test_a_record_that_cannot_be_read_is_not_written_over() -> None:
             set_state := _a_flag_setter_changing_from(some_flag, was_enabled=some_old_state)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=an_undo_putting_flags_back(set_state, nobody_can_say()),
+                                 writes=the_writes(set_state=set_state),
+                                 watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
-                **_taken_with(undo=an_undo_putting_flags_back(set_state, nobody_can_say())),
-                writes=the_writes(set_state=set_state),
-                watch=_a_watch_settling(Verdict.REFUTED)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -737,10 +791,9 @@ def test_an_action_that_could_not_be_taken_escalates_without_a_verdict() -> None
             set_state := _a_flag_setter_that_cannot_write(dont_care_failure)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(set_state=set_state)).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_taken_with(),
-                writes=the_writes(set_state=set_state)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -763,15 +816,15 @@ def test_a_refuted_action_is_put_back_by_the_undo_it_was_given() -> None:
             some_old_state := False,
             undo := _an_undo_that_restores(some_flag)
         ) \
-        .when(lambda: take_action(
+        .when(lambda: _a_mitigator(undo=undo,
+                                   writes=the_writes(
+                                       set_state=_a_flag_setter_changing_from(
+                                           some_flag, was_enabled=some_old_state
+                                       )
+                                   ),
+                                   watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
             an_admission_of(an_action_setting(some_flag, enabled=(not some_old_state))),
-            **_taken_with(undo=undo),
-            writes=the_writes(
-                set_state=_a_flag_setter_changing_from(
-                    some_flag, was_enabled=some_old_state
-                )
-            ),
-            watch=_a_watch_settling(Verdict.REFUTED)
+            **_asked_with()
         )) \
         .then(all_of(
             _the_change_was_put_back_through(undo),
@@ -785,7 +838,7 @@ def test_a_refuted_action_is_put_back_by_the_undo_it_was_given() -> None:
 def test_a_confirmed_action_is_said_as_its_kind_said_it() -> None:
     # Which write an action makes, and the words for what it did, are its kind's.
     # What taking it owes is to hand the kind this action, the plan it was
-    # handed and these writes, and to open the account of a confirmed attempt
+    # handed and its own writes, and to open the account of a confirmed attempt
     # with the kind's own sentence - closed with the watch's for what it found,
     # which is also the reason a later round is told. So both sentences here
     # are stand-ins, and any others would do.
@@ -793,24 +846,25 @@ def test_a_confirmed_action_is_said_as_its_kind_said_it() -> None:
     some_finding = "some-thing came back"
     some_action = an_action_setting(DONT_CARE_FLAG, enabled=True)
     some_plan = a_plan_of(an_undo_descriptor_for(DONT_CARE_FLAG))
-    some_writes = the_writes()
+    set_state: MagicMock = create_autospec(PlannedFlagSetter, instance=True)
 
     Scenario() \
         .given(
             the_kind := _a_kind_that_did(some_said, an_undo_descriptor_for(DONT_CARE_FLAG))
         ) \
         .when(
-            lambda: take_action(
-                an_admission_of(some_action),
-                **_taken_with(plan=some_plan),
-                writes=some_writes,
+            lambda: _a_mitigator(
+                writes=the_writes(set_state=set_state),
                 kinds=_every_action_is(the_kind),
-                watch=_a_watch_settling(Verdict.CONFIRMED, some_finding)
+                watch_the_service=_a_watch_settling(Verdict.CONFIRMED, some_finding)
+            ).take(
+                an_admission_of(some_action),
+                **_asked_with(plan=some_plan)
             )
         ) \
         .then(all_of(
             the_verdict_is(Verdict.CONFIRMED),
-            _the_kind_performed(the_kind, some_action, some_plan, some_writes),
+            _the_kind_performed(the_kind, some_action, some_plan, over=set_state),
             _the_detail_is(f"{some_said} and {some_finding}"),
             _the_reason_is(some_finding)
         ))
@@ -836,12 +890,11 @@ def test_a_watch_that_reached_no_verdict_leaves_the_change_where_it_is_unjudged(
             undo := an_undo_nobody_calls()
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=undo,
+                                 kinds=_every_action_is(_a_kind_that_did(some_said, some_change)),
+                                 watch_the_service=_a_watch_settling(verdict, some_finding)).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                **_taken_with(undo=undo),
-                writes=the_writes(),
-                kinds=_every_action_is(_a_kind_that_did(some_said, some_change)),
-                watch=_a_watch_settling(verdict, some_finding)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -870,15 +923,14 @@ def test_a_refuted_change_put_back_ends_as_its_kind_says_it_was_put_back() -> No
             the_kind_undoing_it := _a_kind_putting_it_back_as(some_ending)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=an_undo_that_put_it_back(DONT_CARE_FLAG),
+                                 watch_the_service=_a_watch_settling(Verdict.REFUTED),
+                                 kinds=_every_action_is(
+                                     _a_kind_that_did(DONT_CARE_WHAT_IT_DID, what_it_left)
+                                 ),
+                                 undoing_kinds=_every_change_is(the_kind_undoing_it)).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                **_taken_with(undo=an_undo_that_put_it_back(DONT_CARE_FLAG)),
-                writes=the_writes(),
-                watch=_a_watch_settling(Verdict.REFUTED),
-                kinds=_every_action_is(
-                    _a_kind_that_did(DONT_CARE_WHAT_IT_DID, what_it_left)
-                ),
-                undoing_kinds=_every_change_is(the_kind_undoing_it)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -902,20 +954,17 @@ def test_a_refuted_change_put_back_as_its_undo_told_it_ends_as_the_undo_said() -
             the_kind_undoing_it := _a_kind_putting_it_back_as(DONT_CARE_HOW_IT_IS_PUT_BACK)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=lambda dont_care_descriptor, **dont_care: UndoAttempt(
+                                     subject=DONT_CARE_FLAG, outcome=Undone.RESTORED,
+                                     detail=DONT_CARE_WHAT_THE_UNDO_FOUND, said_as=some_telling
+                                 ),
+                                 watch_the_service=_a_watch_settling(Verdict.REFUTED),
+                                 kinds=_every_action_is(
+                                     _a_kind_that_did(DONT_CARE_WHAT_IT_DID, what_it_left)
+                                 ),
+                                 undoing_kinds=_every_change_is(the_kind_undoing_it)).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                **_taken_with(
-                    undo=lambda dont_care_descriptor, **dont_care: UndoAttempt(
-                        subject=DONT_CARE_FLAG, outcome=Undone.RESTORED,
-                        detail=DONT_CARE_WHAT_THE_UNDO_FOUND, said_as=some_telling
-                    )
-                ),
-                writes=the_writes(),
-                watch=_a_watch_settling(Verdict.REFUTED),
-                kinds=_every_action_is(
-                    _a_kind_that_did(DONT_CARE_WHAT_IT_DID, what_it_left)
-                ),
-                undoing_kinds=_every_change_is(the_kind_undoing_it)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -940,14 +989,15 @@ def test_whether_a_refuted_change_s_reconciliation_came_back_travels_on_the_outc
             undo := _an_undo_answering(undone, reconciliation_put_back=reconciliation_put_back)
         ) \
         .when(
-            lambda: take_action(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                **_taken_with(undo=undo),
-                writes=the_writes(),
-                watch=_a_watch_settling(Verdict.REFUTED),
+            lambda: _a_mitigator(
+                undo=undo,
+                watch_the_service=_a_watch_settling(Verdict.REFUTED),
                 kinds=_every_action_is(
                     _a_kind_that_did(DONT_CARE_WHAT_IT_DID, an_undo_descriptor_for(DONT_CARE_FLAG))
                 )
+            ).take(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
+                **_asked_with()
             )
         ) \
         .then(
@@ -995,12 +1045,11 @@ def test_the_change_s_way_back_travels_on_the_outcome_whatever_the_verdict(
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=an_undo(),
+                                 kinds=_every_action_is(the_kind),
+                                 watch_the_service=_a_watch_settling(settled)).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-                **_taken_with(undo=an_undo()),
-                writes=the_writes(),
-                kinds=_every_action_is(the_kind),
-                watch=_a_watch_settling(settled)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1028,11 +1077,9 @@ def test_a_restart_that_could_not_be_taken_escalates_without_a_verdict() -> None
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(kinds=_every_action_is(restart_could_not_be_taken)).take(
                 an_admission_of(an_action_restarting(SOME_APPLICATION)),
-                **_taken_with(plan=None),
-                writes=the_writes(),
-                kinds=_every_action_is(restart_could_not_be_taken)
+                **_asked_with(plan=None)
             )
         ) \
         .then(all_of(
@@ -1055,14 +1102,13 @@ def test_a_refuted_restart_puts_nothing_back_and_says_so() -> None:
                 DONT_CARE_FLAG, was_enabled=True)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(
+                                     set_state=nothing_was_ever_written,
+                                     restart=_a_restarter_bringing_up(some_leaking_service)
+                                 ),
+                                 watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action_restarting(some_leaking_service)),
-                **_taken_with(plan=None),
-                writes=the_writes(
-                    set_state=nothing_was_ever_written,
-                    restart=_a_restarter_bringing_up(some_leaking_service)
-                ),
-                watch=_a_watch_settling(Verdict.REFUTED)
+                **_asked_with(plan=None)
             )
         ) \
         .then(all_of(
@@ -1089,11 +1135,11 @@ def test_a_scale_out_at_the_ceiling_reaches_the_walk_as_the_refusal_it_is() -> N
             )
         ) \
         .when(
-            lambda: take_action(
-                an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(),
+            lambda: _a_mitigator(
                 kinds=_every_action_is(the_deployment_is_as_large_as_it_may_get)
+            ).take(
+                an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1127,11 +1173,9 @@ def test_an_autoscaler_with_no_room_left_is_not_attempted_rather_than_escalated(
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(kinds=_every_action_is(the_autoscaler_is_already_held_still)).take(
                 an_admission_of(_a_pin_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(),
-                kinds=_every_action_is(the_autoscaler_is_already_held_still)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1169,11 +1213,9 @@ def test_a_pin_refused_otherwise_than_as_exhausted_still_escalates() -> None:
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(kinds=_every_action_is(the_platform_would_not_patch_it)).take(
                 an_admission_of(_a_pin_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(),
-                kinds=_every_action_is(the_platform_would_not_patch_it)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1207,10 +1249,9 @@ def test_a_rollback_whose_platform_was_not_there_is_neither_escalated_nor_exhaus
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(roll_back=the_platform_was_not_answering)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(roll_back=the_platform_was_not_answering)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1238,10 +1279,9 @@ def test_a_rollback_refused_by_a_platform_that_answered_still_escalates() -> Non
             the_platform_refused_it := _a_roller_that_cannot(THE_ROLLBACK_WAS_REFUSED)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(roll_back=the_platform_refused_it)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(roll_back=the_platform_refused_it)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1264,10 +1304,9 @@ def test_a_rollback_refused_before_anything_changed_says_nothing_was_changed() -
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(roll_back=the_platform_refused_it)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(roll_back=the_platform_refused_it)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1291,10 +1330,9 @@ def test_a_rollback_refused_after_the_suspension_carries_what_it_left() -> None:
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(roll_back=the_platform_refused_it)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(roll_back=the_platform_refused_it)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1316,10 +1354,9 @@ def test_a_rollback_whose_answer_was_lost_carries_the_suspension_and_is_not_know
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(roll_back=the_answer_was_lost)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(roll_back=the_answer_was_lost)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1340,10 +1377,9 @@ def test_a_write_that_failed_outside_the_tier_is_not_known_to_have_changed_nothi
     Scenario() \
         .given(roll_back) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(roll_back=roll_back)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(roll_back=roll_back)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1367,10 +1403,9 @@ def test_a_pin_whose_platform_was_not_there_is_reported_the_same_way() -> None:
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(pin=the_platform_was_not_answering)).take(
                 an_admission_of(_a_pin_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(pin=the_platform_was_not_answering)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1399,10 +1434,9 @@ def test_a_platform_lost_after_the_suspension_still_narrows_and_says_what_it_lef
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(roll_back=the_platform_went_mid_rollback)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(roll_back=the_platform_went_mid_rollback)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1425,10 +1459,9 @@ def test_what_a_person_reads_of_a_lost_platform_is_the_refusal_s_words() -> None
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(roll_back=the_platform_went_mid_rollback)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(roll_back=the_platform_went_mid_rollback)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1452,11 +1485,10 @@ def test_a_planned_action_is_written_from_the_plan_it_was_handed() -> None:
             roll_back := _a_roller_returning(SOME_APPLICATION)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(roll_back=roll_back),
+                                 watch_the_service=_a_watch_settling(Verdict.CONFIRMED)).take(
                 an_admission_of(_a_rollback_of(SOME_APPLICATION)),
-                **_taken_with(plan=some_plan),
-                writes=the_writes(roll_back=roll_back),
-                watch=_a_watch_settling(Verdict.CONFIRMED)
+                **_asked_with(plan=some_plan)
             )
         ) \
         .then(
@@ -1480,12 +1512,11 @@ def test_a_change_made_since_the_plan_escalates_without_a_verdict() -> None:
             undo := an_undo_nobody_calls()
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=undo,
+                                 writes=the_writes(scale_out=somebody_scaled_it),
+                                 watch_the_service=watch).take(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
-                **_taken_with(undo=undo),
-                writes=the_writes(scale_out=somebody_scaled_it),
-                change_made=_each_change_kept_in(happened),
-                watch=watch
+                **_asked_with(change_made=_each_change_kept_in(happened))
             )
         ) \
         .then(all_of(
@@ -1520,10 +1551,9 @@ def test_what_a_person_reads_of_a_change_made_since_is_the_refusal_s_words(
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(scale_out=somebody_scaled_it)).take(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(scale_out=somebody_scaled_it)
+                **_asked_with()
             )
         ) \
         .then(all_of(
@@ -1548,11 +1578,9 @@ def test_a_change_made_since_with_only_this_claims_suspension_standing_carries_i
             )
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(scale_out=somebody_scaled_it)).take(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
-                **_taken_with(),
-                writes=the_writes(scale_out=somebody_scaled_it),
-                change_made=_each_change_kept_in(happened)
+                **_asked_with(change_made=_each_change_kept_in(happened))
             )
         ) \
         .then(all_of(
@@ -1584,12 +1612,11 @@ def test_a_change_made_since_this_claims_own_change_landed_is_recorded_as_perfor
             undo := an_undo_nobody_calls()
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=undo,
+                                 writes=the_writes(scale_out=somebody_moved_it_after),
+                                 watch_the_service=watch).take(
                 an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
-                **_taken_with(undo=undo),
-                writes=the_writes(scale_out=somebody_moved_it_after),
-                change_made=_each_change_kept_in(happened),
-                watch=watch
+                **_asked_with(change_made=_each_change_kept_in(happened))
             )
         ) \
         .then(all_of(
@@ -1616,9 +1643,9 @@ def test_an_undoable_action_is_planned_by_its_kind_through_the_write_tier() -> N
             planning := _a_scale_out_planner_answering(some_plan)
         ) \
         .when(
-            lambda: plan_action(
+            lambda: _a_mitigator(writes=the_writes(plan_scale_out=planning)).plan(
                 _a_scale_out_of(SOME_APPLICATION),
-                writes=the_writes(plan_scale_out=planning)
+                replay=receipts_nobody_reads()
             )
         ) \
         .then(all_of(
@@ -1641,7 +1668,10 @@ def test_an_action_that_leaves_nothing_to_put_back_has_no_plan(
     Scenario() \
         .given(action := an_action()) \
         .when(
-            lambda: plan_action(action, writes=the_writes())
+            lambda: _a_mitigator().plan(
+                action,
+                replay=receipts_nobody_reads()
+            )
         ) \
         .then(
             _the_plan_is(None)
@@ -1670,7 +1700,10 @@ def test_a_plan_refused_as_spent_is_not_attempted_as_a_spent_write_was(
             )
         ) \
         .when(
-            lambda: plan_action(an_action(), writes=the_writes(**{planner: nothing_left_to_do}))
+            lambda: _a_mitigator(writes=the_writes(**{planner: nothing_left_to_do})).plan(
+                an_action(),
+                replay=receipts_nobody_reads()
+            )
         ) \
         .then(all_of(
             _the_plan_was_refused(),
@@ -1699,9 +1732,11 @@ def test_a_plan_whose_platform_was_not_there_narrows_the_walk_as_a_write_s_did()
             )
         ) \
         .when(
-            lambda: plan_action(
-                _a_rollback_of(SOME_APPLICATION),
+            lambda: _a_mitigator(
                 writes=the_writes(plan_rollback=the_platform_was_not_answering)
+            ).plan(
+                _a_rollback_of(SOME_APPLICATION),
+                replay=receipts_nobody_reads()
             )
         ) \
         .then(all_of(
@@ -1732,9 +1767,9 @@ def test_a_plan_that_failed_otherwise_escalates_knowing_it_left_nothing(
             the_plan_failed := _a_collaborator_raising(RollbackPlanner, failure)
         ) \
         .when(
-            lambda: plan_action(
+            lambda: _a_mitigator(writes=the_writes(plan_rollback=the_plan_failed)).plan(
                 _a_rollback_of(SOME_APPLICATION),
-                writes=the_writes(plan_rollback=the_plan_failed)
+                replay=receipts_nobody_reads()
             )
         ) \
         .then(all_of(
@@ -1759,17 +1794,14 @@ def test_a_resumed_watch_does_not_take_rows_restored_before_the_write_answered_a
         .given(
             watch := _a_watch_settling(Verdict.CONFIRMED)
         ) \
-        .when(lambda: watch_what_was_performed(
+        .when(lambda: _a_mitigator(watch_the_service=watch).watch(
             an_action_setting(DONT_CARE_FLAG, enabled=True),
             Performed(said=DONT_CARE_WHAT_IT_DID,
                       undo_descriptor=an_undo_descriptor_for(DONT_CARE_FLAG)),
-            settings=_some_mitigation_settings(),
-            thresholds=_some_thresholds(),
-            onset=THE_ONSET,
             acted_from=_CLAIMED_AT,
-            fetch_metrics=DONT_CARE_METRICS,
-            undo=an_undo_nobody_calls(),
-            watch=watch
+            waiting_on=_an_incident_waited_on(onset=THE_ONSET),
+            put_back_owed=_dont_care_put_back_owed,
+            replay=receipts_nobody_reads()
         )) \
         .then(
             _the_watch_was_handed(watch, acted_from=_CLAIMED_AT, onset=THE_ONSET)
@@ -1893,11 +1925,11 @@ def test_a_refuted_discard_puts_nothing_back_and_says_no_undo_was_owed() -> None
             nothing_was_put_back := an_undo_nobody_calls()
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=nothing_was_put_back,
+                                 writes=the_writes(discard=a_discard_removing(dont_care_count)),
+                                 watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(_a_discard_of(SOME_APPLICATION, (SOME_CACHE_KEY,))),
-                **_taken_with(plan=None, undo=nothing_was_put_back),
-                writes=the_writes(discard=a_discard_removing(dont_care_count)),
-                watch=_a_watch_settling(Verdict.REFUTED)
+                **_asked_with(plan=None)
             )
         ) \
         .then(all_of(
@@ -1956,13 +1988,26 @@ def _a_kind_that_cannot(failure: Exception, intent: str) -> MagicMock:
 
 def _the_kind_performed(kind: MagicMock,
                         action: Action,
-                        plan: Planned[Any] | None,
-                        writes: PerformingWrites) -> Assertion[Outcome]:
+                        plan: Planned[Any],
+                        over: MagicMock) -> Assertion[Outcome]:
+    """That the kind performed this action once, from this plan, over writes that
+    reach `over`, the Mitigator's own. What the kind is handed keeps a receipt
+    for each write, so it is known by where a write made through it arrives."""
     def assertion(dont_care_outcome: Outcome) -> bool:
-        if kind.perform.call_args_list != [call(action, plan, writes)]:
+        performed = kind.perform.call_args_list
+
+        if [asked.args[:2] for asked in performed] != [(action, plan)]:
             raise AssertionError(
-                f"Expected the kind to perform [{action}] once from the plan and over "
-                f"the writes it was handed, got {kind.perform.call_args_list}"
+                f"Expected the kind to perform [{action}] once from the plan it was "
+                f"handed, got {performed}"
+            )
+
+        performed[0].args[2].set_state(plan, enabled=True)
+
+        if over.call_args_list != [call(plan, enabled=True)]:
+            raise AssertionError(
+                f"Expected a write by the kind to reach the Mitigator's own, got "
+                f"{over.call_args_list}"
             )
 
         return True
@@ -2660,15 +2705,16 @@ def test_the_service_is_re_read_for_the_rule_that_paged() -> None:
 
     Scenario() \
         .when(
-            lambda: take_action(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_taken_with(fetch_metrics=fetch_metrics),
+            lambda: _a_mitigator(
+                fetch_metrics=fetch_metrics,
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                rule=SOME_RULE,
                 read_rule=_a_rule_reader_answering(DONT_CARE_STANDING),
-                watch=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
+                watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
+            ).take(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
+                **_asked_with(waiting_on=_an_incident_waited_on(rule=SOME_RULE))
             )
         ) \
         .then(
@@ -2686,15 +2732,15 @@ def test_the_watch_reads_the_rule_that_paged_by_its_name() -> None:
 
     Scenario() \
         .when(
-            lambda: take_action(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_taken_with(),
+            lambda: _a_mitigator(
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                rule=SOME_RULE,
                 read_rule=read_rule,
-                watch=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
+                watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
+            ).take(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
+                **_asked_with(waiting_on=_an_incident_waited_on(rule=SOME_RULE))
             )
         ) \
         .then(
@@ -2712,47 +2758,21 @@ def test_an_action_on_an_alert_naming_no_rule_reads_no_rule() -> None:
             watch := _a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
         ) \
         .when(
-            lambda: take_action(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_taken_with(),
+            lambda: _a_mitigator(
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                rule=None,
                 read_rule=dont_care_rules,
-                watch=watch
+                watch_the_service=watch
+            ).take(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
+                **_asked_with(waiting_on=_an_incident_waited_on(rule=None))
             )
         ) \
         .then(all_of(
             _the_watch_was_handed(watch, read_the_rule=None),
             _the_rule_was_never_read(dont_care_rules)
         ))
-
-
-@pytest.mark.unit
-def test_a_rule_named_with_nothing_to_read_it_by_is_left_to_the_levels() -> None:
-    # A caller holding no way to read rules hands none, whatever the alert
-    # named: the watch is handed no rule to read rather than one it cannot,
-    # and the levels judge the change.
-    Scenario() \
-        .given(
-            watch := _a_watch_settling(Verdict.CONFIRMED)
-        ) \
-        .when(
-            lambda: take_action(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_taken_with(),
-                writes=the_writes(
-                    set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
-                ),
-                rule=SOME_RULE,
-                read_rule=None,
-                watch=watch
-            )
-        ) \
-        .then(
-            _the_watch_was_handed(watch, read_the_rule=None)
-        )
 
 
 @pytest.mark.unit
@@ -2770,44 +2790,47 @@ def test_the_watch_is_handed_what_the_action_was_taken_with() -> None:
     some_thresholds = _some_thresholds()
     some_action = an_action_setting(DONT_CARE_FLAG, enabled=False)
     some_minute_it_began = to_iso_minute(THE_ONSET)
+    some_question = wanted_all_along()
 
     Scenario() \
         .given(
             watch := _a_watch_settling(Verdict.CONFIRMED)
         ) \
         .when(
-            lambda: take_action(
-                an_admission_of(some_action),
-                **_taken_with(settings=some_settings,
-                              thresholds=some_thresholds,
-                              now=some_now,
-                              sleep=some_sleep,
-                              acted_from=_CLAIMED_AT),
-                still_wanted=wanted_throughout,
-                incident_id=_SOME_INCIDENT_ID,
+            lambda: _a_mitigator(
+                settings=some_settings,
+                thresholds=some_thresholds,
+                now=some_now,
+                sleep=some_sleep,
                 publisher=published.append,
-                onset=THE_ONSET,
-                incident_began=some_minute_it_began,
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                watch=watch
+                watch_the_service=watch
+            ).take(
+                an_admission_of(some_action),
+                **_asked_with(
+                    acted_from=_CLAIMED_AT,
+                    waiting_on=_an_incident_waited_on(incident_id=_SOME_INCIDENT_ID,
+                                                      still_wanted=some_question,
+                                                      onset=THE_ONSET,
+                                                      incident_began=some_minute_it_began)
+                )
             )
         ) \
-        .then(
+        .then(all_of(
             _the_watch_was_handed(watch,
                                   now=some_now,
                                   sleep=some_sleep,
-                                  still_wanted=wanted_throughout,
+                                  still_wanted=some_question,
                                   settings=some_settings,
                                   thresholds=some_thresholds,
                                   action_type=some_action.action_type,
                                   acted_from=_CLAIMED_AT,
-                                  incident_id=_SOME_INCIDENT_ID,
-                                  publisher=published.append,
                                   onset=THE_ONSET,
-                                  incident_began=some_minute_it_began)
-        )
+                                  incident_began=some_minute_it_began),
+            _what_the_watch_says_is_published_for(watch, _SOME_INCIDENT_ID, published)
+        ))
 
 
 @pytest.mark.unit
@@ -2818,24 +2841,26 @@ def test_the_watch_waits_on_the_arrival_chosen_for_the_action() -> None:
     some_action = an_action_setting(DONT_CARE_FLAG, enabled=False)
     the_arrival: MagicMock = create_autospec(HasArrived, instance=True)
     arrivals: MagicMock = create_autospec(ArrivalFor, instance=True, return_value=the_arrival)
+    some_receipts = receipts_nobody_reads()
 
     Scenario() \
         .given(
             watch := _a_watch_settling(Verdict.CONFIRMED)
         ) \
         .when(
-            lambda: take_action(
-                an_admission_of(some_action),
-                **_taken_with(),
+            lambda: _a_mitigator(
                 arrivals=arrivals,
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                watch=watch
+                watch_the_service=watch
+            ).take(
+                an_admission_of(some_action),
+                **_asked_with(replay=some_receipts)
             )
         ) \
         .then(all_of(
-            _the_arrival_was_chosen_for(arrivals, some_action),
+            _the_arrival_was_chosen_for(arrivals, some_action, some_receipts),
             _the_watch_waited_on(watch, the_arrival)
         ))
 
@@ -2910,13 +2935,13 @@ def test_an_action_withheld_because_nobody_wanted_it_is_logged(
             some_old_state := False
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(set_state=_a_flag_setter_changing_from(
+                                     DONT_CARE_FLAG, was_enabled=some_old_state
+                                 ))).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
-                **_taken_with(),
-                writes=the_writes(set_state=_a_flag_setter_changing_from(
-                    DONT_CARE_FLAG, was_enabled=some_old_state
-                )),
-                still_wanted=nobody_wanted_it_before_it_was_taken()
+                **_asked_with(waiting_on=_an_incident_waited_on(
+                                  still_wanted=nobody_wanted_it_before_it_was_taken()
+                              ))
             )
         ) \
         .then(
@@ -2936,12 +2961,13 @@ def test_a_platform_that_was_not_there_is_logged_as_a_warning(
             a_rollback := _a_rollback_of(SOME_APPLICATION)
         ) \
         .when(
-            lambda: take_action(
-                an_admission_of(a_rollback),
-                **_taken_with(),
+            lambda: _a_mitigator(
                 writes=the_writes(roll_back=_a_roller_that_cannot_reach_the_platform(
                     THE_PLATFORM_DID_NOT_ANSWER
                 ))
+            ).take(
+                an_admission_of(a_rollback),
+                **_asked_with()
             )
         ) \
         .then(
@@ -2964,12 +2990,11 @@ def test_an_action_that_could_not_be_taken_is_logged_as_a_warning(
             an_action := an_action_setting(DONT_CARE_FLAG, enabled=False)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(writes=the_writes(set_state=_a_flag_setter_that_cannot_write(
+                                     dont_care_failure
+                                 ))).take(
                 an_admission_of(an_action),
-                **_taken_with(),
-                writes=the_writes(set_state=_a_flag_setter_that_cannot_write(
-                    dont_care_failure
-                ))
+                **_asked_with()
             )
         ) \
         .then(
@@ -2993,11 +3018,11 @@ def test_an_undo_that_failed_is_logged_as_an_error(caplog: pytest.LogCaptureFixt
             set_state := _a_flag_setter_that_cannot_put_it_back(some_flag, dont_care_failure)
         ) \
         .when(
-            lambda: take_action(
+            lambda: _a_mitigator(undo=an_undo_putting_flags_back(set_state, nobody_changed_it()),
+                                 writes=the_writes(set_state=set_state),
+                                 watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
                 an_admission_of(an_action),
-                **_taken_with(undo=an_undo_putting_flags_back(set_state, nobody_changed_it())),
-                writes=the_writes(set_state=set_state),
-                watch=_a_watch_settling(Verdict.REFUTED)
+                **_asked_with()
             )
         ) \
         .then(
@@ -3019,15 +3044,15 @@ def test_a_refuted_change_is_told_as_owed_back_with_what_the_watch_found_before_
         .given(
             undo := _an_undo_noting_in(happened)
         ) \
-        .when(lambda: take_action(
-            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-            **_taken_with(undo=undo),
-            writes=the_writes(),
-            watch=_a_watch_settling(Verdict.REFUTED, THE_SERVICE_WAS_STILL_FAILING),
-            put_back_owed=_each_put_back_owed_kept_in(happened),
+        .when(lambda: _a_mitigator(
+            undo=undo,
+            watch_the_service=_a_watch_settling(Verdict.REFUTED, THE_SERVICE_WAS_STILL_FAILING),
             kinds=_every_action_is(
                 _a_kind_that_did(DONT_CARE_WHAT_IT_DID, an_undo_descriptor_for(DONT_CARE_FLAG))
             )
+        ).take(
+            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
+            **_asked_with(put_back_owed=_each_put_back_owed_kept_in(happened))
         )) \
         .then(all_of(
             the_verdict_is(Verdict.REFUTED),
@@ -3056,14 +3081,16 @@ def test_a_refuted_change_the_incident_ended_before_it_was_put_back_stays_owed_a
         .given(
             undo := _an_undo_noting_in(happened)
         ) \
-        .when(lambda: take_action(
-            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-            **_taken_with(undo=undo),
-            writes=the_writes(),
-            still_wanted=_wanted_until_a_put_back_is_owed(happened),
-            watch=_a_watch_settling(Verdict.REFUTED, THE_SERVICE_WAS_STILL_FAILING),
-            put_back_owed=_each_put_back_owed_kept_in(happened),
+        .when(lambda: _a_mitigator(
+            undo=undo,
+            watch_the_service=_a_watch_settling(Verdict.REFUTED, THE_SERVICE_WAS_STILL_FAILING),
             kinds=_every_action_is(_a_kind_that_did(some_words_for_the_change, some_change))
+        ).take(
+            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
+            **_asked_with(put_back_owed=_each_put_back_owed_kept_in(happened),
+                          waiting_on=_an_incident_waited_on(
+                              still_wanted=_wanted_until_a_put_back_is_owed(happened)
+                          ))
         )) \
         .then(all_of(
             the_verdict_is(Verdict.REFUTED),
@@ -3091,15 +3118,14 @@ def test_a_change_the_watch_did_not_refute_is_owed_back_by_nobody(
         .given(
             a_listener := _each_put_back_owed_kept_in(happened)
         ) \
-        .when(lambda: take_action(
-            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-            **_taken_with(),
-            writes=the_writes(),
-            put_back_owed=a_listener,
+        .when(lambda: _a_mitigator(
             kinds=_every_action_is(
                 _a_kind_that_did(DONT_CARE_WHAT_IT_DID, an_undo_descriptor_for(DONT_CARE_FLAG))
             ),
-            watch=_a_watch_settling(verdict)
+            watch_the_service=_a_watch_settling(verdict)
+        ).take(
+            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
+            **_asked_with(put_back_owed=a_listener)
         )) \
         .then(all_of(
             the_verdict_is(verdict),
@@ -3119,14 +3145,18 @@ def test_a_refuted_change_that_left_nothing_to_put_back_is_owed_back_by_nobody()
         .given(
             a_listener := _each_put_back_owed_kept_in(happened)
         ) \
-        .when(lambda: take_action(
-            an_admission_of(an_action_restarting(SOME_APPLICATION)),
-            **_taken_with(plan=None),
-            writes=the_writes(),
-            still_wanted=_wanted_for(THE_QUESTIONS_AN_ATTEMPT_ASKS_BEFORE_ITS_WRITE),
-            put_back_owed=a_listener,
+        .when(lambda: _a_mitigator(
             kinds=_every_action_is(_a_kind_that_did(DONT_CARE_WHAT_IT_DID, None)),
-            watch=_a_watch_settling(Verdict.REFUTED)
+            watch_the_service=_a_watch_settling(Verdict.REFUTED)
+        ).take(
+            an_admission_of(an_action_restarting(SOME_APPLICATION)),
+            **_asked_with(
+                plan=None,
+                put_back_owed=a_listener,
+                waiting_on=_an_incident_waited_on(
+                    still_wanted=_wanted_for(THE_QUESTIONS_AN_ATTEMPT_ASKS_BEFORE_ITS_WRITE)
+                )
+            )
         )) \
         .then(all_of(
             the_verdict_is(Verdict.REFUTED),
@@ -3143,15 +3173,13 @@ def test_a_change_already_made_is_watched_and_judged_as_one_just_made_is() -> No
         .given(
             the_change_made := an_undo_descriptor_for(DONT_CARE_FLAG)
         ) \
-        .when(lambda: watch_what_was_performed(
+        .when(lambda: _a_mitigator(watch_the_service=_a_watch_settling(Verdict.CONFIRMED)).watch(
             an_action_setting(DONT_CARE_FLAG, enabled=True),
             Performed(said=DONT_CARE_WHAT_IT_DID, undo_descriptor=the_change_made),
-            settings=_some_mitigation_settings(),
-            thresholds=_some_thresholds(),
             acted_from=_CLAIMED_AT,
-            fetch_metrics=DONT_CARE_METRICS,
-            undo=an_undo_nobody_calls(),
-            watch=_a_watch_settling(Verdict.CONFIRMED)
+            waiting_on=_an_incident_waited_on(),
+            put_back_owed=_dont_care_put_back_owed,
+            replay=receipts_nobody_reads()
         )) \
         .then(
             the_verdict_is(Verdict.CONFIRMED)
@@ -3169,11 +3197,12 @@ def test_a_refutation_owed_back_is_settled_on_its_own_as_the_whole_attempt_settl
         .given(
             undo := an_undo_that_put_it_back()
         ) \
-        .when(lambda: settle_the_refutation(
+        .when(lambda: _a_mitigator(undo=undo).settle(
             an_action_setting(DONT_CARE_FLAG, enabled=True).action_type,
             Performed(said=DONT_CARE_WHAT_IT_DID, undo_descriptor=some_change),
             THE_SERVICE_WAS_STILL_FAILING,
-            undo=undo
+            still_wanted=wanted_all_along(),
+            replay=receipts_nobody_reads()
         )) \
         .then(all_of(
             the_verdict_is(Verdict.REFUTED),
@@ -3193,12 +3222,12 @@ def test_a_refutation_settled_on_its_own_for_an_incident_somebody_ended_is_not_p
         .given(
             undo := an_undo_nobody_calls()
         ) \
-        .when(lambda: settle_the_refutation(
+        .when(lambda: _a_mitigator(undo=undo).settle(
             an_action_setting(DONT_CARE_FLAG, enabled=True).action_type,
             Performed(said=some_words_for_the_change, undo_descriptor=some_change),
             THE_SERVICE_WAS_STILL_FAILING,
-            undo=undo,
-            still_wanted=nobody_wanted_it_before_it_was_taken()
+            still_wanted=nobody_wanted_it_before_it_was_taken(),
+            replay=receipts_nobody_reads()
         )) \
         .then(all_of(
             the_verdict_is(Verdict.REFUTED),
@@ -3293,15 +3322,15 @@ def test_a_put_back_owed_on_the_claim_of_a_lost_run_stops_the_attempt_before_it_
         .given(
             undo := an_undo_nobody_calls()
         ) \
-        .when(attempting(lambda: take_action(
-            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
-            **_taken_with(undo=undo),
-            writes=the_writes(),
-            watch=_a_watch_settling(Verdict.REFUTED),
-            put_back_owed=owed_on_a_lost_run,
+        .when(attempting(lambda: _a_mitigator(
+            undo=undo,
+            watch_the_service=_a_watch_settling(Verdict.REFUTED),
             kinds=_every_action_is(
                 _a_kind_that_did(DONT_CARE_WHAT_IT_DID, an_undo_descriptor_for(DONT_CARE_FLAG))
             )
+        ).take(
+            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
+            **_asked_with(put_back_owed=owed_on_a_lost_run)
         ), even=RunLost)) \
         .then(all_of(
             an_error_was_raised(RunLost),
@@ -3375,8 +3404,14 @@ def test_what_the_write_tier_found_of_a_claim_s_change_is_the_answer(
             reading := _a_made_read_answering(the_answer)
         ) \
         .when(
-            lambda: whether_it_was_made(_a_scale_out_of(SOME_APPLICATION), the_plan,
-                                        writes=the_writes(whether_scale_out_was_made=reading))
+            lambda: _a_mitigator(
+                writes=the_writes(whether_scale_out_was_made=reading)
+            ).whether_it_was_made(
+                _a_scale_out_of(SOME_APPLICATION),
+                the_plan,
+                change_made=_dont_care_change_made,
+                replay=receipts_nobody_reads()
+            )
         ) \
         .then(
             _it_answered(the_answer)
@@ -3399,9 +3434,14 @@ def test_what_the_write_tier_found_of_a_claim_s_change_tells_nobody_it_was_made(
             reading := _a_made_read_answering(an_answer(the_plan))
         ) \
         .when(
-            lambda: whether_it_was_made(_a_scale_out_of(SOME_APPLICATION), the_plan,
-                                        writes=the_writes(whether_scale_out_was_made=reading),
-                                        change_made=_each_change_kept_in(happened))
+            lambda: _a_mitigator(
+                writes=the_writes(whether_scale_out_was_made=reading)
+            ).whether_it_was_made(
+                _a_scale_out_of(SOME_APPLICATION),
+                the_plan,
+                change_made=_each_change_kept_in(happened),
+                replay=receipts_nobody_reads()
+            )
         ) \
         .then(
             _no_change_was_told(happened)
@@ -3422,19 +3462,20 @@ def test_a_claim_s_change_made_since_is_answered_as_the_live_write_s_refusal_is(
                    Assertion[Outcome]]
 ) -> None:
     # The read is the write's own rule, so its refusal is the write's and is
-    # answered the way `take_action` answers it: the same outcome, and the
+    # answered the way `Mitigator.take` answers it: the same outcome, and the
     # change told as made where this claim's own change had landed - and only
     # there. A resumed walk and a live one finding somebody acting on the
     # service read it the same way, by construction.
     what_an_earlier_asking_left = _a_resize_descriptor_for(SOME_APPLICATION)
     the_plan = a_plan_of(what_an_earlier_asking_left)
     happened: list[tuple[str, UndoDescriptor | None]] = []
-    the_live_walk_s_answer = take_action(
-        an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
-        **_taken_with(plan=the_plan),
+    the_live_walk_s_answer = _a_mitigator(
         writes=the_writes(scale_out=_a_scaler_finding_it_changed_since(
             SOMEBODY_SCALED_IT, left_behind=what_an_earlier_asking_left, performed=performed
         ))
+    ).take(
+        an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
+        **_asked_with(plan=the_plan)
     )
 
     Scenario() \
@@ -3444,9 +3485,14 @@ def test_a_claim_s_change_made_since_is_answered_as_the_live_write_s_refusal_is(
             ))
         ) \
         .when(
-            lambda: whether_it_was_made(_a_scale_out_of(SOME_APPLICATION), the_plan,
-                                        writes=the_writes(whether_scale_out_was_made=reading),
-                                        change_made=_each_change_kept_in(happened))
+            lambda: _a_mitigator(
+                writes=the_writes(whether_scale_out_was_made=reading)
+            ).whether_it_was_made(
+                _a_scale_out_of(SOME_APPLICATION),
+                the_plan,
+                change_made=_each_change_kept_in(happened),
+                replay=receipts_nobody_reads()
+            )
         ) \
         .then(all_of(
             _it_answered(the_live_walk_s_answer),
@@ -3477,10 +3523,14 @@ def test_a_read_that_could_not_say_whether_a_claim_s_change_was_made_says_nobody
             reading := _a_made_read_raising(refused)
         ) \
         .when(
-            lambda: whether_it_was_made(_a_scale_out_of(SOME_APPLICATION),
-                                        a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
-                                        writes=the_writes(whether_scale_out_was_made=reading),
-                                        change_made=_each_change_kept_in(happened))
+            lambda: _a_mitigator(
+                writes=the_writes(whether_scale_out_was_made=reading)
+            ).whether_it_was_made(
+                _a_scale_out_of(SOME_APPLICATION),
+                a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
+                change_made=_each_change_kept_in(happened),
+                replay=receipts_nobody_reads()
+            )
         ) \
         .then(all_of(
             _it_answered(NobodyCanSay(because=str(refused))),
@@ -3503,10 +3553,14 @@ def test_a_read_refused_saying_what_it_left_says_nobody_can_and_carries_it() -> 
             ))
         ) \
         .when(
-            lambda: whether_it_was_made(_a_scale_out_of(SOME_APPLICATION),
-                                        a_plan_of(what_the_suspension_left),
-                                        writes=the_writes(whether_scale_out_was_made=reading),
-                                        change_made=_each_change_kept_in(happened))
+            lambda: _a_mitigator(
+                writes=the_writes(whether_scale_out_was_made=reading)
+            ).whether_it_was_made(
+                _a_scale_out_of(SOME_APPLICATION),
+                a_plan_of(what_the_suspension_left),
+                change_made=_each_change_kept_in(happened),
+                replay=receipts_nobody_reads()
+            )
         ) \
         .then(all_of(
             _it_answered(NobodyCanSay(because=SOME_READ_NOBODY_COULD_ANSWER,
@@ -3524,9 +3578,14 @@ def test_a_read_refused_because_the_run_was_lost_is_raised_rather_than_said() ->
             reading := _a_made_read_raising(RunLost(A_NEWER_CLAIM_HOLDS_THE_RUN))
         ) \
         .when(attempting(
-            lambda: whether_it_was_made(_a_scale_out_of(SOME_APPLICATION),
-                                        a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
-                                        writes=the_writes(whether_scale_out_was_made=reading)),
+            lambda: _a_mitigator(
+                writes=the_writes(whether_scale_out_was_made=reading)
+            ).whether_it_was_made(
+                _a_scale_out_of(SOME_APPLICATION),
+                a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
+                change_made=_dont_care_change_made,
+                replay=receipts_nobody_reads()
+            ),
             even=RunLost
         )) \
         .then(
@@ -3557,9 +3616,12 @@ def test_asking_whether_a_claim_s_change_was_made_writes_nothing(
             writes := the_writes(whether_scale_out_was_made=a_read())
         ) \
         .when(
-            lambda: whether_it_was_made(_a_scale_out_of(SOME_APPLICATION),
-                                        a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
-                                        writes=writes)
+            lambda: _a_mitigator(writes=writes).whether_it_was_made(
+                _a_scale_out_of(SOME_APPLICATION),
+                a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
+                change_made=_dont_care_change_made,
+                replay=receipts_nobody_reads()
+            )
         ) \
         .then(
             _nothing_was_written_by(writes)
@@ -3639,14 +3701,14 @@ def test_an_action_taken_for_an_incident_leaves_a_receipt_for_its_write_and_its_
 
     Scenario() \
         .when(
-            lambda: take_action(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_taken_with(),
+            lambda: _a_mitigator(
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                watch=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED),
-                replay=Replay(_SOME_INCIDENT_ID, receipts.take)
+                watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
+            ).take(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
+                **_asked_with(replay=Replay(_SOME_INCIDENT_ID, receipts.take))
             )
         ) \
         .then(
@@ -3660,16 +3722,16 @@ def test_the_rule_an_action_is_judged_by_leaves_a_receipt_for_each_read() -> Non
 
     Scenario() \
         .when(
-            lambda: take_action(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_taken_with(),
+            lambda: _a_mitigator(
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                rule=SOME_RULE,
                 read_rule=_a_rule_reader_answering(DONT_CARE_STANDING),
-                watch=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED),
-                replay=Replay(_SOME_INCIDENT_ID, receipts.take)
+                watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
+            ).take(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
+                **_asked_with(replay=Replay(_SOME_INCIDENT_ID, receipts.take),
+                              waiting_on=_an_incident_waited_on(rule=SOME_RULE))
             )
         ) \
         .then(
@@ -3690,14 +3752,15 @@ def test_a_refuted_change_is_put_back_under_the_incident_s_receipts() -> None:
             undo := an_undo_that_put_it_back(DONT_CARE_FLAG)
         ) \
         .when(
-            lambda: take_action(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_taken_with(undo=undo),
+            lambda: _a_mitigator(
+                undo=undo,
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
-                watch=_a_watch_settling(Verdict.REFUTED),
-                replay=replay
+                watch_the_service=_a_watch_settling(Verdict.REFUTED)
+            ).take(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
+                **_asked_with(replay=replay)
             )
         ) \
         .then(
@@ -3715,12 +3778,12 @@ def test_a_change_put_back_by_a_later_walk_is_put_back_under_its_incident_s_rece
             undo := an_undo_that_put_it_back(DONT_CARE_FLAG)
         ) \
         .when(
-            lambda: settle_the_refutation(
+            lambda: _a_mitigator(undo=undo).settle(
                 an_action_setting(DONT_CARE_FLAG, enabled=False).action_type,
                 Performed(said=DONT_CARE_WHAT_IT_DID,
                           undo_descriptor=an_undo_descriptor_for(DONT_CARE_FLAG)),
                 THE_SERVICE_WAS_STILL_FAILING,
-                undo=undo,
+                still_wanted=wanted_all_along(),
                 replay=replay
             )
         ) \
@@ -3739,15 +3802,15 @@ def test_the_change_s_arrival_is_waited_for_under_the_incident_s_receipts() -> N
 
     Scenario() \
         .when(
-            lambda: take_action(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_taken_with(),
+            lambda: _a_mitigator(
                 writes=the_writes(
                     set_state=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
                 arrivals=arrivals,
-                watch=_a_watch_settling(Verdict.CONFIRMED),
-                replay=replay
+                watch_the_service=_a_watch_settling(Verdict.CONFIRMED)
+            ).take(
+                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
+                **_asked_with(replay=replay)
             )
         ) \
         .then(
@@ -3761,11 +3824,10 @@ def test_a_plan_worked_out_for_an_incident_leaves_a_receipt() -> None:
 
     Scenario() \
         .when(
-            lambda: plan_action(
+            lambda: _a_mitigator(writes=the_writes(plan_scale_out=_a_scale_out_planner_answering(
+                                     a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION))
+                                 ))).plan(
                 _a_scale_out_of(SOME_APPLICATION),
-                writes=the_writes(plan_scale_out=_a_scale_out_planner_answering(
-                    a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION))
-                )),
                 replay=Replay(_SOME_INCIDENT_ID, receipts.take)
             )
         ) \
@@ -3781,11 +3843,14 @@ def test_whether_a_claim_s_change_was_made_asked_for_an_incident_leaves_a_receip
 
     Scenario() \
         .when(
-            lambda: whether_it_was_made(
-                _a_scale_out_of(SOME_APPLICATION), the_plan,
+            lambda: _a_mitigator(
                 writes=the_writes(whether_scale_out_was_made=_a_made_read_answering(
                     NotMade(left_behind=None)
-                )),
+                ))
+            ).whether_it_was_made(
+                _a_scale_out_of(SOME_APPLICATION),
+                the_plan,
+                change_made=_dont_care_change_made,
                 replay=Replay(_SOME_INCIDENT_ID, receipts.take)
             )
         ) \
@@ -3875,6 +3940,30 @@ def _the_watch_was_handed(watch: MagicMock, **expected: object) -> Assertion[obj
     return assertion
 
 
+def _what_the_watch_says_is_published_for(
+    watch: MagicMock,
+    incident_id: str,
+    published: list[IncidentEvent]
+) -> Assertion[object]:
+    """That the narrator the watch was handed tells of this incident, and through
+    the publisher the Mitigator was built with - asked by having it say a line."""
+    def assertion(dont_care_answer: object) -> bool:
+        narrator: Narrator = watch.call_args.kwargs["narrator"]
+        narrator.say(RecoveryChecked, incident_id=narrator.incident_id,
+                     minute=to_iso_minute(ACTION_TIME), recovered=True)
+        told_of = [event.incident_id for event in published]
+
+        if told_of != [incident_id]:
+            raise AssertionError(
+                f"Expected what the watch says published once, for the incident "
+                f"[{incident_id}], got it published for {told_of}."
+            )
+
+        return True
+
+    return assertion
+
+
 def _a_rule_reader_answering(standing: AlertRuleStanding) -> RuleReader:
     """A read of whichever rule it is asked for, answering `standing`."""
     read = create_autospec(RuleReader)
@@ -3921,11 +4010,13 @@ def _the_watch_waited_on(watch: MagicMock, arrival: object) -> Assertion[object]
     return assertion
 
 
-def _the_arrival_was_chosen_for(arrivals: MagicMock, action: Action) -> Assertion[object]:
+def _the_arrival_was_chosen_for(arrivals: MagicMock, action: Action,
+                                replay: Replay) -> Assertion[object]:
     def assertion(dont_care_answer: object) -> bool:
-        if arrivals.call_args_list != [call(action, replay=None)]:
+        if arrivals.call_args_list != [call(action, replay=replay)]:
             raise AssertionError(
-                f"Expected the arrival chosen once, for [{action}], got "
+                f"Expected the arrival chosen once, for [{action}] and keeping its "
+                f"receipts in [{replay}], got "
                 f"{arrivals.call_args_list}."
             )
 

@@ -31,11 +31,9 @@ from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket
 from incident_events import (
     AwaitingRecovery,
-    Publisher,
+    Narrator,
     RecoveryChecked,
     RetrievalUnanswered,
-    nobody,
-    publish,
 )
 from mitigation_contract import ActionType, the_kind
 
@@ -124,13 +122,12 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
                                       thresholds: AnomalyThresholds,
                                       action_type: ActionType,
                                       acted_from: datetime,
-                                      incident_id: str | None = None,
-                                      publisher: Publisher = nobody,
-                                      onset: datetime | None = None,
+                                      narrator: Narrator,
+                                      onset: datetime | None,
                                       read_the_rule: (
                                           Callable[[], AlertRuleStanding] | None
-                                      ) = None,
-                                      incident_began: str | None = None) -> Settled:
+                                      ),
+                                      incident_began: str | None) -> Settled:
     """What the service did once the change was in force, within the time the
     recovery it is waiting for needs.
 
@@ -167,13 +164,11 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
     incident was dated and watched - silent data corruption among them, whose
     window carries every minute and merely holds them flat.
 
-    `None` also means *nobody handed one over*, and the two are indistinguishable
-    here by construction. That is safe only while every caller that has an onset
-    passes it, which is why `apps.worker.assembling` binds `take_action` and
-    `watch_what_was_performed` - each of which hands it on here - directly.
-    Route the walk through a seam one argument wide instead and a blind spot
-    would be judged on levels it does not have, with nothing anywhere saying so
-    - which is the one way this parameter can fail quietly.
+    An onset nobody handed over would read exactly as that `None` does, and a
+    blind spot would then be judged on levels it does not have with nothing
+    anywhere saying so. So it is required here and in what the Mitigator is
+    asked with (`IncidentWaitedOn`): `None` is said by a caller that knows the
+    incident, never by one that forgot.
 
     How long it is given is read off the service's own window rather than
     configured - `_when_a_recovery_would_have_shown` - or, where the rule that
@@ -218,9 +213,9 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
     costs nothing and ends the wait within one interval of the ending rather than
     at the end of a window nobody is waiting for.
 
-    Each look is published. This is the one stretch of an incident where Argus
-    is doing something and has nothing to show for it yet, and a page that went
-    quiet here would read as a page that had stopped.
+    Each look is said through `narrator`. This is the one stretch of an incident
+    where Argus is doing something and has nothing to show for it yet, and a
+    page that went quiet here would read as a page that had stopped.
     """
     started_at = now()
     # What bounds the stretch where nothing has been measured: the change still
@@ -253,27 +248,19 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
     )
     first_whole_minute = to_iso_minute(first_minute_begins)
 
-    def say(
-        event: AwaitingRecovery | RecoveryChecked | RetrievalUnanswered
-    ) -> None:
-        """Narrates the wait, where there is an incident to narrate it for."""
-        if incident_id is not None:
-            publish(event, publisher)
-
     watching = _Watching(
         still_wanted=still_wanted,
         settings=settings,
         thresholds=thresholds,
         action_type=action_type,
         acted_from=acted_from,
-        incident_id=incident_id,
+        narrator=narrator,
         onset=onset,
         incident_began=incident_began,
         arrived_at=arrived_at,
         first_minute_begins=first_minute_begins,
         first_whole_minute=first_whole_minute,
         a_read_may_go_unanswered_for=a_read_may_go_unanswered_for,
-        say=say,
         watch_until=nothing_measured_by
     )
     # An incident paged by a rule watching a series is judged by that rule. It
@@ -322,13 +309,14 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
         if not still_wanted():
             return _ENDED_DURING_THE_WAIT
 
-        if unanswered is not None and incident_id is not None:
-            say(RetrievalUnanswered(
-                incident_id=incident_id,
+        if unanswered is not None:
+            narrator.say(
+                RetrievalUnanswered,
+                incident_id=narrator.incident_id,
                 what_was_asked="the service's metrics",
                 because=said_in_its_words(unanswered),
                 minute=first_whole_minute
-            ))
+            )
 
         settled = look(asked_at, buckets)
 
@@ -354,14 +342,13 @@ class _Watching:
     thresholds: AnomalyThresholds
     action_type: ActionType
     acted_from: datetime
-    incident_id: str | None
+    narrator: Narrator
     onset: datetime | None
     incident_began: str | None
     arrived_at: datetime
     first_minute_begins: datetime
     first_whole_minute: str
     a_read_may_go_unanswered_for: timedelta
-    say: Callable[[AwaitingRecovery | RecoveryChecked | RetrievalUnanswered], None]
     # When to stop watching: the configured bound while nothing has been
     # measured, and the window's own answer from the first reading that comes
     # back.
@@ -375,10 +362,10 @@ class _Watching:
     # of the two questions above is asked. `None` until a read answers, because it
     # is measured from a window rather than declared by a caller.
     the_sight_was_absent: bool | None = None
-    # The wait as measured off the first window that answered, held until a
-    # verdict is read off the minutes it names - `None` once said, or where none
-    # is due.
-    the_wait: AwaitingRecovery | None = None
+    # Whether the wait, measured off the first window that answered, is still to
+    # be said - which it is before the first verdict read off the minutes it
+    # names, and not at all where that look settles on no minute.
+    the_wait_is_owed: bool = False
     # Whether the rule that paged was ever read, and whether any evaluation read
     # covered only the time since the change. The second is what decides what
     # running out of time means on that path, as `anything_was_read` does on
@@ -457,7 +444,7 @@ class _Watching:
 
     def measure_the_first_window(self, buckets: list[MetricBucket]) -> None:
         """How long the wait lasts, read off the first window to come back,
-        and the wait line held to be said - settling nothing, so the same
+        and that the wait is owed its line - settling nothing, so the same
         look goes on to be judged."""
         # The first window to come back is what says how long this wait
         # lasts, and it says it once. Re-derived on every pass it would be a
@@ -476,17 +463,27 @@ class _Watching:
         # page carries then is a line per unanswered read, which is the same
         # thing this was there to prevent.
         #
-        # Held rather than said, and said before the first verdict read off
+        # Owed rather than said, and said before the first verdict read off
         # the minutes it names. The receipt and a window that never departed
         # settle this same pass on no minute at all, and announced before
         # them the page said "Waiting ... up to 104s" and gave the verdict
         # 44 ms later.
-        if self.incident_id is not None:
-            self.the_wait = AwaitingRecovery(
-                incident_id=self.incident_id,
-                from_minute=self.first_whole_minute,
-                seconds_allowed=(self.watch_until - self.arrived_at).total_seconds()
-            )
+        self.the_wait_is_owed = True
+
+    def say_the_wait(self) -> None:
+        """The line saying what is waited for and for how long, once
+        `watch_until` has been measured.
+
+        On a blind spot, for the minutes to be published again: said as a level
+        to come down from, it promised a reading nobody took."""
+        self.narrator.say(
+            AwaitingRecovery,
+            incident_id=self.narrator.incident_id,
+            from_minute=self.first_whole_minute,
+            seconds_allowed=(self.watch_until - self.arrived_at).total_seconds(),
+            until_read_again=self.the_sight_was_absent is True
+        )
+        self.the_wait_is_owed = False
 
     def judged_by_the_rule(self,
                            read_the_rule: Callable[[], AlertRuleStanding],
@@ -504,13 +501,13 @@ class _Watching:
             if not self.still_wanted():
                 return _ENDED_DURING_THE_WAIT
 
-            if self.incident_id is not None:
-                self.say(RetrievalUnanswered(
-                    incident_id=self.incident_id,
-                    what_was_asked="the alert rule that fired",
-                    because=said_in_its_words(rule_unanswered),
-                    minute=self.first_whole_minute
-                ))
+            self.narrator.say(
+                RetrievalUnanswered,
+                incident_id=self.narrator.incident_id,
+                what_was_asked="the alert rule that fired",
+                because=said_in_its_words(rule_unanswered),
+                minute=self.first_whole_minute
+            )
 
             # Never refuted on a failed read. An evaluation read before the
             # deadline could have confirmed the change, but one still firing
@@ -551,12 +548,7 @@ class _Watching:
                 reporting_lag_minutes=self.settings.metrics_reporting_lag_minutes
             )
 
-            if self.incident_id is not None:
-                self.say(AwaitingRecovery(
-                    incident_id=self.incident_id,
-                    from_minute=self.first_whole_minute,
-                    seconds_allowed=(self.watch_until - self.arrived_at).total_seconds()
-                ))
+            self.say_the_wait()
 
         self.the_rule_was_read = True
         # Only an evaluation whose whole range followed the change says
@@ -577,14 +569,14 @@ class _Watching:
             if resolved else None
         )
 
-        if self.incident_id is not None:
-            self.say(RecoveryChecked(
-                incident_id=self.incident_id,
-                minute=self.first_whole_minute,
-                recovered=resolved,
-                recovered_minute=came_back_at,
-                saw_no_minute=not followed_the_change
-            ))
+        self.narrator.say(
+            RecoveryChecked,
+            incident_id=self.narrator.incident_id,
+            minute=self.first_whole_minute,
+            recovered=resolved,
+            recovered_minute=came_back_at,
+            saw_no_minute=not followed_the_change
+        )
 
         if not self.still_wanted():
             return _ENDED_DURING_THE_WAIT
@@ -622,16 +614,10 @@ class _Watching:
             self.the_sight_was_absent = _nothing_was_seen_between(
                 buckets, self.onset, to_iso_minute(self.acted_from)
             )
-            # What the wait waits for, said once this is known and before the
-            # wait is: on a blind spot, for the minutes to be published again -
-            # said as a level to come down from, it promised a reading nobody
-            # took.
-            if self.the_wait is not None and self.the_sight_was_absent:
-                self.the_wait = self.the_wait.model_copy(update={"until_read_again": True})
 
         if self.the_sight_was_absent and has_a_reading_since(buckets, self.first_whole_minute):
-            if self.the_wait is not None:
-                self.say(self.the_wait)
+            if self.the_wait_is_owed:
+                self.say_the_wait()
 
             # The look that saw the rows back, said as every other look is: left
             # unsaid, the page went from "no new minute read yet" straight to the
@@ -639,15 +625,16 @@ class _Watching:
             # first row after the onset rather than by the minute the verdict is
             # read from - the rows returning is a fact about the service, and
             # where the action restored them that is the minute it fell inside.
-            if self.incident_id is not None and self.onset is not None:
-                self.say(RecoveryChecked(
-                    incident_id=self.incident_id,
+            if self.onset is not None:
+                self.narrator.say(
+                    RecoveryChecked,
+                    incident_id=self.narrator.incident_id,
                     minute=self.first_whole_minute,
                     recovered=True,
                     recovered_minute=min(bucket.bucket_id for bucket in buckets
                                          if bucket.bucket_id >= to_iso_minute(self.onset)),
                     read_again=True
-                ))
+                )
 
             # Confirmed whatever level the minutes came back at, since what was
             # mitigated was the blindness - but a departure among them is said
@@ -745,21 +732,20 @@ class _Watching:
             if recovered else None
         )
 
-        if self.the_wait is not None:
-            self.say(self.the_wait)
-            self.the_wait = None
+        if self.the_wait_is_owed:
+            self.say_the_wait()
 
-        if self.incident_id is not None:
-            self.say(RecoveryChecked(
-                incident_id=self.incident_id,
-                minute=self.first_whole_minute,
-                recovered=recovered,
-                recovered_minute=came_back_at,
-                # Not recovered, and not still failing either: nothing since the
-                # change has been read to say which.
-                saw_no_minute=not any(bucket.bucket_id >= self.first_whole_minute
-                                      for bucket in buckets)
-            ))
+        self.narrator.say(
+            RecoveryChecked,
+            incident_id=self.narrator.incident_id,
+            minute=self.first_whole_minute,
+            recovered=recovered,
+            recovered_minute=came_back_at,
+            # Not recovered, and not still failing either: nothing since the
+            # change has been read to say which.
+            saw_no_minute=not any(bucket.bucket_id >= self.first_whole_minute
+                                  for bucket in buckets)
+        )
 
         # Asked before the recovery is acted on, and it outranks it: an incident
         # somebody withdrew is over whichever way this minute reads, and

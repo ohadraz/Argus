@@ -51,6 +51,7 @@ from mitigation import (
     AttemptFor,
     AttemptLedger,
     ChangeMade,
+    IncidentWaitedOn,
     NobodyCanSay,
     Performed,
     Reached,
@@ -2671,21 +2672,26 @@ def test_a_change_told_as_made_is_checked_and_watched_acting_for_its_own_row(
 def test_a_change_told_as_made_is_watched_for_its_own_incident_and_owes_its_put_back_there(
     stand_ins: _StandInsWith,
     ledger: MagicMock,
-    estate: Resuming
+    estate: Resuming,
+    still_wanted: MagicMock
 ) -> None:
     # The watch is handed what the live attempt hands it - the incident, the
-    # moments it began, the rule that paged - and a refutation it reaches is
-    # put on this claim as owed back before it is put back.
+    # question of whether anybody still wants it, the moments it began, the rule
+    # that paged - and a refutation it reaches is put on this claim as owed back
+    # before it is put back.
     some_rule = "some-rule"
 
     def the_watch_was_handed_its_incident(dont_care_answer: AttemptAnswer) -> bool:
         handed = mocked(estate.watch).call_args.kwargs
         handed["put_back_owed"](SOME_FINDING)
-        wanted = {"incident_id": an_attempt.incident_id,
-                  "onset": an_attempt.alert.stated_onset,
-                  "incident_began": the_minute_stated(SOME_RECENT_ONSET),
-                  "rule": some_rule}
-        got = {name: handed.get(name) for name in wanted}
+        wanted = IncidentWaitedOn(
+            incident_id=an_attempt.incident_id,
+            still_wanted=still_wanted,
+            onset=an_attempt.alert.stated_onset,
+            incident_began=the_minute_stated(SOME_RECENT_ONSET),
+            rule=some_rule
+        )
+        got = handed.get("waiting_on")
         owed = [(call.args, call.kwargs) for call in ledger.owe_a_put_back.call_args_list]
         flattened = [tuple(args) + tuple(keywords.values()) for args, keywords in owed]
 

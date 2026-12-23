@@ -496,7 +496,7 @@ def _the_change_watched(attempt: AttemptFor,
         attempt.action,
         performed_as_recorded(attempt.action, descriptor),
         acted_from=acted_from,
-        **what_the_wait_is_handed(attempt, resumption.still_wanted, resumption.publisher),
+        waiting_on=what_the_wait_is_handed(attempt, resumption.still_wanted),
         put_back_owed=partial(
             the_put_back_is_owed,
             resumption.ledger,

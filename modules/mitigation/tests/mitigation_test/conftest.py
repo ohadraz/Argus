@@ -11,7 +11,7 @@ from typing import cast
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from core.still_wanted import wanted_throughout
+from core.still_wanted import StillWanted
 from mitigation import AttemptLedger, Resuming, ports
 from mitigation_contract import Claimed
 
@@ -47,7 +47,7 @@ def acting_for() -> Acting:
 def still_wanted() -> MagicMock:
     """The walk's question, bound to its incident: wanted, until a case says a
     person ended it."""
-    wanted = cast(MagicMock, create_autospec(wanted_throughout))
+    wanted = cast(MagicMock, create_autospec(StillWanted, instance=True))
     wanted.return_value = True
 
     return wanted

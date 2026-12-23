@@ -39,6 +39,7 @@ from mitigation_contract import (
 from mitigation.attempt_ledger import AttemptLedger
 from mitigation.autonomy import Admitted
 from mitigation.ports import ActingFor, Resuming, TakeAction
+from mitigation.trying import IncidentWaitedOn
 
 logger = logging.getLogger(__name__)
 
@@ -130,8 +131,7 @@ def taken(attempt: AttemptFor,
         plan=planned,
         acted_from=acted_from,
         replay=collaborators.replay,
-        **what_the_wait_is_handed(attempt, collaborators.still_wanted,
-                                  collaborators.publisher),
+        waiting_on=what_the_wait_is_handed(attempt, collaborators.still_wanted),
         change_made=partial(
             the_change_was_made,
             collaborators.ledger,
@@ -154,39 +154,37 @@ def taken(attempt: AttemptFor,
 
 
 def what_the_wait_is_handed(attempt: AttemptFor,
-                            still_wanted: StillWanted,
-                            publisher: Publisher) -> dict[str, Any]:
+                            still_wanted: StillWanted) -> IncidentWaitedOn:
     """What the verification wait is handed of the incident, whoever made the
     change it waits on.
 
-    The incident and the publisher travel with the action, so the verification
-    wait - the longest silence in an incident - is narrated from inside
-    Mitigation, where the looking actually happens. So does the question of
-    whether anybody still wants it: that wait is the one stretch long enough
-    for somebody to give up on it, and the only place in the walk where a
-    withdrawal is noticed anywhere but a step's boundary. The minute the alert
-    dated the incident to travels with them, because the wait has one more
-    question to answer than a level: whether any of this incident's own
-    minutes were ever published. Read off the alert rather than derived here,
-    since the alert is the only thing that ever states one.
+    The incident travels with the action, so the verification wait - the
+    longest silence in an incident - is narrated from inside Mitigation, where
+    the looking actually happens. So does the question of whether anybody still
+    wants it: that wait is the one stretch long enough for somebody to give up
+    on it, and the only place in the walk where a withdrawal is noticed anywhere
+    but a step's boundary. The minute the alert dated the incident to travels
+    with them, because the wait has one more question to answer than a level:
+    whether any of this incident's own minutes were ever published. Read off the
+    alert rather than derived here, since the alert is the only thing that ever
+    states one.
     """
-    return {
-        "still_wanted": still_wanted,
-        "incident_id": attempt.incident_id,
-        "publisher": publisher,
-        "onset": attempt.alert.stated_onset,
+    return IncidentWaitedOn(
+        incident_id=attempt.incident_id,
+        still_wanted=still_wanted,
+        onset=attempt.alert.stated_onset,
         # The minute the investigation dated the incident from, so the
         # recovery is never dated before it.
-        "incident_began": attempt.incident_began,
+        incident_began=attempt.incident_began,
         # The rule that paged, where the alert is about a series - the action
         # is judged by whether it stops firing. A finding's check runs on its
         # own schedule, so it keeps the confirmation it has.
-        "rule": (
+        rule=(
             attempt.alert.rule
             if attempt.alert.claim is AlarmClaim.A_SERIES_CONDITION
             else None
         )
-    }
+    )
 
 
 def nobody_can_say_whether_it_was_carried_out(attempt: AttemptFor,
@@ -372,9 +370,9 @@ def whose_dependency_was_acted_on(action: Action,
     in a register that an account of the incident cannot reach.
 
     Said here because this is the only party holding both halves. The agent
-    that takes the action is not incident-scoped, and whatever renders the
-    account is given events rather than the incident, so neither of them can
-    compare the address against the service the alert named.
+    that takes the action is not told which service alerted, and whatever
+    renders the account is given events rather than the incident, so neither of
+    them can compare the address against the service the alert named.
 
     It does not consult the register. What put this action past the gate is
     already the register's answer, and asking a second time would be a second
@@ -421,10 +419,9 @@ def the_change_was_made(ledger: AttemptLedger,
 
     Announced here and nowhere earlier: before the write, an attempt the
     platform refused was told as done. Published from the attempt rather than
-    from inside the agent that takes the action, which is not incident-scoped:
-    neither `take_action` nor `Action` carries an incident, and threading one
-    through an agent purely so it can narrate would put a field in the domain
-    for the account's benefit.
+    from inside the agent that takes the action: the line names the candidate
+    and the service that alerted, and the agent is handed neither - only what
+    its wait needs of the incident (`IncidentWaitedOn`).
     """
     try:
         # The attempt's own moment for the change, read for the row just before

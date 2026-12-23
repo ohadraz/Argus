@@ -2,7 +2,7 @@
 (spec §7.3).
 
 The mutating half of the Mitigator. `actions.py` decides what to do without
-touching anything; this performs it, hands the verification wait to
+touching anything; `Mitigator` performs it, hands the verification wait to
 `watching.py`, and puts the change back where the wait refutes the hypothesis
 it was taken on.
 """
@@ -19,11 +19,12 @@ from typing import Any, Protocol, TypeIs, assert_never
 from anomaly import AnomalyThresholds
 from core import said_in_its_words, sleep_on_the_clock, utc_now
 from core.replay import Replay, receipted
-from core.still_wanted import StillWanted, wanted_throughout
+from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket
-from incident_events import Publisher, nobody
+from incident_events import Narrator, Publisher
 from mitigation_contract import (
     ActionType,
+    ChangeFound,
     ChangeRefusalKind,
     ChangeRefused,
     Made,
@@ -49,6 +50,7 @@ from mitigation.kinds import (
     kind_of,
     kind_planning,
     kind_undoing,
+    still_argus_s,
 )
 from mitigation.receipting import (
     ALERT_RULE_TOOL,
@@ -65,13 +67,11 @@ from mitigation.tools import (
     PerformingWrites,
     RuleReader,
     Sleeper,
-    nothing_to_wait_for,
 )
 from mitigation.watching import Settled, what_watching_the_service_settled
 
-__all__ = ["ChangeMade", "NobodyCanSay", "PutBackOwed", "UndoChange", "WatchTheService",
-           "plan_action", "settle_the_refutation", "stopped_before_it_was_taken",
-           "take_action", "watch_what_was_performed", "whether_it_was_made"]
+__all__ = ["ChangeMade", "IncidentWaitedOn", "Mitigator", "NobodyCanSay", "PutBackOwed",
+           "UndoChange", "WatchTheService", "stopped_before_it_was_taken"]
 
 # Told that the action's change was made, with what the tier said would put it
 # back - `None` for a change that leaves nothing to restore. Called once, the
@@ -108,17 +108,17 @@ class UndoChange(Protocol):
                  undo_descriptor: UndoDescriptor,
                  /,
                  *,
-                 replay: Replay | None = None) -> UndoAttempt:
+                 replay: Replay) -> UndoAttempt:
         ...
 
-    # The descriptor and, where there are any, the incident's receipts - which
-    # are the incident's, so no binding made once for the process can carry
-    # them. Nothing else. Whoever supplies the undo binds every
-    # collaborator into it - the provider check, because that check needs the
-    # configuration this module is handed rather than the one it used to read,
-    # and the writes, because a rollback's undo needs one this module has no
-    # business holding and a caller passing only the flag setter would bind an
-    # undo that works for one kind of change and raises on the other.
+    # The descriptor and the incident's receipts - which are the incident's, so
+    # no binding made once for the process can carry them. Nothing else. Whoever
+    # supplies the undo binds every collaborator into it - the provider check,
+    # because that check needs the configuration this module is handed rather
+    # than the one it used to read, and the writes, because a rollback's undo
+    # needs one this module has no business holding and a caller passing only
+    # the flag setter would bind an undo that works for one kind of change and
+    # raises on the other.
     #
     # It is also what lets one binding serve both callers. A withdrawal puts
     # back every change an incident made and holds no setter of its own, so a
@@ -131,9 +131,9 @@ class WatchTheService(Protocol):
     and why - `what_watching_the_service_settled`, which is the one there is.
 
     Declared here for `UndoChange`'s reason: it is what taking an action needs,
-    and a test supplying its own says so in a type. Every argument is required
-    here, though the watch defaults some, because this module always has an
-    answer for each and a seam that let one be left out would let it be lost.
+    and a test supplying its own says so in a type. Every argument is required,
+    because the Mitigator always has an answer for each and a seam that let one
+    be left out would let it be lost.
     """
 
     def __call__(self,
@@ -148,459 +148,46 @@ class WatchTheService(Protocol):
                  thresholds: AnomalyThresholds,
                  action_type: ActionType,
                  acted_from: datetime,
-                 incident_id: str | None,
-                 publisher: Publisher,
+                 narrator: Narrator,
                  onset: datetime | None,
                  read_the_rule: Callable[[], AlertRuleStanding] | None,
                  incident_began: str | None) -> Settled:
         ...
 
 
-def _nobody_told(undo_descriptor: UndoDescriptor | None) -> None:
-    """A change made with nobody to tell, for a caller recording nothing."""
+@dataclass(frozen=True, kw_only=True)
+class IncidentWaitedOn:
+    """What the verification wait knows of the incident whose change it waits
+    on, whoever made the change.
 
+    Nothing here is defaulted: `None` is an answer about the incident, so it is
+    said by whoever knows the incident and never by leaving a field out.
 
-def _nobody_owed(because: str) -> None:
-    """A put-back owed with nobody to tell, for a caller recording nothing."""
+    `still_wanted` is the walk's question already bound to the incident, and is
+    how the wait hears that somebody stopped the walk.
 
+    `onset` is the minute the *alert* stated, and is `None` for every incident
+    whose onset was measured. It answers whether the incident's own minutes were
+    ever published: one whose minutes were not is judged by whether readings
+    come back rather than by whether a level does.
 
-def take_action(admitted: Admitted[Action],
-                settings: MitigationSettings,
-                thresholds: AnomalyThresholds,
-                fetch_metrics: MetricsFetcher,
-                now: Clock = utc_now,
-                sleep: Sleeper = sleep_on_the_clock,
-                still_wanted: StillWanted = wanted_throughout,
-                arrivals: ArrivalFor = nothing_to_wait_for,
-                incident_id: str | None = None,
-                publisher: Publisher = nobody,
-                *,
-                onset: datetime | None = None,
-                incident_began: str | None = None,
-                rule: str | None = None,
-                read_rule: RuleReader | None = None,
-                plan: Planned[Any] | None,
-                acted_from: datetime,
-                writes: PerformingWrites,
-                undo: UndoChange,
-                change_made: ChangeMade = _nobody_told,
-                put_back_owed: PutBackOwed = _nobody_owed,
-                kinds: KindOf = kind_of,
-                undoing_kinds: UndoingKindOf = kind_undoing,
-                watch: WatchTheService = what_watching_the_service_settled,
-                replay: Replay | None = None) -> Outcome:
-    """Performs the admitted action and answers with what the service then did
-    (spec §7.3).
+    `incident_began` is the minute the investigation dated the incident from,
+    and is what the recovery is dated after - not to be confused with `onset`.
+    A recovery found by re-reading where the incident began from the window
+    being polled can be the end of an earlier episode of a service that flaps,
+    which would date this incident's end before its start.
 
-    `admitted` rather than an action, and that is the whole of §13's gate as far
-    as this function is concerned. Only `mitigation.autonomy.admit` builds one, so an
-    action reaching the write here was put to the declared set and to the
-    estate's register first - by whoever called, however they came to call. A
-    bare `Action` does not type-check, and an `Admitted` nobody admitted cannot
-    be built.
-
-    `rule` is the alert rule that paged, where the alert is about a series and
-    named one, and `read_rule` is how its standing is read. Given both, the
-    verdict is the rule's: it defines what is acceptable for the service, so the
-    action holds when the rule stops firing and fails when it is still firing
-    at the deadline the rule itself sets. The metrics are then read only to date
-    the recovery. Without them the levels decide.
-
-    Four things happen in order, and the order is the point. The action is
-    performed, which is the only moment production state changes. The change is
-    waited for, because a platform that has accepted one is not a service that is
-    serving it. The service is then re-read until a minute that began *after* the
-    change was in force can be judged - the newest bucket covers the minute in
-    progress, aggregated over seconds that are mostly pre-change, so a verdict
-    read off it describes the incident rather than the mitigation. And a refuted
-    action is put back, where there is anything to put back.
-
-    Which action is performed is the only thing that differs between kinds. The
-    waiting and the judging are identical, and deliberately so: a restart and a
-    flag revert are answered by the same question - did the service leave the
-    incident's level - asked of the same numbers by the same rule.
-
-    The verdict rests on the same departure rule that located the onset, so
-    Mitigation and the Investigator cannot disagree about whether a given
-    minute was healthy - two parts of Argus that could would be two incidents.
-
-    An action that could not be taken at all is never `REFUTED`: nothing was
-    changed, so there is nothing to judge and nothing to undo, and a verdict here
-    would describe an experiment that never ran. Which of the other two it is
-    depends on *why* it could not be taken, and the difference decides whether the
-    walk goes on. A tier that could not be reached, or that refused after it had
-    already changed something, is `ESCALATED` - nobody can say what state
-    production is in. A tier that answered and said the action has nowhere left to
-    go is `NOT_ATTEMPTED`, and the walk moves to its next candidate: a bound Argus
-    holds is not a reason to wake somebody.
-
-    A write sent and never answered, which the transport would not ask again
-    (`OutcomeUnknown`), is none of these: nothing can say whether the change
-    was made, and every verdict says something about it. It is raised, before
-    anything is told as made, for the walk to record that nobody can say.
-
-    `incident_began` is the minute the investigation dated the incident from, and
-    is what the recovery is dated after - not to be confused with `onset`, which
-    is a minute the *alert* stated and answers whether the incident's minutes
-    were ever published. A recovery found by re-reading where the incident began
-    from the window being polled can be the end of an earlier episode of a
-    service that flaps, which would date this incident's end before its start.
-
-    `incident_id` is optional because an `Action` is not incident-scoped and
-    neither is this call - a caller with no incident to attribute the wait to
-    narrates nothing, which is better than an event hung on an incident that
-    was invented to hold it.
-
-    `writes` are the writes that *perform* an action, one per kind, and `undo` is
-    what puts one back. Two collaborations rather than one list, because they
-    happen at different moments and because the alternative grew by a parameter
-    per action kind: the restorers and the check that guards them live on
-    `PuttingBack`, which `putting_back_over` builds and `an_undo_over` binds into
-    `undo_change`.
-
-    `undo` is required. It used to be optional, composed here from a flag setter
-    and a restorer when a caller supplied none - and no caller ever did: the
-    Orchestrator has always passed the binding its withdrawal path shares. What
-    the default bought was three parameters on this signature that production
-    never read, and a second assembly of an undo for a test to exercise instead
-    of the one that runs.
-
-    Asked once more whether anybody still wants it, immediately before the
-    write. The walk asked before its step began, and between that and here sit
-    a claim, two publishes and on a resumed run a provider read - long enough
-    for a person to have said stop. Applying it anyway would change the world
-    after they did, and leave behind something for the withdrawal to put back.
-
-    `change_made` is told once the write has landed, before the wait, with the
-    descriptor the tier returned. Never on any of the four ways an attempt ends
-    before its write: nothing was made, and told otherwise a caller records a
-    candidate as tried that never was. What a caller does with it is the
-    caller's - this does not guard it, since whether a failure to record may
-    be survived is the recorder's judgement and not the Mitigator's.
-
-    `put_back_owed` is told once the wait has refuted a change that left
-    something to put back, with what the wait found, before the put-back - see
-    `watch_what_was_performed`, which is this from the moment the write landed.
-    Unguarded for `change_made`'s reason.
-
-    `plan` is the change `plan_action` worked out and the claim carries, which
-    the write compares the estate with before it changes anything - `None` for
-    an action with nothing to plan, a restart or a discard. Required, `None`
-    included, because an action taken on a plan nobody chose would be compared
-    against a state nothing wrote down. A write that finds somebody else has
-    changed the service since the plan escalates without a verdict: somebody is
-    acting on it now, and Argus hands it to a person rather than act beside
-    them. Where this claim's own change had landed before they did - an earlier
-    asking whose answer was lost - it was performed, and is told as made, but
-    neither watched nor put back: what the service does now is no longer
-    Argus's change alone to answer for.
-
-    `acted_from` is when the action's claim was written - after the plan's read
-    and before the write, so the latest moment known to come before the write
-    was sent, on the walk's own clock as the arrival and the deadlines are - and
-    is where the minutes asked whether the incident was ever watched end. Not the
-    moment the write answered: the call can straddle a minute, and a service
-    that restores its rows from its own minute of the change would have them
-    counted as before it. Required, because a caller that forgot it would have
-    the answer's moment stand in for it, and a blind spot refuted by the very
-    rows it brought back.
-
-    `kinds` says which kind an action is, and so whose write performs it and
-    whose words describe it; `undoing_kinds` says the same of a change that was
-    put back, for the words that end the sentence. Both default to the one
-    answer production has, and are here so that a case can say what a kind did
-    without performing it.
-
-    `watch` is the verification wait, handed everything above that it reads.
-    It decides the verdict; this decides what follows from one.
-
-    `replay` is the receipts of the incident the action is taken for, where
-    there are any (spec §4 principle 6): every call the attempt makes - the
-    write, the reads the wait judges it on, and a put-back - keeps one there.
-    The bundles are bound once for the process, and only whoever takes the
-    action knows which incident it is for, so the receipts are handed in here
-    rather than bound with them.
+    `rule` is the alert rule that paged, for an alert about a series: the action
+    is judged by whether it stops firing. `None` leaves it to the judgement it
+    has without a rule - the levels, the readings returning, or the action's own
+    receipt - which is what a finding and an alert naming no rule get.
     """
-    # The type says so already; this says so to a caller nothing type-checked,
-    # before anything is written.
-    if not isinstance(admitted, Admitted):
-        raise TypeError("only an admitted action is taken - ask mitigation.autonomy.admit")
 
-    if replay is not None:
-        writes = receipted_writes(writes, replay)
-
-    action = admitted.action
-
-    if not still_wanted():
-        logger.info("action not taken, incident no longer wanted")
-
-        return stopped_before_it_was_taken()
-
-    kind = kinds(action)
-
-    try:
-        performed = kind.perform(action, plan, writes)
-    except OutcomeUnknown:
-        # Before the broad case, which would read it as a write that failed and
-        # so as nothing performed. Nothing can say whether the change was made,
-        # and every verdict says something about it: the walk is told, and
-        # records the claim as nobody can say.
-        raise
-    except Exception as error:
-        if _overtaken(error):
-            # Before the reading below, for the reason the exhausted action is
-            # asked after first there: this is a refusal too.
-            #
-            # Told as made where this claim's own change had landed, and only
-            # there - the tier says so outright rather than leaving it to be
-            # read off what it carries, since a suspension alone is not the
-            # change.
-            if error.performed:
-                change_made(error.undo_descriptor)
-
-            return _changed_since(error, kind.intent(action))
-
-        return _not_performed(error, kind.intent(action), action.action_type,
-                              could_have_written=True)
-
-    # Outside the `try` above, so a caller's failure to record is never read as
-    # the action's failure to happen - the change is made by now.
-    change_made(performed.undo_descriptor)
-
-    return watch_what_was_performed(
-        action, performed, settings, thresholds, fetch_metrics, now, sleep, still_wanted,
-        arrivals, incident_id, publisher, onset=onset, acted_from=acted_from,
-        incident_began=incident_began, rule=rule, read_rule=read_rule, undo=undo,
-        put_back_owed=put_back_owed, undoing_kinds=undoing_kinds, watch=watch, replay=replay
-    )
-
-
-def watch_what_was_performed(action: Action,
-                             performed: Performed,
-                             settings: MitigationSettings,
-                             thresholds: AnomalyThresholds,
-                             fetch_metrics: MetricsFetcher,
-                             now: Clock = utc_now,
-                             sleep: Sleeper = sleep_on_the_clock,
-                             still_wanted: StillWanted = wanted_throughout,
-                             arrivals: ArrivalFor = nothing_to_wait_for,
-                             incident_id: str | None = None,
-                             publisher: Publisher = nobody,
-                             *,
-                             onset: datetime | None = None,
-                             acted_from: datetime,
-                             incident_began: str | None = None,
-                             rule: str | None = None,
-                             read_rule: RuleReader | None = None,
-                             undo: UndoChange,
-                             put_back_owed: PutBackOwed = _nobody_owed,
-                             undoing_kinds: UndoingKindOf = kind_undoing,
-                             watch: WatchTheService = what_watching_the_service_settled,
-                             replay: Replay | None = None) -> Outcome:
-    """Watches a change already made, judges it, and puts it back where the
-    watch refutes it - `take_action` from the moment its write has landed.
-
-    Its own entry point because a change can be made by one walk and watched by
-    another: a walk resumed after the one that made it died holds the change,
-    and making it again would be a second write. Every parameter is
-    `take_action`'s, said there; `performed` is what the write produced.
-    `acted_from` matters most here: a resumed walk begins watching minutes after
-    the write, so the moment it begins is no date for the action at all.
-
-    A refutation that left something to put back is told to `put_back_owed`
-    with what the watch found, *before* anything else is done about it, so a
-    worker that dies putting it back leaves a record saying the change is owed
-    back and why. Then `settle_the_refutation` puts it back. A refutation that
-    left nothing to put back - a restart, a discard - owes nobody anything and
-    is said as such, with no question asked.
-
-    `replay` is the incident's receipts, where there are any: each read of the
-    service, of the rule and of the change's arrival keeps one there, and so
-    does a put-back.
-    """
-    if replay is not None:
-        fetch_metrics = receipted(replay, METRICS_SUMMARY_TOOL, fetch_metrics)
-        read_rule = (receipted(replay, ALERT_RULE_TOOL, read_rule, RULE_ARGUMENT)
-                     if read_rule is not None else None)
-
-    settled = watch(
-        # Read for the rule that paged, so the recovery is dated on its series.
-        partial(fetch_metrics, rule=rule), arrivals(action, replay=replay), now=now,
-        sleep=sleep, still_wanted=still_wanted, settings=settings, thresholds=thresholds,
-        action_type=action.action_type, acted_from=acted_from, incident_id=incident_id,
-        publisher=publisher, onset=onset,
-        read_the_rule=(
-            partial(read_rule, rule)
-            if rule is not None and read_rule is not None
-            else None
-        ),
-        incident_began=incident_began
-    )
-
-    verdict = settled.verdict
-
-    # Every verdict the watching reaches by name, so the put-back is reached by a
-    # refutation alone, and a verdict it reaches later is a type error here
-    # rather than a change put back on whatever it means.
-    match verdict:
-        case Verdict.CONFIRMED:
-            return Outcome(
-                verdict=Verdict.CONFIRMED,
-                left_behind_known=True,
-                because=settled.because,
-                # The reason the watching gave, rather than a sentence written
-                # here. One verdict is reached four ways that mean different
-                # things - a rule that stopped firing, a level that came down, a
-                # reading that returned, and an action that reported what it
-                # changed - and a detail hardcoding any one of them would say a
-                # service returned to a baseline it may never have left. That is
-                # also the whole of the record of *which* rule settled it: the
-                # sentence lands in `detail`, where every reader of the incident
-                # meets it.
-                detail=f"{performed.said} and {settled.because}",
-                undo_descriptor=performed.undo_descriptor
-            )
-
-        # Left where it is too, and for a reason of its own: nothing was
-        # measured, so there is nothing to act on. Putting the change back is
-        # what a refutation does, and doing it on no reading at all would
-        # reverse a mitigation that may well have worked - which is the shape
-        # this was actually seen in, a shop that had recovered while the tier
-        # that would have shown it was timing out. The undo goes with it,
-        # because what to do about a service nobody could read is a person's
-        # to decide.
-        case Verdict.ESCALATED:
-            return Outcome(
-                verdict=Verdict.ESCALATED,
-                left_behind_known=True,
-                detail=f"{performed.said}, and {settled.because}",
-                undo_descriptor=performed.undo_descriptor,
-                # Said rather than left to the verdict, which is the same word
-                # here as it is for a refutation whose undo failed. What reads
-                # this is the candidate's row: a hypothesis marked tested by a
-                # wait that took no reading is one a later incident is taught to
-                # try last.
-                judged=False
-            )
-
-        # Left where it is, carrying what would put it back. Undoing it here
-        # would be a second opinion about a decision the withdrawal makes once,
-        # for every action the incident took and only where nobody else has
-        # been in there since Argus wrote.
-        case Verdict.STOPPED:
-            return Outcome(
-                verdict=Verdict.STOPPED,
-                left_behind_known=True,
-                detail=f"{performed.said}, and {settled.because}",
-                undo_descriptor=performed.undo_descriptor,
-                # Nothing was judged here either, whatever the wait read before
-                # the stop, and saying so rather than leaving the walk to
-                # recognise the word is what lets one fact decide the
-                # candidate's row instead of a list of verdicts that has to be
-                # kept in step with this one.
-                judged=False
-            )
-
-        case Verdict.REFUTED:
-            # Told before anything is done about it, and before anybody is
-            # asked whether it is still wanted: a worker that dies from here on
-            # leaves a change owed back, said why, rather than one to watch
-            # again.
-            if performed.undo_descriptor is not None:
-                put_back_owed(settled.because)
-
-            return settle_the_refutation(action.action_type, performed,
-                                         settled.because, undo=undo,
-                                         still_wanted=still_wanted,
-                                         undoing_kinds=undoing_kinds,
-                                         replay=replay)
-
-        case _:
-            assert_never(verdict)
-
-
-def settle_the_refutation(action_type: ActionType,
-                          performed: Performed,
-                          because: str,
-                          *,
-                          undo: UndoChange,
-                          still_wanted: StillWanted = wanted_throughout,
-                          undoing_kinds: UndoingKindOf = kind_undoing,
-                          replay: Replay | None = None) -> Outcome:
-    """Puts back a change the watch refuted, and says what came of it - the
-    attempt from the moment its refutation was recorded as owed back.
-
-    Its own entry point because a walk resumed after the one that refuted the
-    change died holds a change already judged: it puts it back, and does not
-    watch it again. `because` is what the watch found, as the watch said it.
-
-    Asked once more whether anybody still wants it, immediately before the
-    put-back - it is a change to the world, and the walk asks before every
-    one. Where a person has ended the incident the verdict the watch reached
-    stands, refuted and judged, and nothing is put back: the outcome carries
-    the change so a withdrawal's unwinding puts it back, and says it was not.
-    A refutation with nothing to put back asks nothing, since nothing follows.
-
-    `replay` is the incident's receipts, where there are any, handed to the
-    undo so that each call the put-back makes keeps one there.
-    """
-    undo_descriptor = performed.undo_descriptor
-
-    if undo_descriptor is not None and not still_wanted():
-        logger.info("refuted change not put back, incident no longer wanted")
-
-        return Outcome(
-            verdict=Verdict.REFUTED,
-            left_behind_known=True,
-            because=because,
-            # No undo answered, so there is no subject of one to quote: the
-            # kind's words for the change already say what it was done to.
-            detail=f"{performed.said}, but {because}, and it {_NOT_PUT_BACK}",
-            undo_descriptor=undo_descriptor,
-            undone=None,
-            undone_detail=_NOT_PUT_BACK
-        )
-
-    return _undone(performed, undo, undoing_kinds, action_type, because, replay)
-
-
-def plan_action(action: Action,
-                *,
-                writes: PerformingWrites,
-                replay: Replay | None = None) -> Planned[Any] | Outcome | None:
-    """The change `action` will make, worked out by the write tier before the
-    action is claimed - or, where the tier refused to work it out, the outcome
-    the attempt comes to - or `None` for an action with nothing to plan.
-
-    Before the claim, so that the claim carries it from the moment it is
-    written: a resumed walk finding the claim compares the estate with the plan,
-    and a plan made after the claim leaves a claim with nothing to compare for
-    exactly the stretch it is likeliest to be resumed in. A plan changes
-    nothing, and nothing here works it out: what the tier answers is what the
-    claim records and what the write is handed back.
-
-    A refusal is answered as the outcome of the attempt rather than raised,
-    because the refusals that used to come from the write - an action already
-    spent, a platform not answering - come from the plan now, and the walk
-    records the attempt with them exactly as it did. Whatever stopped a plan, it
-    left nothing behind, so the outcome says what it left is known.
-
-    `replay` is the incident's receipts, where there are any: the plan's read
-    keeps one there.
-    """
-    if replay is not None:
-        writes = receipted_writes(writes, replay)
-
-    kind = kind_planning(action)
-
-    if kind is None:
-        return None
-
-    try:
-        return kind.plan(action, writes)
-    except Exception as error:
-        return _not_performed(error, kind_of(action).intent(action), action.action_type,
-                              could_have_written=False)
+    incident_id: str
+    still_wanted: StillWanted
+    onset: datetime | None
+    incident_began: str | None
+    rule: str | None
 
 
 @dataclass(frozen=True)
@@ -620,61 +207,477 @@ class NobodyCanSay:
     left_behind: UndoDescriptor | None = None
 
 
-def whether_it_was_made(action: Action,
-                        planned: Planned[Any],
-                        *,
-                        writes: PerformingWrites,
-                        change_made: ChangeMade = _nobody_told,
-                        undoing_kinds: UndoingKindOf = kind_undoing,
-                        replay: Replay | None = None
-                        ) -> Made[Any] | NotMade[Any] | Outcome | NobodyCanSay:
-    """Whether the claim's change on `planned` was made, for a walk resumed
-    after the worker that claimed it died - the first question it asks of a
-    claimed row, before anything else, so a change found made is never
-    recorded as one not taken.
+@dataclass(frozen=True, kw_only=True)
+class Mitigator:
+    """What takes an action and acts on what the service then did - built once,
+    by the worker's root, from everything it needs, and asked with an incident.
 
-    Made, with when, and not made, with what of the claim's is out there all
-    the same, are the tier's answers, and are answered as they came: the walk
-    records one as made and carries on, and takes the action on the other as a
-    live walk would. Neither is told to `change_made` - a made answer is the
-    walk's to record from the answer itself, and told here too it would be
-    recorded twice.
+    Built once so that what taking an action and watching a change an earlier
+    worker made both need is bound in one place, and required so that a binding
+    left out is a type error at the root's own line rather than a collaborator
+    that does nothing. What is known of the incident is no field here: it comes
+    with each call, as `IncidentWaitedOn` and the incident's receipts.
 
-    Somebody's change since the plan is the write's own refusal, since the read
-    is the write's rule without the write, and is answered as `take_action`
-    answers it - the same outcome, and the change told as made where this
-    claim's own change had landed. Anything else the read raised is nobody can
-    say, in the tier's own words, carrying what the refusal said it left - a
-    suspension of the claim's a refusal found standing - and whether that is
-    the whole of it is not read: a read that could not tell whether the change
-    was made has not said it was not. A lost run raises. Writes nothing.
+    `read_rule` is how the standing of the rule that paged is read. An incident
+    that names one is judged by it: the rule defines what is acceptable for the
+    service, so the action holds when the rule stops firing and fails when it is
+    still firing at the deadline the rule itself sets. The metrics are then read
+    only to date the recovery. Without a rule the levels decide.
 
-    `replay` is the incident's receipts, where there are any: the read keeps
-    one there.
+    `arrivals` is the choosing of which arrival to wait for, per action.
+
+    `writes` are the writes that *perform* an action, one per kind, with the
+    plans they are written from, and `undo` is what puts one back. Two
+    collaborations rather than one list, because they happen at different
+    moments and because the alternative grew by a parameter per action kind: the
+    restorers and the check that guards them live on `PuttingBack`, which
+    `putting_back_over` builds and `an_undo_over` binds into `undo_change`.
+
+    `publisher` is where the wait is narrated: the process's, one for every
+    incident.
+
+    `kinds` says which kind an action is, and so whose write performs it and
+    whose words describe it; `undoing_kinds` says the same of a change already
+    made - whether it was, whether it still stands, and the words that end the
+    sentence for one put back. Both default to the one answer production has,
+    and are here so that a case can say what a kind did without performing it.
+
+    `watch_the_service` is the verification wait, handed everything of the above
+    that it reads. It decides the verdict; this decides what follows from one.
+
+    Every method takes `replay`, the receipts of the incident it is asked for
+    (spec §4 principle 6): every call it makes out of the process keeps one
+    there. The bundles are bound once for the process, and only whoever asks
+    knows which incident it is for, so the receipts are handed in with the call
+    rather than bound with them.
     """
-    if replay is not None:
-        writes = receipted_writes(writes, replay)
 
-    try:
-        return undoing_kinds(planned.descriptor).whether_it_was_made(action, planned, writes)
-    except Exception as error:
-        if _overtaken(error):
-            if error.performed:
-                change_made(error.undo_descriptor)
+    settings: MitigationSettings
+    thresholds: AnomalyThresholds
+    fetch_metrics: MetricsFetcher
+    read_rule: RuleReader
+    arrivals: ArrivalFor
+    writes: PerformingWrites
+    undo: UndoChange
+    publisher: Publisher
+    now: Clock = utc_now
+    sleep: Sleeper = sleep_on_the_clock
+    kinds: KindOf = kind_of
+    undoing_kinds: UndoingKindOf = kind_undoing
+    watch_the_service: WatchTheService = what_watching_the_service_settled
 
-            return _changed_since(error, kind_of(action).intent(action))
+    def take(self,
+             admitted: Admitted[Action],
+             /,
+             *,
+             plan: Planned[Any] | None,
+             acted_from: datetime,
+             waiting_on: IncidentWaitedOn,
+             change_made: ChangeMade,
+             put_back_owed: PutBackOwed,
+             replay: Replay) -> Outcome:
+        """Performs the admitted action and answers with what the service then
+        did (spec §7.3).
 
-        # Every way the read can fail to answer means the same thing to the
-        # walk: nobody can say. Narrowing this to the transport's own exception
-        # would let a change in the client's vocabulary turn "could not ask" into
-        # a crash inside a resumed walk.
-        logger.warning("whether a claim's change was made could not be read", exc_info=error,
-                       extra={"action_type": action.action_type})
+        `admitted` rather than an action, and that is the whole of §13's gate as
+        far as this method is concerned. Only `mitigation.autonomy.admit` builds
+        one, so an action reaching the write here was put to the declared set and
+        to the estate's register first - by whoever called, however they came to
+        call. A bare `Action` does not type-check, and an `Admitted` nobody
+        admitted cannot be built.
 
-        return NobodyCanSay(
-            because=said_in_its_words(error),
-            left_behind=error.undo_descriptor if isinstance(error, ChangeRefused) else None
+        Four things happen in order, and the order is the point. The action is
+        performed, which is the only moment production state changes. The change
+        is waited for, because a platform that has accepted one is not a service
+        that is serving it. The service is then re-read until a minute that began
+        *after* the change was in force can be judged - the newest bucket covers
+        the minute in progress, aggregated over seconds that are mostly
+        pre-change, so a verdict read off it describes the incident rather than
+        the mitigation. And a refuted action is put back, where there is anything
+        to put back.
+
+        Which action is performed is the only thing that differs between kinds.
+        The waiting and the judging are identical, and deliberately so: a restart
+        and a flag revert are answered by the same question - did the service
+        leave the incident's level - asked of the same numbers by the same rule.
+
+        The verdict rests on the same departure rule that located the onset, so
+        Mitigation and the Investigator cannot disagree about whether a given
+        minute was healthy - two parts of Argus that could would be two
+        incidents.
+
+        An action that could not be taken at all is never `REFUTED`: nothing was
+        changed, so there is nothing to judge and nothing to undo, and a verdict
+        here would describe an experiment that never ran. Which of the other two
+        it is depends on *why* it could not be taken, and the difference decides
+        whether the walk goes on. A tier that could not be reached, or that
+        refused after it had already changed something, is `ESCALATED` - nobody
+        can say what state production is in. A tier that answered and said the
+        action has nowhere left to go is `NOT_ATTEMPTED`, and the walk moves to
+        its next candidate: a bound Argus holds is not a reason to wake somebody.
+
+        A write sent and never answered, which the transport would not ask again
+        (`OutcomeUnknown`), is none of these: nothing can say whether the change
+        was made, and every verdict says something about it. It is raised, before
+        anything is told as made, for the walk to record that nobody can say.
+
+        Asked once more whether anybody still wants it, immediately before the
+        write. The walk asked before its step began, and between that and here
+        sit a claim, two publishes and on a resumed run a provider read - long
+        enough for a person to have said stop. Applying it anyway would change
+        the world after they did, and leave behind something for the withdrawal
+        to put back.
+
+        `change_made` is told once the write has landed, before the wait, with
+        the descriptor the tier returned. Never on any of the four ways an
+        attempt ends before its write: nothing was made, and told otherwise a
+        caller records a candidate as tried that never was. What a caller does
+        with it is the caller's - this does not guard it, since whether a failure
+        to record may be survived is the recorder's judgement and not the
+        Mitigator's.
+
+        `put_back_owed` is told once the wait has refuted a change that left
+        something to put back, with what the wait found, before the put-back -
+        see `watch`, which is this from the moment the write landed. Unguarded
+        for `change_made`'s reason.
+
+        `plan` is the change the method of that name worked out and the claim
+        carries, which the write compares the estate with before it changes
+        anything - `None` for an action with nothing to plan, a restart or a
+        discard. Required, `None` included, because an action taken on a plan
+        nobody chose would be compared against a state nothing wrote down. A
+        write that finds somebody else has changed the service since the plan
+        escalates without a verdict: somebody is acting on it now, and Argus
+        hands it to a person rather than act beside them. Where this claim's own
+        change had landed before they did - an earlier asking whose answer was
+        lost - it was performed, and is told as made, but neither watched nor put
+        back: what the service does now is no longer Argus's change alone to
+        answer for.
+
+        `acted_from` is when the action's claim was written - after the plan's
+        read and before the write, so the latest moment known to come before the
+        write was sent, on the walk's own clock as the arrival and the deadlines
+        are - and is where the minutes asked whether the incident was ever
+        watched end. Not the moment the write answered: the call can straddle a
+        minute, and a service that restores its rows from its own minute of the
+        change would have them counted as before it. Required, because a caller
+        that forgot it would have the answer's moment stand in for it, and a
+        blind spot refuted by the very rows it brought back.
+        """
+        # The type says so already; this says so to a caller nothing type-checked,
+        # before anything is written.
+        if not isinstance(admitted, Admitted):
+            raise TypeError("only an admitted action is taken - ask mitigation.autonomy.admit")
+
+        writes = receipted_writes(self.writes, replay)
+        action = admitted.action
+
+        if not waiting_on.still_wanted():
+            logger.info("action not taken, incident no longer wanted")
+
+            return stopped_before_it_was_taken()
+
+        kind = self.kinds(action)
+
+        try:
+            performed = kind.perform(action, plan, writes)
+        except OutcomeUnknown:
+            # Before the broad case, which would read it as a write that failed and
+            # so as nothing performed. Nothing can say whether the change was made,
+            # and every verdict says something about it: the walk is told, and
+            # records the claim as nobody can say.
+            raise
+        except Exception as error:
+            if _overtaken(error):
+                # Before the reading below, for the reason the exhausted action is
+                # asked after first there: this is a refusal too.
+                #
+                # Told as made where this claim's own change had landed, and only
+                # there - the tier says so outright rather than leaving it to be
+                # read off what it carries, since a suspension alone is not the
+                # change.
+                if error.performed:
+                    change_made(error.undo_descriptor)
+
+                return _changed_since(error, kind.intent(action))
+
+            return _not_performed(error, kind.intent(action), action.action_type,
+                                  could_have_written=True)
+
+        # Outside the `try` above, so a caller's failure to record is never read as
+        # the action's failure to happen - the change is made by now.
+        change_made(performed.undo_descriptor)
+
+        return self.watch(action, performed, acted_from=acted_from, waiting_on=waiting_on,
+                          put_back_owed=put_back_owed, replay=replay)
+
+    def plan(self,
+             action: Action,
+             /,
+             *,
+             replay: Replay) -> Planned[Any] | Outcome | None:
+        """The change `action` will make, worked out by the write tier before the
+        action is claimed - or, where the tier refused to work it out, the outcome
+        the attempt comes to - or `None` for an action with nothing to plan.
+
+        Before the claim, so that the claim carries it from the moment it is
+        written: a resumed walk finding the claim compares the estate with the
+        plan, and a plan made after the claim leaves a claim with nothing to
+        compare for exactly the stretch it is likeliest to be resumed in. A plan
+        changes nothing, and nothing here works it out: what the tier answers is
+        what the claim records and what the write is handed back.
+
+        A refusal is answered as the outcome of the attempt rather than raised,
+        because the refusals that used to come from the write - an action already
+        spent, a platform not answering - come from the plan now, and the walk
+        records the attempt with them exactly as it did. Whatever stopped a plan,
+        it left nothing behind, so the outcome says what it left is known.
+        """
+        kind = kind_planning(action)
+
+        if kind is None:
+            return None
+
+        writes = receipted_writes(self.writes, replay)
+
+        try:
+            return kind.plan(action, writes)
+        except Exception as error:
+            return _not_performed(error, self.kinds(action).intent(action),
+                                  action.action_type, could_have_written=False)
+
+    def watch(self,
+              action: Action,
+              performed: Performed,
+              /,
+              *,
+              acted_from: datetime,
+              waiting_on: IncidentWaitedOn,
+              put_back_owed: PutBackOwed,
+              replay: Replay) -> Outcome:
+        """Watches a change already made, judges it, and puts it back where the
+        watch refutes it - `take` from the moment its write has landed.
+
+        Its own entry point because a change can be made by one walk and watched
+        by another: a walk resumed after the one that made it died holds the
+        change, and making it again would be a second write. Every parameter is
+        `take`'s, said there; `performed` is what the write produced.
+        `acted_from` matters most here: a resumed walk begins watching minutes
+        after the write, so the moment it begins is no date for the action at
+        all.
+
+        A refutation that left something to put back is told to `put_back_owed`
+        with what the watch found, *before* anything else is done about it, so a
+        worker that dies putting it back leaves a record saying the change is
+        owed back and why. Then `settle` puts it back. A refutation that left
+        nothing to put back - a restart, a discard - owes nobody anything and is
+        said as such, with no question asked.
+
+        The wait is handed a narrator rather than the incident and the publisher,
+        since it is told the incident only to say what it saw.
+        """
+        fetch_metrics = receipted(replay, METRICS_SUMMARY_TOOL, self.fetch_metrics)
+        read_rule = receipted(replay, ALERT_RULE_TOOL, self.read_rule, RULE_ARGUMENT)
+        rule = waiting_on.rule
+
+        settled = self.watch_the_service(
+            # Read for the rule that paged, so the recovery is dated on its series.
+            partial(fetch_metrics, rule=rule), self.arrivals(action, replay=replay),
+            now=self.now, sleep=self.sleep, still_wanted=waiting_on.still_wanted,
+            settings=self.settings, thresholds=self.thresholds,
+            action_type=action.action_type, acted_from=acted_from,
+            narrator=Narrator(waiting_on.incident_id, self.publisher),
+            onset=waiting_on.onset,
+            read_the_rule=partial(read_rule, rule) if rule is not None else None,
+            incident_began=waiting_on.incident_began
         )
+
+        verdict = settled.verdict
+
+        # Every verdict the watching reaches by name, so the put-back is reached by a
+        # refutation alone, and a verdict it reaches later is a type error here
+        # rather than a change put back on whatever it means.
+        match verdict:
+            case Verdict.CONFIRMED:
+                return Outcome(
+                    verdict=Verdict.CONFIRMED,
+                    left_behind_known=True,
+                    because=settled.because,
+                    # The reason the watching gave, rather than a sentence written
+                    # here. One verdict is reached four ways that mean different
+                    # things - a rule that stopped firing, a level that came down, a
+                    # reading that returned, and an action that reported what it
+                    # changed - and a detail hardcoding any one of them would say a
+                    # service returned to a baseline it may never have left. That is
+                    # also the whole of the record of *which* rule settled it: the
+                    # sentence lands in `detail`, where every reader of the incident
+                    # meets it.
+                    detail=f"{performed.said} and {settled.because}",
+                    undo_descriptor=performed.undo_descriptor
+                )
+
+            # Left where it is too, and for a reason of its own: nothing was
+            # measured, so there is nothing to act on. Putting the change back is
+            # what a refutation does, and doing it on no reading at all would
+            # reverse a mitigation that may well have worked - which is the shape
+            # this was actually seen in, a shop that had recovered while the tier
+            # that would have shown it was timing out. The undo goes with it,
+            # because what to do about a service nobody could read is a person's
+            # to decide.
+            case Verdict.ESCALATED:
+                return Outcome(
+                    verdict=Verdict.ESCALATED,
+                    left_behind_known=True,
+                    detail=f"{performed.said}, and {settled.because}",
+                    undo_descriptor=performed.undo_descriptor,
+                    # Said rather than left to the verdict, which is the same word
+                    # here as it is for a refutation whose undo failed. What reads
+                    # this is the candidate's row: a hypothesis marked tested by a
+                    # wait that took no reading is one a later incident is taught to
+                    # try last.
+                    judged=False
+                )
+
+            # Left where it is, carrying what would put it back. Undoing it here
+            # would be a second opinion about a decision the withdrawal makes once,
+            # for every action the incident took and only where nobody else has
+            # been in there since Argus wrote.
+            case Verdict.STOPPED:
+                return Outcome(
+                    verdict=Verdict.STOPPED,
+                    left_behind_known=True,
+                    detail=f"{performed.said}, and {settled.because}",
+                    undo_descriptor=performed.undo_descriptor,
+                    # Nothing was judged here either, whatever the wait read before
+                    # the stop, and saying so rather than leaving the walk to
+                    # recognise the word is what lets one fact decide the
+                    # candidate's row instead of a list of verdicts that has to be
+                    # kept in step with this one.
+                    judged=False
+                )
+
+            case Verdict.REFUTED:
+                # Told before anything is done about it, and before anybody is
+                # asked whether it is still wanted: a worker that dies from here on
+                # leaves a change owed back, said why, rather than one to watch
+                # again.
+                if performed.undo_descriptor is not None:
+                    put_back_owed(settled.because)
+
+                return self.settle(action.action_type, performed, settled.because,
+                                   still_wanted=waiting_on.still_wanted, replay=replay)
+
+            case _:
+                assert_never(verdict)
+
+    def settle(self,
+               action_type: ActionType,
+               performed: Performed,
+               because: str,
+               /,
+               *,
+               still_wanted: StillWanted,
+               replay: Replay) -> Outcome:
+        """Puts back a change the watch refuted, and says what came of it - the
+        attempt from the moment its refutation was recorded as owed back.
+
+        Its own entry point because a walk resumed after the one that refuted the
+        change died holds a change already judged: it puts it back, and does not
+        watch it again. `because` is what the watch found, as the watch said it.
+        It waits on nothing, so of the incident it takes `still_wanted` alone.
+
+        Asked once more whether anybody still wants it, immediately before the
+        put-back - it is a change to the world, and the walk asks before every
+        one. Where a person has ended the incident the verdict the watch reached
+        stands, refuted and judged, and nothing is put back: the outcome carries
+        the change so a withdrawal's unwinding puts it back, and says it was not.
+        A refutation with nothing to put back asks nothing, since nothing follows.
+        """
+        undo_descriptor = performed.undo_descriptor
+
+        if undo_descriptor is not None and not still_wanted():
+            logger.info("refuted change not put back, incident no longer wanted")
+
+            return Outcome(
+                verdict=Verdict.REFUTED,
+                left_behind_known=True,
+                because=because,
+                # No undo answered, so there is no subject of one to quote: the
+                # kind's words for the change already say what it was done to.
+                detail=f"{performed.said}, but {because}, and it {_NOT_PUT_BACK}",
+                undo_descriptor=undo_descriptor,
+                undone=None,
+                undone_detail=_NOT_PUT_BACK
+            )
+
+        return _undone(performed, self.undo, self.undoing_kinds, action_type, because, replay)
+
+    def whether_it_was_made(self,
+                            action: Action,
+                            planned: Planned[Any],
+                            /,
+                            *,
+                            change_made: ChangeMade,
+                            replay: Replay
+                            ) -> Made[Any] | NotMade[Any] | Outcome | NobodyCanSay:
+        """Whether the claim's change on `planned` was made, for a walk resumed
+        after the worker that claimed it died - the first question it asks of a
+        claimed row, before anything else, so a change found made is never
+        recorded as one not taken.
+
+        Made, with when, and not made, with what of the claim's is out there all
+        the same, are the tier's answers, and are answered as they came: the walk
+        records one as made and carries on, and takes the action on the other as a
+        live walk would. Neither is told to `change_made` - a made answer is the
+        walk's to record from the answer itself, and told here too it would be
+        recorded twice.
+
+        Somebody's change since the plan is the write's own refusal, since the
+        read is the write's rule without the write, and is answered as `take`
+        answers it - the same outcome, and the change told as made where this
+        claim's own change had landed. Anything else the read raised is nobody can
+        say, in the tier's own words, carrying what the refusal said it left - a
+        suspension of the claim's a refusal found standing - and whether that is
+        the whole of it is not read: a read that could not tell whether the change
+        was made has not said it was not. A lost run raises. Writes nothing.
+        """
+        writes = receipted_writes(self.writes, replay)
+
+        try:
+            return self.undoing_kinds(planned.descriptor).whether_it_was_made(
+                action, planned, writes
+            )
+        except Exception as error:
+            if _overtaken(error):
+                if error.performed:
+                    change_made(error.undo_descriptor)
+
+                return _changed_since(error, self.kinds(action).intent(action))
+
+            # Every way the read can fail to answer means the same thing to the
+            # walk: nobody can say. Narrowing this to the transport's own exception
+            # would let a change in the client's vocabulary turn "could not ask" into
+            # a crash inside a resumed walk.
+            logger.warning("whether a claim's change was made could not be read",
+                           exc_info=error, extra={"action_type": action.action_type})
+
+            return NobodyCanSay(
+                because=said_in_its_words(error),
+                left_behind=error.undo_descriptor if isinstance(error, ChangeRefused) else None
+            )
+
+    def still_argus_s(self,
+                      planned: Planned[Any] | None,
+                      descriptor: UndoDescriptor,
+                      /,
+                      *,
+                      replay: Replay) -> ChangeFound:
+        """Whether the change `descriptor` records, made from `planned`, is still
+        as Argus left it (`mitigation.kinds.still_argus_s`) - what a walk resumed
+        after the worker that made the change died asks before it watches it.
+        Writes nothing."""
+        return still_argus_s(planned, descriptor, writes=self.writes,
+                             undoing_kinds=self.undoing_kinds, replay=replay)
 
 
 def stopped_before_it_was_taken() -> Outcome:
@@ -884,7 +887,7 @@ def _undone(performed: Performed,
             undoing_kinds: UndoingKindOf,
             action_type: ActionType,
             because: str,
-            replay: Replay | None) -> Outcome:
+            replay: Replay) -> Outcome:
     """Puts a refuted action back, and says so as a verdict.
 
     A refuted action was taken on a hypothesis the evidence has not borne out,

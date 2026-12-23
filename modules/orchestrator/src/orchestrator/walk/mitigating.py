@@ -8,7 +8,6 @@ from typing import Final
 
 from core.models import IncidentStatus
 from core.replay import Recorder, Replay
-from core.replay import nobody as records_nothing
 from incident_record import IsStillWanted
 from mitigation import AttemptAnswer, AttemptFor, Course, HandedOver, Verdict
 from mitigation.autonomy import admit
@@ -40,7 +39,7 @@ def mitigation_node(
     state: IncidentState,
     attempts: MitigationAttempts,
     still_wanted: IsStillWanted,
-    recorder: Recorder = records_nothing
+    recorder: Recorder
 ) -> StateDelta:
     """Hands the action the gate admitted to the Mitigator's attempt, and
     reports what it answers (spec §7.3, §11.1).
@@ -74,9 +73,9 @@ def mitigation_node(
     `recorder` is where the incident's receipts go (spec §4 principle 6). Every
     call the attempt makes - planning, taking, reading a resumed claim's
     estate, watching and putting back - keeps one under this incident, and the
-    agent is bound once for the process, so this step hands the attempt the
+    agent is built once for the process, so this step hands the attempt the
     incident's receipts rather than leaving the agent to know which incident it
-    acts for. The default records nowhere, as the investigator node's does.
+    acts for.
     """
     # Both, because an action is taken *for* a candidate: one without the other
     # is not an attempt this step can account for, and recording it would leave

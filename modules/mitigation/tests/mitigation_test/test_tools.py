@@ -65,7 +65,7 @@ from mitigation_contract import (
 from pydantic import BaseModel, ValidationError
 from write_mcp_client import WriteTier
 
-from mitigation_test.framework.builders import a_deployment
+from mitigation_test.framework.builders import a_deployment, receipts_nobody_reads
 
 SOME_FLAG = "kukibuki"
 THE_MOMENT_IT_WAS_CLAIMED = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
@@ -182,7 +182,9 @@ def test_the_window_asked_for_reaches_back_one_lookback_from_now() -> None:
             lambda: fetch_recent_flag_changes(
                 _some_mitigation_settings(lookback=some_lookback),
                 fetch=fetch,
-                now=lambda: some_moment
+                now=lambda: some_moment,
+                onset=None,
+                replay=receipts_nobody_reads()
             )
         ) \
         .then(
@@ -213,7 +215,8 @@ def test_the_window_ends_at_an_onset_the_alert_stated() -> None:
                 _some_mitigation_settings(lookback=some_lookback),
                 fetch=fetch,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
-                onset=a_week_earlier
+                onset=a_week_earlier,
+                replay=receipts_nobody_reads()
             )
         ) \
         .then(
@@ -242,7 +245,8 @@ def test_a_change_made_after_the_onset_is_not_in_the_window() -> None:
                 _some_mitigation_settings(),
                 fetch=fetch,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
-                onset=an_onset
+                onset=an_onset,
+                replay=receipts_nobody_reads()
             ).changes
         ) \
         .then(
@@ -267,7 +271,8 @@ def test_a_change_inside_the_onset_s_minute_is_in_the_window() -> None:
                 _some_mitigation_settings(),
                 fetch=fetch,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
-                onset=an_onset
+                onset=an_onset,
+                replay=receipts_nobody_reads()
             ).changes
         ) \
         .then(
@@ -292,7 +297,9 @@ def test_changes_argus_made_itself_are_left_out() -> None:
             lambda: fetch_recent_flag_changes(
                 _some_mitigation_settings(),
                 fetch=fetch,
-                now=lambda: THE_MOMENT_IT_WAS_CLAIMED
+                now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                onset=None,
+                replay=receipts_nobody_reads()
             ).changes
         ) \
         .then(
@@ -315,7 +322,9 @@ def test_a_change_nobody_can_say_was_argus_own_is_kept() -> None:
             lambda: fetch_recent_flag_changes(
                 _some_mitigation_settings(),
                 fetch=fetch,
-                now=lambda: THE_MOMENT_IT_WAS_CLAIMED
+                now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                onset=None,
+                replay=receipts_nobody_reads()
             ).changes
         ) \
         .then(
@@ -344,7 +353,8 @@ def test_the_history_says_the_window_it_was_read_over(onset: datetime | None,
                 _some_mitigation_settings(lookback=timedelta(minutes=30)),
                 fetch=fetch,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
-                onset=onset
+                onset=onset,
+                replay=receipts_nobody_reads()
             )
         ) \
         .then(
@@ -370,7 +380,8 @@ def test_the_deploy_history_is_asked_for_the_lookback_before_a_stated_onset() ->
                 fetch=fetch,
                 service=SOME_APPLICATION,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
-                onset=a_week_earlier
+                onset=a_week_earlier,
+                replay=receipts_nobody_reads()
             )
         ) \
         .then(
@@ -394,7 +405,9 @@ def test_the_deploy_history_window_ends_now_where_no_onset_was_stated() -> None:
                 _some_mitigation_settings(lookback=some_lookback),
                 fetch=fetch,
                 service=SOME_APPLICATION,
-                now=lambda: THE_MOMENT_IT_WAS_CLAIMED
+                now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                onset=None,
+                replay=receipts_nobody_reads()
             )
         ) \
         .then(
@@ -420,7 +433,9 @@ def test_the_deployments_the_history_reported_are_what_comes_back() -> None:
                 _some_mitigation_settings(),
                 fetch=fetch,
                 service=SOME_APPLICATION,
-                now=lambda: THE_MOMENT_IT_WAS_CLAIMED
+                now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                onset=None,
+                replay=receipts_nobody_reads()
             )
         ) \
         .then(
@@ -444,7 +459,9 @@ def test_the_deploy_history_is_asked_to_leave_out_argus_s_own_deployments() -> N
                 _some_mitigation_settings(),
                 fetch=fetch,
                 service=SOME_APPLICATION,
-                now=lambda: THE_MOMENT_IT_WAS_CLAIMED
+                now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                onset=None,
+                replay=receipts_nobody_reads()
             )
         ) \
         .then(
@@ -474,6 +491,7 @@ def test_the_flag_history_read_leaves_a_receipt_under_the_write_tier_s_name() ->
                 _some_mitigation_settings(lookback=some_lookback),
                 fetch=fetch,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                onset=None,
                 replay=Replay(SOME_INCIDENT_ID, receipts.take)
             )
         ) \
@@ -501,6 +519,7 @@ def test_the_deploy_history_read_leaves_a_receipt_under_the_read_tier_s_name() -
                 fetch=fetch,
                 service=SOME_APPLICATION,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                onset=None,
                 replay=Replay(SOME_INCIDENT_ID, receipts.take)
             )
         ) \
@@ -534,6 +553,7 @@ def test_a_flag_history_that_could_not_be_read_leaves_no_receipt() -> None:
                 _some_mitigation_settings(),
                 fetch=fetch,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                onset=None,
                 replay=Replay(SOME_INCIDENT_ID, receipts.take)
             ))
         ) \
@@ -559,6 +579,7 @@ def test_a_deploy_history_that_could_not_be_read_leaves_no_receipt() -> None:
                 fetch=fetch,
                 service=SOME_APPLICATION,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
+                onset=None,
                 replay=Replay(SOME_INCIDENT_ID, receipts.take)
             ))
         ) \

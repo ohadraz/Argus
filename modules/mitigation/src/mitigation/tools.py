@@ -135,7 +135,7 @@ class DeploymentsBetween(Protocol):
                  service: str,
                  window_start: str,
                  window_end: str,
-                 excluding_argus_s_own: bool = False) -> list[ChangeEvent]: ...
+                 excluding_argus_s_own: bool) -> list[ChangeEvent]: ...
 # The service's own account of itself, and the ways to change what it does.
 # `Protocol` rather than a `Callable` alias throughout, because a test stands
 # each in with `create_autospec`. A composition root binds each to the tier's
@@ -650,22 +650,12 @@ class ArrivalFor(Protocol):
 
     A seam of its own because the choice depends on the action and the binding
     does not: a walk binds this once over its read tier, and the kind is only
-    known when an action is taken. Handed the incident's receipts where there
-    are any, because the arrival it chooses may read the platform - a rollout's
-    progress - and only the choosing knows it is a read.
+    known when an action is taken. Handed the incident's receipts, because the
+    arrival it chooses may read the platform - a rollout's progress - and only
+    the choosing knows it is a read.
     """
 
-    def __call__(self, action: Action, /, *, replay: Replay | None = None) -> HasArrived: ...
-
-
-def nothing_to_wait_for(action: Action, /, *, replay: Replay | None = None) -> HasArrived:
-    """Every kind of action in force as soon as it is acknowledged.
-
-    The default, and what every caller that holds no read tier gets. Named
-    rather than written as a lambda at the signature, because "this caller is not
-    waiting for anything" is a claim worth being able to find.
-    """
-    return an_action_in_force_at_once
+    def __call__(self, action: Action, /, *, replay: Replay) -> HasArrived: ...
 
 
 class RolloutReader(Protocol):
@@ -740,9 +730,9 @@ def fetch_recent_flag_changes(
     settings: MitigationSettings,
     fetch: FlagChangesSince,
     now: Clock = utc_now,
-    onset: datetime | None = None,
     *,
-    replay: Replay | None = None
+    onset: datetime | None,
+    replay: Replay
 ) -> FlagHistory:
     """The flag toggles recorded over the configured lookback, oldest first -
     excluding the ones Argus itself made - and the window they were read over.
@@ -771,8 +761,8 @@ def fetch_recent_flag_changes(
     change nobody can say of is kept, because the costly mistake is discarding a
     human's change - the real evidence - rather than keeping one of Argus's.
 
-    `onset` moves the window back to end where the incident began, and is left
-    out by almost every caller. Ending it at the present asks what somebody
+    `onset` moves the window back to end where the incident began, and is `None`
+    for almost every incident. Ending it at the present asks what somebody
     *just* changed, which is the right question about an incident happening now
     and the wrong one about an incident a check found long afterwards: there the
     flag moved a week ago, a window ending now does not reach it, and the Mitigator
@@ -788,13 +778,12 @@ def fetch_recent_flag_changes(
     it ends with the onset (`the_end_of_the_onset`), so a flag switched on a
     few seconds into the minute it broke is read by both.
 
-    `replay` is the incident's receipts, where there is an incident: the tier's
-    call files one under its own name for each answer it returns (spec §4
-    principle 6). The receipt is of the tier's answer, before this side's window
-    is cut from it, and a read that raised files nothing.
+    `replay` is the incident's receipts: the tier's call files one under its own
+    name for each answer it returns (spec §4 principle 6). The receipt is of the
+    tier's answer, before this side's window is cut from it, and a read that
+    raised files nothing.
     """
-    if replay is not None:
-        fetch = receipted(replay, GET_RECENT_FLAG_CHANGES_TOOL, fetch)
+    fetch = receipted(replay, GET_RECENT_FLAG_CHANGES_TOOL, fetch)
 
     lookback = timedelta(minutes=settings.mitigation_change_lookback_minutes)
     anchored_at = onset if onset is not None else now()
@@ -817,9 +806,9 @@ def fetch_recent_deployments(
     fetch: DeploymentsBetween,
     service: str,
     now: Clock = utc_now,
-    onset: datetime | None = None,
     *,
-    replay: Replay | None = None
+    onset: datetime | None,
+    replay: Replay
 ) -> list[ChangeEvent]:
     """The deployments of `service` recorded over the configured lookback,
     oldest first.
@@ -842,8 +831,7 @@ def fetch_recent_deployments(
     `replay` keeps the incident's receipt of the tier's call, as the flag
     history's does.
     """
-    if replay is not None:
-        fetch = receipted(replay, GET_CHANGE_EVENTS_TOOL, fetch)
+    fetch = receipted(replay, GET_CHANGE_EVENTS_TOOL, fetch)
 
     lookback = timedelta(minutes=settings.mitigation_change_lookback_minutes)
     anchored_at = onset if onset is not None else now()

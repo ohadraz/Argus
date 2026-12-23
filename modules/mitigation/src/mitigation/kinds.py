@@ -1074,7 +1074,7 @@ def kind_undoing(descriptor: UndoDescriptor) -> UndoableKind[Any]:
 def undo_change(undo_descriptor: UndoDescriptor,
                 putting_back: PuttingBack,
                 *,
-                replay: Replay | None = None) -> UndoAttempt:
+                replay: Replay) -> UndoAttempt:
     """Puts one recorded change back, where it is still Argus's to put back.
 
     The capability, on its own: one change, one answer. Which changes to undo,
@@ -1102,13 +1102,12 @@ def undo_change(undo_descriptor: UndoDescriptor,
     a member there and a kind here, rather than two parameters on whoever
     performs an action.
 
-    `replay` is the receipts of the incident the change is put back for, where
-    there are any: every call the put-back makes keeps one there.
+    `replay` is the receipts of the incident the change is put back for: every
+    call the put-back makes keeps one there.
     """
-    if replay is not None:
-        putting_back = receipted_putting_back(putting_back, replay)
-
-    return kind_undoing(undo_descriptor).undo(undo_descriptor, putting_back)
+    return kind_undoing(undo_descriptor).undo(
+        undo_descriptor, receipted_putting_back(putting_back, replay)
+    )
 
 
 def still_argus_s(planned: Planned[Any] | None,
@@ -1116,7 +1115,7 @@ def still_argus_s(planned: Planned[Any] | None,
                   *,
                   writes: PerformingWrites,
                   undoing_kinds: UndoingKindOf = kind_undoing,
-                  replay: Replay | None = None) -> ChangeFound:
+                  replay: Replay) -> ChangeFound:
     """Whether the change `descriptor` records, made from `planned`, is still as
     Argus left it - asked of the write tier by the kind that made it.
 
@@ -1127,13 +1126,11 @@ def still_argus_s(planned: Planned[Any] | None,
     that kept no plan is still asked of by every kind that reads the change
     alone; only a flag's read needs the plan. Writes nothing.
 
-    `replay` is the incident's receipts, where there are any: the read keeps
-    one there.
+    `replay` is the incident's receipts: the read keeps one there.
     """
-    if replay is not None:
-        writes = receipted_writes(writes, replay)
-
-    return undoing_kinds(descriptor).still_argus_s(planned, descriptor, writes)
+    return undoing_kinds(descriptor).still_argus_s(
+        planned, descriptor, receipted_writes(writes, replay)
+    )
 
 
 def performed_as_recorded(action: Action,
@@ -1155,7 +1152,7 @@ def performed_as_recorded(action: Action,
 def arrival_of(action: Action,
                *,
                rollouts: RolloutReader,
-               replay: Replay | None = None) -> HasArrived:
+               replay: Replay) -> HasArrived:
     """Which arrival this action has to wait for, chosen by what it changes.
 
     Five of the seven kinds have nothing to wait for, each for a reason of its
@@ -1168,17 +1165,16 @@ def arrival_of(action: Action,
     change was not in force for.
 
     Here rather than at the caller that assembles the walk, because the caller
-    holds a bound `take_action` and not the action - the kind is only known at the
+    builds the Mitigator and holds no action - the kind is only known at the
     moment one is taken. `kind_of` is exhaustive, so a further kind of action is a
     type error rather than an action silently judged as though it had arrived.
 
-    `replay` is the incident's receipts, where there are any: each read of the
-    rollout keeps one there.
+    `replay` is the incident's receipts: each read of the rollout keeps one
+    there.
     """
-    if replay is not None:
-        rollouts = receipted(replay, ROLLOUT_PROGRESS_TOOL, rollouts, SERVICE_ARGUMENT)
-
-    return kind_of(action).arrival(action, rollouts)
+    return kind_of(action).arrival(
+        action, receipted(replay, ROLLOUT_PROGRESS_TOOL, rollouts, SERVICE_ARGUMENT)
+    )
 
 
 def _left_as_somebody_set_it(subject: str,

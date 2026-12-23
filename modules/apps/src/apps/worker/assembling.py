@@ -60,18 +60,13 @@ from llm_anthropic import AnthropicSettings, a_provider_at, context_window_of
 from mitigation import (
     Attempts,
     MitigationSettings,
+    Mitigator,
     Resuming,
     an_undo_over,
     arrival_of,
     fetch_recent_deployments,
     fetch_recent_flag_changes,
     performing_writes_over,
-    plan_action,
-    settle_the_refutation,
-    still_argus_s,
-    take_action,
-    watch_what_was_performed,
-    whether_it_was_made,
 )
 from mitigation.autonomy import admit
 from narration import ArgusAddressSettings
@@ -467,14 +462,35 @@ def _the_mitigation(connections: Connections,
                     settings: Configuration) -> MitigationPorts:
     """The gate's policy, and the Mitigator's attempt at what it admits."""
     mitigation = settings.mitigation
-    # Every write that performs a mitigation, and the plans they are written
-    # from, over the write tier - bound once, because the plan and the write it
-    # is handed back to are one collaboration.
-    writes = performing_writes_over(write)
-    # What puts a change back, bound once for the live walk's taking and a
-    # resumed walk's watch and put-back alike: two copies of it is how one came
-    # to be missing a collaborator the other had.
-    undo = an_undo_over(write)
+    # One object for the live walk's taking and a resumed walk's reads, watch and
+    # put-back alike: two copies of its bindings is how one came to be missing a
+    # collaborator the other had.
+    mitigator = Mitigator(
+        settings=mitigation,
+        thresholds=thresholds,
+        fetch_metrics=read.get_metrics_summary,
+        # Where the alert rule that paged stands, which is what an action on a
+        # series alert is judged by. Over the read tier, since it is a read.
+        read_rule=read.get_alert_rule,
+        # Which arrival to wait for is chosen per action, so this binds the
+        # choosing rather than a choice: until the change is in force the minutes
+        # describe the code it was meant to replace, and a verdict read off them
+        # is a verdict about the wrong deployment. Over the read tier, since it
+        # is a read. A lambda, because the type checker holds one to every
+        # argument the call needs and says nothing of a `partial` missing one.
+        arrivals=lambda action, /, *, replay: arrival_of(
+            action, rollouts=read.get_rollout_progress, replay=replay
+        ),
+        # Every write that performs a mitigation, the plans they are written
+        # from and the reads a resumed walk asks, over the one tier they all use:
+        # the plan and the write it is handed back to are one collaboration, and
+        # the tier that compares is the tier that is asked.
+        writes=performing_writes_over(write),
+        # The agent's own binding rather than one assembled here, because the
+        # worker wants the same one for a withdrawal.
+        undo=an_undo_over(write),
+        publisher=publisher
+    )
 
     return MitigationPorts(
         record_outcome=records.outcome,
@@ -487,60 +503,17 @@ def _the_mitigation(connections: Connections,
         attempts_per_subject=mitigation.mitigation_attempts_per_subject,
         # The Mitigator's attempt, built once for the process: the ledger it
         # writes the action's rows through, over the same fenced connections
-        # every write of the walk is made on, and the agent's own take, plan,
-        # watch and put-back, bound to the tiers they run over.
+        # every write of the walk is made on, and what it asks the Mitigator -
+        # to plan, to take and, of an earlier worker's claim, to carry on.
         attempts=Attempts(
             ledger=AttemptsOnRecord(connections, events_into_connection),
-            take=partial(
-                take_action,
-                settings=mitigation,
-                thresholds=thresholds,
-                # Which arrival to wait for is chosen per action, so this binds
-                # the choosing rather than a choice: until the change is in force
-                # the minutes describe the code it was meant to replace, and a
-                # verdict read off them is a verdict about the wrong deployment.
-                # Over the read tier, since it is a read.
-                arrivals=partial(arrival_of, rollouts=read.get_rollout_progress),
-                # Every write that performs a mitigation, assembled once over
-                # the one tier they all use. Separately was a value taken apart
-                # for the journey and put back together by the callee, and it
-                # grew by a parameter every time Argus learned a new thing to do.
-                writes=writes,
-                fetch_metrics=read.get_metrics_summary,
-                # Where the alert rule that paged stands, which is what an
-                # action on a series alert is judged by. Over the read tier,
-                # since it is a read.
-                read_rule=read.get_alert_rule,
-                # The agent's own binding rather than one assembled here,
-                # because the worker wants the same one for a withdrawal - and
-                # two copies of it is how one came to be missing a collaborator
-                # the other had.
-                undo=undo
-            ),
-            # Over the same writes the action is then taken through, because a
-            # plan is asked of the tier that writes from it: it is what that
-            # write compares the estate with.
-            plan=partial(plan_action, writes=writes),
+            take=mitigator.take,
+            plan=mitigator.plan,
             estate=Resuming(
-                # The write's own rule on the claim's plan, and whether a change
-                # made still stands, both read over the writes the action is
-                # taken through - the tier that compares is the tier that is
-                # asked.
-                whether_it_was_made=partial(whether_it_was_made, writes=writes),
-                still_argus_s=partial(still_argus_s, writes=writes),
-                # The wait and the put-back from where an earlier worker
-                # stopped, bound to what the live attempt's own taking is bound
-                # to.
-                watch=partial(
-                    watch_what_was_performed,
-                    settings=mitigation,
-                    thresholds=thresholds,
-                    fetch_metrics=read.get_metrics_summary,
-                    arrivals=partial(arrival_of, rollouts=read.get_rollout_progress),
-                    read_rule=read.get_alert_rule,
-                    undo=undo
-                ),
-                settle=partial(settle_the_refutation, undo=undo),
+                whether_it_was_made=mitigator.whether_it_was_made,
+                still_argus_s=mitigator.still_argus_s,
+                watch=mitigator.watch,
+                settle=mitigator.settle,
                 metrics_window=timedelta(minutes=settings.windows.metrics_window_minutes)
             ),
             # Which action the changes made inside it are for, so the write

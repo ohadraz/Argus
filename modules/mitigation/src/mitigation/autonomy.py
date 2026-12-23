@@ -20,7 +20,7 @@ where it is aimed is within the estate Argus may touch.
 `Admitted`, the proof that an action was put to both and passed. Only `admit`
 can build one - the constructor demands a key nothing outside this module can
 name - so a value of the type is evidence rather than a claim, and the
-Mitigator's `take_action` accepts nothing else. That makes the gate a fact the
+Mitigator's `take` accepts nothing else. That makes the gate a fact the
 type checker reads, where it used to be an edge in a graph somebody had to
 remember to draw.
 
@@ -126,7 +126,7 @@ class Admitted[A: Action]:
     Built by `admit` and by nothing else. The constructor takes a key only this
     module holds, so a caller outside it cannot satisfy the type checker and
     cannot get past the check below either: what holds one of these was handed
-    it by the policy, and what takes one - `mitigation.take_action` - may act
+    it by the policy, and what takes one - `mitigation.Mitigator.take` - may act
     on it unasked.
 
     Never stored. A walk's state is checkpointed as data, and a proof that could
@@ -205,7 +205,7 @@ def is_a_generic_mitigation(action: Action,
 
     `admitted` is a parameter so the restrictive direction can be shown with a
     set that holds nothing. Widening it builds nothing: an answer of yes here is
-    a `bool`, and the only thing `take_action` accepts is what `admit` builds
+    a `bool`, and the only thing `Mitigator.take` accepts is what `admit` builds
     against the declared set.
     """
     return action.action_type in admitted

@@ -6,6 +6,7 @@ from functools import partial
 from unittest.mock import MagicMock, create_autospec
 
 from core import to_iso_minute
+from core.replay import Recorder, Replay
 from evidence_contract import ChangeEvent, ChangeKind, FlagChange, MetricBucket
 from investigation_contract import FailureMode, Hypothesis
 from mitigation import Action, RevertFeatureFlag, StillWanted, UndoAttempt
@@ -170,7 +171,7 @@ def an_action_restarting(service: str) -> RestartService:
 def an_admission_of[A: Action](action: A) -> Admitted[A]:
     """`action` as the autonomy policy admits it, for the service it is aimed at.
 
-    What `take_action` is handed, and made the one way one can be: by asking
+    What `Mitigator.take` is handed, and made the one way one can be: by asking
     `admit`. The service the action is addressed to is taken as the one that
     alerted, which is always within reach - so every kind Argus has is admitted
     this way, and a case about what the Mitigator does with an admitted action
@@ -421,6 +422,19 @@ def a_window_whose_readings_return_at(rate: float) -> list[MetricBucket]:
         {minute: CALM_RATE for minute in range(CALM_MINUTES)}
         | {returned: rate, returned + 1: rate}
     )
+
+
+def receipts_nobody_reads() -> Replay:
+    """An incident's receipts, in a case about something else: kept somewhere,
+    and read by nothing."""
+    return Replay(DONT_CARE_INCIDENT_ID, create_autospec(Recorder, instance=True))
+
+
+def wanted_all_along() -> StillWanted:
+    """A walk nobody stops, however often it is asked."""
+    still_wanted: MagicMock = create_autospec(StillWanted, instance=True, return_value=True)
+
+    return still_wanted
 
 
 def nobody_wants_it_any_more() -> StillWanted:
@@ -696,11 +710,10 @@ def an_undo_nobody_calls() -> MagicMock:
     """The way back, wired but not exercised.
 
     For the cases about an action that was confirmed, withdrawn, or never taken at
-    all - none of which put anything back. Required rather than defaulted on
-    `take_action`, because the caller that has one always has one: the Orchestrator
-    passes the binding its withdrawal path shares, and a default composed here
-    would be a second assembly of an undo for a case to exercise instead of the one
-    that runs.
+    all - none of which put anything back. Required rather than defaulted on the
+    `Mitigator`, because the root that builds one always has one: the binding its
+    withdrawal path shares, and a default composed here would be a second assembly
+    of an undo for a case to exercise instead of the one that runs.
     """
     undo: MagicMock = create_autospec(UndoChange, instance=True)
 
