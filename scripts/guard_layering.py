@@ -493,11 +493,6 @@ ARGUS_S_OWN_ON_THE_WIRE: dict[str, tuple[frozenset[str], str]] = {
     )
 }
 
-# Whether a port type shaped like its vendor fails the build or is only said. Said
-# alone until a run of CI has shown what it finds, because a check that fails the
-# build on its first run fails it on whatever it misreads too.
-SHAPE_IS_ENFORCED = False
-
 
 def _the_modules_on_disk() -> set[str]:
     """Every package under `modules/` that a contract could have an opinion about.
@@ -1919,10 +1914,9 @@ def the_stale_own_words(
 
 
 def _no_port_carries_its_vendor_s_shape() -> None:
-    """Says a type held to its vendor's shape and in it past what a reason
+    """Refuses a type held to its vendor's shape and in it past what a reason
     covers, a reason covering what no longer matches, and a word listed as
-    Argus's that its adapter no longer says - refusing them once
-    `SHAPE_IS_ENFORCED`."""
+    Argus's that its adapter no longer says."""
     modules = _the_shipped_modules()
     sources = {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
     shaped = the_port_types_shaped_like_their_vendor(sources)
@@ -1958,7 +1952,7 @@ def _no_port_carries_its_vendor_s_shape() -> None:
             file=sys.stderr
         )
 
-    if (shaped or stale or stale_own) and SHAPE_IS_ENFORCED:
+    if shaped or stale or stale_own:
         sys.exit(1)
 
 
