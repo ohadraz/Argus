@@ -70,7 +70,8 @@ def read_metrics(call: ToolCall,
             "from what you have."
         ))
 
-    narrator.say(RetrievalRequested, channel=RetrievalChannel.METRICS, window_start=alert_time)
+    narrator.say(RetrievalRequested, incident_id=narrator.incident_id,
+                 channel=RetrievalChannel.METRICS, window_start=alert_time)
 
     try:
         buckets = fetch_metrics(alert_time=alert_time, rule=rule)
@@ -99,6 +100,7 @@ def read_metrics(call: ToolCall,
 
     narrator.say(
         MetricsRetrieved,
+        incident_id=narrator.incident_id,
         window_start=buckets[0].bucket_id if buckets else None,
         window_end=buckets[-1].bucket_id if buckets else None,
         buckets=list(buckets)

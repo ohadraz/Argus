@@ -23,7 +23,7 @@ from typing import Final, Protocol
 from conversation_contract import Meaning, ThreadMessage
 from core import sleep_on_the_clock, utc_now
 from core.models import IncidentStatus, Reference
-from incident_events import OfferExpired, Publisher, publish
+from incident_events import Narrator, OfferExpired, Publisher
 from postgres import Connections, unit_of_work
 from postgres.driver import driver_of
 
@@ -121,7 +121,7 @@ def waiting_for_people(messages_of: Callable[[str], list[ThreadMessage]],
             latest = max(written.written_at for written in unanswered)
 
             if now() >= latest + HOW_LONG_A_PERSON_IS_WAITED_FOR:
-                _expire_the_offers(incident_id, unanswered, expire, publisher)
+                _expire_the_offers(unanswered, expire, Narrator(incident_id, publisher))
                 return True
 
             sleep(_A_LOOK)
@@ -171,10 +171,9 @@ def _unanswered(written: list[ThreadMessage], status: IncidentStatus) -> list[Th
             and not (message.offer is not None and message.offer.expired)]
 
 
-def _expire_the_offers(incident_id: str,
-                       unanswered: list[ThreadMessage],
+def _expire_the_offers(unanswered: list[ThreadMessage],
                        expire: Callable[[Reference], None],
-                       publisher: Publisher) -> None:
+                       narrator: Narrator) -> None:
     """Keeps, then says, that each offer still standing has expired - one for
     each unanswered message that was offered. A message never offered has
     nothing to expire."""
@@ -184,4 +183,4 @@ def _expire_the_offers(incident_id: str,
 
     for message in expiring:
         expire(message)
-        publish(OfferExpired(incident_id=incident_id, message=message), publisher)
+        narrator.say(OfferExpired, incident_id=narrator.incident_id, message=message)

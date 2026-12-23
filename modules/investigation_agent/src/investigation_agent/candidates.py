@@ -47,6 +47,7 @@ def say_formed(narrator: Narrator, hypothesis: Hypothesis) -> None:
     """
     narrator.say(
         HypothesisFormed,
+        incident_id=narrator.incident_id,
         hypothesis_id=hypothesis.id,
         summary=hypothesis.summary,
         failure_mode=hypothesis.failure_mode,

@@ -8,6 +8,7 @@ which the walk has to be told of as every other write would tell it.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
 import pytest
 from argus_testkit import (
@@ -19,9 +20,18 @@ from argus_testkit import (
     calling,
     one_record_was_logged,
 )
-from core import RunLost, new_id
+from core import RunLost, new_id, utc_now
 from core.telemetry import ARGUS_INCIDENT_ID
-from incident_events import Actor, AgentInvoked, IncidentEvent, Narrator, Publisher, publish
+from evidence_contract import DeploymentComparison
+from incident_events import (
+    Actor,
+    AgentInvoked,
+    DeploymentChangesRead,
+    IncidentEvent,
+    Narrator,
+    Publisher,
+    publish,
+)
 
 
 @pytest.mark.unit
@@ -63,6 +73,57 @@ def test_publishing_reaches_nobody_by_default() -> None:
 
 
 @pytest.mark.unit
+def test_an_event_its_own_rule_refuses_costs_the_account_a_line_and_not_the_work(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # A rule on an event is a promise to whoever reads the account. Breaking
+    # one loses the line, as a publisher that fails does, and says so the same
+    # way - so one search of the log finds both.
+    everything_published: list[IncidentEvent] = []
+    some_incident = new_id()
+    narrator = Narrator(some_incident, everything_published.append)
+
+    Scenario() \
+        .given(everything_published) \
+        .when(attempting(lambda: _say_what_its_own_rule_refuses(narrator))) \
+        .then(all_of(
+            _nothing_was_raised(),
+            _what_was_published(everything_published, []),
+            one_record_was_logged(caplog, "incident_events.publishing", logging.WARNING,
+                                  "event could not be published",
+                                  values={"event": "DeploymentChangesRead",
+                                          ARGUS_INCIDENT_ID: some_incident},
+                                  failure=ValueError)
+        ))
+
+
+@pytest.mark.unit
+def test_an_event_naming_another_incident_is_published_nowhere(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # It would stand in the account of an incident it is not about, and
+    # nothing between here and the row would refuse it.
+    everything_published: list[IncidentEvent] = []
+    the_incident_narrated, another_incident = new_id(), new_id()
+    narrator = Narrator(the_incident_narrated, everything_published.append)
+
+    Scenario() \
+        .given(everything_published) \
+        .when(attempting(lambda: narrator.say(
+            AgentInvoked, incident_id=another_incident, agent=Actor.INVESTIGATOR
+        ))) \
+        .then(all_of(
+            _nothing_was_raised(),
+            _what_was_published(everything_published, []),
+            one_record_was_logged(caplog, "incident_events.publishing", logging.WARNING,
+                                  "event names another incident",
+                                  values={"event": "AgentInvoked",
+                                          ARGUS_INCIDENT_ID: the_incident_narrated,
+                                          "incident_named": another_incident})
+        ))
+
+
+@pytest.mark.unit
 def test_what_a_holding_narrator_says_reaches_nobody_until_it_is_released() -> None:
     # For an account true only once something later is decided: a read the
     # model may yet not be shown says it was read only if it was shown.
@@ -71,7 +132,7 @@ def test_what_a_holding_narrator_says_reaches_nobody_until_it_is_released() -> N
 
     Scenario() \
         .given(everything_published) \
-        .when(lambda: held.say(AgentInvoked, agent=Actor.INVESTIGATOR)) \
+        .when(lambda: _say_invoked(held, Actor.INVESTIGATOR)) \
         .then(_the_agents_invoked_were(everything_published, []))
 
 
@@ -85,8 +146,8 @@ def test_what_a_holding_narrator_said_is_published_in_order_once_released() -> N
 
     Scenario() \
         .given(
-            calling(lambda: held.say(AgentInvoked, agent=Actor.INVESTIGATOR)),
-            calling(lambda: held.say(AgentInvoked, agent=Actor.MITIGATION))
+            calling(lambda: _say_invoked(held, Actor.INVESTIGATOR)),
+            calling(lambda: _say_invoked(held, Actor.MITIGATION))
         ) \
         .when(release) \
         .then(all_of(
@@ -94,6 +155,58 @@ def test_what_a_holding_narrator_said_is_published_in_order_once_released() -> N
                                      [Actor.INVESTIGATOR, Actor.MITIGATION]),
             _every_event_is_about(everything_published, some_incident)
         ))
+
+
+@pytest.mark.unit
+def test_an_event_refused_while_it_was_held_is_warned_of_when_it_is_said(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Said, and so built, at once: what waits is the publishing alone. A
+    # refusal left to the release would be warned of away from what caused it,
+    # and never at all for an account that is never released.
+    held, dont_care_release = Narrator(some_incident := new_id()).holding()
+
+    Scenario() \
+        .given(held) \
+        .when(attempting(lambda: _say_what_its_own_rule_refuses(held))) \
+        .then(all_of(
+            _nothing_was_raised(),
+            one_record_was_logged(caplog, "incident_events.publishing", logging.WARNING,
+                                  "event could not be published",
+                                  values={"event": "DeploymentChangesRead",
+                                          ARGUS_INCIDENT_ID: some_incident},
+                                  failure=ValueError)
+        ))
+
+
+@pytest.mark.unit
+def test_an_event_refused_while_it_was_held_costs_the_lines_round_it_nothing() -> None:
+    everything_published: list[IncidentEvent] = []
+    held, release = Narrator(new_id(), everything_published.append).holding()
+
+    Scenario() \
+        .given(
+            calling(lambda: _say_invoked(held, Actor.INVESTIGATOR)),
+            calling(lambda: _say_what_its_own_rule_refuses(held)),
+            calling(lambda: _say_invoked(held, Actor.MITIGATION))
+        ) \
+        .when(release) \
+        .then(_the_agents_invoked_were(everything_published,
+                                       [Actor.INVESTIGATOR, Actor.MITIGATION]))
+
+
+@pytest.mark.unit
+def test_a_held_event_keeps_the_moment_it_was_said() -> None:
+    # The account is ordered by when things happened, and a release is when
+    # Argus decided to tell of them.
+    everything_published: list[IncidentEvent] = []
+    held, release = Narrator(new_id(), everything_published.append).holding()
+    _say_invoked(held, Actor.INVESTIGATOR)
+
+    Scenario() \
+        .given(before_the_release := utc_now()) \
+        .when(release) \
+        .then(_one_event_happened_by(everything_published, before_the_release))
 
 
 @pytest.mark.unit
@@ -132,6 +245,19 @@ def test_a_publisher_told_the_run_was_lost_is_not_swallowed() -> None:
         .then(
             an_error_was_raised(RunLost)
         )
+
+
+def _say_invoked(narrator: Narrator, agent: Actor) -> None:
+    """One event the account takes, about the incident narrated."""
+    narrator.say(AgentInvoked, incident_id=narrator.incident_id, agent=agent)
+
+
+def _say_what_its_own_rule_refuses(narrator: Narrator) -> None:
+    """An answer that is no comparison and names no service: every field is of
+    its own type, so the event's rule is what refuses it, and not mypy."""
+    narrator.say(DeploymentChangesRead, incident_id=narrator.incident_id,
+                 revision="dont-care-revision", said=[],
+                 comparison=DeploymentComparison.NOT_DEPLOYED)
 
 
 def _a_publisher_told_the_run_was_lost() -> Publisher:
@@ -183,6 +309,21 @@ def _every_event_is_about(published: list[IncidentEvent], incident_id: str) -> A
 
         if about != {incident_id}:
             raise AssertionError(f"Expected every event about [{incident_id}], got {about}.")
+
+        return True
+
+    return assertion
+
+
+def _one_event_happened_by(published: list[IncidentEvent], moment: datetime) -> Assertion[object]:
+    """That one event was published, and says it happened no later than `moment`."""
+    def assertion(_: object) -> bool:
+        happened = [event.at for event in published]
+
+        if len(happened) != 1 or happened[0] > moment:
+            raise AssertionError(
+                f"Expected one event, at [{moment}] or before, got events at {happened}."
+            )
 
         return True
 

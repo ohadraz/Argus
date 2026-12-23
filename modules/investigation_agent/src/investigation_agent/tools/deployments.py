@@ -97,7 +97,8 @@ def read_what_a_deployment_changed(
     if not changes.said:
         return answered(call, None, said_first=[_NOTHING_CAME_BACK])
 
-    narrator.say(DeploymentChangesRead, revision=revision, said=list(changes.said),
+    narrator.say(DeploymentChangesRead, incident_id=narrator.incident_id,
+                 revision=revision, said=list(changes.said),
                  lists_every_file=changes.lists_every_file, comparison=changes.comparison,
                  service=service, sides=list(changes.sides))
 

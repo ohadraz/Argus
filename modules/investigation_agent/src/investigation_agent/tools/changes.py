@@ -129,6 +129,7 @@ def read_changes(call: ToolCall,
 
     narrator.say(
         RetrievalRequested,
+        incident_id=narrator.incident_id,
         channel=RetrievalChannel.CHANGES,
         window_start=to_iso(start),
         window_end=to_iso(end)
@@ -158,6 +159,7 @@ def read_changes(call: ToolCall,
 
     narrator.say(
         ChangesRetrieved,
+        incident_id=narrator.incident_id,
         window_start=to_iso(start),
         window_end=to_iso(end),
         changes=list(changes)

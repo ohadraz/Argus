@@ -739,7 +739,8 @@ class _Investigating:
         into changed - settled as read before any ending is reached. Only the
         weighings differ, so they are the caller's to pick.
         """
-        self._narrator.say(ChannelsUnread, channels=self._dispatcher.channels_unread)
+        self._narrator.say(ChannelsUnread, incident_id=self._narrator.incident_id,
+                           channels=self._dispatcher.channels_unread)
 
         return Findings(
             candidates=candidates,
@@ -786,6 +787,7 @@ def _the_placement_recorded(service: str,
         logger.warning("placement could not be read", exc_info=True)
         narrator.say(
             RetrievalUnanswered,
+            incident_id=narrator.incident_id,
             what_was_asked="where the service's replicas run",
             because=said_in_its_words(unanswered)
         )
@@ -794,7 +796,7 @@ def _the_placement_recorded(service: str,
 
     placement = RecordedPlacement(onset=parse_iso(onset), pods=tuple(pods),
                                   against_the_alarm=against_the_alarm)
-    narrator.say(PlacementRecorded, placement=placement)
+    narrator.say(PlacementRecorded, incident_id=narrator.incident_id, placement=placement)
     replay.record(
         call_type=CallType.MCP,
         target=_PLACEMENTS_TOOL,
@@ -1423,7 +1425,10 @@ def _the_metrics_read(alert: Alert,
     # that paged, so the onset is measured on the series it fired on as well as
     # on the five.
     narrator.say(
-        RetrievalRequested, channel=RetrievalChannel.METRICS, window_start=alert_time
+        RetrievalRequested,
+        incident_id=narrator.incident_id,
+        channel=RetrievalChannel.METRICS,
+        window_start=alert_time
     )
 
     try:
@@ -1444,6 +1449,7 @@ def _the_metrics_read(alert: Alert,
         logger.warning("metrics could not be read", exc_info=True)
         narrator.say(
             RetrievalUnanswered,
+            incident_id=narrator.incident_id,
             what_was_asked="the service's metrics",
             because=said_in_its_words(unanswered)
         )
@@ -1467,6 +1473,7 @@ def _the_metrics_read(alert: Alert,
     if metrics_answered:
         narrator.say(
             MetricsRetrieved,
+            incident_id=narrator.incident_id,
             window_start=metric_buckets[0].bucket_id if metric_buckets else None,
             window_end=metric_buckets[-1].bucket_id if metric_buckets else None,
             buckets=metric_buckets,

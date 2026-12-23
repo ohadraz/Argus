@@ -124,6 +124,7 @@ def read_logs(call: ToolCall,
 
     narrator.say(
         RetrievalRequested,
+        incident_id=narrator.incident_id,
         channel=RetrievalChannel.LOGS,
         window_start=to_iso(start),
         window_end=to_iso(end),
@@ -156,6 +157,7 @@ def read_logs(call: ToolCall,
     shown = _the_tail_within(lines, settings.log_most_characters)
     narrator.say(
         LogsRetrieved,
+        incident_id=narrator.incident_id,
         window_start=to_iso(start),
         window_end=to_iso(end),
         lines=shown.lines,

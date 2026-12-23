@@ -202,6 +202,7 @@ class Dispatcher:
             })
             narrator.say(
                 RetrievalUnanswered,
+                incident_id=narrator.incident_id,
                 what_was_asked=answer.unanswered.what_was_asked,
                 because=answer.unanswered.because
             )
@@ -231,7 +232,8 @@ class Dispatcher:
                     self._readings.remove(held.answer.reading)
 
                 logger.warning("tool result withheld", extra={"tool": held.call.name})
-                self._narrator.say(ResultWithheld, what_was_asked=held.call.name)
+                self._narrator.say(ResultWithheld, incident_id=self._narrator.incident_id,
+                                   what_was_asked=held.call.name)
 
                 continue
 

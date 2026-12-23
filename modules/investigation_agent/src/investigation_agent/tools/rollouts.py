@@ -64,7 +64,7 @@ def read_the_rollout(call: ToolCall,
             failure=error
         )
 
-    narrator.say(RolloutRead, account=account)
+    narrator.say(RolloutRead, incident_id=narrator.incident_id, account=account)
 
     # Argus's sentences alone, quoting the platform's revision as the brief's
     # sentence covers it - so no fence.

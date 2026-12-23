@@ -126,9 +126,9 @@ def the_onset_or_an_ending(alert: Alert,
     # investigation looked from - and never as a start, which nothing dated.
     if established_onset is None:
         if how_the_minute_is_known is HowTheMinuteIsKnown.NOTHING_DATES_IT:
-            narrator.say(AnchoredOnTheAlarm, minute=onset)
+            narrator.say(AnchoredOnTheAlarm, incident_id=narrator.incident_id, minute=onset)
         else:
-            narrator.say(OnsetDetected, onset=onset)
+            narrator.say(OnsetDetected, incident_id=narrator.incident_id, onset=onset)
 
     return TheOnset(established, stated_onset)
 

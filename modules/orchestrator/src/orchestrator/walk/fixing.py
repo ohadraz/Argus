@@ -343,7 +343,8 @@ def _said(narrator: Narrator,
     `unproposed` is a fix written and proposed nowhere, and `branch_written`
     the branch it is on - `None` where it is on none.
     """
-    narrator.say(FixAttempted, outcome=outcome, pull_request=proposal, detail=detail,
+    narrator.say(FixAttempted, incident_id=narrator.incident_id,
+                 outcome=outcome, pull_request=proposal, detail=detail,
                  explanation=read.explanation if read is not None else None,
                  branch_read=read.branch_read if read is not None else None,
                  holds_what_ran=read.holds_what_ran if read is not None else None,

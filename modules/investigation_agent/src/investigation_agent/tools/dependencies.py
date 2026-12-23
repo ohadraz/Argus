@@ -66,7 +66,8 @@ def read_dependencies(call: ToolCall,
             failure=error
         )
 
-    narrator.say(ServiceRegisterRead, dependencies=list(dependencies))
+    narrator.say(ServiceRegisterRead, incident_id=narrator.incident_id,
+                 dependencies=list(dependencies))
 
     if not dependencies:
         return answered(call, None, said_first=[_NOTHING_REGISTERED])
