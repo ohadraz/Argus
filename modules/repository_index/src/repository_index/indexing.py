@@ -29,9 +29,6 @@ from dataclasses import dataclass
 from hashlib import sha256
 from uuid import UUID
 
-# Named here as well as in the kernel, because this is where the index's own
-# callers have always reached for it and the seam did not move when its
-# definition did - it was lifted once a second corpus wanted the same model.
 from core.embedding import Embedder, Fits
 from target_repository import belongs_to_the_service
 

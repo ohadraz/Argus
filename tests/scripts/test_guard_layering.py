@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Twelve rules. No package that walks an incident may reach a store the fence cannot
+Fourteen rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -31,7 +31,12 @@ environment variable may be declared by two settings classes - refused, with a
 name the guard cannot work out - since which one a deployment sets is then a
 guess. No variable the configuration a deployment is written from names may go
 undeclared by every settings class, unless listed with what reads it instead -
-reported, not yet refused - since a misspelt one is silently ignored. And no
+reported, not yet refused - since a misspelt one is silently ignored. No file may
+name another package's module by its path unless the module is listed as a door,
+nor may a door stand that nobody goes through - reported, not yet refused -
+which import-linter would hold wrongly, reading a function a package offers by
+its module's name as the module. No package may lack an entry in the workspace
+map, nor an entry its package - reported, not yet refused. And no
 process's root may import a workspace package its process does not install,
 which is an extra of `apps` - something import-linter cannot read at all. Their
 failure is silent, like every guard's: a rule that stopped matching passes every
@@ -53,13 +58,16 @@ from grimp import ImportGraph
 from scripts.guard_layering import (
     the_admissions_made_outside_the_walk,
     the_chains_to_a_store_the_fence_cannot_reach,
-    the_doors_open_to,
+    the_doors_nobody_uses,
     the_driver_spoken_past_the_store,
+    the_entries_without_a_package,
     the_env_files_loaded_by,
     the_environment_read_outside_a_root,
     the_kernel_s_dependencies_past_its_own,
     the_kernel_s_imports_past_its_third_parties,
     the_module_named_by,
+    the_modules_reached_past_their_doors,
+    the_packages_without_an_entry,
     the_port_types_shaped_like_their_vendor,
     the_processes_reaching_past_their_extra,
     the_roots_reading_the_clock_late,
@@ -612,34 +620,205 @@ def test_a_file_is_named_as_it_is_imported(path: str, module: str) -> None:
         .then(the_answer_was(module))
 
 
-# Doors as the front-door contract reads them: two open to everything, and one
-# each narrowed to the walk and to a double.
-SOME_DOORS = {"": {"core", "core.models"},
-              "orchestrator": {"core.replay"},
-              "slack_double": {"core.stored"}}
+# A workspace of three packages: one that offers a function by the name of the
+# module holding it, a port with its adapter in a package of its own, and a
+# record with a package of tables beneath it.
+A_WORKSPACE = {
+    "incident_cost.__init__": "from incident_cost.responder_cost import responder_cost\n",
+    "incident_cost.responder_cost": "def responder_cost() -> None: ...\n",
+    "incident_cost.estimating": "",
+    "code_host.__init__": "from code_host.port import CodeHostReads\n",
+    "code_host.port": "class CodeHostReads: ...\n",
+    "code_host.github.__init__": "from code_host.github.reading import GitHubReads\n",
+    "code_host.github.reading": "class GitHubReads: ...\n",
+    "incident_record.__init__": "",
+    "incident_record.repository.__init__": "",
+    "incident_record.repository.runs": "",
+    "incident_record.repository.rows.__init__": "",
+    "incident_record.repository.rows.reading": ""
+}
+# The adapter, and any one module of the tables.
+THE_ADAPTER = "code_host.github"
+EVERY_TABLE = "incident_record.repository.*"
+SOME_DOORS = {THE_ADAPTER, EVERY_TABLE}
+# A module of the first package that is no door, and the packages that name it.
+NO_DOOR = "incident_cost.estimating"
+A_SHIPPED_MODULE = "web_app.pages"
+A_SUITE = "web_app_test.test_pages"
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("path", "open_to"), [
-    pytest.param("modules/orchestrator/tests/orchestrator_test/test_walking.py",
-                 {"core", "core.models", "core.replay"}, id="a-module-s-suite"),
-    pytest.param("test_support/slack_double/src/slack_double/serving.py",
-                 {"core", "core.models", "core.stored"}, id="a-double-s-code"),
-    pytest.param("test_support/unleash_double/src/unleash_double/serving.py",
-                 {"core", "core.models"}, id="a-double-with-no-door-of-its-own"),
-    pytest.param("tests/e2e/test_withdrawing_an_incident.py",
-                 {"core", "core.models", "core.replay", "core.stored"}, id="the-root-suites")
+@pytest.mark.parametrize("reaching", [
+    pytest.param(["from incident_cost.estimating import estimate_loss"], id="a-name-from-it"),
+    pytest.param(["import incident_cost.estimating"], id="by-path"),
+    pytest.param(["import incident_cost.estimating as estimating"], id="under-another-name"),
+    pytest.param(["from incident_cost import estimating"], id="from-the-package"),
+    pytest.param(["def costing() -> None:", "    from incident_cost import estimating"],
+                 id="deferred")
 ])
-def test_a_file_may_go_through_its_own_module_s_doors_and_everybody_s(
-    path: str, open_to: set[str]
+def test_a_shipped_module_naming_another_package_s_module_is_reported(
+    reaching: list[str]
 ) -> None:
-    # A double's code is held as a module's suite is, to the doors its own
-    # package took; the root suites run with every extra installed, so every
-    # door is theirs.
+    # The import the rule exists for, however it is spelled and at the line that
+    # spells it: the module is its package's own, with no line written to say so.
     Scenario() \
-        .given(a_path := PurePosixPath(path)) \
-        .when(lambda: the_doors_open_to(a_path, SOME_DOORS)) \
-        .then(the_answer_was(open_to))
+        .given(shipped := {**A_WORKSPACE, A_SHIPPED_MODULE: _a_module_reading(*reaching)}) \
+        .when(lambda: the_modules_reached_past_their_doors(shipped, {}, SOME_DOORS)) \
+        .then(_these_are_reported_past_a_door([(A_SHIPPED_MODULE, len(reaching), NO_DOOR)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("importer", [
+    pytest.param(A_SUITE, id="another-package-s-suite"),
+    pytest.param("tests.integration.test_costing", id="the-root-suites"),
+    pytest.param("revenue_source_double.serving", id="a-double"),
+    pytest.param("scripts.record_incident", id="a-script")
+])
+def test_a_file_that_does_not_ship_is_held_to_the_doors_too(importer: str) -> None:
+    # import-linter sees none of these, so the rule reads them itself.
+    Scenario() \
+        .given(suites := {importer: _a_module_reading("from incident_cost import estimating")}) \
+        .when(lambda: the_modules_reached_past_their_doors(A_WORKSPACE, suites, SOME_DOORS)) \
+        .then(_these_are_reported_past_a_door([(importer, 1, NO_DOOR)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("importer", [
+    pytest.param("incident_cost.pricing", id="its-own-module"),
+    pytest.param("incident_cost_test.test_estimating", id="its-own-suite")
+])
+def test_a_package_and_its_own_suite_may_name_its_modules(importer: str) -> None:
+    Scenario() \
+        .given(suites := {importer: _a_module_reading("from incident_cost import estimating")}) \
+        .when(lambda: the_modules_reached_past_their_doors(A_WORKSPACE, suites, SOME_DOORS)) \
+        .then(_these_are_reported_past_a_door([]))
+
+
+@pytest.mark.unit
+def test_what_a_package_offers_by_the_name_of_its_module_is_not_the_module() -> None:
+    # `incident_cost` binds the name to a function, which is what an importer
+    # gets; import-linter reads the same line as importing the module.
+    Scenario() \
+        .given(suites := {A_SUITE: _a_module_reading(
+            "from incident_cost import responder_cost")}) \
+        .when(lambda: the_modules_reached_past_their_doors(A_WORKSPACE, suites, SOME_DOORS)) \
+        .then(_these_are_reported_past_a_door([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reaching", [
+    pytest.param("from code_host import CodeHostReads", id="the-package-itself"),
+    pytest.param("from code_host.github import GitHubReads", id="a-door"),
+    pytest.param("from code_host import github", id="a-door-from-its-package"),
+    pytest.param("from incident_record.repository import runs", id="any-one-module-under-one"),
+    pytest.param("from argus_testkit.assertions import all_of", id="a-package-that-is-not-held"),
+    pytest.param("from collections.abc import Mapping", id="the-standard-library")
+])
+def test_a_package_reached_through_its_front_or_a_door_passes(reaching: str) -> None:
+    Scenario() \
+        .given(suites := {A_SUITE: _a_module_reading(reaching)}) \
+        .when(lambda: the_modules_reached_past_their_doors(A_WORKSPACE, suites, SOME_DOORS)) \
+        .then(_these_are_reported_past_a_door([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("reaching", "reached"), [
+    pytest.param("from code_host.github.reading import GitHubReads",
+                 "code_host.github.reading", id="beneath-a-door"),
+    pytest.param("from incident_record.repository.rows import reading",
+                 "incident_record.repository.rows.reading", id="two-names-under-a-starred-one"),
+    pytest.param("import incident_record.repository",
+                 "incident_record.repository", id="the-package-a-star-is-under")
+])
+def test_a_door_opens_no_module_but_its_own(reaching: str, reached: str) -> None:
+    # A door is that module alone, and a starred one any one module directly
+    # under its package - neither what is beneath nor the package above.
+    Scenario() \
+        .given(suites := {A_SUITE: _a_module_reading(reaching)}) \
+        .when(lambda: the_modules_reached_past_their_doors(A_WORKSPACE, suites, SOME_DOORS)) \
+        .then(_these_are_reported_past_a_door([(A_SUITE, 1, reached)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("importer", "unused"), [
+    pytest.param(A_SHIPPED_MODULE, [EVERY_TABLE], id="named-by-another-package"),
+    pytest.param(A_SUITE, [EVERY_TABLE], id="named-by-another-package-s-suite"),
+    pytest.param("code_host_test.test_github", [THE_ADAPTER, EVERY_TABLE],
+                 id="named-by-its-own-suite-alone")
+])
+def test_a_door_nobody_outside_its_package_goes_through_is_reported(
+    importer: str, unused: list[str]
+) -> None:
+    # A door says another package needs the module; its own suite never needed
+    # one.
+    Scenario() \
+        .given(suites := {importer: _a_module_reading(
+            "from code_host.github import GitHubReads")}) \
+        .when(lambda: the_doors_nobody_uses(A_WORKSPACE, suites, SOME_DOORS)) \
+        .then(the_answer_was(unused))
+
+
+@pytest.mark.unit
+def test_a_starred_door_is_used_by_whoever_names_one_module_under_it() -> None:
+    Scenario() \
+        .given(suites := {A_SUITE: _a_module_reading(
+            "from incident_record.repository import runs")}) \
+        .when(lambda: the_doors_nobody_uses(A_WORKSPACE, suites, {EVERY_TABLE})) \
+        .then(the_answer_was([]))
+
+
+# A map as the workspace's is written: a bullet about one package, one about two,
+# an indented one about a double, and one about neither that names a package.
+A_MAP = """# Workspace map
+
+- `modules/<name>/` - each is an independent package.
+- `modules/anomaly/` - reads what `modules/core/` holds.
+- `modules/log_source/` and `modules/cache_store/` - two ports.
+- `tests/` - beside `modules/mitigation/`.
+  - `test_support/slack_double/` - a stand-in.
+"""
+ENTERED = ["modules/anomaly", "modules/cache_store", "modules/log_source",
+           "test_support/slack_double"]
+
+
+@pytest.mark.unit
+def test_every_package_a_bullet_begins_with_has_an_entry() -> None:
+    Scenario() \
+        .given(packages := ENTERED) \
+        .when(lambda: the_packages_without_an_entry(packages, A_MAP)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("package", [
+    pytest.param("modules/narration", id="named-nowhere"),
+    pytest.param("modules/core", id="spoken-of-in-another-s-entry"),
+    pytest.param("modules/mitigation", id="spoken-of-in-a-bullet-about-no-package")
+])
+def test_a_package_no_bullet_begins_with_has_no_entry(package: str) -> None:
+    # A mention is not an entry: nobody reading it learns what the package is for.
+    Scenario() \
+        .given(packages := [*ENTERED, package]) \
+        .when(lambda: the_packages_without_an_entry(packages, A_MAP)) \
+        .then(the_answer_was([package]))
+
+
+@pytest.mark.unit
+def test_an_entry_whose_package_is_gone_is_reported() -> None:
+    gone, *still_there = ENTERED
+
+    Scenario() \
+        .given(packages := still_there) \
+        .when(lambda: the_entries_without_a_package(packages, A_MAP)) \
+        .then(the_answer_was([gone]))
+
+
+@pytest.mark.unit
+def test_an_entry_whose_package_is_there_is_not_reported() -> None:
+    Scenario() \
+        .given(packages := ENTERED) \
+        .when(lambda: the_entries_without_a_package(packages, A_MAP)) \
+        .then(the_answer_was([]))
 
 
 # The read tier's root, which builds every adapter's read side, and a shipped
@@ -2539,6 +2718,19 @@ def _these_admissions_are_refused(expected: list[tuple[str, int]]
         if refused != expected:
             raise AssertionError(
                 f"Expected the admissions at {expected} refused, got {refused}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _these_are_reported_past_a_door(expected: list[tuple[str, int, str]]
+                                    ) -> Assertion[list[tuple[str, int, str]]]:
+    def assertion(reported: list[tuple[str, int, str]]) -> bool:
+        if reported != expected:
+            raise AssertionError(
+                f"Expected the modules reached past a door to be {expected}, got {reported}."
             )
 
         return True

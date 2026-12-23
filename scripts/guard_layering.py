@@ -90,6 +90,19 @@ they load - unless it is listed with what reads it instead: pydantic-settings
 ignores a variable nobody declares, so a misspelt one is a setting silently left
 at its default. Said and not refused until a run of CI has shown what it finds.
 
+And it says, without refusing anything yet, each module of another package a
+source file, a suite, a double or a script names by its path, where that is not
+one of the doors `THE_DOORS` lists with why: a package is reached through what
+its `__init__` offers. The packages held are those under `modules/`. What
+`test_support/` holds is left out, since the testkits and the doubles offer
+their modules by path and always have, and so is `.claude/skills/`, whose
+judging scripts read into the prompts on purpose. A script rather than a
+contract, because import-linter reads `from incident_cost import responder_cost`
+as the module of that name where the package binds a function to it. A door
+nobody goes through is said too, and so is a package with no entry in
+`docs/workspace-map.md`, and an entry whose package is gone. Said and not
+refused until a run of CI has shown what they find.
+
 And it holds the kernel to the two third parties it is written in - pydantic
 and its settings - both in what it imports and in what its configuration
 declares, since a dependency nothing imports is installed into every module
@@ -250,6 +263,83 @@ WHO_MAY_WRITE = frozenset({"apps.write_mcp"})
 APPS = "apps"
 APPS_CONFIGURATION = MODULES / APPS / "pyproject.toml"
 WORKSPACE_DISTRIBUTION = "argus-"
+
+# Every module besides a package's `__init__` that another package may name, and
+# why. A door is that module alone, and `.*` any one module directly under it;
+# a module of `modules/` that is not here is its package's own, with no line
+# written to make it so. The list says what may be named and never by whom: who
+# may go through one is another rule's - a contract's, `WHO_MAY_ADMIT`'s,
+# `SPOKEN_TO_THE_DRIVER_BY`'s. A door still runs its package's `__init__`, so
+# none is here for what it keeps from being loaded.
+#
+# The adapters are doors because a package that offered its own at its front
+# door would name the vendor there, outside the adapter.
+THE_DOORS: Mapping[str, str] = {
+    # The kernel's.
+    "core.embedding": "the embedder's port, which names no third party",
+    "core.models": "the four types every context names",
+    "core.replay": "what a run's requests to the model and to the tiers are recorded through",
+    "core.still_wanted": "whether anybody still wants an incident worked on, asked by the "
+                         "agents' loops and by the Mitigator, which installs no agent runtime",
+    "core.stored": "how a stored row is brought up to the shape it is read in",
+    "core.telemetry": "the names telemetry is spelled in",
+    "core.vector_store": "the vector store's ports, which name no third party",
+    # The vendors' adapters, their settings and the words of their wires.
+    "alert_source.grafana": "Grafana's adapter",
+    "alerting_platform.grafana": "Grafana's adapter",
+    "cache_store.redis": "Redis's adapter",
+    "chat_platform.slack": "Slack's adapter",
+    "chat_platform.slack_deliveries": "the words of Slack's deliveries, which the suites "
+                                      "that write one name rather than restate",
+    "chat_platform.slack_posting": "the words of Slack's posts, which the suites that read "
+                                   "one name rather than restate",
+    "code_host.github": "GitHub's adapter",
+    "deployment_platform.argocd": "Argo CD's adapter",
+    "exchange_rate_source.frankfurter": "Frankfurter's adapter",
+    "flag_provider.unleash": "Unleash's adapter",
+    "log_source.target_service": "the Target Service's adapter",
+    "metrics_source.prometheus_adapter": "Prometheus's adapter",
+    "metrics_source.prometheus_settings": "the settings of Prometheus's adapter",
+    "oncall_source.pagerduty_adapter": "PagerDuty's adapter",
+    "oncall_source.pagerduty_settings": "the settings of PagerDuty's adapter",
+    "oncall_source.pagerduty_webhooks": "the words of PagerDuty's deliveries, which the "
+                                        "suites that write one name rather than restate",
+    "pay_band_source.bamboohr_adapter": "BambooHR's adapter",
+    "pay_band_source.bamboohr_settings": "the settings of BambooHR's adapter",
+    "push_source.github": "GitHub's adapter",
+    "revenue_source.stripe_adapter": "Stripe's adapter",
+    "revenue_source.stripe_settings": "the settings of Stripe's adapter",
+    "service_register.target_service": "the Target Service's adapter",
+    "telemetry.langfuse": "Langfuse's part of the telemetry a root starts",
+    # The modules a rule tells apart from their package, which it could not once
+    # the package offered what they hold.
+    "incident_memory.delivering": "the deliverer's, which the walk's contract forbids the walk",
+    "incident_memory.keeping": "writes the store, which the walk's contract forbids the walk",
+    "mitigation.autonomy": "the autonomy policy, which a contract leaves to the walk, the "
+                           "worker's root and the Mitigator",
+    "postgres.driver": "hands back the database's driver, which `SPOKEN_TO_THE_DRIVER_BY` "
+                       "leaves to the packages that make statements",
+    "repository_index.records": "the index's rows, the one part of the package a contract "
+                                "leaves to the web application, and which speaks to the "
+                                "driver",
+    "vector_store_qdrant.indexing": "the store's writing side, which a contract leaves to "
+                                    "the deliverer's and the index's roots",
+    # What a process is started by, and what a suite arranges.
+    "apps.*": "each process's root, started by its module path",
+    "incident_record.repository.*": "the rows a suite arranges that no role writes; a "
+                                    "contract keeps everything that ships outside the "
+                                    "package from them"
+}
+# How a door names any one module directly under a package.
+ANY_ONE = ".*"
+
+# Where each package's entry is, what holds the packages that have one, and an
+# entry's start: a bullet naming the packages it is about by their directories,
+# before the dash its text begins after.
+THE_MAP = REPOSITORY / "docs" / "workspace-map.md"
+THE_PACKAGES_HOMES = ("modules", "test_support")
+A_MAP_ENTRY = re.compile(r"^\s*- (`(?:modules|test_support)/[a-z0-9_]+/`.*?) - ", re.MULTILINE)
+A_MAP_ENTRY_S_PACKAGE = re.compile(r"`((?:modules|test_support)/[a-z0-9_]+)/`")
 
 # Every vendor Argus speaks to, by each spelling code gives it, as the words it
 # is made of. Code and strings alike are read as words - split at an underscore,
@@ -602,20 +692,13 @@ def _the_modules_the_contracts_see() -> set[str]:
         return set(tomllib.load(configuration)["tool"]["importlinter"]["root_packages"])
 
 
-def _the_front_doors() -> dict[str, set[str]]:
-    """Every kernel module anything may name, by the module allowed to name it.
+def _the_front_doors() -> set[str]:
+    """Every kernel module anything may name: the kernel itself, and each
+    `** -> core.<module>` the contract allows.
 
-    Read from the contract rather than listed again here: a second list would be
-    a second place to add a door to, and the failure it produces is a suite
-    refused an import the source tree is allowed.
-
-    Two shapes. `** -> core.models` is a door anything may use.
-    `<package>.** -> core.<module>` is one only the modules it names may, and a
-    suite is held to its own module's allowance as its source is: a door is
-    narrowed for what reaching it would let a module do, and a test of that
-    module can do it as well.
-
-    Keyed by module name, with `""` holding the doors open to everything.
+    The suites are held to the contract's own list, so that none is refused an
+    import the source tree is allowed. `THE_DOORS` names the same doors, each
+    with why.
     """
     for contract in _the_contracts():
         if contract.get("name") != FRONT_DOOR_CONTRACT:
@@ -626,19 +709,10 @@ def _the_front_doors() -> dict[str, set[str]]:
         if not isinstance(allowances, list):
             break
 
-        doors: dict[str, set[str]] = {"": {KERNEL}}
+        allowed = [str(allowance).partition("->") for allowance in allowances]
 
-        for allowance in allowances:
-            importer, _, door = str(allowance).partition("->")
-            importer, door = importer.strip(), door.strip()
-
-            if not door.startswith(KERNEL):
-                continue
-
-            whose = "" if importer == "**" else importer.removesuffix(".**")
-            doors.setdefault(whose, set()).add(door)
-
-        return doors
+        return {KERNEL} | {door.strip() for importer, _, door in allowed
+                           if importer.strip() == "**"}
 
     print(
         f"no contract named [{FRONT_DOOR_CONTRACT}] in pyproject.toml, so the "
@@ -965,24 +1039,6 @@ def _the_suites_keep_the_agents_apart(independent: set[str]) -> None:
         sys.exit(1)
 
 
-def the_doors_open_to(path: PurePath, doors: Mapping[str, set[str]]) -> set[str]:
-    """Which doors this file may go through, by its path from the repository's root.
-
-    A file under `modules/<module>/tests/`, `test_support/<module>/tests/` or
-    `test_support/<module>/src/` is that module's - a module's suite, or a
-    double or testkit's own code - and gets the doors its module took plus the
-    ones open to everything. Everything else - the root `tests/` tree,
-    `scripts/` - runs against the workspace environment, where every extra is
-    installed, so it gets all of them.
-    """
-    whose = _whose_file(path)
-
-    if whose is not None:
-        return doors[""] | doors.get(whose[0], set())
-
-    return set().union(*doors.values())
-
-
 def the_module_named_by(path: PurePath) -> str:
     """The dotted name a file the suite rules read is imported as, by its path
     from the repository's root: from its package's root under `<module>/tests/`
@@ -1102,19 +1158,17 @@ def _the_paths_reached_into(path: Path, doors: set[str]) -> list[tuple[int, str]
     ]
 
 
-def _the_suites_use_the_front_doors(doors: dict[str, set[str]]) -> None:
+def _the_suites_use_the_front_doors(doors: set[str]) -> None:
     """Refuses a suite that reaches past a front door into the kernel's insides.
 
     The same rule the contract holds the source tree to, applied where the
-    contract cannot see. Reported with the file, the line and the doors that
-    file may actually use, because a door narrowed to certain modules makes
-    "which doors" a different answer per suite.
+    contract cannot see. Reported with the file, the line and the doors there
+    are.
     """
     reached = [
-        (path, lineno, module, open_to)
+        (path, lineno, module)
         for path in _every_suite_file()
-        for open_to in [the_doors_open_to(path.relative_to(REPOSITORY), doors)]
-        for lineno, module in _the_paths_reached_into(path, open_to)
+        for lineno, module in _the_paths_reached_into(path, doors)
     ]
 
     if reached:
@@ -1123,12 +1177,211 @@ def _the_suites_use_the_front_doors(doors: dict[str, set[str]]) -> None:
             "front door:\n"
             + "\n".join(
                 f"  {path.relative_to(REPOSITORY).as_posix()}:{lineno} -> {module}"
-                f"\n      open to it: {', '.join(sorted(open_to))}"
-                for path, lineno, module, open_to in reached
-            ),
+                for path, lineno, module in reached
+            )
+            + f"\nThe front doors are {', '.join(sorted(doors))}.",
             file=sys.stderr
         )
         sys.exit(1)
+
+
+def the_modules_reached_past_their_doors(
+    shipped: Mapping[str, str], suites: Mapping[str, str],
+    doors: Collection[str] = frozenset(THE_DOORS)
+) -> list[tuple[str, int, str]]:
+    """Every place a file names a module of another package that is no door, as
+    the file's dotted name, the line and the module.
+
+    `shipped` is each module that ships and `suites` each file that does not -
+    a suite, a double, a script - by its dotted name and source. The packages
+    held are `shipped`'s; a package may name its own modules, and so may its own
+    suite, `orchestrator_test` being `orchestrator`'s. A door is a module's
+    dotted name, or a package's with `.*` for any one module directly under it.
+
+    `from p import x` names `p`, unless `x` is a module of `p` that `p` does not
+    itself bind to something: a package may offer a function by the name of the
+    module that holds it. Deferred imports are read as any other.
+
+    Empty where every package is reached through its `__init__` or a door.
+    """
+    return sorted({
+        (importer, lineno, module)
+        for importer, lineno, module in _the_modules_named_across(shipped, suites)
+        if not any(_is_the_door(door, module) for door in doors)
+    })
+
+
+def the_doors_nobody_uses(
+    shipped: Mapping[str, str], suites: Mapping[str, str],
+    doors: Collection[str] = frozenset(THE_DOORS)
+) -> list[str]:
+    """Every door that no file outside its package names, given as
+    `the_modules_reached_past_their_doors` is: a module its package could keep
+    to itself, or one that is not there any more."""
+    reached = {module for _, _, module in _the_modules_named_across(shipped, suites)}
+
+    return sorted(door for door in doors
+                  if not any(_is_the_door(door, module) for module in reached))
+
+
+def _is_the_door(door: str, module: str) -> bool:
+    """Whether `door` is the one `module` is reached by: its own name, or its
+    package's with `.*`."""
+    return module == door or f"{module.rpartition('.')[0]}{ANY_ONE}" == door
+
+
+def _the_modules_named_across(
+    shipped: Mapping[str, str], suites: Mapping[str, str]
+) -> Iterator[tuple[str, int, str]]:
+    """Every module beneath a shipped package that a file of another package
+    names, as the file's dotted name, the line and the module."""
+    modules = {module.removesuffix(f".{INIT}") for module in shipped}
+    packages = {module.partition(".")[0] for module in modules}
+    bound = {module.removesuffix(f".{INIT}"): _the_names_bound_in(source)
+             for module, source in shipped.items() if module.endswith(f".{INIT}")}
+
+    for importer, source in [*shipped.items(), *suites.items()]:
+        whose = _the_module_tested_by(importer).partition(".")[0]
+
+        for lineno, module in _the_modules_imported_in(source, importer, modules, bound):
+            package, dot, _ = module.partition(".")
+
+            if dot and package in packages and package != whose:
+                yield importer, lineno, module
+
+
+def _the_modules_imported_in(
+    source: str, importer: str, modules: Collection[str], bound: Mapping[str, set[str]]
+) -> Iterator[tuple[int, str]]:
+    """Each module this source imports, as the line and its dotted name, with
+    `from p import x` read as `p.x` where that is one of `modules` and `x` is
+    not among the names `bound` says `p` binds, and as `p` where it is not."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return  # not this guard's complaint; ruff and mypy both say so first
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            package = _the_module_imported_by(node, importer)
+
+            for alias in node.names:
+                named = f"{package}.{alias.name}"
+                is_a_module = named in modules and alias.name not in bound.get(package, set())
+                yield node.lineno, named if is_a_module else package
+        elif isinstance(node, ast.Import):
+            yield from ((node.lineno, alias.name) for alias in node.names)
+
+
+def _the_names_bound_in(source: str) -> set[str]:
+    """Every name a module binds at its top: what it imports, defines and
+    assigns."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return set()  # not this guard's complaint; ruff and mypy both say so first
+
+    names: set[str] = set()
+
+    for statement in tree.body:
+        match statement:
+            case ast.Import(names=aliases) | ast.ImportFrom(names=aliases):
+                names.update(alias.asname or alias.name.partition(".")[0] for alias in aliases)
+            case ast.FunctionDef(name=name) | ast.AsyncFunctionDef(name=name) | ast.ClassDef(
+                    name=name):
+                names.add(name)
+            case ast.Assign(targets=targets):
+                names.update(*(_the_names_stored_in(target) for target in targets))
+            case ast.AnnAssign(target=target):
+                names.update(_the_names_stored_in(target))
+
+    return names
+
+
+def _every_package_is_reached_through_its_doors() -> None:
+    """Says each module of another package that a file names by its path and
+    that is no door, and each door nobody goes through.
+
+    Reported and never refused, until a run has shown what it finds: a gate
+    that fails the build lands only once it is known to pass.
+    """
+    paths = _the_shipped_modules()
+    suites = {the_module_named_by(path.relative_to(REPOSITORY)): path
+              for path in _every_suite_file()}
+    shipped_sources = {module: path.read_text(encoding="utf-8") for module, path in paths.items()}
+    suite_sources = {suite: path.read_text(encoding="utf-8") for suite, path in suites.items()}
+    reached = the_modules_reached_past_their_doors(shipped_sources, suite_sources)
+    unused = the_doors_nobody_uses(shipped_sources, suite_sources)
+    paths.update(suites)
+
+    if reached:
+        print(
+            "report only - these name another package's module by its path, which is no "
+            "door:\n"
+            + "\n".join(
+                f"  {paths[importer].relative_to(REPOSITORY).as_posix()}:{lineno} -> {module}"
+                for importer, lineno, module in reached
+            )
+            + "\nTake the name from the package itself, which offers it in its `__init__`, or "
+              "say why the module is a door in `THE_DOORS` in scripts/guard_layering.py."
+        )
+
+    if unused:
+        print(
+            "report only - nothing outside their package goes through these doors:\n"
+            + "\n".join(f"  {door}" for door in unused)
+            + "\nTake them out of `THE_DOORS` in scripts/guard_layering.py."
+        )
+
+
+def the_packages_without_an_entry(packages: Collection[str], the_map: str) -> list[str]:
+    """Every one of `packages` - each by its directory, `modules/anomaly` - that
+    `the_map` has no entry for. An entry is a bullet that begins with the
+    directory, and one bullet may name several before the dash its text begins
+    after; a package only spoken of in another's entry has none."""
+    return sorted(set(packages) - _the_packages_entered_in(the_map))
+
+
+def the_entries_without_a_package(packages: Collection[str], the_map: str) -> list[str]:
+    """Every directory `the_map` has an entry for that is not one of `packages`."""
+    return sorted(_the_packages_entered_in(the_map) - set(packages))
+
+
+def _the_packages_entered_in(the_map: str) -> set[str]:
+    """Every package's directory the map's entries are about."""
+    return {package
+            for about in A_MAP_ENTRY.findall(the_map)
+            for package in A_MAP_ENTRY_S_PACKAGE.findall(about)}
+
+
+def _every_package_has_an_entry() -> None:
+    """Says each package the workspace map has no entry for, and each entry
+    whose package is gone. Reported and never refused, until a run has shown
+    what it finds."""
+    packages = {
+        f"{home}/{directory.name}"
+        for home in THE_PACKAGES_HOMES
+        for directory in (REPOSITORY / home).iterdir()
+        if (directory / "pyproject.toml").exists()
+    }
+    the_map = THE_MAP.read_text(encoding="utf-8")
+    named = THE_MAP.relative_to(REPOSITORY).as_posix()
+    without_an_entry = the_packages_without_an_entry(packages, the_map)
+    without_a_package = the_entries_without_a_package(packages, the_map)
+
+    if without_an_entry:
+        print(
+            f"report only - these packages have no entry in {named}:\n"
+            + "\n".join(f"  {package}" for package in without_an_entry)
+            + "\nSay what each is for, what it holds and what it depends on, in a bullet "
+              "beginning with its directory."
+        )
+
+    if without_a_package:
+        print(
+            f"report only - {named} has an entry for these, and there is no such package:\n"
+            + "\n".join(f"  {package}" for package in without_a_package)
+        )
 
 
 def the_suites_reaching_past(contract: Mapping[str, Any],
@@ -3255,8 +3508,9 @@ def main() -> None:
     installs, only a root reads the environment and every environment variable
     is declared by one settings class alone, by a name it can work out - then
     says, without refusing anything, each variable the configuration names and
-    no settings class declares - then checks every root asks for the clock
-    first, and runs every contract.
+    no settings class declares, each module reached past its package's doors,
+    each door nobody uses and each package the map has no entry for - then checks
+    every root asks for the clock first, and runs every contract.
 
     Those are checked before import-linter rather than after, because
     import-linter exits the process with its own status and anything after it
@@ -3288,6 +3542,8 @@ def main() -> None:
     _only_a_root_reads_the_environment()
     _every_variable_is_declared_once()
     _every_configured_variable_is_declared()
+    _every_package_is_reached_through_its_doors()
+    _every_package_has_an_entry()
     _every_root_reads_the_clock_first()
     # This repository's contracts by path: left to find its own, import-linter
     # reads the working directory's. With the packages already shown to be this

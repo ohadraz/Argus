@@ -22,12 +22,12 @@ from collections.abc import Mapping
 
 from code_host import CodeHostReads
 from core import DeclaredSettings
-from core.embedding import Fits, collection_for
+from core.embedding import Embedder, Fits, collection_for
 from core.vector_store import VectorIndex
 from postgres import UnitOfWork
 from pydantic import Field
 
-from repository_index.indexing import Candidate, Embedder, candidates_for, points_of
+from repository_index.indexing import Candidate, candidates_for, points_of
 from repository_index.recipe import built_with
 from repository_index.records import record_indexed
 from repository_index.store import forget, ids_held_for, paths_held, store_points

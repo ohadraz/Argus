@@ -32,19 +32,6 @@ SKIPPED_DIRECTORIES = ("__pycache__", ".venv", ".nox", ".git")
 # for a script or a test suite is kept rather than reported.
 SEARCHED = ("modules", "test_support", "tests", "scripts")
 
-# Names offered on purpose to a caller who has not arrived yet, each with the
-# reason somebody kept it. The same shape `guard_layering`'s ignored imports
-# have, and for the same reason: an exception nobody has to write down is an
-# exception nobody can argue with.
-KEPT_DELIBERATELY = {
-    # The one-shot alternative to `open_pool`, for a caller whose whole life is
-    # shorter than a pool would be worth - a migration, a suite arranging a
-    # row, a command. Everything in the workspace happens to want
-    # `connect_from_env` instead, which is a fact about this deployment rather
-    # than about the kernel's surface.
-    ("core", "connect")
-}
-
 
 def exported_names(package_init: Path) -> list[str]:
     """The names `package_init` lists in `__all__`, in the order it lists them.
@@ -170,7 +157,6 @@ def unused_exports(repo_root: Path) -> list[str]:
             f"{package_init.relative_to(repo_root).as_posix()}: {name}"
             for name in exported
             if name not in nameable
-            and (package.name, name) not in KEPT_DELIBERATELY
         )
 
     return violations

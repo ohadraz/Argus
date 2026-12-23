@@ -3,32 +3,65 @@ name: new-module
 description: Scaffold a new module under `modules/` in the Argus uv workspace. Use when the user asks to add a new agent, service, or module to the project.
 ---
 
-Given a module name (e.g., `agent-ratelimiter`), create:
+A module's directory, its package and its distribution share one name, with
+underscores: `modules/log_source/`, `src/log_source/`, `argus-log_source`. Read a
+small one beside this - `modules/log_source/` is a port and one adapter.
+
+## Create
 
 1. `modules/<name>/pyproject.toml`:
-   - `[project] name = "argus-<name>"`, `version = "0.1.0"`
-   - `dependencies = ["argus-common", ...]` with `[tool.uv.sources]
-     argus-common = { workspace = true }`
-   - `[build-system]` using hatchling, `[tool.hatch.build.targets.wheel]
-     packages = ["src/argus_<name_with_underscores>"]`
-2. `modules/<name>/src/argus_<name_with_underscores>/__init__.py` - empty, just
-   establishes the package.
-3. `modules/<name>/tests/conftest.py` - minimal, shared fixtures placeholder.
+   - `[project]` with `name = "argus-<name>"`, `version = "0.1.0"`,
+     `requires-python = ">=3.14"` and `dependencies` - the workspace packages its code
+     imports, `argus-core` among them only if it imports the kernel, and every
+     third party it imports itself.
+   - `[dependency-groups] dev` with `argus-argus_testkit` and whatever else its
+     suite imports, each by name: CI installs one module at a time and refuses an
+     import the module never declared, which a local run lets through.
+   - `[tool.uv.sources]` with `{ workspace = true }` for every `argus-` package
+     named in either.
+   - `[build-system]` on hatchling, and `[tool.hatch.build.targets.wheel]
+     packages = ["src/<name>"]`.
+2. `modules/<name>/src/<name>/__init__.py` - the package's front door: a docstring
+   saying what the package is for and what it offers, the imports, and `__all__`.
+   Never code (`package-init-is-exports-only`).
+3. `modules/<name>/src/<name>/py.typed` - empty.
 
-Do NOT add anything else to `tests/` beyond `conftest.py` - actual test files are
-off-limits for Claude to write (see CLAUDE.md "Tests are off-limits").
+Its suite goes in `modules/<name>/tests/<name>_test/`, with an `__init__.py` from
+there down and none in `tests/`. Everything under `tests/` is off-limits to Claude:
+propose each file in chat, whole (`tdd-new-behavior`).
 
-Do NOT edit `noxfile.py` - module discovery is automatic via `_discover_suites()`,
-which finds every member of `modules/` or `test_support/` with a `tests/`
-directory. Confirm the new module appears by running `uv run python -m nox --list`
-and checking for a new `test_module(module='<name>')` line.
+## Join it to the workspace
 
-The one exception: test-support code - a new double, or something beside
-`argus_testkit` - goes under `test_support/<name>/` instead of `modules/`. The
-hook keeps everything there off-limits to Claude: scaffold it only when the user
-asks, and leave its contents to them. Without a `tests/` directory it is left
-out of discovery, which pytest needs (a `tests/` path that does not exist is a
-non-zero exit).
+1. `[tool.importlinter] root_packages` in the root `pyproject.toml`. A package that
+   is not there is one no contract can be broken by; `nox -s guard_layering` fails
+   until it is.
+2. The contracts, in the same file: which layer it is in, and what it may know. Ask
+   where that is not plain. An adapter joins the composition-root contract, which
+   lets only a root in `apps` build it.
+3. `docs/workspace-map.md`: a bullet beginning `` `modules/<name>/` `` that says what
+   the module is for, what it offers, which rule holds its boundary and what it
+   depends on. `nox -s guard_layering` reports a package with no entry.
+4. `modules/apps/pyproject.toml`, where a process runs it: the package in that
+   process's extra, and in `[tool.uv.sources]`.
 
-After scaffolding, run `uv sync` to confirm the workspace resolves the new member
-correctly, and report any resolution errors rather than silently proceeding.
+Other modules reach it through its `__init__`. A module of it that another package
+has to name by path - an adapter, or one a rule tells apart from its package - is a
+line in `THE_DOORS` in `scripts/guard_layering.py`, with why.
+
+Do NOT edit `noxfile.py`: `_discover_suites()` finds every member of `modules/` or
+`test_support/` with a `tests/` directory.
+
+## Check
+
+- `uv sync --all-packages` - never a bare `uv sync`, which leaves members'
+  dependencies out. Report a resolution error rather than working round it.
+- `uv run python -m nox --list` shows `test_module(module='<name>')` once the
+  module has a suite.
+- `uv run python -m nox -s guard_layering`, `lint` and `typecheck`.
+
+## Test support
+
+A new double, or a testkit, goes under `test_support/<name>/` instead. The hook
+keeps everything there off-limits to Claude: propose it in chat. It gets a map entry
+too, and needs no suite of its own - a double is held by the contract test or the
+port's suite that runs it beside the real thing - so it stays out of discovery.
