@@ -35,8 +35,9 @@ def _run(session: str) -> Finished:
     ran = subprocess.run(
         [sys.executable, "-m", "nox", "-s", session],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
-        # Said rather than left to the console, whose code page on Windows
-        # cannot decode what nox and mypy print.
+        # Said rather than left to the locale: on Windows a pipe is read in the
+        # ANSI code page (cp1255 here), which cannot decode what nox and mypy
+        # print.
         encoding="utf-8", errors="replace"
     )
     return Finished(session, ran.returncode == 0, time.monotonic() - started, ran.stdout)
@@ -44,11 +45,12 @@ def _run(session: str) -> Finished:
 
 def main(sessions: list[str]) -> int:
     """Every session at once; the exit status says whether all of them passed."""
-    # A Windows console's code page cannot encode everything a session prints
-    # (import-linter's box lines), and printing it would crash the run rather
-    # than report it: what cannot be encoded is shown replaced instead.
+    # Written in UTF-8, as guard_layering writes its own. A console on Windows
+    # takes UTF-8 already, but a pipe - the commit hook's - is written in the
+    # ANSI code page (cp1255 here), which cannot encode import-linter's box
+    # lines, and printing them would crash the run rather than report it.
     if isinstance(sys.stdout, io.TextIOWrapper):
-        sys.stdout.reconfigure(errors="replace")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     with ThreadPoolExecutor(max_workers=len(sessions)) as pool:
         finished = list(pool.map(_run, sessions))
 
