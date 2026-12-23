@@ -10,6 +10,10 @@ refusal and the gate's, the row an action leaves, and the candidate, the
 attempt and the record that name an action by its identity. Which actions Argus
 may take on its own is the Mitigator's policy and no part of this. A caller
 names this package and nothing under it.
+
+A walk's saved state holds these models, and is brought up by no step: a field
+or a value added to one it holds raises the orchestrator's `WALK_STATE_SHAPE`,
+as `core.stored` says of the kernel's.
 """
 
 from mitigation_contract.action import (

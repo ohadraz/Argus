@@ -161,8 +161,9 @@ markers = [
 # import-linter (the layering, enforced rather than described)
 #
 # The arrow at the bottom of this system points one way: the kernel knows
-# nothing about anybody, the incident record knows only the kernel, and the page
-# knows only what it reads from. That claim has been written in `CLAUDE.md` since
+# nothing about anybody, the incident record knows only the kernel, the events,
+# the actions, the postmortem and the database, and the page knows only what it
+# reads from. That claim has been written in `CLAUDE.md` since
 # before it was true - `incident_record` declared a dependency on an agent for
 # months, which is precisely the failure a documented invariant nobody checks
 # produces. These contracts are the check.
@@ -472,7 +473,9 @@ type = "forbidden"
 # well - and `admit` judges reach by what its caller hands it. The layering
 # script holds that half: outside the walk, the worker's root and the policy
 # itself, nothing names `admit`. The worker's root is here because it hands the
-# walk the policy's `admit` for the gate to ask, and it never calls it.
+# walk the policy's `admit` for the gate to ask, and it never calls it. The
+# layering script holds every suite to these allowances too, read from here: a
+# module's suite may do what its module may, and any other suite nothing.
 source_modules = ["*"]
 forbidden_modules = ["mitigation.autonomy"]
 ignore_imports = [

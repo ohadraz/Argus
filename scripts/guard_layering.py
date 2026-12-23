@@ -100,7 +100,7 @@ import tomllib
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from importlib import util
 from io import TextIOWrapper
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
 
 import grimp
@@ -143,6 +143,11 @@ KERNEL_CONFIGURATION = MODULES / KERNEL / "pyproject.toml"
 FRONT_DOOR_CONTRACT = "the kernel is reached through its front doors, not by module path"
 INDEPENDENCE_CONTRACT = "an agent knows the kernel and its own sources, never another agent"
 WALK_CONTRACT = "the walk writes to no store the fence cannot reach"
+AUTONOMY_CONTRACT = "only the walk, the worker's root and the Mitigator reach the autonomy policy"
+
+# What a module's suite package is named after it: `orchestrator_test` is
+# `orchestrator`'s.
+SUITE_SUFFIX = "_test"
 
 # The vendors' SDKs a walk may not reach: the vector store long-term memory is
 # searched in, and the chat platform people are told in. Neither has a fence, so
@@ -596,6 +601,25 @@ def _the_independent_modules() -> set[str]:
     sys.exit(1)
 
 
+def _the_autonomy_contract() -> Mapping[str, Any]:
+    """The autonomy contract as `pyproject.toml` declares it.
+
+    Read whole rather than restated here, for the reason the front doors are:
+    who may reach the policy is argued in the contract, and the suites are held
+    to that one list of allowances.
+    """
+    for contract in _the_contracts():
+        if contract.get("name") == AUTONOMY_CONTRACT:
+            return contract
+
+    print(
+        f"no contract named [{AUTONOMY_CONTRACT}] in pyproject.toml, so who may "
+        "reach the autonomy policy cannot be read and the suites cannot be held to it.",
+        file=sys.stderr
+    )
+    sys.exit(1)
+
+
 def _the_walk() -> set[str]:
     """The packages that walk an incident, as the walk's contract names them.
 
@@ -868,21 +892,46 @@ def _the_suites_keep_the_agents_apart(independent: set[str]) -> None:
         sys.exit(1)
 
 
-def _the_doors_open_to(path: Path, doors: dict[str, set[str]]) -> set[str]:
-    """Which doors this file may go through.
+def the_doors_open_to(path: PurePath, doors: Mapping[str, set[str]]) -> set[str]:
+    """Which doors this file may go through, by its path from the repository's root.
 
-    A file under `modules/<module>/tests/` or `test_support/<module>/tests/` is
-    that module's, and gets the doors its module took plus the ones open to
-    everything. Everything else - the root `tests/` tree, `scripts/` - runs
-    against the workspace environment, where every extra is installed, so it
-    gets all of them.
+    A file under `modules/<module>/tests/`, `test_support/<module>/tests/` or
+    `test_support/<module>/src/` is that module's - a module's suite, or a
+    double or testkit's own code - and gets the doors its module took plus the
+    ones open to everything. Everything else - the root `tests/` tree,
+    `scripts/` - runs against the workspace environment, where every extra is
+    installed, so it gets all of them.
     """
-    parts = path.relative_to(REPOSITORY).parts
+    whose = _whose_file(path)
 
-    if len(parts) > 2 and parts[0] in ("modules", "test_support") and parts[2] == "tests":
-        return doors[""] | doors.get(parts[1], set())
+    if whose is not None:
+        return doors[""] | doors.get(whose[0], set())
 
     return set().union(*doors.values())
+
+
+def the_module_named_by(path: PurePath) -> str:
+    """The dotted name a file the suite rules read is imported as, by its path
+    from the repository's root: from its package's root under `<module>/tests/`
+    or `test_support/<module>/src/`, and from the repository's for the root
+    `tests/` and `scripts/`."""
+    whose = _whose_file(path)
+    parts = path.parts if whose is None else whose[1]
+
+    return ".".join([*parts[:-1], PurePath(parts[-1]).stem])
+
+
+def _whose_file(path: PurePath) -> tuple[str, tuple[str, ...]] | None:
+    """The module a file belongs to and its path beneath that module's package
+    root, or `None` for a file of no module's."""
+    parts = path.parts
+
+    if len(parts) > 3 and (parts[0], parts[2]) in (("modules", "tests"),
+                                                    ("test_support", "tests"),
+                                                    ("test_support", "src")):
+        return parts[1], parts[3:]
+
+    return None
 
 
 def _every_module_is_analyzed() -> None:
@@ -939,10 +988,11 @@ def _every_package_is_this_checkouts() -> None:
 def _every_suite_file() -> list[Path]:
     """Every test file the front-door rule applies to.
 
-    `scripts/` is here too. It is not a suite, but it is the other tree
-    import-linter never sees, and a rule that held everywhere except the one
-    directory nothing checks is the rule already described in `CLAUDE.md` and
-    not enforced.
+    `scripts/` and the doubles' and testkits' own code in `test_support/` are
+    here too. Neither is a suite, but both are trees import-linter never sees -
+    `root_packages` names no package of `test_support/` - and a rule that held
+    everywhere except where nothing checks is the rule already described in
+    `CLAUDE.md` and not enforced.
     """
     return [
         path
@@ -950,7 +1000,8 @@ def _every_suite_file() -> list[Path]:
             *sorted((REPOSITORY / "tests").rglob("*.py")),
             *sorted((REPOSITORY / "scripts").rglob("*.py")),
             *sorted(REPOSITORY.glob("modules/*/tests/**/*.py")),
-            *sorted(REPOSITORY.glob("test_support/*/tests/**/*.py"))
+            *sorted(REPOSITORY.glob("test_support/*/tests/**/*.py")),
+            *sorted(REPOSITORY.glob("test_support/*/src/**/*.py"))
         ]
         if THE_KERNELS_OWN_SUITE not in path.as_posix()
     ]
@@ -989,7 +1040,7 @@ def _the_suites_use_the_front_doors(doors: dict[str, set[str]]) -> None:
     reached = [
         (path, lineno, module, open_to)
         for path in _every_suite_file()
-        for open_to in [_the_doors_open_to(path, doors)]
+        for open_to in [the_doors_open_to(path.relative_to(REPOSITORY), doors)]
         for lineno, module in _the_paths_reached_into(path, open_to)
     ]
 
@@ -1002,6 +1053,123 @@ def _the_suites_use_the_front_doors(doors: dict[str, set[str]]) -> None:
                 f"\n      open to it: {', '.join(sorted(open_to))}"
                 for path, lineno, module, open_to in reached
             ),
+            file=sys.stderr
+        )
+        sys.exit(1)
+
+
+def the_suites_reaching_past(contract: Mapping[str, Any],
+                             suites: Mapping[str, str]) -> list[tuple[str, int, str]]:
+    """Every place a suite imports what a `forbidden` contract forbids it, as
+    the suite, the line and the forbidden module.
+
+    `contract` is the contract as `pyproject.toml` declares it, and `suites` each
+    suite file's source keyed by its dotted name (`orchestrator_test.walk.test_gating`).
+    A suite is held to its own module's allowance, as the front-door rule holds
+    it: `orchestrator_test` to `orchestrator`'s, `apps_test.worker` to
+    `apps.worker`'s, since a test of a module does what that module may. A suite
+    of no module - the root `tests/`, `scripts/` - has no allowance at all. An
+    allowance is an `ignore_imports` line naming the forbidden module, its
+    importer read as import-linter reads it: a name is that module alone, `*`
+    any one name and `**` any one or more.
+
+    Importing is what import-linter counts as one: `import m`, `from m import x`
+    and `from <package of m> import <m's own name>`, of the forbidden module or
+    anything beneath it, deferred imports included. A relative spelling is
+    resolved against the suite's own name, which is how one is read in the
+    source tree too.
+
+    Empty where every suite keeps to the contract.
+    """
+    forbidden = [str(module) for module in contract.get("forbidden_modules", [])]
+    allowed: dict[str, list[re.Pattern[str]]] = {module: [] for module in forbidden}
+
+    for allowance in contract.get("ignore_imports", []):
+        importer, _, imported = str(allowance).partition("->")
+
+        if imported.strip() in allowed:
+            allowed[imported.strip()].append(_the_importers_matched_by(importer.strip()))
+
+    return sorted({
+        (suite, lineno, module)
+        for suite, source in suites.items()
+        for lineno, named in _the_modules_named_in(source, suite)
+        for module in forbidden
+        if _is_within(named, [module])
+        and not any(importers.fullmatch(_the_module_tested_by(suite))
+                    for importers in allowed[module])
+    })
+
+
+def _the_importers_matched_by(importer: str) -> re.Pattern[str]:
+    """An `ignore_imports` importer as import-linter matches it: a name is that
+    module alone, `*` stands for any one name and `**` for any one or more."""
+    one = r"[^.]+"
+
+    return re.compile(r"\.".join(
+        rf"{one}(?:\.{one})*" if part == "**" else one if part == "*" else re.escape(part)
+        for part in importer.split(".")
+    ))
+
+
+def _the_modules_named_in(source: str, importer: str) -> list[tuple[int, str]]:
+    """Every module this source imports, as the line and the dotted name.
+
+    `from p import x` names both `p` and `p.x`, since `x` may be a module of `p`
+    - the spelling import-linter reads as importing it. `importer` is the
+    source's dotted name, against which a relative import is resolved.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []  # not this guard's complaint; ruff and mypy both say so first
+
+    named: list[tuple[int, str]] = []
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            imported = _the_module_imported_by(node, importer)
+            named.append((node.lineno, imported))
+            named.extend((node.lineno, f"{imported}.{alias.name}") for alias in node.names)
+        elif isinstance(node, ast.Import):
+            named.extend((node.lineno, alias.name) for alias in node.names)
+
+    return named
+
+
+def _the_module_tested_by(suite: str) -> str:
+    """The module a suite file stands beside: `apps_test.worker.test_assembling`
+    for `apps.worker.test_assembling`, and a file of no module's suite as itself."""
+    package, dot, rest = suite.partition(".")
+
+    return f"{package.removesuffix(SUITE_SUFFIX)}{dot}{rest}"
+
+
+def _the_suites_keep_to_the_autonomy_contract() -> None:
+    """Refuses a suite that imports the autonomy policy its module may not.
+
+    The contract's other half, applied where it cannot see: import-linter
+    analyzes `root_packages`, and neither a test package nor a double is in it -
+    so without this a suite of the web app, or a double, could import
+    `mitigation.autonomy` with every contract green. The files are the
+    front-door rule's; the kernel's own suite, which that rule exempts,
+    installs nothing the policy is in.
+    """
+    paths = {the_module_named_by(path.relative_to(REPOSITORY)): path
+             for path in _every_suite_file()}
+    reached = the_suites_reaching_past(
+        _the_autonomy_contract(),
+        {suite: path.read_text(encoding="utf-8") for suite, path in paths.items()}
+    )
+
+    if reached:
+        print(
+            "these suites import the autonomy policy, which their module may not:\n"
+            + "\n".join(
+                f"  {paths[suite].relative_to(REPOSITORY).as_posix()}:{lineno} -> {module}"
+                for suite, lineno, module in reached
+            )
+            + f"\nWho may is the contract's [{AUTONOMY_CONTRACT}] allowances.",
             file=sys.stderr
         )
         sys.exit(1)
@@ -2380,6 +2548,7 @@ def main() -> None:
     _every_module_is_analyzed()
     _the_suites_use_the_front_doors(_the_front_doors())
     _the_suites_keep_the_agents_apart(_the_independent_modules())
+    _the_suites_keep_to_the_autonomy_contract()
     _no_repository_commits()
     # Built once: it is the whole workspace with every third party in it, and
     # five rules read it.

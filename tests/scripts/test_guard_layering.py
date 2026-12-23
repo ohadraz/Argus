@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Nine rules. No package that walks an incident may reach a store the fence cannot
+Ten rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -25,18 +25,21 @@ adapter says only to its log, and the words listed as Argus's, are not its wire;
 an f-string is one string. No module outside a process's root may read the
 environment - the kernel's settings, a connection from them, `os.environ`, or
 any settings class built on `BaseSettings`, whatever it is handed - which is a
-name, not an import. And no process's root may import a workspace package its
-process does not install, which is an extra of `apps` - something import-linter
-cannot read at all. Their failure is silent, like every guard's: a rule that
-stopped matching passes every build while the import it was written against
-comes back. So each case builds the graph or the source it is about, and asks
-the rule what it makes of it.
+name, not an import. No suite may import the autonomy policy unless its module
+may: import-linter never sees a suite, which is not in `root_packages`. And no
+process's root may import a workspace package its process does not install,
+which is an extra of `apps` - something import-linter cannot read at all. Their
+failure is silent, like every guard's: a rule that stopped matching passes every
+build while the import it was written against comes back. So each case builds
+the graph or the source it is about, and asks the rule what it makes of it.
 
 Built by hand rather than read from the workspace, because the cases are about
 imports the workspace must not have.
 """
 
 from __future__ import annotations
+
+from pathlib import PurePosixPath
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
@@ -45,11 +48,13 @@ from grimp import ImportGraph
 from scripts.guard_layering import (
     the_admissions_made_outside_the_walk,
     the_chains_to_a_store_the_fence_cannot_reach,
+    the_doors_open_to,
     the_driver_spoken_past_the_store,
     the_environment_read_outside_a_root,
     the_kernel_s_dependencies_past_its_own,
     the_kernel_s_imports_past_its_third_parties,
     the_kernel_settings_an_adapter_declares_too,
+    the_module_named_by,
     the_port_types_shaped_like_their_vendor,
     the_processes_reaching_past_their_extra,
     the_roots_reading_the_clock_late,
@@ -57,6 +62,7 @@ from scripts.guard_layering import (
     the_stale_justifications,
     the_stale_own_words,
     the_stale_readers,
+    the_suites_reaching_past,
     the_vendors_named_outside_their_adapter,
     the_vendors_spoken_past_their_adapter,
     the_workspace_packages_named_by,
@@ -416,6 +422,214 @@ def test_another_root_may_not_make_an_admission(module: str) -> None:
         .given(sources := {module: _a_module_reading("from mitigation.autonomy import admit")}) \
         .when(lambda: the_admissions_made_outside_the_walk(sources)) \
         .then(_these_admissions_are_refused([(module, 1)]))
+
+
+# The autonomy contract, mirroring the one the root `pyproject.toml` declares:
+# the walk, the Mitigator and the worker's root may reach the policy, and
+# nobody else.
+AN_AUTONOMY_CONTRACT = {
+    "name": "only the walk, the worker's root and the Mitigator reach the autonomy policy",
+    "type": "forbidden",
+    "source_modules": ["*"],
+    "forbidden_modules": ["mitigation.autonomy"],
+    "ignore_imports": ["orchestrator.** -> mitigation.autonomy",
+                       "mitigation.** -> mitigation.autonomy",
+                       "apps.worker.** -> mitigation.autonomy"]
+}
+# The policy the contract forbids, and a suite importing a type from it.
+THE_AUTONOMY_POLICY = "mitigation.autonomy"
+IMPORTING_THE_POLICY = "from mitigation.autonomy import Admitted"
+# A suite of a module the contract does not allow the policy.
+A_SUITE_OF_THE_WEB_APP = "web_app_test.test_pages"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("suite", ["orchestrator_test.walk.test_gating",
+                                   "mitigation_test.test_autonomy",
+                                   "apps_test.worker.test_assembling"])
+def test_a_suite_of_a_module_the_contract_allows_may_import_the_policy(suite: str) -> None:
+    # A test of a module does what that module may: the walk's suite asks the
+    # policy, the Mitigator's tests it, and the worker's root's binds it.
+    Scenario() \
+        .given(suites := {suite: _a_module_reading(IMPORTING_THE_POLICY)}) \
+        .when(lambda: the_suites_reaching_past(AN_AUTONOMY_CONTRACT, suites)) \
+        .then(_these_suite_imports_are_refused([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reaching", [
+    pytest.param([IMPORTING_THE_POLICY], id="a-name-from-it"),
+    pytest.param(["import mitigation.autonomy"], id="by-path"),
+    pytest.param(["from mitigation import autonomy"], id="from-the-package"),
+    pytest.param(["def testing() -> None:", f"    {IMPORTING_THE_POLICY}"], id="deferred")
+])
+def test_a_suite_of_a_module_the_contract_does_not_allow_importing_the_policy_is_refused(
+    reaching: list[str]
+) -> None:
+    # import-linter never sees a suite, which is in no `root_packages`, so a web
+    # page's test could lean on the policy with every contract green. Refused
+    # however it is spelled, and at the line that spells it.
+    Scenario() \
+        .given(suites := {A_SUITE_OF_THE_WEB_APP: _a_module_reading(*reaching)}) \
+        .when(lambda: the_suites_reaching_past(AN_AUTONOMY_CONTRACT, suites)) \
+        .then(_these_suite_imports_are_refused(
+            [(A_SUITE_OF_THE_WEB_APP, len(reaching), THE_AUTONOMY_POLICY)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("suite", ["tests.e2e.test_withdrawing_an_incident",
+                                   "scripts.record_incident",
+                                   "apps_test.test_schema"])
+def test_a_suite_of_no_module_or_of_another_root_is_refused(suite: str) -> None:
+    # The root suites and the scripts test no module, so they are allowed
+    # nothing; and of `apps`, the worker's root alone may reach the policy.
+    Scenario() \
+        .given(suites := {suite: _a_module_reading(IMPORTING_THE_POLICY)}) \
+        .when(lambda: the_suites_reaching_past(AN_AUTONOMY_CONTRACT, suites)) \
+        .then(_these_suite_imports_are_refused([(suite, 1, THE_AUTONOMY_POLICY)]))
+
+
+@pytest.mark.unit
+def test_a_suite_of_a_module_only_named_like_an_allowed_one_is_refused() -> None:
+    # The allowance is the module and what is beneath it, never one whose name
+    # merely begins the same way.
+    named_like_the_mitigator_s = "mitigation_contract_test.test_action"
+
+    Scenario() \
+        .given(suites := {named_like_the_mitigator_s: _a_module_reading(IMPORTING_THE_POLICY)}) \
+        .when(lambda: the_suites_reaching_past(AN_AUTONOMY_CONTRACT, suites)) \
+        .then(_these_suite_imports_are_refused(
+            [(named_like_the_mitigator_s, 1, THE_AUTONOMY_POLICY)]))
+
+
+@pytest.mark.unit
+def test_a_relative_import_in_a_suite_resolves_within_the_suite_s_own_package() -> None:
+    # One dot from a web page's test is a module beside it, whatever it is
+    # called - not the Mitigator's policy.
+    Scenario() \
+        .given(suites := {A_SUITE_OF_THE_WEB_APP: _a_module_reading(
+            "from .autonomy import Admitted")}) \
+        .when(lambda: the_suites_reaching_past(AN_AUTONOMY_CONTRACT, suites)) \
+        .then(_these_suite_imports_are_refused([]))
+
+
+@pytest.mark.unit
+def test_the_mitigator_s_front_door_is_not_the_policy() -> None:
+    # The contract forbids the policy, not the package it sits in: any suite
+    # may take an action through the Mitigator's front door.
+    Scenario() \
+        .given(suites := {A_SUITE_OF_THE_WEB_APP: _a_module_reading(
+            "from mitigation import take_action")}) \
+        .when(lambda: the_suites_reaching_past(AN_AUTONOMY_CONTRACT, suites)) \
+        .then(_these_suite_imports_are_refused([]))
+
+
+@pytest.mark.unit
+def test_an_allowance_naming_a_module_bare_allows_nothing_beneath_it() -> None:
+    # import-linter reads a bare importer as that module alone, so a suite -
+    # always a file beneath its module - is allowed nothing by it.
+    a_contract = {**AN_AUTONOMY_CONTRACT,
+                  "ignore_imports": [f"orchestrator -> {THE_AUTONOMY_POLICY}"]}
+    a_suite_of_the_walk = "orchestrator_test.test_walking"
+
+    Scenario() \
+        .given(suites := {a_suite_of_the_walk: _a_module_reading(IMPORTING_THE_POLICY)}) \
+        .when(lambda: the_suites_reaching_past(a_contract, suites)) \
+        .then(_these_suite_imports_are_refused(
+            [(a_suite_of_the_walk, 1, THE_AUTONOMY_POLICY)]))
+
+
+# An allowance of one name beneath the walk's package, as import-linter reads
+# `*`, against `**`'s any number.
+AN_ALLOWANCE_ONE_NAME_DOWN = {**AN_AUTONOMY_CONTRACT,
+                              "ignore_imports": [f"orchestrator.* -> {THE_AUTONOMY_POLICY}"]}
+
+
+@pytest.mark.unit
+def test_an_allowance_with_one_star_allows_a_suite_one_name_beneath_its_module() -> None:
+    # `*` stands for one name, so a test beside the walk's modules is inside it.
+    one_name_down = "orchestrator_test.test_walking"
+
+    Scenario() \
+        .given(suites := {one_name_down: _a_module_reading(IMPORTING_THE_POLICY)}) \
+        .when(lambda: the_suites_reaching_past(AN_ALLOWANCE_ONE_NAME_DOWN, suites)) \
+        .then(_these_suite_imports_are_refused([]))
+
+
+@pytest.mark.unit
+def test_an_allowance_with_one_star_refuses_a_suite_two_names_beneath_its_module() -> None:
+    # One name and no more: a suite two packages down is outside `orchestrator.*`.
+    two_names_down = "orchestrator_test.walk.test_gating"
+
+    Scenario() \
+        .given(suites := {two_names_down: _a_module_reading(IMPORTING_THE_POLICY)}) \
+        .when(lambda: the_suites_reaching_past(AN_ALLOWANCE_ONE_NAME_DOWN, suites)) \
+        .then(_these_suite_imports_are_refused(
+            [(two_names_down, 1, THE_AUTONOMY_POLICY)]))
+
+
+@pytest.mark.unit
+def test_a_double_importing_the_policy_is_refused() -> None:
+    # A double is in no `root_packages` either, and stands in for a vendor, not
+    # for the walk: nothing it does needs an admission.
+    a_double_s_module = "slack_double.serving"
+
+    Scenario() \
+        .given(sources := {a_double_s_module: _a_module_reading(IMPORTING_THE_POLICY)}) \
+        .when(lambda: the_suites_reaching_past(AN_AUTONOMY_CONTRACT, sources)) \
+        .then(_these_suite_imports_are_refused([(a_double_s_module, 1, THE_AUTONOMY_POLICY)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("path", "module"), [
+    pytest.param("modules/orchestrator/tests/orchestrator_test/walk/test_gating.py",
+                 "orchestrator_test.walk.test_gating", id="a-module-s-suite"),
+    pytest.param("test_support/slack_double/src/slack_double/serving.py",
+                 "slack_double.serving", id="a-double-s-code"),
+    pytest.param("test_support/argus_testkit/src/argus_testkit/__init__.py",
+                 "argus_testkit.__init__", id="a-testkit-s-export-list"),
+    pytest.param("tests/e2e/test_withdrawing_an_incident.py",
+                 "tests.e2e.test_withdrawing_an_incident", id="the-root-suites"),
+    pytest.param("scripts/record_incident.py", "scripts.record_incident", id="a-script")
+])
+def test_a_file_is_named_as_it_is_imported(path: str, module: str) -> None:
+    # The name says whose file it is and what a relative import in it means, so
+    # it is counted from the package's own root - a suite's under `tests/`, a
+    # double's under `src/` - and from the repository's for the rest.
+    Scenario() \
+        .given(a_path := PurePosixPath(path)) \
+        .when(lambda: the_module_named_by(a_path)) \
+        .then(the_answer_was(module))
+
+
+# Doors as the front-door contract reads them: two open to everything, and one
+# each narrowed to the walk and to a double.
+SOME_DOORS = {"": {"core", "core.models"},
+              "orchestrator": {"core.replay"},
+              "slack_double": {"core.stored"}}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("path", "open_to"), [
+    pytest.param("modules/orchestrator/tests/orchestrator_test/test_walking.py",
+                 {"core", "core.models", "core.replay"}, id="a-module-s-suite"),
+    pytest.param("test_support/slack_double/src/slack_double/serving.py",
+                 {"core", "core.models", "core.stored"}, id="a-double-s-code"),
+    pytest.param("test_support/unleash_double/src/unleash_double/serving.py",
+                 {"core", "core.models"}, id="a-double-with-no-door-of-its-own"),
+    pytest.param("tests/e2e/test_withdrawing_an_incident.py",
+                 {"core", "core.models", "core.replay", "core.stored"}, id="the-root-suites")
+])
+def test_a_file_may_go_through_its_own_module_s_doors_and_everybody_s(
+    path: str, open_to: set[str]
+) -> None:
+    # A double's code is held as a module's suite is, to the doors its own
+    # package took; the root suites run with every extra installed, so every
+    # door is theirs.
+    Scenario() \
+        .given(a_path := PurePosixPath(path)) \
+        .when(lambda: the_doors_open_to(a_path, SOME_DOORS)) \
+        .then(the_answer_was(open_to))
 
 
 # The read tier's root, which builds every adapter's read side, and a shipped
@@ -1885,6 +2099,19 @@ def _these_admissions_are_refused(expected: list[tuple[str, int]]
         if refused != expected:
             raise AssertionError(
                 f"Expected the admissions at {expected} refused, got {refused}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _these_suite_imports_are_refused(expected: list[tuple[str, int, str]]
+                                     ) -> Assertion[list[tuple[str, int, str]]]:
+    def assertion(refused: list[tuple[str, int, str]]) -> bool:
+        if refused != expected:
+            raise AssertionError(
+                f"Expected the suite imports at {expected} refused, got {refused}."
             )
 
         return True

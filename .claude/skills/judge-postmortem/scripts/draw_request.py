@@ -26,8 +26,9 @@ from pathlib import Path
 from typing import Any
 
 from agent_runtime import ToolDefinition
-from core.models import LogsInTheGap, Reference, ThreadMessage
+from core.models import Reference, ThreadMessage
 from llm_anthropic import to_tool
+from postmortem_contract import LogsInTheGap
 from postmortem_writing.answer import (
     LEAD_EFFECTS_FIELD,
     LOGS_SHOW_SERVING_AS_BEFORE_FIELD,
