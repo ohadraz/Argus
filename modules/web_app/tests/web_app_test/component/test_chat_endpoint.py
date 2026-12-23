@@ -43,6 +43,7 @@ from core.models import Alert, IncidentStatus, Reference, a_chat_message, a_chat
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi.testclient import TestClient
 from incident_events import PersonWrote, StatusChanged
+from incident_record import NO_TRACE_CONTEXT
 from incident_record.repository import conversation, events, incidents, references
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from postgres import connect_from_env
@@ -297,7 +298,7 @@ def _a_message() -> Reference:
 
 def _an_incident_told_in(thread: Reference,
                          offering: tuple[Reference, str, str] | None = None,
-                         trace_context: Mapping[str, str] = incidents.NO_TRACE_CONTEXT,
+                         trace_context: Mapping[str, str] = NO_TRACE_CONTEXT,
                          *, expired: bool = False,
                          offered: OfferedEnding = IncidentStatus.RESOLVED) -> str:
     """An incident whose war room is `thread`, and - where `offering` names a

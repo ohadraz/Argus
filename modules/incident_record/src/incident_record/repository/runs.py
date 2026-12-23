@@ -17,63 +17,24 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Final
 
 import psycopg
-from core import Fence, UuidStr
+from core import Fence
 from core.models import IncidentStatus
 from core.stored import the_word
 
 # Named here as well as in the database's package, where it lives because the
-# schema's fence spells `running` too: every reader of a run already has this
-# module open.
+# schema's fence spells `running` too: a suite or a script that reads a run
+# through this module takes its state from here.
 from postgres import RunState as RunState
 from psycopg.errors import LockNotAvailable
 from psycopg.rows import class_row, dict_row
-from pydantic import BaseModel
 
 from incident_record.repository.advisory_locks import AdvisoryLock
 from incident_record.repository.rows import the_row_returned
-
-
-class Run(BaseModel):
-    """One walk of the graph, as the queue holds it.
-
-    `incident_id` rather than the incident: a worker needs the thread to invoke
-    the graph on, and reading the incident is the graph's own business. The
-    alert is already on the incident row, so carrying a copy here would be a
-    second version of it to keep in step.
-
-    `epoch` is which claim of the run this is: every claim moves it on, so a
-    holder whose run was taken back holds an epoch the row no longer has.
-
-    `retries` is how many times the run was requeued to be tried again, and
-    `not_before` when it may next be taken - see `try_again_later`.
-    """
-
-    id: UuidStr
-    incident_id: UuidStr
-    state: RunState
-    claimed_by: str | None
-    leased_until: datetime | None
-    epoch: int
-    failure_reason: str | None
-    created_at: datetime
-    retries: int
-    not_before: datetime | None
-
-
-class ChangeInFlight(Exception):
-    """A run another change is already being made for, so this one is not.
-
-    Raised rather than waited out. The one thing that asks for a second change
-    on a run while its first is still being made is the first asked again - a
-    tool call whose connection gave out while the tier was still making it -
-    and waiting would have it made twice, once the first was done: a second
-    rollback, one more revision back.
-    """
-
+from incident_record.run import ChangeInFlight, Run
 
 # How many of the oldest runs waiting to be taken a claim considers. More than
 # can be held for a change at once - one per worker - so runs held at the head

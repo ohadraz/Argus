@@ -31,12 +31,12 @@ from codefix_agent import FixSettings, propose_fix
 from core import Fence, Holding, utc_now
 from core.models import Alert
 from fix_contract import CodeOutsideThePatch, ProposedFix
-from incident_record.publishing import events_into_connection
+from incident_record import Run, events_into_connection
 from incident_record.repository import incidents, runs
 from investigation_contract import FailureMode, Hypothesis
 from llm_anthropic import AnthropicSettings
 from mcp_transport import WriteMcpEndpoint
-from orchestrator.records import Records
+from orchestrator import Records
 from postgres import connect_from_env
 from target_repository import RepositorySettings
 from write_mcp_client import WriteTier, write_mcp
@@ -121,7 +121,7 @@ def _code_fix_for(incident_id: str, records: Records, write: WriteTier) -> Propo
     )
 
 
-def _a_claimed_run() -> runs.Run:
+def _a_claimed_run() -> Run:
     """An incident whose run a worker has claimed, as the claim it holds."""
     with connect_from_env() as conn:
         incident_id = incidents.create(

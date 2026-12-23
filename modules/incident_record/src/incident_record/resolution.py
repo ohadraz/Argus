@@ -23,9 +23,9 @@ from incident_events import StatusChanged
 from postgres import Connections, unit_of_work
 from postgres.driver import driver_of
 
+from incident_record.no_longer_open import NoLongerOpen
 from incident_record.publishing import PublisherFor, publish_beside
 from incident_record.repository import incidents, taken_actions
-from incident_record.repository.taken_actions import NoLongerOpen
 
 logger = logging.getLogger(__name__)
 

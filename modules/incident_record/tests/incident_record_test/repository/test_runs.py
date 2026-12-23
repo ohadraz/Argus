@@ -23,6 +23,7 @@ from argus_testkit import (
 from core import Fence, utc_now, was_lost
 from core.models import Alert
 from core.stored import NewerShape
+from incident_record import ChangeInFlight, Run
 from incident_record.repository import incidents, runs
 from postgres import connect_from_env, fence
 
@@ -649,7 +650,7 @@ def test_a_second_change_for_a_run_held_for_one_is_refused_within_its_lock_timeo
                 ))
             )) \
             .then(
-                an_error_was_raised(runs.ChangeInFlight)
+                an_error_was_raised(ChangeInFlight)
             )
 
 
@@ -661,7 +662,7 @@ def test_a_second_change_for_a_run_held_for_one_is_refused_within_its_lock_timeo
     lambda conn, held: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS)
 ], ids=["renew", "finish", "fail", "try_again_later"])
 def test_a_run_held_for_a_change_is_renewed_or_settled_by_its_claim_without_waiting(
-    asking: Callable[[psycopg.Connection, runs.Run], bool]
+    asking: Callable[[psycopg.Connection, Run], bool]
 ) -> None:
     # The walk goes on while the tier makes its change: it renews its lease, and
     # it may end or give up on the model before the change is done. Made to wait,
@@ -1052,7 +1053,7 @@ def _claimed_after_retries(retries: int) -> Assertion[Any]:
     return assertion
 
 
-def _fenced_and_waiting_a_moment_at_most(conn: psycopg.Connection, held: runs.Run) -> None:
+def _fenced_and_waiting_a_moment_at_most(conn: psycopg.Connection, held: Run) -> None:
     """The holder's connection, fenced for its claim, and refusing rather than
     hanging on a lock it cannot have."""
     fence(conn, Fence(run_id=held.id, epoch=held.epoch))
@@ -1200,7 +1201,7 @@ def _locks_held_by_the_claim_at_most(conn: psycopg.Connection,
     return assertion
 
 
-def _a_write_committed_on(conn: psycopg.Connection, held: runs.Run) -> None:
+def _a_write_committed_on(conn: psycopg.Connection, held: Run) -> None:
     _a_write_on(conn, held)
     conn.commit()
 
@@ -1246,7 +1247,7 @@ def _taken_again(*, expected: bool) -> Assertion[Any]:
     return assertion
 
 
-def _and_since(conn: psycopg.Connection, held: runs.Run, since: str) -> None:
+def _and_since(conn: psycopg.Connection, held: Run, since: str) -> None:
     """What happened to the run after `held` claimed it."""
     if since == "taken-back":
         _a_claim_by(conn, "worker-that-came-after", A_GENEROUS_LEASE)
@@ -1268,13 +1269,13 @@ def _it_says_held(*, expected: bool) -> Assertion[Any]:
     return assertion
 
 
-def _a_write_left_open_for(conn: psycopg.Connection, held: runs.Run) -> None:
+def _a_write_left_open_for(conn: psycopg.Connection, held: Run) -> None:
     """A write the holder makes for its claim, its transaction not yet ended."""
     fence(conn, Fence(run_id=held.id, epoch=held.epoch))
     _a_write_on(conn, held)
 
 
-def _taken_back_by(conn: psycopg.Connection, worker: str) -> runs.Run | None:
+def _taken_back_by(conn: psycopg.Connection, worker: str) -> Run | None:
     """The run claimed by `worker`, and committed at once, as a worker commits
     its claim. Left open, the claim would make the paused holder's next write
     wait on it instead of meeting it."""
@@ -1284,7 +1285,7 @@ def _taken_back_by(conn: psycopg.Connection, worker: str) -> runs.Run | None:
     return claimed
 
 
-def _a_write_on(conn: psycopg.Connection, held: runs.Run) -> None:
+def _a_write_on(conn: psycopg.Connection, held: Run) -> None:
     conn.execute("UPDATE incident SET status = status WHERE id = %s", (held.incident_id,))
 
 
@@ -1378,7 +1379,7 @@ def _the_run_is_settled_as(conn: psycopg.Connection,
 
 
 def _the_run_is_as_its_holder_left_it(conn: psycopg.Connection,
-                                      holder: runs.Run) -> Assertion[Any]:
+                                      holder: Run) -> Assertion[Any]:
     def assertion(_settled: Any) -> bool:
         run = runs.get(conn, holder.id)
 
@@ -1405,7 +1406,7 @@ def _the_run_is_still_running() -> Assertion[Any]:
     return assertion
 
 
-def _a_later_epoch_than(replaced: runs.Run) -> Assertion[Any]:
+def _a_later_epoch_than(replaced: Run) -> Assertion[Any]:
     def assertion(claimed: Any) -> bool:
         if claimed is None or claimed.epoch <= replaced.epoch:
             raise AssertionError(
@@ -1463,7 +1464,7 @@ def _it_says_the_run_is_no_longer_held() -> Assertion[Any]:
 
 
 def _the_lease_is_as_its_holder_left_it(conn: psycopg.Connection,
-                                        holder: runs.Run) -> Assertion[Any]:
+                                        holder: Run) -> Assertion[Any]:
     def assertion(_still_held: Any) -> bool:
         run = runs.get(conn, holder.id)
         found = None if run is None else run.leased_until
@@ -1697,7 +1698,7 @@ def _an_enqueued_run_for(conn: psycopg.Connection, alert: Alert) -> str:
     return incident_id
 
 
-def _a_claimed_run_for(conn: psycopg.Connection, alert: Alert) -> runs.Run:
+def _a_claimed_run_for(conn: psycopg.Connection, alert: Alert) -> Run:
     """An incident whose run a worker has taken and is walking - committed, as
     a worker commits its claim the moment it makes it."""
     _an_enqueued_run_for(conn, alert)
@@ -1708,7 +1709,7 @@ def _a_claimed_run_for(conn: psycopg.Connection, alert: Alert) -> runs.Run:
     return claimed
 
 
-def _a_claim_by(conn: psycopg.Connection, worker: str, lease: timedelta) -> runs.Run:
+def _a_claim_by(conn: psycopg.Connection, worker: str, lease: timedelta) -> Run:
     """The oldest run waiting, claimed by `worker` for `lease` - and committed,
     as a worker commits its claim the moment it makes it."""
     claimed = runs.claim(conn, worker, lease)

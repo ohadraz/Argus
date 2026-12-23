@@ -23,6 +23,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import Fence, Holding, utc_now
 from core.models import Alert
+from incident_record import Run
 from incident_record.repository import incidents, runs
 from mcp_transport import WriteMcpEndpoint
 from mitigation_contract import ChangeRefusalKind, ChangeRefused, FlagUndo, Made, NotMade, Planned
@@ -37,7 +38,7 @@ A_GENEROUS_LEASE: Final = timedelta(minutes=5)
 
 
 @pytest.fixture
-def claimed_run() -> Iterator[runs.Run]:
+def claimed_run() -> Iterator[Run]:
     """A run this test holds for the length of one test.
 
     Claimed with the stack's worker paused, which would otherwise take the run
@@ -65,7 +66,7 @@ def claimed_run() -> Iterator[runs.Run]:
 
 
 @pytest.fixture
-def write_tier(claimed_run: runs.Run) -> Iterator[WriteTier]:
+def write_tier(claimed_run: Run) -> Iterator[WriteTier]:
     """One session to `argus-write-mcp`, holding `claimed_run`, for the length
     of one test."""
     holding = Holding()

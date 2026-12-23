@@ -27,6 +27,7 @@ from postgres.driver import driver_of
 
 from incident_record.publishing import PublisherFor, acknowledge_alert
 from incident_record.repository import incidents, references, runs
+from incident_record.tracing import NO_TRACE_CONTEXT
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ class _Joined:
 def start_incident(alert: Alert,
                    connections: Connections,
                    publisher_for: PublisherFor,
-                   trace_context: Mapping[str, str] = incidents.NO_TRACE_CONTEXT,
+                   trace_context: Mapping[str, str] = NO_TRACE_CONTEXT,
                    enqueue: Enqueue = runs.enqueue) -> str:
     """The incident record's intake (spec §7.1): creates the `Incident` row
     and puts its walk in line for the Orchestrator's worker - or, for a rule

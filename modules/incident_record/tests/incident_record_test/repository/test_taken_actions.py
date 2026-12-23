@@ -26,8 +26,8 @@ from core.stored import (
     Shapes,
     Stored,
 )
+from incident_record import NoLongerOpen
 from incident_record.repository import hypotheses, incidents, taken_actions
-from incident_record.repository.taken_actions import NoLongerOpen
 from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import (
     RESTART_SERVICE,

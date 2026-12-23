@@ -22,9 +22,10 @@ from argus_testkit import Assertion, Kept, Scenario, all_of, calling
 from core import Fence, utc_now
 from core.models import Alert
 from incident_events import Actor, AgentInvoked
+from incident_record import ChangeInFlight
 from incident_record.repository import events, incidents, runs
 from postgres import DatabaseSettings, connect_from_env
-from write_mcp_server.fencing import HoldForAChange, holds_in_the_database
+from write_mcp_server import HoldForAChange, holds_in_the_database
 
 # The first claim's lease is over before it begins, which is what lets the next
 # claim take the run back; the next one's outlasts the test.
@@ -202,7 +203,7 @@ def _a_second_hold_entered(hold_for_a_change: HoldForAChange,
 
 def _refused_as_a_change_in_flight() -> Assertion[Any]:
     def assertion(answered: Any) -> bool:
-        if not isinstance(answered, runs.ChangeInFlight):
+        if not isinstance(answered, ChangeInFlight):
             raise AssertionError(
                 f"Expected the second change refused as one already in flight, got "
                 f"[{answered!r}]."

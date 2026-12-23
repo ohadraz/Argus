@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable, Mapping
 from datetime import datetime
-from types import MappingProxyType
 from typing import Any, Final
 
 import psycopg
@@ -13,7 +12,11 @@ from core.telemetry import ARGUS_INCIDENT_ID
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from incident_record.incident import Incident, IncidentStanding
+from incident_record.incident import (
+    CurrentIncidentUnreadable,
+    Incident,
+    IncidentStanding,
+)
 from incident_record.repository.advisory_locks import AdvisoryLock
 from incident_record.repository.rows import (
     reading_what_was_stored,
@@ -21,12 +24,9 @@ from incident_record.repository.rows import (
     the_status_held,
     where_it_stands,
 )
+from incident_record.tracing import NO_TRACE_CONTEXT
 
 logger = logging.getLogger(__name__)
-
-# What an incident started outside any trace keeps: nothing, and nothing a
-# caller could add to by holding on to the default.
-NO_TRACE_CONTEXT: Final[Mapping[str, str]] = MappingProxyType({})
 
 # What a whole incident is read from: where it stands, and its alert with the
 # shape it was written in.
@@ -291,20 +291,6 @@ def resolve(conn: psycopg.Connection, incident_id: str, *, at: datetime) -> bool
         resolved = cursor.rowcount == 1
 
     return resolved
-
-
-class CurrentIncidentUnreadable(Exception):
-    """The incident a live view opens on is there, and its record - its row, or
-    a line of its account - cannot be read.
-
-    Told apart from every other failure of that read, such as a database that
-    does not answer: this one is about a single incident, and a page can say so
-    and go on.
-    """
-
-    def __init__(self, incident_id: str) -> None:
-        super().__init__(f"the record of incident {incident_id} cannot be read")
-        self.incident_id = incident_id
 
 
 def get_recent(conn: psycopg.Connection, shapes: Shapes = SHIPPED) -> list[Incident]:

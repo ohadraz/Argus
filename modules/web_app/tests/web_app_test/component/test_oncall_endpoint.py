@@ -33,14 +33,16 @@ from core.models import NOTIFICATION_KEY, Alert, IncidentStatus, Reference
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi.testclient import TestClient
 from incident_events import StatusChanged
+from incident_record import NO_TRACE_CONTEXT
 from incident_record.repository import events, incidents, references
-from oncall_source import OnCallUnavailable, ReportedIncident
-from oncall_source.platform import (
+from oncall_source import (
     Delivery,
     Irrelevant,
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
     OnCallPlatform,
+    OnCallUnavailable,
+    ReportedIncident,
     ResolvedByAPerson,
 )
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -217,7 +219,7 @@ def _a_platform_incident() -> str:
 
 
 def _an_incident_known_by(key: str,
-                          trace_context: Mapping[str, str] = incidents.NO_TRACE_CONTEXT) -> str:
+                          trace_context: Mapping[str, str] = NO_TRACE_CONTEXT) -> str:
     """An incident the monitor paged the platform for under `key`."""
     some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
 

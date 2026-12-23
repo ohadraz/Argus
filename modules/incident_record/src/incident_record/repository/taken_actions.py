@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
-from enum import Enum, StrEnum
+from enum import StrEnum
 from typing import Any, Final, assert_never
 
 import psycopg
@@ -27,6 +27,7 @@ from mitigation_contract import (
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from incident_record.no_longer_open import NoLongerOpen
 from incident_record.repository.rows import reading_what_was_stored
 
 # The index that holds one open change per subject (`rev_001_the_schema`), by
@@ -48,25 +49,6 @@ _COLUMNS: Final = (
 # The columns that hold one word of a vocabulary only Argus writes, so a word
 # a reader does not know is a newer release's.
 _WORDS_OF: Final[Mapping[str, type[StrEnum]]] = {"progress": ActionProgress, "undone": Undone}
-
-
-class NoLongerOpen(Enum):
-    """Which of an incident's changes stop being open on their subjects, and
-    when each is written.
-
-    `KINDS_WITH_NO_WAY_BACK` - a restart, a discard - at every settle of the
-    incident's run: nothing of them stands, and a settled run finishes none it
-    left in flight. `ROWS_OF_A_WITHDRAWN_INCIDENT` at that settle too, where the
-    incident is withdrawn - asked of its status in the write itself: a
-    withdrawn incident is neither resolved nor withdrawn again, so what its
-    unwind left standing would otherwise be open for ever. `EVERY_ROW` where a
-    person resolves the incident, and takes what it left standing into their
-    hands.
-    """
-
-    KINDS_WITH_NO_WAY_BACK = "kinds-with-no-way-back"
-    ROWS_OF_A_WITHDRAWN_INCIDENT = "rows-of-a-withdrawn-incident"
-    EVERY_ROW = "every-row"
 
 
 def claim(

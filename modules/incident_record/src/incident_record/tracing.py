@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
+from types import MappingProxyType
 from typing import Final
 
 from core.telemetry import ARGUS_INCIDENT_ID, ERROR_TYPE
@@ -22,6 +23,10 @@ from opentelemetry.trace import Span, SpanKind, Status, StatusCode, Tracer
 
 # The instrumentation scope this work's spans are reported under.
 _SCOPE: Final = __name__
+
+# What an incident started outside any trace keeps: nothing, and nothing a
+# caller could add to by holding on to the default.
+NO_TRACE_CONTEXT: Final[Mapping[str, str]] = MappingProxyType({})
 
 
 @contextmanager

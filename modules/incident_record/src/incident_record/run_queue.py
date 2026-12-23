@@ -20,9 +20,9 @@ from core import Fence
 from postgres import UnitOfWork
 from postgres.driver import driver_of
 
+from incident_record.no_longer_open import NoLongerOpen
 from incident_record.repository import incidents, runs, taken_actions
-from incident_record.repository.runs import Run
-from incident_record.repository.taken_actions import NoLongerOpen
+from incident_record.run import Run
 
 
 class RunQueue(Protocol):

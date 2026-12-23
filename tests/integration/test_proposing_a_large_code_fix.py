@@ -51,6 +51,7 @@ from core import Fence, Holding, utc_now
 from core.models import Alert
 from fix_contract import CodeOutsideThePatch, ProposedFix
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
+from incident_record import Run
 from incident_record.repository import incidents, runs
 from investigation_contract import FailureMode, Hypothesis
 from llm_anthropic import AnthropicSettings, to_turn
@@ -130,7 +131,7 @@ def test_a_fix_that_rewrites_a_large_file_reaches_the_branch_whole(
             )
 
 
-def _a_claimed_run() -> runs.Run:
+def _a_claimed_run() -> Run:
     """An incident whose run a worker has claimed, as the claim it holds."""
     with connect_from_env() as conn:
         incident_id = incidents.create(

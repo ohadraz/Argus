@@ -35,7 +35,7 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import Fence
-from incident_record.repository import runs
+from incident_record import ChangeInFlight
 from mcp.client import Client
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult, RequestParamsMeta, TextContent
@@ -664,7 +664,7 @@ def _a_hold_kept_for_one_change_at_a_time(made: list[str]) -> HoldForAChange:
         nonlocal holding
 
         if holding:
-            raise runs.ChangeInFlight(DONT_CARE_WHY)
+            raise ChangeInFlight(DONT_CARE_WHY)
 
         holding = True
         made.append("held")
@@ -738,7 +738,7 @@ def _a_hold_with_a_change_in_flight() -> HoldForAChange:
     """A run already held for another change, which this one cannot have."""
     @contextmanager
     def hold(dont_care_fence: Fence) -> Generator[bool]:
-        raise runs.ChangeInFlight(DONT_CARE_WHY)
+        raise ChangeInFlight(DONT_CARE_WHY)
 
     return hold
 

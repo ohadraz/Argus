@@ -40,3 +40,17 @@ class Incident(IncidentStanding):
     # The trace the alert arrived in, as the propagator wrote it, which every
     # walk of the incident continues. Empty for one started outside any trace.
     trace_context: dict[str, str] = Field(default_factory=dict)
+
+
+class CurrentIncidentUnreadable(Exception):
+    """The incident a live view opens on is there, and its record - its row, or
+    a line of its account - cannot be read.
+
+    Told apart from every other failure of that read, such as a database that
+    does not answer: this one is about a single incident, and a page can say so
+    and go on.
+    """
+
+    def __init__(self, incident_id: str) -> None:
+        super().__init__(f"the record of incident {incident_id} cannot be read")
+        self.incident_id = incident_id

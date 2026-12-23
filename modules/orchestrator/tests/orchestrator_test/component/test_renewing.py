@@ -10,6 +10,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from core import in_real_time, utc_now
 from core.models import Alert
+from incident_record import Run
 from incident_record.repository import incidents, runs
 from orchestrator.renewing import Stopped, keep_renewing
 from postgres import Connections, connect_from_env
@@ -108,7 +109,7 @@ def test_renewing_stops_once_the_run_is_no_longer_held(
             ))
 
 
-def _a_run_claimed_with(conn: psycopg.Connection, lease: timedelta) -> runs.Run:
+def _a_run_claimed_with(conn: psycopg.Connection, lease: timedelta) -> Run:
     """An incident's run, claimed for `lease` - and committed, as a worker
     commits its claim the moment it makes it."""
     incident_id = incidents.create(conn, Alert(service="kuki-service",
@@ -121,7 +122,7 @@ def _a_run_claimed_with(conn: psycopg.Connection, lease: timedelta) -> runs.Run:
     return claimed
 
 
-def _the_run_taken_back(conn: psycopg.Connection) -> runs.Run:
+def _the_run_taken_back(conn: psycopg.Connection) -> Run:
     """The run claimed again by another worker, its lease having run out - and
     committed, as a worker commits its claim the moment it makes it."""
     claimed = runs.claim(conn, "worker-that-came-after", A_GENEROUS_LEASE)
@@ -196,7 +197,7 @@ def _each_wait_was_a_third_of(lease: timedelta, asked: list[float]) -> Assertion
     return assertion
 
 
-def _the_run_is_still_held(conn: psycopg.Connection, held: runs.Run) -> Assertion[None]:
+def _the_run_is_still_held(conn: psycopg.Connection, held: Run) -> Assertion[None]:
     """That nobody else can take the run - asserted as what another worker
     gets, not as the lease's timestamp."""
     def assertion(_result: None) -> bool:

@@ -1,0 +1,48 @@
+"""One walk of an incident as the queue holds it, and the refusal of a second
+change on it while its first is still being made."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from core import UuidStr
+from postgres import RunState
+from pydantic import BaseModel
+
+
+class Run(BaseModel):
+    """One walk of the graph, as the queue holds it.
+
+    `incident_id` rather than the incident: a worker needs the thread to invoke
+    the graph on, and reading the incident is the graph's own business. The
+    alert is already on the incident row, so carrying a copy here would be a
+    second version of it to keep in step.
+
+    `epoch` is which claim of the run this is: every claim moves it on, so a
+    holder whose run was taken back holds an epoch the row no longer has.
+
+    `retries` is how many times the run was requeued to be tried again, and
+    `not_before` when it may next be taken - see `RunQueue.try_again_later`.
+    """
+
+    id: UuidStr
+    incident_id: UuidStr
+    state: RunState
+    claimed_by: str | None
+    leased_until: datetime | None
+    epoch: int
+    failure_reason: str | None
+    created_at: datetime
+    retries: int
+    not_before: datetime | None
+
+
+class ChangeInFlight(Exception):
+    """A run another change is already being made for, so this one is not.
+
+    Raised rather than waited out. The one thing that asks for a second change
+    on a run while its first is still being made is the first asked again - a
+    tool call whose connection gave out while the tier was still making it -
+    and waiting would have it made twice, once the first was done: a second
+    rollback, one more revision back.
+    """

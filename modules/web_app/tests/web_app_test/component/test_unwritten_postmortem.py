@@ -15,6 +15,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
 from core.models import Alert, IncidentStatus
+from incident_record import Run
 from incident_record.repository import incidents, runs
 from postgres import connect_from_env
 
@@ -109,7 +110,7 @@ def _an_incident_waiting_for_a_worker() -> str:
         return incident_id
 
 
-def _a_worker_takes_the_run() -> runs.Run:
+def _a_worker_takes_the_run() -> Run:
     with connect_from_env() as conn:
         taken = runs.claim(conn, DONT_CARE_WORKER, A_GENEROUS_LEASE)
 
@@ -119,7 +120,7 @@ def _a_worker_takes_the_run() -> runs.Run:
     return taken
 
 
-def _its_run_fails(taken: runs.Run) -> None:
+def _its_run_fails(taken: Run) -> None:
     with connect_from_env() as conn:
         runs.fail(conn, taken, DONT_CARE_REASON)
 
